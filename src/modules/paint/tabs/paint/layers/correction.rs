@@ -134,7 +134,7 @@ impl Stack {
         self.list[self.active].correction = Some(correction);
     }
     /// `name`, or with a number after it when a layer is already called that.
-    fn free_name_like(&self, name: &str) -> String {
+    pub(super) fn free_name_like(&self, name: &str) -> String {
         if !self.has_name(name) {
             return name.to_string();
         }

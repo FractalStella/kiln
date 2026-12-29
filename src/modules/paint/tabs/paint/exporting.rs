@@ -187,6 +187,7 @@ impl Paint {
                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                 let n = name.trim();
                 let n = if n.is_empty() { "texture" } else { n };
+                self.scribbles_settle(d);
                 match out {
                     Out::File(fmt) => self.export_as(d, n, fmt, quality, tags, colour, times),
                     Out::Timelapse(f) => self.timelapse_export(d.id, n, f),

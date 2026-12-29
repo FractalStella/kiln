@@ -70,6 +70,10 @@ impl Stack {
             saved["open"] = l.open.into();
             // Wires name layers by their number.
             saved["uid"] = l.uid.into();
+            // Its colours were still being worked out: opened again, they are.
+            if l.flats_due().is_some() {
+                saved["flats_due"] = true.into();
+            }
             saved
         };
         let layers: Vec<serde_json::Value> = self.list.iter().map(layer).collect();
@@ -137,6 +141,9 @@ impl Stack {
             stack.next += 1;
             let mut l = Layer::plain(stack.next, "");
             Meta::read(stack.next, m).put(&mut l);
+            if m["flats_due"].as_bool() != Some(true) {
+                l.flats_fit();
+            }
             l.open = m["open"].as_bool().unwrap_or(true);
             let buf = read(k);
             any |= buf.is_some();

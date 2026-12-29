@@ -368,6 +368,7 @@ impl Paint {
                             self.pick_at(d, x, y, b);
                         }
                         Some(Drag::Draw(_)) => self.follow_draw(d, x, y, shift),
+                        Some(Drag::Scribble(_)) => self.scribble_follow(fine.into()),
                         Some(Drag::Folder { from, .. }) => {
                             let from = *from;
                             self.drag = Some(Drag::Folder { from, to: (x, y) });
@@ -525,6 +526,7 @@ impl Paint {
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
         self.guides_draw(&painter, d, &tp);
+        self.scribbles_draw(&painter, d);
         // Move on a folder: the canvas frame where its layers will land, shown until the release moves them (D19).
         if let Some(Drag::Folder { from, to }) = self.drag {
             let (dx, dy) = ((to.0 - from.0) as f32, (to.1 - from.1) as f32);
@@ -580,7 +582,7 @@ impl Paint {
         // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
         // changing; panning, zooming, turning and picking hide it. It follows the shared pointer sample: hover_pos is empty
         // while a pen or touch is down, which hid the outline mid-stroke.
-        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_)) | Some(Drag::Size { .. }));
+        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_) | Drag::Scribble(_) | Drag::Size { .. }));
         if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
             if (resp.hovered() || self.drag.is_some()) && !space {
                 let round = if self.is_soft(self.tool) {
@@ -591,6 +593,8 @@ impl Paint {
                     let held = self.pen.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
                     let factor = held.map_or(1.0, |p| crate::gfx::brush::engine::pressure_size_factor(vals.dynm(key::SIZE_DYN), p));
                     Some(vals.num(key::SIZE) * factor)
+                } else if self.tool == Tool::Flats {
+                    Some(self.tip_now().0)
                 } else {
                     None
                 };

@@ -387,6 +387,7 @@ impl Paint {
         if self.drag.is_some() {
             self.end_draw(doc);
         }
+        self.scribbles_settle(doc);
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
         // A selection or guide changed in this frame came before the step: filed after it, one undo would only take that back.

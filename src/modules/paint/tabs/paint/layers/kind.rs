@@ -4,7 +4,7 @@ use eframe::egui::Color32;
 
 use super::{Layer, Stack};
 
-/// The kind of a layer. It is read from the layer's own data (`folder`, `rulers`, `fill`, `text`, `linked`), so saved files keep their
+/// The kind of a layer. It is read from the layer's own data (`folder`, `rulers`, `fill`, `text`, `linked`, `flats`), so saved files keep their
 /// shape; code asks `kind()` instead of testing those fields one by one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LayerKind {
@@ -16,6 +16,8 @@ pub enum LayerKind {
     Fill,
     /// A text layer: its pixels are made from its words until it is rasterized.
     Text,
+    /// A flats layer: its pixels are the flat colours made from its scribbles until it is rasterized.
+    Flats,
     /// A page of comic panels, with words on it or not: made from its settings like a text layer.
     Panels,
     /// A ruler layer (card 229): drawing rulers and a symmetry setup, no paint.
@@ -33,6 +35,7 @@ impl LayerKind {
             LayerKind::Folder => "folder",
             LayerKind::Fill => "bucket",
             LayerKind::Text => "text",
+            LayerKind::Flats => "scribble",
             LayerKind::Panels => "columns",
             LayerKind::Rulers => "measure",
             LayerKind::Correction => "sliders",
@@ -43,7 +46,7 @@ impl LayerKind {
         match self {
             LayerKind::Pixels | LayerKind::Linked => crate::theme::Thing::Picture.colour(),
             LayerKind::Folder => crate::theme::Thing::Folder.colour(),
-            LayerKind::Fill => crate::theme::Thing::Material.colour(),
+            LayerKind::Fill | LayerKind::Flats => crate::theme::Thing::Material.colour(),
             LayerKind::Text | LayerKind::Panels => crate::theme::Thing::Text.colour(),
             // The drawing rulers' own colour on the canvas.
             LayerKind::Rulers => crate::theme::GROUP_6,
@@ -57,6 +60,7 @@ impl LayerKind {
             LayerKind::Folder => "Folder",
             LayerKind::Fill => "Fill layer",
             LayerKind::Text => "Text layer",
+            LayerKind::Flats => "Flats layer",
             LayerKind::Panels => "Panel layer",
             LayerKind::Rulers => "Ruler layer",
             LayerKind::Correction => "Correction layer",
@@ -65,7 +69,8 @@ impl LayerKind {
     }
     /// What it shows is made from settings or comes in over a wire, so paint tools leave it alone (its mask still takes paint).
     pub fn made(self) -> bool {
-        matches!(self, LayerKind::Fill | LayerKind::Text | LayerKind::Panels | LayerKind::Correction | LayerKind::Linked)
+        use LayerKind::{Correction, Fill, Flats, Linked, Panels, Text};
+        matches!(self, Fill | Flats | Text | Panels | Correction | Linked)
     }
     /// It has pixels of its own to merge (a folder mixes others; a ruler or correction layer holds none).
     pub fn has_pixels(self) -> bool {
@@ -87,6 +92,8 @@ impl Layer {
             LayerKind::Fill
         } else if self.linked.is_some() && self.wired {
             LayerKind::Linked
+        } else if self.flats.is_some() {
+            LayerKind::Flats
         } else {
             LayerKind::Pixels
         }
@@ -140,6 +147,7 @@ impl Stack {
         if kind.made() && !placed && !self.mask_edit {
             return Some(match kind {
                 LayerKind::Text => "This is a text layer: change it with the Text tool, or rasterize it from its layer menu",
+                LayerKind::Flats => "This is a flats layer: use the Scribble flats tool, or rasterize it from its layer menu",
                 LayerKind::Panels => "This is a panel layer: change it with the Panels tool, or rasterize it from its layer menu",
                 LayerKind::Correction => "This is a correction layer: paint on its mask, or pick a picture layer",
                 LayerKind::Linked => "This is a linked layer: paint on the canvas it comes from, or rasterize it from its layer menu",

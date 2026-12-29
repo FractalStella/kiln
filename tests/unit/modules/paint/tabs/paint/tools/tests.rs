@@ -257,6 +257,7 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::ColourRange,
         Tool::Rotate,
         Tool::Crop,
+        Tool::Flats,
     ];
     assert_eq!(all.len(), SPECS.len());
     for t in all {

@@ -50,6 +50,11 @@ impl Remap {
         let t = self.turn;
         (t[0] * d.0 + t[1] * d.1, t[2] * d.0 + t[3] * d.1)
     }
+    /// How many times bigger it makes things, both ways taken together.
+    pub fn size(&self) -> f32 {
+        let [a, b, c, d] = self.turn;
+        (a * d - b * c).abs().sqrt()
+    }
     /// Whether upright lines come to lie flat, and flat ones to stand.
     pub fn swaps_axes(&self) -> bool {
         self.turn[0] == 0.0 && self.turn[3] == 0.0

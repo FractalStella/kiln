@@ -1,7 +1,7 @@
 //! Merging layers into one, and its undo and redo: the layers that go wait in "Bring back", tied to the step by `Merge`.
 use super::super::buf::PixBuf;
 use super::settings::Meta;
-use super::{Layer, Look, Merge, Only, Stack};
+use super::{Dropped, Layer, Look, Merge, Only, Stack};
 
 impl Stack {
     /// The layer a clipped layer `k` is clipped to: the nearest unclipped entry under it in its folder, None when every one is
@@ -171,12 +171,12 @@ impl Stack {
         }
         self.merge_many(live, &shown);
     }
-    /// Turns layer `k` into an ordinary layer (its pixels no longer match its fill, text or wire settings); the uid and
-    /// the settings it had, for undo. None when it had none.
-    pub(super) fn drop_settings(&mut self, k: usize) -> Option<super::Dropped> {
+    /// Turns layer `k` into an ordinary layer (its pixels no longer match its fill, text, wire or flats settings); the uid
+    /// and the settings it had, for undo. None when it had none.
+    pub(super) fn drop_settings(&mut self, k: usize) -> Option<Dropped> {
         let l = &mut self.list[k];
-        let had = (l.uid, l.fill.take(), l.text.take(), l.linked.take());
-        (had.1.is_some() || had.2.is_some() || had.3.is_some()).then_some(had)
+        let had = (l.uid, l.fill.take(), l.text.take(), l.linked.take(), l.flats.take());
+        (had.1.is_some() || had.2.is_some() || had.3.is_some() || had.4.is_some()).then_some(had)
     }
     /// Undo of a merge: its layers come back from "Bring back", or from `limbo` when an undo of Bring back put them
     /// there.
@@ -192,12 +192,13 @@ impl Stack {
         {
             l.effects = fx;
         }
-        if let Some((uid, fill, text, linked)) = m.low_set.clone()
+        if let Some((uid, fill, text, linked, flats)) = m.low_set.clone()
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
             l.fill = fill;
             l.text = text;
             l.linked = linked;
+            l.flats = flats;
         }
         let (look, gone) = (m.look, m.gone.clone());
         if let Some((uid, before, _)) = look {
@@ -232,7 +233,7 @@ impl Stack {
         if let Some((uid, ..)) = m.low_set
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
-            (l.fill, l.text, l.linked) = (None, None, None);
+            (l.fill, l.text, l.linked, l.flats) = (None, None, None, None);
         }
         let look = m.look;
         let out: Vec<usize> = (0..self.list.len()).rev().filter(|k| m.took(self.list[*k].uid)).collect();

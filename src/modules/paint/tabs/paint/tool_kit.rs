@@ -27,6 +27,7 @@ impl Tip {
     fn first(tool: Tool) -> Tip {
         match tool {
             Tool::Eraser => Tip { size: ERASER_SIZE, round: false },
+            Tool::Flats => Tip { size: SCRIBBLE_SIZE, round: true },
             _ => Tip::default(),
         }
     }
@@ -34,6 +35,8 @@ impl Tip {
 
 /// The pixel eraser's first size.
 const ERASER_SIZE: i32 = 8;
+/// The first width of a scribble: it needs no aim, only to be seen.
+const SCRIBBLE_SIZE: i32 = 16;
 
 /// See the file's doc.
 #[derive(Clone, Serialize, Deserialize)]

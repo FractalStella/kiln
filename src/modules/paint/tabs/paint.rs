@@ -85,6 +85,7 @@ mod quick;
 mod quick_panel;
 mod quickshape;
 mod references;
+mod scribbles;
 mod sel_bar;
 mod selection;
 mod soft;
@@ -276,6 +277,7 @@ enum Drag {
     },
     Pick(u8),
     Draw(Draw),
+    Scribble(scribbles::Scribbling),
     /// Alt + right drag (QA-0177): sideways sizes the tip, up and down sets the brush's opacity. A press let go
     /// without moving still picks the second colour, as Alt + right click did before.
     Size {
@@ -403,6 +405,8 @@ pub struct Paint {
     joined: links_ui::Joined,
     /// The joined canvases as a booklet on a table, in place of the canvas (booklet_ui.rs).
     preview: booklet_ui::Slot,
+    /// The work on flats layers (scribbles.rs).
+    scribbles: scribbles::Scribbles,
     tool: Tool,
     opts: Opts,
     /// The brush colours, recent colours, the palette and the wheel (colours, palette).
@@ -694,6 +698,7 @@ impl Tab for Paint {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            self.scribbles_upkeep(d);
             self.frames_upkeep(d);
             self.animation_upkeep(&ctx, d);
             self.flush_aids(d);
