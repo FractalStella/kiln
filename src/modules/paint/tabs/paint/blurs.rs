@@ -1,4 +1,4 @@
-//! Lens bend, and the blur family beyond the Gaussian (`ops::blur`): Lens, Motion and Radial (spin or zoom). Each gathers taps around a
+//! Lens distortion, and the blur family beyond the Gaussian (`ops::blur`): Lens, Motion and Radial (spin or zoom). Each gathers taps around a
 //! pixel from an alpha-weighted copy of the picture, so clear areas do not bleed black into the edges.
 use super::ops::Img;
 use rayon::prelude::*;
@@ -141,7 +141,7 @@ pub fn lens_blur(img: &mut Img, l: &Lens) {
 /// How much further in or out the corners are at 100 %.
 const BEND: f32 = 0.6;
 
-/// Lens bend: bulges the picture out from its middle (`amount` above zero) or pulls it in, up to 100 %. The corners stay
+/// Lens distortion: bulges the picture out from its middle (`amount` above zero) or pulls it in, up to 100 %. The corners stay
 /// where they are when it bulges, and the edge goes on where there is no picture when it is pulled in.
 pub fn lens_bend(img: &mut Img, amount: f32) {
     let (cx, cy) = (img.w as f32 / 2.0, img.h as f32 / 2.0);

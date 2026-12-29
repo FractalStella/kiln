@@ -10,7 +10,7 @@ use crate::ui::gradient;
 /// The Levels, Threshold and Curves pictures.
 const GRAPH_H: f32 = 96.0;
 const CURVE_SIDE: f32 = 220.0;
-/// The hues of Colour by hue: which, its letter and its name.
+/// The hues of Colour mixer: which, its letter and its name.
 const HUES: [(usize, &str, &str); 6] =
     [(0, "R", "Reds"), (1, "Y", "Yellows"), (2, "G", "Greens"), (3, "C", "Cyans"), (4, "B", "Blues"), (5, "M", "Magentas")];
 /// Levels' Auto leaves out this share of the darkest and of the lightest pixels, so a few stray ones do not hold the

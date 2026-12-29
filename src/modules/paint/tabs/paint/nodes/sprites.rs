@@ -82,7 +82,7 @@ pub(super) struct Layout {
 }
 
 /// The box round what can be seen: left, top, width and height. A sprite with nothing on it keeps one pixel.
-fn seen(p: &Pic) -> [u32; 4] {
+pub(super) fn seen(p: &Pic) -> [u32; 4] {
     let on = (0..(p.w * p.h) as usize).filter(|i| p.rgba[i * 4 + 3] > 0).map(|i| (i as u32 % p.w, i as u32 / p.w));
     let bounds =
         on.fold(None, |b: Option<[u32; 4]>, (x, y)| Some(b.map_or([x, y, x, y], |b| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])));

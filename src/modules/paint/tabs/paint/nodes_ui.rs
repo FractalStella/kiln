@@ -11,6 +11,7 @@ use super::slots::Slots;
 use super::*;
 use crate::theme::{self, text};
 use crate::ui::{colour, menu};
+use crate::util::text::pl;
 
 /// A node's width in its own units.
 pub(super) const WIDTH: f32 = 256.0;
@@ -219,9 +220,9 @@ impl Paint {
         let spec = node.kind.spec();
         // A file is known by its name.
         let file = matches!(node.kind, Kind::File | Kind::Booklet).then(|| self.file_name_of(cx, node));
-        let (label, colour) = (file.as_deref().unwrap_or(spec.label), spec.used_for.colour());
+        let (label, colour) = (file.as_deref().unwrap_or(node.label()), spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
-        let body = theme::kit::name(ui, body, &format!("{} node", spec.label));
+        let body = theme::kit::name(ui, body, &format!("{} node", node.label()));
         node_frame(&painter, rect, colour, body.hovered());
         // Where the board's files leave it, as Start says where a picture begins.
         if spec.used_for == theme::NodeUse::Export {
@@ -249,7 +250,7 @@ impl Paint {
             let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
             body.clone().on_hover_text(tip);
         }
-        theme::glyph_sized(&painter, spec.glyph, head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
+        theme::glyph_sized(&painter, node.icon(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
         let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
         let room = head.right() - at.x - HEAD * k;
         theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
@@ -267,7 +268,7 @@ impl Paint {
         let rows = HEAD + self.node_rows(node) + PAD;
         let cover = self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
         let more_id = egui::Id::unique(("paint_board_node_more", node.id));
-        let named = format!("More for this {} node", spec.label.to_lowercase());
+        let named = format!("More for this {} node", node.label().to_lowercase());
         if let Some(more) = more_button(ui, &painter, rect, clip, more_id, &named) {
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
         }
@@ -617,20 +618,20 @@ impl Paint {
             self.fold_picked(!node.folded);
             ui.close();
         }
-        let grouped = if many > 1 { crate::util::text::pl(format!("Group {many} node(s)")) } else { "Group node".to_string() };
+        let grouped = if many > 1 { pl(format!("Group {many} node(s)")) } else { "Group node".to_string() };
         let keys = actions::keys(&actions::GROUP_NODES);
         if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
             self.take_node(node.id, false);
             self.group_picked();
             ui.close();
         }
-        let copies = if many > 1 { crate::util::text::pl(format!("Duplicate {many} node(s)")) } else { "Duplicate node".to_string() };
+        let copies = if many > 1 { pl(format!("Duplicate {many} node(s)")) } else { "Duplicate node".to_string() };
         if menu::item(ui, "duplicate", &copies).clicked() {
             self.take_node(node.id, false);
             self.duplicate_picked();
             ui.close();
         }
-        let delete = if many > 1 { crate::util::text::pl(format!("Delete {many} node(s)")) } else { "Delete node".to_string() };
+        let delete = if many > 1 { pl(format!("Delete {many} node(s)")) } else { "Delete node".to_string() };
         if menu::item(ui, "delete", &delete).clicked() {
             ui.close();
             return true;

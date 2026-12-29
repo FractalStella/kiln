@@ -9,7 +9,7 @@ use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
 use super::sprites::{self, Layout, PIVOTS};
 use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, together};
-use super::{Inks, Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, specs};
+use super::{Inks, Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, shapes, specs};
 use crate::util::color::{main_colours, main_colours_by_share, rgb_hex};
 use std::sync::Arc;
 
@@ -59,7 +59,7 @@ impl Job {
             Kind::Generate => {
                 let pattern = PATTERNS.get(node.picked(0)).copied().unwrap_or(PATTERNS[0]);
                 let size = (node.value(3) as i32, node.value(4) as i32);
-                picture(Pic::new(pictures::generate(pattern, size, node.value(1), node.picked(2) as u32), node.kind.label()))
+                picture(Pic::new(pictures::generate(pattern, size, node.value(1), node.picked(2) as u32), node.label()))
             }
             Kind::CleanLines => {
                 let p = self.picture(0)?;
@@ -233,6 +233,71 @@ impl Job {
                 both.d.extend(ops::resize_nearest(&after, both.w, both.h).d);
                 both.h *= 2;
                 told(Made::Compare(both))
+            }
+            Kind::Blend => {
+                let (lower, upper) = (self.picture(0)?, self.picture(1)?);
+                picture(lower.made(shapes::blend(lower.img(), &upper.img(), self.mask(2), node.picked(0) as u8, part(1))))
+            }
+            Kind::Transform => {
+                let p = self.picture(0)?;
+                let how = shapes::Moved {
+                    by: [node.value(0), node.value(1)],
+                    scale: part(2),
+                    turn: node.value(3),
+                    flip: [node.ticked(4), node.ticked(5)],
+                    smooth: !node.ticked(6),
+                };
+                picture(p.made(shapes::transform(&p.img(), &how)))
+            }
+            Kind::Resize => {
+                let p = self.picture(0)?;
+                picture(p.made(shapes::resize(&p.img(), part(0), !node.ticked(1))))
+            }
+            Kind::Trim => {
+                let p = self.picture(0)?;
+                let kept = if node.ticked(0) { sprites::seen(p) } else { [0, 0, p.w, p.h] };
+                picture(p.made(shapes::framed(&p.img(), kept, node.value(1) as i32)))
+            }
+            Kind::Repeat => {
+                let p = self.picture(0)?;
+                picture(p.made(shapes::repeat(&p.img(), [node.value(0), node.value(1)].map(|v| v.round() as i32))))
+            }
+            Kind::Outline => {
+                let p = self.picture(0)?;
+                picture(p.made(shapes::outline(&p.img(), node.picked(0) == 1, node.ink(1), node.value(2), node.ticked(3))))
+            }
+            Kind::Shadow => {
+                let p = self.picture(0)?;
+                let by = [node.value(1) as i32, node.value(2) as i32];
+                picture(p.made(shapes::shadow(&p.img(), node.ink(0), by, node.picked(3) as u32, part(4), node.ticked(5))))
+            }
+            Kind::RimLight => {
+                let p = self.picture(0)?;
+                picture(p.made(shapes::rim_light(&p.img(), node.ink(0), node.value(1), [node.value(2), node.value(3)], part(4))))
+            }
+            Kind::ShapeMask => {
+                let m = masks::of_shape(&self.picture(0)?.img());
+                mask(if node.ticked(0) { m.inside_out() } else { m })
+            }
+            Kind::Channels => {
+                let p = self.picture(0)?;
+                let outs = shapes::channels(&p.img()).into_iter().map(|m| Some(Value::Mask(m))).collect();
+                Worked { outs, ..told(Made::Picture(p.small(), None)) }
+            }
+            Kind::JoinChannels => picture(Pic::new(shapes::joined([0, 1, 2, 3].map(|n| self.mask(n)))?, node.label())),
+            Kind::Solid => {
+                let [r, g, b] = node.ink(0);
+                picture(Pic::new(shapes::pattern(None, [[r, g, b, 255]; 2], 1, [node.value(1), node.value(2)]), node.label()))
+            }
+            Kind::Gradient => {
+                let ends = [node.ink(1), node.ink(2)];
+                picture(Pic::new(shapes::gradient(node.picked(0), ends, node.value(3), [node.value(4), node.value(5)]), node.label()))
+            }
+            Kind::Pattern => {
+                let ([r, g, b], [x, y, z]) = (node.ink(1), node.ink(2));
+                let inks = [[r, g, b, 255], [x, y, z, if node.ticked(3) { 0 } else { 255 }]];
+                let size = [node.value(5), node.value(6)];
+                picture(Pic::new(shapes::pattern(Some(node.picked(0)), inks, node.picked(4) as u32, size), node.label()))
             }
             Kind::File => told(Made::Picture(self.picture(0)?.small(), None)),
             Kind::Print | Kind::Booklet => told(Made::Print(print_check(&self.pictures(0))?)),

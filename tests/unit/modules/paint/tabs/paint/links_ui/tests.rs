@@ -221,7 +221,8 @@ fn a_note_is_one_undo_step_however_long() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [_, two] = b.ids();
-    b.h.state_mut().0.add_node(Kind::Note, picture_of(two), None);
+    let note = nodes::GROUPS.iter().flat_map(|g| g.offers).find(|o| o.kind() == Kind::Note).unwrap();
+    b.h.state_mut().0.add_node(note, picture_of(two), None);
     b.h.run_steps(3);
     for letter in ["r", "a", "i", "n"] {
         b.h.event(egui::Event::Text(letter.into()));
@@ -300,7 +301,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
                 let (from, out) = match takes.what[0] {
                     Carries::Page => (End::Canvas(ids[3]), Dot::Main),
                     Carries::Colours => (End::Node(palette), Dot::Main),
-                    Carries::Mask => (End::Node(light), Dot::nth(n)),
+                    Carries::Mask => (End::Node(light), Dot::nth(n % 3)),
                     Carries::Frames => (End::Node(slice), Dot::Main),
                     _ => (End::Canvas(ids[(n + 1) % 3]), Dot::Main),
                 };
@@ -325,6 +326,45 @@ fn shots_paint_nodes() {
     let kinds: Vec<Kind> = Kind::all().collect();
     for (n, row) in kinds.chunks(ROW).enumerate() {
         shot_nodes(&format!("paint_nodes_{}", n + 1), row);
+    }
+}
+
+/// The menu that adds a node, as a wire from a canvas's picture opens it: its groups, one of them open, and a search.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_node_menu() {
+    use crate::test_support::shots::{Driver, SIZES, dir, gpu};
+    let (gpu, rs) = gpu();
+    for size in SIZES {
+        let Some(dir) = dir(size) else { return };
+        for (name, group, words) in [
+            ("groups", "", ""),
+            ("colour", "Colour and light", ""),
+            ("effects", "Effects", ""),
+            ("make", "Make a picture", ""),
+            ("masks", "Masks", ""),
+            ("search", "", "gradient"),
+        ] {
+            let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());
+            let ids = sample_book(&mut paint, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }, 2);
+            let from = Held { end: End::Canvas(ids[1]), way: Way::Give, dot: Dot::Main };
+            let mut driver = Driver::themed(&rs, size);
+            let mut frame = |ui: &mut egui::Ui| {
+                let at = pos2(size.0 as f32 * 0.2, size.1 as f32 * 0.25);
+                paint.joined.drop.get_or_insert(DropMenu { from, at, place: None, ready: false });
+                paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+            };
+            driver.run(8, vec![], &mut frame);
+            if !words.is_empty() {
+                driver.run(8, vec![egui::Event::Text(words.into())], &mut frame);
+            }
+            if !group.is_empty() {
+                let row = driver.nodes().into_iter().find(|n| n.label == group).expect("the group is in the menu").rect;
+                driver.hover(row.center(), &mut frame);
+                driver.run(30, vec![], &mut frame);
+            }
+            driver.save(&dir.join(format!("window_paint_node_menu_{name}.png")));
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-//! What a colour correction does to one colour: Levels, Curves, Hue and saturation and the like, as plain maps from a
+//! What a colour correction does to one colour: Levels, Curves, Hue, saturation, brightness and the like, as plain maps from a
 //! colour to a colour. Paint's adjustments run them over pixels (`Map::run`), its correction layers over what is under
 //! them, on the CPU (`Map::at`) and in the layer compositor, whose `correct` in gpu/layer.wgsl does the same maths.
 use rayon::prelude::*;
@@ -34,7 +34,7 @@ pub fn tone_weights(l: f32) -> [f32; 3] {
 /// What the middle of a `ByHue` table stands for, and how many degrees one step of its first number turns a hue.
 const AS_IT_WAS: f32 = 128.0;
 const TURN_STEP: f32 = 0.5;
-/// At 100 Colour by hue makes the colours of a hue lighter or darker by this much of the whole range.
+/// At 100 Colour mixer makes the colours of a hue lighter or darker by this much of the whole range.
 const HUE_LIGHT: f32 = 0.3;
 
 fn to_byte(v: f32) -> u8 {

@@ -1,4 +1,4 @@
-//! Detail and stylize filters: Paint smoothing, Despeckle, Light rays, Star glints, Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Colour fringes.
+//! Detail and stylize filters: Oil paint, Despeckle, Light rays, Star sparkles, Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Chromatic aberration.
 //! Plain functions over `Img` like the rest of `adjust`; alpha is kept (or, for Pixelate and Glow, weighted).
 use super::adjust::luma;
 use super::blurs;
@@ -159,7 +159,7 @@ pub fn light_rays(img: &mut Img, [length, amount, threshold]: [f32; 3], from: [f
 /// Bright spots this wide give a star of full strength at 100 %.
 const GLINT: f32 = 4.0;
 
-/// Star glints: every bright spot streaks out to `points` sides, up to half of `size` pixels, turned by `turn` degrees.
+/// Star sparkles: every bright spot streaks out to `points` sides, up to half of `size` pixels, turned by `turn` degrees.
 pub fn star_glints(img: &mut Img, [size, points, turn, amount, threshold]: [f32; 5]) {
     let bright = bright_parts(img, threshold);
     let lines = (points / 2.0).round().max(1.0) as usize;
@@ -177,7 +177,7 @@ pub fn star_glints(img: &mut Img, [size, points, turn, amount, threshold]: [f32;
 /// The rows worked on in one go by `smooth`: their sums stay small.
 const BAND: usize = 64;
 
-/// Paint smoothing: every pixel takes the mean of the most even of the four squares of `r` pixels it is a corner of
+/// Oil paint: every pixel takes the mean of the most even of the four squares of `r` pixels it is a corner of
 /// (Kuwahara and others, 1976), so patches get even and edges stay crisp. Alpha is kept.
 pub fn smooth(img: &mut Img, r: usize) {
     let (w, h) = (img.w.max(0) as usize, img.h.max(0) as usize);
@@ -304,7 +304,7 @@ pub fn high_pass(img: &mut Img, radius: f32) {
     });
 }
 
-/// Colour fringes (for opaque pictures; alpha is not moved): red moves out from the centre and blue in, by `amount` pixels at the corners.
+/// Chromatic aberration (for opaque pictures; alpha is not moved): red moves out from the centre and blue in, by `amount` pixels at the corners.
 pub fn chromatic(img: &mut Img, amount: f32) {
     let whole = [img.w, img.h];
     chromatic_part(img, amount, [0, 0], whole);
