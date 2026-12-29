@@ -1,0 +1,17 @@
+[package]
+name = "kiln_work"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+kiln_base = { path = "../base" }
+kiln_controls = { path = "../controls" }
+kiln_look = { path = "../look" }
+kiln_undo = { path = "../undo" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+egui_kittest = "0.38.1"

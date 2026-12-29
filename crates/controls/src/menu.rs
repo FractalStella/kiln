@@ -13,7 +13,6 @@ pub use find::{Found, find, keep, kept};
 pub use item::Item;
 pub use place::area;
 
-use crate::keyboard;
 use egui::containers::menu::{MenuConfig, SubMenu, find_menu_root, is_in_menu};
 use egui::{
     Area, Context, Id, InnerResponse, Layout, Order, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, RichText, SetOpenCommand,
@@ -184,8 +183,10 @@ pub fn at_point<R>(ctx: &Context, id: Id, at: Pos2, title: &str, add: impl FnOnc
     )
 }
 
-/// Whether what [`at_point`] drew in `shown` should close: Esc, or a press outside it.
+/// Whether what [`at_point`] drew in `shown` should close: Esc, also while its search field has the keyboard, or a press
+/// outside it.
 pub fn leaves(ctx: &Context, shown: Rect) -> bool {
     let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| !shown.contains(at)));
-    outside || keyboard::pressed(ctx, egui::Key::Escape)
+    let escaped = !Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    outside || escaped
 }

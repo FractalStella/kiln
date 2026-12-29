@@ -1,6 +1,6 @@
 //! Places that scroll.
-use crate::Button;
-use egui::{Margin, RichText, ScrollArea, Ui};
+use crate::{Button, by_hand};
+use egui::{Id, Margin, Rect, RichText, ScrollArea, Sense, Ui, Vec2};
 use kiln_look::Icon;
 use kiln_look::colours::TEXT_MUTED;
 use kiln_look::sizes::{FOOTER, gap, text::SMALL};
@@ -55,4 +55,46 @@ pub fn list_with_buttons<R>(ui: &mut Ui, id: &str, height: f32, add: impl FnOnce
         ui.label(RichText::new(format!("{:.0}%", at / end * 100.0)).size(SMALL).color(TEXT_MUTED));
     });
     out.inner
+}
+
+/// The bar of a view that scrolls itself (a timeline), drawn like the bars egui draws. `seen` of `all` is in view, from
+/// `at` on; it lies along the longer side of `rect`. True when it moved `at`.
+pub fn bar(ui: &Ui, id: Id, rect: Rect, name: &str, at: &mut f32, seen: f32, all: f32) -> bool {
+    let along = usize::from(rect.height() > rect.width());
+    let most = (all - seen).max(0.0);
+    let before = *at;
+    *at = at.min(most).max(0.0);
+    let length = rect.size()[along];
+    let style = ui.spacing().scroll;
+    let share = if all > 0.0 { (seen / all).min(1.0) } else { 1.0 };
+    let handle_length = (length * share).max(style.handle_min_length).min(length);
+    let room = length - handle_length;
+    let mut handle = rect;
+    handle.min[along] += if most > 0.0 { *at / most * room } else { 0.0 };
+    handle.max[along] = handle.min[along] + handle_length;
+    let track = by_hand::at(ui, rect, id, Sense::click_and_drag(), name);
+    let went: Vec2 = track.drag_delta();
+    if track.dragged() && room > 0.0 {
+        *at = (*at + went[along] / room * most).min(most).max(0.0);
+    } else if track.clicked()
+        && let Some(press) = track.interact_pointer_pos()
+    {
+        // A click beside the handle goes one view on, or back.
+        if press[along] < handle.min[along] {
+            *at = (*at - seen).max(0.0);
+        } else if press[along] > handle.max[along] {
+            *at = (*at + seen).min(most);
+        }
+    }
+    let widgets = &ui.visuals().widgets;
+    let over = track.hovered() && ui.input(|i| i.pointer.latest_pos().is_some_and(|p| handle.contains(p)));
+    let look = match (track.is_pointer_button_down_on(), over) {
+        (true, _) => &widgets.active,
+        (_, true) => &widgets.hovered,
+        _ => &widgets.inactive,
+    };
+    let ground = if track.hovered() || track.dragged() { style.interact_background_opacity } else { style.active_background_opacity };
+    ui.painter().rect_filled(rect, look.corner_radius, ui.visuals().extreme_bg_color.gamma_multiply(ground));
+    ui.painter().rect_filled(handle, look.corner_radius, look.bg_fill);
+    *at != before
 }
