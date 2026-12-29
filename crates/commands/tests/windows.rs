@@ -125,7 +125,7 @@ fn kiln() -> Chapter {
 }
 
 fn help<'a>(size: egui::Vec2, about: Option<&'static str>) -> Harness<'a, (Help, Option<After>)> {
-    harness(size, (Help::about(about), None), |ui, (help, after)| *after = help.show(ui.ctx(), &kiln(), &chapters()).or(*after))
+    harness(size, (Help::about(about), None), |ui, (help, after)| *after = help.show(ui.ctx(), &kiln(), &chapters(), true).or(*after))
 }
 
 #[test]
@@ -237,7 +237,7 @@ fn no_text_is_cut_off_or_on_another_in_any_density() {
                 let mut search = Search::with(if which == "Search" { "" } else { "Setings" });
                 let (mut help, mut keys) = (Help::about(None), ChangeKeys::default());
                 let mut draw = |ui: &mut egui::Ui| match which {
-                    "Help" => drop(help.show(ui.ctx(), &kiln(), &chapters())),
+                    "Help" => drop(help.show(ui.ctx(), &kiln(), &chapters(), true)),
                     "Keys" => keys.show(ui, &chapters()),
                     _ => drop(search.show(ui.ctx(), &entries())),
                 };
@@ -353,4 +353,23 @@ fn a_press_beside_the_help_closes_it_but_a_menu_of_it_does_not() {
     test.event(button(at, true));
     test.run_steps(2);
     assert_eq!(test.state().1, Some(After::Close));
+}
+
+#[test]
+fn without_settings_the_help_says_why_keys_cannot_change() {
+    let state = (Help::about(None), None::<After>);
+    let mut test = harness(SCREEN, state, |ui, (help, after)| *after = help.show(ui.ctx(), &kiln(), &chapters(), false).or(*after));
+    test.get_by_label("Change keys…").click();
+    test.run_steps(3);
+    assert_eq!(test.state().1, None);
+}
+
+#[test]
+fn a_module_opens_from_the_page_about_it() {
+    let mut test = help(SCREEN, Some("draw"));
+    test.get_by_label("About Draw").click();
+    test.run_steps(3);
+    test.get_by_label("Open Draw").click();
+    test.run_steps(3);
+    assert_eq!(test.state().1, Some(After::Open("draw")));
 }

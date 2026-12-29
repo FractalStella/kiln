@@ -39,6 +39,14 @@ fn read<T>(loaded: Result<Loaded<T>>, what: &str, messages: &mut Messages) -> Op
     }
 }
 
+/// How much a press of the key makes the interface larger or smaller.
+const ZOOM_STEP: f32 = 0.1;
+
+/// The size of the interface, not so small that nobody can read it and not so large that nothing fits. In whole steps.
+fn zoom_within(zoom: f32) -> f32 {
+    ((zoom / ZOOM_STEP).round() * ZOOM_STEP).clamp(0.9, 1.5)
+}
+
 impl KilnWindow {
     /// Starts Kiln: with the project and the files that were open last. `folders` are those of the user.
     pub fn start(ctx: &Context, folders: Folders, program: Box<dyn Program>) -> KilnWindow {
@@ -55,15 +63,22 @@ impl KilnWindow {
             .ok();
         let remembered = kept.as_ref().map(|kept| (*kept.get()).clone()).unwrap_or_default();
         if remembered.zoom > 0.0 {
-            ctx.set_zoom_factor(remembered.zoom);
+            ctx.set_zoom_factor(zoom_within(remembered.zoom));
         }
+        // egui has keys of its own for it, which modules use for something else.
+        ctx.options_mut(|options| options.zoom_with_keyboard = false);
         // In every window, also those of panels, which this folder does not draw.
         ctx.on_begin_pass(
-            "kiln_fullscreen",
+            "kiln_everywhere",
             Arc::new(|ctx| {
                 if Fixed::Fullscreen.pressed(ctx) {
                     let is_full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_full));
+                }
+                for (key, by) in [(Fixed::Larger, ZOOM_STEP), (Fixed::Smaller, -ZOOM_STEP)] {
+                    if key.pressed(ctx) {
+                        ctx.set_zoom_factor(zoom_within(ctx.zoom_factor() + by));
+                    }
                 }
             }),
         );

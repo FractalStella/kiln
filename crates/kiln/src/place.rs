@@ -1,5 +1,5 @@
 //! Where Kiln's window was, so that it opens there again.
-use egui::{Context, Pos2, Vec2, ViewportBuilder, pos2, vec2};
+use egui::{Context, Pos2, Rect, Vec2, ViewportBuilder, vec2};
 use kiln_settings::kept::{Kept, Loaded};
 use kiln_window::LEAST;
 use serde::{Deserialize, Serialize};
@@ -28,17 +28,12 @@ pub struct Place {
 }
 
 impl Place {
-    /// How big the window opens, and where: on the screen, also when that is a smaller one now.
+    /// How big the window opens, and where. A second screen can be on any side of the first one.
     pub fn fitted(&self) -> (Vec2, Option<Pos2>) {
         let is_good = |pair: &[f32; 2]| pair.iter().all(|n| n.is_finite());
         let screen = self.screen.filter(is_good).map_or(Vec2::INFINITY, Vec2::from);
         let size = self.size.filter(is_good).map_or(SIZE, Vec2::from).min(screen).max(LEAST);
-        // A second screen can be left of the first one, or right of it.
-        let at = self.at.filter(is_good).map(|[x, y]| {
-            let lowest = (screen.y - TITLE.y).max(0.0);
-            pos2(x.max(TITLE.x - size.x), y.clamp(0.0, lowest))
-        });
-        (size, at)
+        (size, self.at.filter(is_good).map(Pos2::from))
     }
 
     /// Gives it to the window that opens.
@@ -50,18 +45,33 @@ impl Place {
 
     /// The place now. While it fills the screen, the size and the place from before stay.
     fn now(self, ctx: &Context) -> Place {
+        // The window opens before the size of the interface is known, so this is written as if that was the usual one.
+        let zoom = ctx.zoom_factor();
+        let whole = |pair: Vec2| Some((pair * zoom).round().into());
         ctx.input(|i| {
             let view = i.viewport();
             let maximized = view.maximized.unwrap_or(false);
-            let screen = view.monitor_size.map(Into::into).or(self.screen);
+            let screen = view.monitor_size.and_then(whole).or(self.screen);
             if maximized || view.fullscreen.unwrap_or(false) || view.minimized.unwrap_or(false) {
                 return Place { maximized, screen, ..self };
             }
-            let size = view.inner_rect.map(|rect| rect.size().into()).or(self.size);
-            let at = view.outer_rect.map(|rect| rect.min.into()).or(self.at);
+            let size = view.inner_rect.and_then(|rect| whole(rect.size())).or(self.size);
+            let at = view.outer_rect.and_then(|rect| whole(rect.min.to_vec2())).or(self.at);
             Place { size, at, maximized, screen }
         })
     }
+}
+
+/// Where the window goes when no more of its title is on one of the `screens` than a sliver: to the middle of the first one,
+/// and no larger than that. None when the user can take it where it is. All in pixels.
+pub fn onto_a_screen(window: Rect, screens: &[Rect]) -> Option<Rect> {
+    let title = Rect::from_min_size(window.min, vec2(window.width(), TITLE.y));
+    let is_in_reach = |screen: &Rect| {
+        let seen = screen.intersect(title);
+        seen.width() >= TITLE.x.min(window.width()) && seen.height() >= TITLE.y / 2.0
+    };
+    let first = screens.first().filter(|_| !screens.iter().any(is_in_reach))?;
+    Some(Rect::from_center_size(first.center(), window.size().min(first.size())))
 }
 
 /// Follows the window and writes its place down.

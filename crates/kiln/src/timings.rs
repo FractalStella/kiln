@@ -31,7 +31,7 @@ impl Timings {
             return;
         }
         let area = Area::new(Id::unique("kiln_timings")).order(Order::Tooltip).interactable(false).sense(Sense::hover());
-        area.anchor(Align2::LEFT_TOP, vec2(gap::M, TOP_BAR + gap::M)).show(ctx, |ui| {
+        area.anchor(Align2::RIGHT_TOP, vec2(-gap::M, TOP_BAR + gap::M)).show(ctx, |ui| {
             card().inner_margin(gap::M).show(ui, |ui| {
                 ui.label(egui::RichText::new(self.words()).font(FontId::monospace(text::SMALL)).color(TEXT));
             });
@@ -46,6 +46,6 @@ impl Timings {
         let span = self.frames.back().zip(self.frames.front()).map_or(0.0, |((_, last), (_, first))| last - first);
         let rate = if span > 0.0 { (count - 1) as f64 / span } else { 0.0 };
         let slowest = times().fold(0.0, f32::max);
-        format!("Frame    {average:.1} ms\nSlowest  {slowest:.1} ms\nDrawn    {rate:.0} in a second")
+        format!("Frame    {average:.1} ms\nSlowest  {slowest:.1} ms\nFrames   {rate:.0} per second")
     }
 }

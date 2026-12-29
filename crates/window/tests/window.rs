@@ -302,7 +302,7 @@ fn keys_that_move_between_modules() {
     assert!(kiln.shows("No messages yet"));
     kiln.key(Modifiers::NONE, Key::Escape);
     assert!(!kiln.shows("No messages yet"));
-    kiln.key(ALT, Key::ArrowLeft);
+    kiln.key(ALT, Key::Home);
     assert_eq!(kiln.front(), "Home");
     kiln.key(Modifiers::NONE, Key::F1);
     assert!(kiln.shows_part("Change keys"));
@@ -580,4 +580,47 @@ fn wait(kiln: &mut Kiln) {
     kiln.step();
     std::thread::sleep(std::time::Duration::from_millis(200));
     kiln.step();
+}
+
+#[test]
+fn ctrl_page_down_goes_through_the_files_of_a_module() {
+    let (_at, mut kiln) = with_work(2);
+    let files: Vec<_> = kiln.window().open.all().iter().map(|opened| opened.id).collect();
+    kiln.window().open.show(Some(files[2]));
+    let shown = |kiln: &mut Kiln| kiln.window().open.shown().map(|opened| opened.id);
+    kiln.ctrl(Key::PageDown);
+    assert_eq!(shown(&mut kiln), Some(files[0]), "after the last comes the first");
+    kiln.ctrl(Key::PageUp);
+    kiln.ctrl(Key::PageUp);
+    assert_eq!(shown(&mut kiln), Some(files[1]));
+}
+
+#[test]
+fn the_interface_grows_and_shrinks_within_reason() {
+    let at = tempfile::tempdir().unwrap();
+    let mut kiln = start(at.path(), LARGE);
+    let zoom = |kiln: &Kiln| (kiln.harness.ctx.zoom_factor() * 10.0).round();
+    kiln.key(CTRL | ALT, Key::Equals);
+    assert_eq!(zoom(&kiln), 11.0);
+    (0..9).for_each(|_| kiln.key(CTRL | ALT, Key::Plus));
+    assert_eq!(zoom(&kiln), 15.0);
+    (0..9).for_each(|_| kiln.key(CTRL | ALT, Key::Minus));
+    assert_eq!(zoom(&kiln), 9.0);
+    kiln.ctrl(Key::Plus);
+    assert_eq!(zoom(&kiln), 9.0, "a module has that key");
+}
+
+#[test]
+fn save_all_saves_every_file_and_closes_none() {
+    let (at, mut kiln) = with_work(1);
+    kiln.ctrl(Key::PageUp);
+    kiln.click("Add one");
+    assert_eq!(kiln.open(), ["0.kdraw*", "1.kdraw*"]);
+    kiln.key(CTRL | ALT, Key::S);
+    kiln.until("both to be saved", |kiln| kiln.open.all().iter().all(|opened| !opened.is_unsaved()));
+    assert_eq!([0, 1].map(|i| strokes(&at.path().join(format!("{i}.kdraw")))), [2, 2]);
+    assert_eq!(kiln.open(), ["0.kdraw", "1.kdraw"]);
+    kiln.key(CTRL | ALT, Key::S);
+    kiln.ctrl(Key::W);
+    assert_eq!(kiln.open(), ["1.kdraw"], "nothing waits any more");
 }

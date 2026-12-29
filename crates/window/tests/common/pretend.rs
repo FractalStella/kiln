@@ -179,7 +179,7 @@ impl Program for Pretended {
     fn places(&self) -> Vec<Place> {
         vec![Place { kind: "team", icon: Icon::Team, ink: GROUP_6, count: 3, tip: "3 cards wait for you".into() }]
     }
-    fn settings(&mut self, _: Option<Option<&'static str>>) -> Option<&'static str> {
+    fn settings(&self) -> Option<&'static str> {
         Some("settings")
     }
     fn topics(&self, kind: Option<&'static str>) -> Vec<Topic> {

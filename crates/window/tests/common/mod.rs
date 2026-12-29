@@ -157,7 +157,7 @@ impl Kiln {
     }
     /// Opens a module from Home.
     pub fn go(&mut self, kind: &str) {
-        self.key(Modifiers::ALT, Key::ArrowLeft);
+        self.key(Modifiers::ALT, Key::Home);
         self.click(&format!("Open {kind}"));
     }
 }

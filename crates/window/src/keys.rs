@@ -2,17 +2,20 @@
 use crate::module::Request;
 use crate::open::OpenId;
 use crate::window::KilnWindow;
-use egui::{Context, Key, Modifiers};
+use egui::Context;
 use kiln_commands::{Fixed, hear, keys::is_recording};
 use kiln_controls::keyboard;
 
 /// A window: that of this open file, or Kiln's own.
 pub(crate) type Where = Option<OpenId>;
 
-/// What a key does in every window. Undo and Redo are in [`EDITS`]; fullscreen is heard in `KilnWindow::start`.
+/// What a key does in every window. Undo and Redo are in [`EDITS`]; fullscreen and the size of the
+/// interface are heard in `KilnWindow::start`.
 const DOES: &[(Fixed, Request)] = &[
+    (Fixed::Home, Request::Home),
     (Fixed::Save, Request::Save),
     (Fixed::SaveAs, Request::SaveAs),
+    (Fixed::SaveAll, Request::SaveAll),
     (Fixed::Open, Request::ChooseFile),
     (Fixed::Close, Request::Close),
     (Fixed::OwnWindow, Request::OwnWindow),
@@ -74,6 +77,11 @@ impl KilnWindow {
                 self.next_module(by, ctx);
             }
         }
+        for (key, by) in [(Fixed::NextFile, 1), (Fixed::FileBefore, -1)] {
+            if key.pressed(ctx) {
+                self.next_file(here, by, ctx);
+            }
+        }
         let Some(kind) = here.and_then(|id| self.open.get(id)).filter(|opened| Some(opened.id) == here).map(|opened| opened.kind) else {
             return;
         };
@@ -87,14 +95,12 @@ impl KilnWindow {
         }
     }
 
-    /// Alt+Left leads Home when the module did not use it.
-    pub(crate) fn keys_left_over(&mut self, ctx: &Context) {
-        if self.open.shown().is_none() || self.is_busy(ctx) || keyboard::is_taken(ctx) || is_recording(ctx) {
-            return;
-        }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft)) {
-            self.show_tab(None, ctx);
-        }
+    /// Shows the file `by` places further, of those that are open in the same module as `here`.
+    fn next_file(&mut self, here: Where, by: i32, ctx: &Context) {
+        let Some(kind) = here.and_then(|id| self.open.get(id)).map(|opened| opened.kind.id) else { return };
+        let files: Vec<OpenId> = self.open.of(kind).map(|opened| opened.id).collect();
+        let at = files.iter().position(|id| Some(*id) == here).unwrap_or_default();
+        self.show_tab(Some(files[(at as i32 + by).rem_euclid(files.len() as i32) as usize]), ctx);
     }
 
     /// Shows the open module `by` places further, with Home before the first.

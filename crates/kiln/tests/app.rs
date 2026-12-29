@@ -2,20 +2,26 @@
 use egui::{Key, Modifiers, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use kiln_commands::{ActionList, fixed, keys};
-use kiln_program::app::App;
+use kiln_program::app::{App, Trouble};
 use kiln_program::arguments::Arguments;
-use kiln_program::modules;
 use kiln_program::place::Follow;
+use kiln_program::{home, modules};
 use kiln_settings::folders::Folders;
+use kiln_updates::update;
+use kiln_window::{Request, Requests};
 use std::path::Path;
 
-/// Starts Kiln in `folder` with these words after its name.
+/// Starts a beta in `folder` with these words after its name.
 fn start(folder: &Path, words: &[&str]) -> Harness<'static, Option<App>> {
+    start_as(folder, words, true)
+}
+
+fn start_as(folder: &Path, words: &[&str], is_beta: bool) -> Harness<'static, Option<App>> {
     let folders = Folders::inside(folder);
-    let arguments = Arguments::read(words.iter().map(Into::into));
+    let arguments = Arguments::read(words.iter().map(Into::into)).unwrap();
     let mut harness = Harness::builder().with_size(vec2(1300.0, 800.0)).with_step_dt(0.05).build_ui_state(
         move |ui, app: &mut Option<App>| {
-            let begin = || App::new(ui.ctx(), folders.clone(), &arguments, Follow::open(&folders.state).ok(), None);
+            let begin = || App::new(ui.ctx(), folders.clone(), &arguments, is_beta).follows(Follow::open(&folders.state).ok());
             app.get_or_insert_with(begin).show(ui, Some(0.004));
         },
         None,
@@ -42,7 +48,7 @@ fn type_in(kiln: &mut Harness<'static, Option<App>>, words: &str) {
 fn the_search_and_the_help_lead_to_the_controls_but_home_does_not() {
     let folder = tempfile::tempdir().unwrap();
     let mut kiln = start(folder.path(), &[]);
-    assert!(shows(&kiln, "No module has moved here yet") && !shows(&kiln, "Controls"));
+    assert!(shows(&kiln, "Nothing here yet") && !shows(&kiln, "Controls"));
     press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::K);
     type_in(&mut kiln, "show the panels");
     press(&mut kiln, Modifiers::NONE, Key::Enter);
@@ -51,7 +57,7 @@ fn the_search_and_the_help_lead_to_the_controls_but_home_does_not() {
         window.open.shown().map(|opened| (opened.kind.id, opened.module.now("panels").on))
     };
     assert_eq!(open(&mut kiln), Some(("gallery", Some(true))));
-    press(&mut kiln, Modifiers::ALT, Key::ArrowLeft);
+    press(&mut kiln, Modifiers::ALT, Key::Home);
     assert_eq!(open(&mut kiln), None);
     press(&mut kiln, Modifiers::NONE, Key::F1);
     kiln.get_by_label("About Controls").click();
@@ -59,7 +65,7 @@ fn the_search_and_the_help_lead_to_the_controls_but_home_does_not() {
     kiln.get_by_label("Open Controls").click();
     kiln.run_steps(4);
     assert_eq!(open(&mut kiln).map(|(id, _)| id), Some("gallery"));
-    assert!(!shows(&kiln, "Help and shortcuts") || kiln.query_by_label("About Controls").is_none());
+    assert!(kiln.query_by_label("About Controls").is_none(), "the help closed");
 }
 
 #[test]
@@ -86,6 +92,63 @@ fn the_timings_come_and_go_with_their_key() {
 fn a_finished_kiln_has_no_way_to_the_controls() {
     assert!(modules::all(false).iter().all(|kind| !modules::HIDDEN.contains(&kind.id)));
     assert!(modules::all(true).iter().any(|kind| kind.id == "gallery"));
+    let folder = tempfile::tempdir().unwrap();
+    let mut kiln = start_as(folder.path(), &["--module", "gallery"], false);
+    assert!(shows(&kiln, "There is no module gallery"));
+    assert_eq!(kiln.query_all_by_label("Search").count(), 1, "Home has no button for a search that finds nothing");
+    press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::K);
+    type_in(&mut kiln, "controls");
+    assert!(!shows(&kiln, "Controls"));
+}
+
+#[test]
+fn home_has_a_button_for_each_module() {
+    let asks = |ui: &mut egui::Ui, asked: &mut Vec<Request>| {
+        let mut kiln = Requests::new(None, None, false);
+        home::show(ui, modules::all(true), true, &mut kiln);
+        asked.extend(kiln.taken().0);
+    };
+    let mut page = Harness::builder().with_size(vec2(400.0, 300.0)).with_context_setup(kiln_look::apply).build_ui_state(asks, vec![]);
+    page.get_by_label("Controls").click();
+    page.run_steps(3);
+    assert_eq!(page.state(), &[Request::Show("gallery")]);
+}
+
+#[test]
+fn what_went_wrong_before_the_window_is_a_message() {
+    let folder = tempfile::tempdir().unwrap();
+    let folders = Folders::inside(folder.path());
+    let trouble = || Some(Trouble { words: "Kiln was not updated", why: "error 5".into() });
+    let mut kiln = Harness::builder().build_ui_state(
+        move |ui, app: &mut Option<App>| {
+            app.get_or_insert_with(|| App::new(ui.ctx(), folders.clone(), &Arguments::default(), true).tells(trouble())).show(ui, None);
+        },
+        None,
+    );
+    kiln.run_steps(4);
+    assert!(shows(&kiln, "Kiln was not updated"));
+}
+
+#[test]
+fn a_new_kiln_gives_its_sign_after_its_first_frame_is_on_the_screen() {
+    let folder = tempfile::tempdir().unwrap();
+    let folders = Folders::inside(folder.path());
+    let note = folder.path().join(".kiln.exe-update/note.json");
+    std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+    let words = serde_json::json!({"from": "0.1.0", "to": "0.2.0", "sha256": "", "settings": folders.settings, "trying": true});
+    std::fs::write(&note, words.to_string()).unwrap();
+    let installed = update::Kiln {
+        version: "0.2.0".parse().unwrap(),
+        program: folder.path().join("kiln.exe"),
+        tools: folders.tools.clone(),
+        settings: folders.settings.clone(),
+    };
+    let ctx = egui::Context::default();
+    let mut app = App::new(&ctx, folders, &Arguments::default(), true).watched(Some(installed));
+    ctx.run_ui(egui::RawInput::default(), |ui| app.show(ui, None)).textures_delta.clear();
+    assert!(note.exists(), "it can still break while it is painted");
+    ctx.run_ui(egui::RawInput::default(), |ui| app.show(ui, None)).textures_delta.clear();
+    assert!(!note.exists());
 }
 
 /// What the user can rely on in every module.

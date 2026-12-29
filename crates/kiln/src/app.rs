@@ -1,13 +1,19 @@
 //! Kiln in its window: what eframe calls.
 use crate::arguments::Arguments;
-use crate::place::Follow;
+use crate::place::{Follow, onto_a_screen};
 use crate::program::Kiln;
 use crate::timings::Timings;
-use crate::version;
-use egui::{Context, Ui};
+use egui::{Context, Rect, Ui, ViewportCommand, pos2, vec2};
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
 use kiln_window::{KilnWindow, Level, Request};
+
+/// What went wrong before the window opened.
+pub struct Trouble {
+    pub words: &'static str,
+    /// What the system said, for the page Messages.
+    pub why: String,
+}
 
 /// Kiln while it runs.
 pub struct App {
@@ -16,27 +22,40 @@ pub struct App {
     place: Option<Follow>,
     /// The Kiln on the disk, until it is told that the window is open.
     installed: Option<update::Kiln>,
+    /// The number of the first frame. egui can draw one frame in several passes, and each calls [`App::show`].
+    first: Option<u64>,
 }
 
 impl App {
-    /// Starts everything that is in the window. `trouble` is what the user must know of the start itself.
-    pub fn new(ctx: &Context, folders: Folders, arguments: &Arguments, place: Option<Follow>, trouble: Option<String>) -> App {
+    /// Starts everything that is in the window. A beta has modules that a finished Kiln does not have.
+    pub fn new(ctx: &Context, folders: Folders, arguments: &Arguments, is_beta: bool) -> App {
         kiln_look::apply(ctx);
-        let mut window = KilnWindow::start(ctx, folders, Box::new(Kiln::new(version::is_beta())));
+        let mut window = KilnWindow::start(ctx, folders, Box::new(Kiln::new(is_beta)));
         for file in &arguments.files {
             // The window can be in another folder than the terminal.
             window.do_it(Request::Open(std::path::absolute(file).unwrap_or_else(|_| file.clone())), ctx);
         }
         if let Some(module) = &arguments.module {
-            match crate::modules::all(version::is_beta()).iter().find(|kind| kind.id == module) {
+            match crate::modules::all(is_beta).iter().find(|kind| kind.id == module) {
                 Some(kind) => window.do_it(Request::Show(kind.id), ctx),
                 None => window.say(Level::Warning, format!("There is no module {module}")),
             }
         }
-        if let Some(trouble) = trouble {
-            window.say(Level::Warning, trouble);
+        App { window, timings: Timings::default(), place: None, installed: None, first: None }
+    }
+
+    /// Writes down where the window is.
+    pub fn follows(mut self, place: Option<Follow>) -> App {
+        self.place = place;
+        self
+    }
+
+    /// Says what went wrong before the window opened.
+    pub fn tells(mut self, trouble: Option<Trouble>) -> App {
+        if let Some(Trouble { words, why }) = trouble {
+            self.window.fail(words, why);
         }
-        App { window, timings: Timings::default(), place, installed: None }
+        self
     }
 
     /// Tells this Kiln on the disk when the window is open: the sign that an update worked.
@@ -58,15 +77,39 @@ impl App {
         if let Some(place) = &mut self.place {
             place.look(&ctx);
         }
-        // The first frame was drawn without trouble.
-        if let Some(installed) = self.installed.take() {
+        // The first frame is on the screen when the second one is drawn: the graphics card had no trouble with it.
+        let frame = ctx.cumulative_frame_nr();
+        if frame == *self.first.get_or_insert(frame) {
+            ctx.request_repaint();
+        } else if let Some(installed) = self.installed.take() {
             installed.started();
+        }
+    }
+
+    /// Moves the window onto a screen when it opened beside all of them: the one it was on is gone.
+    fn come_back(&self, ctx: &Context, frame: &eframe::Frame) {
+        let Some(window) = frame.winit_window() else { return };
+        // Wayland does not say where a window is, and never opens one beside the screens.
+        let Ok(at) = window.outer_position() else { return };
+        let size = window.inner_size();
+        let rect = |x: i32, y: i32, wide: u32, high: u32| Rect::from_min_size(pos2(x as f32, y as f32), vec2(wide as f32, high as f32));
+        let screens = window.available_monitors().map(|screen| {
+            let (at, size) = (screen.position(), screen.size());
+            rect(at.x, at.y, size.width, size.height)
+        });
+        if let Some(better) = onto_a_screen(rect(at.x, at.y, size.width, size.height), &screens.collect::<Vec<_>>()) {
+            let better = better / ctx.pixels_per_point();
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(better.size()));
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(better.min));
         }
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        if self.first.is_none() {
+            self.come_back(ui.ctx(), frame);
+        }
         self.show(ui, frame.info().cpu_usage);
     }
 }

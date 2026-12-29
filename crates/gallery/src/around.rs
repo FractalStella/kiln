@@ -136,7 +136,7 @@ impl WindowPage {
         }
         let kiln =
             Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: Topic::read("# Projects\nA project is a folder.") };
-        match self.help.as_mut().and_then(|help| help.show(ctx, &kiln, &chapters())) {
+        match self.help.as_mut().and_then(|help| help.show(ctx, &kiln, &chapters(), true)) {
             Some(After::Open(_)) => self.help = None,
             Some(After::ChangeKeys(module)) => (self.help, self.keys) = (None, ChangeKeys::of(module)),
             Some(After::Close) => self.help = None,

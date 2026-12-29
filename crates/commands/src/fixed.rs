@@ -6,10 +6,12 @@ use egui::{Context, Event, Key, KeyboardShortcut, Modifiers};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fixed {
     Search,
+    Home,
     Undo,
     Redo,
     Save,
     SaveAs,
+    SaveAll,
     Open,
     New,
     Copy,
@@ -18,9 +20,13 @@ pub enum Fixed {
     Cancel,
     NextModule,
     ModuleBefore,
+    NextFile,
+    FileBefore,
     Close,
     OwnWindow,
     Fullscreen,
+    Larger,
+    Smaller,
     Settings,
     Messages,
     Help,
@@ -29,17 +35,20 @@ pub enum Fixed {
 
 const CTRL: Modifiers = Modifiers::COMMAND;
 const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
 const NONE: Modifiers = Modifiers::NONE;
 
 /// What it does, as the help says it, and its keys.
 type Row = (Fixed, &'static str, &'static [(Modifiers, Key)]);
 
 const ALL: &[Row] = &[
-    (Fixed::Search, "Find a module, a file or a command", &[(CTRL, Key::K), (CTRL, Key::P), (NONE, Key::F3)]),
+    (Fixed::Search, "Find a module, a file or a command", &[(CTRL, Key::K)]),
+    (Fixed::Home, "Home", &[(Modifiers::ALT, Key::Home)]),
     (Fixed::Undo, "Undo", &[(CTRL, Key::Z)]),
     (Fixed::Redo, "Redo", &[(CTRL, Key::Y), (CTRL_SHIFT, Key::Z)]),
     (Fixed::Save, "Save", &[(CTRL, Key::S)]),
     (Fixed::SaveAs, "Save as", &[(CTRL_SHIFT, Key::S)]),
+    (Fixed::SaveAll, "Save all", &[(CTRL_ALT, Key::S)]),
     (Fixed::Open, "Open a file", &[(CTRL, Key::O)]),
     (Fixed::New, "New file", &[(CTRL, Key::N)]),
     (Fixed::Copy, "Copy", &[(CTRL, Key::C)]),
@@ -48,17 +57,21 @@ const ALL: &[Row] = &[
     (Fixed::Cancel, "Cancel, or leave a field", &[(NONE, Key::Escape)]),
     (Fixed::NextModule, "Next open module", &[(CTRL, Key::Tab)]),
     (Fixed::ModuleBefore, "Module before", &[(CTRL_SHIFT, Key::Tab)]),
+    (Fixed::NextFile, "Next open file", &[(CTRL, Key::PageDown)]),
+    (Fixed::FileBefore, "File before", &[(CTRL, Key::PageUp)]),
     (Fixed::Close, "Close", &[(CTRL, Key::W)]),
     (Fixed::OwnWindow, "Move into its own window, or back", &[(CTRL_SHIFT, Key::P)]),
     (Fixed::Fullscreen, "Fullscreen, or back", &[(Modifiers::ALT, Key::Enter)]),
+    (Fixed::Larger, "Larger interface", LARGER),
+    (Fixed::Smaller, "Smaller interface", &[(CTRL_ALT, Key::Minus)]),
     (Fixed::Settings, "Settings", &[(CTRL, Key::Comma)]),
     (Fixed::Messages, "Messages", &[(CTRL_SHIFT, Key::M)]),
     (Fixed::Help, "Help and shortcuts", &[(NONE, Key::F1)]),
-    (Fixed::Timings, "Timings and counters", &[(CTRL_SHIFT, Key::D)]),
+    (Fixed::Timings, "Timings", &[(CTRL_SHIFT, Key::D)]),
 ];
 
-/// Keys that also do the same everywhere, but that a module may use for something else. The help shows them.
-const ALSO: &[(&str, &str)] = &[("Home", "Alt+Left"), ("Larger interface", "Ctrl+Num +"), ("Smaller interface", "Ctrl+-")];
+/// The key with a + needs Shift on some keyboards, and on some it is the one with an =. All are the same key to the user.
+const LARGER: &[(Modifiers, Key)] = &[(CTRL_ALT, Key::Plus), (CTRL_ALT, Key::Equals), (CTRL_ALT.plus(Modifiers::SHIFT), Key::Plus)];
 
 impl Fixed {
     fn row(self) -> &'static Row {
@@ -106,6 +119,8 @@ pub fn of(keys: &KeyboardShortcut) -> Option<Fixed> {
 
 /// What the help lists as the same everywhere: what it does, and its keys.
 pub fn everywhere() -> impl Iterator<Item = (&'static str, String)> {
-    let kept = ALL.iter().map(|row| (row.1, shown_all(&row.0.all_keys().collect::<Vec<_>>())));
-    kept.chain(ALSO.iter().map(|(name, keys)| (*name, (*keys).to_owned())))
+    ALL.iter().map(|row| {
+        let is_larger = row.0 == Fixed::Larger;
+        (row.1, if is_larger { row.0.keys() } else { shown_all(&row.0.all_keys().collect::<Vec<_>>()) })
+    })
 }

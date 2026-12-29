@@ -104,8 +104,8 @@ impl Help {
         Help { module, page: Page::Keys, typed: String::new() }
     }
 
-    /// Draws it. `kiln` is about Kiln itself, `modules` about each module.
-    pub fn show(&mut self, ctx: &Context, kiln: &Chapter, modules: &[Chapter]) -> Option<After> {
+    /// Draws it. `kiln` is about Kiln itself, `modules` about each module. `can_change`: there is a page where keys change.
+    pub fn show(&mut self, ctx: &Context, kiln: &Chapter, modules: &[Chapter], can_change: bool) -> Option<After> {
         let screen = ctx.content_rect().size();
         let (mut open, mut change, mut show) = (true, false, None);
         let window = Window::new("Help and shortcuts").open(&mut open).pivot(Align2::CENTER_CENTER);
@@ -115,7 +115,7 @@ impl Help {
             .default_height(HEIGHT.min(screen.y - 2.0 * gap::XL));
         let had_menu = Popup::is_any_open(ctx);
         let shown = window.show(ctx, |ui| {
-            change = self.bar(ui, modules);
+            change = self.bar(ui, modules, can_change);
             ui.add_space(gap::M);
             show = self.pages(ui, kiln, modules, ui.available_height().max(LEAST_H));
         });
@@ -129,13 +129,14 @@ impl Help {
     }
 
     /// The search, the choice of a module, and the way to where keys change. True when that was pressed.
-    fn bar(&mut self, ui: &mut Ui, modules: &[Chapter]) -> bool {
+    fn bar(&mut self, ui: &mut Ui, modules: &[Chapter], can_change: bool) -> bool {
         ui.horizontal_wrapped(|ui| {
             Field::search(&mut self.typed, "Find an action, a key or a topic").width(SEARCH_W.min(ui.available_width())).show(ui);
             if pick_module(ui, &mut self.module, modules) {
                 self.page = Page::Keys;
             }
-            Button::new("Change keys…").with_icon(Icon::Keyboard).tip("Opens the settings, on Keys").show(ui).clicked()
+            let change = Button::new("Change keys…").with_icon(Icon::Keyboard).tip("Opens the settings, on Keys");
+            change.on_if(can_change).why_off("This Kiln has no settings yet").show(ui).clicked()
         })
         .inner
     }

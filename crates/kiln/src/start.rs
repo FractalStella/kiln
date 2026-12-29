@@ -1,5 +1,5 @@
 //! What happens before the window opens.
-use crate::app::App;
+use crate::app::{App, Trouble};
 use crate::arguments::Arguments;
 use crate::place::Follow;
 use crate::{crash, icon, version};
@@ -11,7 +11,6 @@ use kiln_sharing::driver;
 use kiln_system::background;
 use kiln_updates::update::{self, Start};
 use std::ffi::OsString;
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,32 +29,34 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         let answer = driver::run(&names, &[], |words| eprintln!("{words}"));
         return ExitCode::from(u8::try_from(answer).unwrap_or(1));
     }
-    let read = Arguments::read(arguments.iter().cloned());
+    let read = match Arguments::read(arguments.iter().cloned()) {
+        Ok(read) => read,
+        Err(why) => return fail(why),
+    };
     let Some(folders) = folders(&read) else {
-        eprintln!("The system does not say where Kiln can keep its settings. Start it with --folder FOLDER");
-        return ExitCode::FAILURE;
+        return fail("The system does not say where Kiln can keep its settings. Start it with --folder FOLDER");
     };
     crash::write_reports(Some(folders.state.clone()));
 
     let mut trouble = None;
-    let installed = installed(&folders);
+    let installed = installed(&folders, &read);
     match installed.as_ref().map(|kiln| kiln.at_start(&arguments, PATIENCE)) {
         Some(Start::Leave) => return ExitCode::SUCCESS,
-        Some(Start::NotUpdated(why)) => trouble = Some(format!("Kiln was not updated: {why}")),
+        Some(Start::NotUpdated(why)) => trouble = Some(Trouble { words: "Kiln was not updated", why }),
         Some(Start::Open) | None => {}
     }
     if version::is_beta()
         && read.folder.is_none()
         && let Some(finished) = Folders::of_user(false)
-        && let Err(e) = folders.begin_like(&finished)
+        && let Err(e) = folders.begin_like(&finished, &[kiln_window::UNSAVED, crash::FOLDER])
     {
-        trouble = trouble.or(Some(format!("The settings of your other Kiln could not be copied: {e}")));
+        trouble = trouble.or(Some(Trouble { words: "Your settings from Kiln could not be copied to this beta", why: e.to_string() }));
     }
 
     let place = Follow::open(&folders.state).ok();
     let options = options(place.as_ref());
     let open = move |cc: &eframe::CreationContext<'_>| {
-        let app = App::new(&cc.egui_ctx, folders, &read, place, trouble).watched(installed);
+        let app = App::new(&cc.egui_ctx, folders, &read, version::is_beta()).follows(place).tells(trouble).watched(installed);
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     let ended = eframe::run_native(version::name(), options, Box::new(open));
@@ -64,11 +65,15 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     }
     match ended {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("Kiln's window could not open: {e}");
-            ExitCode::FAILURE
-        }
+        Err(e) => fail(&format!("Kiln's window could not open. A newer driver for the graphics card can help.\n\n{e}")),
     }
+}
+
+/// Says why Kiln does not open. On Windows it has no terminal, so a window of the system says it.
+fn fail(words: &str) -> ExitCode {
+    eprintln!("{words}");
+    kiln_saving::choose::tell(version::name(), words);
+    ExitCode::FAILURE
 }
 
 /// Where this Kiln keeps things. One that was built to work on Kiln has a folder of its own, beside those of the user's Kiln.
@@ -80,14 +85,18 @@ fn folders(arguments: &Arguments) -> Option<Folders> {
     if cfg!(debug_assertions) { Some(Folders::inside(&own.state.with_file_name("development"))) } else { Some(own) }
 }
 
-/// This Kiln, for updates. None for one that was built to work on Kiln: those are never replaced.
-fn installed(folders: &Folders) -> Option<update::Kiln> {
-    if cfg!(debug_assertions) {
+/// This Kiln, for updates. None for one that was built to work on Kiln, or that was started to try
+/// something in another folder: those are never replaced.
+fn installed(folders: &Folders, arguments: &Arguments) -> Option<update::Kiln> {
+    if cfg!(debug_assertions) || arguments.folder.is_some() {
         return None;
     }
-    let files = |folder: &PathBuf| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
-    let settings = files(&folders.settings).filter(|file| file.is_file()).collect();
-    Some(update::Kiln { version: version::version(), program: std::env::current_exe().ok()?, tools: folders.tools.clone(), settings })
+    Some(update::Kiln {
+        version: version::version(),
+        program: std::env::current_exe().ok()?,
+        tools: folders.tools.clone(),
+        settings: folders.settings.clone(),
+    })
 }
 
 /// The window, and the graphics card for what modules draw in 3D.

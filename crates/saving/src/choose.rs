@@ -128,6 +128,11 @@ impl Asked {
     }
 }
 
+/// Shows words in a window of the system, and waits until the user closed it: for when Kiln has no window to say it in.
+pub fn tell(title: &str, words: &str) {
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(title).set_description(words).show();
+}
+
 /// From now on, `instead` answers and no window opens: for tests and pictures.
 pub fn answer_with(ctx: &Context, instead: impl Fn(&Choose) -> Vec<PathBuf> + Send + Sync + 'static) {
     let instead: Instead = Arc::new(instead);

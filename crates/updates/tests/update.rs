@@ -24,12 +24,7 @@ const LONG: Duration = Duration::from_secs(60);
 /// The Kiln at this place. Its folder holds all it has.
 fn kiln(program: PathBuf, version: u64) -> Kiln {
     let folder = program.parent().unwrap();
-    Kiln {
-        version: Version::new(0, version, 0),
-        tools: folder.join("tools"),
-        settings: vec![folder.join("prefs.json"), folder.join("later.json")],
-        program,
-    }
+    Kiln { version: Version::new(0, version, 0), tools: folder.join("tools"), settings: folder.join("settings"), program }
 }
 
 /// An old Kiln in a folder of its own.
@@ -47,7 +42,9 @@ impl Old {
         let folder = tempfile::tempdir().unwrap();
         let kiln = kiln(folder.path().join("kiln.exe"), 1);
         fs::write(&kiln.program, "the old Kiln").unwrap();
-        fs::write(folder.path().join("prefs.json"), "old settings").unwrap();
+        fs::create_dir_all(folder.path().join("settings/favourites")).unwrap();
+        fs::write(folder.path().join("settings/prefs.json"), "old settings").unwrap();
+        fs::write(folder.path().join("settings/favourites/a.json"), "old stars").unwrap();
         Old { folder, kiln, _alone }
     }
 
@@ -68,7 +65,8 @@ impl Old {
     /// Checks that nothing of the update is left, and that the old Kiln is as it was.
     fn check_unchanged(&self) {
         assert_eq!(self.read("kiln.exe").unwrap(), "the old Kiln");
-        assert_eq!((self.read("prefs.json").unwrap().as_str(), self.read("later.json")), ("old settings", None));
+        assert_eq!((self.read("settings/prefs.json").unwrap().as_str(), self.read("settings/later.json")), ("old settings", None));
+        assert_eq!(self.read("settings/favourites/a.json").unwrap(), "old stars");
         assert_eq!((names(&self.update_folder()), self.kiln.ready()), (vec!["lock".into()], None));
         assert!(!self.folder.path().join("kiln.exe.old").exists());
     }
@@ -79,9 +77,16 @@ impl Old {
 
     /// Writes how far an update from 1 to 2 is.
     fn note(&self, trying: bool) {
-        let note = format!(r#"{{"from": "0.1.0", "to": "0.2.0", "sha256": "", "trying": {trying}}}"#);
-        fs::create_dir_all(self.update_folder().join("settings")).unwrap();
-        fs::write(self.update_folder().join("note.json"), note).unwrap();
+        let note = serde_json::json!({
+            "from": "0.1.0", "to": "0.2.0", "sha256": "", "settings": self.kiln.settings, "trying": trying,
+        });
+        fs::create_dir_all(self.update_folder()).unwrap();
+        fs::write(self.update_folder().join("note.json"), note.to_string()).unwrap();
+    }
+
+    /// Keeps the settings, as an update does before the programs change places.
+    fn keep_settings(&self) {
+        kiln_base::files::copy_folder(&self.kiln.settings, &self.update_folder().join("settings"), |_| false).unwrap();
     }
 }
 
@@ -131,7 +136,7 @@ fn a_new_kiln_that_opens_stays() {
 
     assert_eq!(old.start("opens", LONG), Start::Leave);
     assert!(fs::read(&old.kiln.program).unwrap() == itself());
-    assert_eq!(old.read("prefs.json").unwrap(), "new settings");
+    assert_eq!(old.read("settings/prefs.json").unwrap(), "new settings");
     assert_eq!(names(&old.update_folder()), ["lock"]);
     assert!(!old.folder.path().join("kiln.exe.old").exists());
 }
@@ -183,9 +188,10 @@ fn an_update_that_was_cut_off_is_taken_back() {
     // The computer went off right before the programs changed places, and right after.
     for changed in [false, true] {
         old.note(true);
-        fs::write(old.update_folder().join("settings/0"), "old settings").unwrap();
-        fs::write(old.folder.path().join("prefs.json"), "new settings").unwrap();
-        fs::write(old.folder.path().join("later.json"), "new settings").unwrap();
+        old.keep_settings();
+        fs::write(old.folder.path().join("settings/prefs.json"), "new settings").unwrap();
+        fs::write(old.folder.path().join("settings/later.json"), "new settings").unwrap();
+        fs::write(old.folder.path().join("settings/favourites/a.json"), "new stars").unwrap();
         if changed {
             fs::rename(&old.kiln.program, old.folder.path().join("kiln.exe.old")).unwrap();
             fs::write(&old.kiln.program, "the new Kiln").unwrap();
@@ -196,10 +202,27 @@ fn an_update_that_was_cut_off_is_taken_back() {
 }
 
 #[test]
+fn a_finished_kiln_that_fails_gives_the_beta_its_own_settings_back() {
+    let old = Old::new();
+    old.note(true);
+    old.keep_settings();
+    fs::write(old.folder.path().join("settings/prefs.json"), "new settings").unwrap();
+    let others = old.folder.path().join("other");
+    fs::create_dir_all(&others).unwrap();
+    fs::write(others.join("prefs.json"), "of the finished one").unwrap();
+    // The new one runs, and keeps its settings elsewhere.
+    fs::write(old.folder.path().join("kiln.exe.old"), "the old Kiln").unwrap();
+    let new = Kiln { settings: others, ..kiln(old.kiln.program.clone(), 2) };
+    assert!(matches!(new.at_start(&[], LONG), Start::NotUpdated(_)), "the old one is no real program");
+    assert_eq!(old.read("other/prefs.json").unwrap(), "of the finished one");
+    old.check_unchanged();
+}
+
+#[test]
 fn a_new_download_first_puts_the_old_kiln_back() {
     let old = Old::new();
     old.note(true);
-    fs::write(old.update_folder().join("settings/0"), "old settings").unwrap();
+    old.keep_settings();
     fs::rename(&old.kiln.program, old.folder.path().join("kiln.exe.old")).unwrap();
     fs::write(&old.kiln.program, "the new Kiln").unwrap();
     old.prepare(itself());
@@ -210,7 +233,7 @@ fn a_new_download_first_puts_the_old_kiln_back() {
 fn the_new_kiln_takes_an_update_back_when_nobody_watches_it() {
     let old = Old::new();
     old.note(true);
-    fs::write(old.update_folder().join("settings/0"), "old settings").unwrap();
+    old.keep_settings();
     // The old one is this test program, so that it can start.
     fs::write(old.folder.path().join("kiln.exe.old"), itself()).unwrap();
     #[cfg(unix)]
@@ -257,10 +280,10 @@ fn new_kiln(name: &str) -> Kiln {
     let new = kiln(env::current_exe().unwrap(), 2);
     let folder = new.program.parent().unwrap();
     // `cargo test -- --ignored` runs these by themselves, where there is no update.
-    if folder.join("prefs.json").exists() {
+    if new.settings.exists() {
         fs::write(folder.join("ran"), name).unwrap();
         if new.at_start(&[], LONG) == Start::Open {
-            new.settings.iter().for_each(|file| fs::write(file, "new settings").unwrap());
+            ["prefs.json", "later.json"].iter().for_each(|file| fs::write(new.settings.join(file), "new settings").unwrap());
         }
     }
     new
@@ -281,7 +304,7 @@ fn breaks() {
 #[test]
 #[ignore = "a new Kiln for the other tests: its window never opens"]
 fn hangs() {
-    if new_kiln("hangs").program.with_file_name("prefs.json").exists() {
+    if new_kiln("hangs").settings.exists() {
         thread::sleep(LONG);
     }
 }

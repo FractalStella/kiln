@@ -26,6 +26,8 @@ pub(crate) enum Act {
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
     Quit,
+    /// Nothing closes: all is only saved.
+    Stay,
 }
 
 /// Something that waits until work is saved or thrown away.
@@ -77,6 +79,13 @@ impl KilnWindow {
         self.leaving = Some(Leaving { act, left: None });
     }
 
+    /// Saves every file with work that is not saved, one after the other. It asks where one goes that is in no file yet.
+    pub(crate) fn save_all(&mut self) {
+        if self.leaving.is_none() {
+            self.leaving = Some(Leaving { act: Act::Stay, left: Some(self.unsaved_in(&Act::Stay)) });
+        }
+    }
+
     /// Something went wrong or the user cancelled: nothing closes.
     pub(crate) fn stop_leaving(&mut self) {
         self.leaving = None;
@@ -90,7 +99,7 @@ impl KilnWindow {
         let why = match &act {
             Act::Close(_) => "before it closes",
             Act::Project(_) => "before the project closes",
-            Act::Quit => "before Kiln closes",
+            Act::Quit | Act::Stay => "before Kiln closes",
         };
         let title = if let [name] = &names[..] { format!("Save {name}?") } else { format!("Save {}?", count(names.len(), "file")) };
         let dialog = Dialog::new(title).id("kiln_leaving").main("Save").icon(Icon::Save);
@@ -129,7 +138,9 @@ impl KilnWindow {
         }
         let Some(Leaving { act, .. }) = self.leaving.take() else { return };
         // Asks again when the user went on working meanwhile.
-        self.leave(act, ctx);
+        if act != Act::Stay {
+            self.leave(act, ctx);
+        }
         ctx.request_repaint();
     }
 
@@ -142,6 +153,7 @@ impl KilnWindow {
                 }
             }
             Act::Project(folder) => self.change_project(folder, ctx),
+            Act::Stay => {}
             Act::Quit => {
                 self.remember_session();
                 self.may_close = true;

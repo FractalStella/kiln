@@ -4,7 +4,7 @@
 //! goes into menus.
 use crate::module::{Request, Requests};
 use crate::open::{OpenId, Opened};
-use crate::window::KilnWindow;
+use crate::window::{KilnWindow, NO_SETTINGS};
 use egui::{Align, Color32, FontId, Layout, Painter, Pos2, Rect, Response, Sense, Ui, UiBuilder, pos2, vec2};
 use kiln_commands::{Action, ActionList, Fixed};
 use kiln_controls::menu::Item;
@@ -76,7 +76,7 @@ impl KilnWindow {
         ui.spacing_mut().item_spacing.x = gap::S;
         let is_home = self.open.shown().is_none();
         let home = if bar.width() < NAMES_FROM { Button::icon(Icon::Flame, "Kiln") } else { Button::quiet("Kiln").with_icon(Icon::Flame) };
-        let home = home.chosen(is_home).tip("Home: your modules and recent files (Alt+Left)");
+        let home = home.chosen(is_home).tip("Home: your modules and recent files (Alt+Home)");
         if home.show(&mut ui).clicked() {
             self.run(Request::Home, &ui.ctx().clone(), None);
         }
@@ -110,7 +110,7 @@ impl KilnWindow {
             }
         } else {
             let gear = Button::icon(Icon::Gear, "Settings").tip("The look, the keys, updates and all else").keys(Fixed::Settings.keys());
-            if gear.show(ui).clicked() {
+            if gear.on_if(self.program.settings().is_some()).why_off(NO_SETTINGS).show(ui).clicked() {
                 asked = Some(Request::Settings);
             }
             ui.add_space(gap::M);
@@ -226,7 +226,8 @@ impl KilnWindow {
                 ("Help", Icon::Help, Fixed::Help, Request::Help),
                 ("Fullscreen", Icon::Expand, Fixed::Fullscreen, Request::Fullscreen),
             ] {
-                if Item::new(name).icon(icon).keys(key.keys()).show(ui).clicked() {
+                let is_on = request != Request::Settings || self.program.settings().is_some();
+                if Item::new(name).icon(icon).keys(key.keys()).on_if(is_on).why_off(NO_SETTINGS).show(ui).clicked() {
                     asked = Some(request);
                 }
             }
@@ -248,12 +249,14 @@ impl KilnWindow {
         let new = files.map(|opened| Request::New(opened.kind.id));
         let own = if opened.is_some_and(|opened| opened.away) { "Move back into Kiln's window" } else { "Move into its own window" };
         let file = files.and_then(|opened| opened.file.as_deref());
+        let unsaved = self.open.all().iter().any(Opened::is_unsaved);
         let single = files.map_or(Err(none), |_| self.can_be_single(file));
         let rows = [
             ("New file", Icon::Plus, Some(Fixed::New), new, none),
             ("Open…", Icon::Folder, Some(Fixed::Open), Some(Request::ChooseFile), ""),
             ("Save", Icon::Save, Some(Fixed::Save), files.map(|_| Request::Save), none),
             ("Save as…", Icon::Save, Some(Fixed::SaveAs), files.map(|_| Request::SaveAs), none),
+            ("Save all", Icon::Save, Some(Fixed::SaveAll), unsaved.then_some(Request::SaveAll), "Everything is saved"),
             ("Save a copy as one file…", Icon::Export, None, single.ok().map(|_| Request::SaveSingle), single.err().unwrap_or_default()),
             ("Rename…", Icon::Rename, None, file.map(|_| Request::Rename), if files.is_some() { "Save it first" } else { none }),
             (own, Icon::PopOut, Some(Fixed::OwnWindow), opened.map(|_| Request::OwnWindow), "Open a module first"),

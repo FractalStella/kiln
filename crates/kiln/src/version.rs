@@ -9,7 +9,13 @@ pub const VERSION: &str = match option_env!("KILN_VERSION") {
 
 /// The version, to compare it.
 pub fn version() -> Version {
-    Version::parse(VERSION).unwrap_or(Version::new(0, 0, 0))
+    read(VERSION)
+}
+
+/// Reads a version. One that cannot be read counts as a beta: it must not touch what a finished Kiln keeps.
+pub fn read(version: &str) -> Version {
+    let unknown = || Version { pre: semver::Prerelease::new("unknown").unwrap_or_default(), ..Version::new(0, 0, 0) };
+    Version::parse(version).unwrap_or_else(|_| unknown())
 }
 
 /// Whether it is not a finished version: a beta, or one that was built to work on Kiln.

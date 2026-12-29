@@ -56,8 +56,9 @@ impl Folders {
     }
 
     /// Begins with a copy of the settings of another Kiln, and of what it remembers. For the first start of a beta: later
-    /// this does nothing. When it is stopped halfway, the next start does it again.
-    pub fn begin_like(&self, other: &Folders) -> Result<()> {
+    /// this does nothing. When it is stopped halfway, the next start does it again. `without` are the parts of `state/` that
+    /// belong to the other Kiln alone ("window/unsaved").
+    pub fn begin_like(&self, other: &Folders, without: &[&str]) -> Result<()> {
         let half = self.settings.with_extension("part");
         if (self.settings.exists() || self.state.exists()) && !half.exists() {
             return Ok(());
@@ -72,7 +73,7 @@ impl Folders {
                 if part.exists() && part != half {
                     fs::remove_dir_all(&part)?;
                 }
-                copy_folder(from, &part, |_| false)?;
+                copy_folder(from, &part, |path| without.iter().any(|name| path == other.state.join(name)))?;
                 fs::rename(part, to)?;
             }
         }

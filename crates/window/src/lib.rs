@@ -10,6 +10,8 @@
 //! window.show(ui); // every frame
 //! ```
 
+/// Where the copies of unsaved work are, in `state/`. Only the Kiln that made them may touch them.
+pub const UNSAVED: &str = "window/unsaved";
 pub mod copies;
 mod file_tabs;
 mod files;

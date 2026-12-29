@@ -150,6 +150,8 @@ pub enum Request {
     ForgetRecent(Option<&'static str>),
     Save,
     SaveAs,
+    /// Saves every file with work that is not saved.
+    SaveAll,
     /// Saves a copy of a document as one file, with its pictures and sounds in it, to send to someone.
     SaveSingle,
     /// Gives the file another name.
@@ -182,10 +184,11 @@ pub struct Requests<'a> {
 }
 
 /// A message, and the raw text that belongs to it.
-pub(crate) type Said = (Level, String, Option<String>);
+pub type Said = (Level, String, Option<String>);
 
 impl<'a> Requests<'a> {
-    pub(crate) fn new(project: Option<&'a Project>, file: Option<&'a Path>, own_window: bool) -> Self {
+    /// For what draws a module or Home.
+    pub fn new(project: Option<&'a Project>, file: Option<&'a Path>, own_window: bool) -> Self {
         Requests { project, file, own_window, asked: Vec::new(), said: Vec::new() }
     }
     /// Asks for something.
@@ -201,7 +204,7 @@ impl<'a> Requests<'a> {
         self.said.push((level, words.into(), Some(details.into())));
     }
     /// What was asked and said.
-    pub(crate) fn taken(self) -> (Vec<Request>, Vec<Said>) {
+    pub fn taken(self) -> (Vec<Request>, Vec<Said>) {
         (self.asked, self.said)
     }
 }

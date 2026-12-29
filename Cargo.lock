@@ -2125,6 +2125,7 @@ dependencies = [
  "kiln_gallery",
  "kiln_look",
  "kiln_pictures",
+ "kiln_saving",
  "kiln_settings",
  "kiln_sharing",
  "kiln_system",

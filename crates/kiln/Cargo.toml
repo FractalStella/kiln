@@ -23,6 +23,7 @@ kiln_controls = { path = "../controls" }
 kiln_gallery = { path = "../gallery" }
 kiln_look = { path = "../look" }
 kiln_pictures = { path = "../pictures" }
+kiln_saving = { path = "../saving" }
 kiln_settings = { path = "../settings" }
 kiln_sharing = { path = "../sharing" }
 kiln_system = { path = "../system" }

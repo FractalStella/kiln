@@ -12,11 +12,11 @@
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kiln_base::files::{save_file, save_json};
+use kiln_base::files::{copy_folder, files_in, save_file, save_json};
 use kiln_base::text::sha256_hex;
 use kiln_downloads::get::{Error, Progress, Result, Source, get};
 use kiln_downloads::place::{delete_old, has_old, swap, take_back};
@@ -40,8 +40,8 @@ pub struct Kiln {
     pub program: PathBuf,
     /// The folder for the engine, the scripts and all tools.
     pub tools: PathBuf,
-    /// The files that a newer Kiln may write in its own way. They come back with the old one.
-    pub settings: Vec<PathBuf>,
+    /// The folder with what the user chose. A newer Kiln may write it in its own way, so it comes back with the old one.
+    pub settings: PathBuf,
 }
 
 /// A new version to change to.
@@ -71,6 +71,8 @@ struct Note {
     to: Version,
     /// The checksum of the new program.
     sha256: String,
+    /// The settings of the old one. The new one can have another folder for its own, when only one of them is a beta.
+    settings: PathBuf,
     /// The new one is being put in its place and tried.
     trying: bool,
 }
@@ -96,7 +98,13 @@ impl Kiln {
         for tool in missing() {
             tool.install(&self.tools, progress)?;
         }
-        self.write(&Note { from: self.version.clone(), to: update.version.clone(), sha256, trying: false })?;
+        self.write(&Note {
+            from: self.version.clone(),
+            to: update.version.clone(),
+            sha256,
+            settings: self.settings.clone(),
+            trying: false,
+        })?;
         Ok(())
     }
 
@@ -157,10 +165,13 @@ impl Kiln {
         if has_old(&self.program) {
             return Err(Error::Failed("An older Kiln is still open. Close it and try again".into()));
         }
-        for (file, kept) in self.kept_settings() {
-            if file.exists() {
-                save_file(kept, fs::read(file)?)?;
-            }
+        let kept = self.kept_settings();
+        if kept.exists() {
+            fs::remove_dir_all(&kept)?;
+        }
+        fs::create_dir_all(&kept)?;
+        if note.settings.is_dir() {
+            copy_folder(&note.settings, &kept, |_| false)?;
         }
         self.write(&Note { trying: true, ..note.clone() })?;
         swap(&self.new_program(), &self.program)?;
@@ -209,13 +220,21 @@ impl Kiln {
 
     /// Puts back what `change` changed, if it came that far.
     fn put_back(&self) -> std::io::Result<()> {
-        if self.note().is_some_and(|note| note.trying) {
+        if let Some(note) = self.note().filter(|note| note.trying) {
             take_back(&self.program)?;
-            for (file, kept) in self.kept_settings() {
-                if kept.exists() {
-                    save_file(file, fs::read(kept)?)?;
-                } else if file.exists() {
-                    fs::remove_file(file)?;
+            let kept = self.kept_settings();
+            // Without the copies nothing is known about the settings, so they stay.
+            if kept.is_dir() {
+                let inside = |folder: &Path| -> Vec<PathBuf> {
+                    let files = files_in(folder, |_| false, |_| true);
+                    files.iter().filter_map(|file| file.strip_prefix(folder).ok().map(Path::to_owned)).collect()
+                };
+                let old = inside(&kept);
+                for file in &old {
+                    save_file(note.settings.join(file), fs::read(kept.join(file))?)?;
+                }
+                for file in inside(&note.settings).iter().filter(|file| !old.contains(file)) {
+                    fs::remove_file(note.settings.join(file))?;
                 }
             }
         }
@@ -248,9 +267,9 @@ impl Kiln {
         self.folder().join("note.json")
     }
 
-    /// Each file with settings, and where it is kept during the update.
-    fn kept_settings(&self) -> impl Iterator<Item = (&PathBuf, PathBuf)> {
-        self.settings.iter().enumerate().map(|(i, file)| (file, self.folder().join("settings").join(i.to_string())))
+    /// Where the settings of the old Kiln are kept during the update.
+    fn kept_settings(&self) -> PathBuf {
+        self.folder().join("settings")
     }
 
     /// Tells whether there is an update that is ready or being tried. The new Kiln takes the note away as its sign.

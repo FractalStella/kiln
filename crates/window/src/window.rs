@@ -42,10 +42,12 @@ pub trait Program {
     fn places(&self) -> Vec<Place> {
         vec![]
     }
-    /// The id of the module with the settings, and that page with the keys of a module when `keys_of` names one.
-    fn settings(&mut self, _keys_of: Option<Option<&'static str>>) -> Option<&'static str> {
+    /// The id of the module with the settings. None while this Kiln has none: what leads there is off then.
+    fn settings(&self) -> Option<&'static str> {
         None
     }
+    /// Turns the settings to the keys of a module, or of all. They are shown next.
+    fn turn_to_keys(&mut self, _of: Option<&'static str>) {}
     /// Draws what is in the top bar only at times: new work of the team, an update. Laid out from the right.
     fn passing(&mut self, _ui: &mut Ui, _kiln: &mut Requests) {}
     /// The help texts of a module, or of Kiln itself.
@@ -63,6 +65,9 @@ pub trait Program {
     /// Another project is open, or none.
     fn project_changed(&mut self, _project: Option<&Project>) {}
 }
+
+/// Why the ways to the settings are off.
+pub(crate) const NO_SETTINGS: &str = "This Kiln has no settings yet";
 
 /// A button of the top bar that leads to a module.
 #[derive(Clone, Debug)]
@@ -158,7 +163,7 @@ impl KilnWindow {
         self.messages.say(level, words, None);
     }
     /// Shows that something failed. The page Messages has what the system said.
-    pub(crate) fn fail(&mut self, words: impl Into<String>, why: impl ToString) {
+    pub fn fail(&mut self, words: impl Into<String>, why: impl ToString) {
         self.messages.say(Level::Error, words, Some(why.to_string()));
     }
 
@@ -205,7 +210,6 @@ impl KilnWindow {
         self.own_windows(&ctx);
         self.hide_others(&ctx);
         self.over(&ctx, None);
-        self.keys_left_over(&ctx);
         self.go_on_leaving(&ctx);
         let fell: Vec<_> = self.open.all().iter().filter_map(|opened| Some((opened.id, opened.fell.take()?))).collect();
         fell.into_iter().for_each(|(id, why)| self.breaks(id, why, &ctx));
@@ -358,6 +362,7 @@ impl KilnWindow {
                 self.over = here;
                 self.save(id, request == Request::SaveAs, ctx);
             }
+            Request::SaveAll => self.save_all(),
             Request::SaveSingle => {
                 if let Some(id) = about {
                     self.choose_single(id, ctx);
@@ -397,9 +402,9 @@ impl KilnWindow {
                 let kind = about.and_then(|id| self.open.get(id)).map(|opened| opened.kind.id);
                 (self.help, self.over) = (Some(Help::about(kind)), here);
             }
-            Request::Settings => match self.program.settings(None) {
+            Request::Settings => match self.program.settings() {
                 Some(kind) => _ = self.show_kind(kind, ctx),
-                None => self.say(Level::Info, "This Kiln has no page with settings"),
+                None => self.say(Level::Info, NO_SETTINGS),
             },
             Request::Messages => (self.page_of_messages, self.over) = (true, here),
             Request::Project(folder) => self.leave(Act::Project(folder), ctx),

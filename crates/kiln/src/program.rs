@@ -25,7 +25,7 @@ impl Program for Kiln {
     }
     fn home(&mut self, ui: &mut Ui, kiln: &mut Requests) {
         let shown: Vec<_> = self.kinds.iter().copied().filter(|kind| !modules::HIDDEN.contains(&kind.id)).collect();
-        home::show(ui, &shown, kiln);
+        home::show(ui, &shown, !self.kinds.is_empty(), kiln);
     }
     fn topics(&self, kind: Option<&'static str>) -> Vec<Topic> {
         if kind.is_none() { Topic::read(include_str!("../assets/help.txt")) } else { vec![] }

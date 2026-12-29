@@ -1,15 +1,20 @@
 //! Home, until the real one moves: a plain list of the modules.
 use egui::{Frame, ScrollArea, Ui};
-use kiln_controls::{Button, message};
+use kiln_controls::Button;
+use kiln_controls::message::Card;
 use kiln_look::Icon;
+use kiln_look::colours::ACCENT;
 use kiln_look::sizes::gap;
 use kiln_window::{Kind, Request, Requests};
 
-/// Draws a button for each module.
-pub fn show(ui: &mut Ui, kinds: &[&'static Kind], kiln: &mut Requests) {
+/// Draws a button for each module of `kinds`. `can_search`: the search finds something, also when nothing is here.
+pub fn show(ui: &mut Ui, kinds: &[&'static Kind], can_search: bool, kiln: &mut Requests) {
     if kinds.is_empty() {
-        let about = "Kiln is being rebuilt piece by piece, and its modules come back one after the other. The search finds what is there.";
-        message::empty_note(ui, Icon::Flame, "No module has moved here yet", about);
+        let card = Card::new(Icon::Flame, ACCENT, "Nothing here yet", "The modules of Kiln come back one after the other.");
+        let card = if can_search { card.action_with_icon(Icon::Search, "Search") } else { card };
+        if card.show(ui, ui.max_rect()).is_some() {
+            kiln.ask(Request::Search);
+        }
         return;
     }
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {

@@ -204,7 +204,7 @@ The editor is in `crates/code`. Every module that shows code uses it, also for c
 What a module can do is an `Action` in an `ActionList` of `crates/commands`: its name, icon, tip and keys are written there and nowhere else. A menu takes `ActionList::as_item`, a bar `ActionList::as_button`. Every module has a list, also when it has no keys.
 
 - **The user can change** every key of a module, in the settings; the help (F1) only shows them. `Keys` knows which ones count now, so a text never names a key itself.
-- **Kiln's own keys** (`crates/commands/src/fixed.rs`) do the same everywhere. No action can take them.
+- **Kiln's own keys** (`crates/commands/src/fixed.rs`) do the same everywhere. No action can take them. `docs/keys.md` has what modules share.
 - **Space** plays when it is let go, and not when the mouse was pressed meanwhile: held with a drag it moves the view. An action that cannot wait says so (`Action::at_once`).
 - **While the user types**, only keys with Ctrl or Alt and the F keys run something, and never the arrows, Delete or Ctrl+A. A control reached with Tab keeps Space, Enter and the arrows.
 - **Two actions with the same keys** are allowed: the user sees a warning beside both, and keys that the user gave win over those an action has by itself. Between two lists there is no warning: what is under the pointer (the UV layout) hears its keys before the rest of the module does.

@@ -29,10 +29,11 @@ impl KilnWindow {
             (Fixed::Open, Icon::Folder, Some(Request::ChooseFile)),
             (Fixed::Save, Icon::Save, here.filter(|opened| opened.kind.files.is_some()).map(|_| Request::Save)),
             (Fixed::SaveAs, Icon::Save, here.filter(|opened| opened.kind.files.is_some()).map(|_| Request::SaveAs)),
+            (Fixed::SaveAll, Icon::Save, Some(Request::SaveAll)),
             (Fixed::Close, Icon::Close, here.map(|_| Request::Close)),
             (Fixed::OwnWindow, Icon::PopOut, here.map(|_| Request::OwnWindow)),
             (Fixed::Fullscreen, Icon::Expand, Some(Request::Fullscreen)),
-            (Fixed::Settings, Icon::Gear, Some(Request::Settings)),
+            (Fixed::Settings, Icon::Gear, self.program.settings().map(|_| Request::Settings)),
             (Fixed::Messages, Icon::Info, Some(Request::Messages)),
             (Fixed::Help, Icon::Help, Some(Request::Help)),
         ];
@@ -100,14 +101,13 @@ impl KilnWindow {
         let Some(mut help) = self.help.take() else { return };
         let kiln = Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: self.program.topics(None) };
         let modules: Vec<Chapter> = self.program.kinds().iter().map(|kind| self.chapter(kind)).collect();
-        match help.show(ctx, &kiln, &modules) {
+        match help.show(ctx, &kiln, &modules, self.program.settings().is_some()) {
             None => self.help = Some(help),
             Some(After::Close) => {}
             Some(After::Open(kind)) => self.run(Request::Show(kind), ctx, None),
             Some(After::ChangeKeys(of)) => {
-                if let Some(kind) = self.program.settings(Some(of)) {
-                    self.show_kind(kind, ctx);
-                }
+                self.program.turn_to_keys(of);
+                self.run(Request::Settings, ctx, None);
             }
         }
     }
