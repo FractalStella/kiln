@@ -5,7 +5,8 @@
 //! composes that frame.
 use super::super::buf::PixBuf;
 use super::folders::Node;
-use super::{Layer, Stack};
+use super::{Correction, Layer, Stack};
+use std::sync::Arc;
 
 /// One of a layer's pictures, each a texture of its own on the GPU.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -13,6 +14,8 @@ pub enum Picture {
     Pixels,
     Mask,
     Effects,
+    /// A correction layer's table (`colour_map::Map::table`).
+    Table,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -40,6 +43,8 @@ pub struct Draw {
     pub masked: bool,
     /// Cut to the alpha of this layer's pixels (a clipped layer's base).
     pub clip: Option<u32>,
+    /// A correction layer: what is under it goes through this.
+    pub correction: Option<Arc<Correction>>,
 }
 
 /// The layer a clipped layer above it is cut to, as `seen_in` keeps it in `base_alpha`.
@@ -49,7 +54,8 @@ enum Base {
     Nothing,
     /// A shown plain layer: its pixels' alpha, and its opacity.
     Layer(u32, f32),
-    /// A shown folder, or a layer whose alpha also has its mask or effects in it: no texture holds that alpha.
+    /// A shown folder or correction, or a layer whose alpha also has its mask or effects in it: no texture holds that
+    /// alpha.
     Unsupported,
 }
 
@@ -79,7 +85,7 @@ impl Stack {
             if !l.clipped {
                 base = match () {
                     _ if !l.shown => Base::Nothing,
-                    _ if folder || masked || effects => Base::Unsupported,
+                    _ if folder || masked || effects || l.correction.is_some() => Base::Unsupported,
                     _ => Base::Layer(l.uid, l.opacity),
                 };
             }
@@ -108,8 +114,17 @@ impl Stack {
                     out.push(Step::Begin { opacity: l.opacity, mode: l.mode });
                     if effects {
                         // As in `seen_in`: the contents mixed on their own, then over the folder's effects picture.
-                        let draw =
-                            Draw { k, uid: l.uid, picture: Picture::Effects, opacity: 1.0, mode: 0, tint: None, masked: false, clip: None };
+                        let draw = Draw {
+                            k,
+                            uid: l.uid,
+                            picture: Picture::Effects,
+                            opacity: 1.0,
+                            mode: 0,
+                            tint: None,
+                            masked: false,
+                            clip: None,
+                            correction: None,
+                        };
                         out.push(Step::Draw(draw));
                         out.push(Step::Begin { opacity: 1.0, mode: 0 });
                         self.plan_level(inside, live, out)?;
@@ -119,11 +134,26 @@ impl Stack {
                     }
                     out.push(Step::End);
                 }
+                Node::Layer(_) if l.correction.is_some() => {
+                    let (opacity, correction) = (l.opacity * base_opacity, l.correction.clone());
+                    let d = Draw { k, uid: l.uid, picture: Picture::Table, opacity, mode: l.mode, tint: None, masked, clip, correction };
+                    out.push(Step::Draw(d));
+                }
                 Node::Layer(_) if effects => {
                     if clip.is_some() {
                         return None;
                     }
-                    let draw = |picture, tint, masked| Draw { k, uid: l.uid, picture, opacity: 1.0, mode: 0, tint, masked, clip: None };
+                    let draw = |picture, tint, masked| Draw {
+                        k,
+                        uid: l.uid,
+                        picture,
+                        opacity: 1.0,
+                        mode: 0,
+                        tint,
+                        masked,
+                        clip: None,
+                        correction: None,
+                    };
                     out.push(Step::Begin { opacity: l.opacity, mode: l.mode });
                     out.push(Step::Draw(draw(Picture::Effects, None, false)));
                     out.push(Step::Draw(draw(Picture::Pixels, tint, masked)));
@@ -131,7 +161,7 @@ impl Stack {
                 }
                 Node::Layer(_) => {
                     let opacity = l.opacity * base_opacity;
-                    let d = Draw { k, uid: l.uid, picture: Picture::Pixels, opacity, mode: l.mode, tint, masked, clip };
+                    let d = Draw { k, uid: l.uid, picture: Picture::Pixels, opacity, mode: l.mode, tint, masked, clip, correction: None };
                     out.push(Step::Draw(d));
                 }
             }
@@ -139,18 +169,21 @@ impl Stack {
         Some(())
     }
     /// Every pixel and mask buffer with its layer's uid, the live one included where it belongs (as `pixels` and
-    /// `mask_px` find them), for the GPU stack to copy what changed. Folders have no pictures.
+    /// `mask_px` find them), for the GPU stack to copy what changed. Folders have no pictures, and
+    /// correction layers only their mask.
     pub fn picture_bufs<'a>(&'a mut self, live: &'a mut PixBuf) -> Vec<(u32, Picture, &'a mut PixBuf)> {
         let (active, mask_edit) = (self.active, self.mask_edit);
         let mut out = vec![];
-        if !self.list[active].folder {
-            out.push((self.list[active].uid, if mask_edit { Picture::Mask } else { Picture::Pixels }, live));
+        let current = &self.list[active];
+        if !current.folder && (mask_edit || current.correction.is_none()) {
+            out.push((current.uid, if mask_edit { Picture::Mask } else { Picture::Pixels }, live));
         }
         for (k, l) in self.list.iter_mut().enumerate() {
             if l.folder {
                 continue;
             }
-            if (k != active || mask_edit)
+            if l.correction.is_none()
+                && (k != active || mask_edit)
                 && let Some(b) = l.buf.as_mut()
             {
                 out.push((l.uid, Picture::Pixels, b));

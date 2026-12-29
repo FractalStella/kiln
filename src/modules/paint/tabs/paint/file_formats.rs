@@ -240,7 +240,14 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
             // masked and tinted, the effects under it, one layer. A layer of its own under it would take the opacity
             // and mode a second time and, under a clipped layer, break the clipping. The mask is in the pixels then,
             // since in Paint it does not cut the effects.
-            let pixels = stack.pixels(k, live);
+            // PSD readers would need the same maths for a correction: it goes out as a picture of what it makes of the
+            // layers under it, with its opacity, mode, mask and clipping.
+            let made = l.correction.as_ref().map(|c| {
+                let mut under = stack.picture_under(live, k, 1);
+                c.map().run(&mut under.d);
+                PixBuf::new(live.w, live.h, under.d)
+            });
+            let pixels = made.as_ref().unwrap_or(stack.pixels(k, live));
             let baked = fx.get(k).and_then(|f| f.as_ref()).map(|f| {
                 let mask = stack.mask_values(k, live);
                 let px = (0..(live.w * live.h) as usize)

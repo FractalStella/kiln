@@ -219,26 +219,11 @@ fn rows_mut(img: &mut Img) -> impl IndexedParallelIterator<Item = &mut [u8]> {
     let n = (img.w * 4).max(4) as usize;
     img.d.par_chunks_mut(n)
 }
-pub fn invert(img: &mut Img) {
-    img.d.par_chunks_mut(4).for_each(|p| {
-        p[0] = 255 - p[0];
-        p[1] = 255 - p[1];
-        p[2] = 255 - p[2];
-    });
-}
 pub fn psx15(img: &mut Img) {
     img.d.par_chunks_mut(4).for_each(|p| {
         for k in 0..3 {
             let v = p[k] >> 3;
             p[k] = (v << 3) | (v >> 2);
-        }
-    });
-}
-pub fn posterize(img: &mut Img, levels: i32) {
-    let s = 255.0 / (levels.max(2) - 1) as f32;
-    img.d.par_chunks_mut(4).for_each(|p| {
-        for k in 0..3 {
-            p[k] = ((p[k] as f32 / s).round() * s).round().clamp(0.0, 255.0) as u8;
         }
     });
 }
@@ -656,49 +641,6 @@ pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
         }
     });
     o
-}
-pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {
-    let f = (100.0 + con) / 100.0;
-    let cf = f * f;
-    img.d.par_chunks_mut(4).for_each(|p| {
-        let (r, g, b) = (p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0);
-        let mx = r.max(g).max(b);
-        let mn = r.min(g).min(b);
-        let l = (mx + mn) / 2.0;
-        let dl = mx - mn;
-        let (mut hh, mut s) = (0.0, 0.0);
-        if dl > 0.0 {
-            s = if l > 0.5 { dl / (2.0 - mx - mn) } else { dl / (mx + mn) };
-            hh = if mx == r {
-                (g - b) / dl + if g < b { 6.0 } else { 0.0 }
-            } else if mx == g {
-                (b - r) / dl + 2.0
-            } else {
-                (r - g) / dl + 4.0
-            };
-            hh *= 60.0;
-        }
-        hh = (hh + hue + 360.0).rem_euclid(360.0);
-        s = (s * (100.0 + sat) / 100.0).clamp(0.0, 1.0);
-        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
-        let pp = 2.0 * l - q;
-        let hf = |t: f32| {
-            let t = (t + 360.0).rem_euclid(360.0);
-            if t < 60.0 {
-                pp + (q - pp) * t / 60.0
-            } else if t < 180.0 {
-                q
-            } else if t < 240.0 {
-                pp + (q - pp) * (240.0 - t) / 60.0
-            } else {
-                pp
-            }
-        };
-        let o = if s == 0.0 { [l, l, l] } else { [hf(hh + 120.0), hf(hh), hf(hh - 120.0)] };
-        for k in 0..3 {
-            p[k] = (((o[k] * 255.0 + bri * 2.55) - 128.0) * cf + 128.0).round().clamp(0.0, 255.0) as u8;
-        }
-    });
 }
 pub fn quantize_palette(img: &mut Img, pal: &[[u8; 3]]) {
     if pal.is_empty() {

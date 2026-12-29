@@ -136,8 +136,8 @@ impl Stack {
             l.open = m["open"].as_bool().unwrap_or(true);
             let buf = read(k);
             any |= buf.is_some();
-            // A folder or a ruler layer has no pixels to lose.
-            if buf.is_none() && !l.folder && l.rulers.is_none() {
+            // A folder, a ruler or a correction layer has no pixels to lose.
+            if buf.is_none() && !l.folder && l.rulers.is_none() && l.correction.is_none() {
                 l.unread = Some(bytes(k));
             }
             l.buf = Some(buf.unwrap_or_else(|| blank(0)));

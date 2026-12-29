@@ -197,12 +197,7 @@ impl Paint {
                         (false, false) => Sample::Layer,
                     };
                     let (w, h) = (doc.buf.w, doc.buf.h);
-                    // The picks belong to the canvas the layer panel last showed.
-                    let picked: Vec<u32> = if self.layer_list.layer_marks_doc == Some(doc.id) {
-                        self.layer_list.layer_marks.iter().copied().collect()
-                    } else {
-                        vec![]
-                    };
+                    let picked = self.picked(doc);
                     let src = doc.sampled(from, &picked);
                     let spans = if !range {
                         super::fill::region(&src, w, h, x, y, eo.tol, None, eo.fill_gap, 0)

@@ -209,3 +209,9 @@ pub fn numbered_name(base: &str, gap: &str, taken: impl Fn(&str) -> bool) -> Str
 pub fn names(typed: &str) -> Vec<String> {
     typed.split(',').map(str::trim).filter(|name| !name.is_empty()).map(String::from).collect()
 }
+
+/// `text` with its first letter a capital.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
+}

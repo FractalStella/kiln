@@ -3,6 +3,7 @@
 //! Paint's rules it follows so Paint's GPU and CPU pictures agree: `DrawLayer::tint_as_colour` is Paint's layer
 //! colour (layers::tinted), and Dissolve's `dissolve_roll` must stay identical to Paint's `layers::dissolve_roll`
 //! (Rig 2D's Dissolve uses the same pattern).
+use crate::gfx::colour_map::Map;
 use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::sync::Arc;
@@ -198,6 +199,9 @@ pub struct DrawLayer<'a> {
     pub rt_masks: Vec<Arc<GpuMask>>,
     pub fx: Option<crate::screenfx::FxPass>,
     pub grp: u8,
+    /// Not a picture: what is under it goes through this map, and `color` is its `Map::table`. Opacity, masks, clip
+    /// and blend mode act on the corrected colours.
+    pub correct: Option<&'a Map>,
 }
 
 #[repr(C)]
@@ -215,6 +219,7 @@ struct LayerU {
     clip: [f32; 4],
     flags: [u32; 4],
     shade: [f32; 4],
+    map: [[f32; 4]; 3],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -491,10 +496,12 @@ impl Compositor {
                 refr.is_some() as u32
                     | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1
                     | (l.tint_as_colour as u32) << 2
-                    | (self.linear as u32) << 3,
+                    | (self.linear as u32) << 3
+                    | l.correct.map_or(0, |m| 1 << 4 | m.index() << 5),
                 premul as u32,
             ],
             shade: l.shade,
+            map: l.correct.map_or([[0.0; 4]; 3], Map::uniform),
         };
         let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
@@ -729,6 +736,7 @@ impl Compositor {
                     let begin = &layers[b];
                     let (wf, hf) = (w as f32, h as f32);
                     let gl = DrawLayer {
+                        correct: None,
                         shade: [0.0; 4],
                         color: &pool[open.len() + 1].stage,
                         geo: &self.full_geo,

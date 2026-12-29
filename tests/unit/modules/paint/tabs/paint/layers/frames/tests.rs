@@ -181,3 +181,16 @@ fn only_a_moving_picture_is_an_animation() {
     assert_eq!((a.pictures.len(), a.ms.len()), (2, 2));
     assert_eq!((a.pictures[0][..4].to_vec(), a.pictures[1][..4].to_vec()), (RED.to_vec(), BLUE.to_vec()));
 }
+
+#[test]
+fn the_frame_stays_when_the_current_layer_is_dragged_out_of_it() {
+    let (mut s, mut b) = two();
+    s.step_frame(&mut b, -1);
+    s.step_frame(&mut b, 1);
+    s.add(&mut b, None, None);
+    let shown = s.frame_uid();
+    let (own, frame) = (s.list[s.active].uid, s.frame_at().unwrap());
+    s.move_many(&mut b, &[own], frame, super::super::Place::Below);
+    assert!(s.list[s.active].uid == own && s.list[s.active].parent == 0);
+    assert_eq!(s.frame_uid(), shown);
+}

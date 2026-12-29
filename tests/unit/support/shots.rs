@@ -66,12 +66,14 @@ impl Driver {
         let mut events = Some(events);
         for _ in 0..n {
             self.frames += 1;
-            let input = egui::RawInput {
+            let mut input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.size.0 as f32, self.size.1 as f32))),
                 time: Some(f64::from(self.frames) * 0.033),
                 events: events.take().unwrap_or_default(),
                 ..Default::default()
             };
+            // As the app does for each window, so a drag knows where the pointer is.
+            crate::ui::pointer::steady_hover(&self.ctx, &mut input, false);
             let mut out = self.ctx.run_ui(input, |ui| draw(ui));
             let mut renderer = self.rs.renderer.write();
             for (id, deltas) in &out.textures_delta.set {
