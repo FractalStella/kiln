@@ -3,7 +3,7 @@ use super::*;
 
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
-/// The gap between cells, the scrollbar's room and the list's tallest height.
+/// The gap between cells and the list's tallest height.
 const GALLERY_GAP: f32 = 6.0;
 const GALLERY_MAX_H: f32 = 560.0;
 
@@ -265,12 +265,9 @@ impl Paint {
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
         let mut act: Option<(&'static str, u32)> = None;
         // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
-        // Room for the bar as egui lays it out (bar, both inner margins, outer margin), so the size text never runs under it.
-        let bar = {
-            let s = &ui.spacing().scroll;
-            s.bar_width + 2.0 * s.bar_inner_margin + s.bar_outer_margin
-        };
-        let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, width - bar, GALLERY_GAP);
+        // The shared room for the scrollbar, so the size text never runs under it.
+        let room = crate::theme::beside_scrollbar(ui, width, 0.0);
+        let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, room, GALLERY_GAP);
         let rows = list.len().max(1).div_ceil(cols) as f32;
         let tall = (rows * (cell.y + GALLERY_GAP)).min(GALLERY_MAX_H);
         egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
