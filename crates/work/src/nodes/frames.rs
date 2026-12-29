@@ -7,7 +7,7 @@ use crate::hand::drag_step;
 use egui::{Align2, CursorIcon, FontId, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_controls::menu::{self, Item};
 use kiln_controls::text::one_line;
-use kiln_controls::{Field, by_hand};
+use kiln_controls::{Field, by_hand, keyboard, tip};
 use kiln_look::Icon;
 use kiln_look::colours::{ACCENT, TEXT, faded};
 use kiln_look::sizes::{BORDER, gap, text};
@@ -71,7 +71,7 @@ impl NodeCanvas {
                 continue;
             }
             let hit = by_hand::at(ui, title, frame.id.with(("group", k)), Sense::click_and_drag(), &group.name);
-            let hit = hit.on_hover_cursor(CursorIcon::Grab).on_hover_text("Drag to move the group. Double-click to rename");
+            let hit = tip::titled(hit.on_hover_cursor(CursorIcon::Grab), &group.name, "Drag to move the group. Double-click to rename");
             if hit.dragged_by(PointerButton::Primary) && drag_step(&hit) != Vec2::ZERO {
                 g.shift(&group.members, drag_step(&hit));
                 did.what = Some("Move group");
@@ -109,7 +109,8 @@ impl NodeCanvas {
         let place = title.shrink2(vec2(gap::S, BORDER));
         let field = ui.place(place, |ui: &mut Ui| Field::line(name, "Name of the group").id(id).width(place.width()).show(ui));
         if fresh && !field.lost_focus() {
-            field.request_focus();
+            // Selected, so that typing replaces the name.
+            keyboard::select_from(ui.ctx(), id, 0);
             return false;
         }
         if !field.lost_focus() {

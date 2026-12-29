@@ -460,7 +460,7 @@ fn the_graph_zooms_time_and_over_its_numbers_the_values() {
     assert_eq!(plot.place(0.2).y, low.y, "the values stayed");
     plot.timeline.view.fit();
     plot.frame(vec![]);
-    let numbers = pos2(plot.axis.left, low.y);
+    let numbers = pos2(plot.axis.left - gap::L - 5.0, low.y);
     plot.frame(moved(numbers));
     plot.eased(wheel(2.0));
     assert_eq!(plot.timeline.view.zoom(), 1.0);
@@ -578,4 +578,31 @@ fn the_play_buttons_go_through_the_clip() {
     assert!(state.playing && state.looped && state.keyed);
     assert!(state.last.clip && state.last.done);
     bar.get_by_label("Pause");
+}
+
+#[test]
+fn pinned_rows_leave_room_for_the_others() {
+    let rows = (0..8).map(|n| Row { name: format!("Row {n}"), ..Default::default() }).collect();
+    // More pinned than there are rows, and more than fit.
+    let mut b = Bench::with(rows, vec![], 20);
+    b.screen.size.y = 40.0 + 3.0 * ROW;
+    b.names();
+    let before = b.names();
+    b.frame(moved(pos2(80.0, b.lane(0.0, 0).y)));
+    b.frame(wheel(-30.0));
+    let after = b.names();
+    assert_eq!((after[0].as_str(), after.last().unwrap().as_str()), ("Row 0", "Row 7"), "{before:?} {after:?}");
+}
+
+#[test]
+fn a_box_with_shift_adds_even_when_shift_is_let_go_first() {
+    let mut b = Bench::new();
+    let held = |modifiers| vec![Event::ModifiersChanged(modifiers)];
+    let (from, to) = (b.lane(0.05, 0) - vec2(0.0, 5.0), b.lane(0.8, 1) + vec2(0.0, 5.0));
+    b.frame(moved(from));
+    b.screen.ctx.input_mut(|i| i.modifiers = Modifiers::SHIFT);
+    b.frame([held(Modifiers::SHIFT), left(from, true)].concat());
+    b.frame([held(Modifiers::SHIFT), moved(to)].concat());
+    b.frame(held(Modifiers::NONE));
+    assert_eq!(b.frame(left(to, false)), vec![Act::Box { keys: vec![0, 1], add: true }]);
 }

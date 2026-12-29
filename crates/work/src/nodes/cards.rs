@@ -40,23 +40,14 @@ impl Placed {
         };
         g.ids().into_iter().filter_map(place).collect()
     }
-}
-
-/// Where an output is, with its colour.
-pub(super) fn output(cards: &[Placed], id: u32, port: usize) -> Option<(Pos2, Color32)> {
-    let card = cards.iter().find(|c| c.id == id)?;
-    card.outputs.iter().find(|s| s.port == port).map(|s| (card.rect.min + s.at, s.colour))
-}
-
-/// Where the output is that a wire is pulled out of.
-pub(super) fn socket(cards: &[Placed], id: u32, port: usize) -> Option<Pos2> {
-    output(cards, id, port).map(|s| s.0)
-}
-
-/// Where an input is.
-pub(super) fn input(cards: &[Placed], id: u32, port: usize) -> Option<Pos2> {
-    let card = cards.iter().find(|c| c.id == id)?;
-    card.inputs.iter().find(|s| s.port == port).map(|s| card.rect.min + s.at)
+    /// Where an output is, with its colour.
+    pub fn output(&self, port: usize) -> Option<(Pos2, Color32)> {
+        self.outputs.iter().find(|s| s.port == port).map(|s| (self.rect.min + s.at, s.colour))
+    }
+    /// Where an input is.
+    pub fn input(&self, port: usize) -> Option<Pos2> {
+        self.inputs.iter().find(|s| s.port == port).map(|s| self.rect.min + s.at)
+    }
 }
 
 /// What the pointer is on, and what the cards were asked for.
@@ -138,8 +129,9 @@ impl NodeCanvas {
         if hit.dragged_by(PointerButton::Primary) {
             let by = crate::hand::drag_step(&hit);
             if by != egui::Vec2::ZERO {
-                g.shift(&self.with_picked(id), by);
-                did.what = Some("Move nodes");
+                let moved = self.with_picked(id);
+                g.shift(&moved, by);
+                did.what = Some(if moved.len() == 1 { "Move node" } else { "Move nodes" });
             }
         }
         menu::right_click(&hit, |ui| {
@@ -189,10 +181,10 @@ impl NodeCanvas {
                     mine().for_each(|l| g.cut(*l));
                     did.what = mine().next().map(|_| "Unplug").or(did.what);
                 }
-                hit.on_hover_text("Drag to connect it. Right-click to unplug");
+                tip::titled(hit, &name, "Drag to connect it. Right-click to unplug");
             } else {
                 ui.painter().circle(at, SOCKET, s.colour, Stroke::new(SELECTED_EDGE, BACKGROUND));
-                hit.on_hover_text("Drag to connect it");
+                tip::titled(hit, &name, "Drag to connect it");
             }
         }
         for s in &placed.inputs {
@@ -210,7 +202,7 @@ impl NodeCanvas {
                     mine().for_each(|l| g.cut(*l));
                     did.what = mine().next().map(|_| "Unplug").or(did.what);
                 }
-                hit.on_hover_text("Right-click to unplug");
+                tip::titled(hit, &name, "Right-click to unplug");
                 continue;
             }
             ui.painter().circle(at, SOCKET, if s.source.is_some() { s.colour } else { ground }, Stroke::new(SELECTED_EDGE, s.colour));
@@ -223,7 +215,8 @@ impl NodeCanvas {
                 did.what = Some("Unplug");
                 self.pulling = carries.then_some(from).or(self.pulling);
             }
-            hit.on_hover_text(if s.source.is_some() { "Click to unplug, or drag the wire elsewhere" } else { "Drop a wire here" });
+            let about = if s.source.is_some() { "Click to unplug, or drag the wire elsewhere" } else { "Drop a wire here" };
+            tip::titled(hit, &name, about);
         }
     }
 }

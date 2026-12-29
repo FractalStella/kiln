@@ -63,8 +63,8 @@ impl<S> Steps<S> {
         S: Step<D>,
     {
         let start = self.past.done();
-        while self.past.done() > done && self.back(doc) {}
-        while self.past.done() < done && self.forward(doc) {}
-        self.past.done() != start
+        // Counted, as the memory limit may drop the oldest steps on the way.
+        let turned = (0..start.abs_diff(done)).take_while(|_| if done > start { self.forward(doc) } else { self.back(doc) }).count();
+        turned > 0
     }
 }

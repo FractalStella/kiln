@@ -1,11 +1,12 @@
 //! The curve picture and the curve editor: how one value answers another, such as the size of a brush the pressure of a
 //! pen. The module gives the line and, for an editor, its points, and gets back what the user did ([`Edit`]).
 //! Values that change over time are [`crate::time::Graph`].
-use crate::hand::drag_start;
+use crate::hand::{drag_start, shows_grab};
 use egui::{Color32, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
-use kiln_controls::by_hand;
-use kiln_look::colours::{ACCENT, BACKGROUND, SEPARATOR, TEXT, TEXT_MUTED, faded};
+use kiln_controls::{by_hand, tip};
+use kiln_look::colours::{ACCENT, BAR, SEPARATOR, TEXT, TEXT_MUTED, faded};
 use kiln_look::sizes::{BORDER, ROUND, gap};
+use kiln_look::states;
 use std::ops::RangeInclusive;
 
 /// How near two points may come, as a share of the whole width.
@@ -135,7 +136,7 @@ impl<'a> CurveView<'a> {
         let sense = if self.points.is_some() { Sense::click_and_drag() } else { Sense::hover() };
         let room = ui.available_width();
         let (resp, rect) = if self.square {
-            let resp = by_hand::area(ui, vec2(room, self.size.y.min(room)), sense, self.name);
+            let resp = by_hand::area(ui, vec2(room.min(self.size.x), self.size.y.min(room)), sense, self.name);
             let rect = Rect::from_center_size(resp.rect.center(), Vec2::splat(resp.rect.height()));
             (resp, rect)
         } else {
@@ -146,12 +147,16 @@ impl<'a> CurveView<'a> {
         let plot = Plot { rect: rect.shrink(gap::S), x: self.x.clone(), y: self.y.clone() };
         let edit = self.points.and_then(|points| self.edit(ui, &resp, points, &plot));
         self.draw(ui, rect, &plot);
-        (resp, edit)
+        let Some(points) = self.points else { return (resp, None) };
+        states::focus_ring(ui, &resp);
+        let over = resp.hover_pos().is_some_and(|at| points.iter().any(|q| plot.at(*q).distance(at) <= REACH));
+        shows_grab(ui, over, resp.dragged_by(PointerButton::Primary));
+        (tip::titled(resp, self.name, "Click to add a point and drag to move it. Right-click takes it away"), edit)
     }
 
     fn draw(&self, ui: &Ui, rect: Rect, plot: &Plot) {
         let p = ui.painter();
-        p.rect_filled(rect, ROUND, BACKGROUND);
+        p.rect_filled(rect, ROUND, BAR);
         let inner = plot.rect;
         let most = self.counts.iter().copied().max().unwrap_or(0).max(1) as f32;
         let last = self.counts.len().saturating_sub(1).max(1) as f32;
@@ -174,7 +179,7 @@ impl<'a> CurveView<'a> {
         let inside = p.with_clip_rect(rect.intersect(p.clip_rect()));
         inside.add(Shape::line(self.line.iter().map(|q| plot.at(*q)).collect(), Stroke::new(THICK, self.colour)));
         for q in self.points.unwrap_or_default() {
-            inside.circle(plot.at(*q), DOT, self.colour, Stroke::new(BORDER, BACKGROUND));
+            inside.circle(plot.at(*q), DOT, self.colour, Stroke::new(BORDER, BAR));
         }
         if let Some(at) = self.marker {
             inside.circle_filled(plot.at(at), DOT, TEXT);

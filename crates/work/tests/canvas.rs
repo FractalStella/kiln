@@ -216,7 +216,7 @@ fn a_box_gives_what_it_covers_even_when_the_view_zooms_on_the_way() {
     let mut select = SelectBox::default();
     let view = paper.frame(moved(pos2(300.0, 300.0)));
     let from = view.to_picture(pos2(300.0, 300.0));
-    select.start(from);
+    select.start(from, true);
     let run = |paper: &mut Paper, select: &mut SelectBox, events: Vec<Event>| {
         let canvas = &mut paper.canvas;
         paper.screen.draw(events, |ui| {
@@ -228,11 +228,11 @@ fn a_box_gives_what_it_covers_even_when_the_view_zooms_on_the_way() {
     run(&mut paper, &mut select, pinch(2.0));
     let (none, view) = run(&mut paper, &mut select, moved(pos2(420.0, 340.0)));
     assert!(none.is_none() && select.is_open());
-    let covered = run(&mut paper, &mut select, left(pos2(420.0, 340.0), false)).0.unwrap();
-    assert!(near(covered.min, from) && near(covered.max, view.to_picture(pos2(420.0, 340.0))));
+    let (covered, adds) = run(&mut paper, &mut select, left(pos2(420.0, 340.0), false)).0.unwrap();
+    assert!(near(covered.min, from) && adds && near(covered.max, view.to_picture(pos2(420.0, 340.0))));
     assert!(!select.is_open());
     // Esc drops it.
-    select.start(from);
+    select.start(from, true);
     run(&mut paper, &mut select, left(pos2(300.0, 300.0), true));
     assert!(run(&mut paper, &mut select, key(Key::Escape, true)).0.is_none() && !select.is_open());
 }

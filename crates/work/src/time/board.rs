@@ -1,6 +1,8 @@
 //! The timeline of keys: rows with names, lanes with keys, and what the pointer does to them.
+use super::bar::LONGEST;
 use super::{Act, Axis, Key, RULER, TimeView, adds, draw};
 use crate::canvas::{Dragged, SelectBox, draw_box};
+use crate::hand::shows_grab;
 use egui::{Align2, CursorIcon, FontId, Id, Painter, PointerButton, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_controls::button::fold_icon;
 use kiln_controls::text::one_line;
@@ -22,8 +24,6 @@ const INDENT: f32 = gap::L;
 const LANE_GAP: f32 = 1.0;
 /// How far from a key a press still takes it.
 const REACH: f32 = 8.0;
-/// The longest a clip can be dragged to, in seconds.
-const LONGEST: f32 = 600.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct Row {
@@ -97,8 +97,6 @@ pub struct Timeline {
     top: f32,
     held: Option<Held>,
     select: SelectBox,
-    /// The box that is dragged adds to the selection.
-    adds: bool,
 }
 
 /// Where the parts of a timeline are.
@@ -126,8 +124,13 @@ fn parts(rect: Rect, foot: f32) -> Parts {
 
 /// The rows on screen, `(row, its place from the top)`: the pinned ones, then the scrolled ones that fit whole.
 fn visible(rows: usize, pinned: usize, top: usize, fit: usize) -> impl Iterator<Item = (usize, usize)> {
-    let pinned = pinned.min(rows).min(fit);
+    let pinned = pinned_in(rows, pinned, fit);
     (0..pinned).map(|r| (r, r)).chain((pinned + top..rows).zip(pinned..fit))
+}
+
+/// How many rows stay in place: when not all rows fit, one line at least is left for the others to scroll through.
+fn pinned_in(rows: usize, pinned: usize, fit: usize) -> usize {
+    if rows > fit { pinned.min(fit.saturating_sub(1)) } else { pinned.min(rows) }
 }
 
 /// The key a press at `p` takes: the nearest along the row, of those within reach.
@@ -184,7 +187,7 @@ impl Timeline {
         self.top -= hand.slide.y / ROW;
         axis = self.view.axis(axis.left, axis.right, setup.length, setup.fps);
         self.top = self.top.min(most).max(0.0);
-        self.scroll_bars(ui, resp.id, &parts, &axis, (fit, most, rows.len(), setup.pinned));
+        self.scroll_bars(ui, resp.id, &parts, &axis, (fit, most, rows.len(), pinned_in(rows.len(), setup.pinned, fit)));
 
         let shown: Vec<(usize, f32)> = visible(rows.len(), setup.pinned, self.top.round() as usize, fit)
             .map(|(row, place)| (row, parts.lanes.top() + place as f32 * ROW))
@@ -198,6 +201,7 @@ impl Timeline {
         draw::playhead_line(&p, &axis, parts.ruler.bottom(), parts.foot.bottom(), setup.time);
         let places = draw_keys(&p, &parts, &axis, rows, keys, &shown);
 
+        states::focus_ring(ui, &resp);
         let mut out = Out {
             resp,
             axis,
@@ -224,6 +228,8 @@ impl Timeline {
             draw::playhead(&p, parts.ruler, &axis, setup.time, &axis.frame(setup.time).to_string());
             return out;
         }
+        let over = out.resp.hovered() && pointer.is_some_and(|at| parts.lanes.contains(at) && hit(&places, at).is_some());
+        shows_grab(ui, over, matches!(self.held, Some(Held::Keys { .. })));
         self.end_grip(ui, &p, &mut out, setup, pointer);
         self.press(ui, &mut out, &parts, setup, &places, keys);
         self.drag(ui, &p, &mut out, setup, &places, keys, pointer);
@@ -244,7 +250,7 @@ impl Timeline {
         if most > 0.0 {
             let top = parts.lanes.top() + pinned as f32 * ROW;
             let bar = Rect::from_min_max(pos2(parts.lanes.right(), top), parts.lanes.max + vec2(BAR_WIDE, 0.0));
-            let (seen, all) = ((fit - pinned.min(fit)) as f32, (rows - pinned) as f32);
+            let (seen, all) = ((fit - pinned) as f32, (rows - pinned) as f32);
             scroll::bar(ui, id.with("rows bar"), bar, "Scroll through the rows", &mut self.top, seen, all);
         }
     }
@@ -302,8 +308,7 @@ impl Timeline {
                     out.acts.push(Act::Grab { key: keys[i].id.clone(), add });
                 }
                 None => {
-                    self.select.start(at);
-                    self.adds = add;
+                    self.select.start(at, add);
                 }
             }
         }
@@ -323,9 +328,9 @@ impl Timeline {
         let Some(at) = pointer else { return };
         match self.select.step(ui, at) {
             Some(Dragged::Open(area)) => draw_box(p, area, BORDER),
-            Some(Dragged::Done(area)) => {
+            Some(Dragged::Done(area, add)) => {
                 let keys = places.iter().filter(|(k, _)| area.contains(*k)).map(|(_, i)| keys[*i].id.clone()).collect();
-                out.acts.push(Act::Box { keys, add: self.adds });
+                out.acts.push(Act::Box { keys, add });
             }
             None => {}
         }

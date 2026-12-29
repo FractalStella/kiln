@@ -129,3 +129,12 @@ pub fn drag_step(resp: &Response) -> Vec2 {
 pub fn rests(ctx: &Context) -> bool {
     !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused()
 }
+
+/// Shows an open hand over what can be dragged, and a closed one while it is.
+pub(crate) fn shows_grab(ui: &Ui, over: bool, held: bool) {
+    if held {
+        ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+    } else if over {
+        ui.ctx().set_cursor_icon(CursorIcon::Grab);
+    }
+}

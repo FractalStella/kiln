@@ -93,7 +93,7 @@ Every size and gap has a name in `crates/look/src/sizes.rs`; nothing in between.
 A shortcut is drawn as small keys, one cap for each (`look::keys`): 16 high, with a corner of 3, 4 inside and 2 apart, outlined in the colour of its text. This is the one exception to one style of border: a key looks like a key.
 
 ## Controls
-All of them are in `crates/controls`, and the gallery (`crates/gallery`) shows them all, the panels, bars and work areas too: `cargo run -p kiln_gallery --example gallery`. A new control goes in the gallery too; a test fails until it does. Nothing uses egui's own (a test checks it). What is drawn by hand, such as a point of a curve, gets its click and its name from `by_hand`.
+All of them are in `crates/controls`, and the gallery (`crates/gallery`) shows them all, the panels, bars and work areas too: `cargo run -p kiln_gallery --example gallery`. A new control goes in the gallery too; a test fails until it does. Nothing uses egui's own (a test checks it). What is drawn by hand gets its click and its name from `by_hand`; the points of a curve and the keys of a timeline share those of the area they are in, and cannot be reached with the keyboard yet.
 
 - **A name.** Every control has one, also where only an icon shows: it is in the tip and in what a screen reader says.
 - **Off.** What cannot be used now stays where it is, greyed, and its tip says why (`why_off`). It is hidden only when it never applies here.
@@ -165,8 +165,8 @@ They are in `crates/work`: the canvas, the nodes, the timeline and its graph, cu
 
 - **The same hands everywhere.** The wheel zooms around the pointer, Shift and the wheel slide sideways, two fingers on a touchpad slide, a pinch zooms. The middle button, or Space with a drag, moves the view; a tool then leaves the pointer alone. Over a list, such as the names of a timeline, the wheel scrolls. A module never reads the wheel itself (`hand::read`).
 - **Zoom.** Every canvas has `canvas::zoom_buttons` at the right end of the module's bar: smaller, the percentage (a click gives 100%), larger, show all. A timeline has `time::zoom_slider`; a double click on its ruler shows the whole clip.
-- **What is dragged lands where it is let go.** A click never moves anything. A drag beside things opens a box that selects; Shift or Ctrl adds to what is selected, Esc drops the box.
-- **Undo says what it undoes**: "Undo: Move node". A module names every step, as short as a button. One drag, or one text that was typed, is one step (`hand::rests`). The buttons are `history::undo_buttons`, the panel is `history::History`.
+- **What is dragged lands where it is let go.** A click never moves what it hits; beside the keys of a timeline it sets the playhead. A drag beside things opens a box that selects; Shift or Ctrl adds to what is selected, Esc drops the box. Only on the empty canvas of nodes a drag moves the view, and with Shift it opens the box.
+- **Undo says what it undoes**: "Undo: Move node". A module names every step, as short as a button. One drag, or one text that was typed, is one step (`hand::rests`); a change that is not over yet is already what Undo names (`unkept`). The buttons are `history::undo_buttons`, the panel is `history::History`.
 - **Nodes.** Zoomed out far, a card shows only its name. A map stands in the corner. A wire that cannot be says why.
 - **The graph of a timeline** stands at its foot, on the same scale. The names at the left hide and show lines. The wheel zooms time, and over the numbers at the left the values. They fit by themselves until the user zooms or moves them. Shift moves a key only in time, Ctrl only its value; Alt moves one handle alone.
 - A right click on a point of a curve or a handle of a gradient takes it away. On a key or a node it opens the menu.

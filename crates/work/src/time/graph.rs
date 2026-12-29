@@ -1,18 +1,20 @@
 //! The graph of values: every line shows how one value changes over time, with its keys and their handles.
 use super::board::draw_locked;
 use super::{Act, Axis, Out, Timeline, adds, draw};
+use crate::canvas::round_step;
 use crate::canvas::{Dragged, SelectBox, draw_box};
-use crate::hand::{self, drag_start};
+use crate::hand::{self, drag_start, shows_grab};
 use egui::{Align2, Color32, FontId, Painter, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
-use kiln_controls::by_hand;
 use kiln_controls::text::one_line;
-use kiln_look::colours::{BACKGROUND, CONTROL, DOCK, SELECTED, SHADOW, TEXT, TEXT_MUTED, TEXT_SECONDARY, faded};
-use kiln_look::sizes::{BORDER, ROW, gap, text};
+use kiln_controls::{by_hand, tip};
+use kiln_look::colours::{ACCENT, BAR, CONTROL, DOCK, SELECTED, TEXT, TEXT_MUTED, TEXT_SECONDARY};
+use kiln_look::sizes::{BORDER, ROW, SELECTED_EDGE, gap, text};
+use kiln_look::{State, states};
 use std::collections::BTreeSet;
 
 /// The share of the height left free over and under the lines.
 const MARGIN: f32 = 0.12;
-/// The strip at the left of the lines with the numbers of the values. The wheel on it zooms the values.
+/// The strip between the names and the lines with the numbers of the values. The wheel on it zooms the values.
 const NUMBERS: f32 = 48.0;
 const NUMBER_ROOM: f32 = 34.0;
 /// A line is looked up again after this many points on screen.
@@ -67,7 +69,6 @@ pub struct Graph<K> {
     top: f32,
     held: Option<Held<K>>,
     select: SelectBox,
-    adds: bool,
 }
 
 impl<K> Default for Graph<K> {
@@ -108,7 +109,7 @@ struct Spot<K> {
 impl<K> Graph<K> {
     /// All lines show, and fit.
     pub fn new() -> Self {
-        Graph { low: -1.0, high: 1.0, own: false, hidden: BTreeSet::new(), top: 0.0, held: None, select: SelectBox::default(), adds: false }
+        Graph { low: -1.0, high: 1.0, own: false, hidden: BTreeSet::new(), top: 0.0, held: None, select: SelectBox::default() }
     }
     /// Shows every value again.
     pub fn fit(&mut self) {
@@ -137,7 +138,7 @@ impl<K: Clone + PartialEq> Graph<K> {
         let foot = out.foot;
         let resp = by_hand::at(ui, foot, out.resp.id.with("graph"), Sense::click_and_drag(), name);
         let p = ui.painter_at(foot);
-        p.rect_filled(foot, 0.0, BACKGROUND);
+        p.rect_filled(foot, 0.0, BAR);
         let area = Rect::from_x_y_ranges(out.lanes.x_range(), foot.y_range());
         let mut acts = vec![];
         if !area.is_positive() {
@@ -147,7 +148,8 @@ impl<K: Clone + PartialEq> Graph<K> {
         if out.locked.is_none() {
             moves_view = self.hand(ui, &resp, timeline, &out.axis, area);
         }
-        self.list(ui, &p, &resp, foot.with_max_x(area.left()), lines);
+        let numbers = Rect::from_x_y_ranges(area.left() - NUMBERS..=area.left(), foot.y_range());
+        self.list(ui, &p, &resp, foot.with_max_x(numbers.left()), lines);
         let lines: Vec<&Line<K>> = lines.iter().filter(|l| !self.hidden.contains(&l.name)).collect();
         if !self.own && self.held.is_none() {
             (self.low, self.high) = range(&lines);
@@ -155,6 +157,8 @@ impl<K: Clone + PartialEq> Graph<K> {
         let plot = Plot { rect: area, axis: &out.axis, low: self.low, high: self.high };
         let clipped = p.with_clip_rect(area);
         draw_ground(&clipped, &plot);
+        draw_numbers(&p.with_clip_rect(numbers), numbers, &plot);
+        states::focus_ring(ui, &resp);
         let spots: Vec<Spot<K>> = lines.iter().flat_map(|line| draw_line(&clipped, &plot, line)).collect();
         draw::playhead_line(&clipped, &out.axis, area.top(), area.bottom(), time);
         if let Some(why) = &out.locked {
@@ -170,6 +174,8 @@ impl<K: Clone + PartialEq> Graph<K> {
         if moves_view {
             return (resp, acts);
         }
+        let over = resp.hover_pos().is_some_and(|at| area.contains(at) && hit(&spots, at).is_some());
+        shows_grab(ui, over, self.held.is_some());
         self.press(ui, &resp, &plot, &spots, &mut acts);
         self.drag(ui, &clipped, timeline, &plot, &spots, &mut acts);
         self.click(ui, &resp, timeline, &plot, &spots, &mut acts);
@@ -180,8 +186,8 @@ impl<K: Clone + PartialEq> Graph<K> {
     /// view is moved.
     fn hand(&mut self, ui: &Ui, resp: &Response, timeline: &mut Timeline, axis: &Axis, area: Rect) -> bool {
         let pointer = ui.input(|i| i.pointer.latest_pos()).unwrap_or_default();
-        let over = resp.hovered() && pointer.x >= area.left();
-        let on_numbers = over && pointer.x < area.left() + NUMBERS;
+        let over = resp.hovered() && pointer.x >= area.left() - NUMBERS;
+        let on_numbers = over && pointer.x < area.left();
         let height = area.height().max(1.0);
         let mut hand = hand::read(ui, resp.id, area, over);
         if hand.did_something() {
@@ -207,7 +213,7 @@ impl<K: Clone + PartialEq> Graph<K> {
     fn list(&mut self, ui: &Ui, p: &Painter, resp: &Response, area: Rect, lines: &[Line<K>]) {
         let p = p.with_clip_rect(area);
         p.rect_filled(area, 0.0, DOCK);
-        let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|at| area.contains(*at) && resp.hovered());
+        let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|at| area.contains(*at) && resp.contains_pointer());
         let most = (lines.len() as f32 * ROW - area.height()).max(0.0);
         if pointer.is_some() {
             self.top -= ui.input(|i| i.smooth_scroll_delta.y);
@@ -218,9 +224,9 @@ impl<K: Clone + PartialEq> Graph<K> {
             if !row.intersects(area) {
                 continue;
             }
-            let over = pointer.is_some_and(|at| row.contains(at));
+            let hit = by_hand::at(ui, row.intersect(area), resp.id.with(("line", n)), Sense::click(), &line.name);
             let shown = !self.hidden.contains(&line.name);
-            kiln_look::states::row(&p, row, kiln_look::State::row(false, over));
+            states::row(&p, row, State::row(false, hit.hovered()));
             let dot = pos2(row.left() + gap::M + gap::S, row.center().y);
             if shown {
                 p.circle_filled(dot, DOT, line.colour);
@@ -231,7 +237,9 @@ impl<K: Clone + PartialEq> Graph<K> {
             let ink = if shown { TEXT } else { TEXT_MUTED };
             let words = one_line(&p, &line.name, FontId::proportional(text::BODY), ink, (row.right() - gap::S - left).max(0.0));
             p.galley(Align2::LEFT_CENTER.anchor_size(pos2(left, row.center().y), words.size()).min, words, ink);
-            if over && resp.clicked() && !self.hidden.remove(&line.name) {
+            states::focus_ring(ui, &hit);
+            let hit = tip::titled(hit, &line.name, if shown { "Click to hide this line" } else { "Click to show this line" });
+            if hit.clicked() && !self.hidden.remove(&line.name) {
                 self.hidden.insert(line.name.clone());
             }
         }
@@ -252,8 +260,7 @@ impl<K: Clone + PartialEq> Graph<K> {
                 self.held = Some(Held::Keys { time: plot.axis.at(spot.key.x), value: plot.value(from.y) });
             }
             None => {
-                self.select.start(from);
-                self.adds = adds(ui);
+                self.select.start(from, adds(ui));
             }
         }
     }
@@ -263,9 +270,9 @@ impl<K: Clone + PartialEq> Graph<K> {
         let Some(at) = ui.input(|i| i.pointer.latest_pos()) else { return };
         match self.select.step(ui, at) {
             Some(Dragged::Open(area)) => draw_box(p, area, BORDER),
-            Some(Dragged::Done(area)) => {
+            Some(Dragged::Done(area, add)) => {
                 let keys = spots.iter().filter(|s| s.handle.is_none() && area.contains(s.at)).map(|s| s.id.clone()).collect();
-                acts.push(Act::Box { keys, add: self.adds });
+                acts.push(Act::Box { keys, add });
             }
             None => {}
         }
@@ -295,15 +302,18 @@ impl<K: Clone + PartialEq> Graph<K> {
 
     /// Clicks on keys and beside them. A double click on the numbers fits the values again.
     fn click(&mut self, ui: &Ui, resp: &Response, timeline: &Timeline, plot: &Plot, spots: &[Spot<K>], acts: &mut Vec<Act<K>>) {
-        let Some(at) = resp.interact_pointer_pos().filter(|at| plot.rect.contains(*at)) else { return };
+        let Some(at) = resp.interact_pointer_pos() else { return };
+        if resp.double_clicked() && at.x < plot.rect.left() {
+            self.fit();
+        }
+        if !plot.rect.contains(at) {
+            return;
+        }
         let key = spots.iter().filter(|s| s.handle.is_none());
         let key = nearest(key, at).map(|s| s.id.clone());
         if resp.secondary_clicked() {
             acts.extend(key.map(Act::Menu));
             return;
-        }
-        if resp.double_clicked() && at.x < plot.rect.left() + NUMBERS {
-            self.fit();
         }
         if !resp.clicked() {
             return;
@@ -342,27 +352,41 @@ fn range<K>(lines: &[&Line<K>]) -> (f32, f32) {
     (low - margin, high + margin)
 }
 
-/// The step between two numbers of the values: 1, 2 or 5 times a power of ten.
-fn value_step(span: f32, height: f32) -> f32 {
-    let least = span * NUMBER_ROOM / height.max(1.0);
-    let tens = 10f32.powf(least.max(1e-6).log10().floor());
-    [1.0, 2.0, 5.0, 10.0].into_iter().map(|n| n * tens).find(|step| *step >= least).unwrap_or(10.0 * tens)
+impl Plot<'_> {
+    /// The step between two numbers, and the numbers in view as steps from zero.
+    fn numbers(&self) -> (f32, std::ops::RangeInclusive<i64>) {
+        let step = round_step((self.high - self.low) * NUMBER_ROOM / self.rect.height().max(1.0));
+        (step, (self.low / step).ceil() as i64..=(self.high / step).floor() as i64)
+    }
 }
 
-/// The times, the values with their numbers, and what is past the end of the clip.
+/// The numbers of the values, each beside its line.
+fn draw_numbers(p: &Painter, strip: Rect, plot: &Plot) {
+    p.rect_filled(strip, 0.0, DOCK);
+    let (step, numbers) = plot.numbers();
+    let decimals = (-step.log10().floor()).max(0.0) as usize;
+    for n in numbers {
+        let words = format!("{:.decimals$}", n as f32 * step);
+        let words = p.layout_no_wrap(words, FontId::proportional(text::SMALL), TEXT_MUTED);
+        let at = Align2::RIGHT_CENTER.anchor_size(pos2(strip.right() - gap::S, plot.y(n as f32 * step)), words.size());
+        // Half a number would be read as another one.
+        if strip.y_range().contains(at.top()) && strip.y_range().contains(at.bottom()) {
+            p.galley(at.min, words, TEXT_MUTED);
+        }
+    }
+}
+
+/// The times, the values, and what is past the end of the clip.
 fn draw_ground(p: &Painter, plot: &Plot) {
     draw::grid(p, plot.rect, plot.axis);
-    let step = value_step(plot.high - plot.low, plot.rect.height());
-    let decimals = (-step.log10().floor()).max(0.0) as usize;
-    for n in (plot.low / step).ceil() as i64..=(plot.high / step).floor() as i64 {
-        let y = plot.y(n as f32 * step);
-        p.hline(plot.rect.x_range(), y, Stroke::new(BORDER, if n == 0 { SELECTED } else { CONTROL }));
-        let at = pos2(plot.rect.left() + gap::S, y - gap::XS);
-        p.text(at, Align2::LEFT_BOTTOM, format!("{:.decimals$}", n as f32 * step), FontId::proportional(text::SMALL), TEXT_MUTED);
+    let (step, numbers) = plot.numbers();
+    for n in numbers {
+        let line = Stroke::new(BORDER, if n == 0 { SELECTED } else { CONTROL });
+        p.hline(plot.rect.x_range(), plot.y(n as f32 * step), line);
     }
     let end = plot.axis.x(plot.axis.length);
     if end < plot.rect.right() {
-        p.rect_filled(plot.rect.with_min_x(end), 0.0, faded(SHADOW, 80));
+        p.rect_filled(plot.rect.with_min_x(end), 0.0, DOCK);
     }
 }
 
@@ -374,13 +398,18 @@ fn draw_line<K: Clone>(p: &Painter, plot: &Plot, line: &Line<K>) -> Vec<Spot<K>>
     let pieces = (plot.rect.width() / PIECE).ceil() as usize;
     let mut times: Vec<f32> = (0..=pieces).map(|n| plot.axis.at(plot.rect.left() + n as f32 * PIECE)).collect();
     // Just before and at every key, so a value that jumps goes straight up.
-    times.extend(line.keys.iter().flat_map(|k| [k.time - 1e-4, k.time]));
+    let in_view = |k: &&Dot<K>| plot.axis.in_view(plot.axis.x(k.time), PIECE);
+    times.extend(line.keys.iter().filter(in_view).flat_map(|k| [k.time - 1e-4, k.time]));
     times.sort_by(f32::total_cmp);
     let points: Vec<Pos2> = times.into_iter().filter_map(|t| (line.value)(t).map(|v| plot.at(t, v))).collect();
     p.add(Shape::line(points, Stroke::new(THICK, line.colour)));
     let mut spots = vec![];
     for (n, key) in line.keys.iter().enumerate() {
         let at = plot.at(key.time, key.value);
+        // The handles of a selected key can reach into view from outside.
+        if !key.selected && !plot.axis.in_view(at.x, REACH) {
+            continue;
+        }
         let spot = |at, spot_at, handle| Spot { at: spot_at, key: at, id: key.id.clone(), handle };
         if key.selected {
             let back = n.checked_sub(1).map_or(0.0, |b| line.keys[b].time - key.time);
@@ -389,12 +418,14 @@ fn draw_line<K: Clone>(p: &Painter, plot: &Plot, line: &Line<K>) -> Vec<Spot<K>>
                 let Some([time, value]) = handle else { continue };
                 let end = plot.at(key.time + time, key.value + value);
                 p.line_segment([at, end], Stroke::new(BORDER, TEXT_SECONDARY));
-                p.circle(end, DOT - 0.5, BACKGROUND, Stroke::new(THICK, line.colour));
+                p.circle(end, DOT - 0.5, BAR, Stroke::new(THICK, line.colour));
                 spots.push(spot(at, end, Some(room)));
             }
         }
-        let (size, ink) = if key.selected { (DOT + 1.0, TEXT) } else { (DOT, line.colour) };
-        p.circle(at, size, ink, Stroke::new(BORDER, BACKGROUND));
+        // Selected as on the lanes: light, with an orange edge.
+        let (size, ink, edge) =
+            if key.selected { (DOT + 1.0, TEXT, Stroke::new(SELECTED_EDGE, ACCENT)) } else { (DOT, line.colour, Stroke::new(BORDER, BAR)) };
+        p.circle(at, size, ink, edge);
         spots.push(spot(at, at, None));
     }
     spots

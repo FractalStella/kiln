@@ -1,6 +1,6 @@
 //! The gradient editor: a strip of the colours with a handle under each. The module gets back what the user did
 //! ([`Edit`]). The colours themselves are `kiln_base::gradient`.
-use crate::hand::drag_start;
+use crate::hand::{drag_start, shows_grab};
 use egui::epaint::{Vertex, WHITE_UV};
 use egui::{Color32, Mesh, Painter, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_base::gradient::{READY_MADE, Stop, colour_at, evenly, tidy};
@@ -122,18 +122,24 @@ impl Editor<'_> {
         let last = self.stops.len().saturating_sub(1);
         let now = chosen.stop.min(last);
         self.draw(ui.painter(), bar, now);
+        states::focus_ring(ui, &resp);
+        shows_grab(ui, resp.hover_pos().is_some_and(|at| self.near(bar, at).is_some()), resp.dragged() && chosen.dragged);
+        tip::titled(resp, self.name, "Click the strip to add a colour and drag a handle to move it. Right-click takes it away");
         ui.horizontal(|ui| edit = self.fields(ui, now, &mut chosen).or(edit));
         ui.data_mut(|d| d.insert_temp(id, chosen));
         edit
     }
 
+    /// The stop whose handle is at a place.
+    fn near(&self, bar: Rect, at: Pos2) -> Option<usize> {
+        let far = |s: &Stop| (bar.left() + bar.width() * s.at - at.x).abs();
+        let nearest = self.stops.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        (far(nearest.1) <= HANDLE.x / 2.0 + MISS && at.y > bar.bottom() - MISS).then_some(nearest.0)
+    }
+
     fn press(&self, resp: &Response, bar: Rect, chosen: &mut Chosen) -> Option<Edit> {
         let stops = self.stops;
-        let near = |at: Pos2| {
-            let far = |s: &Stop| (bar.left() + bar.width() * s.at - at.x).abs();
-            let nearest = stops.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
-            (far(nearest.1) <= HANDLE.x / 2.0 + MISS && at.y > bar.bottom() - MISS).then_some(nearest.0)
-        };
+        let near = |at: Pos2| self.near(bar, at);
         let pointer = resp.interact_pointer_pos()?;
         let at = ((pointer.x - bar.left()) / bar.width().max(1.0)).clamp(0.0, 1.0);
         if let Some(from) = drag_start(resp) {
@@ -199,7 +205,7 @@ impl Editor<'_> {
             }
         }
         let delete = Button::icon(Icon::Delete, "Delete this stop").on_if(self.stops.len() > self.least);
-        if delete.why_off("A gradient needs the stops it has left").show(ui).clicked() {
+        if delete.why_off(format!("A gradient needs at least {} stops", self.least)).show(ui).clicked() {
             chosen.stop = now.saturating_sub(1);
             edit = Some(Edit::Delete(now));
         }

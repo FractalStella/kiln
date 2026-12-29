@@ -161,14 +161,15 @@ impl NodeCanvas {
         let id = ui.scope_id().with(("nodes", name));
         let layer = LayerId::new(ui.layer_id().order, id);
         ui.ctx().set_sublayer(ui.layer_id(), layer);
+        let all = bounds(g);
         if let Some(first) = self.opens_at.take() {
-            self.open(size, bounds(g), first);
+            self.open(size, all, first);
         }
         let back = id.with("back");
         self.drag_view(ui, back);
         let on_top = ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.intersect(ui.clip_rect()).contains(*p));
         let over = on_top.is_some_and(|p| ui.ctx().layer_id_at(p).is_some_and(|l| l == layer || l == ui.layer_id()));
-        let (view, moves_view) = self.canvas.step(ui, id, rect, bounds(g), over);
+        let (view, moves_view) = self.canvas.step(ui, id, rect, all, over);
 
         let under = ui.painter_at(rect);
         under.rect_filled(rect, ROUND, BACKGROUND);
@@ -196,7 +197,7 @@ impl NodeCanvas {
         self.contents(ui, g, &mut frame, &back, &mut did);
         if moves_view {
             // What moves the view presses nothing on the cards.
-            ui.interact(view.seen(), id.with("cover"), Sense::click_and_drag());
+            by_hand::at(ui, view.seen(), id.with("cover"), Sense::click_and_drag(), name);
         }
         self.answer_asked(g, &view, &mut did);
         self.show_adding(ui.ctx(), g, id.with("add"), &mut did);
@@ -242,7 +243,7 @@ impl NodeCanvas {
         }
         if resp.drag_started_by(PointerButton::Primary) && ui.input(|i| i.modifiers.shift) {
             if let Some(from) = drag_start(&resp) {
-                self.select.start(from);
+                self.select.start(from, true);
             }
         } else {
             self.canvas.slide(-resp.drag_delta());
@@ -261,7 +262,7 @@ impl NodeCanvas {
         let wires_drawn = wire::draw(ui, g.layout(), &wires);
         let mut end = cards::Ends::default();
         if let Some((from, out)) = self.pulling
-            && let (Some(a), Some(b)) = (cards::socket(&cards, from, out), frame.pointer)
+            && let (Some((a, _)), Some(b)) = (cards.iter().find(|c| c.id == from).and_then(|c| c.output(out)), frame.pointer)
         {
             wire::draw_loose(ui, a, b, Stroke::new(WIRE, ACCENT));
         }
@@ -303,28 +304,33 @@ impl NodeCanvas {
     /// Every wire that is drawn, with its way round the cards. That way is looked for only when a card or an end moved.
     fn wires(&mut self, layout: &Layout, links: &[Link], cards: &[cards::Placed], frame: &Frame) -> Vec<Wire> {
         let laid: Vec<(u32, Rect)> = cards.iter().map(|c| (c.id, c.rect)).collect();
+        let by_id: HashMap<u32, &cards::Placed> = cards.iter().map(|c| (c.id, c)).collect();
         let same = self.laid == laid;
         let known = std::mem::take(&mut self.rounds);
         let mut wires = vec![];
         for link in links.iter().filter(|l| !l.hidden) {
-            let (Some(from), Some(b)) = (cards::output(cards, link.from, link.out), cards::input(cards, link.to, link.input)) else {
-                continue;
-            };
-            let (a, colour) = from;
+            let from = by_id.get(&link.from).and_then(|c| c.output(link.out));
+            let to = by_id.get(&link.to).and_then(|c| c.input(link.input));
+            let (Some((a, colour)), Some(b)) = (from, to) else { continue };
             let lit = frame.habits.flow && (self.picked.contains(&link.from) || self.picked.contains(&link.to));
             let (width, colour) = if lit { (WIRE + 1.0, ACCENT) } else { (WIRE, colour) };
             // As wide on screen when only names are left.
             let width = if frame.names { width * NAMES_BELOW / frame.view.zoom } else { width };
             let key = link.key();
-            let round = match known.get(&key).filter(|k| same && k.0 == (a, b)) {
-                _ if layout.bends.get(&key).is_some_and(|b| !b.is_empty()) => vec![],
-                Some((_, round)) => round.clone(),
-                None => {
-                    let others = cards.iter().filter(|c| c.id != link.from && c.id != link.to);
-                    wire::round(a, b, &others.map(|c| c.rect).collect::<Vec<_>>())
-                }
+            let round = if layout.bends.get(&key).is_some_and(|b| !b.is_empty()) {
+                // Bent by the user, who knows the way.
+                vec![]
+            } else {
+                let round = match known.get(&key).filter(|k| same && k.0 == (a, b)) {
+                    Some((_, round)) => round.clone(),
+                    None => {
+                        let others = cards.iter().filter(|c| c.id != link.from && c.id != link.to);
+                        wire::round(a, b, &others.map(|c| c.rect).collect::<Vec<_>>())
+                    }
+                };
+                self.rounds.insert(key.clone(), ((a, b), round.clone()));
+                round
             };
-            self.rounds.insert(key.clone(), ((a, b), round.clone()));
             wires.push(Wire { link: *link, key, a, b, stroke: Stroke::new(width, colour), round });
         }
         self.laid = laid;
@@ -335,7 +341,8 @@ impl NodeCanvas {
     fn pull(&mut self, ui: &Ui, g: &mut impl Graph, frame: &Frame, end: &cards::Ends, did: &mut Did) {
         let Some((from, out)) = self.pulling else { return };
         ui.ctx().request_repaint();
-        if keyboard::pressed(ui.ctx(), Key::Escape) {
+        // Its node can be deleted on the way.
+        if keyboard::pressed(ui.ctx(), Key::Escape) || g.card(from).is_none() {
             self.pulling = None;
             return;
         }
@@ -367,15 +374,17 @@ impl NodeCanvas {
         if back.clicked() && !shift {
             self.picked.clear();
         }
-        if let Some(at) = frame.pointer
-            && (back.secondary_clicked() || self.asks(ui, frame, Modifiers::SHIFT, Key::A))
+        let asked = self.asks(ui, frame, Modifiers::SHIFT, Key::A);
+        // The key also works while the pointer is elsewhere, and then adds in the middle.
+        if let Some(at) = frame.pointer.or(asked.then_some(frame.view.middle))
+            && (asked || back.secondary_clicked())
         {
             self.adding = Some(Adding { screen: frame.view.to_screen(at), world: at, from: None });
         }
         let Some(to) = ui.input(|i| i.pointer.latest_pos()).map(|p| frame.view.to_picture(p)) else { return };
         match self.select.step(ui, to) {
             Some(Dragged::Open(covered)) => draw_box(ui.painter(), covered, frame.points(BORDER)),
-            Some(Dragged::Done(covered)) => {
+            Some(Dragged::Done(covered, _)) => {
                 if !shift {
                     self.picked.clear();
                 }
@@ -393,12 +402,14 @@ impl NodeCanvas {
         if keys.iter().any(|k| self.asks(ui, frame, Modifiers::NONE, *k)) {
             gone.extend(self.picked.iter().copied());
         }
+        gone.retain(|id| g.card(*id).is_some_and(|c| c.removable));
+        let name = if gone.len() == 1 { "Delete node" } else { "Delete nodes" };
         for id in gone {
             if g.card(id).is_some_and(|c| c.removable) {
                 g.remove(id);
                 g.layout_mut().forget(id);
                 self.picked.remove(&id);
-                did.what = Some("Delete nodes");
+                did.what = Some(name);
             }
         }
         if did.what.is_some() {

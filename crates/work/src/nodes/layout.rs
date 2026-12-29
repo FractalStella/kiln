@@ -38,9 +38,11 @@ impl Link {
 }
 
 impl Layout {
-    /// Takes a deleted node out of its group, and drops a group that is empty then.
+    /// Takes a deleted node out of its group, drops a group that is empty then, and the bends of its wires.
     pub fn forget(&mut self, id: u32) {
         self.leave(&BTreeSet::from([id]));
+        let id = id.to_string();
+        self.bends.retain(|key, _| key.split('>').all(|end| end.split('.').next() != Some(&id)));
     }
     /// Drops the bends of wires that are gone.
     pub fn keep_links(&mut self, links: &[Link]) {

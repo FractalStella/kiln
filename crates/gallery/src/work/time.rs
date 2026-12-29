@@ -1,15 +1,17 @@
 //! The way of the ball over time: its keys, and the timeline and the graph that change them.
 use egui::{Color32, Pos2, Ui, pos2};
 use kiln_controls::menu::{self, Item};
-use kiln_controls::{Button, message};
+use kiln_controls::{Button, message, tip};
 use kiln_look::Icon;
 use kiln_look::colours::{GROUP_1, GROUP_4, TEXT_MUTED};
-use kiln_look::sizes::gap;
+use kiln_look::sizes::{ROW, gap};
 use kiln_panels::bar::Strip;
 use kiln_work::Timeline;
 use kiln_work::time::{self, Act, Clip, Dot, Graph, Key, Line, Moved, On, PlayKeys, Row, Setup, Shape, in_line};
 use std::collections::BTreeSet;
 
+/// Why nothing can be changed.
+const LOCKED: &str = "The timeline is locked";
 const NAMES: [&str; 2] = ["Across", "Down"];
 const INKS: [Color32; 2] = [GROUP_1, GROUP_4];
 
@@ -126,8 +128,10 @@ impl Clock {
         let clock = &*self;
         let lanes: Vec<Key<u32>> =
             keys.ways.iter().enumerate().flat_map(|(way, points)| points.iter().map(move |p| clock.key(way, p))).collect();
-        let foot = if self.shows_graph { (ui.available_height() * 0.6).max(60.0) } else { 0.0 };
-        let locked = self.locked.then_some("Locked, to see how that looks");
+        // The lanes keep three rows, the graph gets the rest.
+        let room = ui.available_height() - 5.0 * ROW;
+        let foot = if self.shows_graph { room.max(60.0) } else { 0.0 };
+        let locked = self.locked.then_some(LOCKED);
         let setup = Setup { length: keys.length, fps: keys.fps, time: self.time, pinned: 1, foot, locked };
         let out = self.timeline.show(ui, "Timeline of the ball", &setup, &rows, &lanes);
         if self.shows_graph {
@@ -187,34 +191,32 @@ impl Clock {
     /// What stands above the timeline. The name of the change, when there was one.
     fn bar(&mut self, ui: &mut Ui, keys: &mut Keys) -> Option<&'static str> {
         let mut name = None;
-        Strip::top("clock").row(ui, |ui| {
-            ui.add_space(gap::S);
-            let mut times: Vec<f32> = keys.ways.iter().flatten().map(|p| p.time).collect();
-            times.sort_by(f32::total_cmp);
-            let names = PlayKeys { play: "Space", back: "Left", on: "Right", start: "Home", end: "End", ..Default::default() };
-            let locked = self.locked.then_some("It is locked");
-            let mut moved: Moved = time::play_buttons(ui, &mut self.time, self.playing, (keys.length, keys.fps), Some(&times), &names);
-            let short = ui.available_width() < 420.0;
-            if ui.available_width() > 260.0 {
+        Strip::top("clock").padded().show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = gap::S;
+                let mut times: Vec<f32> = keys.ways.iter().flatten().map(|p| p.time).collect();
+                times.sort_by(f32::total_cmp);
+                let names = PlayKeys::default();
+                let locked = self.locked.then_some(LOCKED);
+                let mut moved: Moved = time::play_buttons(ui, &mut self.time, self.playing, (keys.length, keys.fps), Some(&times), &names);
                 let clip = Clip { length: &mut keys.length, fps: &mut keys.fps, looped: &mut keys.looped };
-                moved = moved.and(time::clip_fields(ui, &mut self.time, clip, locked, short));
-            }
-            self.playing ^= moved.play;
-            name = moved.clip.then_some("Change the clip");
-            let keyed = keys.points().any(|p| (p.time - self.time).abs() < 1e-3);
-            if ui.available_width() > 170.0 {
-                if time::key_button(ui, keyed, if keyed { "Take the keys away" } else { "Set a key" }).clicked() {
+                let short = ui.max_rect().width() < 500.0;
+                moved =
+                    moved.and(tip::group_on_if(ui, !self.locked, LOCKED, |ui| time::clip_fields(ui, &mut self.time, clip, locked, short)));
+                self.playing ^= moved.play;
+                name = moved.clip.then_some("Change the clip");
+                let keyed = keys.points().any(|p| (p.time - self.time).abs() < 1e-3);
+                let set = if keyed { "Delete the keys" } else { "Set a key" };
+                if tip::group_on_if(ui, !self.locked, LOCKED, |ui| time::key_button(ui, keyed, set)).clicked() {
                     name = Some(self.flip_keys(keys, keyed));
                 }
                 Button::icon(Icon::Curve, "Show the graph").switches(&mut self.shows_graph).show(ui);
                 Button::icon(Icon::Lock, "Lock the timeline").switches(&mut self.locked).show(ui);
-                if Button::icon(Icon::Fit, "Fit the values").show(ui).clicked() {
+                if Button::icon(Icon::Fit, "Fit the values").on_if(self.shows_graph).why_off("The graph is hidden").show(ui).clicked() {
                     self.graph.fit();
                 }
-            }
-            if ui.available_width() > 110.0 {
                 time::zoom_slider(ui, &mut self.timeline.view);
-            }
+            })
         });
         name
     }
@@ -285,7 +287,7 @@ impl Clock {
                         *other = in_line(to, *other);
                     }
                 }
-                return Some("Bend the way");
+                return Some("Move a handle");
             }
             Act::Box { keys: covered, add } => {
                 if !add {

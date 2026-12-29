@@ -2,7 +2,7 @@
 use super::cards::Placed;
 use super::view::Frame;
 use egui::{PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
-use kiln_controls::by_hand;
+use kiln_controls::{by_hand, tip};
 use kiln_look::colours::{ACCENT, BAR, SEPARATOR, TEXT_MUTED, TEXT_SECONDARY};
 use kiln_look::sizes::{BORDER, ROUND, gap};
 use std::collections::BTreeSet;
@@ -44,6 +44,6 @@ pub(super) fn show(ui: &Ui, frame: &Frame, place: Rect, cards: &[Placed], picked
     }
     let asked = hit.clicked() || hit.dragged_by(PointerButton::Primary);
     let at = hit.interact_pointer_pos().filter(|_| asked);
-    hit.on_hover_text("Click or drag to move over the graph");
+    tip::titled(hit, "Map of the nodes", "Click or drag to move over the graph");
     Some(all.center() + (at? - inner.center()) / small)
 }

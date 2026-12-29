@@ -8,26 +8,28 @@ use kiln_look::sizes::BORDER;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SelectBox {
     from: Option<Pos2>,
+    adds: bool,
 }
 
 impl SelectBox {
-    /// A drag begins at this place of the picture.
-    pub fn start(&mut self, from: Pos2) {
-        self.from = Some(from);
+    /// A drag begins at this place of the picture. With Shift or Ctrl held it `adds` to what is selected.
+    pub fn start(&mut self, from: Pos2, adds: bool) {
+        (self.from, self.adds) = (Some(from), adds);
     }
     /// Whether one is being dragged.
     pub fn is_open(&self) -> bool {
         self.from.is_some()
     }
-    /// Draws the box to where the pointer is. When it is let go, gives the part of the picture it covers. Esc drops it.
-    pub fn show(&mut self, ui: &Ui, painter: &Painter, view: &View) -> Option<Rect> {
+    /// Draws the box to where the pointer is. When it is let go, gives the part of the picture it covers and whether it
+    /// adds. Esc drops it.
+    pub fn show(&mut self, ui: &Ui, painter: &Painter, view: &View) -> Option<(Rect, bool)> {
         let to = view.to_picture(ui.input(|i| i.pointer.latest_pos())?);
         match self.step(ui, to)? {
             Dragged::Open(covered) => {
                 draw(painter, view.part_to_screen(covered), BORDER);
                 None
             }
-            Dragged::Done(covered) => Some(covered),
+            Dragged::Done(covered, adds) => Some((covered, adds)),
         }
     }
     /// One frame of the drag, with the pointer at `to` in the picture.
@@ -42,14 +44,15 @@ impl SelectBox {
             return Some(Dragged::Open(covered));
         }
         self.from = None;
-        Some(Dragged::Done(covered))
+        Some(Dragged::Done(covered, self.adds))
     }
 }
 
 /// What a box covers, while it is dragged and once it is let go.
 pub(crate) enum Dragged {
     Open(Rect),
-    Done(Rect),
+    /// With whether it adds to the selection.
+    Done(Rect, bool),
 }
 
 /// How the box looks; `line` is the width of its edge.

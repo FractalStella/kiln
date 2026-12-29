@@ -107,7 +107,7 @@ fn a_whole_drag_of_a_card_is_one_step_that_ends_when_it_is_let_go() {
     desk.frame(left(b, false));
     desk.rest();
     assert!(near(desk.nodes.at(3), pos2(650.0, 120.0)), "{:?}", desk.nodes.at(3));
-    assert_eq!(desk.steps, ["Move nodes"]);
+    assert_eq!(desk.steps, ["Move node"]);
     assert_eq!(desk.canvas.picked, [3].into());
 }
 
@@ -446,4 +446,75 @@ fn a_selected_card_has_an_orange_edge() {
     let (_, out) = desk.output(vec![]);
     let edged = |s: &egui::Shape| matches!(s, egui::Shape::Rect(r) if r.stroke.color == kiln_look::colours::ACCENT && r.fill != Color32::TRANSPARENT);
     assert_eq!(flat(&out).iter().filter(|s| edged(s)).count(), 1);
+}
+
+/// The lines on the picture.
+fn lines(desk: &mut Desk) -> Vec<Vec<Pos2>> {
+    let line = |s: egui::Shape| if let egui::Shape::Path(p) = s { Some(p.points) } else { None };
+    flat(&desk.output(vec![]).1).into_iter().filter_map(line).collect()
+}
+
+#[test]
+fn a_straightened_wire_goes_round_the_cards_again() {
+    let mut desk = Desk::new(Nodes::new(&[(0.0, 0.0), (300.0, 0.0), (600.0, 0.0)], &[(1, 3)], false));
+    let before = lines(&mut desk);
+    desk.nodes.layout.bends.insert("1.0>3.0".into(), vec![[400.0, 300.0]]);
+    assert_ne!(lines(&mut desk), before);
+    desk.nodes.layout.bends.clear();
+    assert_eq!(lines(&mut desk), before);
+}
+
+#[test]
+fn a_wire_ends_when_its_node_is_deleted_on_the_way() {
+    let mut desk = row(false);
+    let [a, b] = [desk.nodes.output(2), desk.nodes.input(3)].map(|p| desk.on_screen(p));
+    desk.frame(moved(a));
+    desk.frame(left(a, true));
+    desk.frame(moved(b));
+    desk.nodes.remove(2);
+    desk.frame(vec![]);
+    desk.frame(left(b, false));
+    desk.rest();
+    assert!(desk.nodes.links.is_empty() && desk.steps.is_empty(), "{:?}", desk.nodes.links);
+}
+
+#[test]
+fn a_deleted_node_takes_the_bends_of_its_wires_along() {
+    let mut layout = Layout::default();
+    for wire in ["1.0>2.0", "2.1>3.0", "12.0>3.0", "3.2>12.2"] {
+        layout.bends.insert(wire.into(), vec![[0.0, 0.0]]);
+    }
+    layout.forget(2);
+    assert_eq!(layout.bends.keys().collect::<Vec<_>>(), ["12.0>3.0", "3.2>12.2"]);
+}
+
+#[test]
+fn one_node_is_named_as_one() {
+    let mut desk = row(false);
+    desk.click(on(&desk, 2));
+    desk.key(Key::Delete);
+    assert_eq!(desk.steps, ["Delete node"]);
+}
+
+#[test]
+fn a_place_asked_for_before_the_first_frame_is_shown() {
+    let mut desk = row(false);
+    desk.canvas = kiln_work::NodeCanvas::new();
+    desk.canvas.canvas.go_to(pos2(5000.0, 3000.0));
+    desk.rest();
+    assert!(near(desk.on_screen(pos2(5000.0, 3000.0)), pos2(500.0, 350.0)), "{:?}", desk.on_screen(pos2(5000.0, 3000.0)));
+}
+
+#[test]
+fn shift_a_adds_in_the_middle_when_the_pointer_is_elsewhere() {
+    let mut desk = row(true);
+    desk.frame(vec![Event::PointerGone]);
+    desk.holding(Modifiers::SHIFT, |d| d.key(Key::A));
+    desk.rest();
+    desk.frame(vec![Event::Text("bl".into())]);
+    desk.key(Key::Enter);
+    desk.rest();
+    assert_eq!(desk.nodes.list.len(), 4);
+    let screen = Rect::from_min_size(Pos2::ZERO, desk.screen.size);
+    assert!(screen.contains(desk.on_screen(desk.nodes.at(4))), "{:?}", desk.nodes.at(4));
 }

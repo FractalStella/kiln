@@ -30,11 +30,11 @@ const PICTURE: Rect = Rect::from_min_max(Pos2::ZERO, pos2(320.0, 180.0));
 const RULER: f32 = 16.0;
 /// How large a dot on the canvas is.
 const DOT: f32 = 5.0;
-const UNDO: UndoKeys = UndoKeys { undo: "Ctrl+Z", redo: "Ctrl+Y" };
+const UNDO: UndoKeys = UndoKeys { undo: "", redo: "" };
 
 const LIST: [Panel; 4] = [
     Panel::new("time", "Timeline", Icon::Frames).tip("Where the ball is, over time").least(120.0),
-    Panel::new("curve", "Curve", Icon::Curve).tip("How bright the picture is from left to right").least(150.0),
+    Panel::new("curve", "Curve", Icon::Curve).tip("How bright the picture is from left to right").least(200.0),
     Panel::new("gradient", "Gradient", Icon::Eyedropper).tip("The colours of the picture").least(110.0),
     Panel::new("history", "History", Icon::History).tip("What was done").least(110.0),
 ];
@@ -135,7 +135,7 @@ impl WorkPage {
             let mut desk = desk.borrow_mut();
             let desk = &mut **desk;
             choice::row(ui, &mut desk.shows, &[Choice::new(Shows::Canvas, "Canvas"), Choice::new(Shows::Nodes, "Nodes")]);
-            to = history::undo_buttons(ui, desk.undo.past(), UNDO);
+            to = history::undo_buttons(ui, desk.undo.past(), desk.unkept(), UNDO);
             if shows == Shows::Nodes {
                 nodes::buttons(ui, &mut desk.nodes);
             }
@@ -144,7 +144,7 @@ impl WorkPage {
             let mut desk = desk.borrow_mut();
             let Desk { canvas, nodes, picked, paper, .. } = &mut **desk;
             let canvas = if shows == Shows::Canvas { canvas } else { &mut nodes.canvas };
-            canvas::zoom_buttons(ui, canvas, true, ZoomKeys { smaller: "-", larger: "+", actual: "1", fit: "0" });
+            canvas::zoom_buttons(ui, canvas, true, ZoomKeys::default());
             if shows == Shows::Canvas {
                 view_menu(ui, canvas, picked.iter().filter_map(|n| paper.dots.get(*n)));
             }
@@ -171,8 +171,8 @@ fn view_menu<'a>(ui: &mut Ui, canvas: &mut Canvas, picked: impl Iterator<Item = 
     let part = Rect::from_points(&picked.copied().collect::<Vec<_>>());
     let some = part.is_finite();
     Button::icon(Icon::Eye, "View").menu(ui, |ui| {
-        let why = "Drag a box over dots first";
-        if Item::new("Show the chosen dots").on_if(some).why_off(why).show(ui).clicked() {
+        let why = "Select dots first";
+        if Item::new("Show the selected dots").on_if(some).why_off(why).show(ui).clicked() {
             canvas.show_part(part.expand(DOT));
         }
         if Item::new("Move until they are in sight").on_if(some).why_off(why).show(ui).clicked() {
@@ -195,6 +195,11 @@ impl Desk {
             self.picked.clear();
             self.nodes.picked.clear();
         }
+    }
+
+    /// The change that is no step yet, by its name.
+    fn unkept(&self) -> Option<&str> {
+        self.undo.has_unkept(&self.paper).then_some(self.doing)
     }
 
     /// Makes one step of what changed, once the hand rests.
@@ -233,8 +238,8 @@ impl Desk {
         p.image(id, sheet, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), egui::Color32::WHITE);
         grid(p, view, PICTURE, vec2(20.0, 20.0), faded(TEXT, 40));
         for (n, dot) in self.paper.dots.iter().enumerate() {
-            let edge = if self.picked.contains(&n) { Stroke::new(SELECTED_EDGE, TEXT) } else { Stroke::new(BORDER, SHADOW) };
-            p.circle(view.to_screen(*dot), DOT * view.zoom.max(0.5), ACCENT, edge);
+            let edge = if self.picked.contains(&n) { Stroke::new(SELECTED_EDGE, ACCENT) } else { Stroke::new(BORDER, SHADOW) };
+            p.circle(view.to_screen(*dot), DOT * view.zoom.max(0.5), SELECTED, edge);
         }
         let ball = self.paper.keys.ball(self.clock.time);
         p.circle(view.to_screen(ball), 2.0 * DOT * view.zoom, TEXT, Stroke::new(BORDER, SHADOW));
@@ -246,8 +251,12 @@ impl Desk {
     /// A drag of a dot moves it, or all that are chosen; a drag beside them chooses.
     fn use_tool(&mut self, ui: &Ui, shown: &Shown) {
         let view = &shown.view;
-        if let Some(covered) = self.select.show(ui, &shown.painter, view) {
-            self.picked = (0..self.paper.dots.len()).filter(|n| covered.contains(self.paper.dots[*n])).collect();
+        let adds = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+        if let Some((covered, adds)) = self.select.show(ui, &shown.painter, view) {
+            if !adds {
+                self.picked.clear();
+            }
+            self.picked.extend((0..self.paper.dots.len()).filter(|n| covered.contains(self.paper.dots[*n])));
         }
         let Some(tool) = shown.tool() else { return };
         let near = |at: Pos2| self.paper.dots.iter().rposition(|dot| dot.distance(at) < 2.0 * DOT);
@@ -255,14 +264,22 @@ impl Desk {
             match near(from) {
                 Some(n) if !self.picked.contains(&n) => self.picked = [n].into(),
                 Some(_) => {}
-                None => self.select.start(from),
+                None => self.select.start(from, adds),
             }
             self.dragged = !self.select.is_open();
         }
         if tool.clicked()
             && let Some(at) = tool.interact_pointer_pos()
         {
-            self.picked = near(view.to_picture(at)).into_iter().collect();
+            let hit = near(view.to_picture(at));
+            if !adds {
+                self.picked.clear();
+            }
+            if let Some(n) = hit
+                && !self.picked.insert(n)
+            {
+                self.picked.remove(&n);
+            }
         }
         if tool.dragged() && self.dragged {
             let by = drag_step(tool) / view.zoom;
@@ -344,7 +361,8 @@ impl Content for Desk {
             "gradient" => self.gradient(ui),
             "history" => {
                 let icon = |name: &str| if name.starts_with("Move") { Icon::Move } else { Icon::Edit };
-                let list = History { start: "Opened", icon: &icon, keys: UNDO, kept: "The last 200 steps, up to 64 MB" };
+                let list =
+                    History { start: "Opened", icon: &icon, keys: UNDO, unkept: self.unkept(), kept: "The last 200 steps, up to 64 MB" };
                 let to = list.show(ui, self.undo.past());
                 self.go(to);
             }

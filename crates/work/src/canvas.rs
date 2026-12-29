@@ -3,6 +3,7 @@ mod draw;
 mod select;
 mod zoom;
 
+pub(crate) use draw::round_step;
 pub use draw::{Ruler, grid, step_for, ticks};
 pub use select::SelectBox;
 pub(crate) use select::{Dragged, draw as draw_box};
@@ -148,7 +149,9 @@ impl Canvas {
     }
     /// Puts this place in the middle at this zoom, at once.
     pub(crate) fn stand(&mut self, middle: Pos2, zoom: f32) {
-        (self.middle, self.zoom, self.ask, self.fitted) = (middle, self.within(zoom), None, None);
+        (self.middle, self.zoom, self.fitted) = (middle, self.within(zoom), None);
+        // What a module asked for before the first frame still counts.
+        self.ask = self.ask.take().filter(|ask| !matches!(ask, Ask::Fit));
     }
     /// Moves over the picture by this much of it, at once.
     pub(crate) fn slide(&mut self, by: Vec2) {

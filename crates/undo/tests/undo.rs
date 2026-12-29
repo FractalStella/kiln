@@ -202,3 +202,42 @@ fn every_change_can_be_noticed() {
     assert_eq!(undo.past().changes(), start + 3, "one that did nothing does not count");
     assert!(undo.past().list().all(|step| step.at > 1_700_000_000), "steps know when they were made");
 }
+
+#[test]
+fn one_undo_takes_back_the_change_that_is_no_step_yet_and_only_that() {
+    let mut doc = page(&[]);
+    let mut undo = Undo::new(&doc, Limit::default());
+    doc.words.push(1);
+    undo.keep(&doc, "Add 1");
+    assert!(!undo.has_unkept(&doc));
+    doc.words.push(2);
+    assert!(undo.has_unkept(&doc));
+    // What the Undo button asks for: back to the last step that was kept.
+    assert!(undo.go_to(&mut doc, 1));
+    assert_eq!((&doc, undo.past().done()), (&page(&[1]), 1));
+    assert!(undo.go_to(&mut doc, 0) && !undo.go_to(&mut doc, 0));
+    assert_eq!(doc, page(&[]));
+    // A change after an undo ends the redo, so going on does nothing and loses nothing.
+    doc.words.push(9);
+    assert!(!undo.go_to(&mut doc, 1));
+    assert_eq!((&doc, undo.past().done()), (&page(&[9]), 1));
+}
+
+#[test]
+fn going_back_far_with_little_memory_stops_at_the_right_step() {
+    for bytes in [100, 1500, 2500, 4000] {
+        let mut doc = page(&[]);
+        let mut undo = Undo::new(&doc, Limit { steps: 50, bytes });
+        for n in 1..=8 {
+            doc.words = vec![n];
+            doc.pictures = vec![Arc::new(vec![n as u8; 100 * n as usize])];
+            undo.keep(&doc, "Paint");
+        }
+        let done = undo.past().done();
+        undo.go_to(&mut doc, done - 1);
+        assert_eq!(doc.words, [7], "{bytes}");
+        let done = undo.past().done();
+        undo.go_to(&mut doc, done.saturating_sub(2));
+        assert_eq!(doc.words, [7 - done.min(2) as u32], "{bytes}");
+    }
+}

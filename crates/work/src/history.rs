@@ -17,8 +17,9 @@ pub struct UndoKeys<'a> {
     pub redo: &'a str,
 }
 
-/// The two buttons of a bar, named after what they undo and redo.
-pub fn undo_buttons<S>(ui: &mut Ui, past: &Past<S>, keys: UndoKeys) -> Option<usize> {
+/// The two buttons of a bar, named after what they undo and redo. `unkept` names a change that is no step yet
+/// (`Undo::has_unkept`), such as a name that is still being typed: Undo takes that one back.
+pub fn undo_buttons<S>(ui: &mut Ui, past: &Past<S>, unkept: Option<&str>, keys: UndoKeys) -> Option<usize> {
     let done = past.done();
     let mut to = None;
     let mut button = |icon: Icon, verb: &str, what: Option<&str>, keys: &str, why: &str, goes_to: usize| {
@@ -27,8 +28,11 @@ pub fn undo_buttons<S>(ui: &mut Ui, past: &Past<S>, keys: UndoKeys) -> Option<us
             to = Some(goes_to);
         }
     };
-    button(Icon::Undo, "Undo", past.undo_name(), keys.undo, "Nothing to undo", done.saturating_sub(1));
-    button(Icon::Redo, "Redo", past.redo_name(), keys.redo, "Nothing to redo", done + 1);
+    // Back to the last step that was kept, when something came after it.
+    let back = if unkept.is_some() { done } else { done.saturating_sub(1) };
+    button(Icon::Undo, "Undo", unkept.or(past.undo_name()), keys.undo, "Nothing to undo", back);
+    let redo = past.redo_name().filter(|_| unkept.is_none());
+    button(Icon::Redo, "Redo", redo, keys.redo, "Nothing to redo", done + 1);
     to
 }
 
@@ -40,6 +44,8 @@ pub struct History<'a> {
     /// The icon for the name of a step.
     pub icon: &'a dyn Fn(&str) -> Icon,
     pub keys: UndoKeys<'a>,
+    /// As for [`undo_buttons`].
+    pub unkept: Option<&'a str>,
     /// How far back the steps go, for a tooltip: "The last 200 steps are kept, up to 64 MB".
     pub kept: &'a str,
 }
@@ -50,7 +56,7 @@ impl History<'_> {
         let (now, done) = (unix_now(), past.done());
         let mut to = None;
         ui.spacing_mut().item_spacing.y = 0.0;
-        let help = RichText::new("Click a step to go back to it. The grey ones are undone.").size(text::SMALL);
+        let help = RichText::new("Click a step to go back to it.").size(text::SMALL);
         ui.add(Label::new(help.color(TEXT_MUTED)).wrap());
         ui.add_space(gap::S);
         let height = (ui.available_height() - FOOTER).max(ROW);
@@ -71,7 +77,7 @@ impl History<'_> {
         });
         ui.allocate_ui_with_layout(vec2(ui.available_width(), FOOTER), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = gap::S;
-            to = undo_buttons(ui, past, self.keys).or(to);
+            to = undo_buttons(ui, past, self.unkept, self.keys).or(to);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let words = format!("{} kept", count(past.list().count(), "step"));
                 let words = ui.add(Label::new(RichText::new(words).size(text::SMALL).color(TEXT_MUTED)).truncate());

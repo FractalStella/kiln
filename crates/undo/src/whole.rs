@@ -66,11 +66,16 @@ impl<D: Document> Undo<D> {
     /// Undoes or redoes until `done` steps of [`Past::list`] are done, for a click in the History panel. False when
     /// nothing moved.
     pub fn go_to(&mut self, doc: &mut D, done: usize) -> bool {
-        self.keep(doc, UNNAMED);
         let start = self.past.done();
-        while self.past.done() > done && self.turn(doc, false) {}
-        while self.past.done() < done && self.turn(doc, true) {}
-        self.past.done() != start
+        // A change that was not kept is one step more to undo, and there is nothing to redo after it.
+        let (start, redo) = if self.keep(doc, UNNAMED) { (start.min(self.past.done() - 1) + 1, false) } else { (start, done > start) };
+        // Counted, as the memory limit may drop the oldest steps on the way.
+        let turned = (0..start.abs_diff(done)).take_while(|_| (redo || start > done) && self.turn(doc, redo)).count();
+        turned > 0
+    }
+    /// Whether `now` has a change that is no step yet: it is what Undo would undo, and nothing can be redone.
+    pub fn has_unkept(&self, now: &D) -> bool {
+        *now != self.kept
     }
     /// Swaps the document with the one the step holds.
     fn turn(&mut self, doc: &mut D, redo: bool) -> bool {

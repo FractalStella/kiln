@@ -1,7 +1,7 @@
 //! Rulers and grids on a canvas.
 use super::View;
 use egui::{Color32, FontId, Painter, Rect, Stroke, Vec2, pos2};
-use kiln_look::colours::{SHADOW, TEXT_MUTED, faded};
+use kiln_look::colours::{BAR, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap, text};
 
 /// The least room between two numbers of a ruler, on screen.
@@ -12,14 +12,15 @@ const LINE_ROOM: f32 = 3.0;
 /// How far apart the numbers of a ruler are, in the measure of the picture: 1, 2, 5, 10, 20 and so on, far enough apart
 /// to be read when one unit takes `zoom` points on screen.
 pub fn step_for(zoom: f32) -> f32 {
-    let least = NUMBER_ROOM / zoom.max(1e-4);
-    let mut tens = 1.0;
-    loop {
-        if let Some(step) = [1.0, 2.0, 5.0].map(|n| n * tens).into_iter().find(|step| *step >= least) {
-            return step;
-        }
-        tens *= 10.0;
-    }
+    round_step(NUMBER_ROOM / zoom.max(1e-4)).max(1.0)
+}
+
+/// The first of 1, 2 or 5 times a power of ten that is not less than `least`.
+pub(crate) fn round_step(least: f32) -> f32 {
+    let least = least.max(1e-6);
+    let tens = 10f32.powf(least.log10().floor());
+    // A little less, as the power of ten is not exact.
+    [1.0, 2.0, 5.0].map(|n| n * tens).into_iter().find(|step| *step >= least * 0.9999).unwrap_or(10.0 * tens)
 }
 
 /// The marks of a ruler between `low` and `high` on screen: where each stands, and its number. The picture begins at
@@ -45,7 +46,7 @@ impl Ruler {
     /// Draws it in `strip`. `origin` and `zoom` are those of [`ticks`].
     pub fn draw(self, p: &Painter, strip: Rect, origin: f32, zoom: f32) {
         let p = p.with_clip_rect(strip.intersect(p.clip_rect()));
-        p.rect_filled(strip, 0.0, faded(SHADOW, 120));
+        p.rect_filled(strip, 0.0, BAR);
         let line = Stroke::new(BORDER, TEXT_MUTED);
         let (low, high) = match self {
             Ruler::Top => (strip.left(), strip.right()),

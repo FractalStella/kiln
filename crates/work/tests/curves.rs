@@ -113,7 +113,7 @@ fn a_picture_of_a_curve_shows_all_it_is_given_and_does_nothing() {
         let (resp, edit) = view.diagonal().histogram(&[1, 0, 4]).marker(Some([0.5, 0.5])).show(ui);
         assert!(edit.is_none() && !resp.sense.senses_click());
     });
-    let box_: Vec<Rect> = seen::fills(&shapes, kiln_look::colours::BACKGROUND);
+    let box_: Vec<Rect> = seen::fills(&shapes, kiln_look::colours::BAR);
     assert!(box_.iter().any(|r| r.width() == 80.0 && r.height() == 80.0), "{box_:?}");
     assert!(shapes.iter().any(|s| matches!(s, egui::Shape::Circle(c) if c.fill == kiln_look::colours::TEXT)));
 }
@@ -213,4 +213,18 @@ fn the_buttons_under_it_delete_and_flip() {
     screen.get_by_label("Rainbow").click();
     screen.run_steps(3);
     assert_eq!(screen.state().len(), 5);
+}
+
+#[test]
+fn a_hand_shows_what_can_be_dragged() {
+    let mut b = Bench::new(&[[20.0, 20.0], [80.0, 80.0]]);
+    for (at, cursor) in [((20.0, 20.0), egui::CursorIcon::Grab), ((50.0, 90.0), egui::CursorIcon::Default)] {
+        let at = b.at(at.0, at.1);
+        b.frame(moved(at));
+        let points = b.points.clone();
+        let view = |ui: &mut egui::Ui| {
+            _ = CurveView::new("Pressure", 0.0..=100.0, 0.0..=100.0, &points, 200.0).width(200.0).points(&points).show(ui)
+        };
+        assert_eq!(b.screen.output(vec![], view).1.platform_output.cursor_icon, cursor);
+    }
 }
