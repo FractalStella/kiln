@@ -158,7 +158,8 @@ fn a_wire_goes_to_the_dot_it_is_let_go_on() {
     assert_eq!(to(paint, picture_of(one), End::Node(recolour), None), Ok(Dot::Main));
     assert_eq!(to(paint, colours, End::Node(recolour), None), Ok(Dot::nth(1)));
     assert!(to(paint, colours, End::Node(recolour), Some(Dot::Main)).is_err(), "colours do not go into a picture dot");
-    assert!(to(paint, picture_of(one), End::Canvas(two), None).is_err());
+    assert_eq!(to(paint, picture_of(one), End::Canvas(two), None), Ok(Dot::NEW_LAYER));
+    assert!(to(paint, colours, End::Canvas(two), None).is_err(), "a canvas takes only pictures");
     let page = Held { way: Way::Out, ..picture_of(one) };
     assert_eq!(to(paint, page, End::Canvas(two), None), Ok(Dot::Main));
     assert!(to(paint, page, End::Node(palette), None).is_err(), "a pin only says which page is next");
@@ -245,6 +246,19 @@ fn shots_paint_story() {
         links.connect(End::Node(palette), End::Node(recolour)).unwrap();
         links.node_mut(note).unwrap().text = "The rain starts on page 3".into();
         links.node_mut(check).unwrap().look = nodes::Look::Tones;
+        // Two of its pages in a canvas of their own, one of them only a guide.
+        let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+        let poster = paint.add_tex(&mut cx, "Poster", 640, 424, vec![255; 640 * 424 * 4]);
+        let doc = paint.load_doc(&cx, poster).unwrap();
+        paint.canvases.docs.insert(poster, doc);
+        for (id, x) in [(ids[1], -150.0), (ids[0], 150.0)] {
+            paint.wire_into(&cx, &mut None, Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Canvas(id), End::Canvas(poster)) });
+            let d = paint.canvases.docs.get_mut(&poster).unwrap();
+            d.stack.place_linked(&mut d.buf, |l| {
+                l.guide = x < 0.0;
+                l.place(|(px, py)| (px + x, py));
+            });
+        }
         move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
     });
 }

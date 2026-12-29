@@ -102,6 +102,7 @@ mod tools;
 mod transform;
 mod view;
 mod warp;
+mod wires;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};

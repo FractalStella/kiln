@@ -524,6 +524,39 @@ impl PixBuf {
         self.px_dirty = Some(self.full());
         self.version += 1;
     }
+    /// Swaps in new pixels of the same size without an undo step, marking only where they differ; that area, or None
+    /// when they are the same.
+    pub fn replace_part_quiet(&mut self, px: Vec<u8>) -> Option<Rect> {
+        self.end();
+        if px.len() != self.px.len() {
+            return None;
+        }
+        let px = self.in_colours(self.w, self.h, px);
+        let wide = (self.w * 4) as usize;
+        let rows = |y: usize| y * wide..(y + 1) * wide;
+        let differs = |y: &usize| self.px[rows(*y)] != px[rows(*y)];
+        let top = (0..self.h as usize).find(differs)?;
+        let bottom = (top..self.h as usize).rev().find(differs)?;
+        let (mut left, mut right) = (wide, 0);
+        for y in top..=bottom {
+            let (a, b) = (&self.px[rows(y)], &px[rows(y)]);
+            if a != b {
+                left = left.min(a.iter().zip(b).position(|(a, b)| a != b).unwrap_or(wide));
+                right = right.max(a.iter().zip(b).rposition(|(a, b)| a != b).unwrap_or(0));
+            }
+        }
+        let (left, right) = ((left / 4) as i32, (right / 4) as i32);
+        let area = Rect::new(left, top as i32, right - left + 1, (bottom - top) as i32 + 1);
+        self.px = px;
+        self.mark(area);
+        Some(area)
+    }
+    /// Ends the open stroke and keeps what it did without an undo step of its own.
+    pub fn end_quiet(&mut self) {
+        self.guard_tiles(None);
+        self.snap_tiles();
+        self.stroke = None;
+    }
     /// Puts `d` in the area `r` as an undo step, or with `more` as a part of the last one (the later keystrokes of a text
     /// edit). Only the tiles it touches are kept for undo, so an edit costs what it changes and not a whole canvas.
     pub fn replace_rect(&mut self, r: Rect, d: &[u8], more: bool) {

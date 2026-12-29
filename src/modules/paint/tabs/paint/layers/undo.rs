@@ -2,7 +2,7 @@ use super::super::aids::Aid;
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::settings::Meta;
-use super::{BlendSpace, Fill, Layer, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
+use super::{BlendSpace, Fill, Layer, Linked, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
 use std::sync::Arc;
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
@@ -33,6 +33,8 @@ impl Change {
                         "ruler layer"
                     } else if new[0].correction.is_some() {
                         "correction layer"
+                    } else if new[0].linked.is_some() {
+                        "linked layer"
                     } else {
                         "layer"
                     },
@@ -76,6 +78,16 @@ impl Change {
             ("measure", format!("Rulers of {}", a.name))
         } else if a.correction != b.correction {
             ("sliders", format!("Correction of {}", a.name))
+        } else if a.linked != b.linked {
+            let wire = |m: &Meta| m.linked.as_ref().map(|l| (l.from, l.out));
+            let guide = |m: &Meta| m.linked.as_ref().is_some_and(|l| l.guide);
+            let what = match (wire(b), wire(a)) {
+                (_, None) => "Cut the wire of",
+                (was, now) if was != now => "Wire of",
+                _ if guide(a) != guide(b) => "Guide on or off:",
+                _ => "Place",
+            };
+            ("link", format!("{what} {}", a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {
@@ -144,16 +156,18 @@ struct Look {
     fill: Option<Fill>,
     text: Option<TextLayer>,
     rulers: Option<RulerLayer>,
+    linked: Option<Linked>,
 }
 
 impl Look {
     fn of(l: &Layer) -> Look {
-        Look { uid: l.uid, fill: l.fill, text: l.text.clone(), rulers: l.rulers.clone() }
+        Look { uid: l.uid, fill: l.fill, text: l.text.clone(), rulers: l.rulers.clone(), linked: l.linked.clone() }
     }
     fn swap(&mut self, l: &mut Layer) {
         std::mem::swap(&mut l.fill, &mut self.fill);
         std::mem::swap(&mut l.text, &mut self.text);
         std::mem::swap(&mut l.rulers, &mut self.rulers);
+        std::mem::swap(&mut l.linked, &mut self.linked);
     }
 }
 
@@ -467,7 +481,8 @@ impl Stack {
     pub fn reshape(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), place: Remap, f: impl Fn(&Img) -> Img) {
         self.track(true);
         let size = (live.w, live.h);
-        let looks = self.every_layer().filter(|l| l.kind().made() || l.rulers.is_some()).map(|l| Look::of(l)).collect();
+        let looks =
+            self.every_layer().filter(|l| l.kind().made() || l.rulers.is_some() || l.linked.is_some()).map(|l| Look::of(l)).collect();
         let colours = self.colours.clone();
         let parked = self.park(live);
         let mut pics = vec![];
@@ -496,6 +511,9 @@ impl Stack {
         }
         for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
             r.follow(&place, size, (live.w, live.h));
+        }
+        for l in self.every_layer().filter_map(|l| l.linked.as_mut()) {
+            l.place(|p| place.at(p));
         }
         self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None, aid: None })));
         self.resync();
@@ -555,7 +573,7 @@ impl Stack {
         let size = (live.w, live.h);
         let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
         let inside = |l: &Layer| uids.contains(&l.uid) && l.fill.is_none();
-        let looks = self.list.iter().filter(|l| inside(l) && l.text.is_some()).map(|l| Look::of(l)).collect();
+        let looks = self.list.iter().filter(|l| inside(l) && (l.text.is_some() || l.linked.is_some())).map(|l| Look::of(l)).collect();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.list.iter_mut().filter(|l| inside(l)) {
@@ -571,6 +589,9 @@ impl Stack {
                 t.reframe([1.0; 2], [dx as f32, dy as f32]);
                 // What was off the canvas and comes into view has no pixels yet.
                 t.stale = true;
+            }
+            if let Some(l) = l.linked.as_mut() {
+                l.place(|(x, y)| (x + dx as f32, y + dy as f32));
             }
         }
         self.unpark(live, parked);

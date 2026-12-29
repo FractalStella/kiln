@@ -9,6 +9,7 @@ mod fill_layer;
 mod folders;
 mod frames;
 mod kind;
+mod linked;
 mod locked;
 mod mask;
 mod merging;
@@ -28,6 +29,7 @@ pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use frames::due as frame_due;
 pub use kind::{Edit, LayerKind};
+pub use linked::Linked;
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::{Remap, RulerLayer};
@@ -104,6 +106,10 @@ pub struct Layer {
     pub rulers: Option<RulerLayer>,
     /// A correction layer's settings (`layers/correction.rs`): it recolours what is under it; its pixels stay clear.
     pub correction: Option<std::sync::Arc<Correction>>,
+    /// A linked layer's wire and place (`layers/linked.rs`).
+    pub linked: Option<Linked>,
+    /// Its wire is there: without the canvas it came from it is a picture like any other. `wires.rs` keeps it.
+    pub wired: bool,
     pub buf: Option<PixBuf>,
     /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
     /// between. The number of the one in use, 0 for none: `masks` holds its pixels, or the live buffer while it is
@@ -161,6 +167,8 @@ impl Layer {
             text: None,
             rulers: None,
             correction: None,
+            linked: None,
+            wired: false,
             buf: None,
             mask_id: 0,
             mask_on: true,
@@ -188,6 +196,7 @@ impl Layer {
             && !self.tint_on
             && !self.folder
             && self.correction.is_none()
+            && self.linked.as_ref().is_none_or(|l| !l.guide)
             && !self.masked()
             && !self.effects.any()
     }
@@ -197,6 +206,7 @@ impl Layer {
             && self.name == "Layer 1"
             && self.fill.is_none()
             && self.text.is_none()
+            && self.linked.is_none()
             && !self.keep_alpha
             && !self.lock_pixels
             && !self.lock_pos
@@ -252,12 +262,15 @@ struct Merge {
     low_mask: Option<(u32, u32)>,
     /// The layer whose effects the step baked in, with the effects it had.
     low_fx: Option<(u32, Effects)>,
-    /// The layer whose fill or text settings the step dropped (its pixels no longer match them), with what it had.
-    low_set: Option<(u32, Option<Fill>, Option<TextLayer>)>,
+    /// The layer whose fill, text or wire the step dropped (its pixels no longer match them), with what it had.
+    low_set: Option<Dropped>,
     /// The merged layer's place and settings before and after: a merge bakes its look in and takes it out of the
     /// folders whose settings it baked.
     look: Option<(u32, Look, Look)>,
 }
+
+/// A layer's number and the settings it had its pixels made from.
+type Dropped = (u32, Option<Fill>, Option<TextLayer>, Option<Linked>);
 
 impl Merge {
     fn took(&self, uid: u32) -> bool {
@@ -337,6 +350,7 @@ impl Stack {
                 let mut l = Layer::plain(from.uid, "");
                 Meta::of(from).put(&mut l);
                 l.open = from.open;
+                l.wired = from.wired;
                 l.buf = Some(same(self.pixels(k, live)));
                 l.masks = self.mask_px(k, live).map(|b| (l.mask_id, same(b))).into_iter().collect();
                 l.mask_last = from.mask_last;
@@ -557,9 +571,13 @@ impl Stack {
         Meta::of(l).hash(h);
         (l.open, self.pixels(k, live).version, self.mask_px(k, live).map(|b| b.version)).hash(h);
     }
+    /// The picture that leaves the canvas: every shown layer but the guides.
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
             return live.px.clone();
+        }
+        if let Some(only) = self.but_guides() {
+            return self.composed(live, &self.tree(), Some(&only));
         }
         let mut out = vec![0u8; live.px.len()];
         self.compose_into(live, &mut out, live.full());

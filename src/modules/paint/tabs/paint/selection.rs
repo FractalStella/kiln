@@ -222,6 +222,14 @@ impl Paint {
         self.status = why.into();
         true
     }
+    /// The same for moving only the selected part of a linked layer, which goes as a whole.
+    pub(super) fn refuse_part(&mut self, doc: &Doc) -> bool {
+        let part = self.pick.sel.is_some() && doc.stack.linked_here().is_some();
+        if part {
+            self.status = "A linked layer moves as a whole: deselect first".into();
+        }
+        part
+    }
     /// Runs `f` on the current layer, or on the part of it under the selection. A filter never changes the canvas
     /// size: a picture of another size than it was given is not used (Rotate goes through `reshape`).
     pub(super) fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {

@@ -45,6 +45,8 @@ pub(super) struct Joined {
     /// The note being written in.
     pub(super) writing: Option<u32>,
     copies: Vec<Copying>,
+    /// The linked layers (wires.rs).
+    pub(super) fed: super::wires::Fed,
     /// The node the pointer was over when the board was last drawn: Delete is about it.
     pub(super) under_pointer: Option<u32>,
 }
@@ -86,6 +88,13 @@ pub(super) enum Want {
         place: Option<Pos2>,
     },
     Palette(Vec<[u8; 3]>),
+    /// Lay a wire into a canvas, which makes a layer there or changes where one comes from.
+    Link(Arrow),
+    /// Take the wire off a layer.
+    Unlink {
+        canvas: u32,
+        layer: u32,
+    },
     /// The canvas in a Recolour node's colours, as a canvas of its own.
     Copy(u32),
 }
@@ -104,6 +113,37 @@ impl Joined {
             self.before = Some(self.links.clone());
         }
         &mut self.links
+    }
+    /// The links, to read into them what the layers say, which is no undo step of the links.
+    pub(super) fn read_layers<R>(&mut self, read: impl Fn(&mut Links) -> R) -> R {
+        if let Some(before) = &mut self.before {
+            read(before);
+        }
+        read(&mut self.links)
+    }
+    /// Takes the wire `was` off and lays `new`. A wire into a canvas belongs to a layer there, so that waits until the
+    /// canvas is at hand (`run_links`).
+    fn rewire(&mut self, was: Option<Arrow>, new: Option<Arrow>) {
+        if was == new {
+            return;
+        }
+        // A layer that gets another picture keeps its place.
+        let kept = was.zip(new).is_some_and(|(was, new)| (was.to, was.into) == (new.to, new.into));
+        match was {
+            Some(Arrow { to: End::Canvas(canvas), into: Dot::Layer(layer), .. }) => {
+                if !kept {
+                    self.wanted.push(Want::Unlink { canvas, layer });
+                }
+            }
+            Some(was) => self.edit().cut(was),
+            None => {}
+        }
+        match new {
+            Some(new) if matches!(new.into, Dot::Layer(_)) => self.wanted.push(Want::Link(new)),
+            // `wire_to` asked the rules.
+            Some(new) => _ = self.edit().join(new),
+            None => {}
+        }
     }
     /// Another project opens.
     pub(super) fn load(&mut self, links: Links) {
@@ -170,7 +210,7 @@ impl Paint {
     /// What can go through a dot.
     fn passes(&self, held: Held) -> &'static [Carries] {
         match held.end {
-            End::Canvas(_) if held.way == Way::Give => &[Carries::Picture],
+            End::Canvas(_) if held.way == Way::Give || matches!(held.dot, Dot::Layer(_)) => &[Carries::Picture],
             End::Canvas(_) => &[Carries::Page],
             End::Node(id) => {
                 let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(held.dot.place()) else { return &[] };
@@ -191,12 +231,11 @@ impl Paint {
         let fits = |what: &[Carries]| what.iter().any(|w| passes.contains(w));
         let there = match end {
             _ if end == held.end => return Err("A wire joins two different things"),
-            End::Canvas(_) if held.way.goes_out() => {
-                if !passes.contains(&Carries::Page) {
-                    return Err("This wire goes to a node: pages are joined at the pins beside their names");
-                }
-                Dot::Main
-            }
+            End::Canvas(_) if held.way.goes_out() => match dot.filter(|d| matches!(d, Dot::Layer(_))) {
+                _ if passes.contains(&Carries::Page) => Dot::Main,
+                _ if !passes.contains(&Carries::Picture) => return Err("A canvas takes only pictures"),
+                layer => layer.unwrap_or(Dot::NEW_LAYER),
+            },
             End::Canvas(_) => Dot::Main,
             End::Node(id) => {
                 let Some(kind) = links.node(id).map(|n| n.kind) else { return Err("This node is gone") };
@@ -223,14 +262,18 @@ impl Paint {
         } else {
             Arrow { from: end, out: there, to: held.end, into: held.dot, guide: false }
         };
+        // A layer that is a guide stays one, whatever picture it gets.
+        let guide = links.arrows.iter().any(|a| a.guide && (a.to, a.into) == (new.to, new.into));
+        let new = Arrow { guide, ..new };
         links.refuses(&new).map_or(Ok(new), Err)
     }
 
     /// What a wire let go at `p` would join `held` to: near a dot is as good as on it.
     fn target_at(&self, p: Pos2, held: Held) -> Option<(End, Option<Dot>)> {
         let dot = self.dot_at(p, DOT_HIT).filter(|d| d.end != held.end);
-        // A dot on the other side of a node says only which node.
-        dot.map(|d| (d.end, (d.way.goes_out() != held.way.goes_out() && matches!(d.end, End::Node(_))).then_some(d.dot)))
+        // A dot on the other side of a node says only which node, and most dots of a canvas only which canvas.
+        let named = |d: &Placed| matches!(d.end, End::Node(_)) || matches!(d.dot, Dot::Layer(_));
+        dot.map(|d| (d.end, (d.way.goes_out() != held.way.goes_out() && named(&d)).then_some(d.dot)))
             .or_else(|| self.node_at(p).map(|n| (End::Node(n), None)))
             .or_else(|| self.board.board_rects.iter().rev().find(|(_, r)| self.board_hit(*r, p)).map(|(id, _)| (End::Canvas(*id), None)))
             .filter(|(end, _)| *end != held.end)
@@ -313,7 +356,7 @@ impl Paint {
             let resp = ui.interact(spot, egui::Id::unique("paint_board_wire"), Sense::click());
             let resp = crate::theme::kit::name(ui, resp, "Cut this wire").on_hover_text("Double-click to cut this wire");
             if resp.double_clicked() {
-                self.joined.edit().cut(arrow);
+                self.joined.rewire(Some(arrow), None);
             }
         }
         let held = self.joined.pull.as_ref().map(|p| p.from);
@@ -336,7 +379,9 @@ impl Paint {
         let resp = ui.interact(spot, id, Sense::click_and_drag());
         let does = match (end, way) {
             (End::Canvas(_), Way::Out) => "Drag to the next page, click to add one",
-            (End::Canvas(_), Way::Give) => "Drag to a node, click to add one",
+            (End::Canvas(_), Way::Give) => "Drag to a canvas or a node, click to add a node",
+            (End::Canvas(_), Way::In) if dot.adds => "Drag to the canvas whose picture you want here as a layer, click to open one",
+            (End::Canvas(_), Way::In) if dot.carries == Carries::Picture => "Drag to the canvas this layer comes from, click to open one",
             (End::Canvas(_), Way::In) => "Drag to the page before, click to add one",
             (End::Node(_), Way::Out | Way::Give) => "Drag to a dot of the same shape, click to add a node",
             (End::Node(_), Way::In) => "Drag to what goes in, click to add it",
@@ -348,7 +393,7 @@ impl Paint {
             tip.push_str(&format!("\n{} {}", if way.goes_out() { "To" } else { "From" }, self.end_name(other, cx)));
         }
         if !joined.is_empty() {
-            tip.push_str(if way == Way::In { "\nDrag to take the wire off, right-click to cut" } else { "\nRight-click to cut" });
+            tip.push_str(if way == Way::In { "\nDrag to take the wire off, right-click to cut it" } else { "\nRight-click to cut" });
         }
         let resp = crate::theme::kit::name(ui, resp, does).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
         let this = Held { end, way, dot: dot.dot };
@@ -358,8 +403,7 @@ impl Paint {
         });
         self.draw_dot(painter, dot, &name, resp.hovered() || resp.dragged(), fits);
         if resp.secondary_clicked() && !joined.is_empty() {
-            let links = self.joined.edit();
-            joined.iter().for_each(|a| links.cut(*a));
+            joined.iter().for_each(|a| self.joined.rewire(Some(*a), None));
         } else if resp.clicked() {
             self.joined.drop = Some(DropMenu { from: this, at: dot.at, place: None, ready: false });
         } else if resp.drag_started_by(egui::PointerButton::Primary) {
@@ -380,7 +424,9 @@ impl Paint {
             self.joined.pull = None;
             return;
         };
-        let target = self.target_at(at, from).map(|(end, dot)| self.wire_to(from, end, dot));
+        // Let go on the canvas it was a layer of, the wire is as it was.
+        let back = |end: End, dot: Option<Dot>| was.filter(|w| w.to == end && matches!(w.into, Dot::Layer(_)) && dot.is_none());
+        let target = self.target_at(at, from).map(|(end, dot)| back(end, dot).map_or_else(|| self.wire_to(from, end, dot), Ok));
         if down {
             let into = match &target {
                 Some(Ok(a)) => {
@@ -407,17 +453,10 @@ impl Paint {
         }
         self.joined.pull = None;
         match target {
-            Some(Ok(new)) => {
-                let links = self.joined.edit();
-                if let Some(was) = was.filter(|w| *w != new) {
-                    links.cut(was);
-                }
-                // `wire_to` asked the rules.
-                let _ = links.join(new);
-            }
+            Some(Ok(new)) => self.joined.rewire(was, Some(new)),
             Some(Err(why)) => self.status = why.into(),
             None => match was {
-                Some(was) => self.joined.edit().cut(was),
+                Some(was) => self.joined.rewire(Some(was), None),
                 // Let go on its own dot, it was no pull.
                 None if start.at.distance(at) > DOT_HIT * 2.0 => {
                     let place = Some(self.board_point(at));
@@ -445,13 +484,14 @@ impl Paint {
             at,
             match (from, way) {
                 (End::Canvas(_), Way::Out) => "Next page",
+                (End::Canvas(_), Way::In) if passes.contains(&Carries::Picture) => "Add a picture",
                 (End::Canvas(_), Way::In) => "Page before",
                 (End::Node(_), Way::In) => "Join to this node",
                 _ => "Add a node",
             },
             |ui| {
                 if let End::Canvas(id) = from
-                    && way != Way::Give
+                    && passes.contains(&Carries::Page)
                 {
                     let chain = links.chain(id);
                     let mut page = |ui: &mut egui::Ui, free: bool, icon: &str, name: &str, role: Role| {
@@ -569,6 +609,8 @@ impl Paint {
                     self.replace_palette(doc.as_mut(), colours);
                     self.note("The node's colours are the palette");
                 }
+                Want::Link(arrow) => self.wire_into(cx, doc, arrow),
+                Want::Unlink { canvas, layer } => self.unwire(doc, canvas, layer),
                 Want::Copy(node) => self.copy_recoloured(cx, node),
             }
         }
@@ -687,8 +729,8 @@ impl Paint {
                 [(p.x - size.x) as i32, p.y as i32]
             }
         };
-        match self.wire_to(held, End::Canvas(id), None).and_then(|new| self.joined.edit().join(new)) {
-            Ok(()) => {}
+        match self.wire_to(held, End::Canvas(id), None) {
+            Ok(new) => self.joined.rewire(None, Some(new)),
             Err(why) => self.status = why.into(),
         }
         self.join_canvas(id, size, at);

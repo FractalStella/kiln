@@ -19,6 +19,8 @@ const ROW: f32 = 22.0;
 const TIGHT_ROW: f32 = 13.0;
 /// The middle of a dot from its canvas with its name in between.
 const NAMED_OUT: f32 = 104.0;
+/// What the dot that takes one more picture is called.
+const ADDS: &str = "Add a picture";
 /// The same where the only name is Picture.
 const PICTURE_OUT: f32 = 64.0;
 const NAME_PAD: f32 = 10.0;
@@ -110,17 +112,18 @@ impl Paint {
         let (origin, along) = (head.point(0.0, 0.0), head.point(1.0, 0.0) - head.point(0.0, 0.0));
         let flip = self.view.flip_view;
         let arrows = &self.joined.links.arrows;
-        let mut place = |way: Way, dot: Dot, carries: Carries, right: bool, wide: f32, out: f32, y: f32, room: f32| {
+        // `side` is whether it is on the right, how far that is from the left edge, and how far out from there.
+        let mut place = |way: Way, dot: Dot, carries: Carries, (right, wide, out): (bool, f32, f32), y: f32, room: f32| {
             let into = |a: &&Arrow| way == Way::In && a.to == End::Canvas(id) && a.into == dot;
             let wire = arrows.iter().find(into).copied();
-            let spot = Spot { end: End::Canvas(id), way, dot, wire, carries, adds: false };
+            let spot = Spot { end: End::Canvas(id), way, dot, wire, carries, adds: dot == Dot::NEW_LAYER };
             let at = head.point(if right { wide + out } else { -out }, y);
             dots.push(Placed { spot, at, out: if right { along } else { -along }, room, words: text::SMALL });
         };
         // Which page is next stands beside the name; booklets read from right to left go left.
         for way in [Way::In, Way::Out] {
             let right = way.goes_out() != (self.joined.links.right_to_left != flip);
-            place(way, Dot::Main, Carries::Page, right, head.width, DOT_OUT, TAB * 0.5, 0.0);
+            place(way, Dot::Main, Carries::Page, (right, head.width, DOT_OUT), TAB * 0.5, 0.0);
         }
         let in_sight = papers.iter().any(|(p, b)| *p == id && b.intersects(self.view.canvas_rect));
         let named = in_sight && (self.canvases.cur == Some(id) || head.edge.x >= NAMES_FROM);
@@ -134,7 +137,16 @@ impl Paint {
         };
         let right = !flip;
         let (out, row, room) = if named && free(right) { (PICTURE_OUT, ROW, PICTURE_OUT - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
-        place(Way::Give, Dot::Main, Carries::Picture, right, head.edge.x, out, -row * 0.5, room);
+        place(Way::Give, Dot::Main, Carries::Picture, (right, head.edge.x, out), -row * 0.5, room);
+        // Its linked layers as the Layers panel lists them, then the dot that adds one.
+        let layers = arrows.iter().filter(|a| a.to == End::Canvas(id)).map(|a| a.into).filter(|d| matches!(d, Dot::Layer(_)));
+        let layers: Vec<Dot> = layers.chain([Dot::NEW_LAYER]).collect();
+        let (out, row, room) = if named && free(!right) { (NAMED_OUT, ROW, NAMED_OUT - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
+        // Many of them stand closer, not below the canvas.
+        let row = row.min(head.edge.y / layers.len() as f32);
+        for (n, dot) in layers.into_iter().enumerate() {
+            place(Way::In, dot, Carries::Picture, (!right, head.edge.x, out), -row * (n as f32 + 0.5), room);
+        }
     }
 
     /// The dots of a node from the top, those that take wires first.
@@ -210,8 +222,19 @@ impl Paint {
 
     /// A dot's name: what comes in through it, or what it is for.
     pub(super) fn dot_name(&self, spot: &Spot, cx: &TabCtx) -> String {
-        let End::Node(id) = spot.end else {
-            return if spot.carries == Carries::Page { String::new() } else { "Picture".into() };
+        let id = match spot.end {
+            End::Node(id) => id,
+            End::Canvas(id) => {
+                return match spot.dot {
+                    _ if spot.carries == Carries::Page => String::new(),
+                    Dot::NEW_LAYER => ADDS.into(),
+                    Dot::Layer(uid) => {
+                        let name = self.joined.fed.names.get(&(id, uid)).map_or("", |n| n.layer.as_str());
+                        if spot.wire.is_some_and(|w| w.guide) { format!("{name}, guide") } else { name.into() }
+                    }
+                    _ => "Picture".into(),
+                };
+            }
         };
         let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(spot.dot.place()) else { return String::new() };
         if spot.way.goes_out() {
@@ -220,7 +243,7 @@ impl Paint {
         let Some(takes) = kind.takes().get(place) else { return String::new() };
         match spot.wire.filter(|_| takes.many) {
             Some(wire) => self.end_name(wire.from, cx),
-            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => "Add a picture".into(),
+            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => ADDS.into(),
             None => takes.name.into(),
         }
     }

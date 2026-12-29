@@ -18,6 +18,8 @@ pub(super) enum Menu {
     /// The Layer settings tab, for a layer made from settings.
     Settings,
     Rasterize,
+    /// A linked layer that is only a guide, or no longer one.
+    Guide,
     Effects,
     ApplyEffects,
     Group,
@@ -61,6 +63,7 @@ pub(super) struct RowFacts {
     on_mask: bool,
     /// Its settings page has something to set.
     settings: bool,
+    guide: bool,
 }
 
 impl RowFacts {
@@ -82,6 +85,7 @@ impl RowFacts {
             mask_on: l.mask_on,
             on_mask,
             settings: l.correction.as_ref().is_none_or(|c| c.kind != Kind::Invert),
+            guide: l.linked.as_ref().is_some_and(|l| l.guide),
         }
     }
 }
@@ -129,6 +133,11 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         }
         if f.kind == LayerKind::Panels {
             item(ui, true, "", "pixels", "Rasterize panels", Menu::Rasterize);
+        }
+        if f.kind == LayerKind::Linked {
+            let guide = if f.guide { "Use as a normal layer" } else { "Use only as a guide" };
+            item(ui, true, "", "onion", guide, Menu::Guide);
+            item(ui, true, "", "pixels", "Rasterize linked layer", Menu::Rasterize);
         }
         item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
@@ -236,6 +245,7 @@ impl Paint {
             | Menu::Correct(_)
             | Menu::Settings
             | Menu::Rasterize
+            | Menu::Guide
             | Menu::Effects
             | Menu::ApplyEffects
             | Menu::Duplicate
@@ -262,6 +272,7 @@ impl Paint {
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
+                    Menu::Guide => self.turn_guide(d),
                     Menu::Effects => {
                         self.docks.effects_for = Some(uid);
                         self.show_panel("effects");

@@ -27,6 +27,8 @@ pub enum Dot {
 }
 
 impl Dot {
+    /// The dot of a canvas that makes a layer of what is wired to it. No layer has the number 0.
+    pub const NEW_LAYER: Dot = Dot::Layer(0);
     pub fn nth(n: usize) -> Dot {
         if n == 0 { Dot::Main } else { Dot::Slot(n as u8) }
     }

@@ -1,5 +1,6 @@
 use super::actions::{MERGE_DOWN, with_keys};
 use super::adjust::{Kind, Params};
+use super::links::End;
 use super::{Doc, Paint, lasso, layers};
 use crate::theme::size;
 use eframe::egui;
@@ -119,9 +120,12 @@ fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
     if l.kind() == layers::LayerKind::Rulers {
         return (String::new(), crate::theme::TEXT_MUTED);
     }
-    let mode = mode_shown(l);
+    let mode = match &l.linked {
+        Some(k) if l.wired => format!("{} · {}", if k.guide { "Guide" } else { "Linked" }, mode_shown(l)),
+        _ => mode_shown(l).to_string(),
+    };
     let pct = (l.opacity * 100.0).round();
-    let text = if pct < 100.0 { format!("{mode} · {pct} %") } else { mode.to_string() };
+    let text = if pct < 100.0 { format!("{mode} · {pct} %") } else { mode };
     (text, if l.mode == 0 || !l.shown { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
 }
 
@@ -163,6 +167,7 @@ impl Paint {
         let mut menu: Option<(Menu, usize)> = None;
         let mut solo: Option<usize> = None;
         let mut mask_view: Option<usize> = None;
+        let mut go_to = None;
         let d_len = d.stack.list.len();
         if self.layer_list.layer_marks_doc != self.canvases.cur {
             self.layer_list.layer_marks.clear();
@@ -219,6 +224,10 @@ impl Paint {
                 let mut row_pick = None;
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
+                let comes_from = l.linked.as_ref().filter(|_| l.wired).and_then(|k| match k.from {
+                    End::Canvas(from) => Some((from, self.joined.fed.names.get(&(d.id, uid))?.from.clone())),
+                    End::Node(_) => None,
+                });
                 ui.push_id(l.uid, |ui| {
                     use crate::ui::tree_list::{Part, Row};
                     let edit_id = rename_id(l.uid);
@@ -387,6 +396,12 @@ impl Paint {
                                 crate::theme::glyph(ui.painter(), glyph, r.center(), ink);
                                 resp.on_hover_text(tip);
                             }
+                            if let Some((from, name)) = &comes_from {
+                                let tip = format!("From {name}: click to go there");
+                                if crate::theme::icon_btn(ui, "link", &tip).clicked() {
+                                    go_to = Some(*from);
+                                }
+                            }
                         }
                     });
                     if shown_row.fold_clicked {
@@ -455,6 +470,9 @@ impl Paint {
             clip::lines(ui, &d.stack, &rows);
             moved = self.drag_layers(ui, d, &rows, &marks);
         });
+        if let Some(from) = go_to {
+            self.select_tex(from);
+        }
         self.layer_footer(ui, d, &mut act);
         ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
