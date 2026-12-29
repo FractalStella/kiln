@@ -5,6 +5,7 @@
 use super::adjust::{self, Params};
 use super::dots::Dot;
 use super::layers::Correction;
+use super::slots::Slots;
 use super::{Img, ops};
 use crate::gfx::booklet::pages::Role;
 use crate::ui::background::{self, Pending};
@@ -90,8 +91,8 @@ pub struct Node {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// The colours a Palette holds on to.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub kept: Vec<[u8; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<Slots>,
     /// The folders whose contents a Layers node lists, by their numbers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<u32>,
@@ -114,7 +115,7 @@ struct Saved {
     #[serde(default)]
     open: Vec<u32>,
     #[serde(default)]
-    kept: Vec<[u8; 3]>,
+    held: Option<Slots>,
     #[serde(default)]
     count: Option<usize>,
     #[serde(default)]
@@ -125,7 +126,13 @@ struct Saved {
 
 impl From<Saved> for Node {
     fn from(s: Saved) -> Node {
-        let mut node = Node { values: s.values, text: s.text, kept: s.kept, open: s.open, ..Node::new(s.id, s.kind, s.at, s.width) };
+        let mut node = Node {
+            values: s.values,
+            text: s.text,
+            held: s.held.and_then(Slots::sound),
+            open: s.open,
+            ..Node::new(s.id, s.kind, s.at, s.width)
+        };
         if s.adjust.is_some() {
             node.adjust = s.adjust;
         }
@@ -150,7 +157,16 @@ impl Node {
             _ => None,
         };
         let adjust = first.map(|kind| Adjust { kind, params: Params::default() });
-        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), kept: vec![], open: vec![] }
+        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), held: None, open: vec![] }
+    }
+    /// Whether it is a Palette that keeps the colours it has.
+    pub fn holds(&self) -> bool {
+        self.kind == Kind::Palette && self.ticked(KEEPS) && self.held.is_some()
+    }
+    /// Makes a Palette keep `slots`.
+    pub fn hold(&mut self, slots: Slots) {
+        self.set(KEEPS, 1.0);
+        self.held = Some(Slots { from: None, machine: None, ..slots });
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
@@ -176,6 +192,9 @@ pub struct Pic {
     pub places: Option<Arc<Places>>,
     pub rgba: Arc<Vec<u8>>,
 }
+
+/// The place of "Keep these" among a Palette's settings.
+pub const KEEPS: usize = 1;
 
 /// What a picture for the screen has.
 const SCREEN_DPI: u32 = 72;
@@ -209,7 +228,7 @@ impl Pic {
 pub enum Value {
     Picture(Pic),
     Mask(Mask),
-    Colours(Arc<Vec<[u8; 3]>>),
+    Colours(Arc<Slots>),
     Correction(Arc<Correction>),
     Frames(Arc<Vec<Pic>>),
 }

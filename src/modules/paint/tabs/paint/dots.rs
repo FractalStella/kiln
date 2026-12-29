@@ -38,6 +38,8 @@ pub enum Dot {
     Layer(u32),
     /// The dot of a node that takes a booklet, by its last page.
     Page,
+    /// The dot of a canvas that takes its colours from a palette, which makes it an indexed canvas.
+    Palette,
 }
 
 impl Dot {
@@ -51,11 +53,15 @@ impl Dot {
         match self {
             Dot::Main | Dot::Page => Some(0),
             Dot::Slot(n) => Some(n.into()),
-            Dot::Layer(_) => None,
+            Dot::Layer(_) | Dot::Palette => None,
         }
     }
     pub(super) fn layer(self) -> Option<u32> {
         if let Dot::Layer(uid) = self { Some(uid) } else { None }
+    }
+    /// Whether the canvas itself holds the wire into this dot, in a layer or with its colours, and not the board.
+    pub(super) fn is_held(self) -> bool {
+        matches!(self, Dot::Layer(_) | Dot::Palette)
     }
     pub(super) fn is_main(&self) -> bool {
         *self == Dot::Main

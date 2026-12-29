@@ -2,8 +2,9 @@
 //! the node. What a kind can be set to is in nodes/specs.rs.
 use super::adjust::{self, CORRECTIONS, FILTERS, GROUPS};
 use super::adjust_form;
-use super::nodes::{Kind, Node, Set, packed};
+use super::nodes::{KEEPS, Kind, Node, Set, packed};
 use super::nodes_ui::{PAD, WIDTH};
+use super::slots::Slots;
 use super::*;
 use crate::theme::{self, BarSlider};
 use crate::ui::menu;
@@ -56,8 +57,9 @@ impl Paint {
         let mut to = node.clone();
         self.adjust_rows(&mut form, &mut to);
         self.setting_rows(&mut form, cx, &mut to);
-        if node.kind == Kind::Palette && to.ticked(1) != node.ticked(1) {
-            to.kept = if to.ticked(1) { self.joined.nodes.colours(node.id) } else { vec![] };
+        if node.kind == Kind::Palette && to.ticked(KEEPS) != node.ticked(KEEPS) {
+            let now = self.joined.nodes.colours(node.id);
+            to.held = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
         }
         let height = form.min_rect().height();
         let cover = (!super::nodes_ui::open(self.node_rect(node))).then(|| {
@@ -143,7 +145,10 @@ impl Paint {
                 }
                 Set::Tick { name, .. } => {
                     let mut on = node.ticked(n);
-                    if theme::kit::checkbox(ui, &mut on, name).changed() {
+                    // A canvas would change with every stroke on the picture the colours are from.
+                    let free = node.kind != Kind::Palette || !on || !self.joined.links.colours_a_canvas(node.id);
+                    let why = "A canvas takes these colours, so the palette keeps them";
+                    if theme::enabled_group(ui, free, why, |ui| theme::kit::checkbox(ui, &mut on, name).changed()).inner {
                         node.set(n, f32::from(u8::from(on)));
                     }
                 }

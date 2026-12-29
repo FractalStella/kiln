@@ -122,6 +122,8 @@ pub(super) struct Colours {
     pub(super) harmony: usize,
     /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
     pub(super) palette_before: Option<Vec<[u8; 3]>>,
+    /// The colour of the palette the pointer is dragging in its picker: the drag is one undo step.
+    pub(super) dragged: Option<usize>,
     pub(super) extract_n: i32,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     pub(super) wheel: crate::ui::colour::wheel::Shape,

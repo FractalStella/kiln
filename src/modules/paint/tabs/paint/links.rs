@@ -122,7 +122,7 @@ impl Links {
     /// Whether pictures go out of `canvas` and none come in: what is on the board begins there.
     pub fn starts(&self, canvas: u32) -> bool {
         let at = End::Canvas(canvas);
-        let mut pictures = self.arrows.iter().filter(|a| !a.is_page());
+        let mut pictures = self.arrows.iter().filter(|a| !a.is_page() && a.into != Dot::Palette);
         pictures.clone().any(|a| a.from == at) && !pictures.any(|a| a.to == at)
     }
     /// What feeds a node, the first joined first.
@@ -188,12 +188,21 @@ impl Links {
             if at == to {
                 return true;
             }
-            if !seen.contains(&at) {
+            // What a palette holds on to no longer changes with the picture it was taken from.
+            if !seen.contains(&at) && !self.holds(at) {
                 seen.push(at);
                 open.extend(self.arrows.iter().filter(|a| a.from == at && a.is_page() == pages && !a.guide).map(|a| a.to));
             }
         }
         false
+    }
+    /// Whether it is a Palette that keeps its colours, whatever its pictures become.
+    pub fn holds(&self, end: End) -> bool {
+        matches!(end, End::Node(id) if self.node(id).is_some_and(Node::holds))
+    }
+    /// Whether a canvas takes its colours from node `id`.
+    pub fn colours_a_canvas(&self, id: u32) -> bool {
+        self.arrows.iter().any(|a| a.from == End::Node(id) && a.into == Dot::Palette)
     }
     /// Why `a` can't be on the board; None when it can.
     pub fn refuses(&self, a: &Arrow) -> Option<&'static str> {
@@ -203,6 +212,15 @@ impl Links {
         let what = self.carries(a);
         match a.to {
             End::Canvas(_) if a.is_page() => {}
+            End::Canvas(_) if a.into == Dot::Palette => {
+                if what != Some(Carries::Colours) {
+                    return Some("Only a palette goes to this dot");
+                }
+                // It holds its colours as soon as a canvas takes them.
+                if matches!(a.from, End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Palette)) {
+                    return None;
+                }
+            }
             End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => return Some("A node does not change a canvas"),
             End::Canvas(_) if !what.is_some_and(Carries::makes_layer) => return Some("A canvas takes only pictures and corrections"),
             End::Canvas(_) => {}

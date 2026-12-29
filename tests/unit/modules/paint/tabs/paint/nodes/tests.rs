@@ -28,7 +28,7 @@ fn a_palette_weighs_every_canvas_the_same() {
 
 #[test]
 fn a_ramp_goes_from_light_to_dark_through_its_colour() {
-    let from = Value::Colours(Arc::new(vec![[200, 100, 50]]));
+    let from = Value::Colours(Arc::new(Slots::of(&[[200, 100, 50]])));
     let Some(Made::Ramps(r)) = job(Kind::Shades, vec![(0, from)]).run().made else { panic!("no ramp") };
     assert_eq!(r[0][RAMP.len() / 2], [200, 100, 50]);
     assert!(r[0].windows(2).all(|p| light(p[0]) > light(p[1])), "{r:?}");
@@ -149,10 +149,9 @@ fn a_colour_setting_keeps_its_colour() {
 #[test]
 fn a_palette_keeps_its_colours_when_told_to() {
     let mut j = job(Kind::Palette, pictures(vec![plain(1, [200, 30, 30, 255], 8, 8)]));
-    j.node.set(1, 1.0);
-    j.node.kept = vec![[1, 2, 3], [4, 5, 6]];
+    j.node.hold(Slots::of(&[[1, 2, 3], [4, 5, 6]]));
     let done = j.run();
-    assert!(matches!(&done.outs[0], Some(Value::Colours(c)) if **c == j.node.kept));
+    assert!(matches!(&done.outs[0], Some(Value::Colours(c)) if c.colours == [[1, 2, 3], [4, 5, 6]]));
 }
 
 #[test]
@@ -172,4 +171,13 @@ fn work_is_done_again_only_when_it_would_turn_out_different() {
     assert!(moved.asked() == j.asked(), "where it is and what is edited change nothing");
     moved.node.adjust.as_mut().unwrap().params.blur_px = 9.0;
     assert!(moved.asked() != j.asked());
+}
+
+#[test]
+fn index_colours_follows_the_palette_it_matched() {
+    let palette = Slots::of(&[[255, 0, 0], [0, 0, 0]]).with_colour(0, [10, 10, 60]).unwrap();
+    let picture = Value::Picture(plain(1, [230, 20, 10, 255], 4, 4));
+    let done = job(Kind::Index, vec![(0, picture), (1, Value::Colours(Arc::new(palette)))]).run();
+    let Some(Value::Picture(p)) = &done.outs[0] else { panic!("no picture") };
+    assert_eq!(p.rgba[..4], [10, 10, 60, 255], "red is that slot still, though black is nearer to its colour now");
 }

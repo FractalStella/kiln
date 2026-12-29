@@ -3,6 +3,7 @@ use super::super::adjust;
 use super::super::dots::Dot;
 use super::super::layers::Correction;
 use super::super::ops::{self, Img};
+use super::super::slots::Slots;
 use super::colours::{self, WAYS};
 use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
@@ -35,8 +36,11 @@ impl Job {
     fn mask(&self, n: usize) -> Option<Mask> {
         self.masks(n).into_iter().next()
     }
-    fn colours(&self, n: usize) -> Option<&Arc<Vec<[u8; 3]>>> {
-        self.inputs_of(n).find_map(|v| if let Value::Colours(c) = v { Some(c) } else { None }).filter(|c| !c.is_empty())
+    fn slots(&self, n: usize) -> Option<&Arc<Slots>> {
+        self.inputs_of(n).find_map(|v| if let Value::Colours(c) = v { Some(c) } else { None })
+    }
+    fn colours(&self, n: usize) -> Option<&Vec<[u8; 3]>> {
+        self.slots(n).map(|s| &s.colours).filter(|c| !c.is_empty())
     }
 
     pub fn run(&self) -> Worked {
@@ -143,9 +147,9 @@ impl Job {
             }
             Kind::Index => {
                 let p = self.picture(0)?;
-                let palette = match self.colours(1) {
+                let palette = match self.slots(1) {
                     Some(c) => c.clone(),
-                    None => Arc::new(main_colours(&p.small().d, node.picked(0).max(1))),
+                    None => Arc::new(Slots::of(&main_colours(&p.small().d, node.picked(0).max(1)))),
                 };
                 let mut img = p.img();
                 colours::index(&mut img, &palette, part(1));
@@ -163,20 +167,22 @@ impl Job {
                 inks.truncate(count);
                 let img = p.img();
                 let mut seen = p.small();
-                colours::index(&mut seen, &inks, 0.0);
+                ops::quantize_palette(&mut seen, &inks);
                 let outs = colours::split(&img, &inks).into_iter().map(|m| Some(Value::Mask(m))).collect();
                 Worked { outs, ..told(Made::Picture(seen, None)) }
             }
             Kind::Palette => {
-                let found = if node.ticked(1) && !node.kept.is_empty() {
+                if let Some(held) = node.held.as_ref().filter(|_| node.holds()) {
                     // No longer of a picture, so each counts the same.
-                    node.kept.iter().map(|c| (*c, 1.0 / node.kept.len() as f32)).collect()
-                } else {
+                    let found = held.colours.iter().map(|c| (*c, 1.0 / held.colours.len() as f32)).collect();
+                    return Some(Worked { outs: vec![Some(Value::Colours(Arc::new(held.clone())))], ..told(Made::Colours(found)) });
+                }
+                let found = {
                     let seen: Vec<Img> = self.pictures(0).into_iter().map(Pic::small).collect();
                     together(&seen, specs::COUNT.get(node.picked(0)).copied().unwrap_or(specs::COUNT[0]))?
                 };
-                let colours = found.iter().map(|c| c.0).collect();
-                Worked { outs: vec![Some(Value::Colours(Arc::new(colours)))], ..told(Made::Colours(found)) }
+                let colours: Vec<[u8; 3]> = found.iter().map(|c| c.0).collect();
+                Worked { outs: vec![Some(Value::Colours(Arc::new(Slots::of(&colours))))], ..told(Made::Colours(found)) }
             }
             Kind::Shades => {
                 let from = match self.colours(0) {
@@ -184,7 +190,7 @@ impl Job {
                     None => main_colours_by_share(&self.picture(0)?.small().d, MATCHED).into_iter().map(|c| c.0).collect(),
                 };
                 let ramps: Vec<Vec<[u8; 3]>> = from.into_iter().map(ramp).collect();
-                Worked { outs: vec![Some(Value::Colours(Arc::new(ramps.concat())))], ..told(Made::Ramps(ramps)) }
+                Worked { outs: vec![Some(Value::Colours(Arc::new(Slots::of(&ramps.concat()))))], ..told(Made::Ramps(ramps)) }
             }
             Kind::ColourMask => mask(masks::of_colour(&self.picture(0)?.img(), node.ink(0), part(1), part(2))),
             Kind::LightMask => {

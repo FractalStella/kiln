@@ -10,9 +10,9 @@ mod fill_layer;
 mod flats_layer;
 mod folders;
 mod frames;
+mod indexed;
 mod kind;
 mod linked;
-mod locked;
 mod mask;
 mod merging;
 mod picks;
@@ -21,6 +21,7 @@ mod saving;
 mod settings;
 mod text_layer;
 mod undo;
+pub use super::slots::Slots;
 pub use alone::Row;
 pub use blend::mix;
 use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_working};
@@ -35,7 +36,6 @@ pub use folders::Place;
 pub use frames::due as frame_due;
 pub use kind::{Edit, LayerKind};
 pub use linked::Linked;
-pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::{Remap, RulerLayer};
 pub use saving::{Kept, moves, picture_mark, png_of, put_mark};
@@ -268,8 +268,8 @@ pub struct Stack {
     /// The numbers this canvas blends colours in (card 238): linear light for new canvases, gamma for files saved
     /// before the setting existed, so they keep their look.
     pub blend: BlendSpace,
-    /// The only colours the layers hold, when the canvas is locked to a palette (locked.rs).
-    pub colours: Option<std::sync::Arc<Locked>>,
+    /// The slots whose colours the layers hold, when the canvas is indexed (indexed.rs).
+    pub colours: Option<std::sync::Arc<Slots>>,
     /// The mark (`picture_mark`) of the picture the canvas opened with, when a layer could not be read.
     mark: Option<u64>,
 }

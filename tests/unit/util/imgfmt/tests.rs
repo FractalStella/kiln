@@ -118,3 +118,17 @@ fn the_size_of_a_picture_is_read_without_its_pixels() {
     assert_eq!(size_of(b"not a picture"), None);
     assert_eq!(size_of(b"GIF89a\x05\0\x04\0"), Some((5, 4)));
 }
+
+#[test]
+fn an_indexed_png_keeps_the_palette_in_its_order() {
+    let slots = [[255, 0, 0], [0, 0, 0], [0, 0, 255]];
+    let rgba = [[0, 0, 255, 255], [255, 0, 0, 255], [9, 9, 9, 0], [255, 0, 0, 128]].concat();
+    let file = png_indexed(4, 1, &rgba, &slots, Default::default()).unwrap();
+    let reader = png::Decoder::new(std::io::Cursor::new(&file)).read_info().unwrap();
+    assert_eq!(reader.info().color_type, png::ColorType::Indexed);
+    assert_eq!(reader.info().palette.as_ref().unwrap()[..9], slots.concat(), "slots nothing is painted in have their place too");
+    let (_, _, back) = decode_rgba(&file).unwrap();
+    assert_eq!((&back[..8], back[11], &back[12..]), (&rgba[..8], 0, &rgba[12..]));
+    let many: Vec<u8> = (0..300u32).flat_map(|n| [n as u8, (n >> 8) as u8, 0, 255]).collect();
+    assert!(png_indexed(300, 1, &many, &slots, Default::default()).is_err());
+}

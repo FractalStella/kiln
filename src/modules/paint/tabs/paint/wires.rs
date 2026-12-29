@@ -6,6 +6,7 @@ use super::dots::Dot;
 use super::layers::{Linked, Row};
 use super::links::{Arrow, End, Links};
 use super::nodes::{self, Kind, Passed, Pic, Value};
+use super::slots::Slots;
 use super::*;
 
 /// What a linked layer was last made from: whose picture, and which version of it.
@@ -41,13 +42,15 @@ pub(super) struct Fed {
     alone: HashMap<(u32, u32), Alone>,
     /// The version of the pixels of each linked layer without its wire, by canvas and layer.
     loose: HashMap<(u32, u32), u64>,
+    /// The palette each canvas with a wire for its colours was last given.
+    palettes: HashMap<u32, Arc<Slots>>,
 }
 
-/// Makes the wires into the layers of `canvas` the ones its layers name; false for each that can't be, in their order.
+/// Makes the wires into the layers and the colours of `canvas` the ones they name; false for each that can't be, in their order.
 fn read_into(links: &mut Links, canvas: u32, wires: &[Arrow]) -> Vec<bool> {
-    let into_layers = |a: &&Arrow| a.to == End::Canvas(canvas) && matches!(a.into, Dot::Layer(_));
-    if !links.arrows.iter().filter(into_layers).eq(wires) {
-        links.arrows.retain(|a| !into_layers(&a));
+    let held = |a: &&Arrow| a.to == End::Canvas(canvas) && a.into.is_held();
+    if !links.arrows.iter().filter(held).eq(wires) {
+        links.arrows.retain(|a| !held(&a));
         return wires.iter().map(|a| links.join(*a).is_ok()).collect();
     }
     vec![true; wires.len()]
@@ -62,6 +65,7 @@ impl Paint {
             self.let_painted_go();
             self.make_alone(cx);
             self.feed(cx);
+            self.feed_palettes(cx);
         }
     }
 
@@ -145,11 +149,13 @@ impl Paint {
                 End::Node(n) => links.node(n).is_some(),
             };
             let named = d.stack.list.iter().rev().filter_map(|l| l.linked.as_ref().map(|k| (l, k)));
-            let wires: Vec<Arrow> = named
+            let mut wires: Vec<Arrow> = named
                 .filter(|(_, k)| there(k.from))
                 .map(|(l, k)| Arrow { from: k.from, out: k.out, to, into: Dot::Layer(l.uid), guide: l.guide })
                 .collect();
-            if wires.is_empty() && !self.joined.links.arrows.iter().any(|a| a.to == to && matches!(a.into, Dot::Layer(_))) {
+            let palette = d.stack.colours.as_ref().and_then(|s| s.from).filter(|(from, _)| there(*from));
+            wires.extend(palette.map(|(from, out)| Arrow { from, out, to, into: Dot::Palette, guide: false }));
+            if wires.is_empty() && !self.joined.links.arrows.iter().any(|a| a.to == to && a.into.is_held()) {
                 d.stack.list.iter_mut().for_each(|l| l.wired = false);
                 continue;
             }
@@ -267,6 +273,9 @@ impl Paint {
     /// Lays the wire `a` into a canvas: into a layer that is there, or as a new layer (`Dot::NEW_LAYER`). The canvas
     /// becomes the current one, so Undo takes it back.
     pub(super) fn wire_into(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, a: Arrow) {
+        if a.into == Dot::Palette {
+            return self.wire_palette(cx, doc, a);
+        }
         let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { return };
         if let Some(Passed { value: Value::Correction(c), .. }) = self.value_out(cx, a.from, a.out) {
             let name = self.end_name(a.from, cx);
@@ -317,10 +326,95 @@ impl Paint {
         }
     }
 
-    /// Takes the wire off layer `uid`, which keeps the picture it has and can be painted on.
-    pub(super) fn unwire(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, canvas: u32, uid: u32) {
+    /// Lays the wire `a` from a palette into a canvas, which is indexed in its colours from now on: a canvas that was not
+    /// goes to the nearest, one that was swaps its own for them by place. A Palette node keeps its colours then, so they
+    /// do not change with the picture they came from; one without any starts with those of the canvas.
+    fn wire_palette(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, a: Arrow) {
+        let End::Canvas(to) = a.to else { return };
+        let node = if let End::Node(id) = a.from { self.joined.links.node(id).map(|n| (id, n.kind)) } else { None };
+        let given = match self.value_out(cx, a.from, a.out).map(|p| p.value) {
+            Some(Value::Colours(c)) if !c.colours.is_empty() => Some(Slots::clone(&c)),
+            _ => None,
+        };
+        let given = match (given, node) {
+            (Some(c), _) => c,
+            (None, Some((_, Kind::Palette))) => {
+                let brush = self.col.palette.clone();
+                let own = self.on_canvas(cx, doc, to, |_, d| match &d.stack.colours {
+                    Some(c) => Slots::clone(c),
+                    None => Slots::of(&Self::own_colours(d).filter(|c| !c.is_empty()).unwrap_or(brush)),
+                });
+                match own.filter(|c| !c.colours.is_empty()) {
+                    Some(c) => c,
+                    None => return,
+                }
+            }
+            (None, node) => {
+                self.status = node.map_or("This node is gone", |(_, kind)| kind.spec().wants).into();
+                return;
+            }
+        };
+        if let Some((id, Kind::Palette)) = node
+            && let Some(n) = self.joined.links.node_mut(id).filter(|n| !n.holds())
+        {
+            // No step to undo: the wire is one, and without it the colours do no harm.
+            n.hold(given.clone());
+        }
+        let source = Slots { from: Some((a.from, a.out)), machine: None, ..given };
+        let by = self.on_canvas(cx, doc, to, |_, d| {
+            let Some(was) = d.stack.colours.clone() else {
+                Self::set_slots(d, "Take a palette", Some(Arc::new(source)));
+                return None;
+            };
+            let used = d.stack.used_colours(&d.buf).into_iter().collect();
+            let (new, by) = was.taking(&source, &used);
+            Self::put_slots(d, "Take a palette", &was, new, &by);
+            Some(by)
+        });
+        if self.canvases.cur != Some(to) {
+            self.select_tex(to);
+        }
+        if let Some(by) = by.flatten() {
+            self.recolour_brush(&by);
+        }
+    }
+
+    /// Changes the canvases that take their colours from a palette of the board when it changed.
+    fn feed_palettes(&mut self, cx: &TabCtx) {
+        let wires: Vec<Arrow> = self.joined.links.arrows.iter().filter(|a| a.into == Dot::Palette).copied().collect();
+        self.joined.fed.palettes.retain(|id, _| wires.iter().any(|a| a.to == End::Canvas(*id)));
+        for a in wires {
+            let End::Canvas(to) = a.to else { continue };
+            let Some(Passed { value: Value::Colours(source), .. }) = self.value_out(cx, a.from, a.out) else { continue };
+            let had = self.joined.fed.palettes.insert(to, source.clone());
+            if !self.canvases.docs.contains_key(&to) {
+                // The colours of a closed canvas are in its file until its palette changes.
+                if had.is_none_or(|had| had == source) {
+                    continue;
+                }
+                let Some(d) = self.load_doc(cx, to) else { continue };
+                self.canvases.kept.remove(&to);
+                self.canvases.docs.insert(to, d);
+            }
+            let Some(d) = self.canvases.docs.get_mut(&to) else { continue };
+            let Some(by) = d.stack.follow(&mut d.buf, &source) else { continue };
+            Self::touch_all(d);
+            if self.canvases.cur == Some(to) {
+                self.recolour_brush(&by);
+            }
+        }
+    }
+
+    /// Takes the wire off layer `dot`, which keeps the picture it has and can be painted on, or off the colours of the
+    /// canvas, which keeps them as its own.
+    pub(super) fn unwire(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, canvas: u32, dot: Dot) {
         self.on_canvas(cx, doc, canvas, |_, d| {
-            d.stack.relink(uid, |l| *l = None);
+            if let Dot::Layer(uid) = dot {
+                d.stack.relink(uid, |l| *l = None);
+            } else if let Some(was) = d.stack.colours.clone() {
+                let own = Slots { from: None, ..Slots::clone(&was) };
+                d.stack.repaint(&mut d.buf, ("swatches", "Cut the wire of the palette"), Some(Arc::new(own)), |_| {});
+            }
             Self::mark_changed(d);
         });
         if self.canvases.cur != Some(canvas) {
