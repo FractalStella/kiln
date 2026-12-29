@@ -414,7 +414,7 @@ impl Paint {
         let out = |a: &&Arrow| a.from == end && a.leaves() == way && a.out == dot.dot;
         let joined: Vec<Arrow> =
             if way.goes_out() { self.joined.links.arrows.iter().filter(out).copied().collect() } else { wire.into_iter().collect() };
-        let spot = ERect::from_center_size(dot.at, egui::Vec2::splat(DOT_HIT * 2.0 * dot.scale())).intersect(self.view.canvas_rect);
+        let spot = ERect::from_center_size(dot.at, egui::Vec2::splat(DOT_HIT * 2.0)).intersect(self.view.canvas_rect);
         let id = egui::Id::unique(("paint_board_dot", end, way, dot.dot, wire.map(|w| (w.from, w.out))));
         let resp = ui.interact(spot, id, Sense::click_and_drag());
         let does = match (end, way) {
