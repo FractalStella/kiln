@@ -22,7 +22,8 @@ pub struct Buttons {
     off: Option<String>,
     cancel: String,
     stay: Option<String>,
-    others: Vec<(String, String)>,
+    /// Each with its name, its tip and whether it removes something.
+    others: Vec<(String, String, bool)>,
     /// Each with its name, its tip and why it is greyed.
     more: Vec<(String, String, Option<String>)>,
     choices_off: Option<String>,
@@ -93,7 +94,12 @@ impl Buttons {
 
     /// One more button, at the left.
     pub fn other(&mut self, label: impl Into<String>, tip: impl Into<String>) {
-        self.others.push((label.into(), tip.into()));
+        self.others.push((label.into(), tip.into(), false));
+    }
+
+    /// [`other`](Self::other) for one that removes something for good: it is red.
+    pub fn other_destroys(&mut self, label: impl Into<String>, tip: impl Into<String>) {
+        self.others.push((label.into(), tip.into(), true));
     }
 
     /// A choice that is needed rarely, in the "More" menu after the `other` buttons. It answers `Answer::Other`, counted
@@ -135,8 +141,9 @@ impl Buttons {
     fn choices(&self, ui: &mut Ui) -> Option<Answer> {
         let mut answer = None;
         let off = self.choices_off.as_deref();
-        for (i, (label, tip)) in self.others.iter().enumerate() {
-            if Button::quiet(label).tip(tip).on_if(off.is_none()).why_off(off.unwrap_or_default()).show(ui).clicked() {
+        for (i, (label, tip, destroys)) in self.others.iter().enumerate() {
+            let button = if *destroys { Button::quiet(label).removes() } else { Button::quiet(label) };
+            if button.tip(tip).on_if(off.is_none()).why_off(off.unwrap_or_default()).show(ui).clicked() {
                 answer = Some(Answer::Other(i));
             }
         }

@@ -5,6 +5,8 @@ use common::*;
 use egui::accesskit::Role;
 use egui::{Align, Key, Layout, Rect, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
+use kiln_controls::{Property, property};
+use kiln_look::Density;
 use kiln_saving::export::{self, ExportCard, Format, close, is_open, open};
 
 /// A module with the card at the end of its bar.
@@ -178,4 +180,24 @@ fn a_format_that_cannot_be_exported_gives_way_and_the_choice_is_kept() {
     harness.state_mut().not = vec![0, 1, 2];
     harness.run_steps(3);
     assert_eq!(harness.state().used, 0, "with none left it is the first");
+}
+
+#[test]
+fn kept_rows_are_as_high_as_rows_in_every_density() {
+    for density in [Density::Compact, Density::Comfortable, Density::Large] {
+        let height = |rows: usize| {
+            let mut harness = harness(vec2(800.0, 600.0), (), |ui, ()| {
+                ExportCard::new("draw", "").keep_rows(2 - rows).show(ui, |ui, _| {
+                    for _ in 0..rows {
+                        Property::new("Size").show(ui, |ui| property::shown_value(ui, "90", false));
+                    }
+                });
+            });
+            density.apply(&harness.ctx);
+            open(&harness.ctx, "draw");
+            harness.run_steps(6);
+            harness.get_by_label("Export…").rect().bottom()
+        };
+        assert_eq!(height(0), height(2), "{density:?}");
+    }
 }

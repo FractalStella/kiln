@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use egui::{Context, Label, RichText, Ui};
 use kiln_base::files::slashed;
 use kiln_base::text::file_name;
+use kiln_controls::choice::{self, Choice};
 use kiln_controls::dialog::Buttons;
-use kiln_controls::{Button, Dialog, Field, Property, dialog, message};
+use kiln_controls::{Dialog, Field, Property, dialog, message};
 use kiln_game::folders::{Kind, Places, kind};
-use kiln_look::colours::{TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
+use kiln_look::colours::{TEXT, WARNING};
 use kiln_look::sizes::{ROW_TALL, gap};
 use kiln_project::project::Project;
 use kiln_settings::kept;
@@ -41,14 +42,23 @@ pub struct SaveInto {
     choose: Choose,
     /// None without a project: then there is only the system's window.
     project: Option<Project>,
-    /// Read when it is first drawn.
-    places: Option<Places>,
     module: String,
     kinds: Vec<&'static Kind>,
-    folder: Option<String>,
+    /// Read when it is first drawn, since that takes the disk.
+    open: Option<Open>,
     is_own: bool,
     is_folder: bool,
     asked: Option<Asked>,
+}
+
+/// The question about the project, while it is open.
+#[derive(Clone, Debug)]
+struct Open {
+    places: Places,
+    /// The folders to choose from: name and folder.
+    suggested: Vec<(String, String)>,
+    /// The one that is chosen or typed.
+    folder: String,
     /// A place whose folder could not be made, and why.
     trouble: Option<(PathBuf, String)>,
 }
@@ -62,23 +72,14 @@ struct Would {
 }
 
 impl SaveInto {
+    /// A question with nothing said yet about the file.
     fn new(project: Option<&Project>, module: &str, choose: Choose, is_folder: bool) -> SaveInto {
         let (project, module) = (project.cloned(), module.into());
-        SaveInto {
-            choose,
-            project,
-            places: None,
-            module,
-            kinds: vec![],
-            folder: None,
-            is_own: false,
-            is_folder,
-            asked: None,
-            trouble: None,
-        }
+        SaveInto { choose, project, module, kinds: vec![], open: None, is_own: false, is_folder, asked: None }
     }
 
-    /// Asks where a file goes. `title` says what it is ("Export the picture"), `name` is filled in.
+    /// Asks where a file goes. `title` says what happens ("Export the picture") and is the title of the window, `name` is
+    /// filled in.
     pub fn file(project: Option<&Project>, module: &str, title: &str, name: &str) -> SaveInto {
         Self::new(project, module, Choose::save(title, name), false)
     }
@@ -121,21 +122,36 @@ impl SaveInto {
             self.asked = Some(self.choose.clone().ask(ctx));
             return None;
         };
-        let places = self.places.get_or_insert_with(|| Places::of(&project)).clone();
-        let mut folder = self.folder.take().unwrap_or_else(|| self.first_folder(&project, &places));
-        let answer = self.dialog(ctx, &places, &mut folder);
-        self.folder = Some(folder.clone());
-        match answer? {
-            Said::Cancel => Some(Answer::Cancel),
-            Said::Elsewhere => {
-                self.asked = Some(self.elsewhere(&places).ask(ctx));
+        let mut open = self.open.take().unwrap_or_else(|| self.opened(&project));
+        let answer = self.dialog(ctx, &mut open);
+        let answer = match answer {
+            None => None,
+            Some(Said::Cancel) => Some(Answer::Cancel),
+            Some(Said::Elsewhere) => {
+                self.asked = Some(self.elsewhere(&open.places).ask(ctx));
                 None
             }
-            Said::Here(path) => {
-                self.remember(&project, &places, &folder);
+            Some(Said::Here(path)) => {
+                self.remember(&project, &open);
                 Some(Answer::Save(path))
             }
+        };
+        self.open = Some(open);
+        answer
+    }
+
+    /// Looks at the project once: the folders to suggest, and the one to begin with.
+    fn opened(&self, project: &Project) -> Open {
+        let places = Places::of(project);
+        let folder = self.first_folder(project, &places);
+        let mut suggested: Vec<_> = self.kinds.iter().map(|kind| (kind.label.to_string(), places.folder(kind))).collect();
+        suggested.extend(places.own_kinds().map(|(name, folder)| (name.to_string(), folder.to_string())));
+        suggested.push(("Project folder".into(), String::new()));
+        // One that is not of a kind can be chosen again too, after another one.
+        if !suggested.iter().any(|(_, at)| *at == folder) {
+            suggested.insert(0, (folder.clone(), folder.clone()));
         }
+        Open { places, suggested, folder, trouble: None }
     }
 
     /// The answer of the system's window. Cancelled there, the user is back at the question about the project.
@@ -180,22 +196,16 @@ impl SaveInto {
     }
 
     /// Notes the folder for the next time. Without that note it only suggests another one, so trouble is no reason to stop.
-    fn remember(&self, project: &Project, places: &Places, folder: &str) {
-        let kind = self.kinds.iter().find(|kind| places.folder(kind) == folder);
-        let last = kind.map_or_else(|| Last::Folder(folder.into()), |kind| Last::Kind(kind.key.into()));
+    fn remember(&self, project: &Project, open: &Open) {
+        // As the project names it, whatever way it was typed.
+        let folder = open.places.inside(&open.folder).and_then(|folder| open.places.name_of(&folder)).unwrap_or_default();
+        let kind = self.kinds.iter().find(|kind| open.places.folder(kind) == folder);
+        let last = kind.map_or_else(|| Last::Folder(folder.clone()), |kind| Last::Kind(kind.key.into()));
         let _ = memory_file(project).and_then(|file| {
             kept::change(&file, |all: &mut BTreeMap<String, Last>| {
                 all.insert(self.memory(), last);
             })
         });
-    }
-
-    /// The folders to choose from: name and folder.
-    fn suggested(&self, places: &Places) -> Vec<(String, String)> {
-        let mut all: Vec<_> = self.kinds.iter().map(|kind| (kind.label.to_string(), places.folder(kind))).collect();
-        all.extend(places.own_kinds().map(|(name, folder)| (name.to_string(), folder.to_string())));
-        all.push(("Project folder".into(), String::new()));
-        all
     }
 
     /// Where it would go, or why that cannot be.
@@ -215,18 +225,15 @@ impl SaveInto {
     }
 
     /// Draws the dialog, and does what its buttons say.
-    fn dialog(&mut self, ctx: &Context, places: &Places, folder: &mut String) -> Option<Said> {
-        let title = match (self.is_own, places.game.is_some()) {
-            (true, _) => "Save as",
-            (_, true) => "Export",
-            _ => "Save into project",
-        };
+    fn dialog(&mut self, ctx: &Context, open: &mut Open) -> Option<Said> {
         let mut would = Would { path: None, exists: false };
-        let said = Dialog::new(title).id("kiln_save_into").wide().room(ROW_TALL).show(ctx, |ui, buttons| {
-            would = self.rows(ui, places, folder);
-            self.name_buttons(buttons, places, &would);
+        // The module is in the id, since two of them can ask at once, each in its own window.
+        let dialog = Dialog::new(&self.choose.title).id(&format!("kiln_save_into {}", self.module)).wide().room(ROW_TALL);
+        let said = dialog.show(ctx, |ui, buttons| {
+            would = self.rows(ui, open);
+            self.name_buttons(buttons, &open.places, &would);
             // Only while the same place is asked for.
-            if let Some((_, why)) = self.trouble.as_ref().filter(|(path, _)| would.path.as_ref() == Some(path)) {
+            if let Some((_, why)) = open.trouble.as_ref().filter(|(path, _)| would.path.as_ref() == Some(path)) {
                 buttons.error(why);
             }
         });
@@ -240,35 +247,36 @@ impl SaveInto {
         let asked = would.path?;
         let path = if keeps_both { free(&asked) } else { asked.clone() };
         let holds = if self.is_folder { path.as_path() } else { path.parent()? };
-        match places.make(holds) {
+        match open.places.make(holds) {
             Ok(()) => Some(Said::Here(path)),
             Err(why) => {
-                let why = format!("Could not make the folder {}: {why}", places.name_of(holds).unwrap_or_default());
-                self.trouble = Some((asked, why));
+                let why = format!("Could not make the folder {}: {why}", open.places.name_of(holds).unwrap_or_default());
+                open.trouble = Some((asked, why));
                 None
             }
         }
     }
 
     /// The name, the folder, and what that makes together.
-    fn rows(&mut self, ui: &mut Ui, places: &Places, folder: &mut String) -> Would {
-        ui.add(Label::new(RichText::new(&self.choose.title).color(TEXT_SECONDARY)).wrap());
+    fn rows(&mut self, ui: &mut Ui, open: &mut Open) -> Would {
+        let Open { places, suggested, folder, .. } = open;
         if !self.is_folder {
             Property::new("Name").wide().show(ui, |ui| Field::line(&mut self.choose.name, "Name").width(f32::INFINITY).show(ui));
         }
         Property::new("Folder")
+            .tip("A folder of the project. Project settings say where each kind of file goes")
             .wide()
             .show(ui, |ui| Field::line(folder, "Folder").hint("The project folder itself").width(f32::INFINITY).show(ui));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.y = gap::S;
-            for (name, at) in self.suggested(places) {
-                let shown = if at.is_empty() { "The project folder itself" } else { &at };
-                if Button::new(&*name).small().chosen(*folder == at).tip(shown).show(ui).clicked() {
-                    *folder = at;
-                }
-            }
-        });
-        ui.label(RichText::new("Project settings say where each kind of file goes.").small().color(TEXT_MUTED));
+        let shown = |at: &str| if at.is_empty() { "The project folder itself".to_string() } else { at.to_string() };
+        let tips: Vec<String> = suggested.iter().map(|(_, at)| shown(at)).collect();
+        let list = suggested.iter().zip(&tips).enumerate();
+        let list: Vec<_> = list.map(|(i, ((name, _), tip))| Choice::new(Some(i), name).tip(tip)).collect();
+        let mut chosen = suggested.iter().position(|(_, at)| at == folder);
+        if choice::row(ui, &mut chosen, &list)
+            && let Some(i) = chosen
+        {
+            *folder = suggested[i].1.clone();
+        }
         ui.add_space(gap::S);
         let path = match self.target(places, folder) {
             Ok(path) => path,
@@ -304,7 +312,7 @@ impl SaveInto {
         let elsewhere = if self.is_own { "Save to computer…" } else { "Export to computer…" };
         buttons.other(elsewhere, "Pick any place on this computer");
         if would.exists {
-            buttons.other("Replace", "Writes over the file that is there");
+            buttons.other_destroys("Replace", "Writes over the file that is there");
         }
     }
 }

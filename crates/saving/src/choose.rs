@@ -26,7 +26,8 @@ pub struct Choose {
     pub name: String,
     /// The types to choose from: "Pictures" with "png" and "jpg".
     pub types: Vec<(String, Vec<String>)>,
-    /// The folder it starts in. Some Linux desktops ignore it.
+    /// The folder it starts in: a module that has a project open gives one of its folders. Without one the system chooses.
+    /// Some Linux desktops ignore it.
     pub folder: Option<PathBuf>,
 }
 
@@ -38,6 +39,7 @@ pub struct Asked(Option<Job<Vec<PathBuf>>>);
 type Instead = Arc<dyn Fn(&Choose) -> Vec<PathBuf> + Send + Sync>;
 
 impl Choose {
+    /// A question with only its title.
     fn new(what: What, title: impl Into<String>) -> Choose {
         Choose { what, title: title.into(), name: String::new(), types: vec![], folder: None }
     }
@@ -132,6 +134,7 @@ pub fn answer_with(ctx: &Context, instead: impl Fn(&Choose) -> Vec<PathBuf> + Se
     ctx.data_mut(|d| d.insert_temp(instead_key(), instead));
 }
 
+/// Where [`answer_with`] keeps its function.
 fn instead_key() -> Id {
     Id::unique("kiln_choose_instead")
 }

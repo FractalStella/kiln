@@ -53,12 +53,13 @@ pub fn kind(key: &str) -> Option<&'static Kind> {
 /// Folders on top of a project that hold no part of its game.
 const NOT_IN_GAME: [&str; 2] = ["source", "docs"];
 
-/// Where files go in one project. It has looked at the project once: make it again after its settings changed.
+/// Where files go in one project, by its settings and its game as they were when this was made. The rest looks at the disk
+/// each time, so ask when something opens and not in every frame.
 #[derive(Clone, Debug)]
 pub struct Places {
     /// The folder of the project.
     pub project: PathBuf,
-    /// The folder of its game.
+    /// The folder of its game. A project has one.
     pub game: Option<PathBuf>,
     chosen: BTreeMap<String, String>,
     own_kinds: Vec<(String, String)>,

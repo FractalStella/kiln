@@ -10,11 +10,12 @@ use kiln_controls::menu::{self, Item};
 use kiln_controls::{Button, DropDown, Field, Property, message, property, section};
 use kiln_look::Icon;
 use kiln_look::colours::TEXT_MUTED;
-use kiln_look::sizes::{CONTROL, gap};
+use kiln_look::sizes::gap;
 
 /// Wide enough for a name, a list and a number beside each other. Rows in a menu do not grow wider.
 const WIDTH: f32 = 320.0;
 
+/// The id of the card of a module.
 fn id(module: &str) -> Id {
     Id::unique(("kiln_export_card", module))
 }
@@ -74,7 +75,7 @@ impl End {
         ui.add_space(gap::M);
         let label = if self.label.is_empty() { "Export…" } else { &self.label };
         let main = Button::main(label).with_icon(Icon::Export).on_if(self.off.is_none()).why_off(self.off.unwrap_or_default());
-        let row = vec2(ui.available_width(), CONTROL);
+        let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
         let pressed = ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| main.show(ui).clicked()).inner;
         if pressed && !self.stays {
             ui.close();
@@ -131,7 +132,7 @@ impl<'a> ExportCard<'a> {
             }
             let mut end = End::default();
             add(ui, &mut end);
-            ui.add_space(self.more * (CONTROL + ui.spacing().item_spacing.y));
+            ui.add_space(self.more * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y));
             end.show(ui)
         });
         pressed == Some(true)
@@ -144,6 +145,7 @@ pub fn page_button(ui: &mut Ui, open: bool, tip: &str) -> Response {
     button(ui, open, open, tip)
 }
 
+/// The button, which looks the same in every module.
 fn button(ui: &mut Ui, quiet: bool, chosen: bool, tip: &str) -> Response {
     let button = if quiet { Button::new("Export").chosen(chosen) } else { Button::main("Export") };
     button.with_icon(Icon::Export).tip(tip).show(ui)

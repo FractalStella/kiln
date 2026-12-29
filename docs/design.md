@@ -222,7 +222,7 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 | export | `ExportCard`: the one Export button at the right end of the top bar. A module whose export needs a page of its own uses `export::page_button` |
 
 - The question starts in the folder that was used last for that type of file, else in the one for its kind. It shows the full place before anything is written.
-- **Nothing is replaced unasked.** When the name is taken, the main button is Keep both, and Replace is another one.
+- **Nothing is replaced unasked.** When the name is taken, the main button is Keep both, and Replace is another one, in red. An export of several files can only say that those with the same names are replaced, before it writes them.
 - The card has the same rows in every module: name, format, the module's own, where it goes, and one main button that names the format. It keeps its size while a format is picked (`keep_rows`).
 - The button is filled, as the main action of the screen, unless there is nothing to export or the module has another main action (`quiet`).
 - Picking from a list in a card closes the list and leaves the card open.

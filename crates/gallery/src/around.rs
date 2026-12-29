@@ -149,6 +149,7 @@ fn chapters() -> Vec<Chapter> {
 }
 
 impl Files {
+    /// Draws the buttons, and what they open.
     fn show(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             let pictures = |choose: Choose| choose.types("Pictures", &["png", "jpg"]);

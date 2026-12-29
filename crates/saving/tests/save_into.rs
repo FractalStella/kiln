@@ -3,6 +3,8 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::*;
 use egui::accesskit::Role;
@@ -60,7 +62,7 @@ fn saved(harness: &Harness<'_, Asking>) -> PathBuf {
 fn it_suggests_the_folder_for_the_kind_and_makes_it() {
     let (_at, project) = project();
     let mut harness = asking(picture(&project));
-    assert!(has(&harness, "Save into project") && has(&harness, "Moss/assets/sprites/art.png"), "the full place is shown");
+    assert!(has(&harness, "Export the picture") && has(&harness, "Moss/assets/sprites/art.png"), "the full place is shown");
     click(&mut harness, "Save");
     assert_eq!(saved(&harness), project.folder.join("assets/sprites/art.png"));
     assert!(project.folder.join("assets/sprites").is_dir());
@@ -118,7 +120,13 @@ fn a_folder_that_was_typed_is_kept_too() {
     assert!(has(&harness, "Moss/art/new/art.png"));
     click(&mut harness, "Save");
     assert!(project.folder.join("art/new").is_dir());
-    assert!(has(&asking(picture(&project)), "Moss/art/new/art.png"));
+    let mut harness = asking(picture(&project));
+    assert!(has(&harness, "Moss/art/new/art.png"));
+    // It can be chosen again after another one.
+    click(&mut harness, "UI");
+    assert!(has(&harness, "Moss/assets/ui/art.png"));
+    click(&mut harness, "art/new");
+    assert!(has(&harness, "Moss/art/new/art.png"));
 }
 
 #[test]
@@ -160,7 +168,7 @@ fn what_the_game_sees_is_added_to_the_game() {
     let (_at, project) = project();
     fs::write(project.folder.join("game.kgame"), "config_version=5\n").unwrap();
     let mut harness = asking(picture(&project));
-    assert!(has(&harness, "Export") && has(&harness, "Add to game"));
+    assert!(has(&harness, "Add to game"));
     fill(&mut harness, "Folder", "source/art");
     assert!(has(&harness, "Save") && !has(&harness, "Add to game"));
     click(&mut harness, "Save");
@@ -175,7 +183,7 @@ fn a_modules_own_file_stays_beside_the_one_that_is_open() {
         ask.own_file().kinds(&["source_art"]).starts_in(folder)
     };
     let harness = asking(own(&project.folder.join("art/mine")));
-    assert!(has(&harness, "Save as") && has(&harness, "Moss/art/mine/hero.kpaint") && has(&harness, "Save to computer…"));
+    assert!(has(&harness, "Save the drawing") && has(&harness, "Moss/art/mine/hero.kpaint") && has(&harness, "Save to computer…"));
     for nowhere in [project.folder.as_path(), Path::new("/somewhere/else")] {
         assert!(has(&asking(own(nowhere)), "Moss/source/art/hero.kpaint"), "{nowhere:?}");
     }
@@ -224,7 +232,12 @@ fn anywhere_on_the_computer() {
 #[test]
 fn cancelling_the_system_window_goes_back_to_the_question() {
     let (_at, project) = project();
-    let mut harness = elsewhere(picture(&project), |_| vec![]);
+    let asks = Arc::new(AtomicUsize::new(0));
+    let count = asks.clone();
+    let mut harness = elsewhere(picture(&project), move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        vec![]
+    });
     fill(&mut harness, "Name", "other");
     click(&mut harness, "Export to computer…");
     for _ in 0..200 {
@@ -235,6 +248,7 @@ fn cancelling_the_system_window_goes_back_to_the_question() {
         harness.run_steps(1);
     }
     harness.run_steps(4);
+    assert_eq!(asks.load(Ordering::SeqCst), 1);
     click(&mut harness, "Save");
     assert_eq!(saved(&harness), project.folder.join("assets/sprites/other.png"));
 }
