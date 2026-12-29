@@ -22,7 +22,7 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 /// (`Host::load`, through `Tree::forget_unknown`). Brush settings, Symmetry and Filter are in no family and no
 /// template: two pop-outs (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or
 /// adjustment is open. Gradients is a pop-out too while its tab beside Colour is away.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 16] = [
+pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     (PALETTES, tab("chip", "Palettes", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
@@ -39,6 +39,8 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 16] = [
     (super::drops::GRADIENT, tab("blend", "Gradients", GROUP_2)),
     (super::drops::SYMMETRY, tab("mirror", "Symmetry", GROUP_5)),
     (super::adjust_panel::PANEL, tab("filter", "Filter", GROUP_6)),
+    (super::letters::TEXT, tab("text", "Text settings", GROUP_1)),
+    (super::letters::PANELS, tab("columns", "Panel settings", GROUP_1)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
@@ -275,6 +277,8 @@ impl Content for Bodies<'_, '_, '_> {
             super::adjust_panel::PANEL => return paint.adjust_panel(ui),
             super::drops::GRADIENT => return popout::scrolled(ui, |ui| paint.gradient_drop(ui)),
             super::drops::SYMMETRY => return popout::scrolled(ui, |ui| paint.symmetry_rows(ui)),
+            super::letters::TEXT => return popout::scrolled(ui, |ui| paint.text_drop(ui)),
+            super::letters::PANELS => return popout::scrolled(ui, |ui| paint.panel_drop(ui)),
             _ => {}
         }
         let Some(d) = self.doc.as_mut() else {

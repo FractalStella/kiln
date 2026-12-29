@@ -1,312 +1,121 @@
-use super::super::buf::PixBuf;
+//! Text and panel layers: a `Lettering` (gfx/lettering) with its pixels, which are made again from it at every change
+//! until the layer is rasterized.
+use super::super::buf::{PixBuf, Rect};
 use super::super::ops::Img;
 use super::Stack;
 use super::undo::Step;
-use crate::gfx::letters::Letters;
-use std::sync::OnceLock;
+use crate::gfx::lettering::path::Area;
+use crate::gfx::lettering::{Align, Block, Lettering, Look, draw, fonts, layout};
 
-/// How the lines of a text layer sit against each other (QA-0192).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Align {
-    Left,
-    Centre,
-    Right,
+/// What a text or panel layer holds.
+pub type TextLayer = Lettering;
+
+/// The letter size a new text starts with: about a twentieth of the shorter side, so words land readable on a 1K canvas as
+/// on a 4K one.
+pub fn default_size(w: i32, h: i32) -> f32 {
+    (w.min(h).max(1) as f32 / 20.0).round().clamp(10.0, 400.0)
 }
 
-/// The alignments in button order. A saved alignment is its index here, so new ones go at the end.
-const ALIGNS: [Align; 3] = [Align::Left, Align::Centre, Align::Right];
-
-/// The typefaces a text layer can use, as the font picker lists them. A saved font is its index here.
-pub const FONTS: [(&str, &[u8]); 5] = [
-    ("Inter Medium", include_bytes!("../../../../../../assets/fonts/Inter-Medium.ttf")),
-    ("Inter", include_bytes!("../../../../../../assets/fonts/Inter-Regular.ttf")),
-    ("Chakra Petch", include_bytes!("../../../../../../assets/fonts/ChakraPetch-Regular.ttf")),
-    ("Chakra Petch Semibold", include_bytes!("../../../../../../assets/fonts/ChakraPetch-SemiBold.ttf")),
-    ("JetBrains Mono", include_bytes!("../../../../../../assets/fonts/JetBrainsMono.ttf")),
-];
-
-/// The largest letter size, and the line spacing range (percent of the font's own line height).
-pub const MAX_SIZE: u32 = 1024;
-pub const GAP: std::ops::RangeInclusive<u32> = 60..=300;
-
-/// A text layer's settings. Its pixels are made from them and kept like any layer's, until it is rasterized.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct TextLayer {
-    pub words: String,
-    pub font: u8,
-    /// The letter size in pixels of the picture.
-    pub size: u32,
-    pub align: Align,
-    /// Line spacing in percent of the font's line height.
-    pub gap: u32,
-    pub ink: [u8; 4],
-    /// The top left corner of the text box on the picture.
-    pub x: i32,
-    pub y: i32,
+pub fn json(t: &TextLayer) -> serde_json::Value {
+    serde_json::to_value(t).unwrap_or_default()
 }
 
-/// The letter size a new text starts with: a sixteenth of the shorter side, so words land readable on a 1K canvas
-/// as on a 4K one.
-pub fn default_size(w: i32, h: i32) -> u32 {
-    ((w.min(h).max(1) / 16) as u32).clamp(12, 512)
+pub fn from_json(v: &serde_json::Value) -> Option<TextLayer> {
+    let mut t = if v.get("words").is_some() { old_json(v)? } else { serde_json::from_value(v.clone()).ok()? };
+    t.mend();
+    Some(t)
 }
 
-/// How far a line `line` wide starts from the box's left edge when the widest line is `widest`.
-pub fn line_x(widest: f32, line: f32, align: Align) -> f32 {
-    let spare = (widest - line).max(0.0);
-    match align {
-        Align::Left => 0.0,
-        Align::Centre => spare / 2.0,
-        Align::Right => spare,
+/// A text layer from before the lettering engine: one block, its font by number and its size as the height of a line.
+fn old_json(v: &serde_json::Value) -> Option<TextLayer> {
+    let ink: [u8; 4] = serde_json::from_value(v["ink"].clone()).ok()?;
+    let font = fonts::from_old(usize::try_from(v["font"].as_u64()?).ok()?)?;
+    let line = v["size"].as_f64()? as f32;
+    let size = fonts::get(&font, false, false).map_or(line, |f| f.letters.em_for_line(line));
+    let align = *[Align::Left, Align::Centre, Align::Right].get(usize::try_from(v["align"].as_u64()?).ok()?)?;
+    let at = [v["x"].as_i64()? as f32, v["y"].as_i64()? as f32];
+    let mut b = Block::new(at, Look { font, size, ink, ..Look::default() });
+    b.rewrite(v["words"].as_str()?);
+    b.gap = v["gap"].as_u64()? as f32;
+    b.mend();
+    // A block is held where its lines start, an old one always by its corner.
+    layout::in_place(&mut b, |b| b.align = align);
+    b.at = b.at.map(f32::round);
+    Some(Lettering::of(b))
+}
+
+fn area_of(r: Rect) -> Area {
+    Area { x: r.x, y: r.y, w: r.w, h: r.h }
+}
+
+/// The words of `b` as a picture as big as they are. None when nothing is inked.
+pub fn image(b: &Block, smooth: bool) -> Option<Img> {
+    /// The largest side of such a picture.
+    const MOST: i32 = 8192;
+    let t = Lettering::of(b.clone());
+    let all = Area { x: -MOST / 2, y: -MOST / 2, w: MOST, h: MOST };
+    let area = draw::area(&t, all);
+    let mut d = draw::picture(&t, area, all);
+    if !smooth {
+        d.chunks_exact_mut(4).for_each(|p| p[3] = if p[3] >= 128 { 255 } else { 0 });
     }
-}
-
-impl Align {
-    pub fn name(self) -> &'static str {
-        match self {
-            Align::Left => "Left",
-            Align::Centre => "Centre",
-            Align::Right => "Right",
-        }
-    }
-}
-
-impl TextLayer {
-    pub fn new(x: i32, y: i32, size: u32, ink: [u8; 4]) -> TextLayer {
-        TextLayer { words: String::new(), font: 0, size, align: Align::Left, gap: 100, ink, x, y }
-    }
-    pub fn blank(&self) -> bool {
-        self.words.trim().is_empty()
-    }
-    /// The layer's name: its first line, cut short.
-    pub fn title(&self) -> String {
-        let first = self.words.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("Text");
-        first.chars().take(24).collect()
-    }
-    pub fn json(&self) -> serde_json::Value {
-        let align = ALIGNS.iter().position(|a| *a == self.align).unwrap_or(0);
-        serde_json::json!({ "words": self.words, "font": self.font, "size": self.size, "align": align, "gap": self.gap, "ink": self.ink, "x": self.x, "y": self.y })
-    }
-    pub fn from_json(v: &serde_json::Value) -> Option<TextLayer> {
-        let a = v["ink"].as_array().filter(|a| a.len() == 4)?;
-        let mut ink = [0u8; 4];
-        for (o, x) in ink.iter_mut().zip(a) {
-            *o = u8::try_from(x.as_u64()?).ok()?;
-        }
-        let font = u8::try_from(v["font"].as_u64()?).ok().filter(|f| usize::from(*f) < FONTS.len())?;
-        Some(TextLayer {
-            words: v["words"].as_str()?.to_string(),
-            font,
-            size: u32::try_from(v["size"].as_u64()?).ok()?.clamp(1, MAX_SIZE),
-            align: *ALIGNS.get(usize::try_from(v["align"].as_u64()?).ok()?)?,
-            gap: u32::try_from(v["gap"].as_u64()?).ok()?.clamp(*GAP.start(), *GAP.end()),
-            ink,
-            x: i32::try_from(v["x"].as_i64()?).ok()?,
-            y: i32::try_from(v["y"].as_i64()?).ok()?,
-        })
-    }
-}
-
-/// The letters of font `n` of `FONTS`, made once: parsing on every frame and keystroke made typing lag.
-fn letters(n: u8) -> Option<&'static Letters> {
-    static MADE: [OnceLock<Option<Letters>>; FONTS.len()] = [const { OnceLock::new() }; FONTS.len()];
-    let n = usize::from(n).min(FONTS.len() - 1);
-    MADE[n].get_or_init(|| Letters::with(eframe::egui::FontData::from_static(FONTS[n].1))).as_ref()
-}
-
-/// The em of `t`: its size is the height of a line.
-fn em(t: &TextLayer, letters: &Letters) -> f32 {
-    letters.em_for_line(t.size.clamp(4, MAX_SIZE) as f32)
-}
-
-/// What the size of a text box depends on: its words, font, size and line spacing (not its place, colour or alignment).
-type MeasureKey = (String, u8, u32, u32);
-
-thread_local! {
-    /// The boxes measured last, so the per-frame hit test, typing box and line step do not lay the words out again.
-    static MEASURED: std::cell::RefCell<std::collections::HashMap<MeasureKey, (i32, i32)>> = Default::default();
-}
-
-/// The lines of `t`, each with how wide it is, and the size of the box that holds them.
-fn lay_out<'a>(t: &'a TextLayer, letters: &Letters) -> (Vec<(&'a str, f32)>, i32, i32) {
-    let em = em(t, letters);
-    let line = |l: &'a str| l.trim_end_matches('\r');
-    let lines: Vec<(&str, f32)> = t.words.split('\n').map(line).map(|l| (l, letters.width(l, em))).collect();
-    let widest = lines.iter().fold(0.0f32, |m, l| m.max(l.1));
-    let w = (widest.ceil() as i32 + 2).min(8192);
-    let h = ((letters.line(em) + (lines.len() - 1) as f32 * line_step(t)).ceil() as i32 + 2).min(8192);
-    (lines, w, h)
-}
-
-/// How far apart `t`'s lines are, in pixels: the font's line height times the layer's line spacing.
-pub fn line_step(t: &TextLayer) -> f32 {
-    let Some(letters) = letters(t.font) else { return t.size as f32 };
-    let em = em(t, letters);
-    (letters.line(em) + letters.gap(em)) * t.gap as f32 / 100.0
-}
-
-/// The size of the box around `t`'s words, in pixels.
-pub fn measure(t: &TextLayer) -> (i32, i32) {
-    let key = (t.words.clone(), t.font, t.size, t.gap);
-    if let Some(hit) = MEASURED.with(|m| m.borrow().get(&key).copied()) {
-        return hit;
-    }
-    let size = letters(t.font).map_or((0, 0), |l| {
-        let (_, w, h) = lay_out(t, l);
-        (w, h)
-    });
-    MEASURED.with(|m| {
-        let mut m = m.borrow_mut();
-        if m.len() > 64 {
-            m.clear();
-        }
-        m.insert(key, size);
-    });
-    size
-}
-
-/// True when the picture point (x, y) is inside the box of `t`.
-pub fn covers(t: &TextLayer, x: i32, y: i32) -> bool {
-    let (w, h) = measure(t);
-    x >= t.x && y >= t.y && x < t.x + w.max(t.size as i32) && y < t.y + h
-}
-
-/// The words of `t` as a picture (the box only). None when nothing is inked.
-pub fn image(t: &TextLayer, smooth: bool) -> Option<Img> {
-    let letters = letters(t.font)?;
-    let (lines, w, h) = lay_out(t, letters);
-    let (em, step) = (em(t, letters), line_step(t));
-    let widest = lines.iter().fold(0.0f32, |m, l| m.max(l.1));
-    let mut d = vec![0u8; (w * h * 4) as usize];
-    let mut inked = false;
-    for (n, (line, width)) in lines.into_iter().enumerate() {
-        let start = (line_x(widest, width, t.align), letters.ascent(em) + n as f32 * step);
-        letters.draw(line, start, em, |x, y, cover| {
-            let cover = if smooth { cover } else { f32::from(cover >= 0.5) };
-            if x >= 0 && y >= 0 && x < w && y < h && cover > 0.0 {
-                let i = ((y * w + x) * 4) as usize;
-                let alpha = (cover * t.ink[3] as f32).round() as u8;
-                if alpha > d[i + 3] {
-                    d[i..i + 3].copy_from_slice(&t.ink[..3]);
-                    d[i + 3] = alpha;
-                    inked = true;
-                }
-            }
-        });
-    }
-    inked.then_some(Img { w, h, d })
-}
-
-/// The pixels of a `w` by `h` layer holding `t`: transparent, the words at (x, y), cut off at the picture's edge.
-pub fn paint(t: &TextLayer, w: i32, h: i32) -> Vec<u8> {
-    let mut out = vec![0u8; (w.max(0) * h.max(0) * 4) as usize];
-    let Some(img) = image(t, true) else { return out };
-    for row in 0..img.h {
-        let y = t.y + row;
-        if y < 0 || y >= h {
-            continue;
-        }
-        for col in 0..img.w {
-            let x = t.x + col;
-            if x < 0 || x >= w {
-                continue;
-            }
-            let (s, o) = (((row * img.w + col) * 4) as usize, ((y * w + x) * 4) as usize);
-            out[o..o + 4].copy_from_slice(&img.d[s..s + 4]);
-        }
-    }
-    out
-}
-
-/// The part of a `w` by `h` layer that changes when the text goes from `old` to `new`: its area, and its pixels with
-/// `new` drawn (everything else in it clear).
-fn paint_rect(old: &TextLayer, new: &TextLayer, w: i32, h: i32) -> (super::super::buf::Rect, Vec<u8>) {
-    use super::super::buf::Rect;
-    let area = |t: &TextLayer| {
-        let (bw, bh) = measure(t);
-        let m = (t.size as i32) / 2 + 4;
-        Rect::new(t.x - m, t.y - m, bw.max(t.size as i32) + 2 * m, bh + 2 * m)
-    };
-    let r = area(old).union(&area(new)).clip(w, h);
-    let mut out = vec![0u8; (r.w.max(0) * r.h.max(0) * 4) as usize];
-    if let Some(img) = image(new, true) {
-        for row in 0..img.h {
-            let y = new.y + row - r.y;
-            if y < 0 || y >= r.h {
-                continue;
-            }
-            for col in 0..img.w {
-                let x = new.x + col - r.x;
-                if x < 0 || x >= r.w {
-                    continue;
-                }
-                let (s, o) = (((row * img.w + col) * 4) as usize, ((y * r.w + x) * 4) as usize);
-                out[o..o + 4].copy_from_slice(&img.d[s..s + 4]);
-            }
-        }
-    }
-    (r, out)
+    let img = Img { w: area.w, h: area.h, d };
+    // The effects' room round the letters goes.
+    let r = PixBuf::new(img.w, img.h, img.d.clone()).drawn_area()?;
+    Some(super::super::ops::crop_rect(&img, r))
 }
 
 impl Stack {
-    /// A new text layer above the current one (QA-0192), made from `t`; undo removes it.
+    /// A new text or panel layer above the current one, made from `t`; undo removes it.
     pub fn add_text(&mut self, live: &mut PixBuf, t: TextLayer) {
-        let px = paint(&t, live.w, live.h);
-        self.add(live, Some(px), Some(t.title()));
+        let all = live.full();
+        let area = draw::area(&t, area_of(all));
+        let mut whole = PixBuf::new(all.w, all.h, vec![0; (all.w * all.h * 4) as usize]);
+        if !area.is_empty() {
+            let img = Img { w: area.w, h: area.h, d: draw::picture(&t, area, area_of(all)) };
+            whole.write_img(area.x, area.y, &img);
+        }
+        self.add(live, Some(whole.px), Some(t.title()));
         self.list[self.active].text = Some(t);
     }
-    /// Gives the current text layer new settings and makes its pixels again. `undo` makes it one undo step; the
-    /// keystrokes of one edit pass false after the first so the history keeps one step for the whole edit; when that
-    /// step is no longer the last one, a new one starts. Does nothing on a layer that is not a text layer, or whose
-    /// pixels are locked.
+    /// Gives the current text layer new settings and makes the part of its pixels they change again. `undo` makes it one
+    /// undo step; the later changes of one edit (keystrokes, a dragged slider) pass false, so the history keeps one step
+    /// for the whole edit; when that step is no longer the last one, a new one starts. Does nothing on a layer that is not
+    /// a text layer, or whose pixels are locked. The settings it has already make all its pixels again, for a font that
+    /// has arrived since.
     pub fn retext(&mut self, live: &mut PixBuf, t: TextLayer, undo: bool) {
-        if self.list[self.active].text.is_none() || self.list[self.active].lock_pixels {
-            return;
-        }
-        let uid = self.list[self.active].uid;
+        let here = &self.list[self.active];
+        let (uid, Some(old)) = (here.uid, here.text.clone().filter(|_| !here.lock_pixels)) else { return };
         let undo = undo || !matches!(self.history.last(), Some((Step::Text(u, _), _)) if *u == uid);
         // The words are the layer's pixels, never its mask.
         self.edit_mask(live, false);
-        if !undo && let Some(old) = self.list[self.active].text.clone() {
-            // A keystroke only touches the old and new boxes, so only that part of the layer is made again.
-            let (r, px) = paint_rect(&old, &t, live.w, live.h);
-            if let Some((Step::Text(u, pair), _)) = self.history.last_mut()
-                && *u == uid
-            {
-                pair.1 = t.clone();
-            }
-            if !t.blank() {
-                self.list[self.active].name = t.title();
-            }
-            self.list[self.active].text = Some(t);
-            live.replace_rect_quiet(r, &px);
-            self.resync();
-            return;
-        }
-        let px = paint(&t, live.w, live.h);
         if undo {
             // Settle what came before, so this edit is its own step and Undo puts the old settings back with the
             // old pixels.
             self.track(true);
         }
+        let all = area_of(live.full());
+        let mut area = if old == t {
+            draw::area(&t, all).union(live.drawn_area().map(area_of).unwrap_or_default())
+        } else {
+            draw::changed(&old, &t, all)
+        };
+        if undo {
+            // Pixels an older Kiln made from the same settings may lie a little further out.
+            let most = old.blocks.iter().map(Block::size).fold(0.0, f32::max);
+            area = if area.is_empty() { area } else { area.grown((most * 0.25) as i32).meet(all) };
+        }
+        let px = draw::picture(&t, area, all);
+        live.replace_rect(Rect::new(area.x, area.y, area.w, area.h), &px, !undo);
         if !t.blank() {
             self.list[self.active].name = t.title();
         }
+        self.list[self.active].text = Some(t.clone());
         if undo {
-            let before = self.list[self.active].text.replace(t.clone());
-            live.replace_all(live.w, live.h, px);
-            if let Some(before) = before {
-                self.push(Step::Text(uid, Box::new((before, t))));
-            }
-        } else {
-            // The keystrokes after the first belong to that step: its "after" settings follow them.
-            if let Some((Step::Text(u, pair), _)) = self.history.last_mut()
-                && *u == uid
-            {
-                pair.1 = t.clone();
-            }
-            self.list[self.active].text = Some(t);
-            live.replace_quiet(px);
+            self.push(Step::Text(uid, Box::new((old, t))));
+        } else if let Some((Step::Text(_, pair), _)) = self.history.last_mut() {
+            // It belongs to that step: its "after" settings follow.
+            pair.1 = t;
         }
         self.resync();
     }

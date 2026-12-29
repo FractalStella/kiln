@@ -119,7 +119,7 @@ impl Stack {
         }
         if kind.made() && !self.mask_edit {
             return Some(match kind {
-                LayerKind::Text => "This is a text layer: rasterize it from its layer menu to change it",
+                LayerKind::Text => "This is a text layer: change it with the Text or Panels tool, or rasterize it from its layer menu",
                 _ => "This is a fill layer: rasterize it from its layer menu to change it",
             });
         }

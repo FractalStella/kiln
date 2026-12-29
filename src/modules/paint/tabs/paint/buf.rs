@@ -524,12 +524,27 @@ impl PixBuf {
         self.px_dirty = Some(self.full());
         self.version += 1;
     }
-    /// Swaps the pixels of the area `r` for `d` without an undo step (a text edit's keystrokes): only that area is
-    /// marked changed, so the canvas is not made again whole.
-    pub fn replace_rect_quiet(&mut self, r: Rect, d: &[u8]) {
+    /// Puts `d` in the area `r` as an undo step, or with `more` as a part of the last one (the later keystrokes of a text
+    /// edit). Only the tiles it touches are kept for undo, so an edit costs what it changes and not a whole canvas.
+    pub fn replace_rect(&mut self, r: Rect, d: &[u8], more: bool) {
         self.end();
+        if !more || self.undo.is_empty() {
+            self.redo.clear();
+            self.undo.push(Entry::Tiles(vec![]));
+        }
         if r.is_empty() || d.len() != (r.w * r.h * 4) as usize {
             return;
+        }
+        let kept: std::collections::HashSet<(i32, i32)> = match self.undo.last() {
+            Some(Entry::Tiles(t)) => t.iter().map(|t| (t.0, t.1)).collect(),
+            _ => Default::default(),
+        };
+        let new = self.tiles_in(r).into_iter().filter(|t| !kept.contains(&(t.x / TILE, t.y / TILE)));
+        let new: Vec<_> = new.map(|t| (t.x / TILE, t.y / TILE, self.read_region(t))).collect();
+        // A whole picture kept there already holds every tile.
+        if let Some(Entry::Tiles(t)) = self.undo.last_mut() {
+            self.undo_bytes += new.iter().map(|t| t.2.len()).sum::<usize>();
+            t.extend(new);
         }
         let px = self.in_colours(r.w, r.h, d.to_vec());
         self.write_region(r, &px);

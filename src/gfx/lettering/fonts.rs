@@ -88,6 +88,8 @@ struct Shelf {
     made: HashMap<String, Made>,
     /// Fonts picked as files, to keep them in the list.
     files: Vec<PathBuf>,
+    /// The names in their own letters for the picker, by id; None while one is being drawn.
+    samples: HashMap<String, Option<Arc<Sample>>>,
     /// By id, bold and italic.
     ready: HashMap<(String, bool, bool), Option<Ready>>,
 }
@@ -300,6 +302,48 @@ fn find(id: &str, bold: bool, italic: bool) -> Option<Ready> {
     let made = make(id, bold, italic);
     shelf().ready.insert(key, made.clone());
     made
+}
+
+/// A font's name in its own letters: how much of each pixel they cover.
+pub struct Sample {
+    pub w: usize,
+    pub h: usize,
+    pub cover: Vec<u8>,
+}
+
+/// The name of font `id` in its own letters, `em` pixels big; None until it is drawn, which happens in the background. The
+/// font is not kept, so looking through hundreds of them costs no memory.
+pub fn sample(id: &str, em: f32) -> Option<Arc<Sample>> {
+    let key = format!("{id} {em}");
+    {
+        let mut shelf = shelf();
+        if let Some(known) = shelf.samples.get(&key) {
+            return known.clone();
+        }
+        shelf.samples.insert(key.clone(), None);
+    }
+    let id = id.to_string();
+    rayon::spawn(move || {
+        let made =
+            if id.starts_with("made/") { get(&id, false, false) } else { make(&id, false, false).or_else(|| get(&id, false, false)) };
+        let Some(font) = made else { return };
+        let shown = name(&id);
+        let (up, wide) = (font.letters.ascent(em), font.letters.width(&shown, em));
+        // Some fonts reach far past their line.
+        let (w, h) = ((wide.ceil() as usize + 4).clamp(1, 2048), (font.letters.line(em).ceil() as usize + 4).clamp(1, 512));
+        let mut cover = vec![0; w * h];
+        font.letters.draw(&shown, (2.0, up + 2.0), em, |x, y, c| {
+            if let (Ok(x), Ok(y)) = (usize::try_from(x), usize::try_from(y))
+                && x < w
+                && y < h
+            {
+                let p = &mut cover[y * w + x];
+                *p = (*p).max((c.clamp(0.0, 1.0) * 255.0) as u8);
+            }
+        });
+        shelf().samples.insert(key, Some(Arc::new(Sample { w, h, cover })));
+    });
+    None
 }
 
 /// The font `id` to draw with; the default where it is not there (yet). None only when not even that can be read.

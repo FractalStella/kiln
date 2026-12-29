@@ -268,7 +268,8 @@ impl Sheet {
     /// Puts a saved sheet in order.
     pub fn mend(&mut self) {
         self.panels.retain(|p| sound(&p.pts));
-        for v in [&mut self.line, &mut self.gutter[0], &mut self.gutter[1], &mut self.margin, &mut self.round, &mut self.wobble] {
+        let [across, down] = &mut self.gutter;
+        for v in [&mut self.line, across, down, &mut self.margin, &mut self.round, &mut self.wobble] {
             *v = if v.is_finite() { v.max(0.0) } else { 0.0 };
         }
     }

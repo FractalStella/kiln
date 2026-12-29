@@ -124,6 +124,10 @@ impl Bubble {
             Shape::Electric => Bubble { spikes: 30, reach: 16.0, ..plain },
         }
     }
+    /// The tail that goes with its shape.
+    pub fn tail_kind(&self) -> TailKind {
+        if self.shape == Shape::Cloud { TailKind::Dots } else { TailKind::Point }
+    }
     /// Its shape is made of bumps or spikes, so `spikes` and `reach` count.
     pub fn spiky(&self) -> bool {
         !matches!(self.shape, Shape::Oval | Shape::Round | Shape::Caption)

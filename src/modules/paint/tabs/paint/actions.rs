@@ -210,15 +210,16 @@ impl Paint {
                 self.layer_list.delete_wanted = true;
                 continue;
             }
+            // With words or a panel picked on the canvas the key takes those away.
+            if id == ERASE.id && doc.as_deref_mut().is_some_and(|d| self.lettering_key(d, Key::Backspace, false)) {
+                continue;
+            }
             self.run_action(id, doc.as_deref_mut());
         }
     }
 
     fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
         if let Some(t) = SPECS.iter().find(|s| s.action.id == id).map(|s| s.tool) {
-            if !t.shown() {
-                return;
-            }
             if t.springs() {
                 // Held, the key of a momentary tool (Picker, Rotate view) works for a moment and gives the tool back
                 // on release (input.rs).

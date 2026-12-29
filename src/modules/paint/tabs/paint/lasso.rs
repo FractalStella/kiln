@@ -708,8 +708,9 @@ fn quad_scale(p: [(f32, f32); 4], size: (i32, i32)) -> (f32, f32) {
 }
 
 pub fn text(words: &str, size: f32, colour: [u8; 4], smooth: bool) -> Option<Img> {
-    let mut t = super::layers::TextLayer::new(0, 0, size.round().max(1.0) as u32, colour);
-    t.words = words.to_string();
+    use crate::gfx::lettering::{Block, Look};
+    let mut t = Block::new([0.0; 2], Look { size: size.max(1.0), ink: colour, ..Look::default() });
+    t.rewrite(words);
     super::layers::text_image(&t, smooth)
 }
 

@@ -518,7 +518,7 @@ impl Stack {
                 (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
             }
             if let Some(t) = &mut l.text {
-                t.ink = one(t.ink);
+                t.each_ink(|c| *c = one(*c));
             }
             let Some(b) = l.buf.as_mut() else { continue };
             let mut out = b.crop(b.full());
@@ -560,7 +560,7 @@ impl Stack {
                 pics.push(Pic { uid, part, w, h, px });
             }
             if let Some(t) = l.text.as_mut() {
-                (t.x, t.y) = (t.x + dx, t.y + dy);
+                t.reframe([1.0; 2], [dx as f32, dy as f32]);
             }
         }
         self.unpark(live, parked);

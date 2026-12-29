@@ -37,8 +37,8 @@ impl Paint {
             }
             return;
         }
-        if self.tool == Tool::Text {
-            self.text_press(doc, x, y, button);
+        // The Text and Panels tools take their presses themselves (`letters`).
+        if self.tool.kind() == ToolKind::Text {
             return;
         }
         let (x, y) = self.assist_begin(doc, x, y);

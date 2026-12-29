@@ -1,0 +1,138 @@
+//! The font picker: every font by name in its own letters, the project's own first, with a search and a way to open a file.
+use super::*;
+use crate::gfx::lettering::fonts::{Entry, Source, State};
+use crate::theme::{self, kit, size};
+use eframe::egui::{Rect, Sense, pos2, vec2};
+
+/// The key of the file dialog that opens a font.
+const PICK: &str = "paint_text_font";
+const WIDTH: f32 = 170.0;
+const LIST_W: f32 = 300.0;
+const LIST_H: f32 = 420.0;
+const ROW: f32 = 28.0;
+/// The size of the names, in points.
+const NAME: f32 = 16.0;
+
+/// The fonts whose names have every word of `find`, under the heading they stand below.
+fn found(all: Vec<Entry>, find: &str) -> Vec<Result<Entry, &'static str>> {
+    let words: Vec<String> = find.split_whitespace().map(str::to_lowercase).collect();
+    let mut out: Vec<Result<Entry, &'static str>> = vec![];
+    let mut last = None;
+    for e in all {
+        let name = e.name.to_lowercase();
+        if !words.iter().all(|w| name.contains(w.as_str())) {
+            continue;
+        }
+        if last != Some(e.from) {
+            last = Some(e.from);
+            out.push(Err(match e.from {
+                Source::Made => "From the Fonts module",
+                Source::Kiln => "In Kiln",
+                Source::File => "Opened files",
+                Source::Computer => "On this computer",
+            }));
+        }
+        out.push(Ok(e));
+    }
+    out
+}
+
+impl Letters {
+    pub(super) fn font_picker(&mut self, ui: &mut egui::Ui) {
+        if let Some(path) = crate::ui::files::take(PICK) {
+            match fonts::add_file(&path) {
+                Ok(id) => self.restyle(|l| l.font = id.clone()),
+                Err(e) => crate::modules::notify(crate::modules::Level::Warn, format!("Could not open the font: {e:#}")),
+            }
+        }
+        let now = self.look().font.clone();
+        let state = fonts::state(&now);
+        let shown = match state {
+            State::Missing => format!("{} (missing)", fonts::name(&now)),
+            State::Ready | State::Coming => fonts::name(&now),
+        };
+        let mut chosen = None;
+        let resp = kit::ComboBox::from_id_salt("paint_text_font")
+            .width(WIDTH)
+            .truncate()
+            .height(LIST_H)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .selected_text(shown)
+            .show_ui(ui, |ui| chosen = self.font_list(ui, &now));
+        resp.response.on_hover_text(if state == State::Missing {
+            "This font is not on this computer: another one stands in for it"
+        } else {
+            "Font of the text: yours from the Fonts module, Kiln's, or any on this computer"
+        });
+        if let Some(id) = chosen {
+            self.restyle(|l| l.font = id.clone());
+        }
+    }
+
+    /// The open list; gives the font that was picked.
+    fn font_list(&mut self, ui: &mut egui::Ui, now: &str) -> Option<String> {
+        let ctx = ui.ctx().clone();
+        ui.set_width(LIST_W);
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            let field = LIST_W - size::CONTROL - size::GAP_M;
+            ui.add(kit::TextEdit::search(&mut self.find, "Find a font").desired_width(field));
+            if theme::icon_btn(ui, "open", "Open a font file (TTF, OTF)").clicked() {
+                crate::ui::files::pick(PICK, || crate::ui::files::Dialog::new().add_filter("Fonts", &fonts::EXTS).outside_projects());
+                ui.close();
+            }
+        });
+        let rows = found(fonts::list(), &self.find);
+        if rows.is_empty() {
+            theme::hint(ui, "No font has that name");
+        }
+        let scale = ctx.pixels_per_point();
+        egui::ScrollArea::vertical().max_height(LIST_H).auto_shrink([false, true]).show_rows(ui, ROW, rows.len(), |ui, range| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for row in &rows[range] {
+                let e = match row {
+                    Ok(e) => e,
+                    Err(heading) => {
+                        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+                        let font = egui::FontId::proportional(theme::text::SMALL);
+                        ui.painter().text(
+                            r.left_bottom() + vec2(size::GAP_S, -size::GAP_S),
+                            egui::Align2::LEFT_BOTTOM,
+                            heading,
+                            font,
+                            theme::TEXT_SECONDARY,
+                        );
+                        continue;
+                    }
+                };
+                let picked = e.id == now;
+                let (r, resp) = kit::hand_drawn_selected(ui, vec2(ui.available_width(), ROW), Sense::click(), &e.name, picked);
+                theme::look::row(ui.painter(), r, theme::look::State::of(&resp, picked));
+                let clip = ui.painter().with_clip_rect(r.shrink2(vec2(size::GAP_M, 0.0)));
+                if let Some(t) = self.previews.name(&ctx, &e.id, NAME * scale) {
+                    let s = t.size_vec2() / scale;
+                    let at = Rect::from_min_size(pos2(r.left() + size::GAP_M, r.center().y - s.y / 2.0), s);
+                    clip.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::TEXT);
+                } else {
+                    let at = pos2(r.left() + size::GAP_M, r.center().y);
+                    clip.text(at, egui::Align2::LEFT_CENTER, &e.name, egui::FontId::proportional(theme::text::BODY), theme::TEXT_SECONDARY);
+                    // Its name in its own letters is being drawn.
+                    ctx.request_repaint_after(std::time::Duration::from_millis(80));
+                }
+                if resp.on_hover_text(&e.name).clicked() {
+                    chosen = Some(e.id.clone());
+                    ui.close();
+                }
+            }
+        });
+        if !fonts::all_found() {
+            theme::hint(ui, "Looking for the fonts on this computer…");
+            ctx.request_repaint_after(std::time::Duration::from_millis(80));
+        }
+        chosen
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/paint/tabs/paint/letters/font_picker/tests.rs"]
+mod tests;

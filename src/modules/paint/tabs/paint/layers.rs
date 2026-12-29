@@ -30,10 +30,7 @@ pub use mask::{mask_value, values_to_mask};
 pub use rulers::{Remap, RulerLayer};
 pub use saving::{Kept, moves, picture_mark, png_of, put_mark};
 use settings::Meta;
-pub use text_layer::{Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
-pub use text_layer::{
-    covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure,
-};
+pub use text_layer::{TextLayer, default_size as text_default_size, image as text_image};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
 

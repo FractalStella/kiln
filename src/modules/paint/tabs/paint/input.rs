@@ -78,7 +78,9 @@ impl Paint {
                     self.paste(doc);
                 }
                 egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
-                    if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
+                    if !*repeat
+                        || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y))
+                        || matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight | egui::Key::ArrowUp | egui::Key::ArrowDown) =>
                 {
                     use egui::Key as K;
                     if modifiers.command {
@@ -117,6 +119,7 @@ impl Paint {
                             }
                         }
                         K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
+                        _ if !modifiers.alt && self.pick.xform.is_none() && self.lettering_key(doc, *key, modifiers.shift) => {}
                         // Alt+Backspace is Fill selection's, unless the user gave that other keys.
                         K::Backspace if self.pick.xform.is_some() || modifiers.alt => {}
                         K::Backspace => {
@@ -256,6 +259,12 @@ impl Paint {
                     egui::Event::PointerButton { pos, .. } => self.crop_event(&e, d, inside && !space && !self.stray(*pos), mods.shift),
                     egui::Event::PointerMoved(pos) if self.stray(*pos) => false,
                     _ => self.crop_event(&e, d, false, mods.shift),
+                };
+            let used = used
+                || match &e {
+                    egui::Event::PointerButton { pos, .. } => self.lettering_event(&e, d, inside && !space && !self.stray(*pos), mods),
+                    egui::Event::PointerMoved(pos) if self.stray(*pos) => false,
+                    _ => self.lettering_event(&e, d, false, mods),
                 };
             if used {
                 continue;
@@ -420,6 +429,7 @@ impl Paint {
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }
+        self.text_ui(&ctx, d);
         // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
         if self.dialog.is_none() && self.live.is_none() {
             self.handle_keys(ui, d);
@@ -524,6 +534,8 @@ impl Paint {
         }
         self.xform_draw(&painter);
         self.crop_draw(&painter, d);
+        self.letter_draw(&painter, &ctx, d);
+        self.panel_draw(&painter);
         if let Some(s) = self.pick.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
             // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.

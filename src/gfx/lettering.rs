@@ -371,6 +371,30 @@ impl Lettering {
         let words = self.blocks.iter().find_map(Block::title);
         words.unwrap_or_else(|| if self.sheet.is_some() { "Panels".into() } else { "Text".into() })
     }
+    /// Every colour in it, to change them all.
+    pub fn each_ink(&mut self, mut f: impl FnMut(&mut Ink)) {
+        if let Some(s) = &mut self.sheet {
+            f(&mut s.ink);
+            f(&mut s.paper);
+        }
+        for b in &mut self.blocks {
+            b.spans.iter_mut().for_each(|s| f(&mut s.look.ink));
+            let e = &mut b.effects;
+            match &mut e.fill {
+                Fill::Gradient { stops, .. } => stops.iter_mut().for_each(|s| f(&mut s.col)),
+                Fill::Dots { ink, .. } => f(ink),
+                Fill::Ink | Fill::Hollow => {}
+            }
+            e.rings.iter_mut().for_each(|r| f(&mut r.ink));
+            e.shadow.iter_mut().chain(&mut e.shade).for_each(|s| f(&mut s.ink));
+            e.glow.iter_mut().for_each(|g| f(&mut g.ink));
+            e.depth.iter_mut().for_each(|d| f(&mut d.ink));
+            if let Some(b) = &mut b.bubble {
+                f(&mut b.fill);
+                f(&mut b.ink);
+            }
+        }
+    }
     /// Follows the picture when it is scaled by `scale` and then moved by `shift`. Letters stay in shape: they take the mean of
     /// the two scales.
     pub fn reframe(&mut self, scale: Pt, shift: Pt) {
@@ -387,6 +411,13 @@ impl Lettering {
         if let Some(s) = &mut self.sheet {
             s.reframe(scale, shift, mean);
         }
+    }
+}
+
+/// What a file would hold stands for it: its numbers have no hash of their own.
+impl std::hash::Hash for Lettering {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        serde_json::to_vec(self).unwrap_or_default().hash(h);
     }
 }
 

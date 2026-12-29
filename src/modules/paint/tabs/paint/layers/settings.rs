@@ -169,7 +169,7 @@ impl Meta {
             "name": name, "shown": shown, "opacity": opacity, "mode": mode, "clipped": clipped, "keep_alpha": keep_alpha,
             "lock_pixels": lock_pixels, "lock_pos": lock_pos, "reference": reference, "tint_on": tint_on, "tint": tint,
             "folder": folder, "isolated": isolated, "frame": frame, "parent": parent, "fill": fill.as_ref().map(Fill::json),
-            "text": text.as_ref().map(TextLayer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
+            "text": text.as_ref().map(super::text_layer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
             "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on,
         })
     }
@@ -196,7 +196,7 @@ impl Meta {
             // Saved as the folder's index; uids of a loaded stack are index + 1.
             parent: m["parent"].as_u64().map_or(0, |p| p as u32 + 1),
             fill: Fill::from_json(&m["fill"]),
-            text: TextLayer::from_json(&m["text"]),
+            text: super::text_layer::from_json(&m["text"]),
             rulers: RulerLayer::from_json(&m["rulers"]),
             effects: Effects::from_json(&m["fx"]),
             // Set with the mask's picture.

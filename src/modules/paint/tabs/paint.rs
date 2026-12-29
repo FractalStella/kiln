@@ -59,6 +59,7 @@ mod input;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+mod letters;
 mod loading;
 mod loads;
 mod locked_ui;
@@ -82,7 +83,6 @@ mod status_bar;
 mod strokes;
 mod symmetry;
 mod symmetry_ui;
-mod text_edit;
 mod timelapse;
 mod tip_cursor;
 mod tool_bar;
@@ -406,8 +406,8 @@ pub struct Paint {
     drag: Option<Drag>,
     /// The selection, its outline, the floating piece and the clipboard (selection.rs, float.rs, lasso.rs).
     pick: parts::Pick,
-    /// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
-    text: parts::TextTool,
+    /// The Text and Panels tools: what is picked and what the next one starts with (letters.rs).
+    text: letters::Letters,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
@@ -662,7 +662,6 @@ impl Tab for Paint {
             self.xform_paint(d);
         }
         self.sel_bar(&ctx, &mut doc);
-        self.text_ui(&ctx, &mut doc);
         self.pen_curve_load(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {

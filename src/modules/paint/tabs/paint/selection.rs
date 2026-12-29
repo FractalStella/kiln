@@ -194,7 +194,7 @@ impl Paint {
     /// selection goes and the view fits again.
     pub(super) fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
         // Words typed after an undo are a new step, not part of the one that is now last.
-        self.text.text_fresh = true;
+        self.text.fresh = true;
         if (doc.buf.w, doc.buf.h) != size {
             self.drop_selection();
             self.pick.outline.clear();
