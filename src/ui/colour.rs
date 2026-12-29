@@ -146,7 +146,8 @@ pub fn swatch(p: &egui::Painter, rect: Rect, colour: Option<[u8; 4]>) {
 }
 
 /// A swatch to click, with the light outline of a chosen tile when it is the current one.
-fn swatch_button(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, picked: bool, sense: Sense) -> Response {
+fn swatch_button(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, picked: bool, drags: bool) -> Response {
+    let sense = if drags { Sense::click_and_drag() } else { Sense::click() };
     let name = if colour.is_none() { "No colour" } else { "Colour swatch" };
     let (rect, resp) = kit::hand_drawn_selected(ui, Vec2::splat(side), sense, name, picked);
     swatch(ui.painter(), rect, colour);
@@ -227,11 +228,10 @@ impl<'a> Swatches<'a> {
     }
     fn each(&self, ui: &mut Ui) -> Option<Press> {
         let mut press = None;
-        let sense = if self.editable { Sense::click_and_drag() } else { Sense::click() };
         // Where they are, and the one that is dragged with whether it is let go.
         let (mut places, mut dragged) = (vec![], None);
         for (i, c) in self.list.iter().enumerate() {
-            let resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c), sense);
+            let resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c), self.editable);
             places.push(resp.rect);
             let mut tip = rgb_hex(*c);
             if !self.tip.is_empty() {
@@ -313,7 +313,7 @@ pub fn choice<C: Colour>(ui: &mut Ui, list: &[[u8; 3]], colour: &mut C) -> bool 
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(theme::SPACE_XS);
         let mut changed = false;
-        if C::NONE && swatch_button(ui, CHOICE, None, now.is_none(), Sense::click()).on_hover_text("No colour").clicked() {
+        if C::NONE && swatch_button(ui, CHOICE, None, now.is_none(), false).on_hover_text("No colour").clicked() {
             colour.set(None);
             changed = true;
         }
@@ -431,7 +431,7 @@ fn card(
             let row = quick_colours(ui.ctx(), CARD_SWATCHES - usize::from(none));
             let gaps = size::GAP_S * (CARD_SWATCHES - 1) as f32;
             let side = ((CARD_W - gaps) / CARD_SWATCHES as f32).floor();
-            if none && swatch_button(ui, side, None, now.is_none(), Sense::click()).on_hover_text("No colour").clicked() {
+            if none && swatch_button(ui, side, None, now.is_none(), false).on_hover_text("No colour").clicked() {
                 out = Some(None);
             }
             if let Some(Press::Pick(c)) = Swatches::new(&row, side).picked(now.map(|_| rgb)).each(ui) {

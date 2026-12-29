@@ -49,6 +49,7 @@ impl Paint {
                 board_acc: egui::Vec2::ZERO,
                 head_held: None,
                 view_set: false,
+                sel: Default::default(),
             },
             joined: Default::default(),
             scribbles: Default::default(),

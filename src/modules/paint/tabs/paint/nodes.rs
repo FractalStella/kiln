@@ -96,6 +96,9 @@ pub struct Node {
     /// The folders whose contents a Layers node lists, by their numbers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<u32>,
+    /// Its preview is put away, which keeps a board clear.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub folded: bool,
 }
 
 /// A node as files have it. Before nodes had settings of their own a Palette had `count`, a Check view `look` and a
@@ -124,6 +127,8 @@ struct Saved {
     look: Option<String>,
     #[serde(default)]
     by_light: bool,
+    #[serde(default)]
+    folded: bool,
 }
 
 impl From<Saved> for Node {
@@ -133,6 +138,7 @@ impl From<Saved> for Node {
             text: s.text,
             held: s.held.or_else(|| Some(Slots::of(&s.kept))).and_then(Slots::sound),
             open: s.open,
+            folded: s.folded,
             ..Node::new(s.id, s.kind, s.at, s.width)
         };
         if s.adjust.is_some() {
@@ -151,6 +157,13 @@ impl From<Saved> for Node {
     }
 }
 
+impl Kind {
+    /// Its body is a preview that can be put away; a Note's words and a Layers node's list are the node itself.
+    pub fn has_preview(self) -> bool {
+        !matches!(self, Kind::Note | Kind::Layers)
+    }
+}
+
 impl Node {
     pub fn new(id: u32, kind: Kind, at: [i32; 2], width: i32) -> Node {
         let first = match kind {
@@ -159,7 +172,7 @@ impl Node {
             _ => None,
         };
         let adjust = first.map(|kind| Adjust { kind, params: Params::default() });
-        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), held: None, open: vec![] }
+        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), held: None, open: vec![], folded: false }
     }
     /// Whether it is a Palette that keeps the colours it has.
     pub fn holds(&self) -> bool {
@@ -172,7 +185,7 @@ impl Node {
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
-        let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], ..self.clone() };
+        let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], folded: false, ..self.clone() };
         if let Some(a) = &mut n.adjust {
             a.params.show_as(&Params::default());
         }

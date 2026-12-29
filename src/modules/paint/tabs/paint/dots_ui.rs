@@ -2,11 +2,13 @@
 //! names beside a canvas keep their size at every zoom. What a dot takes is in dots.rs, what is done with it in
 //! links_ui.rs.
 use super::board::HEAD as TAB;
+use super::board_groups::BOX_HEAD;
 use super::dots::{Carries, Dot};
 use super::links::{Arrow, End, Way};
 use super::nodes::{Kind, Node};
 use super::*;
 use crate::theme::{self, Port, text};
+use crate::ui::nodekit::NodeGroup;
 
 const DOT_R: f32 = 5.0;
 /// A dot under the pointer grows by this.
@@ -116,8 +118,11 @@ impl Paint {
         for (id, r) in &self.board.board_rects {
             self.place_canvas_dots(*id, *r, &papers, &mut dots);
         }
-        for node in &self.joined.links.nodes {
+        for node in self.joined.links.nodes.iter().filter(|n| self.collapsed_group(n.id).is_none()) {
             self.place_node_dots(node, &mut dots);
+        }
+        for g in self.joined.links.groups.iter().filter(|g| g.collapsed) {
+            self.place_box_dots(g, &mut dots);
         }
         self.joined.dots = dots;
     }
@@ -272,6 +277,22 @@ impl Paint {
             let at = pos2(if right { r.right() } else { r.left() }, y);
             *n += usize::from(!spot.inside);
             let room = if list && spot.way.goes_out() { 0.0 } else { room };
+            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
+        }
+    }
+
+    fn place_box_dots(&self, g: &NodeGroup, dots: &mut Vec<Placed>) {
+        let Some(r) = self.box_rect(g) else { return };
+        let k = nodes_ui::unit(r);
+        let first = r.top() + (BOX_HEAD + nodes_ui::ROW * 0.5) * k;
+        let row = (nodes_ui::ROW * k).max(TIGHT_ROW);
+        let mut rows = [0, 0];
+        for spot in self.box_dots(g) {
+            let n = &mut rows[usize::from(spot.way.goes_out())];
+            let right = spot.way.goes_out() != self.view.flip_view;
+            let at = pos2(if right { r.right() } else { r.left() }, first + *n as f32 * row);
+            *n += 1;
+            let room = r.width() * 0.5 - NAME_PAD;
             dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
         }
     }

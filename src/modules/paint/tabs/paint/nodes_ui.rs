@@ -1,5 +1,6 @@
 //! How the board's nodes look and what is done in them. A node is drawn in its own small units (`WIDTH` across) and grows
 //! with the zoom like the canvases; it stays upright when the view is turned, so its words can be read.
+use super::actions;
 use super::board::TAG_H;
 use super::dots::Carries;
 use super::dots_ui::Spot;
@@ -13,7 +14,7 @@ use crate::ui::menu;
 
 /// A node's width in its own units.
 pub(super) const WIDTH: f32 = 256.0;
-const HEAD: f32 = 26.0;
+pub(super) const HEAD: f32 = 26.0;
 pub(super) const PAD: f32 = 8.0;
 const ROUND: f32 = 6.0;
 const SWATCHES_ACROSS: usize = 4;
@@ -85,6 +86,36 @@ fn solid([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+/// A node's box and title bar in its group's `colour`, brighter under the pointer.
+pub(super) fn node_frame(painter: &egui::Painter, rect: ERect, colour: Color32, hovered: bool) {
+    let k = unit(rect);
+    let edge = theme::DOCK.lerp_to_gamma(colour, if hovered { 1.0 } else { EDGE_TINT });
+    painter.rect(rect, ROUND * k, theme::DOCK, EStroke::new(1.0, edge), egui::StrokeKind::Inside);
+    let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
+    painter.rect_filled(title(rect), corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
+}
+
+/// The dots at the right of a title, drawn; the button they are when the node is large enough on screen.
+pub(super) fn more_button(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    rect: ERect,
+    clip: ERect,
+    id: egui::Id,
+    named: &str,
+) -> Option<egui::Response> {
+    let k = unit(rect);
+    let at = title(rect).right_center() - vec2(HEAD * k * 0.5, 0.0);
+    let button = open(rect).then(|| {
+        let spot = ERect::from_center_size(at, egui::Vec2::splat(HEAD * k)).intersect(clip);
+        let more = ui.interact(spot, id, Sense::click());
+        theme::kit::name(ui, more, named).on_hover_text("More")
+    });
+    let hot = button.as_ref().is_some_and(egui::Response::hovered);
+    theme::glyph_sized(painter, "dots", at, if hot { theme::TEXT } else { theme::TEXT_SECONDARY }, theme::size::ICON * k);
+    button
+}
+
 /// How many squares of the checkerboard fit across a node's picture.
 const CHECKS: f32 = 14.0;
 /// The line of a Compare node is taken within this.
@@ -104,6 +135,9 @@ impl Paint {
     }
 
     fn body_height(&self, node: &Node) -> f32 {
+        if node.folded {
+            return 0.0;
+        }
         match (node.kind, self.joined.nodes.made(node.id)) {
             (Kind::Note, _) => {
                 let lines: usize = node.text.lines().map(|l| l.chars().count() / NOTE_LINE + 1).sum();
@@ -142,7 +176,8 @@ impl Paint {
     }
 
     pub(super) fn node_at(&self, p: Pos2) -> Option<u32> {
-        self.joined.links.nodes.iter().rev().find(|n| self.node_rect(n).contains(p)).map(|n| n.id)
+        let shown = |n: &&Node| self.collapsed_group(n.id).is_none() && self.node_rect(n).contains(p);
+        self.joined.links.nodes.iter().rev().find(shown).map(|n| n.id)
     }
 
     pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
@@ -151,7 +186,8 @@ impl Paint {
         self.joined.naming = false;
         let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
         self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
-        let nodes = self.joined.links.nodes.clone();
+        let mut nodes = self.joined.links.nodes.clone();
+        nodes.retain(|n| self.collapsed_group(n.id).is_none());
         for (n, node) in nodes.iter().enumerate() {
             let rect = self.node_rect(node);
             if rect.intersects(self.view.canvas_rect) {
@@ -180,13 +216,7 @@ impl Paint {
         let (label, colour) = (file.as_deref().unwrap_or(spec.label), spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
         let body = theme::kit::name(ui, body, &format!("{} node", spec.label));
-        painter.rect(
-            rect,
-            ROUND * k,
-            theme::DOCK,
-            EStroke::new(1.0, theme::DOCK.lerp_to_gamma(colour, if body.hovered() { 1.0 } else { EDGE_TINT })),
-            egui::StrokeKind::Inside,
-        );
+        node_frame(&painter, rect, colour, body.hovered());
         // Where the board's files leave it, as Start says where a picture begins.
         if spec.used_for == theme::NodeUse::Export {
             let font = font(text::SMALL, k);
@@ -197,8 +227,6 @@ impl Paint {
             painter.galley(tag.center() - said.size() * 0.5, said, theme::DOCK);
         }
         let head = title(rect);
-        let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
-        painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
         let icon = theme::size::ICON * k;
         let slow = self.joined.nodes.working_for(node.id).is_some_and(|t| {
             if t < SLOW {
@@ -211,7 +239,7 @@ impl Paint {
         let label = label.as_str();
         let works = open(rect);
         if !works {
-            let says = self.joined.nodes.made(node.id).is_none() && !matches!(node.kind, Kind::Note | Kind::Layers);
+            let says = self.joined.nodes.made(node.id).is_none() && node.kind.has_preview();
             let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
             body.clone().on_hover_text(tip);
         }
@@ -222,27 +250,23 @@ impl Paint {
         let size = vec2(WIDTH - PAD * 2.0, self.body_height(node)) * k;
         let inside = ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size);
         let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
-        self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
+        if !node.folded {
+            self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
+        }
 
         let mut gone = false;
         let rows = HEAD + self.node_rows(node) + PAD;
         let cover = self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
-        let spot = ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
-        let mut shade = theme::TEXT_SECONDARY;
-        if works {
-            let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
-            let more = theme::kit::name(ui, more, &format!("More for this {} node", spec.label.to_lowercase())).on_hover_text("More");
-            if more.hovered() {
-                shade = theme::TEXT;
-            }
+        let more_id = egui::Id::unique(("paint_board_node_more", node.id));
+        let named = format!("More for this {} node", spec.label.to_lowercase());
+        if let Some(more) = more_button(ui, &painter, rect, clip, more_id, &named) {
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
         }
-        theme::glyph_sized(&painter, "dots", head.right_center() - vec2(HEAD * k * 0.5, 0.0), shade, icon);
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
         if let Some(c) = &cover {
             menu::right_click(c, |ui| gone |= self.node_menu(ui, node));
         }
-        if gone {
+        if gone && !self.delete_picked(Some(node.id)) {
             self.joined.edit().remove_node(node.id);
         }
         if node.kind == Kind::Note && body.double_clicked() {
@@ -261,9 +285,21 @@ impl Paint {
                 painter.line_segment([rect.max - vec2(d.x, 2.0), rect.max - vec2(2.0, d.y)], EStroke::new(1.0, theme::TEXT_SECONDARY));
             }
         }
+        let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+        let over_settings = cover.as_ref();
+        if body.clicked() || over_settings.is_some_and(egui::Response::clicked) {
+            self.click_node(node.id, shift);
+        }
+        let primary = egui::PointerButton::Primary;
+        if body.drag_started_by(primary)
+            || over_settings.is_some_and(|c| c.drag_started_by(primary))
+            || body.secondary_clicked()
+            || over_settings.is_some_and(egui::Response::secondary_clicked)
+        {
+            self.take_node(node.id, shift);
+        }
         // How far the node was dragged, whole and since the last frame: by itself, or by the cover over its settings,
         // whose points are the node's own units.
-        let primary = egui::PointerButton::Primary;
         let moved = if body.dragged_by(primary) {
             Some((body.total_drag_delta().unwrap_or_default(), body.drag_delta()))
         } else {
@@ -280,8 +316,11 @@ impl Paint {
             let step = |v: egui::Vec2| (self.from_view(v) / self.view.zoom).round();
             // Counted from the press, so slow drags lose no part of a pixel.
             let by = step(whole) - step(whole - last);
-            if let Some(n) = self.joined.edit().node_mut(node.id) {
-                n.at = [n.at[0] + by.x as i32, n.at[1] + by.y as i32];
+            let by = [by.x as i32, by.y as i32];
+            if self.board.sel.nodes.set.contains(&node.id) {
+                self.move_picked(by, self.canvases.cur);
+            } else if let Some(n) = self.joined.edit().node_mut(node.id) {
+                n.at = [n.at[0] + by[0], n.at[1] + by[1]];
             }
         }
         sized || moved.is_some()
@@ -536,7 +575,34 @@ impl Paint {
         if node.kind == Kind::Note || gives(Carries::Picture) || gives(Carries::Colours) {
             ui.separator();
         }
-        if menu::item(ui, "delete", "Delete node").clicked() {
+        let picked = &self.board.sel.nodes;
+        let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
+        let have = |id: &u32| self.joined.links.node(*id).is_some_and(|n| n.kind.has_preview());
+        let previews = if many > 1 { picked.set.iter().filter(|id| have(id)).count() } else { usize::from(node.kind.has_preview()) };
+        let shown = if node.folded { "Show" } else { "Hide" };
+        let words = if previews > 1 { format!("{shown} {previews} previews") } else { format!("{shown} preview") };
+        let icon = if node.folded { "eye" } else { "eye_off" };
+        let item = menu::item_if(ui, previews > 0, icon, &words);
+        if item.on_disabled_hover_text("A note and a list of layers have no preview").clicked() {
+            self.take_node(node.id, false);
+            self.fold_picked(!node.folded);
+            ui.close();
+        }
+        let grouped = if many > 1 { format!("Group {many} nodes") } else { "Group node".to_string() };
+        let keys = actions::keys(&actions::GROUP_NODES);
+        if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
+            self.take_node(node.id, false);
+            self.group_picked();
+            ui.close();
+        }
+        let copies = if many > 1 { format!("Duplicate {many} nodes") } else { "Duplicate node".to_string() };
+        if menu::item(ui, "duplicate", &copies).clicked() {
+            self.take_node(node.id, false);
+            self.duplicate_picked();
+            ui.close();
+        }
+        let delete = if many > 1 { format!("Delete {many} nodes") } else { "Delete node".to_string() };
+        if menu::item(ui, "delete", &delete).clicked() {
             ui.close();
             return true;
         }

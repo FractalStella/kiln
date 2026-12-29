@@ -159,7 +159,7 @@ impl Paint {
     }
 
     /// The four corners of a board canvas on screen with the view turned.
-    fn board_corners(&self, r: ERect) -> [Pos2; 4] {
+    pub(super) fn board_corners(&self, r: ERect) -> [Pos2; 4] {
         let (c, h) = (self.board_centre(r), r.size() * self.view.zoom * 0.5);
         [vec2(-h.x, -h.y), vec2(h.x, -h.y), vec2(h.x, h.y), vec2(-h.x, h.y)].map(|v| c + self.turn(v, self.view.rot))
     }
@@ -180,6 +180,7 @@ impl Paint {
     pub(super) fn place_on_board(&mut self, cx: &TabCtx) {
         self.board.board_rects.clear();
         if !self.board.board_on {
+            self.board.sel.clear();
             return;
         }
         let size = |id: u32| cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32));
@@ -257,7 +258,7 @@ impl Paint {
     /// The upright rectangle on screen that holds every canvas of the board.
     fn board_all(&self, first: ERect) -> ERect {
         let canvases = self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)));
-        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.node_rect(n)))
+        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.shown_rect(n)))
     }
 
     /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
@@ -308,9 +309,9 @@ impl Paint {
         self.board.board_on && self.board.board_rects.iter().any(|(_, r)| self.header_of(*r).contains(p))
     }
 
-    /// Whether a name tab, an arrow or a node takes the pointer at `p`, so it does not draw.
+    /// Whether a name tab, a group's title, an arrow or a node takes the pointer at `p`, so it does not draw.
     pub(super) fn board_takes(&self, p: Pos2) -> bool {
-        self.over_header(p) || (self.board.board_on && self.over_links(p))
+        self.over_header(p) || self.over_group(p) || (self.board.board_on && self.over_links(p))
     }
 
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
@@ -327,6 +328,7 @@ impl Paint {
             return;
         }
         self.place_dots();
+        self.draw_groups(&painter.with_clip_rect(self.view.canvas_rect));
         self.draw_wires(painter);
         let rect = self.view.canvas_rect;
         let gpu = self.gpu.clone();
@@ -370,6 +372,8 @@ impl Paint {
     /// Draws every canvas's frame and header, and moves canvases dragged by their header.
     pub(super) fn board_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         if !self.board.board_on {
+            // A group's name half written is not waited for.
+            self.board.sel.nodes.let_go();
             return;
         }
         let rect = self.view.canvas_rect;
@@ -384,6 +388,7 @@ impl Paint {
         }
         let mut picked = None;
         let mut moved: Option<(u32, [i32; 2])> = None;
+        let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         for (id, r) in rects.iter() {
             let is_cur = self.canvases.cur == Some(*id);
             painter.add(egui::Shape::closed_line(
@@ -411,11 +416,17 @@ impl Paint {
             let start = self.joined.links.starts(*id);
             head.draw(&painter, &Said { page: &page, name: &name, fill, ink, recording: self.recording(*id), start });
             let Some(resp) = resp else { continue };
-            let resp = resp
-                .on_hover_cursor(egui::CursorIcon::Grab)
-                .on_hover_text(format!("{name}\nDrag to move this canvas, double-click to rename it, right-click for its kind of page"));
+            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(format!(
+                "{name}\nDrag to move this canvas, Shift+click to pick more, double-click to rename it, right-click for its kind of page"
+            ));
             crate::ui::menu::right_click(&resp, |ui| self.page_kind_menu(ui, *id));
-            if resp.clicked() || resp.drag_started() {
+            if resp.drag_started() {
+                self.take_canvas(*id, shift);
+            } else if resp.clicked() {
+                self.click_canvas(*id, shift);
+            }
+            // Shift only picks it: the canvas being drawn on stays.
+            if (resp.clicked() || resp.drag_started()) && !shift {
                 picked = Some(*id);
             }
             // QA-0260: double-click the name to rename, as the tab's Rename does.
@@ -437,14 +448,16 @@ impl Paint {
             self.board.board_acc = vec2(0.0, 0.0);
         }
         if let Some((id, p)) = moved {
-            let from = self.board.board_pos.insert(id, p).unwrap_or(p);
-            // The board turns and flips about the current canvas: moving that one pans, so the others stay.
-            if self.canvases.cur == Some(id) || picked == Some(id) {
-                let by = vec2((p[0] - from[0]) as f32, (p[1] - from[1]) as f32) * self.view.zoom;
-                self.view.pan += self.to_view(by) - by;
+            let from = self.board.board_pos.get(&id).copied().unwrap_or(p);
+            if self.board.sel.canvases.contains(&id) {
+                self.move_picked([p[0] - from[0], p[1] - from[1]], picked.or(self.canvases.cur));
+            } else {
+                self.move_canvas(id, p, picked.or(self.canvases.cur));
             }
         }
+        self.groups_ui(ui);
         self.nodes_ui(ui, cx);
+        self.picked_ui(ui);
         self.links_ui(ui, cx);
         if let Some(id) = picked {
             self.select_tex(id);

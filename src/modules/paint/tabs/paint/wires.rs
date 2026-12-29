@@ -428,7 +428,7 @@ impl Paint {
                 d.stack.relink(uid, |l| *l = None);
             } else if let Some(was) = d.stack.colours.clone() {
                 let own = Slots::clone(&was).taken_from(None);
-                d.stack.repaint(&mut d.buf, ("swatches", "Cut the wire of the palette"), Some(Arc::new(own)), |_| {});
+                d.stack.repaint(&mut d.buf, ("cut", "Cut the wire of the palette"), Some(Arc::new(own)), |_| {});
             }
             Self::mark_changed(d);
         });
