@@ -70,7 +70,7 @@ impl Paint {
         let uid = self.layer_list.layer_drag?;
         let ctx = ui.ctx().clone();
         // Esc cancels: the layers stay where they are.
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if theme::esc_pressed(&ctx) {
             self.layer_list.layer_drag = None;
             return None;
         }
