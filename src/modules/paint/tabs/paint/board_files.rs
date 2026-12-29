@@ -92,6 +92,21 @@ fn save(to: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 }
 
 impl Saves {
+    /// Takes another name while one of its files would have a name in `taken`.
+    fn keep_clear_of(&mut self, taken: &[String]) {
+        let own = self.stem().clone();
+        let mut n = 1;
+        while self.names().iter().any(|a| taken.iter().any(|b| a.eq_ignore_ascii_case(b))) {
+            n += 1;
+            *self.stem() = format!("{own} {n}");
+        }
+    }
+    fn stem(&mut self) -> &mut String {
+        match self {
+            Saves::Pictures(p) => &mut p.stem,
+            Saves::Booklet(book, ..) => &mut book.name,
+        }
+    }
     fn names(&self) -> Vec<String> {
         match self {
             Saves::Pictures(p) => p.names(),
@@ -159,7 +174,12 @@ impl Paint {
     /// Asks where the files of node `only`, or of all that have some, go, and saves them there.
     pub(super) fn send_files(&mut self, cx: &TabCtx, doc: Option<&Doc>, only: Option<u32>) {
         let listed = self.board_files(cx).into_iter().filter(|l| l.off.is_none() && only.is_none_or(|o| o == l.node));
-        let all: Vec<Saves> = listed.filter_map(|l| self.saves(cx, doc, &l)).collect();
+        let mut all: Vec<Saves> = vec![];
+        for l in listed {
+            let Some(mut s) = self.saves(cx, doc, &l) else { continue };
+            s.keep_clear_of(&all.iter().flat_map(Saves::names).collect::<Vec<_>>());
+            all.push(s);
+        }
         let names: Vec<String> = all.iter().flat_map(Saves::names).collect();
         if let [name] = names.as_slice() {
             let name = name.clone();
@@ -260,9 +280,7 @@ impl Paint {
         let node = links.node(id)?.clone();
         let mut inputs = vec![];
         for a in self.wires_into(id) {
-            if let Some(from) = self.step(cx, doc, a, steps, seen) {
-                inputs.push((a.into, from));
-            }
+            inputs.push((a.into, self.step(cx, doc, a, steps, seen).unwrap_or(Source::Missing)));
         }
         steps.push(Step { node, inputs });
         seen.insert(id, steps.len() - 1);

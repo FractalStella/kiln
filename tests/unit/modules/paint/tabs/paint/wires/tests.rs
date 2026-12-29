@@ -277,3 +277,39 @@ fn one_correction_node_corrects_a_canvas_as_a_layer() {
     assert_eq!(b.seen(ids[0]), [0, 255, 255, 255]);
     assert!(b.paint.joined.links.arrows.is_empty());
 }
+
+/// A wire that comes back takes only a layer nobody painted on meanwhile.
+#[test]
+fn paint_on_a_layer_without_its_wire_is_kept() {
+    let (mut b, ids) = Bench::new(&[RED, WHITE]);
+    let node = b.invert(Kind::Filter, Some(ids[0]));
+    b.want(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Node(node), End::Canvas(ids[1])) });
+    b.frames(3);
+    assert!(b.kind(ids[1]) == LayerKind::Linked);
+    let links = b.paint.joined.links.clone();
+    b.paint.joined.links.remove_node(node);
+    b.frames(3);
+    assert!(b.kind(ids[1]) != LayerKind::Linked);
+    b.fill(ids[1], BLUE);
+    b.paint.joined.links = links;
+    b.frames(3);
+    assert!(b.kind(ids[1]) != LayerKind::Linked);
+    assert_eq!(b.seen(ids[1]), BLUE);
+}
+
+#[test]
+fn a_wire_into_a_closed_canvas_is_cut() {
+    let (mut b, ids) = Bench::new(&[RED, WHITE]);
+    b.wire(ids[0], ids[1]);
+    let s = &b.doc(ids[1]).stack;
+    let uid = s.list[s.active].uid;
+    b.paint.select_tex(ids[0]);
+    b.paint.canvases.open.retain(|id| *id != ids[1]);
+    let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
+    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
+    b.paint.canvases.kept.insert(ids[1], kept);
+    let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
+    b.paint.unwire(&cx, &mut None, ids[1], uid);
+    b.frames(2);
+    assert!(b.paint.joined.links.arrows.is_empty());
+}

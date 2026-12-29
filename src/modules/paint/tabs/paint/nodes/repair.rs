@@ -54,9 +54,10 @@ impl Level {
     /// Fills the hole from its edge inwards with the mean of what is beside it.
     fn close(&mut self) {
         let mut open = self.hole.clone();
-        loop {
+        let mut edge: Vec<usize> = (0..open.len()).filter(|i| open[*i]).collect();
+        while !edge.is_empty() {
             let mut filled = vec![];
-            for i in (0..open.len()).filter(|i| open[*i]) {
+            for i in edge {
                 let (x, y) = (i as i32 % self.w, i as i32 / self.w);
                 let near = [(-1, 0), (1, 0), (0, -1), (0, 1)].into_iter().filter_map(|(dx, dy)| self.index(x + dx, y + dy));
                 let near: Vec<usize> = near.filter(|n| !open[*n]).collect();
@@ -64,12 +65,16 @@ impl Level {
                     filled.push((i, [0, 1, 2, 3].map(|k| near.iter().map(|n| self.c[*n][k]).sum::<f32>() / near.len() as f32)));
                 }
             }
-            if filled.is_empty() {
-                return;
-            }
+            // Next come those beside what was filled.
+            let mut next = vec![];
             for (i, c) in filled {
                 (self.c[i], open[i]) = (c, false);
+                let (x, y) = (i as i32 % self.w, i as i32 / self.w);
+                next.extend([(-1, 0), (1, 0), (0, -1), (0, 1)].into_iter().filter_map(|(dx, dy)| self.index(x + dx, y + dy)));
             }
+            next.sort_unstable();
+            next.dedup();
+            edge = next.into_iter().filter(|i| open[*i]).collect();
         }
     }
     /// How unlike the surroundings of two places are; it stops once that is more than `most`.

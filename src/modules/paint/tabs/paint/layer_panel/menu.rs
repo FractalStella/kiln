@@ -138,9 +138,12 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if f.kind == LayerKind::Panels {
             item(ui, true, "", "pixels", "Rasterize panels", Menu::Rasterize);
         }
-        if f.kind == LayerKind::Linked {
+        // A guide stays one when what it came from is gone.
+        if f.kind == LayerKind::Linked || f.guide {
             let guide = if f.guide { "Use as a normal layer" } else { "Use only as a guide" };
             item(ui, true, "", "onion", guide, Menu::Guide);
+        }
+        if f.kind == LayerKind::Linked {
             item(ui, true, "", "pixels", "Rasterize linked layer", Menu::Rasterize);
         }
         item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);

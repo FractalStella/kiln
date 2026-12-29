@@ -8,6 +8,8 @@ use super::{Job, Node, Passed, Value, new_version};
 pub enum Source {
     Ready(Passed),
     Step(usize, Dot),
+    /// Its wire is there and nothing comes.
+    Missing,
 }
 
 pub struct Step {
@@ -34,16 +36,20 @@ impl Batch {
         }
         let mut outs: Vec<Vec<Option<Passed>>> = vec![vec![]; self.steps.len()];
         let get = |outs: &[Vec<Option<Passed>>], from: &Source| match from {
+            Source::Missing => None,
             Source::Ready(v) => Some(v.clone()),
             Source::Step(s, dot) => outs[*s].get(dot.place()?)?.clone(),
         };
         for version in 0..self.switch.map_or(1, |(_, count)| count) {
             for (n, step) in self.steps.iter().enumerate().filter(|(n, _)| version == 0 || changes[*n]) {
                 let mut node = step.node.clone();
+                let mut from = step.inputs.as_slice();
                 if self.switch.is_some_and(|(s, _)| s == n) {
-                    node.set(0, version as f32);
+                    // Only the one it stands for, so none takes the place of one that is missing.
+                    from = from.get(version..=version).unwrap_or_default();
+                    node.set(0, 0.0);
                 }
-                let inputs = step.inputs.iter().filter_map(|(dot, from)| Some((*dot, get(&outs, from)?))).collect();
+                let inputs = from.iter().filter_map(|(dot, from)| Some((*dot, get(&outs, from)?))).collect();
                 let worked = Job { node, inputs, taken: true, read: None }.run();
                 outs[n] = worked.outs.into_iter().map(|v| v.map(|value| Passed { rev: new_version(), value })).collect();
             }

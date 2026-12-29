@@ -537,7 +537,8 @@ pub fn offset_wrap(img: &Img, dx: i32, dy: i32) -> Img {
     });
     o
 }
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
+/// 0 up to `a` and 1 from `b` on, going over softly between them.
+pub(super) fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

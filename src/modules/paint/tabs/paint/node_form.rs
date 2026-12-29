@@ -137,6 +137,7 @@ impl Paint {
                     let own = self.file_stem(cx, &Node { text: String::new(), ..node.clone() });
                     let field = theme::kit::TextEdit::singleline(&mut node.text).hint_text(own).desired_width(f32::INFINITY);
                     let field = ui.add(field);
+                    self.joined.naming |= field.has_focus();
                     theme::kit::name(ui, field, name).on_hover_text(name);
                 }
                 Set::Colour { name, .. } => {

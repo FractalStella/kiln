@@ -8,7 +8,7 @@ use super::super::lasso;
 use super::super::links::End;
 use super::super::ops::Img;
 use super::super::warp::quad_at;
-use super::{Correction, Only, Stack};
+use super::{Correction, Layer, Only, Stack};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -68,7 +68,9 @@ impl Linked {
         if corners == [(x, y), (x + w, y), (x + w, y + h), (x, y + h)] && x.fract() == 0.0 && y.fract() == 0.0 {
             let (x, y) = (x as i32, y as i32);
             let on = Rect::new(x, y, size.0, size.1).clip(canvas.0, canvas.1);
-            for row in on.y..on.y + on.h {
+            // Beside the canvas there may be rows left, but none with a pixel.
+            let rows = if on.w > 0 { on.y..on.y + on.h } else { 0..0 };
+            for row in rows {
                 let n = (on.w * 4) as usize;
                 let (from, to) = ((((row - y) * size.0 + on.x - x) * 4) as usize, ((row * canvas.0 + on.x) * 4) as usize);
                 out.px[to..to + n].copy_from_slice(&rgba[from..from + n]);
@@ -83,6 +85,13 @@ impl Linked {
             out.px[to..to + n].copy_from_slice(&made.d[from..from + n]);
         }
         out.px
+    }
+}
+
+impl Layer {
+    /// Shown on its canvas only, whether its wire is there or not.
+    pub fn is_guide(&self) -> bool {
+        self.linked.as_ref().is_some_and(|l| l.guide)
     }
 }
 
@@ -147,11 +156,18 @@ impl Stack {
         Some(if self.list.iter().any(|l| l.effects.any()) { all } else { area })
     }
     pub fn has_guides(&self) -> bool {
-        self.list.iter().any(|l| l.linked.as_ref().is_some_and(|l| l.guide))
+        self.list.iter().any(Layer::is_guide)
+    }
+    /// Layer `k` lost its wire and was painted on since: it is an ordinary layer now, and a wire that comes back would
+    /// take what was painted. No undo step.
+    pub fn let_go(&mut self, k: usize) {
+        self.track(true);
+        self.list[k].linked = None;
+        self.resync();
     }
     /// What leaves the canvas: every layer but the guides; None when that is all of them.
     pub(super) fn but_guides(&self) -> Option<Only> {
-        let keep = self.list.iter().map(|l| l.linked.as_ref().is_none_or(|l| !l.guide)).collect();
+        let keep = self.list.iter().map(|l| !l.is_guide()).collect();
         self.has_guides().then_some(Only { keep, open_base: None })
     }
 }

@@ -221,3 +221,23 @@ fn a_booklet_node_takes_the_pages_and_leaves_them_joined() {
     let file = l.add_node(Kind::File, [0, 0], 100);
     assert!(l.join(Arrow { into: Dot::Page, ..Arrow::new(a, End::Node(file)) }).is_err(), "a file takes a picture, not pages");
 }
+
+/// A Switch counts its pictures by their order.
+#[test]
+fn the_order_of_wires_into_one_dot_is_kept() {
+    let mut l = Links::default();
+    let make = l.add_node(Kind::Generate, [0, 0], 100);
+    let switch = l.add_node(Kind::Switch, [0, 0], 100);
+    let from = [End::Node(make), End::Canvas(1), End::Canvas(2)];
+    from.into_iter().for_each(|f| l.connect(f, End::Node(switch)).unwrap());
+    let order = |l: &Links| l.inputs(switch).collect::<Vec<_>>();
+    l.tidy(|_| true);
+    assert_eq!(order(&l), from, "loading");
+    let was = l.clone();
+    l.cut(l.arrows[0]);
+    let (before, after) = was.change(&l).unwrap();
+    l.put(&before, |_| true);
+    assert_eq!(order(&l), from, "undo");
+    l.put(&after, |_| true);
+    assert_eq!(order(&l), from[1..], "redo");
+}

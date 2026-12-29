@@ -174,9 +174,9 @@ impl Stack {
 }
 
 impl Layer {
-    /// Whether a merge can take it: it has pixels, or changes those of the layers under it.
+    /// Whether a merge can take it: it has pixels, or changes those of the layers under it. A guide goes nowhere.
     pub fn merges(&self) -> bool {
-        self.has_pixels() || self.correction.is_some()
+        (self.has_pixels() || self.correction.is_some()) && !self.is_guide()
     }
 }
 

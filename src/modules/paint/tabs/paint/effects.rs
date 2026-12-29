@@ -152,7 +152,7 @@ pub fn glow(img: &mut Img, radius: f32, amount: f32, threshold: f32) {
 /// Light rays: the bright parts streaked away from the point `from` (percent of the picture) and screened over it.
 pub fn light_rays(img: &mut Img, [length, amount, threshold]: [f32; 3], from: [f32; 2]) {
     let mut rays = bright_parts(img, threshold);
-    blurs::radial_blur(&mut rays, blurs::Radial::Zoom, length, from.map(|v| v / 100.0));
+    blurs::radial_blur(&mut rays, blurs::Radial::Out, length, from.map(|v| v / 100.0));
     shine(img, &rays, amount);
 }
 

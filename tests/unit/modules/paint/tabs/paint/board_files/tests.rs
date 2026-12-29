@@ -52,3 +52,10 @@ fn a_sheet_has_its_list_beside_it_and_no_other_file_is_written_over() {
     assert_eq!(std::fs::read_to_string(&list).unwrap(), "mine");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn two_nodes_never_write_the_same_file() {
+    let mut second = Saves::Pictures(Box::new(pictures(Kind::Switch, &[], &[1, 2])));
+    second.keep_clear_of(&["Hero@2x.png".into()]);
+    assert_eq!(second.names(), ["hero 2.png", "hero 2@2x.png"]);
+}

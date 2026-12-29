@@ -2,7 +2,7 @@
 //! another one, and tidy pixel art. Filling a hole is in repair.rs.
 use super::super::adjust::luma;
 use super::super::lasso;
-use super::super::ops::Img;
+use super::super::ops::{Img, smooth};
 use crate::gfx::brush::tips::{cells, fbm, hash};
 use rayon::prelude::*;
 use std::f32::consts::TAU;
@@ -23,6 +23,14 @@ pub(super) const PATTERNS: [Pattern; 6] =
 
 /// The noise starts again after so many of its own cells: past the edge of any canvas.
 const FAR: i32 = 1 << 14;
+/// How far clouds and cells are pulled apart into dark and light.
+const CLOUD_CONTRAST: f32 = 2.2;
+const CELL_CONTRAST: f32 = 1.6;
+/// How light paper is where it is flat, and how much its fibres show.
+const PAPER_LIGHT: f32 = 0.92;
+const PAPER_ROUGH: f32 = 1.2;
+/// Pixels worked on in one go.
+const PIECE: usize = 4096;
 /// The lines of speed and focus lines are as wide as this part of the size at most, and this share of them is there.
 const LINE_PART: f32 = 0.125;
 const LINES_THERE: f32 = 0.6;
@@ -45,15 +53,15 @@ pub(super) fn generate(pattern: Pattern, (w, h): (i32, i32), size: f32, seed: u3
         let (u, v) = (x / size, y / size);
         match pattern {
             // The noise keeps near its middle, so it is stretched to go from black to white.
-            Pattern::Clouds => grey((fbm(u, v, FAR, seed, 6) - 0.5) * 2.2 + 0.5),
+            Pattern::Clouds => grey((fbm(u, v, FAR, seed, 6) - 0.5) * CLOUD_CONTRAST + 0.5),
             Pattern::Paper => {
                 let rough = |x: f32, y: f32| fbm(x / size * 8.0, y / size * 5.0, FAR, seed, 4);
                 // Lit from the upper left.
-                grey(0.92 + (rough(x, y) - rough(x + 1.0, y + 1.0)) * 1.2)
+                grey(PAPER_LIGHT + (rough(x, y) - rough(x + 1.0, y + 1.0)) * PAPER_ROUGH)
             }
             Pattern::Cells => {
                 let (near, next, _) = cells(u, v, FAR, seed);
-                grey((next - near) * 1.6)
+                grey((next - near) * CELL_CONTRAST)
             }
             Pattern::Waves => {
                 let bent = (u * 0.4 * TAU).sin() * 0.2 + (fbm(u * 0.5, v * 0.5, FAR, seed, 3) - 0.5) * 0.8;
@@ -105,14 +113,13 @@ const INK_FADE: f32 = 0.35;
 /// `drop_colour` leaves out what has a colour, as blue pencil, and makes the rest black.
 pub(super) fn clean_lines(img: &mut Img, white: f32, drop_colour: bool) {
     let black = white * (1.0 - INK_FADE);
-    img.d.par_chunks_exact_mut(4).with_min_len(4096).for_each(|p| {
+    img.d.par_chunks_exact_mut(4).with_min_len(PIECE).for_each(|p| {
         let a = f32::from(p[3]) / 255.0;
         // On white, where the picture is clear.
         let on = [p[0], p[1], p[2]].map(|v| f32::from(v) / 255.0 * a + 1.0 - a);
         // A coloured line is light in one channel, and grey or black in none.
         let light = if drop_colour { on[0].max(on[1]).max(on[2]) } else { luma(&on.map(|v| (v * 255.0) as u8)) };
-        let t = ((white - light) / (white - black).max(0.01)).clamp(0.0, 1.0);
-        let cover = t * t * (3.0 - 2.0 * t);
+        let cover = 1.0 - smooth(black.min(white - 0.01), white, light);
         let own = |v: f32| if drop_colour || cover <= 0.0 { 0.0 } else { ((v - (1.0 - cover)) / cover).clamp(0.0, 1.0) };
         let c = on.map(|v| (own(v) * 255.0).round() as u8);
         p.copy_from_slice(&[c[0], c[1], c[2], (cover * 255.0).round() as u8]);

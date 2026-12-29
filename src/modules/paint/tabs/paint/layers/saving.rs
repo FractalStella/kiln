@@ -74,6 +74,8 @@ impl Stack {
         };
         let layers: Vec<serde_json::Value> = self.list.iter().map(layer).collect();
         let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": layers });
+        // The number of a layer that is gone is never given again: a wire may still name it.
+        meta["next"] = self.next.into();
         if let Some(c) = &self.colours {
             meta["colours"] = serde_json::to_value(&**c).map_err(|e| e.to_string())?;
         }
@@ -156,6 +158,7 @@ impl Stack {
             return None;
         }
         stack.renumber(&list.iter().map(|m| m["uid"].as_u64().unwrap_or(0) as u32).collect::<Vec<_>>());
+        stack.next = stack.next.max(meta["next"].as_u64().unwrap_or(0) as u32);
         // One reference layer at a time: a hand-edited file with more keeps only the first.
         let mut kept = false;
         for l in stack.list.iter_mut() {

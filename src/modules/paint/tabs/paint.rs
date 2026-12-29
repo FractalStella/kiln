@@ -778,7 +778,12 @@ impl Tab for Paint {
                 let flat = match (&d.view, held.get(&d.id)) {
                     (_, Some(b)) => d.stack.flat(b),
                     (Some(view), None)
-                        if d.buf.dirty.is_none() && d.stale.is_none() && d.peek.is_none() && !d.stack.simple() && !d.stack.shows_mask() =>
+                        if d.buf.dirty.is_none()
+                            && d.stale.is_none()
+                            && d.peek.is_none()
+                            && !d.stack.simple()
+                            && !d.stack.shows_mask()
+                            && !d.stack.has_guides() =>
                     {
                         view.px.clone()
                     }

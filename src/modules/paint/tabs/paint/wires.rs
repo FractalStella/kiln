@@ -39,6 +39,8 @@ pub(super) struct Fed {
     pub(super) rows: HashMap<u32, Vec<Row>>,
     /// The pictures of single layers that wires take, by canvas and layer.
     alone: HashMap<(u32, u32), Alone>,
+    /// The version of the pixels of each linked layer without its wire, by canvas and layer.
+    loose: HashMap<(u32, u32), u64>,
 }
 
 /// Makes the wires into the layers of `canvas` the ones its layers name; false for each that can't be, in their order.
@@ -57,6 +59,7 @@ impl Paint {
         self.read_wires(cx);
         // The layers stay as they are under a stroke or an open box.
         if self.drag.is_none() && self.live.is_none() && self.pick.xform.is_none() {
+            self.let_painted_go();
             self.make_alone(cx);
             self.feed(cx);
         }
@@ -160,6 +163,26 @@ impl Paint {
         self.joined.fed.from = self.joined.links.arrows.iter().filter_map(into).collect();
     }
 
+    /// A layer whose wire is off can be painted on. Once it was, it is no longer linked.
+    fn let_painted_go(&mut self) {
+        let loose = &mut self.joined.fed.loose;
+        for (id, d) in self.canvases.docs.iter_mut().filter(|(_, d)| d.peek.is_none()) {
+            for k in 0..d.stack.list.len() {
+                let l = &d.stack.list[k];
+                let key = (*id, l.uid);
+                if l.wired || l.linked.is_none() || l.correction.is_some() {
+                    loose.remove(&key);
+                    continue;
+                }
+                let version = d.stack.pixels(k, &d.buf).version;
+                if *loose.entry(key).or_insert(version) != version {
+                    loose.remove(&key);
+                    d.stack.let_go(k);
+                }
+            }
+        }
+    }
+
     fn feed(&mut self, cx: &TabCtx) {
         let wires: Vec<Arrow> = self.joined.links.arrows.iter().filter(|a| matches!(a.into, Dot::Layer(_))).copied().collect();
         for a in wires {
@@ -221,14 +244,21 @@ impl Paint {
         self.joined.fed.again.clear();
     }
 
-    /// Runs `f` on canvas `id`, which is the one in hand (`doc`) or one that is open beside it.
-    fn on_canvas<R>(&mut self, doc: &mut Option<Doc>, id: u32, f: impl FnOnce(&mut Paint, &mut Doc) -> R) -> Option<R> {
+    /// Runs `f` on canvas `id`: the one in hand (`doc`), one that is open beside it, or one that is opened for it.
+    fn on_canvas<R>(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, id: u32, f: impl FnOnce(&mut Paint, &mut Doc) -> R) -> Option<R> {
         if let Some(d) = doc.as_mut().filter(|d| d.id == id) {
             // The layer list changes under what is still open on it.
             self.settle(d);
             return Some(f(self, d));
         }
-        let mut d = self.canvases.docs.remove(&id)?;
+        let mut d = match self.canvases.docs.remove(&id) {
+            Some(d) => d,
+            None => {
+                let d = self.load_doc(cx, id)?;
+                self.canvases.kept.remove(&id);
+                d
+            }
+        };
         let out = f(self, &mut d);
         self.canvases.docs.insert(id, d);
         Some(out)
@@ -240,7 +270,7 @@ impl Paint {
         let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { return };
         if let Some(Passed { value: Value::Correction(c), .. }) = self.value_out(cx, a.from, a.out) {
             let name = self.end_name(a.from, cx);
-            self.on_canvas(doc, to, |_, d| {
+            self.on_canvas(cx, doc, to, |_, d| {
                 let canvas = (d.buf.w, d.buf.h);
                 if a.into == Dot::NEW_LAYER {
                     d.stack.add_linked_correction(&mut d.buf, Linked::new(a.from, a.out, canvas, canvas), &name, c);
@@ -262,7 +292,7 @@ impl Paint {
         let made = matches!(a.from, End::Node(_)).then(|| self.end_name(a.from, cx));
         let name = self.layer_name(a.from, a.out).or(made).unwrap_or(t.name);
         let size = (t.w as i32, t.h as i32);
-        self.on_canvas(doc, to, |p, d| {
+        self.on_canvas(cx, doc, to, |p, d| {
             let canvas = (d.buf.w, d.buf.h);
             if a.into == Dot::NEW_LAYER {
                 let linked = Linked::new(a.from, a.out, size, canvas);
@@ -288,8 +318,8 @@ impl Paint {
     }
 
     /// Takes the wire off layer `uid`, which keeps the picture it has and can be painted on.
-    pub(super) fn unwire(&mut self, doc: &mut Option<Doc>, canvas: u32, uid: u32) {
-        self.on_canvas(doc, canvas, |_, d| {
+    pub(super) fn unwire(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, canvas: u32, uid: u32) {
+        self.on_canvas(cx, doc, canvas, |_, d| {
             d.stack.relink(uid, |l| *l = None);
             Self::mark_changed(d);
         });

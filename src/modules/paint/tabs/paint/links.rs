@@ -300,7 +300,9 @@ impl Links {
         self.roles.retain(|id, _| there(*id));
         let mut arrows = std::mem::take(&mut self.arrows);
         // Shades once held a canvas and a palette, and used the palette. Its dot holds one wire now, the last to come.
-        arrows.sort_by_key(|a| matches!(a.from, End::Node(_)));
+        // The others keep their order, which a Switch counts by.
+        let shades = |a: &Arrow| matches!(a.to, End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Shades));
+        arrows.sort_by_key(|a| shades(a) && matches!(a.from, End::Node(_)));
         for a in arrows {
             let known = |e: End| match e {
                 End::Canvas(id) => there(id),
@@ -321,6 +323,14 @@ impl Links {
         for a in now.arrows.iter().filter(|a| !self.arrows.contains(a)) {
             before.arrows.push((*a, false));
             after.arrows.push((*a, true));
+        }
+        for (part, links) in [(&mut before, self), (&mut after, now)] {
+            for (a, _) in part.arrows.clone() {
+                let into: Vec<Arrow> = links.arrows.iter().filter(|b| (b.to, b.into) == (a.to, a.into)).copied().collect();
+                if into.len() > 1 && !part.order.contains(&into) {
+                    part.order.push(into);
+                }
+            }
         }
         let ids: std::collections::BTreeSet<u32> = self.nodes.iter().chain(&now.nodes).map(|n| n.id).collect();
         for id in ids {
@@ -359,6 +369,11 @@ impl Links {
             // A canvas deleted since takes no arrow back.
             let _ = self.join(*arrow);
         }
+        for order in &part.order {
+            let places: Vec<usize> = (0..self.arrows.len()).filter(|n| order.contains(&self.arrows[*n])).collect();
+            let there: Vec<Arrow> = order.iter().filter(|a| self.arrows.contains(a)).copied().collect();
+            places.into_iter().zip(there).for_each(|(n, a)| self.arrows[n] = a);
+        }
         for (id, role) in &part.roles {
             self.set_role(*id, *role);
         }
@@ -374,6 +389,8 @@ impl Links {
 pub struct Part {
     /// Each arrow, and whether it is there.
     arrows: Vec<(Arrow, bool)>,
+    /// The wires into each dot whose wires changed, in their order.
+    order: Vec<Vec<Arrow>>,
     nodes: Vec<(u32, Option<Node>)>,
     roles: Vec<(u32, Role)>,
     right_to_left: Option<bool>,

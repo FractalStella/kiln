@@ -3,7 +3,7 @@ use super::super::adjust;
 use super::super::dots::Dot;
 use super::super::layers::Correction;
 use super::super::ops::{self, Img};
-use super::colours::{self, Mood, WAYS};
+use super::colours::{self, WAYS};
 use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
 use super::sprites::{self, Layout, PIVOTS};
@@ -107,7 +107,9 @@ impl Job {
             }
             Kind::Directions => {
                 let p = self.picture(0)?;
-                let other = p.made(sprites::mirrored(p.img()));
+                let mut turned = p.img();
+                ops::flip_h(&mut turned);
+                let other = p.made(turned);
                 let faces = if node.picked(0) == 0 { [p.clone(), other] } else { [other, p.clone()] };
                 let named = faces.into_iter().zip(["left", "right"]).map(|(p, side)| Pic { name: format!("{} {side}", p.name), ..p });
                 let both: Vec<Pic> = named.collect();
@@ -133,7 +135,7 @@ impl Job {
                 let mut img = p.img();
                 match (self.colours(1), self.picture(1)) {
                     (Some(palette), _) => colours::recolour(&mut img, palette, way),
-                    (None, Some(other)) if way == colours::Way::Mood => colours::mood(&mut img, &Mood::of_picture(&other.small())),
+                    (None, Some(other)) if way == colours::Way::Mood => colours::mood(&mut img, &other.small()),
                     (None, other) => colours::recolour(&mut img, &main_colours(&other?.small().d, OTHERS), way),
                 }
                 picture(p.made(img))
@@ -155,6 +157,8 @@ impl Job {
                 let count = node.picked(0).max(1);
                 let own = || main_colours_by_share(&p.small().d, count).into_iter().map(|c| c.0).collect();
                 let mut inks: Vec<[u8; 3]> = self.colours(1).map_or_else(own, |c| c.to_vec());
+                let mut seen = std::collections::HashSet::new();
+                inks.retain(|c| seen.insert(*c));
                 inks.truncate(count);
                 let img = p.img();
                 let mut seen = p.small();

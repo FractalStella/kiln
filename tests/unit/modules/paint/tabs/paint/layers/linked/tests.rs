@@ -25,6 +25,12 @@ fn a_picture_lies_in_the_middle_and_is_cut_at_the_edge() {
     assert_eq!([(0, 2), (1, 2), (2, 2)].map(|(x, y)| at(&px, x, y)), [RED, BLUE, CLEAR]);
     l.place(|(x, y)| (x - 40.0, y));
     assert!(l.picture(&picture(4), (4, 4), (8, 8)).iter().all(|v| *v == 0), "off the canvas there is nothing");
+    // Beside it, with rows that are still level with the canvas.
+    let mut beside = linked((4, 4));
+    for by in [-60.0, 120.0] {
+        beside.place(|(x, y)| (x + by, y + 3.0));
+        assert!(beside.picture(&picture(4), (4, 4), (8, 8)).iter().all(|v| *v == 0));
+    }
 }
 
 /// A canvas that is cropped or made larger does not stretch what others show of it.

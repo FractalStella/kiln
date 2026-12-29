@@ -202,7 +202,7 @@ impl Layer {
             && !self.tint_on
             && !self.folder
             && self.correction.is_none()
-            && self.linked.as_ref().is_none_or(|l| !l.guide)
+            && !self.is_guide()
             && !self.masked()
             && !self.effects.any()
     }

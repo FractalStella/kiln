@@ -31,12 +31,16 @@ impl Stack {
         if layer.folder {
             return Some("a folder becomes one layer with Convert to layer");
         }
+        if layer.is_guide() {
+            return Some("this layer is only a guide");
+        }
         if !layer.merges() {
             return Some("this layer has no paint");
         }
         match k.checked_sub(1).map(|b| &self.list[b]).filter(|b| b.parent == layer.parent) {
             None => Some("nothing is below it in this folder"),
             Some(below) if below.folder => Some("a folder is below it, not a layer"),
+            Some(below) if below.is_guide() => Some("the layer below is only a guide"),
             Some(below) if !below.has_pixels() => Some("the layer below has no paint"),
             Some(below) if below.lock_pixels => Some("the layer below has its pixels locked"),
             Some(_) => None,

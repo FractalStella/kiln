@@ -193,7 +193,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
         let mut out = vec![];
         for (k, l) in stack.list.iter().enumerate() {
             // A ruler layer has no pixels and PSD has no rulers: it stays in Paint.
-            if l.parent != parent || l.rulers.is_some() {
+            if l.parent != parent || l.rulers.is_some() || l.is_guide() {
                 continue;
             }
             if l.folder {

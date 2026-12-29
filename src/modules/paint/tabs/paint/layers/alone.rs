@@ -50,8 +50,7 @@ impl Stack {
             return Some(self.pixels(k, live).px.clone());
         }
         let block = self.block(k);
-        let guide = |j: usize| self.list[j].linked.as_ref().is_some_and(|l| l.guide);
-        let keep = (0..self.list.len()).map(|j| block.contains(&j) && !guide(j)).collect();
+        let keep = (0..self.list.len()).map(|j| block.contains(&j) && !self.list[j].is_guide()).collect();
         Some(self.composed(live, &self.level_nodes(l.parent), Some(&Only { keep, open_base: None })))
     }
     /// Changes when the picture `alone` makes does.

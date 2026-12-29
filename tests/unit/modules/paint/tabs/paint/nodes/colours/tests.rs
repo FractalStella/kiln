@@ -37,11 +37,11 @@ fn a_mood_moves_the_light_and_the_colour_of_a_picture() {
     let day = row(&[[120, 160, 220], [200, 220, 240], [90, 140, 90], [240, 240, 230]]);
     let night = row(&[[10, 16, 50], [30, 40, 90], [5, 8, 20], [50, 60, 120]]);
     let mut img = day.clone();
-    mood(&mut img, &Mood::of_picture(&night));
+    mood(&mut img, &night);
     let (got, want) = (Mood::of_picture(&img), Mood::of_picture(&night));
     assert!((0..3).all(|k| (got.mean[k] - want.mean[k]).abs() < 0.03), "{got:?} {want:?}");
     let mut same = day.clone();
-    mood(&mut same, &Mood::of_picture(&day));
+    mood(&mut same, &day);
     assert!(same.d.iter().zip(&day.d).all(|(a, b)| a.abs_diff(*b) <= 1), "its own mood changes nothing");
 }
 
@@ -64,4 +64,12 @@ fn every_pixel_goes_to_one_ink() {
     let img = row(&[[250, 10, 10], [10, 10, 240], [240, 30, 0]]);
     let masks = split(&img, &[[255, 0, 0], [0, 0, 255]]);
     assert_eq!((&**masks[0].d, &**masks[1].d), (&[255, 0, 255][..], &[0, 255, 0][..]));
+}
+
+#[test]
+fn the_mood_of_an_empty_picture_changes_nothing() {
+    let mut img = Img { w: 2, h: 1, d: vec![200, 90, 30, 255, 20, 60, 90, 255] };
+    let was = img.d.clone();
+    mood(&mut img, &Img::new(4, 4));
+    assert_eq!(img.d, was);
 }

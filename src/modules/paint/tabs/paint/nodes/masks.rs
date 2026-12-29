@@ -28,14 +28,9 @@ pub enum Join {
 
 pub(super) const JOINS: [Join; 3] = [Join::Add, Join::TakeAway, Join::Overlap];
 
-fn smooth(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// 0 below `at` and 1 above it, going over within `soft`.
 fn step(v: f32, at: f32, soft: f32) -> f32 {
-    if soft <= 0.0 { f32::from(v >= at) } else { smooth((v - at) / soft + 0.5) }
+    if soft <= 0.0 { f32::from(v >= at) } else { smooth(0.0, 1.0, (v - at) / soft + 0.5) }
 }
 
 fn byte(v: f32) -> u8 {
@@ -119,8 +114,9 @@ impl Mask {
             if self.d[i] >= HALF {
                 return 255;
             }
-            let t = far / (near + far).max(f32::EPSILON);
-            byte(if curved { smooth(t) } else { t })
+            // Without an edge outside, nothing fades.
+            let t = if far.is_finite() { far / (near + far).max(f32::EPSILON) } else { 1.0 };
+            byte(if curved { smooth(0.0, 1.0, t) } else { t })
         };
         self.with(to_inner.par_iter().zip(&to_outside).enumerate().map(one).collect())
     }

@@ -38,3 +38,17 @@ fn a_node_without_what_it_needs_gives_nothing() {
         .unwrap();
     assert_eq!(none, 1);
 }
+
+#[test]
+fn a_picture_that_is_missing_takes_no_others_name() {
+    let switch = Step { node: node(Kind::Switch), inputs: vec![(Dot::Main, Source::Missing), (Dot::Main, ready(20))] };
+    let batch = Batch { steps: vec![switch], last: Source::Step(0, Dot::Main), switch: Some((0, 2)) };
+    let mut there = vec![];
+    batch
+        .run(|_, v| {
+            there.push(v.is_some());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(there, [false, true]);
+}

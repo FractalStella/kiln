@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 pub enum Radial {
     Spin,
     Zoom,
+    /// Zoom towards the middle only, so what is bright runs away from it.
+    Out,
 }
 
 /// Lens blur settings: the shape of the opening and how much bright spots bloom.
@@ -185,7 +187,7 @@ pub fn radial_blur(img: &mut Img, kind: Radial, amount: f32, centre: [f32; 2]) {
     let far = ((img.w.max(img.h)) as f32).max(1.0);
     let n = match kind {
         Radial::Spin => (amount.abs().to_radians() * far * 0.5).ceil() as usize,
-        Radial::Zoom => (amount.abs() / 100.0 * far * 0.5).ceil() as usize,
+        Radial::Zoom | Radial::Out => (amount.abs() / 100.0 * far * 0.5).ceil() as usize,
     }
     .clamp(4, 129);
     let src = Buf::of(img);
@@ -199,7 +201,8 @@ pub fn radial_blur(img: &mut Img, kind: Radial, amount: f32, centre: [f32; 2]) {
                     let (s, c) = (t * amount.to_radians()).sin_cos();
                     (px * c - py * s, px * s + py * c)
                 }
-                Radial::Zoom => {
+                Radial::Zoom | Radial::Out => {
+                    let t = if kind == Radial::Out { t - 0.5 } else { t };
                     let k = 1.0 + t * amount / 100.0;
                     (px * k, py * k)
                 }

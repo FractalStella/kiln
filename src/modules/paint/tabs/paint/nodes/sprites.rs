@@ -1,5 +1,6 @@
 //! The nodes for sprites of a game: many on one sheet with a list of where each is, a sheet cut into pieces, a sprite that
 //! faces the other way, the tiles of ground from three drawn ones, and the normals of a drawn relief.
+use super::super::adjust;
 use super::super::ops::Img;
 use super::Pic;
 use crate::gfx::blob_tiles::{self, ACROSS, DOWN, Parts};
@@ -13,6 +14,10 @@ const MOST: u32 = 16384;
 const PIECES: usize = 4096;
 /// The largest a tile may be, so that all 47 fit one picture.
 const TILE: i32 = 512;
+/// Cuts closer together than this, in pixels of the small picture, are not drawn.
+const LEAST_CELL: f32 = 4.0;
+/// Alpha from which a pixel is more there than not.
+const HALF: u8 = 128;
 /// How steep a relief from black to white is at 100 %.
 const STEEP: f32 = 8.0;
 
@@ -88,14 +93,19 @@ fn seen(p: &Pic) -> [u32; 4] {
 pub(super) fn sheet(sprites: &[&Pic], how: &Layout) -> Option<Pic> {
     let sprites: Vec<&Pic> = sprites.iter().copied().filter(|p| p.w > 0 && p.h > 0).collect();
     let first = *sprites.first()?;
-    let boxes: Vec<[u32; 4]> = sprites.iter().map(|p| seen(p)).collect();
+    // What of each goes on the sheet.
+    let boxes: Vec<[u32; 4]> = sprites.iter().map(|p| if how.trim { seen(p) } else { [0, 0, p.w, p.h] }).collect();
     let pad = how.space;
     // Where the pivot is, from the corner of the whole sprite.
-    let pivot = |p: &Pic, [x, y, w, h]: [u32; 4]| match how.pivot {
-        Pivot::Feet => [x as f32 + w as f32 / 2.0, (y + h) as f32],
+    let pivot = |p: &Pic| match how.pivot {
+        Pivot::Feet => {
+            let [x, y, w, h] = seen(p);
+            [x as f32 + w as f32 / 2.0, (y + h) as f32]
+        }
         Pivot::Middle => [p.w as f32 / 2.0, p.h as f32 / 2.0],
         Pivot::TopLeft => [0.0; 2],
     };
+    let pivots: Vec<[f32; 2]> = sprites.iter().map(|p| pivot(p)).collect();
     let mut taken: Vec<String> = vec![];
     for p in &sprites {
         let name = crate::util::text::numbered_name(&p.name, " ", |n| taken.iter().any(|t| t == n));
@@ -105,8 +115,7 @@ pub(super) fn sheet(sprites: &[&Pic], how: &Layout) -> Option<Pic> {
     let (wide, high) = if how.even {
         // The pivots of all are at the same point of their places, so that they play as an animation.
         let (mut before, mut after) = ([0.0f32; 2], [0.0f32; 2]);
-        for (p, b) in sprites.iter().zip(&boxes) {
-            let at = pivot(p, *b);
+        for (at, b) in pivots.iter().zip(&boxes) {
             for k in 0..2 {
                 before[k] = before[k].max((at[k] - b[k] as f32).ceil());
                 after[k] = after[k].max(((b[k] + b[k + 2]) as f32 - at[k]).ceil());
@@ -123,9 +132,8 @@ pub(super) fn sheet(sprites: &[&Pic], how: &Layout) -> Option<Pic> {
         let rows = (sprites.len() as u32).div_ceil(across);
         (across * (cell[0] + pad * 2), rows * (cell[1] + pad * 2))
     } else {
-        let part = |n: usize| if how.trim { boxes[n] } else { [0, 0, sprites[n].w, sprites[n].h] };
         // By number, as two sprites may have one name.
-        let sizes: Vec<(String, u32, u32)> = (0..sprites.len()).map(|n| (format!("{n:06}"), part(n)[2], part(n)[3])).collect();
+        let sizes: Vec<(String, u32, u32)> = (0..sprites.len()).map(|n| (format!("{n:06}"), boxes[n][2], boxes[n][3])).collect();
         let area: u64 = sizes.iter().map(|(_, w, h)| u64::from(w + pad * 2) * u64::from(h + pad * 2)).sum();
         let longest = sizes.iter().map(|(_, w, h)| w.max(h) + pad * 2).max()?;
         let mut page = longest.max((area as f64).sqrt() as u32).next_power_of_two();
@@ -141,8 +149,7 @@ pub(super) fn sheet(sprites: &[&Pic], how: &Layout) -> Option<Pic> {
         let mut packed: Vec<_> = packed.into_iter().filter_map(|p| Some((p.name.parse::<usize>().ok()?, p))).collect();
         packed.sort_by_key(|(n, _)| *n);
         for ((n, at), name) in packed.iter().zip(taken) {
-            let [x, y, w, h] = part(*n);
-            let mid = pivot(sprites[*n], boxes[*n]);
+            let ([x, y, w, h], mid) = (boxes[*n], pivots[*n]);
             let pivot = [mid[0] - x as f32, mid[1] - y as f32];
             places.push(Place { name, at: [at.x, at.y], size: [w, h], off: [x, y], whole: [sprites[*n].w, sprites[*n].h], pivot });
         }
@@ -152,9 +159,8 @@ pub(super) fn sheet(sprites: &[&Pic], how: &Layout) -> Option<Pic> {
         return None;
     }
     let mut out = Img::new(wide as i32, high as i32);
-    for ((p, b), place) in sprites.iter().zip(&boxes).zip(&places) {
-        // What is seen of it goes where its pivot says.
-        let mid = pivot(p, *b);
+    for (((p, b), mid), place) in sprites.iter().zip(&boxes).zip(&pivots).zip(&places) {
+        // It goes where its pivot says.
         let to = [0, 1].map(|k| (place.at[k] as f32 + place.pivot[k] - mid[k] + b[k] as f32).round().max(0.0) as u32);
         for y in 0..b[3] {
             let from = ((b[1] + y) * p.w + b[0]) as usize * 4;
@@ -171,12 +177,12 @@ pub(super) fn slice(sheet: &Pic, [w, h]: [u32; 2]) -> Vec<Pic> {
     let (w, h) = (w.max(1), h.max(1));
     let cells = (0..sheet.h / h).flat_map(|y| (0..sheet.w / w).map(move |x| (x * w, y * h)));
     let piece = |(x, y): (u32, u32)| {
-        let mut img = Img::new(w as i32, h as i32);
-        for (n, row) in img.d.chunks_exact_mut(w as usize * 4).enumerate() {
-            let from = ((y as usize + n) * sheet.w as usize + x as usize) * 4;
-            row.copy_from_slice(&sheet.rgba[from..from + w as usize * 4]);
-        }
-        img.d.chunks_exact(4).any(|p| p[3] > 0).then_some(img)
+        let row = |n: u32| {
+            let from = ((y + n) * sheet.w + x) as usize * 4;
+            &sheet.rgba[from..from + w as usize * 4]
+        };
+        let shows = (0..h).any(|n| row(n).chunks_exact(4).any(|p| p[3] > 0));
+        shows.then(|| Img { w: w as i32, h: h as i32, d: (0..h).flat_map(row).copied().collect() })
     };
     let all = cells.filter_map(piece).take(PIECES).enumerate();
     all.map(|(n, img)| Pic { name: format!("{} {}", sheet.name, n + 1), ..sheet.made(img) }).collect()
@@ -188,7 +194,7 @@ pub(super) fn cuts(sheet: &Pic, mut small: Img, cell: [u32; 2]) -> Img {
     let on = |v: i32, k: usize| {
         let of = |v: i32| (v as f32 / scale[k] / cell[k].max(1) as f32).floor();
         // Not where the lines would be all there is to see.
-        cell[k] as f32 * scale[k] > 4.0 && v > 0 && of(v) != of(v - 1)
+        cell[k] as f32 * scale[k] > LEAST_CELL && v > 0 && of(v) != of(v - 1)
     };
     for y in 0..small.h {
         for x in 0..small.w {
@@ -196,24 +202,13 @@ pub(super) fn cuts(sheet: &Pic, mut small: Img, cell: [u32; 2]) -> Img {
                 let i = ((y * small.w + x) * 4) as usize;
                 // The other way round shows on anything.
                 let p = &mut small.d[i..i + 4];
-                let light = if u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) > 384 && p[3] > 127 { 0 } else { u8::MAX };
+                let on_light = adjust::luma(&p[..3]) > 0.5 && p[3] >= HALF;
+                let light = if on_light { 0 } else { u8::MAX };
                 p.copy_from_slice(&[light, light, light, u8::MAX]);
             }
         }
     }
     small
-}
-
-pub(super) fn mirrored(mut img: Img) -> Img {
-    for row in img.d.chunks_exact_mut(img.w.max(1) as usize * 4) {
-        let pixels = row.len() / 4;
-        for x in 0..pixels / 2 {
-            for k in 0..4 {
-                row.swap(x * 4 + k, (pixels - 1 - x) * 4 + k);
-            }
-        }
-    }
-    img
 }
 
 /// The 47 tiles of ground, as large as its middle is wide.

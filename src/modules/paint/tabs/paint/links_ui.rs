@@ -46,6 +46,8 @@ pub(super) struct Joined {
     pub(super) wanted: Vec<Want>,
     /// The note being written in.
     pub(super) writing: Option<u32>,
+    /// The name of a File or Booklet node is being typed, which is one undo step.
+    pub(super) naming: bool,
     /// How high the settings of each node were when last drawn (node_form.rs).
     pub(super) forms: HashMap<u32, f32>,
     /// The linked layers (wires.rs).
@@ -657,7 +659,7 @@ impl Paint {
                     self.note("The node's colours are the palette");
                 }
                 Want::Link(arrow) => self.wire_into(cx, doc, arrow),
-                Want::Unlink { canvas, layer } => self.unwire(doc, canvas, layer),
+                Want::Unlink { canvas, layer } => self.unwire(cx, doc, canvas, layer),
                 Want::Copy(node) => self.copy_picture(cx, node),
             }
         }

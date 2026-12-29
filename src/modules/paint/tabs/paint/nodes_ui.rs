@@ -136,6 +136,7 @@ impl Paint {
     pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         let mut held = false;
         let mut written = false;
+        self.joined.naming = false;
         let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
         self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
         for node in self.joined.links.nodes.clone() {
@@ -146,7 +147,7 @@ impl Paint {
             }
         }
         // A drag of a control in a node is one step too.
-        self.joined.held = held || ui.input(|i| i.pointer.any_down());
+        self.joined.held = held || self.joined.naming || ui.input(|i| i.pointer.any_down());
         // A note out of sight has no field to leave.
         if !written {
             self.joined.writing = None;

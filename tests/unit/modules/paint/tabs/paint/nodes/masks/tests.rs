@@ -68,3 +68,11 @@ fn a_mask_of_another_size_is_stretched() {
     let cut = cut_out(img, &small);
     assert_eq!(cut.d.chunks_exact(4).map(|p| p[3]).collect::<Vec<_>>(), [200, 200, 0, 0, 200, 200, 0, 0]);
 }
+
+#[test]
+fn a_fade_without_an_outer_edge_covers_all() {
+    let of = |f: &dyn Fn(i32) -> u8| Mask { w: 16, h: 16, d: Arc::new((0..256).map(f).collect()) };
+    let inner = of(&|i| if i % 16 < 4 { 255 } else { 0 });
+    let out = inner.faded_to(&of(&|_| 255), false);
+    assert!(out.d.iter().all(|v| *v > 250), "{:?}", &out.d[..16]);
+}
