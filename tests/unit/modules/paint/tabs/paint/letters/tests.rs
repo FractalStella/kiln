@@ -64,7 +64,7 @@ fn shots_paint_lettering() {
         (b.align, b.fit) = (Align::Centre, Fit::Bubble);
         b
     };
-    let words = || {
+    let words = {
         let mut arc = block("Game title", [90.0, 100.0], 110.0, "Game title");
         (arc.warp, arc.bend) = (Warp::Arc, 35.0);
         let mut turned = block("KRAK!", [650.0, 420.0], 130.0, "Comic");
@@ -86,14 +86,12 @@ fn shots_paint_lettering() {
         ];
         Lettering { sheet: None, blocks }
     };
-    let page = || {
+    let page = {
         let mut sheet = panels::Sheet::sized(1000.0, 1000.0);
         sheet.arrange(&panels::LAYOUTS[12], 1000.0, 1000.0);
         Lettering { sheet: Some(sheet), blocks: vec![bubble("Panels!", [300.0, 180.0], Shape::Oval, [60.0, 110.0])] }
     };
-    for (name, tool, panel, made) in
-        [("paint_text", Tool::Text, TEXT, words as fn() -> Lettering), ("paint_panels", Tool::Panel, PANELS, page as fn() -> Lettering)]
-    {
+    for (name, tool, panel, made) in [("paint_text", Tool::Text, TEXT, words), ("paint_panels", Tool::Panel, PANELS, page)] {
         crate::test_support::shots::window(name, |gpu, rs| {
             let mut paint = Paint::new(gpu, rs);
             let mut shared = Shared::default();
@@ -111,7 +109,7 @@ fn shots_paint_lettering() {
                     paint.tool = tool;
                     paint.show_panel(panel);
                     if let Some(d) = paint.canvases.docs.get_mut(&id) {
-                        d.stack.add_text(&mut d.buf, made());
+                        d.stack.add_text(&mut d.buf, made.clone());
                     }
                 }
                 paint.text.panel = Some(1);
