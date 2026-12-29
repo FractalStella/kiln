@@ -270,7 +270,8 @@ impl Paint {
         let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, room, GALLERY_GAP);
         let rows = list.len().max(1).div_ceil(cols) as f32;
         let tall = (rows * (cell.y + GALLERY_GAP)).min(GALLERY_MAX_H);
-        egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
+        // Full width, so the floating bar sits in the room `room` leaves it (menus have no content margin).
+        egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
             for chunk in list.chunks(cols) {
                 ui.horizontal(|ui| {

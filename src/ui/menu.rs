@@ -450,7 +450,10 @@ pub fn find(
     let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| n.as_ref().trim().to_lowercase() == new.to_lowercase()))
         .then_some(new);
     let mut found = None;
-    egui::ScrollArea::vertical().id_salt("found").max_height(FIND_H).show(ui, |ui| {
+    // The bar floats over the right edge (menus have no content margin): rows stop short of it.
+    let rows = crate::theme::beside_scrollbar(ui, FIND_W, 0.0);
+    egui::ScrollArea::vertical().id_salt("found").auto_shrink([false, true]).max_height(FIND_H).show(ui, |ui| {
+        ui.set_max_width(rows);
         for i in hits.iter().copied().take(FIND_MOST) {
             if row(ui, i).clicked() {
                 found = Some(Found::Row(i));
