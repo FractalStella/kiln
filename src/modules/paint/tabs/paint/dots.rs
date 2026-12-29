@@ -46,17 +46,25 @@ impl Dot {
 /// A dot that takes a wire into a node.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Takes {
+    pub name: &'static str,
     pub what: &'static [Carries],
     /// Any number of wires; the others hold one.
     pub many: bool,
 }
 
-const fn one(what: &'static [Carries]) -> Takes {
-    Takes { what, many: false }
+/// A dot that gives a wire out of a node.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Gives {
+    pub name: &'static str,
+    pub what: Carries,
 }
 
-const fn many(what: &'static [Carries]) -> Takes {
-    Takes { what, many: true }
+const fn one(name: &'static str, what: &'static [Carries]) -> Takes {
+    Takes { name, what, many: false }
+}
+
+const fn many(name: &'static str, what: &'static [Carries]) -> Takes {
+    Takes { name, what, many: true }
 }
 
 impl Kind {
@@ -64,20 +72,18 @@ impl Kind {
     pub fn takes(self) -> &'static [Takes] {
         use Carries::{Colours, Picture};
         match self {
-            Kind::Palette | Kind::Match | Kind::Note => const { &[many(&[Picture])] },
-            Kind::Shades => const { &[one(&[Colours, Picture])] },
-            Kind::Recolour => const { &[one(&[Picture]), one(&[Colours])] },
-            Kind::Check | Kind::Print => const { &[one(&[Picture])] },
+            Kind::Palette | Kind::Match => const { &[many("Picture", &[Picture])] },
+            Kind::Note => const { &[many("About", &[Picture])] },
+            Kind::Shades => const { &[one("Palette", &[Colours, Picture])] },
+            Kind::Recolour => const { &[one("Picture", &[Picture]), one("Palette", &[Colours])] },
+            Kind::Check | Kind::Print => const { &[one("Picture", &[Picture])] },
         }
     }
     /// The dots on the side a wire goes out, from the top.
-    pub fn gives(self) -> &'static [Carries] {
+    pub fn gives(self) -> &'static [Gives] {
         match self {
-            Kind::Palette | Kind::Shades => &[Carries::Colours],
+            Kind::Palette | Kind::Shades => const { &[Gives { name: "Palette", what: Carries::Colours }] },
             _ => &[],
         }
-    }
-    pub fn takes_a(self, what: Carries) -> bool {
-        self.takes().iter().any(|t| t.what.contains(&what))
     }
 }

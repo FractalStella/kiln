@@ -47,6 +47,12 @@ impl Kind {
             Kind::Note => "note",
         }
     }
+    pub fn used_for(self) -> crate::theme::NodeUse {
+        match self {
+            Kind::Palette | Kind::Shades | Kind::Recolour => crate::theme::NodeUse::Colours,
+            Kind::Match | Kind::Check | Kind::Print | Kind::Note => crate::theme::NodeUse::Check,
+        }
+    }
     /// What it does, for its row in the menu.
     pub fn tip(self) -> &'static str {
         match self {

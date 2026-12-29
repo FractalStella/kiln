@@ -1,0 +1,268 @@
+//! The dots of the board on screen: where each stands beside its canvas or node, its shape and its name. Dots and the
+//! names beside a canvas keep their size at every zoom. What a dot takes is in dots.rs, what is done with it in
+//! links_ui.rs.
+use super::board::HEAD as TAB;
+use super::dots::{Carries, Dot};
+use super::links::{Arrow, End, Way};
+use super::nodes::Node;
+use super::*;
+use crate::theme::{self, Port, text};
+
+const DOT_R: f32 = 5.0;
+/// A dot under the pointer grows by this.
+const DOT_GROWS: f32 = 1.5;
+const EDGE: f32 = 2.0;
+/// The middle of a dot without a name stands this far from its canvas.
+pub(super) const DOT_OUT: f32 = 11.0;
+/// The rows of dots beside a canvas, with and without names.
+const ROW: f32 = 22.0;
+const TIGHT_ROW: f32 = 13.0;
+/// The middle of a dot from its canvas with its name in between.
+const NAMED_OUT: f32 = 104.0;
+/// The same where the only name is Picture.
+const PICTURE_OUT: f32 = 64.0;
+const NAME_PAD: f32 = 10.0;
+/// Canvases shorter than this on screen have no dots: they would cover them.
+const DOTS_FROM: f32 = 48.0;
+/// Canvases narrower than this on screen name their dots only when they are the one drawn on.
+const NAMES_FROM: f32 = 240.0;
+/// How strong a dot is that does not take the wire in hand.
+const UNFIT: f32 = 0.25;
+/// How strong the wires and dots are while the pen draws.
+const FADED: f32 = 0.3;
+const FADE_TIME: f32 = 0.15;
+/// The dashes round a dot that adds one, and how many points its circle has.
+const DASH: f32 = 2.5;
+const ROUND_POINTS: usize = 20;
+
+impl Carries {
+    pub(super) fn colour(self) -> Color32 {
+        match self {
+            Carries::Page => Port::Page,
+            Carries::Picture => Port::Picture,
+            Carries::Colours => Port::Colour,
+        }
+        .colour()
+    }
+    /// The corners of its dot, `r` large, with `along` the way the wire goes; none for a round one.
+    fn corners(self, at: Pos2, r: f32, along: egui::Vec2) -> Vec<Pos2> {
+        let across = along.rot90();
+        let shape: &[[f32; 2]] = match self {
+            Carries::Page => &[[-1.0, -1.0], [0.3, -1.0], [1.4, 0.0], [0.3, 1.0], [-1.0, 1.0]],
+            Carries::Colours => &[[-1.3, 0.0], [0.0, -1.3], [1.3, 0.0], [0.0, 1.3]],
+            Carries::Picture => &[],
+        };
+        shape.iter().map(|[x, y]| at + (along * *x + across * *y) * r).collect()
+    }
+}
+
+/// A dot of a canvas or node.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Spot {
+    pub(super) end: End,
+    pub(super) way: Way,
+    pub(super) dot: Dot,
+    /// The wire it holds, on the side wires come in. A dot that takes many has a row for each, and one to add more.
+    pub(super) wire: Option<Arrow>,
+    pub(super) carries: Carries,
+    /// The row that adds a wire to a dot that takes many.
+    pub(super) adds: bool,
+}
+
+/// A dot where it is on screen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Placed {
+    pub(super) spot: Spot,
+    pub(super) at: Pos2,
+    /// Which way its wire leaves, away from its canvas or node.
+    pub(super) out: egui::Vec2,
+    /// The room its name has, 0 without one, and the size of its words.
+    room: f32,
+    words: f32,
+}
+
+impl std::ops::Deref for Placed {
+    type Target = Spot;
+    fn deref(&self) -> &Spot {
+        &self.spot
+    }
+}
+
+impl Paint {
+    /// Works out where every dot is. Called when the board is drawn, and again once the pointer moved what is on it.
+    pub(super) fn place_dots(&mut self) {
+        let papers: Vec<(u32, ERect)> = self.board.board_rects.iter().map(|(id, r)| (*id, self.board_bounds(*r))).collect();
+        let mut dots = vec![];
+        for (id, r) in &self.board.board_rects {
+            self.place_canvas_dots(*id, *r, &papers, &mut dots);
+        }
+        for node in &self.joined.links.nodes {
+            self.place_node_dots(node, &mut dots);
+        }
+        self.joined.dots = dots;
+    }
+
+    fn place_canvas_dots(&self, id: u32, r: ERect, papers: &[(u32, ERect)], dots: &mut Vec<Placed>) {
+        let head = self.header_of(r);
+        if r.height() * self.view.zoom < DOTS_FROM {
+            return;
+        }
+        let (origin, along) = (head.point(0.0, 0.0), head.point(1.0, 0.0) - head.point(0.0, 0.0));
+        let flip = self.view.flip_view;
+        let arrows = &self.joined.links.arrows;
+        let mut place = |way: Way, dot: Dot, carries: Carries, right: bool, wide: f32, out: f32, y: f32, room: f32| {
+            let into = |a: &&Arrow| way == Way::In && a.to == End::Canvas(id) && a.into == dot;
+            let wire = arrows.iter().find(into).copied();
+            let spot = Spot { end: End::Canvas(id), way, dot, wire, carries, adds: false };
+            let at = head.point(if right { wide + out } else { -out }, y);
+            dots.push(Placed { spot, at, out: if right { along } else { -along }, room, words: text::SMALL });
+        };
+        // Which page is next stands beside the name; booklets read from right to left go left.
+        for way in [Way::In, Way::Out] {
+            let right = way.goes_out() != (self.joined.links.right_to_left != flip);
+            place(way, Dot::Main, Carries::Page, right, head.width, DOT_OUT, TAB * 0.5, 0.0);
+        }
+        let in_sight = papers.iter().any(|(p, b)| *p == id && b.intersects(self.view.canvas_rect));
+        let named = in_sight && (self.canvases.cur == Some(id) || head.edge.x >= NAMES_FROM);
+        // Its names, and those of the canvas beside it.
+        let reach = PICTURE_OUT + NAMED_OUT;
+        let free = |right: bool| {
+            let x = if right { [head.edge.x, head.edge.x + reach] } else { [-reach, 0.0] };
+            let room = ERect::from_points(&[x[0], x[1]].map(|x| origin + along * x))
+                .union(ERect::from_points(&[head.point(x[0], -head.edge.y), head.point(x[1], -head.edge.y)]));
+            !papers.iter().any(|(p, b)| *p != id && b.intersects(room))
+        };
+        let right = !flip;
+        let (out, row, room) = if named && free(right) { (PICTURE_OUT, ROW, PICTURE_OUT - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
+        place(Way::Give, Dot::Main, Carries::Picture, right, head.edge.x, out, -row * 0.5, room);
+    }
+
+    /// The dots of a node from the top, those that take wires first.
+    pub(super) fn node_dots(&self, node: &Node) -> Vec<Spot> {
+        let end = End::Node(node.id);
+        let links = &self.joined.links;
+        let mut dots = vec![];
+        for (n, takes) in node.kind.takes().iter().enumerate() {
+            let dot = Dot::nth(n);
+            let spot = |wire: Option<Arrow>, adds: bool| {
+                let carries = wire.and_then(|w| links.carries(&w)).unwrap_or(takes.what[0]);
+                Spot { end, way: Way::In, dot, wire, carries, adds }
+            };
+            let mut wires = links.arrows.iter().filter(|a| a.to == end && a.into == dot).copied();
+            if takes.many {
+                dots.extend(wires.map(|w| spot(Some(w), false)));
+                dots.push(spot(None, true));
+            } else {
+                dots.push(spot(wires.next(), false));
+            }
+        }
+        let gives = node.kind.gives().iter().enumerate();
+        dots.extend(gives.map(|(n, g)| Spot { end, way: Way::Out, dot: Dot::nth(n), wire: None, carries: g.what, adds: false }));
+        dots
+    }
+
+    fn place_node_dots(&self, node: &Node, dots: &mut Vec<Placed>) {
+        let r = self.node_rect(node);
+        let (k, open) = (nodes_ui::unit(r), nodes_ui::open(r));
+        // Without words the dots start at the title and keep clear of each other.
+        let (first, row) = if open { (nodes_ui::first_row(r), nodes_ui::ROW * k) } else { (nodes_ui::title(r).center().y, TIGHT_ROW) };
+        let all = self.node_dots(node);
+        let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out());
+        let room = if open { r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD } else { 0.0 };
+        let mut rows = [0usize; 2];
+        for spot in all {
+            let n = &mut rows[usize::from(spot.way.goes_out())];
+            let right = spot.way.goes_out() != self.view.flip_view;
+            let at = pos2(if right { r.right() } else { r.left() }, first + *n as f32 * row);
+            *n += 1;
+            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
+        }
+    }
+
+    /// Where `arrow` leaves and where it goes in; None when a canvas of it is not on the board.
+    pub(super) fn dots_of(&self, arrow: &Arrow) -> Option<(&Placed, &Placed)> {
+        let dots = &self.joined.dots;
+        let from = dots.iter().find(|d| d.end == arrow.from && d.way == arrow.leaves() && d.dot == arrow.out)?;
+        Some((from, dots.iter().find(|d| d.wire == Some(*arrow))?))
+    }
+
+    /// The dot that takes the pointer at `p`. The pen paints on every paper, so a dot behind one is not there.
+    pub(super) fn dot_at(&self, p: Pos2, within: f32) -> Option<Placed> {
+        let near = |d: &&Placed| d.at.distance(p) <= within;
+        let found = self.joined.dots.iter().filter(near).min_by(|a, b| a.at.distance(p).total_cmp(&b.at.distance(p)))?;
+        (self.dot_shows(found) && (matches!(found.end, End::Node(_)) || !self.on_paper(p))).then_some(*found)
+    }
+
+    /// Whether no paper lies over a canvas's dot. A node lies over the papers, and its dots with it.
+    pub(super) fn dot_shows(&self, dot: &Placed) -> bool {
+        matches!(dot.end, End::Node(_)) || !self.on_paper(dot.at)
+    }
+
+    pub(super) fn on_paper(&self, p: Pos2) -> bool {
+        self.board.board_rects.iter().any(|(_, r)| self.board_hit(*r, p))
+    }
+
+    /// How strong wires and dots are: they step back while the pen draws.
+    pub(super) fn wires_strength(&self, ctx: &egui::Context) -> f32 {
+        let drawing = ctx.animate_bool_with_time(egui::Id::unique("paint_board_fade"), self.drag.is_some(), FADE_TIME);
+        1.0 + (FADED - 1.0) * drawing
+    }
+
+    /// A dot's name: what comes in through it, or what it is for.
+    pub(super) fn dot_name(&self, spot: &Spot, cx: &TabCtx) -> String {
+        let End::Node(id) = spot.end else {
+            return if spot.carries == Carries::Page { String::new() } else { "Picture".into() };
+        };
+        let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(spot.dot.place()) else { return String::new() };
+        if spot.way.goes_out() {
+            return kind.gives().get(place).map_or(String::new(), |g| g.name.into());
+        }
+        let Some(takes) = kind.takes().get(place) else { return String::new() };
+        match spot.wire.filter(|_| takes.many) {
+            Some(wire) => self.end_name(wire.from, cx),
+            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => "Add a picture".into(),
+            None => takes.name.into(),
+        }
+    }
+
+    /// Draws a dot and its name.
+    pub(super) fn draw_dot(&self, painter: &egui::Painter, dot: &Placed, name: &str, hot: bool, fits: bool) {
+        let strength = self.wires_strength(painter.ctx()) * if fits { 1.0 } else { UNFIT };
+        let colour = dot.carries.colour().gamma_multiply(strength);
+        let r = if hot { DOT_R + DOT_GROWS } else { DOT_R };
+        let along = if dot.way.goes_out() { dot.out } else { -dot.out };
+        let mut corners = dot.carries.corners(dot.at, r, along);
+        let full = dot.way.goes_out() || dot.wire.is_some();
+        let edge = EStroke::new(EDGE, colour);
+        if dot.adds {
+            if corners.is_empty() {
+                let turn = std::f32::consts::TAU / ROUND_POINTS as f32;
+                corners.extend((0..ROUND_POINTS).map(|n| dot.at + egui::Vec2::angled(n as f32 * turn) * r));
+            }
+            corners.push(corners[0]);
+            painter.add(egui::Shape::convex_polygon(corners.clone(), theme::DOCK, EStroke::NONE));
+            painter.extend(egui::Shape::dashed_line(&corners, EStroke::new(EDGE * 0.75, colour), DASH, DASH));
+        } else if corners.is_empty() {
+            painter.circle(dot.at, r, if full { colour } else { theme::DOCK }, edge);
+        } else {
+            painter.add(egui::Shape::convex_polygon(corners, if full { colour } else { theme::DOCK }, edge));
+        }
+        if name.is_empty() || dot.room <= NAME_PAD {
+            return;
+        }
+        let ink = if dot.adds { theme::TEXT_MUTED } else { theme::TEXT };
+        let font = egui::FontId::proportional(dot.words);
+        let said = theme::elide(painter, name, &font, dot.room - NAME_PAD, false);
+        let laid = painter.layout_no_wrap(said, font, ink.gamma_multiply(strength));
+        // Its words go from the dot towards its canvas or into its node, never upside down.
+        let right = dot.out.x >= 0.0;
+        let reads = if right { dot.out } else { -dot.out };
+        let start = dot.at - dot.out * NAME_PAD - if right { reads * laid.size().x } else { egui::Vec2::ZERO };
+        let at = start + reads.rot90() * laid.size().y * 0.5;
+        painter.add(egui::epaint::TextShape::new(at, laid, ink).with_angle(reads.angle()));
+    }
+}
+
+#[cfg(all(test, feature = "m-engine"))]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/dots_ui/tests.rs"]
+mod tests;

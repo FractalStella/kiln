@@ -43,14 +43,14 @@ pub struct Links {
     pub right_to_left: bool,
 }
 
-/// Which socket an arrow is pulled from.
+/// Which side of a canvas or node a dot is on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Way {
     /// Out of it: from a canvas to its next page, from a node to another one.
     Out,
     /// Into it: from the page before, or what feeds a node.
     In,
-    /// Out of a canvas to a node, from a socket of its own so these wires keep clear of the pages.
+    /// Out of a canvas to a node, from the dots below the pin that says which page is next.
     Give,
 }
 
@@ -70,7 +70,7 @@ impl Arrow {
     pub fn is_page(&self) -> bool {
         matches!((self.from, self.to), (End::Canvas(_), End::Canvas(_))) && self.into == Dot::Main
     }
-    /// The socket it leaves from.
+    /// The side it leaves from.
     pub fn leaves(&self) -> Way {
         if matches!(self.from, End::Canvas(_)) && !self.is_page() { Way::Give } else { Way::Out }
     }
@@ -119,16 +119,22 @@ impl Links {
     pub fn node_mut(&mut self, id: u32) -> Option<&mut Node> {
         self.nodes.iter_mut().find(|n| n.id == id)
     }
+    /// Whether pictures go out of `canvas` and none come in: what is on the board begins there.
+    pub fn starts(&self, canvas: u32) -> bool {
+        let at = End::Canvas(canvas);
+        let mut pictures = self.arrows.iter().filter(|a| !a.is_page());
+        pictures.clone().any(|a| a.from == at) && !pictures.any(|a| a.to == at)
+    }
     /// What feeds a node, the first joined first.
     pub fn inputs(&self, node: u32) -> impl Iterator<Item = End> + '_ {
         self.arrows.iter().filter(move |a| a.to == End::Node(node)).map(|a| a.from)
     }
     /// What `a` carries; None when its canvas or node has no such dot.
-    fn carries(&self, a: &Arrow) -> Option<Carries> {
+    pub fn carries(&self, a: &Arrow) -> Option<Carries> {
         match a.from {
             End::Canvas(_) if a.is_page() => Some(Carries::Page),
             End::Canvas(_) => Some(Carries::Picture),
-            End::Node(id) => self.node(id)?.kind.gives().get(a.out.place()?).copied(),
+            End::Node(id) => self.node(id)?.kind.gives().get(a.out.place()?).map(|g| g.what),
         }
     }
     /// `a` at the first dot that takes what it carries, when the one it names does not: boards saved before dots had
@@ -157,11 +163,8 @@ impl Links {
         }
         false
     }
-    /// Why an arrow can't go from `from` to `to`; None when it can.
-    pub fn refuses(&self, from: End, to: End) -> Option<&'static str> {
-        self.refuses_arrow(&self.at_its_dot(Arrow::new(from, to)))
-    }
-    fn refuses_arrow(&self, a: &Arrow) -> Option<&'static str> {
+    /// Why `a` can't be on the board; None when it can.
+    pub fn refuses(&self, a: &Arrow) -> Option<&'static str> {
         if a.from == a.to {
             return Some("An arrow joins two different things");
         }
@@ -194,7 +197,7 @@ impl Links {
     /// some dots hold one wire.
     pub fn join(&mut self, arrow: Arrow) -> Result<(), &'static str> {
         let arrow = self.at_its_dot(arrow);
-        if let Some(why) = self.refuses_arrow(&arrow) {
+        if let Some(why) = self.refuses(&arrow) {
             return Err(why);
         }
         if self.arrows.contains(&arrow) {

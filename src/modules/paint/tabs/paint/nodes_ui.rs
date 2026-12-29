@@ -9,7 +9,7 @@ use crate::ui::menu;
 
 /// A node's width in its own units.
 const WIDTH: f32 = 220.0;
-pub(super) const HEAD: f32 = 26.0;
+const HEAD: f32 = 26.0;
 const PAD: f32 = 8.0;
 const ROUND: f32 = 6.0;
 const SWATCHES_ACROSS: usize = 4;
@@ -23,14 +23,41 @@ const EMPTY: f32 = 44.0;
 /// How many characters of a note fit on a line, at least.
 const NOTE_LINE: usize = 26;
 const GRIP: f32 = 12.0;
-/// A node this small on screen is only a picture: its words would not be read.
-const WORDS_FROM: f32 = 0.45;
+/// The row of a dot and its name.
+pub(super) const ROW: f32 = 22.0;
+/// A node this small on screen is only its title and what it shows: its other words would not be read, and its dots,
+/// which keep their size, would not fit their rows.
+const WORDS_FROM: f32 = 0.68;
+/// The title of a small node keeps this height and this size of words on screen, as far as the node has room.
+const SMALL_HEAD: f32 = 20.0;
+const SMALL_HEAD_PART: f32 = 0.4;
+const SMALL_WORDS: f32 = 0.85;
+/// How much of its colour a title and an edge have over the dock's.
+const TITLE_TINT: f32 = 0.42;
+const EDGE_TINT: f32 = 0.55;
 /// How narrow and how wide a node can be made, in board pixels.
 const WIDTHS: [i32; 2] = [32, 8192];
 
 /// How many points on screen one of the node's own units is.
 pub(super) fn unit(node: ERect) -> f32 {
     node.width() / WIDTH
+}
+
+/// Whether a node is large enough on screen for its rows and words.
+pub(super) fn open(node: ERect) -> bool {
+    unit(node) >= WORDS_FROM
+}
+
+/// The title of a node on screen.
+pub(super) fn title(node: ERect) -> ERect {
+    let full = HEAD * unit(node);
+    let height = if open(node) { full } else { full.max(SMALL_HEAD.min(node.height() * SMALL_HEAD_PART)) };
+    ERect::from_min_size(node.min, vec2(node.width(), height))
+}
+
+/// The middle of the first row of dots.
+pub(super) fn first_row(node: ERect) -> f32 {
+    node.top() + (HEAD + PAD * 0.5 + ROW * 0.5) * unit(node)
 }
 
 fn font(size: f32, k: f32) -> egui::FontId {
@@ -44,7 +71,16 @@ fn solid([r, g, b]: [u8; 3]) -> Color32 {
 impl Paint {
     /// A node's height in its own units, for what it shows now.
     fn node_height(&self, node: &Node) -> f32 {
-        let body = match (node.kind, self.joined.nodes.made(node.id)) {
+        HEAD + self.node_rows(node) + PAD * 2.0 + self.body_height(node)
+    }
+
+    /// The room of the rows of its dots.
+    fn node_rows(&self, node: &Node) -> f32 {
+        self.node_dots(node).iter().filter(|d| !d.way.goes_out()).count().max(node.kind.gives().len()) as f32 * ROW
+    }
+
+    fn body_height(&self, node: &Node) -> f32 {
+        match (node.kind, self.joined.nodes.made(node.id)) {
             (Kind::Note, _) => {
                 let lines: usize = node.text.lines().map(|l| l.chars().count() / NOTE_LINE + 1).sum();
                 (lines as f32 * LINE).max(EMPTY)
@@ -57,8 +93,7 @@ impl Paint {
             }
             (_, Some(Made::Print(lines))) => lines.len() as f32 * LINE,
             (_, None) => EMPTY,
-        };
-        HEAD + PAD * 2.0 + body
+        }
     }
 
     /// A node's place in board pixels.
@@ -108,25 +143,34 @@ impl Paint {
             rect,
             ROUND * k,
             theme::DOCK,
-            EStroke::new(1.0, if body.hovered() { theme::CONTROL_EDGE } else { theme::SEPARATOR }),
+            EStroke::new(1.0, theme::DOCK.lerp_to_gamma(node.kind.used_for().colour(), if body.hovered() { 1.0 } else { EDGE_TINT })),
             egui::StrokeKind::Inside,
         );
-        let head = ERect::from_min_size(rect.min, vec2(rect.width(), HEAD * k));
+        let head = title(rect);
         let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
-        painter.rect_filled(head, corners, theme::BAR);
+        painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(node.kind.used_for().colour(), TITLE_TINT));
         let icon = theme::size::ICON * k;
-        theme::glyph_sized(&painter, node.kind.glyph(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TOOL, icon);
-        let words = k >= WORDS_FROM;
+        let words = open(rect);
         if !words {
             body.clone().on_hover_text(label);
-        }
-        if words {
+            let at = head.left_center() + vec2(PAD * SMALL_WORDS, 0.0);
+            let room = head.width() - PAD * SMALL_WORDS * 2.0;
+            theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, SMALL_WORDS), theme::TEXT, room, false);
+        } else {
+            theme::glyph_sized(&painter, node.kind.glyph(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
             let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
             let room = head.right() - at.x - HEAD * k;
             theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
         }
-        let inside = ERect::from_min_max(head.left_bottom() + vec2(PAD, PAD) * k, rect.max - vec2(PAD, PAD) * k);
-        self.node_body(ui, &painter, node, inside, k);
+        let size = vec2(WIDTH - PAD * 2.0, self.body_height(node)) * k;
+        let inside = if words {
+            ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size)
+        } else {
+            // The rows of its dots are not there, so what it shows has their room.
+            ERect::from_center_size(pos2(rect.center().x, (head.bottom() + rect.bottom()) * 0.5), size)
+        };
+        let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
+        self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
 
         let mut change = None;
         if words {
@@ -339,7 +383,7 @@ impl Paint {
             }
             Kind::Shades | Kind::Match | Kind::Print => {}
         }
-        if node.kind.gives().contains(&Carries::Colours) {
+        if node.kind.gives().iter().any(|g| g.what == Carries::Colours) {
             let colours = self.joined.nodes.colours(node.id);
             let row = menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(node.kind.wants());
             if row.clicked() {

@@ -16,7 +16,7 @@ pub use icons::action_icon;
 mod colours;
 pub use colours::*;
 mod kinds;
-pub use kinds::{Change, Port, TOOL, Thing, Track};
+pub use kinds::{Change, NodeUse, Port, TOOL, Thing, Track};
 mod plate;
 pub use plate::note_plate;
 mod note;

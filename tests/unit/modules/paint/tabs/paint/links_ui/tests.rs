@@ -51,6 +51,15 @@ pub(in crate::modules::paint::tabs::paint) fn paint_ui(ui: &mut egui::Ui, paint:
     }
 }
 
+/// Where the first dot on that side is, and which way its wire leaves.
+fn dot(paint: &Paint, end: End, way: Way) -> Option<(Pos2, egui::Vec2)> {
+    paint.joined.dots.iter().find(|d| d.end == end && d.way == way).map(|d| (d.at, d.out))
+}
+
+fn picture_of(canvas: u32) -> Held {
+    Held { end: End::Canvas(canvas), way: Way::Give, dot: Dot::Main }
+}
+
 struct Bench<'a> {
     h: egui_kittest::Harness<'a, (Paint, Shared)>,
 }
@@ -98,13 +107,13 @@ fn an_arrow_joins_two_canvases_and_comes_off_again() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [one, two] = b.ids();
-    let (from, _) = b.paint().socket(End::Canvas(one), Way::Out).unwrap();
+    let (from, _) = dot(b.paint(), End::Canvas(one), Way::Out).unwrap();
     let (r, zoom) = (b.paint().board_rect(two).unwrap(), b.paint().view.zoom);
     let middle = b.paint().board_centre(r);
     b.drag(from, middle);
     assert_eq!(b.paint().joined.links.chain(two), [one, two]);
     assert_eq!(b.paint().page_label(two), "p. 2");
-    let (into, _) = b.paint().socket(End::Canvas(two), Way::In).unwrap();
+    let (into, _) = dot(b.paint(), End::Canvas(two), Way::In).unwrap();
     b.drag(into, middle + vec2(0.0, r.height() * zoom * 0.5 + 60.0));
     assert_eq!(b.paint().joined.links.chain(two), [two], "let go over nothing, the arrow is gone");
     assert!(b.paint().joined.drop.is_none(), "and no menu asks for a page");
@@ -116,7 +125,7 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [_, two] = b.ids();
-    let (from, _) = b.paint().socket(End::Canvas(two), Way::Out).unwrap();
+    let (from, _) = dot(b.paint(), End::Canvas(two), Way::Out).unwrap();
     b.drag(from, from + vec2(60.0, 90.0));
     assert!(b.paint().joined.drop.is_some());
     b.h.get_by_label("New page").click();
@@ -126,13 +135,33 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     assert_ne!(new, two);
     assert_eq!(paint.joined.links.chain(two), [two, new]);
     assert!(paint.joined.drop.is_none());
-    let (to, _) = paint.socket(End::Canvas(new), Way::In).unwrap();
-    let (from, _) = paint.socket(End::Canvas(two), Way::Out).unwrap();
-    assert!((to - from - vec2(60.0, 90.0)).length() < SOCKET_OUT * 2.0 + 2.0, "its socket is where the arrow was let go: {from:?} {to:?}");
+    let (to, _) = dot(paint, End::Canvas(new), Way::In).unwrap();
+    let (from, _) = dot(paint, End::Canvas(two), Way::Out).unwrap();
+    assert!((to - from - vec2(60.0, 90.0)).length() < 3.0, "its pin is where the arrow was let go: {from:?} {to:?}");
     // The step is on the new canvas, which is the one in front.
     b.h.state_mut().0.wanted_history = Some(false);
     b.h.run_steps(2);
     assert_eq!(b.paint().joined.links.chain(two), [two]);
+}
+
+/// The picture dot goes to the first dot that fits and is free, or to the one it is let go on, and nowhere else.
+#[test]
+fn a_wire_goes_to_the_dot_it_is_let_go_on() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    let paint = &mut b.h.state_mut().0;
+    let links = &mut paint.joined.links;
+    let (palette, recolour) = (links.add_node(Kind::Palette, [0, 500], 100), links.add_node(Kind::Recolour, [200, 500], 100));
+    let to = |paint: &Paint, held: Held, end: End, dot: Option<Dot>| paint.wire_to(held, end, dot).map(|a| a.into);
+    let colours = Held { end: End::Node(palette), way: Way::Out, dot: Dot::Main };
+    assert_eq!(to(paint, picture_of(one), End::Node(recolour), None), Ok(Dot::Main));
+    assert_eq!(to(paint, colours, End::Node(recolour), None), Ok(Dot::nth(1)));
+    assert!(to(paint, colours, End::Node(recolour), Some(Dot::Main)).is_err(), "colours do not go into a picture dot");
+    assert!(to(paint, picture_of(one), End::Canvas(two), None).is_err());
+    let page = Held { way: Way::Out, ..picture_of(one) };
+    assert_eq!(to(paint, page, End::Canvas(two), None), Ok(Dot::Main));
+    assert!(to(paint, page, End::Node(palette), None).is_err(), "a pin only says which page is next");
 }
 
 /// A page put in between moves the pages after it on, so no canvas lies on another.
@@ -183,7 +212,7 @@ fn a_note_is_one_undo_step_however_long() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [_, two] = b.ids();
-    b.h.state_mut().0.add_node(Kind::Note, End::Canvas(two), Way::Out, None);
+    b.h.state_mut().0.add_node(Kind::Note, picture_of(two), None);
     b.h.run_steps(3);
     for letter in ["r", "a", "i", "n"] {
         b.h.event(egui::Event::Text(letter.into()));

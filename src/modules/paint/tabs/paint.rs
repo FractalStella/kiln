@@ -43,6 +43,7 @@ mod dialogs;
 mod doc;
 mod docks;
 mod dots;
+mod dots_ui;
 mod drops;
 mod edit_menu;
 mod effects;
