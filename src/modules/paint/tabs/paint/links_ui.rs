@@ -780,7 +780,7 @@ impl Paint {
             }
         }
         let taken = links.arrows.iter().any(|a| a.from == at) || self.joined.wanted.iter().any(|w| w.needs() == Some(id));
-        Some(Job { node, inputs, taken })
+        Some(Job { node, inputs, taken, read: None })
     }
 
     /// Keeps the nodes in step with what they read. With the board put away only those that feed a canvas are.

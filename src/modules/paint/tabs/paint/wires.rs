@@ -70,7 +70,7 @@ impl Paint {
         };
         let t = cx.shared.texture(canvas)?;
         let role = self.joined.links.role(canvas);
-        let whole = Pic { id: t.id, name: t.name.clone(), w: t.w, h: t.h, dpi: t.tags.dpi, role, rgba: t.rgba.clone() };
+        let whole = Pic { id: t.id, name: t.name.clone(), w: t.w, h: t.h, dpi: t.tags.dpi, role, places: None, rgba: t.rgba.clone() };
         let Some(uid) = layer else {
             return Some(Passed { rev: nodes::canvas_version(t.id, t.rev), value: Value::Picture(whole) });
         };
@@ -200,7 +200,7 @@ impl Paint {
                     self.joined.fed.made.insert(key, (source, None));
                     continue;
                 }
-                Value::Mask(_) | Value::Colours(_) => continue,
+                Value::Mask(_) | Value::Colours(_) | Value::Frames(_) => continue,
             };
             let Some(linked) = d.stack.list[k].linked.clone() else { continue };
             let canvas = (d.buf.w, d.buf.h);

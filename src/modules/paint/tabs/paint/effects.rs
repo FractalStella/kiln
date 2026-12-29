@@ -268,7 +268,7 @@ pub fn despeckle(img: &mut Img, r: usize) {
     let src = img.d.clone();
     img.d.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
         let mut counts = [0; 4].map(|_| Counts { each: [0; 256], by_16: [0; 16], all: 0 });
-        let mut column = |counts: &mut [Counts; 4], x: usize, by: i16| {
+        let column = |counts: &mut [Counts; 4], x: usize, by: i16| {
             for yy in y.saturating_sub(r)..(y + r + 1).min(h) {
                 let p = &src[(yy * w + x) * 4..][..4];
                 counts[3].add(p[3], by);

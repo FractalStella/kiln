@@ -163,6 +163,7 @@ pub enum Port {
     Mask,
     /// A change of colours that is not a picture yet.
     Correction,
+    Frames,
 }
 
 impl Port {
@@ -181,6 +182,7 @@ impl Port {
             Port::Page => DECORATION,
             Port::Mask => GROUP_6,
             Port::Correction => GROUP_1,
+            Port::Frames => GROUP_7,
         }
     }
 }
@@ -194,6 +196,8 @@ pub enum NodeUse {
     Picture,
     Colours,
     Mask,
+    /// It makes the pictures of a game.
+    Sprite,
     /// It tells something and changes nothing.
     Check,
 }
@@ -204,6 +208,7 @@ impl NodeUse {
             NodeUse::Canvas => GROUP_8,
             NodeUse::Picture => GROUP_5,
             NodeUse::Mask => GROUP_6,
+            NodeUse::Sprite => GROUP_7,
             NodeUse::Colours => GROUP_3,
             NodeUse::Check => TEXT_MUTED,
         }

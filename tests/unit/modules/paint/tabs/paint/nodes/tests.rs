@@ -3,12 +3,12 @@ use super::*;
 
 fn plain(id: u32, c: [u8; 4], w: u32, h: u32) -> Pic {
     let rgba = Arc::new(c.repeat((w * h) as usize));
-    Pic { id, name: format!("Page {id}"), w, h, dpi: 300, role: Role::Page, rgba }
+    Pic { id, name: format!("Page {id}"), w, h, dpi: 300, role: Role::Page, places: None, rgba }
 }
 /// A node with values at its dots, by their places.
 fn job(kind: Kind, inputs: Vec<(usize, Value)>) -> Job {
     let inputs = inputs.into_iter().map(|(n, value)| (Dot::nth(n), Passed { rev: new_version(), value })).collect();
-    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true }
+    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true, read: None }
 }
 fn pictures(all: Vec<Pic>) -> Vec<(usize, Value)> {
     all.into_iter().map(|p| (0, Value::Picture(p))).collect()
@@ -166,7 +166,7 @@ fn split_inks_shows_a_dot_for_each_ink() {
 #[test]
 fn work_is_done_again_only_when_it_would_turn_out_different() {
     let j = job(Kind::Filter, pictures(vec![plain(1, [9; 4], 4, 4)]));
-    let mut moved = Job { node: j.node.clone(), inputs: j.inputs.clone(), taken: false };
+    let mut moved = Job { node: j.node.clone(), inputs: j.inputs.clone(), taken: false, read: None };
     moved.node.at = [50, 60];
     moved.node.adjust.as_mut().unwrap().params.channel = 2;
     assert!(moved.asked() == j.asked(), "where it is and what is edited change nothing");

@@ -4,7 +4,7 @@ use super::super::dots::{Carries, Gives, Takes, many, one};
 use super::colours::INKS;
 use super::{Kind, Node};
 use crate::theme::NodeUse;
-use Carries::{Colours, Mask, Picture};
+use Carries::{Colours, Frames, Mask, Picture};
 
 /// A setting, as a control in the node. Its value is a number whatever it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -43,10 +43,14 @@ impl Node {
         self.values[n] = v;
     }
     /// Its dots on the side a wire goes out. Split inks has one for each ink it is set to, and `wired`, the first so many,
-    /// as long as wires hold on to them.
+    /// as long as wires hold on to them. Slice has always one piece more than wires take.
     pub fn gives(&self, wired: usize) -> &'static [Gives] {
         let all = self.kind.gives();
-        let shown = if self.kind == Kind::Split { self.picked(0).max(wired) } else { all.len() };
+        let shown = match self.kind {
+            Kind::Split => self.picked(0).max(wired),
+            Kind::Slice => wired.max(1) + 1,
+            _ => all.len(),
+        };
         &all[..shown.min(all.len())]
     }
     pub fn picked(&self, n: usize) -> usize {
@@ -62,11 +66,12 @@ impl Node {
 }
 
 /// The groups of the menu that adds a node: icon and name.
-pub const NODE_GROUPS: [(NodeUse, &str, &str); 5] = [
+pub const NODE_GROUPS: [(NodeUse, &str, &str); 6] = [
     (NodeUse::Canvas, "layers", "Canvas"),
     (NodeUse::Picture, "image", "Pictures"),
     (NodeUse::Colours, "swatches", "Colours"),
     (NodeUse::Mask, "mask", "Masks"),
+    (NodeUse::Sprite, "grid", "Sprites"),
     (NodeUse::Check, "eye", "Checks and notes"),
 ];
 
@@ -106,6 +111,28 @@ const PICTURE_IN: &[Takes] = &[one("Picture", &[Picture])];
 /// How many colours a palette may show.
 pub const COUNTS: &[&str] = &["4 colours", "6 colours", "8 colours", "12 colours", "16 colours"];
 pub const COUNT: [usize; 5] = [4, 6, 8, 12, 16];
+
+/// The pieces of a sheet that have a dot of their own.
+pub(super) const PIECE_DOTS: usize = 16;
+const PIECES: [Gives; PIECE_DOTS + 1] = [
+    gives("Frames", Frames),
+    gives("Piece 1", Picture),
+    gives("Piece 2", Picture),
+    gives("Piece 3", Picture),
+    gives("Piece 4", Picture),
+    gives("Piece 5", Picture),
+    gives("Piece 6", Picture),
+    gives("Piece 7", Picture),
+    gives("Piece 8", Picture),
+    gives("Piece 9", Picture),
+    gives("Piece 10", Picture),
+    gives("Piece 11", Picture),
+    gives("Piece 12", Picture),
+    gives("Piece 13", Picture),
+    gives("Piece 14", Picture),
+    gives("Piece 15", Picture),
+    gives("Piece 16", Picture),
+];
 
 /// Every kind, in menu order.
 pub static SPECS: &[Spec] = &[
@@ -191,6 +218,17 @@ pub static SPECS: &[Spec] = &[
         takes: PICTURE_IN,
         gives: PICTURE_OUT,
         sets: &[tick("Stray pixels", true), tick("Double corners", true)],
+    },
+    Spec {
+        kind: Kind::Flats,
+        label: "Flat colours",
+        glyph: "bucket",
+        used_for: NodeUse::Picture,
+        tip: "Fills line art from a few rough strokes of colour",
+        wants: "Join line art, and strokes of colour",
+        takes: &[one("Lines", &[Picture]), one("Colour hints", &[Picture])],
+        gives: PICTURE_OUT,
+        sets: &[tick("White stays empty", true)],
     },
     Spec {
         kind: Kind::Switch,
@@ -352,6 +390,66 @@ pub static SPECS: &[Spec] = &[
         takes: &[one("Picture", &[Picture]), one("Mask", &[Mask])],
         gives: PICTURE_OUT,
         sets: &[tick("Inside out", false)],
+    },
+    Spec {
+        kind: Kind::Sheet,
+        label: "Sprite sheet",
+        glyph: "wrap_grid",
+        used_for: NodeUse::Sprite,
+        tip: "Many sprites on one picture, with a list of where each is",
+        wants: "Join sprites or frames",
+        takes: &[many("Sprites", &[Picture, Frames])],
+        gives: PICTURE_OUT,
+        sets: &[
+            choice("The point that stands still", &["Pivot: feet", "Pivot: middle", "Pivot: top left"]),
+            choice("How they are laid out", &["Packed", "Places of one size"]),
+            amount("Space around", [0.0, 32.0], 1.0, " px"),
+            tick("Trim clear edges", true),
+        ],
+    },
+    Spec {
+        kind: Kind::Slice,
+        label: "Slice",
+        glyph: "knife",
+        used_for: NodeUse::Sprite,
+        tip: "Cuts a sheet into its pieces",
+        wants: "Join a sheet",
+        takes: PICTURE_IN,
+        gives: &PIECES,
+        sets: &[amount("Piece width", [4.0, 1024.0], 32.0, " px"), amount("Piece height", [4.0, 1024.0], 32.0, " px")],
+    },
+    Spec {
+        kind: Kind::Directions,
+        label: "Directions",
+        glyph: "mirror_h",
+        used_for: NodeUse::Sprite,
+        tip: "A sprite facing left and right from one drawing",
+        wants: "Join a sprite",
+        takes: PICTURE_IN,
+        gives: &[gives("Left", Picture), gives("Right", Picture)],
+        sets: &[choice("The way it is drawn", &["Drawn facing left", "Drawn facing right"])],
+    },
+    Spec {
+        kind: Kind::Tileset,
+        label: "Tileset",
+        glyph: "patterns",
+        used_for: NodeUse::Sprite,
+        tip: "The 47 tiles of ground from its middle and its upper edge",
+        wants: "Join a middle and an edge",
+        takes: &[one("Middle", &[Picture]), one("Edge", &[Picture]), one("Corner", &[Picture])],
+        gives: PICTURE_OUT,
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Normals,
+        label: "Normal map",
+        glyph: "light",
+        used_for: NodeUse::Sprite,
+        tip: "For lights in a game: light parts stand out, dark ones are deep",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: PICTURE_OUT,
+        sets: &[amount("Depth", [0.0, 100.0], 50.0, " %")],
     },
     Spec {
         kind: Kind::Check,

@@ -5,8 +5,10 @@ use super::super::layers::Correction;
 use super::super::ops::Img;
 use super::colours::{self, Mood, WAYS};
 use super::pictures::{self, PATTERNS};
+use super::specs::PIECE_DOTS;
+use super::sprites::{self, Layout, PIVOTS};
 use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, together};
-use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, masks, repair, specs};
+use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, specs};
 use crate::util::color::{main_colours, main_colours_by_share};
 use std::sync::Arc;
 
@@ -74,6 +76,53 @@ impl Job {
                 pictures::tidy_pixels(&mut img, node.ticked(0), node.ticked(1));
                 picture(p.made(img))
             }
+            Kind::Flats => {
+                let (lines, hints) = (self.picture(0)?, self.picture(1)?);
+                let rev = self.inputs.iter().find(|(dot, _)| *dot == Dot::nth(0)).map_or(0, |(_, v)| v.rev);
+                let (img, read) = flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
+                Worked { read: Some(read), ..picture(lines.made(img)) }
+            }
+            Kind::Sheet => {
+                let sprites = self.inputs_of(0).flat_map(|v| match v {
+                    Value::Picture(p) => std::slice::from_ref(p),
+                    Value::Frames(f) => f.as_slice(),
+                    _ => &[],
+                });
+                let how = Layout {
+                    pivot: PIVOTS.get(node.picked(0)).copied().unwrap_or(PIVOTS[0]),
+                    even: node.picked(1) == 1,
+                    space: node.picked(2) as u32,
+                    trim: node.ticked(3),
+                };
+                picture(sprites::sheet(&sprites.collect::<Vec<_>>(), &how)?)
+            }
+            Kind::Slice => {
+                let p = self.picture(0)?;
+                let cell = [node.picked(0) as u32, node.picked(1) as u32];
+                let pieces = sprites::slice(p, cell);
+                let single: Vec<Option<Value>> = pieces.iter().take(PIECE_DOTS).map(|p| Some(Value::Picture(p.clone()))).collect();
+                let mut outs = vec![Some(Value::Frames(Arc::new(pieces)))];
+                outs.extend(single);
+                Worked { outs, ..told(Made::Picture(sprites::cuts(p, p.small(), cell), None)) }
+            }
+            Kind::Directions => {
+                let p = self.picture(0)?;
+                let other = p.made(sprites::mirrored(p.img()));
+                let faces = if node.picked(0) == 0 { [p.clone(), other] } else { [other, p.clone()] };
+                let named = faces.into_iter().zip(["left", "right"]).map(|(p, side)| Pic { name: format!("{} {side}", p.name), ..p });
+                let both: Vec<Pic> = named.collect();
+                let seen = both[1 - node.picked(0).min(1)].small();
+                let outs = both.into_iter().map(|p| Some(Value::Picture(p))).collect();
+                Worked { outs, ..told(Made::Picture(seen, None)) }
+            }
+            Kind::Tileset => {
+                let (middle, edge) = (self.picture(0)?, self.picture(1)?);
+                picture(middle.made(sprites::tileset(middle, edge, self.picture(2))))
+            }
+            Kind::Normals => {
+                let p = self.picture(0)?;
+                picture(p.made(sprites::normals(p, part(0))))
+            }
             Kind::Switch => {
                 let all = self.pictures(0);
                 picture((*all.get(node.picked(0)).or(all.last())?).clone())
@@ -138,7 +187,7 @@ impl Job {
                 // The three as three greys, as Check view has them.
                 let grey = |i: usize| all.iter().zip(TONES).map(|(m, tone)| f32::from(m.d[i]) / 255.0 * f32::from(tone)).sum::<f32>();
                 let seen = Mask { d: Arc::new((0..all[0].d.len()).map(|i| grey(i).min(255.0) as u8).collect()), ..all[0] };
-                Worked { made: shown_mask(&seen), outs: all.into_iter().map(|m| Some(Value::Mask(m))).collect(), looked: None }
+                Worked { made: shown_mask(&seen), outs: all.into_iter().map(|m| Some(Value::Mask(m))).collect(), ..Worked::default() }
             }
             Kind::Grow => {
                 let m = self.mask(0)?.grown(node.value(0), node.value(1));
@@ -198,7 +247,7 @@ fn picture(p: Pic) -> Worked {
 }
 
 fn mask(m: Mask) -> Worked {
-    Worked { made: shown_mask(&m), outs: vec![Some(Value::Mask(m))], looked: None }
+    Worked { made: shown_mask(&m), outs: vec![Some(Value::Mask(m))], ..Worked::default() }
 }
 
 fn shown_mask(m: &Mask) -> Option<Made> {

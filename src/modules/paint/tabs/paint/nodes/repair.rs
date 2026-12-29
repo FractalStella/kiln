@@ -32,7 +32,7 @@ impl Level {
     }
     /// Half as large. A pixel is missing when any that it stands for is, and its colour is that of the others.
     fn half(&self) -> Level {
-        let (w, h) = (self.w.div_ceil(2).max(1), self.h.div_ceil(2).max(1));
+        let (w, h) = (((self.w + 1) / 2).max(1), ((self.h + 1) / 2).max(1));
         let mut out = Level { w, h, c: vec![[0.0; 4]; (w * h) as usize], hole: vec![false; (w * h) as usize] };
         for y in 0..h {
             for x in 0..w {

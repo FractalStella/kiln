@@ -14,14 +14,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod colours;
+mod flats;
 mod make;
 mod masks;
 mod pictures;
 mod repair;
 mod specs;
+mod sprites;
 mod telling;
 pub use masks::Mask;
 pub use specs::{NODE_GROUPS, Set, packed};
+pub use sprites::Places;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +36,7 @@ pub enum Kind {
     Warp,
     Repair,
     Tidy,
+    Flats,
     Switch,
     Correction,
     Recolour,
@@ -46,6 +50,11 @@ pub enum Kind {
     Combine,
     Fade,
     CutOut,
+    Sheet,
+    Slice,
+    Directions,
+    Tileset,
+    Normals,
     Check,
     Match,
     Print,
@@ -158,6 +167,8 @@ pub struct Pic {
     pub h: u32,
     pub dpi: u32,
     pub role: Role,
+    /// For a sheet, where its sprites are. A changed picture has lost them.
+    pub places: Option<Arc<Places>>,
     pub rgba: Arc<Vec<u8>>,
 }
 
@@ -177,11 +188,11 @@ impl Pic {
     /// A picture that was made from no canvas.
     fn new(img: Img, name: &str) -> Pic {
         let (w, h) = (img.w as u32, img.h as u32);
-        Pic { id: 0, name: name.to_string(), w, h, dpi: SCREEN_DPI, role: Role::Page, rgba: Arc::new(img.d) }
+        Pic { id: 0, name: name.to_string(), w, h, dpi: SCREEN_DPI, role: Role::Page, places: None, rgba: Arc::new(img.d) }
     }
     /// `img`, made from this picture.
     fn made(&self, img: Img) -> Pic {
-        Pic { w: img.w as u32, h: img.h as u32, rgba: Arc::new(img.d), name: self.name.clone(), ..*self }
+        Pic { w: img.w as u32, h: img.h as u32, rgba: Arc::new(img.d), name: self.name.clone(), places: None, ..*self }
     }
 }
 
@@ -192,6 +203,7 @@ pub enum Value {
     Mask(Mask),
     Colours(Arc<Vec<[u8; 3]>>),
     Correction(Arc<Correction>),
+    Frames(Arc<Vec<Pic>>),
 }
 
 /// A value and the version of it: two with the same version are the same.
@@ -219,6 +231,8 @@ pub struct Job {
     pub inputs: Vec<(Dot, Passed)>,
     /// Something takes what it gives.
     pub taken: bool,
+    /// The line art Flat colours read before.
+    pub read: Option<flats::Read>,
 }
 
 pub type Shares = Vec<([u8; 3], f32)>;
@@ -259,6 +273,7 @@ pub struct Worked {
     pub made: Option<Made>,
     pub outs: Vec<Option<Value>>,
     pub looked: Option<Box<Looked>>,
+    pub read: Option<flats::Read>,
 }
 
 /// What an answer was for.
@@ -298,6 +313,8 @@ struct Shown {
 pub struct Nodes {
     shown: HashMap<u32, Shown>,
     working: HashMap<u32, (Asked, Option<Pending<Worked>>)>,
+    /// The line art each Flat colours node read: reading it takes far longer than colouring it.
+    read: HashMap<u32, flats::Read>,
 }
 
 impl Nodes {
@@ -335,14 +352,17 @@ impl Nodes {
         self.working.contains_key(&node) || self.shown.get(&node).is_none_or(|s| s.outs.is_none())
     }
     /// Works the node out again when what it reads has changed. What it showed and gave stays until the answer is there.
-    pub fn refresh(&mut self, ctx: &egui::Context, job: Job) {
+    pub fn refresh(&mut self, ctx: &egui::Context, mut job: Job) {
         let id = job.node.id;
         if let Some((_, slot)) = self.working.get_mut(&id) {
             let Some(worked) = background::done(slot) else { return };
             // What takes it does so in the next frame.
             ctx.request_repaint();
             let failed = worked.is_none();
-            let Worked { made, outs, looked } = worked.unwrap_or_default();
+            let Worked { made, outs, looked, read } = worked.unwrap_or_default();
+            if let Some(read) = read {
+                self.read.insert(id, read);
+            }
             let texture = match &made {
                 Some(Made::Picture(img, _)) => {
                     let pixels = egui::ColorImage::from_rgba_unmultiplied([img.w as usize, img.h as usize], &img.d);
@@ -364,12 +384,14 @@ impl Nodes {
                 return;
             }
         }
+        job.read = self.read.get(&id).cloned();
         self.working.insert(id, (asked, Some(background::start(move || job.run()))));
     }
     /// Lets go of what nodes that are gone showed.
     pub fn keep(&mut self, there: impl Fn(u32) -> bool) {
         self.shown.retain(|id, _| there(*id));
         self.working.retain(|id, _| there(*id));
+        self.read.retain(|id, _| there(*id));
     }
 }
 

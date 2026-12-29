@@ -36,6 +36,8 @@ const UNFIT: f32 = 0.25;
 /// How strong the wires and dots are while the pen draws.
 const FADED: f32 = 0.3;
 const FADE_TIME: f32 = 0.15;
+/// How far the second square of a dot for frames is off the first, against how large they are.
+const BEHIND: f32 = 0.6;
 /// The dashes round a dot that adds one, and how many points its circle has.
 const DASH: f32 = 2.5;
 const ROUND_POINTS: usize = 20;
@@ -48,6 +50,7 @@ impl Carries {
             Carries::Colours => Port::Colour,
             Carries::Mask => Port::Mask,
             Carries::Correction => Port::Correction,
+            Carries::Frames => Port::Frames,
         }
         .colour()
     }
@@ -57,7 +60,7 @@ impl Carries {
         let shape: &[[f32; 2]] = match self {
             Carries::Page => &[[-1.0, -1.0], [0.3, -1.0], [1.4, 0.0], [0.3, 1.0], [-1.0, 1.0]],
             Carries::Colours => &[[-1.3, 0.0], [0.0, -1.3], [1.3, 0.0], [0.0, 1.3]],
-            Carries::Mask => &[[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]],
+            Carries::Mask | Carries::Frames => &[[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]],
             Carries::Correction => &[[-0.9, -1.1], [1.3, 0.0], [-0.9, 1.1]],
             Carries::Picture => &[],
         };
@@ -369,7 +372,13 @@ impl Paint {
         } else if corners.is_empty() {
             painter.circle(dot.at, r, if full { colour } else { theme::DOCK }, edge);
         } else {
-            painter.add(egui::Shape::convex_polygon(corners, if full { colour } else { theme::DOCK }, edge));
+            let fill = if full { colour } else { theme::DOCK };
+            if dot.carries == Carries::Frames {
+                // One behind the other.
+                let by = (along + along.rot90()) * r * BEHIND;
+                painter.add(egui::Shape::convex_polygon(corners.iter().map(|c| *c + by).collect(), theme::DOCK, edge));
+            }
+            painter.add(egui::Shape::convex_polygon(corners, fill, edge));
         }
         if name.is_empty() || dot.room <= NAME_PAD {
             return;

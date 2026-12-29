@@ -1,5 +1,5 @@
 //! The Layers dock's pages for one layer: the settings of a fill or correction layer, and Layer effects.
-use super::super::adjust::{self, Kind, Params};
+use super::super::adjust::{self, Kind};
 use super::super::adjust_form::{Picture, form};
 use super::super::docks::{dock_form, dock_hint};
 use super::super::{Doc, Paint, layers};

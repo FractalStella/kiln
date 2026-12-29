@@ -13,6 +13,8 @@ pub enum Carries {
     Mask,
     /// A change of colours, for a correction layer.
     Correction,
+    /// Pictures of one size, in order.
+    Frames,
 }
 
 impl Carries {
