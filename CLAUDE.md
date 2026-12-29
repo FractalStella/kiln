@@ -5,7 +5,7 @@ This is the `architecture` branch: Kiln is being rebuilt piece by piece. `README
 ## The rework
 - `old/` holds all of Kiln as it was. It is a source to move from: never fix it, build it or keep it compiling.
 - One piece at a time. Before a piece moves, the user sees what each part does, who used it, and whether to keep, simplify or drop it. Nothing moves without their yes.
-- A piece goes into a clean folder at the root (`base/` first) and leaves `old/` in the same commit. Never two copies.
+- A piece goes into a clean folder in `crates/` and leaves `old/` in the same commit. Never two copies.
 - Each folder is its own crate and uses only the layers below it.
 - Every piece gets new tests, in the folder's `tests/`, never inline in `src/`.
 - Commit straight to `architecture`. No pull requests until the user asks for them.
