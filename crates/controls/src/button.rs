@@ -319,7 +319,7 @@ fn turn(mut resp: Response, on: &mut bool) -> Response {
 }
 
 /// The arrow of something that folds: down while its content shows, right while it is shut.
-pub(crate) fn fold_icon(open: bool) -> Icon {
+pub fn fold_icon(open: bool) -> Icon {
     if open { Icon::Down } else { Icon::Right }
 }
 

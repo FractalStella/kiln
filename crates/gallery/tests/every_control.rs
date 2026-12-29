@@ -6,7 +6,7 @@ use common::{Screen, harness, seen};
 use egui::accesskit::Role;
 use egui::{Event, Rect, Vec2, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use kiln_gallery::Gallery;
+use kiln_gallery::{Gallery, Page};
 use kiln_look::Density;
 use kiln_look::sizes::text;
 
@@ -66,6 +66,46 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The page of panels, in a window of every size a user may have.
+#[test]
+fn no_text_of_the_panels_is_cut_off_or_on_another_in_any_density() {
+    let mut wrong = Vec::new();
+    for density in DENSITIES {
+        for size in [vec2(400.0, 400.0), vec2(800.0, 600.0), vec2(1360.0, 900.0), vec2(2200.0, 1300.0)] {
+            let mut screen = Screen::sized(size);
+            let mut page = Gallery::on(Page::Panels);
+            density.apply(&screen.ctx);
+            screen.settle(|ui| page.show(ui));
+            let (_, out) = screen.output(vec![], |ui| page.show(ui));
+            assert!(seen::texts(&seen::flat(&out)).len() > 12, "the page is drawn");
+            for fault in [seen::overlaps(&out), seen::cut_off(&out), seen::small(&out, text::SMALL)].concat() {
+                wrong.push(format!("{density:?}, {size:?}: {fault}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn tab_hides_the_panels_and_shows_them_again() {
+    let mut harness = harness(vec2(1360.0, 900.0), Gallery::on(Page::Panels), |ui, page: &mut Gallery| page.show(ui));
+    for shown in [false, true] {
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(3);
+        assert_eq!(harness.state().panels.panels.in_sight("layers"), shown);
+    }
+}
+
+#[test]
+fn everything_on_the_page_of_panels_has_a_name() {
+    let harness = harness(vec2(1360.0, 900.0), Gallery::on(Page::Panels), |ui, page: &mut Gallery| page.show(ui));
+    let works = |node: &egui_kittest::Node<'_>| WORKS.contains(&node.accesskit_node().role()) || node.accesskit_node().role() == Role::Tab;
+    let nodes: Vec<_> = harness.root().children_recursive().filter(works).collect();
+    assert!(nodes.len() > 40, "{} controls", nodes.len());
+    let nameless = nodes.iter().filter(|node| node.accesskit_node().label().is_none_or(|name| name.trim().is_empty()));
+    assert_eq!(nameless.map(|node| format!("{:?} at {:?}", node.accesskit_node().role(), node.rect())).collect::<Vec<_>>(), [""; 0]);
+}
+
 #[test]
 fn everything_that_works_has_a_name() {
     let harness = harness(SHEET, Gallery::default(), |ui, page: &mut Gallery| page.show(ui));
@@ -90,7 +130,11 @@ fn places(harness: &egui_kittest::Harness<'_, Gallery>) -> Vec<(String, Rect)> {
 fn assert_still(harness: &egui_kittest::Harness<'_, Gallery>, still: &[(String, Rect)], doing: &str) {
     let now = places(harness);
     let moved: Vec<_> = still.iter().filter(|place| !now.contains(place)).collect();
-    assert!(moved.is_empty(), "{doing} moved {moved:?}");
+    assert!(
+        moved.is_empty(),
+        "{doing} moved {moved:?} now {:?}",
+        now.iter().filter(|place| moved.iter().any(|was| was.0 == place.0)).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -107,7 +151,10 @@ fn nothing_moves_under_the_pointer() {
         // Let go elsewhere, so nothing is clicked.
         harness.hover_at(egui::pos2(1.0, 1.0));
         harness.event(common::button(egui::pos2(1.0, 1.0), false));
+        harness.run_steps(1);
         *harness.state_mut() = Gallery::default();
+        // A number keeps the width of the widest value it had, and letting go up there was a long drag.
+        harness.ctx.data_mut(|data| data.clear());
         harness.run_steps(3);
     }
 }

@@ -27,7 +27,7 @@ pub mod property;
 pub mod scroll;
 pub mod section;
 pub mod slider;
-mod steady;
+pub mod steady;
 pub mod tabs;
 pub mod text;
 pub mod tick;

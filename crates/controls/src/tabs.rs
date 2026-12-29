@@ -6,8 +6,8 @@ use crate::scroll::bars_beside;
 use crate::{by_hand, text as words};
 use egui::scroll_area::ScrollBarVisibility;
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Painter, Rect, Response, ScrollArea, Sense, Stroke, StrokeKind, Ui,
-    UiBuilder, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Layout, Painter, Pos2, Rect, Response, ScrollArea, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
 use kiln_look::colours::*;
 use kiln_look::sizes::{FOCUS_RING, HEADER, ICON, TAB_LINE, gap, text};
@@ -63,6 +63,31 @@ pub fn plate(p: &Painter, r: Rect, open: bool, resp: &Response, joins: Joins) {
     }
 }
 
+/// The number after a tab's name, in a pill. Nothing for zero.
+pub struct Count(Option<std::sync::Arc<Galley>>);
+
+impl Count {
+    /// Lays out `count`, for what is measured before it is drawn.
+    pub fn new(p: &Painter, count: usize) -> Self {
+        let words = if count > 99 { "99+".to_string() } else { count.to_string() };
+        Count((count > 0).then(|| p.layout_no_wrap(words, FontId::proportional(text::SMALL), Color32::PLACEHOLDER)))
+    }
+
+    /// The room it takes after the name, with the gap before it.
+    pub fn width(&self) -> f32 {
+        self.0.as_ref().map_or(0.0, |words| gap::S + words.size().x + gap::M)
+    }
+
+    /// Draws it after a name that ends at `at`; `alert` when it counts errors.
+    pub fn draw(self, p: &Painter, at: Pos2, alert: bool) {
+        let width = self.width() - gap::S;
+        let Some(words) = self.0 else { return };
+        let pill = Rect::from_min_size(pos2(at.x + gap::S, at.y - ICON / 2.0), vec2(width, ICON));
+        p.rect_filled(pill, gap::S, if alert { DANGER } else { CONTROL });
+        p.galley(pill.center() - words.size() / 2.0, words, if alert { BACKGROUND } else { TEXT_SECONDARY });
+    }
+}
+
 /// The bar tabs stand on, over the full width left in `ui`; what comes next is joined to it.
 pub fn strip<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), HEADER));
@@ -108,12 +133,9 @@ pub fn panels(ui: &mut Ui, tabs: &[Panel], active: usize) -> Option<usize> {
 fn panel_row(ui: &mut Ui, tabs: &[Panel], active: usize) -> Option<usize> {
     let mut picked = None;
     for (i, tab) in tabs.iter().enumerate() {
-        let measure = |t: &str, f: FontId| words::width(ui.painter(), t, f);
-        let count = (tab.count > 0).then(|| if tab.count > 99 { "99+".to_string() } else { tab.count.to_string() });
-        let count_font = FontId::proportional(text::SMALL);
-        let pill_w = count.as_ref().map_or(0.0, |c| measure(c, count_font.clone()) + gap::M);
-        let name_w = measure(tab.name, font(true));
-        let w = gap::L * 2.0 + name_w + if count.is_some() { gap::S + pill_w } else { 0.0 };
+        let count = Count::new(ui.painter(), tab.count);
+        let name_w = words::width(ui.painter(), tab.name, font(true));
+        let w = gap::L * 2.0 + name_w + count.width();
         let resp = by_hand::area_chosen(ui, vec2(w, HEADER), Sense::click(), tab.name, i == active);
         let r = resp.rect;
         let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
@@ -121,12 +143,7 @@ fn panel_row(ui: &mut Ui, tabs: &[Panel], active: usize) -> Option<usize> {
         plate(&p, r, on, &resp, Joins::Panel);
         let at = pos2(r.left() + gap::L, r.center().y);
         p.text(at, Align2::LEFT_CENTER, tab.name, font(on), ink(on, resp.hovered()));
-        if let Some(c) = count {
-            let pill = Rect::from_min_size(pos2(at.x + name_w + gap::S, r.center().y - ICON / 2.0), vec2(pill_w, ICON));
-            p.rect_filled(pill, gap::S, if tab.alert { DANGER } else { CONTROL });
-            let ink = if tab.alert { BACKGROUND } else { TEXT_SECONDARY };
-            p.text(pill.center(), Align2::CENTER_CENTER, c, count_font, ink);
-        }
+        count.draw(&p, pos2(at.x + name_w, at.y), tab.alert);
         let resp = if tab.tip.is_empty() { resp } else { resp.on_hover_text(tab.tip) };
         if resp.clicked() {
             picked = Some(i);
@@ -173,8 +190,7 @@ pub fn document(ui: &mut Ui, doc: &Document, picture: impl FnOnce(&Painter, Rect
         let at = Rect::from_center_size(pos2(r.right() - gap::M - ICON / 2.0, r.center().y), vec2(ICON, ICON));
         // Easier to hit than the × is big.
         let hit = at.expand(gap::S / 2.0);
-        let resp = ui.interact(hit, tab.id.with("close"), Sense::click());
-        by_hand::say(ui, &resp, tip);
+        let resp = by_hand::at(ui, hit, tab.id.with("close"), Sense::click(), tip);
         (at, resp.on_hover_text(tip))
     });
     // A document that has just become the open one is scrolled into sight (opened from a tree or a search).

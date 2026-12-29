@@ -18,7 +18,7 @@ pub(crate) fn keep(ui: &Ui, key: Id, drawn: f32, asked: f32) {
 
 /// Has egui draw this frame again before it shows, now that a size is known; not when the frame carries more than
 /// pointer moves. egui gives a frame's input only to its first drawing, so a click or a key would be lost.
-pub(crate) fn draw_again(ctx: &Context, why: &'static str) {
+pub fn draw_again(ctx: &Context, why: &'static str) {
     let loses = |event: &Event| !matches!(event, Event::PointerMoved(_) | Event::MouseMoved(_));
     if !ctx.input(|i| i.raw.events.iter().any(loses)) {
         ctx.request_discard(why);

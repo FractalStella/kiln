@@ -1,5 +1,5 @@
 // Icon buttons, the eye and the lock are in crates/controls/src/button.rs; `scaled` is Icon::draw_sized. What is left:
-// collider_toggle, radio_eye and switch_icon go with Rig, fixed_panel with the panels.
+// collider_toggle, radio_eye and switch_icon go with Rig.
 // The drawings of the icons are in crates/look/src/icon.rs, with their names; what is left here goes to controls/.
 use super::*;
 
@@ -28,35 +28,6 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
         }
     })
 }
-
-pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    // What is left, not the whole panel: anything placed above (Paint's dock bar space) is not covered twice, and the
-    // cursor ends exactly at the panel's edge. Item spacing added past it made a resizable panel a little taller on
-    // every frame, so a dock grew while you picked colours.
-    let rect = ui.available_rect_before_wrap();
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
-    child.set_clip_rect(rect.intersect(ui.clip_rect()));
-    let sw = (rect.width() - 150.0).min(child.spacing().slider_width).max(50.0);
-    child.spacing_mut().slider_width = sw;
-    let r = add(&mut child);
-    #[cfg(test)]
-    {
-        let over = child.min_rect().width() - rect.width();
-        // A pass thrown away for a new layout never shows.
-        if over > 1.0 && !child.ctx().will_discard() {
-            if let Ok(mut l) = PANEL_OVERFLOW.lock() {
-                l.push((rect.left(), over));
-            }
-        }
-    }
-    let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
-    ui.advance_cursor_after_rect(rect);
-    ui.spacing_mut().item_spacing = spacing;
-    r
-}
-
-#[cfg(test)]
-pub static PANEL_OVERFLOW: std::sync::Mutex<Vec<(f32, f32)>> = std::sync::Mutex::new(Vec::new());
 
 pub fn radio_eye(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "show this option", |p, c, hot| {

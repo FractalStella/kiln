@@ -1,6 +1,6 @@
 //! Controls drawn by hand: a card, a swatch, a row of a list. Each gets a name here, so screen readers say it and it is
 //! a control like any other. `name` is what it does ("Open Forest.png").
-use egui::{Response, Role, Sense, Ui, Vec2, WidgetInfo};
+use egui::{Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 
 /// Room for a control of this size; draw it in the `rect` of the answer.
 pub fn area(ui: &mut Ui, size: Vec2, sense: Sense, name: &str) -> Response {
@@ -13,6 +13,20 @@ pub fn area(ui: &mut Ui, size: Vec2, sense: Sense, name: &str) -> Response {
 pub fn area_chosen(ui: &mut Ui, size: Vec2, sense: Sense, name: &str, chosen: bool) -> Response {
     let resp = ui.allocate_exact_size(size, sense).1;
     say_chosen(ui, &resp, name, chosen);
+    resp
+}
+
+/// A control in a place that is already known: a tab of a header, the edge of a panel.
+pub fn at(ui: &Ui, rect: Rect, id: Id, sense: Sense, name: &str) -> Response {
+    let resp = ui.interact(rect, id, sense);
+    say(ui, &resp, name);
+    resp
+}
+
+/// [`at`] for one of several that can be the chosen one: a tab, an icon of a strip. It is clicked and dragged.
+pub fn at_chosen(ui: &Ui, rect: Rect, id: Id, role: Role, name: &str, chosen: bool) -> Response {
+    let resp = ui.interact(rect, id, Sense::click_and_drag());
+    resp.widget_info(|| WidgetInfo::selected(role, ui.is_enabled(), chosen, name));
     resp
 }
 

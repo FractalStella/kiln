@@ -2118,6 +2118,7 @@ dependencies = [
  "egui_kittest",
  "kiln_controls",
  "kiln_look",
+ "kiln_panels",
 ]
 
 [[package]]
@@ -2166,6 +2167,18 @@ dependencies = [
  "kiln_documents",
  "kiln_godot_files",
  "semver",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kiln_panels"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "kiln_controls",
+ "kiln_look",
  "serde",
  "serde_json",
 ]

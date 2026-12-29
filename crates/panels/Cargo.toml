@@ -1,0 +1,16 @@
+[package]
+name = "kiln_panels"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+kiln_controls = { path = "../controls" }
+kiln_look = { path = "../look" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+egui_kittest = "0.38.1"
+serde_json = "1"

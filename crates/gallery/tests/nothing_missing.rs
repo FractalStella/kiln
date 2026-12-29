@@ -1,11 +1,15 @@
-//! The gallery has every control: one that was added to `kiln_controls` and not to the gallery fails here.
+//! The gallery has every control, panel and bar: one that was added to `kiln_controls` or `kiln_panels` and not to the
+//! gallery fails here.
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// What is not on the page, and why.
 const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("asks about the keyboard or moves it", &["keyboard::pressed", "keyboard::is_taken", "keyboard::select_from"]),
-    ("a rule that other controls are made with", &["field::with_text_selection", "scroll::bars_beside", "tip::card", "window::still"]),
+    (
+        "a rule that other controls are made with",
+        &["field::with_text_selection", "scroll::bars_beside", "tip::card", "window::still", "steady::draw_again"],
+    ),
     ("an id, which nobody sees", &["Dialog::id", "Field::id", "Fold::id", "Menu::id", "Window::id"]),
     ("a door to egui's own", &["Field::with", "Window::order", "Window::frame"]),
     ("only a size", &["place::area", "window::fit_width", "Dialog::height", "Dialog::room", "Number::size", "Row::height", "Window::room"]),
@@ -18,6 +22,10 @@ const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("how fast a drag is", &["Number::speed", "Vector::speed"]),
     ("the same as one that is there", &["Fold::icon_with", "Number::written"]),
     ("takes something away from a window", &["Window::collapsible", "Window::esc_closes", "Window::resizable", "Window::title_bar"]),
+    (
+        "what a module asks or tells its panels, in its own code",
+        &["Panels::layout", "Panels::workspaces_changed", "Panels::in_sight", "Panels::place", "Panels::dragged"],
+    ),
 ];
 
 /// Every Rust file in a folder and the folders in it.
@@ -90,6 +98,8 @@ fn ways(path: &Path, code: &str) -> Vec<Way> {
         if of.is_empty() && (draws(head) || gives(head)) {
             // `menu/find.rs` is called through `find` or through `menu`.
             let folder = path.parent().map(stem).unwrap_or_default();
+            // One that its crate gives out itself is called through the crate.
+            let folder = if folder == "src" { "kiln_panels" } else { folder };
             let calls = [stem(path), folder].map(|module| format!("{module}::{name}(")).into();
             found.push(Way { name: format!("{}::{name}", stem(path)), calls });
         } else if shown.contains(of) {
@@ -126,7 +136,7 @@ fn the_gallery_has_every_control() {
     let read = |path: &PathBuf| without_comments(&fs::read_to_string(path).unwrap());
     let page: String = files(&here.join("src")).iter().map(read).collect();
     let mut all = Vec::new();
-    for path in files(&here.join("../controls/src")) {
+    for path in ["../controls/src", "../panels/src"].iter().flat_map(|folder| files(&here.join(folder))) {
         all.extend(ways(&path, &read(&path)));
     }
     assert!(all.len() > 150, "only {} found", all.len());
@@ -136,5 +146,5 @@ fn the_gallery_has_every_control() {
     assert!(missing.is_empty(), "add these to crates/gallery/src, so they can be tried:\n{}", missing.join("\n"));
     let gone: Vec<&str> =
         NOT_SHOWN.iter().flat_map(|(_, names)| names.iter().copied()).filter(|name| !all.iter().any(|way| way.name == *name)).collect();
-    assert!(gone.is_empty(), "these are no longer in controls/, take them off NOT_SHOWN: {gone:?}");
+    assert!(gone.is_empty(), "these are no longer in controls/ or panels/, take them off NOT_SHOWN: {gone:?}");
 }

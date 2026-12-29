@@ -1,6 +1,6 @@
 // Rows with a name are in crates/controls/src/property.rs, Enter and Esc in crates/controls/src/keyboard.rs.
-// Sizes, gaps and densities are in crates/look/src/{sizes,density}.rs. What is left goes to controls/, to the panels
-// (dock, strip and bar sizes) or to the one screen that uses it.
+// Sizes, gaps and densities are in crates/look/src/{sizes,density}.rs. What is left goes to controls/ or to the one screen
+// that uses it. The sizes of docks, strips and bars are in crates/panels/src/room.rs.
 use super::*;
 
 /// Chrome sizes of the redesign (docs/design.md, Redesign system): every panel, row and control takes its size from
@@ -11,33 +11,6 @@ pub mod size {
     /// The window width from which the top bar's Help, Settings and name show their words. Docks have no width
     /// breakpoints: they narrow, then fold, by room (crate::ui::dock::adaptive::plan).
     pub const LAPTOP: f32 = 1200.0;
-    /// How far past a width something must go before it changes, so a drag near it does not flicker.
-    pub const BREAK_SLACK: f32 = 32.0;
-    /// The smallest share of the width, and of the height, the work area keeps.
-    pub const WORK_SHARE: f32 = 0.6;
-    /// An icon strip: one tool button with a gap each side.
-    pub const STRIP: f32 = TOOL_BUTTON + 2.0 * GAP_S;
-    /// A floating panel card opened from an icon strip.
-    pub const CARD_W: f32 = 280.0;
-    pub const CARD_H: f32 = 420.0;
-    /// How wide (or, for a bottom dock, how tall) a docked panel starts and how far its edge may be dragged.
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct DockSize {
-        pub default: f32,
-        pub min: f32,
-        pub max: f32,
-    }
-    /// A list or tool column.
-    pub const DOCK_NARROW: DockSize = DockSize { default: 190.0, min: 160.0, max: 280.0 };
-    /// A properties or settings column.
-    pub const DOCK_MEDIUM: DockSize = DockSize { default: 260.0, min: 200.0, max: 380.0 };
-    /// A list with detail lines.
-    pub const DOCK_WIDE: DockSize = DockSize { default: 330.0, min: 260.0, max: 480.0 };
-    /// Paint's tool docks at the left and floating (the right side is DOCK_SIDE): the narrowest that does not cut off
-    /// their buttons and text (QA-0154), and a wide drag limit for the colour wheel.
-    pub const DOCK_TOOLS: DockSize = DockSize { default: 260.0, min: 256.0, max: 420.0 };
-    /// The right side of every module (owner's pictures, 2026-12-22): the dock host gives it, modules do not choose.
-    pub const DOCK_SIDE: DockSize = DockSize { default: 344.0, min: 256.0, max: 480.0 };
     /// A number field in a tool bar or a transform box.
     pub const NUMBER_W: f32 = 74.0;
     /// A drop-down panel with a section list beside its rows (the brush settings).
@@ -48,8 +21,6 @@ pub mod size {
     pub const GALLERY_W: f32 = 472.0;
     /// A small tool window (an adjustment).
     pub const WINDOW_NARROW_W: f32 = 340.0;
-    /// A log or type-test strip under the work area.
-    pub const DOCK_BOTTOM: DockSize = DockSize { default: 120.0, min: 60.0, max: 300.0 };
     /// A modal-sized window that shows a picture or a board.
     pub const WINDOW_PICTURE: (f32, f32) = (720.0, 520.0);
     /// A generator window.

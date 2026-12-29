@@ -93,7 +93,7 @@ Every size and gap has a name in `crates/look/src/sizes.rs`; nothing in between.
 A shortcut is drawn as small keys, one cap for each (`look::keys`): 16 high, with a corner of 3, 4 inside and 2 apart, outlined in the colour of its text. This is the one exception to one style of border: a key looks like a key.
 
 ## Controls
-All of them are in `crates/controls`, and the gallery (`crates/gallery`) shows them all: `cargo run -p kiln_gallery --example gallery`. A new control goes in the gallery too; a test fails until it does. Nothing uses egui's own (a test checks it). What is drawn by hand, such as a point of a curve, gets its click and its name from `by_hand`.
+All of them are in `crates/controls`, and the gallery (`crates/gallery`) shows them all, the panels and bars too: `cargo run -p kiln_gallery --example gallery`. A new control goes in the gallery too; a test fails until it does. Nothing uses egui's own (a test checks it). What is drawn by hand, such as a point of a curve, gets its click and its name from `by_hand`.
 
 - **A name.** Every control has one, also where only an icon shows: it is in the tip and in what a screen reader says.
 - **Off.** What cannot be used now stays where it is, greyed, and its tip says why (`why_off`). It is hidden only when it never applies here.
@@ -130,3 +130,32 @@ Keys:
 - While a field has the keys, no shortcut of the screen behind hears them (`keyboard::is_taken`).
 
 Sliders: a drag sets the value under the pointer, with Shift it goes slowly; a double-click types a number. The bar is filled from zero when the range goes through it.
+
+## Panels
+They are in `crates/panels`. The work gets the room; what is around it takes little.
+
+- **Every panel is a tab in a dock.** The user drags its tab: to an edge of the window for a new column or row, to the middle or the tabs of a dock to join it, to a side of a dock or the line between two to stand there, anywhere else to float. An outline shows where it lands, and it lands exactly there. Its menu does the same without dragging, and opens it in a window of its own.
+- **No cracks.** Panels touch each other and the edges of the window; a thin line parts them, never a frame. Only what floats has an edge and a shadow. What is in a panel keeps 8 from its edges.
+- **Small windows.** The room decides, not the size of the window. The work keeps 60% of the width and of the height (a module may ask for another share). To give it that, the docks at the sides get narrower, then the left side becomes a strip of icons, then the right one. In a column that is too short, the docks used longest ago fold. The rows at the top and bottom get lower, then fold. What the user made comes back as soon as there is room.
+- A click on an icon of a strip opens its panel as a card over the work. It goes with a click elsewhere, or stays when it is pinned.
+- Tab hides the panels of every module, and shows them again. What a change that waits needs stays (`Panels::keep_in_sight`).
+- The right side starts 344 wide in every module (`Room::RIGHT`). The other widths are in `crates/panels/src/room.rs`; a module takes one of those.
+- A module says where its panels start (`Layout`), and may bring workspaces. The user saves their own, and gets back to the first layout with Reset.
+- A panel that has nothing to show now (`Content::shows`) is left out, and comes back to its place.
+
+## Bars
+From top to bottom: the tabs of open documents, the module's bar, the bar of the tool in use, the work, the line of facts. They go from edge to edge, stay where they are and never float over the work.
+
+| To | Use |
+|---|---|
+| show the open documents of a file | `documents::Tabs` |
+| change the module as a whole: its mode, its panels, Export | `bar::module`: left, middle, right. The main action is at the right end |
+| set the tool in use | `bar::Tool`: its icon and name, its values, what is on or off, then the view. The same places for every tool, and the bar stays as high as the highest one |
+| confirm a change that waits | `bar::Tool::pending`: Cancel and Apply at the end, Esc and Enter |
+| pick a tool | `tools::Tools`: one column at the left, two when it is too short. Tools of a kind share a button |
+| change what one view shows | `bar::folding` over that view: it stays on one line and leaves out names when there is no room |
+| say facts | `bar::status`: each fact has its own place, which does not move when its number changes. A message shows there for some seconds, a hint only while a tool takes several steps |
+| add to or delete from a list in a panel | `bar::Strip::bottom(..).bare()` |
+| put anything else on a strip | `bar::Strip` |
+
+A bar that is too narrow for what is on it goes on to a second line; it never cuts a control.

@@ -1,4 +1,5 @@
-//! Every control Kiln has on one page, in every state, to look at and try: the gallery.
+//! Every control Kiln has on one page, in every state, to look at and try, and all the panels and bars on another: the
+//! gallery.
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
@@ -8,6 +9,7 @@
 //!   things that move under the pointer.
 mod lists;
 mod messages;
+pub mod panels;
 mod pick;
 mod press;
 mod set;
@@ -19,6 +21,7 @@ use kiln_controls::*;
 use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::gap;
+use panels::PanelsPage;
 use std::collections::HashMap;
 
 /// The least width of a column of the page.
@@ -46,6 +49,16 @@ pub struct Gallery {
     pub open: Option<Opened>,
     /// The name of what was pressed last.
     pub pressed: String,
+    pub page: Page,
+    pub panels: PanelsPage,
+}
+
+/// The pages of the gallery.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Page {
+    #[default]
+    Controls,
+    Panels,
 }
 
 /// What can float over the page.
@@ -79,11 +92,18 @@ impl Default for Gallery {
             list: ListMode::Tiles,
             open: None,
             pressed: String::new(),
+            page: Page::default(),
+            panels: PanelsPage::default(),
         }
     }
 }
 
 impl Gallery {
+    /// The gallery opened on a page.
+    pub fn on(page: Page) -> Self {
+        Gallery { page, ..Self::default() }
+    }
+
     /// The value of the number called `name`, `first` until it is changed.
     fn number(&mut self, name: &'static str, first: f32) -> &mut f32 {
         self.numbers.entry(name).or_insert(first)
@@ -106,7 +126,11 @@ impl Gallery {
 
     pub fn show(&mut self, ui: &mut Ui) {
         ui.painter().rect_filled(ui.max_rect(), 0.0, DOCK);
-        self.last_pressed(ui);
+        self.top(ui);
+        if self.page == Page::Panels {
+            self.panels.show(ui);
+            return;
+        }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| self.columns(ui));
         });
@@ -133,9 +157,14 @@ impl Gallery {
         ui.advance_cursor_after_rect(egui::Rect::from_min_max(start, egui::pos2(start.x, bottom)));
     }
 
-    /// A line that says what was pressed, so a button that has nothing to do shows that it works.
-    fn last_pressed(&mut self, ui: &mut Ui) {
+    /// Which page shows, and what was pressed, so a button that has nothing to do shows that it works.
+    fn top(&mut self, ui: &mut Ui) {
         egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| {
+            let pages = [choice::Choice::new(Page::Controls, "Controls"), choice::Choice::new(Page::Panels, "Panels")];
+            choice::row(ui, &mut self.page, &pages);
+            if self.page == Page::Panels {
+                return;
+            }
             let words = if self.pressed.is_empty() {
                 "Press something to see its name here.".into()
             } else {
@@ -145,7 +174,7 @@ impl Gallery {
         });
     }
 
-    /// Keeps the name of what was pressed in this frame, for [`Self::last_pressed`] in the next one.
+    /// Keeps the name of what was pressed in this frame, for [`Self::top`] in the next one.
     fn hear(&mut self, ui: &Ui) {
         let clicked = |event: &OutputEvent| match event {
             OutputEvent::Clicked(info) => info.label.clone().filter(|name| !name.is_empty()),
