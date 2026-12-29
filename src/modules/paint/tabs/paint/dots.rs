@@ -17,7 +17,28 @@ pub enum Carries {
     Frames,
 }
 
+/// "a picture or a palette", for telling what a dot takes.
+pub fn in_words(what: &[Carries]) -> String {
+    let mut names: Vec<&str> = what.iter().map(|w| w.name()).collect();
+    names.dedup();
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        Some((last, _)) => (*last).to_string(),
+        None => "nothing".into(),
+    }
+}
+
 impl Carries {
+    fn name(self) -> &'static str {
+        match self {
+            Carries::Page => "a page",
+            Carries::Picture => "a picture",
+            Carries::Colours => "a palette",
+            Carries::Mask => "a mask",
+            Carries::Correction => "a correction",
+            Carries::Frames => "frames",
+        }
+    }
     /// Whether a canvas takes it, as a layer.
     pub fn makes_layer(self) -> bool {
         matches!(self, Carries::Picture | Carries::Correction)

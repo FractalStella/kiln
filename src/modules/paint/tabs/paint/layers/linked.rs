@@ -36,10 +36,24 @@ impl std::hash::Hash for Linked {
 impl Linked {
     /// A picture `size` large in the middle of a canvas, as large as it is.
     pub fn new(from: End, out: Dot, size: (i32, i32), canvas: (i32, i32)) -> Linked {
-        let (x, y) = (((canvas.0 - size.0) / 2) as f32, ((canvas.1 - size.1) / 2) as f32);
+        // A wait for a picture keeps the exact middle, so the picture lands where it would have without the wait.
+        let mid = |canvas: i32, size: i32| if size == 0 { canvas as f32 / 2.0 } else { ((canvas - size) / 2) as f32 };
+        let (x, y) = (mid(canvas.0, size.0), mid(canvas.1, size.1));
         let (w, h) = (size.0 as f32, size.1 as f32);
         let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
         Linked { from, out, size: [size.0, size.1], corners, smooth: true }
+    }
+    /// No picture has come in yet (a node that has nothing to give): made 0 by 0, it lies at one point.
+    pub fn waits(&self) -> bool {
+        self.size == [0, 0]
+    }
+    /// Lays the first picture, `size` large, round the point where the wire has waited for it.
+    fn settle(&mut self, size: (i32, i32)) {
+        let [x, y] = self.corners[0];
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let (x, y) = ((x - w / 2.0).floor(), (y - h / 2.0).floor());
+        self.corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        self.size = [size.0, size.1];
     }
     /// Puts each corner where `to` says.
     pub fn place(&mut self, to: impl Fn((f32, f32)) -> (f32, f32)) {
@@ -112,6 +126,17 @@ impl Stack {
         self.list[k].correction = Some(correction.clone());
         self.resync();
         true
+    }
+    /// Gives the wire of layer `k`, which waited for a picture, the size of the one that came in. No undo step.
+    pub fn settle_linked(&mut self, k: usize, size: (i32, i32)) -> Option<Linked> {
+        self.track(true);
+        let linked = self.list[k].linked.as_mut()?;
+        if linked.waits() {
+            linked.settle(size);
+        }
+        let linked = linked.clone();
+        self.resync();
+        Some(linked)
     }
     /// Changes layer `uid`'s wire or place, as one undo step.
     pub fn relink(&mut self, uid: u32, f: impl FnOnce(&mut Option<Linked>)) {

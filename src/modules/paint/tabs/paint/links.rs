@@ -214,27 +214,31 @@ impl Links {
             End::Canvas(_) if a.is_page() => {}
             End::Canvas(_) if a.into == Dot::Palette => {
                 if what != Some(Carries::Colours) {
-                    return Some("Only a palette goes to this dot");
+                    return Some("Only a palette goes to this dot: drop the wire on Add a picture");
                 }
                 // It holds its colours as soon as a canvas takes them.
                 if matches!(a.from, End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Palette)) {
                     return None;
                 }
             }
-            End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => return Some("A node does not change a canvas"),
-            End::Canvas(_) if !what.is_some_and(Carries::makes_layer) => return Some("A canvas takes only pictures and corrections"),
+            End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => {
+                return Some("A node can't change a canvas: drop the wire on Add a picture");
+            }
+            End::Canvas(_) if !what.is_some_and(Carries::makes_layer) => {
+                return Some("A canvas takes only pictures, corrections and palettes: join this to a node instead");
+            }
             End::Canvas(_) => {}
             End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Layers) => {
                 if !matches!((a.from, a.out), (End::Canvas(_), Dot::Main)) {
-                    return Some("Only a whole canvas has layers to list");
+                    return Some("Only a whole canvas has layers to list: drag from the dot of a canvas");
                 }
             }
             End::Node(id) => {
                 let dot = self.node(id).and_then(|n| n.kind.takes().get(a.into.place()?));
                 if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {
                     return Some(match a.from {
-                        End::Canvas(_) => "This node takes no picture",
-                        End::Node(_) => "These two dots do not fit",
+                        End::Canvas(_) => "This node takes no picture: drop the wire on a canvas or another node",
+                        End::Node(_) => "These two dots do not fit: try another dot",
                     });
                 }
             }
@@ -242,7 +246,11 @@ impl Links {
         if a.guide || !self.leads(a.to, a.from, a.is_page()) {
             return None;
         }
-        Some(if a.is_page() { "The pages would go round in a circle" } else { "The pictures would go round in a circle" })
+        Some(if a.is_page() {
+            "The pages would loop: double-click a wire of the loop to cut it"
+        } else {
+            "The pictures would loop: double-click a wire of the loop to cut it"
+        })
     }
     /// Joins two things at the first dots that fit.
     pub fn connect(&mut self, from: End, to: End) -> Result<(), &'static str> {
