@@ -25,7 +25,7 @@ impl Previews {
         self.blocks.insert(key.to_string(), (b.clone(), turn, t.clone()));
         t
     }
-    /// The name of font `id` in its own letters, white; None until it is ready.
+    /// The name of font `id` in its own letters, in the text colour; None until it is ready.
     pub fn name(&mut self, ctx: &Context, id: &str, em: f32) -> Option<TextureHandle> {
         /// More than this many go at once, when a long list was looked through.
         const MOST: usize = 400;
