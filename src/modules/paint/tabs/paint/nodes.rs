@@ -166,7 +166,7 @@ impl Node {
     /// Makes a Palette keep `slots`.
     pub fn hold(&mut self, slots: Slots) {
         self.set(KEEPS, 1.0);
-        self.held = Some(Slots { from: None, machine: None, ..slots });
+        self.held = Some(slots.taken_from(None));
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {

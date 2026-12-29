@@ -360,7 +360,7 @@ impl Paint {
             // No step to undo: the wire is one, and without it the colours do no harm.
             n.hold(given.clone());
         }
-        let source = Slots { from: Some((a.from, a.out)), machine: None, ..given };
+        let source = given.taken_from(Some((a.from, a.out)));
         let by = self.on_canvas(cx, doc, to, |_, d| {
             let Some(was) = d.stack.colours.clone() else {
                 Self::set_slots(d, "Take a palette", Some(Arc::new(source)));
@@ -412,7 +412,7 @@ impl Paint {
             if let Dot::Layer(uid) = dot {
                 d.stack.relink(uid, |l| *l = None);
             } else if let Some(was) = d.stack.colours.clone() {
-                let own = Slots { from: None, ..Slots::clone(&was) };
+                let own = Slots::clone(&was).taken_from(None);
                 d.stack.repaint(&mut d.buf, ("swatches", "Cut the wire of the palette"), Some(Arc::new(own)), |_| {});
             }
             Self::mark_changed(d);

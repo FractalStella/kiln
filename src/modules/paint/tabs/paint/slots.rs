@@ -116,6 +116,11 @@ impl Slots {
         retro::machine(self.machine.as_deref()?)
     }
 
+    /// The same slots, taken from the dot `from` of the board or from nothing. No machine makes them.
+    pub fn taken_from(self, from: Option<(End, Dot)>) -> Slots {
+        Slots { from, machine: None, ..self }
+    }
+
     /// These slots in the colours of `list`, by place: the first slot gets the first colour. A longer list adds slots, a
     /// shorter one takes the last ones out. None when nothing is left.
     pub fn placed(&self, list: &[[u8; 3]]) -> Option<Slots> {
