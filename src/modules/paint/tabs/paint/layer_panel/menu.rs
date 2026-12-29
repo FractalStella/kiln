@@ -18,6 +18,8 @@ pub(super) enum Menu {
     /// The Layer settings tab, for a layer made from settings.
     Settings,
     Rasterize,
+    /// Turns a flats layer into a layer for each colour.
+    SplitFlats,
     Effects,
     ApplyEffects,
     Group,
@@ -126,6 +128,10 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         }
         if f.kind == LayerKind::Text {
             item(ui, true, "", "pixels", "Rasterize text", Menu::Rasterize);
+        }
+        if f.kind == LayerKind::Flats {
+            item(ui, true, "", "pixels", "Rasterize flats", Menu::Rasterize);
+            item(ui, true, "", "layers", "Rasterize to one layer per colour", Menu::SplitFlats);
         }
         if f.kind == LayerKind::Panels {
             item(ui, true, "", "pixels", "Rasterize panels", Menu::Rasterize);
@@ -236,6 +242,7 @@ impl Paint {
             | Menu::Correct(_)
             | Menu::Settings
             | Menu::Rasterize
+            | Menu::SplitFlats
             | Menu::Effects
             | Menu::ApplyEffects
             | Menu::Duplicate
@@ -262,6 +269,7 @@ impl Paint {
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
+                    Menu::SplitFlats => d.stack.split_flats(&mut d.buf),
                     Menu::Effects => {
                         self.docks.effects_for = Some(uid);
                         self.show_panel("effects");

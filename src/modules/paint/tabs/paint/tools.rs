@@ -35,6 +35,8 @@ pub enum Tool {
     Crop,
     /// Comic panels: cuts, moves and draws them (letters/panel_canvas.rs).
     Panel,
+    /// Rough colour strokes that become flat colours under the lines, on a flats layer (scribbles.rs).
+    Flats,
 }
 /// The picture a selection by colour reads (QA-0259, Clip Studio's "Refer multiple"). A reference layer, when one
 /// is set, is read instead of any of them, as Fill does.
@@ -70,6 +72,8 @@ pub enum ToolKind {
     View,
     /// Changes the canvas's size, never what is painted.
     Crop,
+    /// Strokes kept on a flats layer.
+    Flats,
 }
 
 impl ToolKind {
@@ -137,7 +141,7 @@ const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint
         kind,
         group,
         click: matches!(kind, ToolKind::Fill),
-        lays_colour: matches!(kind, ToolKind::Brush | ToolKind::Pixel | ToolKind::Shape | ToolKind::Fill | ToolKind::Gradient),
+        lays_colour: paints || matches!(kind, ToolKind::Fill | ToolKind::Gradient | ToolKind::Flats),
         symmetry: paints,
         smooth: matches!(kind, ToolKind::Shape),
     }
@@ -163,7 +167,7 @@ use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 17] = [
+pub const SPECS: [ToolSpec; 18] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -240,6 +244,13 @@ pub const SPECS: [ToolSpec; 17] = [
         ToolGroup::Fill,
         "Drag from the brush colour to the second colour (dither optional)",
     ),
+    spec(
+        Tool::Flats,
+        Action::new("tool_flats", "Scribble flats"),
+        ToolKind::Flats,
+        ToolGroup::Fill,
+        "Scribble colours roughly over your lines: each shape fills with its colour, on a layer of its own",
+    ),
     spec(Tool::Line, Action::new("tool_line", "Line"), ToolKind::Shape, ToolGroup::Shapes, "Shift = 45 degree snap"),
     // The id is older than the name: users' own keys, column order and Quick access entries are kept by it.
     spec(
@@ -310,9 +321,9 @@ impl Tool {
     pub fn freehand(self) -> bool {
         matches!(self.kind(), ToolKind::Brush | ToolKind::Pixel)
     }
-    /// Has a tip whose size the user sets: freehand tools and shapes.
+    /// Has a tip whose size the user sets: freehand tools, shapes and scribbles.
     pub fn sized(self) -> bool {
-        self.freehand() || self.kind() == ToolKind::Shape
+        self.freehand() || matches!(self.kind(), ToolKind::Shape | ToolKind::Flats)
     }
     /// Places an edge or an end, so its points snap to guides.
     pub fn snaps(self) -> bool {
@@ -364,6 +375,9 @@ pub struct Opts {
     pub fill_gap: i32,
     /// How far a fill spreads past its region, under the lines, in pixels.
     pub fill_grow: i32,
+    /// What a stroke of Scribble flats does, and whether the scribbles show while the tool is in hand.
+    pub scribble: super::scribbles::Does,
+    pub show_scribbles: bool,
     pub wrap: bool,
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
@@ -471,6 +485,8 @@ impl Default for Opts {
             warp_grid: 4,
             fill_gap: 0,
             fill_grow: 0,
+            scribble: Default::default(),
+            show_scribbles: true,
             wrap: false,
             hold_snap: false,
             grid: false,

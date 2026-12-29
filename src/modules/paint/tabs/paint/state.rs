@@ -51,6 +51,7 @@ impl Paint {
                 view_set: false,
             },
             joined: Default::default(),
+            scribbles: Default::default(),
             preview: Default::default(),
             tool: s.tool,
             opts: s.opts,

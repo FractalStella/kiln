@@ -145,6 +145,7 @@ impl Paint {
         } else {
             (shown.as_str(), crate::theme::ACCENT, pic)
         };
+        self.scribbles.there = doc.as_ref().is_some_and(|d| d.stack.flats_target().is_some());
         self.rules.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
@@ -312,7 +313,9 @@ impl Paint {
             let t = self.tool_tip_mut();
             t.size = t.size.min(cap);
             pixels(ui, &mut t.size, 1..=cap, "Size", &tip);
-            crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            if tool != Tool::Flats {
+                crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            }
         }
         match tool {
             Tool::Shape => {
@@ -338,6 +341,7 @@ impl Paint {
                 pixels(ui, &mut self.opts.fill_grow, 0..=super::fill::MAX_REACH, "Grow", tip);
                 layers(ui, &mut self.opts.fill_all, ("Fill what this layer shows", "Lines on other layers stop the fill"));
             }
+            Tool::Flats => self.scribble_values(ui),
             Tool::Wand => {
                 self.tolerance(ui, PICK_TOLERANCE_TIP);
                 pixels(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, CLOSE_GAPS_TIP);
@@ -470,6 +474,16 @@ impl Paint {
         }
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither: ordered, for pixel art"),
+            Tool::Flats => {
+                let rubbing = self.opts.scribble == super::scribbles::Does::Rub;
+                crate::theme::enabled_group(ui, !rubbing, "The scribbles always show while you rub them out", |ui| {
+                    switch(ui, &mut self.opts.show_scribbles, "eye", "Show the scribbles while this tool is in hand");
+                });
+                let tip = "Follow the lines again, after you changed them (a new scribble does it too)";
+                let update = |ui: &mut egui::Ui| crate::theme::icon_text_button(ui, "sync", "Update flats", false, tip).clicked();
+                self.scribbles.again |=
+                    crate::theme::enabled_group(ui, self.scribbles.there, "Scribble a colour over some lines first", update).inner;
+            }
             Tool::Move => {
                 let tip = "Auto-select layer: a press takes the topmost layer with paint under the pointer";
                 switch(ui, &mut self.opts.move_auto, "select", tip);

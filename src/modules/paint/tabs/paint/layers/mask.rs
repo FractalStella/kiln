@@ -193,11 +193,13 @@ impl Stack {
             return;
         }
         self.track(true);
+        // The pixels no longer match a fill, text or flats layer's settings: made again from them, they would lose the mask.
+        let low_set = self.drop_settings(a);
         let mut out = live.px.clone();
         let low_mask = self.bake_mask_into(a, &mut out);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx: None, low_set: None, look: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, gone: vec![], low_mask, low_fx: None, low_set, look: None });
         self.resync();
     }
 }
