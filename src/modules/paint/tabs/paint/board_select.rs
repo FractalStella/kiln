@@ -6,15 +6,17 @@ use std::collections::BTreeSet;
 
 use egui::{Pos2, Rect as ERect, Stroke as EStroke, Vec2, vec2};
 
-use super::Paint;
+use super::{Paint, Tool};
 use crate::theme;
+use crate::ui::canvas2d::draw::marquee;
+use crate::ui::nodekit::Picks;
 
 /// A press this near a canvas is a stroke that starts off the paper, not a box.
 const OFF_PAPER: f32 = 48.0;
 
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(super) struct Picked {
-    pub(super) nodes: BTreeSet<u32>,
+    pub(super) nodes: Picks,
     pub(super) canvases: BTreeSet<u32>,
     /// The box being dragged.
     band: Option<Band>,
@@ -30,43 +32,38 @@ struct Band {
 
 impl Picked {
     pub(super) fn len(&self) -> usize {
-        self.nodes.len() + self.canvases.len()
+        self.nodes.set.len() + self.canvases.len()
     }
     pub(super) fn clear(&mut self) {
         *self = Picked::default();
     }
 }
 
-/// One click on a node or a name tab: Shift adds it or takes it off.
-fn toggle(set: &mut BTreeSet<u32>, id: u32) {
-    if !set.remove(&id) {
-        set.insert(id);
-    }
-}
-
 impl Paint {
     pub(super) fn click_node(&mut self, id: u32, shift: bool) {
         if shift {
-            toggle(&mut self.board.sel.nodes, id);
+            self.board.sel.nodes.click(id, true);
         } else {
             self.board.sel.clear();
-            self.board.sel.nodes.insert(id);
+            self.board.sel.nodes.set.insert(id);
         }
     }
 
     /// A node that starts to be dragged, or has its menu opened, is picked: alone, unless it already was or Shift adds it.
     pub(super) fn take_node(&mut self, id: u32, shift: bool) {
-        if !self.board.sel.nodes.contains(&id) {
+        if !self.board.sel.nodes.set.contains(&id) {
             if !shift {
                 self.board.sel.clear();
             }
-            self.board.sel.nodes.insert(id);
+            self.board.sel.nodes.click(id, shift);
         }
     }
 
     pub(super) fn click_canvas(&mut self, id: u32, shift: bool) {
         if shift {
-            toggle(&mut self.board.sel.canvases, id);
+            if !self.board.sel.canvases.remove(&id) {
+                self.board.sel.canvases.insert(id);
+            }
         } else {
             self.board.sel.clear();
         }
@@ -80,10 +77,12 @@ impl Paint {
         }
     }
 
-    /// Whether a left press at `p`, which nothing on the board took, begins a box: on the empty board, well off every
-    /// canvas.
+    /// Whether a left press at `p`, which nothing on the board took, begins a box: with a painting tool, on the empty
+    /// board well off every canvas. The other tools (Move, selections, shapes) keep their drags that start off the paper.
     pub(super) fn band_starts(&self, p: Pos2) -> bool {
+        let paints = matches!(self.tool, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Fill | Tool::Flats | Tool::Pick);
         self.board.board_on
+            && paints
             && !self.board.board_rects.iter().any(|(_, r)| {
                 let v = self.turn(p - self.board_centre(*r), -self.view.rot);
                 let h = r.size() * self.view.zoom * 0.5 + Vec2::splat(OFF_PAPER);
@@ -96,7 +95,7 @@ impl Paint {
         if !shift {
             sel.clear();
         }
-        sel.band = Some(Band { from, nodes: sel.nodes.clone(), canvases: sel.canvases.clone() });
+        sel.band = Some(Band { from, nodes: sel.nodes.set.clone(), canvases: sel.canvases.clone() });
     }
 
     /// Moves every picked node and canvas by whole board pixels; `pivot` is the canvas the view turns about.
@@ -104,7 +103,7 @@ impl Paint {
         if by == [0, 0] {
             return;
         }
-        for id in self.board.sel.nodes.clone() {
+        for id in self.board.sel.nodes.set.clone() {
             if let Some(n) = self.joined.edit().node_mut(id) {
                 n.at = [n.at[0] + by[0], n.at[1] + by[1]];
             }
@@ -120,7 +119,7 @@ impl Paint {
     pub(super) fn move_canvas(&mut self, id: u32, to: [i32; 2], pivot: Option<u32>) {
         let from = self.board.board_pos.insert(id, to).unwrap_or(to);
         // The board turns and flips about the current canvas: moving that one pans, so the others stay.
-        if self.canvases.cur == Some(id) || pivot == Some(id) {
+        if pivot == Some(id) {
             let by = vec2((to[0] - from[0]) as f32, (to[1] - from[1]) as f32) * self.view.zoom;
             self.view.pan += self.to_view(by) - by;
         }
@@ -130,10 +129,10 @@ impl Paint {
     /// as without picks). False when nothing picked is concerned.
     pub(super) fn delete_picked(&mut self, over: Option<u32>) -> bool {
         let sel = &self.board.sel;
-        if sel.len() == 0 || over.is_some_and(|n| !sel.nodes.contains(&n)) {
+        if sel.nodes.set.is_empty() || over.is_some_and(|n| !sel.nodes.set.contains(&n)) {
             return false;
         }
-        for id in std::mem::take(&mut self.board.sel.nodes) {
+        for id in std::mem::take(&mut self.board.sel.nodes.set) {
             self.joined.edit().remove_node(id);
         }
         if !self.board.sel.canvases.is_empty() {
@@ -144,16 +143,16 @@ impl Paint {
 
     /// Copies of the picked nodes, which are picked in their place.
     pub(super) fn duplicate_picked(&mut self) {
-        let nodes: Vec<u32> = self.board.sel.nodes.iter().copied().collect();
+        let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
         let new = self.joined.edit().duplicate_nodes(&nodes);
         self.board.sel.clear();
-        self.board.sel.nodes.extend(new);
+        self.board.sel.nodes.set.extend(new);
     }
 
     /// Follows the box being dragged and marks what is picked; after the canvases and nodes are drawn.
     pub(super) fn picked_ui(&mut self, ui: &egui::Ui) {
         let nodes = &self.joined.links.nodes;
-        self.board.sel.nodes.retain(|id| nodes.iter().any(|n| n.id == *id));
+        self.board.sel.nodes.set.retain(|id| nodes.iter().any(|n| n.id == *id));
         let open = &self.canvases.open;
         self.board.sel.canvases.retain(|id| open.contains(id));
         let painter = ui.painter_at(self.view.canvas_rect);
@@ -163,14 +162,14 @@ impl Paint {
                 let area = ERect::from_two_pos(band.from, at);
                 let mut held = band.nodes;
                 held.extend(self.joined.links.nodes.iter().filter(|n| area.intersects(self.node_rect(n))).map(|n| n.id));
-                self.board.sel.nodes = held;
+                self.board.sel.nodes.set = held;
                 // A canvas has to be wholly inside, or a box beside a large one would take it along.
                 let mut held = band.canvases;
                 let inside = self.board.board_rects.iter().filter(|(_, r)| area.contains_rect(self.board_bounds(*r)));
                 held.extend(inside.map(|(id, _)| *id));
                 self.board.sel.canvases = held;
                 if down {
-                    painter.rect(area, 0.0, theme::ACCENT.gamma_multiply(0.12), EStroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
+                    marquee(&painter, band.from, at, theme::ACCENT);
                 }
             }
             if !down {
@@ -178,7 +177,7 @@ impl Paint {
             }
         }
         let mark = EStroke::new(2.0, theme::ACCENT);
-        for n in self.joined.links.nodes.iter().filter(|n| self.board.sel.nodes.contains(&n.id)) {
+        for n in self.joined.links.nodes.iter().filter(|n| self.board.sel.nodes.set.contains(&n.id)) {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
         for (_, r) in self.board.board_rects.iter().filter(|(id, _)| self.board.sel.canvases.contains(id)) {

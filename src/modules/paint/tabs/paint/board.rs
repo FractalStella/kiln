@@ -385,7 +385,7 @@ impl Paint {
         }
         let mut picked = None;
         let mut moved: Option<(u32, [i32; 2])> = None;
-        let shift = ui.input(|i| i.modifiers.shift);
+        let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         for (id, r) in rects.iter() {
             let is_cur = self.canvases.cur == Some(*id);
             painter.add(egui::Shape::closed_line(
@@ -449,7 +449,7 @@ impl Paint {
             if self.board.sel.canvases.contains(&id) {
                 self.move_picked([p[0] - from[0], p[1] - from[1]], picked.or(self.canvases.cur));
             } else {
-                self.move_canvas(id, p, picked);
+                self.move_canvas(id, p, picked.or(self.canvases.cur));
             }
         }
         self.nodes_ui(ui, cx);

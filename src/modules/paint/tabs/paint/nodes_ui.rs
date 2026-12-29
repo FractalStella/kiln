@@ -260,7 +260,7 @@ impl Paint {
                 painter.line_segment([rect.max - vec2(d.x, 2.0), rect.max - vec2(2.0, d.y)], EStroke::new(1.0, theme::TEXT_SECONDARY));
             }
         }
-        let shift = ui.input(|i| i.modifiers.shift);
+        let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let over_settings = cover.as_ref();
         if body.clicked() || over_settings.is_some_and(egui::Response::clicked) {
             self.click_node(node.id, shift);
@@ -521,7 +521,7 @@ impl Paint {
             ui.separator();
         }
         let picked = &self.board.sel.nodes;
-        let many = if picked.contains(&node.id) { picked.len() } else { 1 };
+        let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
         let copies = if many > 1 { format!("Duplicate {many} nodes") } else { "Duplicate node".to_string() };
         if menu::item(ui, "duplicate", &copies).clicked() {
             self.take_node(node.id, false);

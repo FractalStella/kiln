@@ -293,7 +293,8 @@ impl Paint {
                         self.board.sel.clear();
                     }
                     if boxes {
-                        let shift = modifiers.shift || ctx.input(|i| i.modifiers.shift);
+                        let more = |m: egui::Modifiers| m.shift || m.command;
+                        let shift = more(modifiers) || ctx.input(|i| more(i.modifiers));
                         self.begin_band(pos, shift);
                     } else if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.view.zoom });
