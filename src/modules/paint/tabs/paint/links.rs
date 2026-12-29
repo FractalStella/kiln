@@ -32,13 +32,29 @@ pub struct Links {
     pub right_to_left: bool,
 }
 
-/// Which way a new page goes in from the canvas it was pulled from.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Which socket an arrow is pulled from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Way {
-    /// Out of the canvas: to its next page, or to a node.
+    /// Out of it: from a canvas to its next page, from a node to another one.
     Out,
-    /// Into it: from the page before.
+    /// Into it: from the page before, or what feeds a node.
     In,
+    /// Out of a canvas to a node, from a socket of its own so these wires keep clear of the pages.
+    Give,
+}
+
+impl Way {
+    /// The arrow points away from where it is pulled.
+    pub fn goes_out(self) -> bool {
+        self != Way::In
+    }
+}
+
+impl Arrow {
+    /// The socket it leaves from.
+    pub fn leaves(&self) -> Way {
+        if matches!((self.from, self.to), (End::Canvas(_), End::Node(_))) { Way::Give } else { Way::Out }
+    }
 }
 
 impl Links {
@@ -151,7 +167,7 @@ impl Links {
     /// Puts the unjoined canvas `new` beside `canvas`, between it and the page that was there.
     pub fn insert(&mut self, canvas: u32, new: u32, way: Way) {
         let (before, after) = match way {
-            Way::Out => (Some(canvas), self.next(canvas)),
+            Way::Out | Way::Give => (Some(canvas), self.next(canvas)),
             Way::In => (self.previous(canvas), Some(canvas)),
         };
         // `new` has no arrows and the neighbours were joined already, so neither can be refused.

@@ -57,7 +57,7 @@ fn fs(v: V) -> @location(0) vec4<f32> {
     let lit = min(0.36 + 0.64 * facing, 1.06) * v.light;
     let half_way = normalize(to_lamp + to_eye);
     let gloss = u.booklet.w;
-    let shine = gloss * (0.30 * pow(max(dot(n, half_way), 0.0), 90.0) + 0.05 * pow(1.0 - max(dot(n, to_eye), 0.0), 4.0));
+    let shine = gloss * (0.16 * pow(max(dot(n, half_way), 0.0), 90.0) + 0.05 * pow(1.0 - max(dot(n, to_eye), 0.0), 4.0));
     return vec4<f32>(encode(printed * lit + vec3<f32>(shine * v.light)), 1.0);
 }
 

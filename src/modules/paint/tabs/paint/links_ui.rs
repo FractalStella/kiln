@@ -23,6 +23,9 @@ const WIRE_HIT: f32 = 6.0;
 /// A new node's width beside the canvas it was pulled from.
 const NODE_PART: f32 = 0.5;
 
+/// The sockets a canvas or a node may have.
+const WAYS: [Way; 3] = [Way::Out, Way::In, Way::Give];
+
 /// What the board joins, and what is being done with it.
 #[derive(Default)]
 pub(super) struct Joined {
@@ -165,7 +168,7 @@ impl Paint {
 
     /// Which side of a canvas a socket is on, on screen: 1 for the right one. Booklets read from right to left go left.
     fn side(&self, end: End, way: Way) -> f32 {
-        let forward = if way == Way::Out { 1.0 } else { -1.0 };
+        let forward = if way.goes_out() { 1.0 } else { -1.0 };
         match end {
             End::Node(_) => forward,
             End::Canvas(_) if self.joined.links.right_to_left != self.view.flip_view => -forward,
@@ -183,12 +186,13 @@ impl Paint {
                 if half.y * 2.0 < SOCKETS_FROM {
                     return None;
                 }
-                let out = self.turn(vec2(side, 0.0), self.view.rot);
-                Some((self.board_centre(*r) + out * (half.x + SOCKET_OUT), out))
+                let (out, edge) = if way == Way::Give { (vec2(0.0, 1.0), half.y) } else { (vec2(side, 0.0), half.x) };
+                let out = self.turn(out, self.view.rot);
+                Some((self.board_centre(*r) + out * (edge + SOCKET_OUT), out))
             }
             End::Node(id) => {
                 let node = self.joined.links.node(id)?;
-                if way == Way::Out && !node.kind.gives_colours() {
+                if way == Way::Give || (way == Way::Out && !node.kind.gives_colours()) {
                     return None;
                 }
                 let r = self.node_rect(node);
@@ -201,7 +205,7 @@ impl Paint {
 
     fn socket_at(&self, p: Pos2) -> Option<(End, Way)> {
         self.ends()
-            .flat_map(|e| [(e, Way::Out), (e, Way::In)])
+            .flat_map(|e| WAYS.map(|way| (e, way)))
             .find(|(e, way)| self.socket(*e, *way).is_some_and(|(at, _)| at.distance(p) <= SOCKET_HIT))
     }
 
@@ -214,7 +218,7 @@ impl Paint {
     }
 
     fn wire(&self, arrow: &Arrow) -> Option<Vec<Pos2>> {
-        let ((a, out), (b, into)) = (self.socket(arrow.from, Way::Out)?, self.socket(arrow.to, Way::In)?);
+        let ((a, out), (b, into)) = (self.socket(arrow.from, arrow.leaves())?, self.socket(arrow.to, Way::In)?);
         Some(nodekit::path_between(a, out, b, into))
     }
 
@@ -284,7 +288,7 @@ impl Paint {
             }
         }
         for end in self.ends().collect::<Vec<_>>() {
-            for way in [Way::Out, Way::In] {
+            for way in WAYS {
                 self.socket_ui(ui, &painter, cx, end, way);
             }
         }
@@ -293,7 +297,7 @@ impl Paint {
     }
 
     fn arrows_at(&self, end: End, way: Way) -> Vec<Arrow> {
-        let at = |a: &&Arrow| if way == Way::Out { a.from == end } else { a.to == end };
+        let at = |a: &&Arrow| if way.goes_out() { a.from == end && a.leaves() == way } else { a.to == end };
         self.joined.links.arrows.iter().filter(at).copied().collect()
     }
 
@@ -301,17 +305,18 @@ impl Paint {
         let Some((at, _)) = self.socket(end, way).filter(|(at, _)| self.view.canvas_rect.contains(*at)) else { return };
         let joined = self.arrows_at(end, way);
         let spot = ERect::from_center_size(at, egui::Vec2::splat(SOCKET_HIT * 2.0)).intersect(self.view.canvas_rect);
-        let resp = ui.interact(spot, egui::Id::unique(("paint_board_socket", end, way == Way::Out)), Sense::click_and_drag());
+        let resp = ui.interact(spot, egui::Id::unique(("paint_board_socket", end, way)), Sense::click_and_drag());
         let does = match (end, way) {
-            (End::Canvas(_), Way::Out) => "Drag to the next page or a node, click to add one",
+            (End::Canvas(_), Way::Out) => "Drag to the next page, click to add one",
+            (End::Canvas(_), Way::Give) => "Drag to a node, click to add one",
             (End::Canvas(_), Way::In) => "Drag to the page before, click to add one",
-            (End::Node(_), Way::Out) => "Drag to a node that takes colours, click to add one",
+            (End::Node(_), Way::Out | Way::Give) => "Drag to a node that takes colours, click to add one",
             (End::Node(_), Way::In) => "Drag to a canvas, click to open one",
         };
         let mut tip = does.to_string();
         for a in &joined {
-            let other = if way == Way::Out { a.to } else { a.from };
-            tip.push_str(&format!("\n{} {}", if way == Way::Out { "To" } else { "From" }, self.end_name(other, cx)));
+            let other = if way.goes_out() { a.to } else { a.from };
+            tip.push_str(&format!("\n{} {}", if way.goes_out() { "To" } else { "From" }, self.end_name(other, cx)));
         }
         if !joined.is_empty() {
             tip.push_str("\nRight-click to cut");
@@ -330,7 +335,7 @@ impl Paint {
             self.joined.drop = None;
             // An arrow that comes in is taken off, as in node graphs; one that goes out is pulled anew.
             let was = joined.last().copied().filter(|_| way == Way::In);
-            let (from, way) = was.map_or((end, way), |a| (a.from, Way::Out));
+            let (from, way) = was.map_or((end, way), |a| (a.from, a.leaves()));
             self.joined.pull = Some(Pull { from, way, was });
         }
     }
@@ -345,13 +350,15 @@ impl Paint {
             return;
         };
         let target = self.end_at(at).filter(|t| *t != from);
-        let ends = |t: End| if way == Way::Out { (from, t) } else { (t, from) };
+        let ends = |t: End| if way.goes_out() { (from, t) } else { (t, from) };
         let refused = target.and_then(|t| {
             let (a, b) = ends(t);
             self.joined.links.refuses(a, b)
         });
         if down {
-            let into = target.and_then(|t| self.socket(t, if way == Way::Out { Way::In } else { Way::Out })).filter(|_| refused.is_none());
+            let into = target
+                .and_then(|t| self.socket(t, if way.goes_out() { Way::In } else { Arrow { from: t, to: from }.leaves() }))
+                .filter(|_| refused.is_none());
             let (end, into) = into.unwrap_or((at, -out));
             let mut line = nodekit::path_between(start, out, end, into);
             if way == Way::In {
@@ -400,59 +407,68 @@ impl Paint {
         let links = &self.joined.links;
         let mut picked: Option<Want> = None;
         let mut node = None;
-        let shown = menu::at_point(ctx, egui::Id::unique("paint_board_add"), at, if way == Way::Out { "Next" } else { "Before" }, |ui| {
-            if let End::Canvas(id) = from {
-                let chain = links.chain(id);
-                let mut page = |ui: &mut egui::Ui, free: bool, icon: &str, name: &str, role: Role| {
-                    let row = menu::item_if(ui, free, icon, name)
-                        .on_disabled_hover_text(format!("This booklet has a {}", name.trim_start_matches("New ")));
-                    if row.clicked() {
-                        picked = Some(Want::Page { from: id, way, role, place });
-                    }
-                };
-                page(ui, true, "portrait", "New page", Role::Page);
-                page(ui, true, "landscape", "New double page", Role::Double);
-                let free = |role: Role| chain.iter().all(|c| links.role(*c) != role);
-                // A cover goes to the front and a back cover to the end, wherever the arrow came from.
-                page(ui, free(Role::Cover), "image", "New cover", Role::Cover);
-                page(ui, free(Role::BackCover), "image", "New back cover", Role::BackCover);
-            }
-            if matches!((from, way), (End::Canvas(_), _) | (End::Node(_), Way::In)) {
-                let away: Vec<(u32, String)> = cx
-                    .shared
-                    .textures
-                    .iter()
-                    .filter(|t| !self.canvases.open.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
-                    .map(|t| (t.id, t.name.clone()))
-                    .collect();
-                if !away.is_empty() {
-                    menu::sub(ui, "open", "Open a canvas", |ui| {
-                        for (id, name) in &away {
-                            if menu::item(ui, "", name).clicked() {
-                                picked = Some(Want::Open { id: *id, from, way, place });
-                            }
+        let shown = menu::at_point(
+            ctx,
+            egui::Id::unique("paint_board_add"),
+            at,
+            match (from, way) {
+                (End::Canvas(_), Way::Out) => "Next page",
+                (End::Canvas(_), Way::In) => "Page before",
+                _ => "Add a node",
+            },
+            |ui| {
+                if let End::Canvas(id) = from
+                    && way != Way::Give
+                {
+                    let chain = links.chain(id);
+                    let mut page = |ui: &mut egui::Ui, free: bool, icon: &str, name: &str, role: Role| {
+                        let row = menu::item_if(ui, free, icon, name)
+                            .on_disabled_hover_text(format!("This booklet has a {}", name.trim_start_matches("New ")));
+                        if row.clicked() {
+                            picked = Some(Want::Page { from: id, way, role, place });
                         }
-                    });
+                    };
+                    page(ui, true, "portrait", "New page", Role::Page);
+                    page(ui, true, "landscape", "New double page", Role::Double);
+                    let free = |role: Role| chain.iter().all(|c| links.role(*c) != role);
+                    // A cover goes to the front and a back cover to the end, wherever the arrow came from.
+                    page(ui, free(Role::Cover), "image", "New cover", Role::Cover);
+                    page(ui, free(Role::BackCover), "image", "New back cover", Role::BackCover);
                 }
-            }
-            let kinds: Vec<Kind> = Kind::ALL
-                .into_iter()
-                .filter(|k| match (from, way) {
-                    (End::Canvas(_), Way::Out) => k.takes_pictures(),
-                    (End::Canvas(_), Way::In) => false,
-                    (End::Node(_), Way::Out) => k.takes_colours(),
-                    (End::Node(id), Way::In) => k.gives_colours() && links.node(id).is_some_and(|n| n.kind.takes_colours()),
-                })
-                .collect();
-            if matches!(from, End::Canvas(_)) && !kinds.is_empty() {
-                ui.separator();
-            }
-            for kind in kinds {
-                if menu::item(ui, kind.glyph(), kind.label()).on_hover_text(kind.tip()).clicked() {
-                    node = Some(kind);
+                if matches!((from, way), (End::Canvas(_), Way::Out | Way::In) | (End::Node(_), Way::In)) {
+                    let away: Vec<(u32, String)> = cx
+                        .shared
+                        .textures
+                        .iter()
+                        .filter(|t| !self.canvases.open.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
+                        .map(|t| (t.id, t.name.clone()))
+                        .collect();
+                    if !away.is_empty() {
+                        menu::sub(ui, "open", "Open a canvas", |ui| {
+                            for (id, name) in &away {
+                                if menu::item(ui, "", name).clicked() {
+                                    picked = Some(Want::Open { id: *id, from, way, place });
+                                }
+                            }
+                        });
+                    }
                 }
-            }
-        });
+                let kinds: Vec<Kind> = Kind::ALL
+                    .into_iter()
+                    .filter(|k| match (from, way) {
+                        (End::Canvas(_), Way::Give) => k.takes_pictures(),
+                        (End::Canvas(_), Way::Out | Way::In) => false,
+                        (End::Node(_), Way::Out | Way::Give) => k.takes_colours(),
+                        (End::Node(id), Way::In) => k.gives_colours() && links.node(id).is_some_and(|n| n.kind.takes_colours()),
+                    })
+                    .collect();
+                for kind in kinds {
+                    if menu::item(ui, kind.glyph(), kind.label()).on_hover_text(kind.tip()).clicked() {
+                        node = Some(kind);
+                    }
+                }
+            },
+        );
         let outside = was_ready
             && pressed.is_some_and(|p| !shown.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l.order < egui::Order::Foreground));
         if let Some(kind) = node {
@@ -492,7 +508,7 @@ impl Paint {
         });
         let links = self.joined.edit();
         let id = links.add_node(kind, [at.x as i32, at.y as i32], width as i32);
-        let (a, b) = if way == Way::Out { (from, End::Node(id)) } else { (End::Node(id), from) };
+        let (a, b) = if way.goes_out() { (from, End::Node(id)) } else { (End::Node(id), from) };
         // The menu offers only kinds that can be joined.
         let _ = links.connect(a, b);
         if kind == Kind::Note {
@@ -552,7 +568,7 @@ impl Paint {
     /// Where a canvas `size` large goes when it is joined to `beside`: at `place`, where its arrow was let go, else next
     /// to it, with the pages after it moved on.
     fn place_joined(&mut self, from: u32, beside: u32, way: Way, size: egui::Vec2, place: Option<Pos2>) -> [i32; 2] {
-        let right = (way == Way::Out) != self.joined.links.right_to_left;
+        let right = way.goes_out() != self.joined.links.right_to_left;
         if let Some(p) = place {
             let x = if right { p.x } else { p.x - size.x };
             return [x as i32, (p.y - size.y * 0.5) as i32];
@@ -626,7 +642,7 @@ impl Paint {
             }
         };
         let links = self.joined.edit();
-        let (a, b) = if way == Way::Out { (from, End::Canvas(id)) } else { (End::Canvas(id), from) };
+        let (a, b) = if way.goes_out() { (from, End::Canvas(id)) } else { (End::Canvas(id), from) };
         let joined = links.connect(a, b);
         self.join_canvas(id, size, at);
         if let Err(why) = joined {

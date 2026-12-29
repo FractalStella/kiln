@@ -9,7 +9,7 @@ use super::*;
 /// The least room between canvases, in board pixels.
 const GAP: f32 = 48.0;
 /// The room beside a canvas as a part of its width, so the sockets and an arrow fit between large pages.
-const GAP_PART: f32 = 0.12;
+const GAP_PART: f32 = 0.25;
 const HEAD: f32 = 22.0;
 const HEAD_MIN_W: f32 = 70.0;
 const HEAD_ROUND: f32 = 4.0;
