@@ -39,6 +39,7 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `publish/`: building the game for players, and sending the builds to itch.io and Steam.
 - `merge/`: makes one file of two versions, when two people changed the same document, scene or JSON file. It asks about a picture that both changed, and never mixes them. A module says what it numbers in its documents and what points at it (`crates/merge/src/items.rs`).
 - `sharing/`: a project that several people work on through git. It gives `git/` what the folders above know: how files are merged, and which drawing data a commit needs. It also does the merging for git in a terminal, and puts a project on GitHub.
+- `undo/`: undo and redo for every module: the names and times of the steps, how many are kept, and how much memory they may use. It knows nothing about the interface.
 - `look/`: how everything looks: colours, sizes, densities, fonts, icons, and what a row or a button looks like in each state. It holds no controls. `docs/design.md` has the rules.
 - `controls/`: everything the user works with: buttons, menus, dialogs, windows, fields, sliders, lists, tabs, tips, the colour picker and the calendar. No other folder makes a control (a test checks it).
 - `panels/`: the panels around the work of a module: docks that the user moves, folds, floats and puts in windows of their own, workspaces, what happens in a small window, and the bars, the column of tools and the tabs of open documents. A module gives a list of panels and draws what is in them (`Content` in `crates/panels/src/panel.rs`); it saves the layout itself.
@@ -54,7 +55,22 @@ Some helpers of `old/` have no copy here, because a crate does the job. A piece 
 
 `docs/dependencies.md` lists every crate they use, with its licence and what it is for.
 
-Build and test them all with `cargo test --workspace`. `.github/workflows/rework.yml` does the same on Linux and Windows for every push to `architecture`. Each folder has its own job on each system ("base / Windows"), and the run's page names the tests that failed.
+## Commands
+Run them in the root folder of the repository, on the `architecture` branch.
+
+| To | Run |
+|---|---|
+| open the gallery, where every control can be tried | `cargo run -p kiln_gallery --example gallery` |
+| open its page of panels and bars | `cargo run -p kiln_gallery --example gallery -- panels` |
+| run all tests | `cargo test --workspace` |
+| run the tests of one folder, here `crates/panels` | `cargo test -p kiln_panels` |
+| run one test by its name | `cargo test -p kiln_panels name_of_the_test` |
+| look for mistakes that compile | `cargo clippy --workspace --all-targets` |
+| put the code in shape | `cargo fmt --all` |
+
+Kiln itself cannot be started from this branch yet: its window has not moved.
+
+`.github/workflows/rework.yml` runs the tests on Linux and Windows for every push to `architecture`, unless its last commit says `[skip ci]`. Each folder has its own job on each system ("base / Windows"), and the run's page names the tests that failed.
 
 ## Licence
 Closed source, all rights reserved: see `LICENCE.md`. The only exception is the scripts in `old/tools/blender/`, which are GPL-3.0-or-later.
