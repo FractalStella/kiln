@@ -32,7 +32,7 @@ const INDENT: f32 = 12.0;
 pub(super) const ROW: f32 = 22.0;
 /// A node this small on screen is only its title and what it shows: its other words would not be read, and its dots,
 /// which keep their size, would not fit their rows.
-const WORDS_FROM: f32 = 0.9;
+const WORDS_FROM: f32 = 0.8;
 /// The title of a small node keeps this height and this size of words on screen, as far as the node has room.
 const SMALL_HEAD: f32 = 20.0;
 const SMALL_HEAD_PART: f32 = 0.4;
@@ -211,7 +211,7 @@ impl Paint {
             t >= SLOW
         });
         // What it shows is from before a change: it says so when the new one takes its time.
-        let label = if slow { format!("{label} · {WORKING}") } else { label.to_string() };
+        let label = if slow && self.joined.nodes.made(node.id).is_some() { format!("{label} · {WORKING}") } else { label.to_string() };
         let label = label.as_str();
         let words = open(rect);
         if !words {
@@ -358,6 +358,8 @@ impl Paint {
                     self.compare_body(ui, painter, node, room, t.id(), k);
                 }
             }
+            // Marks alone would say nothing.
+            Some(Made::Print(_)) if !words => {}
             Some(Made::Print(lines)) => {
                 for (row, f) in lines.iter().enumerate() {
                     let y = room.top() + (row as f32 + 0.5) * LINE * k;
