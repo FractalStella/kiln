@@ -1,6 +1,7 @@
-//! Detail and stylize filters: Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Colour fringes.
+//! Detail and stylize filters: Paint smoothing, Despeckle, Light rays, Star glints, Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Colour fringes.
 //! Plain functions over `Img` like the rest of `adjust`; alpha is kept (or, for Pixelate and Glow, weighted).
 use super::adjust::luma;
+use super::blurs;
 use super::ops::{self, Img};
 use rayon::prelude::*;
 
@@ -109,18 +110,21 @@ pub fn vignette(img: &mut Img, amount: f32, soft: f32) {
     });
 }
 
-/// Soft glow: the parts lighter than `threshold` (0 to 100 %) are blurred by `radius` and screened over the picture
-/// at `amount` %. On a transparent layer the glow also spills past the shape (it adds alpha).
-pub fn glow(img: &mut Img, radius: f32, amount: f32, threshold: f32) {
+/// The parts lighter than `threshold` (0 to 100 %), the lighter the more of them.
+fn bright_parts(img: &Img, threshold: f32) -> Img {
     let t = threshold / 100.0;
     let mut bright = img.clone();
     bright.d.par_chunks_mut(4).for_each(|p| {
         let k = if t >= 1.0 { 0.0 } else { ((luma(p) - t) / (1.0 - t)).clamp(0.0, 1.0) };
         p[3] = (p[3] as f32 * k).round() as u8;
     });
-    ops::blur(&mut bright, radius);
+    bright
+}
+
+/// Screens `light` over the picture at `amount` %. It adds alpha where the picture has none.
+fn shine(img: &mut Img, light: &Img, amount: f32) {
     let a = amount / 100.0;
-    img.d.par_chunks_mut(4).zip(bright.d.par_chunks(4)).for_each(|(p, g)| {
+    img.d.par_chunks_mut(4).zip(light.d.par_chunks(4)).for_each(|(p, g)| {
         let ga = (g[3] as f32 / 255.0 * a).min(1.0);
         let pa = p[3] as f32 / 255.0;
         let out = pa + ga * (1.0 - pa);
@@ -134,6 +138,158 @@ pub fn glow(img: &mut Img, radius: f32, amount: f32, threshold: f32) {
             p[c] = (pm / out * 255.0).round().clamp(0.0, 255.0) as u8;
         }
         p[3] = (out * 255.0).round() as u8;
+    });
+}
+
+/// Soft glow: the parts lighter than `threshold` (0 to 100 %) are blurred by `radius` and screened over the picture
+/// at `amount` %. On a transparent layer the glow also spills past the shape (it adds alpha).
+pub fn glow(img: &mut Img, radius: f32, amount: f32, threshold: f32) {
+    let mut bright = bright_parts(img, threshold);
+    ops::blur(&mut bright, radius);
+    shine(img, &bright, amount);
+}
+
+/// Light rays: the bright parts streaked away from the point `from` (percent of the picture) and screened over it.
+pub fn light_rays(img: &mut Img, [length, amount, threshold]: [f32; 3], from: [f32; 2]) {
+    let mut rays = bright_parts(img, threshold);
+    blurs::radial_blur(&mut rays, blurs::Radial::Zoom, length, from.map(|v| v / 100.0));
+    shine(img, &rays, amount);
+}
+
+/// Bright spots this wide give a star of full strength at 100 %.
+const GLINT: f32 = 4.0;
+
+/// Star glints: every bright spot streaks out to `points` sides, up to half of `size` pixels, turned by `turn` degrees.
+pub fn star_glints(img: &mut Img, [size, points, turn, amount, threshold]: [f32; 5]) {
+    let bright = bright_parts(img, threshold);
+    let lines = (points / 2.0).round().max(1.0) as usize;
+    for n in 0..lines {
+        let mut line = bright.clone();
+        let angle = turn + 180.0 * n as f32 / lines as f32;
+        // Twice half as far, so that the ends fade.
+        blurs::motion_blur(&mut line, angle, size / 2.0);
+        blurs::motion_blur(&mut line, angle, size / 2.0);
+        // The blur spreads a spot along the whole line, which makes it that much fainter.
+        shine(img, &line, amount * (size / GLINT).max(1.0));
+    }
+}
+
+/// The rows worked on in one go by `smooth`: their sums stay small.
+const BAND: usize = 64;
+
+/// Paint smoothing: every pixel takes the mean of the most even of the four squares of `r` pixels it is a corner of
+/// (Kuwahara and others, 1976), so patches get even and edges stay crisp. Alpha is kept.
+pub fn smooth(img: &mut Img, r: usize) {
+    let (w, h) = (img.w.max(0) as usize, img.h.max(0) as usize);
+    if r == 0 || w == 0 {
+        return;
+    }
+    let src = img.d.clone();
+    img.d.par_chunks_mut(w * 4 * BAND).enumerate().for_each(|(band, out)| {
+        let top = band * BAND;
+        let rows = out.len() / (w * 4);
+        let (from, to) = (top.saturating_sub(r), (top + rows + r).min(h));
+        // Sums over everything above and left of a corner: colour times alpha, lightness, its square, alpha.
+        let wide = w + 1;
+        let mut sums = vec![[0f64; 6]; wide * (to - from + 1)];
+        for y in from..to {
+            let mut line = [0f64; 6];
+            for x in 0..w {
+                let p = &src[(y * w + x) * 4..][..4];
+                let (a, l) = (f64::from(p[3]) / 255.0, f64::from(luma(p)));
+                let add = [f64::from(p[0]) * a, f64::from(p[1]) * a, f64::from(p[2]) * a, l * a, l * l * a, a];
+                let above = sums[(y - from) * wide + x + 1];
+                line = std::array::from_fn(|k| line[k] + add[k]);
+                sums[(y - from + 1) * wide + x + 1] = std::array::from_fn(|k| above[k] + line[k]);
+            }
+        }
+        let square = |x0: usize, y0: usize, x1: usize, y1: usize| -> [f64; 6] {
+            let at = |x: usize, y: usize| sums[(y - from) * wide + x];
+            let (a, b, c, d) = (at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1));
+            std::array::from_fn(|k| d[k] - b[k] - c[k] + a[k])
+        };
+        for (i, p) in out.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i % w, top + i / w);
+            let (x0, y0, x1, y1) = (x.saturating_sub(r), y.saturating_sub(r), (x + r + 1).min(w), (y + r + 1).min(h));
+            let four = [square(x0, y0, x + 1, y + 1), square(x, y0, x1, y + 1), square(x0, y, x + 1, y1), square(x, y, x1, y1)];
+            let uneven = |s: &[f64; 6]| s[4] / s[5] - (s[3] / s[5]).powi(2);
+            let best = four.iter().filter(|s| s[5] > 1e-6).min_by(|a, b| uneven(a).total_cmp(&uneven(b)));
+            if let Some(s) = best.filter(|_| p[3] > 0) {
+                for k in 0..3 {
+                    p[k] = (s[k] / s[5]).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+    });
+}
+
+/// How often each value is there, also counted by sixteens so that the middle one is found quickly.
+struct Counts {
+    each: [u16; 256],
+    by_16: [u16; 16],
+    all: u16,
+}
+
+impl Counts {
+    fn add(&mut self, v: u8, by: i16) {
+        let add = |n: &mut u16| *n = n.wrapping_add_signed(by);
+        add(&mut self.each[v as usize]);
+        add(&mut self.by_16[v as usize / 16]);
+        add(&mut self.all);
+    }
+    fn middle(&self) -> Option<u8> {
+        let mut left = self.all / 2;
+        let block = self.by_16.iter().position(|n| {
+            if left < *n {
+                true
+            } else {
+                left -= n;
+                false
+            }
+        })?;
+        let v = self.each[block * 16..][..16].iter().position(|n| {
+            if left < *n {
+                true
+            } else {
+                left -= n;
+                false
+            }
+        })?;
+        Some((block * 16 + v) as u8)
+    }
+}
+
+/// Despeckle: every pixel takes the middle value of the square round it, `r` pixels to each side.
+pub fn despeckle(img: &mut Img, r: usize) {
+    let (w, h) = (img.w.max(0) as usize, img.h.max(0) as usize);
+    if r == 0 || w == 0 {
+        return;
+    }
+    let src = img.d.clone();
+    img.d.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+        let mut counts = [0; 4].map(|_| Counts { each: [0; 256], by_16: [0; 16], all: 0 });
+        let mut column = |counts: &mut [Counts; 4], x: usize, by: i16| {
+            for yy in y.saturating_sub(r)..(y + r + 1).min(h) {
+                let p = &src[(yy * w + x) * 4..][..4];
+                counts[3].add(p[3], by);
+                // What is clear has no colour to count.
+                if p[3] > 0 {
+                    (0..3).for_each(|k| counts[k].add(p[k], by));
+                }
+            }
+        };
+        (0..r.min(w)).for_each(|x| column(&mut counts, x, 1));
+        for (x, p) in row.chunks_exact_mut(4).enumerate() {
+            if x + r < w {
+                column(&mut counts, x + r, 1);
+            }
+            if x > r {
+                column(&mut counts, x - r - 1, -1);
+            }
+            for (v, c) in p.iter_mut().zip(&counts) {
+                *v = c.middle().unwrap_or(*v);
+            }
+        }
     });
 }
 

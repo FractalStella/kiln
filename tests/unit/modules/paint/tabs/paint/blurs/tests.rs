@@ -35,3 +35,17 @@ fn clear_pixels_do_not_darken_the_edge() {
     motion_blur(&mut img, 90.0, 6.0);
     assert!(img.d.chunks(4).filter(|p| p[3] > 0).all(|p| p[0] == 255));
 }
+
+#[test]
+fn a_lens_bends_round_the_middle() {
+    let mut img = Img { w: 65, h: 65, d: (0..65 * 65).flat_map(|i| [(i % 65) as u8, 0, 0, 255]).collect() };
+    let was = img.d.clone();
+    lens_bend(&mut img, 100.0);
+    let at = |x: usize| img.d[(32 * 65 + x) * 4];
+    assert_eq!(at(32), 32);
+    assert!(at(42) < 40 && at(22) > 24, "larger in the middle: {} {}", at(22), at(42));
+    lens_bend(&mut img, 0.0);
+    img.d.copy_from_slice(&was);
+    lens_bend(&mut img, 0.0);
+    assert_eq!(img.d, was);
+}

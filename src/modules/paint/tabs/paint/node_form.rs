@@ -84,9 +84,8 @@ impl Paint {
         if a.kind != was && a.kind == adjust::Kind::Halftone {
             a.params.halftone.colour = self.col.c1;
         }
-        // Which channel or tone is being edited is the panels', not the node's.
-        let kept = (a.params.channel, a.params.tone);
-        (a.params.channel, a.params.tone) = (self.adjust.channel, self.adjust.tone);
+        let kept = a.params.clone();
+        a.params.show_as(&self.adjust);
         let looked = self.joined.nodes.looked(node.id);
         // A screentone keeps the colour it was picked with, or it would change with the brush.
         let first = if a.kind == adjust::Kind::Halftone { a.params.halftone.colour } else { self.col.c1 };
@@ -96,8 +95,8 @@ impl Paint {
             brush: [self.col.c2, first],
         };
         adjust_form::form(ui, a.kind, &mut a.params, &picture);
-        (self.adjust.channel, self.adjust.tone) = (a.params.channel, a.params.tone);
-        (a.params.channel, a.params.tone) = kept;
+        self.adjust.show_as(&a.params);
+        a.params.show_as(&kept);
     }
 
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {

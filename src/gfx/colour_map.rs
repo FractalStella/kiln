@@ -15,6 +15,8 @@ pub enum Map {
     /// What the shadows, middle tones and highlights move by, in RGB steps of 255. `keep_light` then puts the
     /// lightness back, so only the colour moves.
     Balance { push: [[f32; 3]; 3], keep_light: bool },
+    /// For each hue (a 255th of the circle) how far it turns, how vivid and how light it gets; 128 is as it was.
+    ByHue(Box<[[u8; 3]; 256]>),
 }
 
 /// The lightness of an sRGB colour, 0 to 1.
@@ -28,6 +30,12 @@ pub fn tone_weights(l: f32) -> [f32; 3] {
     let h = ((l - 0.5) * 2.0).clamp(0.0, 1.0);
     [s, 1.0 - s - h, h]
 }
+
+/// What the middle of a `ByHue` table stands for, and how many degrees one step of its first number turns a hue.
+const AS_IT_WAS: f32 = 128.0;
+const TURN_STEP: f32 = 0.5;
+/// At 100 Colour by hue makes the colours of a hue lighter or darker by this much of the whole range.
+const HUE_LIGHT: f32 = 0.3;
 
 fn to_byte(v: f32) -> u8 {
     v.round().clamp(0.0, 255.0) as u8
@@ -77,6 +85,21 @@ impl Map {
     pub fn light(f: impl Fn(u8) -> [u8; 3]) -> Map {
         Map::Light(Box::new(std::array::from_fn(|v| f(v as u8))))
     }
+    /// From how far each of six hues (red, yellow, green, cyan, blue, magenta) turns towards the next, and how vivid and
+    /// how light it gets, -100 to 100; what is between two of them gets some of both.
+    pub fn by_hue(six: &[[f32; 3]; 6]) -> Map {
+        Map::ByHue(Box::new(std::array::from_fn(|v| {
+            let at = v as f32 / 255.0 * 6.0;
+            let (n, t) = (at as usize, at.fract());
+            let t = t * t * (3.0 - 2.0 * t);
+            // One hue to the next is 60 degrees.
+            let full = [60.0 / TURN_STEP, 127.0, 127.0];
+            std::array::from_fn(|k| {
+                let part = (six[n % 6][k] * (1.0 - t) + six[(n + 1) % 6][k] * t) / 100.0;
+                to_byte(AS_IT_WAS + part * full[k])
+            })
+        })))
+    }
     /// What `c` (sRGB) becomes.
     pub fn at(&self, c: [u8; 3]) -> [u8; 3] {
         match self {
@@ -94,6 +117,13 @@ impl Map {
                 let turned = from_hsl([h + hue, (s * (100.0 + sat) / 100.0).clamp(0.0, 1.0), l]);
                 let pull = ((100.0 + con) / 100.0).powi(2);
                 turned.map(|v| to_byte(((v * 255.0 + bri * 2.55) - 128.0) * pull + 128.0))
+            }
+            Map::ByHue(t) => {
+                let [h, s, l] = to_hsl(c.map(|v| v as f32 / 255.0));
+                let [turn, vivid, light] = t[to_byte(h / 360.0 * 255.0) as usize].map(|v| v as f32 - AS_IT_WAS);
+                // Greys have no hue, so the paler a colour is the less it gets lighter.
+                let l = (l + light / 127.0 * HUE_LIGHT * s).clamp(0.0, 1.0);
+                from_hsl([h + turn * TURN_STEP, (s * (1.0 + vivid / 127.0)).clamp(0.0, 1.0), l]).map(|v| to_byte(v * 255.0))
             }
             Map::Balance { push, keep_light } => {
                 let was = luma(&c);
@@ -121,7 +151,7 @@ impl Map {
             .flat_map(|v| {
                 let [r, g, b] = match self {
                     Map::Channels(t) => std::array::from_fn(|k| t[k][v]),
-                    Map::Light(t) => t[v],
+                    Map::Light(t) | Map::ByHue(t) => t[v],
                     _ => [0; 3],
                 };
                 [r, g, b, 255]
@@ -135,12 +165,13 @@ impl Map {
             Map::Light(_) => 1,
             Map::Hue { .. } => 2,
             Map::Balance { .. } => 3,
+            Map::ByHue(_) => 4,
         }
     }
     /// The settings as `correct` in gpu/layer.wgsl reads them.
     pub(super) fn uniform(&self) -> [[f32; 4]; 3] {
         match self {
-            Map::Channels(_) | Map::Light(_) => [[0.0; 4]; 3],
+            Map::Channels(_) | Map::Light(_) | Map::ByHue(_) => [[0.0; 4]; 3],
             Map::Hue { hue, sat, bri, con, colorize } => [[*hue, *sat, *bri, *con], [f32::from(*colorize), 0.0, 0.0, 0.0], [0.0; 4]],
             Map::Balance { push: [s, m, h], keep_light } => {
                 [[s[0], s[1], s[2], f32::from(*keep_light)], [m[0], m[1], m[2], 0.0], [h[0], h[1], h[2], 0.0]]

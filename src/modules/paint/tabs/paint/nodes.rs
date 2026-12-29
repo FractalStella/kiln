@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod colours;
 mod make;
 mod masks;
+mod pictures;
+mod repair;
 mod specs;
 mod telling;
 pub use masks::Mask;
@@ -26,6 +28,11 @@ pub use specs::{NODE_GROUPS, Set, packed};
 pub enum Kind {
     Layers,
     Filter,
+    Generate,
+    CleanLines,
+    Warp,
+    Repair,
+    Tidy,
     Switch,
     Correction,
     Recolour,
@@ -135,8 +142,7 @@ impl Node {
     fn settings(&self) -> Node {
         let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], ..self.clone() };
         if let Some(a) = &mut n.adjust {
-            // Which channel or tone is being edited.
-            (a.params.channel, a.params.tone) = (0, 0);
+            a.params.show_as(&Params::default());
         }
         n
     }
@@ -155,6 +161,8 @@ pub struct Pic {
     pub rgba: Arc<Vec<u8>>,
 }
 
+/// What a picture for the screen has.
+const SCREEN_DPI: u32 = 72;
 /// Pictures are looked at no larger than this: enough for their colours and for a node on screen.
 const LOOKED_AT: usize = 512;
 
@@ -165,6 +173,11 @@ impl Pic {
     fn small(&self) -> Img {
         let (w, h, d) = ops::thumb(self.w as usize, self.h as usize, &self.rgba, LOOKED_AT);
         Img { w: w as i32, h: h as i32, d }
+    }
+    /// A picture that was made from no canvas.
+    fn new(img: Img, name: &str) -> Pic {
+        let (w, h) = (img.w as u32, img.h as u32);
+        Pic { id: 0, name: name.to_string(), w, h, dpi: SCREEN_DPI, role: Role::Page, rgba: Arc::new(img.d) }
     }
     /// `img`, made from this picture.
     fn made(&self, img: Img) -> Pic {

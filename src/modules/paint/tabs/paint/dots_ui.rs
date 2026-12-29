@@ -19,8 +19,9 @@ const ROW: f32 = 22.0;
 const TIGHT_ROW: f32 = 13.0;
 /// The middle of a dot from its canvas with its name in between.
 const NAMED_OUT: f32 = 104.0;
-/// What the dot that takes one more picture is called.
+/// What the dot that takes one more picture, or mask, is called.
 const ADDS: &str = "Add a picture";
+const ADDS_MASK: &str = "Add a mask";
 /// The name of a layer that was deleted while a wire leaves from it.
 pub(super) const GONE: &str = "Missing layer";
 /// The same where the only name is Picture.
@@ -326,7 +327,9 @@ impl Paint {
         let Some(takes) = kind.takes().get(place) else { return String::new() };
         match spot.wire.filter(|_| takes.many) {
             Some(wire) => self.output_name(wire.from, wire.out, cx),
-            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => ADDS.into(),
+            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => {
+                if spot.carries == Carries::Mask { ADDS_MASK } else { ADDS }.into()
+            }
             None => takes.name.into(),
         }
     }

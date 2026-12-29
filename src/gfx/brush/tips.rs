@@ -1,5 +1,6 @@
 mod shapes;
 use serde::{Deserialize, Serialize};
+pub use shapes::cells;
 
 /// The whole number at or below `v`, and what is left. Not `floor`, which calls a function on processors as old as Kiln
 /// supports: far too slow for every pixel of a big stamp.
@@ -353,7 +354,8 @@ pub const GRAINS: &[&str] = &[
     "Scale skin",
 ];
 
-fn hash(x: i32, y: i32, s: u32) -> f32 {
+/// 0 to 1 at random, the same each time for the same numbers.
+pub fn hash(x: i32, y: i32, s: u32) -> f32 {
     let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
     v ^= v >> 15;
     v = v.wrapping_mul(0x2C1B_3C6D);
@@ -369,7 +371,8 @@ fn vnoise(x: f32, y: f32, per: i32, s: u32) -> f32 {
     let b = h(x0, y0 + 1) + (h(x0 + 1, y0 + 1) - h(x0, y0 + 1)) * sx;
     t + (b - t) * sy
 }
-fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
+/// Soft noise from 0 to 1 that repeats every `per` cells: `oct` layers of it, each half as large.
+pub fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
     let (mut v, mut amp, mut f, mut tot) = (0.0, 1.0, 1.0, 0.0);
     for o in 0..oct {
         v += vnoise(x * f, y * f, per * f as i32, s + o) * amp;

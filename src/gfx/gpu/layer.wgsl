@@ -157,6 +157,13 @@ fn correct(c: vec3<f32>, kind: u32) -> vec3<f32> {
       let pull = (100.0 + con) / 100.0;
       return bytes((((turned * 255.0 + bri * 2.55) - 128.0) * pull * pull + 128.0) / 255.0);
     }
+    case 4u: {
+      let k = to_hsl(c);
+      // The numbers of colour_map.rs: 128 is as it was.
+      let m = round(row_at(k.x / 360.0) * 255.0) - 128.0;
+      let l = clamp(k.z + m.z / 127.0 * 0.3 * k.y, 0.0, 1.0);
+      return bytes(from_hsl(vec3<f32>(k.x + m.x * 0.5, clamp(k.y * (1.0 + m.y / 127.0), 0.0, 1.0), l)));
+    }
     default: {
       let was = luma3(c);
       let s = clamp((0.5 - was) * 2.0, 0.0, 1.0); let h = clamp((was - 0.5) * 2.0, 0.0, 1.0);

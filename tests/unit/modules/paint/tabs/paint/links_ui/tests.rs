@@ -236,7 +236,7 @@ fn shots_paint_story() {
         for (n, kind) in Kind::all().enumerate() {
             const ACROSS: usize = 9;
             let id = links.add_node(kind, [(n % ACROSS) as i32 * 236, 520 + (n / ACROSS) as i32 * 420], 210);
-            for c in if kind.takes()[0].many { &ids[..3] } else { &ids[1..2] } {
+            for c in if kind.takes().first().is_none_or(|t| t.many) { &ids[..3] } else { &ids[1..2] } {
                 // The nodes that take only masks have theirs below.
                 let _ = links.connect(End::Canvas(*c), End::Node(id));
             }

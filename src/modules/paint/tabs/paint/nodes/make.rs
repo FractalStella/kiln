@@ -4,8 +4,9 @@ use super::super::dots::Dot;
 use super::super::layers::Correction;
 use super::super::ops::Img;
 use super::colours::{self, Mood, WAYS};
+use super::pictures::{self, PATTERNS};
 use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, together};
-use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, masks, specs};
+use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, masks, repair, specs};
 use crate::util::color::{main_colours, main_colours_by_share};
 use std::sync::Arc;
 
@@ -48,6 +49,31 @@ impl Job {
         // A setting as a part of the whole.
         let part = |n: usize| node.value(n) / 100.0;
         Some(match node.kind {
+            Kind::Generate => {
+                let pattern = PATTERNS.get(node.picked(0)).copied().unwrap_or(PATTERNS[0]);
+                let size = (node.value(3) as i32, node.value(4) as i32);
+                picture(Pic::new(pictures::generate(pattern, size, node.value(1), node.picked(2) as u32), node.kind.label()))
+            }
+            Kind::CleanLines => {
+                let p = self.picture(0)?;
+                let mut img = p.img();
+                pictures::clean_lines(&mut img, part(0), node.ticked(1));
+                picture(p.made(img))
+            }
+            Kind::Warp => {
+                let (p, by) = (self.picture(0)?, self.picture(1)?);
+                picture(p.made(pictures::bend(&p.img(), &by.img(), node.value(0))))
+            }
+            Kind::Repair => {
+                let (p, m) = (self.picture(0)?, self.mask(1)?);
+                picture(p.made(repair::repair(&p.img(), &m, node.value(0) as i32)))
+            }
+            Kind::Tidy => {
+                let p = self.picture(0)?;
+                let mut img = p.img();
+                pictures::tidy_pixels(&mut img, node.ticked(0), node.ticked(1));
+                picture(p.made(img))
+            }
             Kind::Switch => {
                 let all = self.pictures(0);
                 picture((*all.get(node.picked(0)).or(all.last())?).clone())

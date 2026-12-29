@@ -61,3 +61,43 @@ fn glow_spills_past_a_shape_on_a_clear_layer_and_tiny_images_are_safe() {
         }
     }
 }
+
+#[test]
+fn paint_smoothing_evens_patches_and_keeps_the_edge() {
+    let mut img = split();
+    for (i, p) in img.d.chunks_exact_mut(4).enumerate() {
+        // A little grain on both sides.
+        p[0] = p[0].saturating_add((i % 3) as u8 * 4);
+    }
+    let before = img.clone();
+    smooth(&mut img, 3);
+    let steps = |img: &Img, y: usize| (0..31).map(|x| px(img, x, y)[0].abs_diff(px(img, x + 1, y)[0])).collect::<Vec<_>>();
+    let (was, now) = (steps(&before, 8), steps(&img, 8));
+    assert_eq!(now.iter().filter(|s| **s > 100).count(), 1, "one crisp edge: {now:?}");
+    let grain = |s: &[u8]| s.iter().filter(|s| **s < 100).map(|s| u32::from(*s)).sum::<u32>();
+    assert!(grain(&now) * 2 < grain(&was), "{now:?}");
+}
+
+#[test]
+fn despeckle_takes_a_speck_and_keeps_the_edge() {
+    let mut img = split();
+    let clean = img.clone();
+    img.d[(8 * 32 + 4) * 4..][..3].copy_from_slice(&[90, 200, 10]);
+    despeckle(&mut img, 1);
+    assert_eq!(img.d, clean.d);
+}
+
+#[test]
+fn rays_and_stars_light_up_what_is_beside_a_bright_spot() {
+    let mut dark = Img { w: 65, h: 65, d: [0, 0, 0, 255].repeat(65 * 65) };
+    for (x, y) in (31usize..34).flat_map(|x| (31usize..34).map(move |y| (x, y))) {
+        dark.d[(y * 65 + x) * 4..][..3].fill(255);
+    }
+    let mut star = dark.clone();
+    star_glints(&mut star, [40.0, 4.0, 0.0, 100.0, 50.0]);
+    assert!(px(&star, 42, 32)[0] > 40 && px(&star, 32, 22)[0] > 40, "along both lines");
+    assert_eq!(px(&star, 42, 42)[0], 0, "and not between them");
+    let mut rays = dark.clone();
+    light_rays(&mut rays, [50.0, 100.0, 50.0], [0.0, 50.0]);
+    assert!(px(&rays, 38, 32)[0] > 0 && px(&rays, 32, 45)[0] == 0, "away from the left edge");
+}
