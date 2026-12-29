@@ -1,5 +1,8 @@
 //! What git does with the project store, for part 4 of Projects (working with others). The store itself is `data` in
 //! `project/`, documents are `document` there. `kiln-store/` is called `project-data/` now.
+//!
+//! To solve there: `git commit -a` in a terminal leaves out new packs, so a commit can hold a drawing without its pieces. When
+//! the user then switches branch, `trim_and_seal` must not take these pieces out of the pack.
 
 use super::doc::Hash;
 use super::pack;

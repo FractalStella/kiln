@@ -36,7 +36,7 @@ const COPY_EVERY: Duration = Duration::from_secs(10 * 60);
 pub struct Document {
     /// The module it belongs to, such as `paint`.
     pub kind: String,
-    /// The Kiln that saved it.
+    /// The Kiln that saved it. When it is newer than this one, the user must be told: it can hold things that are lost here.
     pub kiln_version: Version,
     pub entries: Entries,
 }
@@ -144,12 +144,16 @@ pub fn open(path: &Path) -> Result<Opened> {
                 if lost.is_empty() {
                     return Ok(done);
                 }
-                data.recover(&lost)?;
+                // When this fails, for example because the disk is full, the document still opens with what is there.
+                let _ = data.recover(&lost);
                 Ok(if lost.iter().any(|name| data.has(name)) { put_together(texts, data) } else { done })
             })?;
             (text, entries)
         }
     };
+    if text["format"].as_u64().is_none_or(|format| format > u64::from(FORMAT)) {
+        return Err(damaged("a newer Kiln saved it, in a way that this one cannot read. Update Kiln first"));
+    }
     let kiln_version = text["version"].as_str().and_then(|version| version.parse().ok()).unwrap_or(Version::new(0, 0, 0));
     let missing = lost.into_iter().map(|Lost { entry, pieces }| Missing { entry, pieces: pieces.len() }).collect();
     Ok(Opened { document: Document { kind, kiln_version, entries }, missing })
@@ -197,15 +201,14 @@ fn project_of(path: &Path) -> Option<Project> {
 
 /// Keeps the file that a save replaces, as `<name>.bak` beside it. Saving matters more, so it does not matter when this fails.
 fn keep_old(path: &Path) {
-    if !path.is_file() {
-        return;
-    }
+    // The file itself, when the path is a link to it.
+    let Ok(file) = fs::canonicalize(path) else { return };
     let mut name = path.as_os_str().to_owned();
     name.push(".bak");
     let copy = PathBuf::from(name);
     let _ = fs::remove_file(&copy);
     // A link takes no time and no space: the save makes a new file and leaves this one alone. Not every disk has them.
-    if fs::hard_link(path, &copy).is_err() {
-        let _ = fs::copy(path, &copy);
+    if fs::hard_link(&file, &copy).is_err() {
+        let _ = fs::copy(&file, &copy);
     }
 }

@@ -43,6 +43,8 @@ const SQUARE: u32 = 256;
 const CHUNK: usize = 8 << 20;
 /// Data with more bytes than this is not written into the text.
 const MOST_IN_TEXT: usize = 4 << 20;
+/// How deep the lists and objects of data in the text can go. `serde_json` reads no more than 127, and the document adds some.
+const DEEPEST: usize = 100;
 /// The most bytes of encoded squares that stay in memory.
 const MOST_CACHED: usize = 256 << 20;
 /// The most pictures whose list of squares stays in memory.
@@ -136,7 +138,9 @@ pub fn take_apart(entries: &Entries, pieces: &mut dyn Pieces) -> Result<Value> {
 /// The text form of one entry, and its pieces that are not stored yet.
 fn take_entry_apart(bytes: &[u8], pieces: &dyn Pieces) -> (Value, Vec<New>) {
     if bytes.len() <= MOST_IN_TEXT {
-        if let Ok(data @ (Value::Object(_) | Value::Array(_))) = serde_json::from_slice(bytes) {
+        if let Ok(data @ (Value::Object(_) | Value::Array(_))) = serde_json::from_slice(bytes)
+            && is_flat_enough(&data, DEEPEST)
+        {
             return (json!({ "json": data }), vec![]);
         }
         let is_plain = |text: &&str| !text.contains(|c: char| c.is_control() && !matches!(c, '\n' | '\t' | '\r'));
@@ -146,6 +150,15 @@ fn take_entry_apart(bytes: &[u8], pieces: &dyn Pieces) -> (Value, Vec<New>) {
     }
     let picture = is_only_pixels(bytes).then(|| cut_picture(bytes, pieces)).flatten();
     picture.unwrap_or_else(|| cut_bytes(bytes))
+}
+
+/// Whether at most `depth` lists and objects are inside each other.
+fn is_flat_enough(data: &Value, depth: usize) -> bool {
+    match data {
+        Value::Object(map) => depth > 0 && map.values().all(|value| is_flat_enough(value, depth - 1)),
+        Value::Array(list) => depth > 0 && list.iter().all(|value| is_flat_enough(value, depth - 1)),
+        _ => true,
+    }
 }
 
 /// Whether a file is a PNG with 8-bit red, green, blue and opacity, and nothing else. Others, with a colour profile or a
@@ -172,7 +185,7 @@ fn is_only_pixels(bytes: &[u8]) -> bool {
 fn cut_picture(bytes: &[u8], pieces: &dyn Pieces) -> Option<(Value, Vec<New>)> {
     let key: [u8; 32] = Sha256::digest(bytes).into();
     if let Some(text) = cached(|cache| cache.pictures.get(&key).cloned()) {
-        let wanted: Vec<_> = squares(&text["picture"]).map(|(_, _, name)| name).filter(|name| !pieces.has(name)).collect();
+        let wanted: Vec<_> = squares(&text["picture"]).flatten().map(|(_, _, name)| name).filter(|name| !pieces.has(name)).collect();
         let new = cached(|cache| {
             wanted.into_iter().map(|name| Some(New { name, kind: Kind::Png, bytes: cache.squares.get(&name)?.clone() })).collect()
         });
@@ -275,13 +288,15 @@ fn put_picture_together(picture: &Value, pieces: &dyn Pieces, missing: &mut Vec<
     rgba.try_reserve_exact(size).ok()?;
     rgba.resize(size, 0);
     // A merge can leave two squares in one place. The last one counts.
-    let places: BTreeMap<_, _> = squares(picture).filter(|(x, y, _)| *x < w && *y < h).map(|(x, y, name)| ((y, x), name)).collect();
+    let places: BTreeMap<_, _> =
+        squares(picture).flatten().filter(|(x, y, _)| *x < w && *y < h).map(|(x, y, name)| ((y, x), name)).collect();
     for ((y, x), name) in places {
         let (square_w, square_h) = (SQUARE.min(w - x), SQUARE.min(h - y));
         let square = pieces.get(&name).and_then(|bytes| {
             let (w, h, pixels) = decode_rgba(&bytes)?;
-            remember_square(name, &Arc::new(bytes));
-            ((w, h) == (square_w, square_h)).then_some(pixels)
+            // Never remember other pixels under this name: they would get into the next drawing that is saved.
+            let is_right = (w, h) == (square_w, square_h) && name_of("tile/rgba8", w, h, &pixels) == name;
+            is_right.then(|| remember_square(name, &Arc::new(bytes))).map(|()| pixels)
         });
         let pixels = square.unwrap_or_else(|| {
             missing.push(name);
@@ -292,6 +307,8 @@ fn put_picture_together(picture: &Value, pieces: &dyn Pieces, missing: &mut Vec<
             rgba[start..start + line.len()].copy_from_slice(line);
         }
     }
+    // Nobody can tell which squares these were, or where.
+    missing.extend(squares(picture).filter(Option::is_none).map(|_| Name::default()));
     let bytes = png(w, h, &rgba, ExtendedColorType::Rgba8).ok()?;
     if missing.is_empty() {
         remember_picture(&bytes, &json!({ "picture": picture }));
@@ -304,11 +321,11 @@ fn pixel(w: u32, x: u32, y: u32) -> usize {
     (y as usize * w as usize + x as usize) * 4
 }
 
-/// The squares in the text form of a picture: left, top and name.
-fn squares(picture: &Value) -> impl Iterator<Item = (u32, u32, Name)> {
+/// The squares in the text form of a picture: left, top and name. None for one that cannot be read.
+fn squares(picture: &Value) -> impl Iterator<Item = Option<(u32, u32, Name)>> {
     let list = picture["tiles"].as_array().map(Vec::as_slice).unwrap_or_default();
     let side = |value: &Value| value.as_u64().and_then(|side| u32::try_from(side).ok());
-    list.iter().filter_map(move |square| Some((side(&square[0])?, side(&square[1])?, read_name(&square[2])?)))
+    list.iter().map(move |square| Some((side(&square[0])?, side(&square[1])?, read_name(&square[2])?)))
 }
 
 /// Draws a checkerboard for a square that is missing. The name of the square is in it: the lowest bit of each red, green and

@@ -43,20 +43,46 @@ fn is_whole(path: &Path, document: &Document) -> bool {
 }
 
 #[test]
-fn half_a_piece_after_a_crash_is_cut_off() {
+fn damage_in_a_pack_does_not_hide_the_other_pieces() {
     let (_at, project) = project();
-    let [one, two] = [1, 2].map(|n| (project.folder.join(format!("{n}.kmusic")), document(n, 5000)));
+    let [one, two, three] = [1, 2, 3].map(|n| (project.folder.join(format!("{n}.kmusic")), document(n, 5000)));
     save(&one.0, &one.1).unwrap();
     let pack = packs(&project).remove(0);
     let good = fs::read(&pack).unwrap();
+    // What a power cut can leave: zeros, or half a piece.
     for end in [vec![0; 700], good[48..1000].to_vec()] {
         fs::write(&pack, [good.clone(), end].concat()).unwrap();
         assert!(is_whole(&one.0, &one.1));
-        assert_eq!(fs::read(&pack).unwrap(), good);
+        save(&two.0, &two.1).unwrap();
+        assert!(is_whole(&one.0, &one.1) && is_whole(&two.0, &two.1));
     }
-    save(&two.0, &two.1).unwrap();
-    assert!(is_whole(&one.0, &one.1) && is_whole(&two.0, &two.1));
-    assert_eq!(packs(&project), [pack]);
+    assert_eq!(packs(&project), std::slice::from_ref(&pack));
+    // One changed bit, in the first piece or in what comes before it.
+    save(&three.0, &three.1).unwrap();
+    let good = fs::read(&pack).unwrap();
+    for at in [48, 60, 72, 2000] {
+        let mut bytes = good.clone();
+        bytes[at] ^= 1;
+        fs::write(&pack, bytes).unwrap();
+        assert!(!is_whole(&one.0, &one.1) && is_whole(&two.0, &two.1) && is_whole(&three.0, &three.1), "{at}");
+    }
+    trim(&project);
+    assert!(is_whole(&two.0, &two.1) && is_whole(&three.0, &three.1));
+    assert_eq!(fs::metadata(&pack).unwrap().len(), 48 + 2 * 5027, "a commit takes what is damaged out");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_commit_keeps_what_documents_behind_a_link_use() {
+    let (at, project) = project();
+    fs::create_dir(at.path().join("art")).unwrap();
+    std::os::unix::fs::symlink(at.path().join("art"), project.folder.join("art")).unwrap();
+    std::os::unix::fs::symlink(&project.folder, project.folder.join("loop")).unwrap();
+    std::os::unix::fs::symlink("nowhere", project.folder.join("broken")).unwrap();
+    let path = project.folder.join("art/a.kmusic");
+    save(&path, &document(1, 5000)).unwrap();
+    trim(&project);
+    assert!(is_whole(&path, &document(1, 5000)));
 }
 
 #[test]

@@ -102,6 +102,8 @@ fn other_files_are_refused() {
     }
     fs::write(&path, "{\"kiln\": \"paint\", \"format\": 3}").unwrap();
     assert_eq!(refused(&path), "it has no entries");
+    fs::write(&path, "{\"kiln\": \"paint\", \"format\": 4, \"entries\": {}}").unwrap();
+    assert!(refused(&path).starts_with("a newer Kiln saved it"));
     save(&path, &drawing()).unwrap();
     fs::copy(&path, at.path().join("hero.kpaint")).unwrap();
     assert!(refused(&at.path().join("hero.kpaint")).contains("in its project"));
@@ -147,6 +149,46 @@ fn a_damaged_size_does_not_end_kiln() {
 }
 
 #[test]
+fn a_square_without_a_name_is_told() {
+    let (_at, project) = project();
+    let path = project.folder.join("a.kpaint");
+    save(&path, &drawing()).unwrap();
+    fs::write(&path, text(&path).replacen("[256, 0, \"", "[256, 0, \"x", 1)).unwrap();
+    assert_eq!(open(&path).unwrap().missing, [Missing { entry: "layer/1.png".into(), pieces: 1 }]);
+}
+
+#[test]
+fn data_opens_again_however_deep_it_is() {
+    let (_at, project) = project();
+    let path = project.folder.join("a.kpaint");
+    let mut document = drawing();
+    for depth in 95..130 {
+        document.entries.add("deep.json", ["[".repeat(depth), "]".repeat(depth)].concat().into());
+        save(&path, &document).unwrap();
+        assert_eq!(whole(&path), document, "{depth}");
+    }
+}
+
+#[test]
+fn a_document_opens_when_what_git_has_cannot_be_stored() {
+    let (_at, project) = project();
+    let path = project.folder.join("a.kpaint");
+    save(&path, &drawing()).unwrap();
+    let git = |arguments: &[&str]| {
+        let who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+        let done = std::process::Command::new("git").arg("-C").arg(&project.folder).args(who).args(arguments).output().unwrap();
+        assert!(done.status.success(), "{done:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "one"]);
+    fs::remove_dir_all(project.folder.join("project-data")).unwrap();
+    fs::write(project.folder.join("project-data"), "").unwrap();
+    let opened = open(&path).unwrap();
+    assert!(!opened.missing.is_empty() && opened.document.entries.bytes("doc.json").is_some());
+}
+
+#[test]
 fn a_document_is_saved_also_when_the_project_file_is_damaged() {
     let (_at, project) = project();
     fs::write(project.folder.join(FILE), "<<<<<<< HEAD").unwrap();
@@ -183,4 +225,12 @@ fn what_a_save_replaces_is_kept() {
     assert!(!copy.exists());
     save(&outside, &newer).unwrap();
     assert_eq!((whole(&copy), whole(&outside)), (drawing(), newer));
+
+    #[cfg(unix)]
+    {
+        let link = at.path().join("link.kpaint");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        save(&link, &drawing()).unwrap();
+        assert_eq!(whole(&at.path().join("link.kpaint.bak")).entries.bytes("note.txt").unwrap(), b"Newer");
+    }
 }

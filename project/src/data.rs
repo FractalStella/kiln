@@ -68,7 +68,8 @@ struct Place {
 /// The projects that were used since Kiln started. Without this, every save would read all packs again.
 static KNOWN: Mutex<BTreeMap<PathBuf, Arc<Mutex<Data>>>> = Mutex::new(BTreeMap::new());
 
-/// Uses the pieces of a project. Others that want to, in this Kiln or another one, wait until `job` is done.
+/// Uses the pieces of a project. Others that want to, in this Kiln or another one, wait until `job` is done. Do not call it from
+/// a thread of rayon: `job` waits for rayon, which could give that same thread a second one to wait for.
 pub fn with<T>(project: &Project, job: impl FnOnce(&mut Data) -> Result<T>) -> Result<T> {
     let folder = fs::canonicalize(&project.folder)?;
     let known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).entry(folder).or_default().clone();
@@ -121,25 +122,28 @@ impl Data {
     }
 
     /// Takes out of the packs what nothing in the project uses, and seals them. For a commit: they were never shared, so what
-    /// was drawn over since the last one does not make the project bigger for ever. `also` is what git still needs, such as
-    /// for documents in a stash.
+    /// was drawn over since the last one does not make the project bigger for ever. `also` is what git still needs: for
+    /// documents in a stash, and in commits that were made without Kiln, which can lack a pack.
     pub fn trim_and_seal(&mut self, also: &HashSet<Name>) -> Result<()> {
         let mut used = self.used()?;
         used.extend(also);
         for name in self.open_packs()? {
-            let Some(pack) = self.packs.get(&name).filter(|pack| pack.pieces.keys().any(|piece| !used.contains(piece))) else { continue };
             let path = self.path(&name);
-            let bytes = fs::read(&path)?;
-            let mut places: Vec<_> = pack.pieces.iter().filter(|(piece, _)| used.contains(*piece)).map(|(_, place)| place).collect();
-            places.sort_by_key(|place| place.start);
-            if places.is_empty() {
+            // Read again, and not from memory, where a piece can be missing that could not be read for a moment.
+            let bytes = match fs::read(&path) {
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                bytes => bytes?,
+            };
+            if !bytes.starts_with(&header(PACK)) {
+                continue;
+            }
+            let mut kept = bytes[..bytes.len().min(START as usize)].to_vec();
+            for (start, _, _, piece) in pieces_in(&bytes).filter(|(_, name, ..)| used.contains(name)) {
+                kept.extend_from_slice(&bytes[start - BEFORE..start + piece.len()]);
+            }
+            if kept.len() <= START as usize {
                 fs::remove_file(&path)?;
-            } else {
-                let mut kept = bytes[..START as usize].to_vec();
-                for place in places {
-                    let start = place.start as usize;
-                    kept.extend_from_slice(&bytes[start - BEFORE..start + place.size as usize]);
-                }
+            } else if kept.len() < bytes.len() {
                 save_file(&path, kept)?;
             }
         }
@@ -162,7 +166,7 @@ impl Data {
                 break;
             }
             let Ok(bytes) = Git::at(&self.project, ["cat-file", "blob", id]).bytes() else { continue };
-            for (name, kind, piece) in pieces_in(&bytes) {
+            for (_, name, kind, piece) in pieces_in(&bytes) {
                 if wanted.remove(&name) {
                     self.put(name, kind, piece)?;
                 }
@@ -177,8 +181,15 @@ impl Data {
         let own = self.project.join(".kiln");
         let skipped = [self.project.join(".git"), self.project.join(FOLDER), own.join("cache"), own.join("state")];
         let mut used = HashSet::new();
-        for file in WalkDir::new(&self.project).into_iter().filter_entry(|entry| !skipped.iter().any(|skip| skip == entry.path())) {
-            let file = file?;
+        // Through links too: a folder with drawings can be one.
+        let files = WalkDir::new(&self.project).follow_links(true).into_iter();
+        for file in files.filter_entry(|entry| !skipped.iter().any(|skip| skip == entry.path())) {
+            let file = match file {
+                // A link that leads nowhere, or into a folder that it is in. Anything else that cannot be read stops the
+                // commit, because it could be a document.
+                Err(e) if e.loop_ancestor().is_some() || e.io_error().is_some_and(|e| e.kind() == ErrorKind::NotFound) => continue,
+                file => file?,
+            };
             if file.file_type().is_file() {
                 let mut open = File::open(file.path())?;
                 let mut bytes = vec![];
@@ -201,7 +212,6 @@ impl Data {
     /// Reads the packs that are new or that changed, and forgets those that are gone.
     fn look_again(&mut self) -> Result<()> {
         let folder = self.project.join(FOLDER);
-        let open = self.open_packs()?;
         let mut old = std::mem::take(&mut self.packs);
         for file in WalkDir::new(&folder).into_iter().flatten().filter(|file| has_ext(file.path(), &[EXTENSION])) {
             let state = file.metadata()?;
@@ -209,7 +219,7 @@ impl Data {
             let name = file.path().strip_prefix(&folder).unwrap_or(file.path()).to_string_lossy().replace('\\', "/");
             let pack = match old.remove(&name).filter(|pack| (pack.size, pack.written) == (size, written)) {
                 Some(pack) => pack,
-                None => read_pack(file.path(), open.contains(&name))?,
+                None => read_pack(file.path())?,
             };
             self.packs.insert(name, pack);
         }
@@ -256,7 +266,6 @@ impl Data {
                 save_file(self.path(file), text)?;
             }
         }
-        // In the list first: a pack that a crash left half written is then repaired and not taken for a sealed one.
         self.change_open(|open| open.push(name.clone()))?;
         save_file(self.path(&name), [header(PACK).as_slice(), &random[1]].concat())?;
         self.packs.insert(name.clone(), Pack { size: START, ..Pack::default() });
@@ -332,45 +341,35 @@ fn first_piece(bytes: &[u8]) -> Option<(Name, Kind, &[u8])> {
     bytes.starts_with(&before(&name, kind, piece)).then_some((name, kind, piece))
 }
 
-/// The pieces in the bytes of a pack, up to the first one that is damaged.
-fn pieces_in(bytes: &[u8]) -> impl Iterator<Item = (Name, Kind, &[u8])> {
-    let mut rest = if bytes.starts_with(&header(PACK)) { &bytes[bytes.len().min(START as usize)..] } else { &[] };
+/// The pieces in the bytes of a pack, each with the place of its first byte. What is damaged is skipped: a power cut can leave
+/// half a piece, and other pieces can come after it.
+fn pieces_in(bytes: &[u8]) -> impl Iterator<Item = (usize, Name, Kind, &[u8])> {
+    let mut at = if bytes.starts_with(&header(PACK)) { START as usize } else { bytes.len() };
     std::iter::from_fn(move || {
-        let piece = first_piece(rest)?;
-        rest = &rest[BEFORE + piece.2.len()..];
-        Some(piece)
+        loop {
+            let rest = bytes.get(at..)?;
+            if let Some((name, kind, piece)) = first_piece(rest) {
+                let start = at + BEFORE;
+                at = start + piece.len();
+                return Some((start, name, kind, piece));
+            }
+            at += 1 + rest.get(1..)?.windows(2).position(|part| part == b"KR")?;
+        }
     })
 }
 
-/// Reads what is in a pack. One that is not sealed is checked piece by piece, and a damaged end is cut off: a power cut can
-/// leave half a piece there, and the next one must not come after that.
-fn read_pack(path: &Path, is_open: bool) -> Result<Pack> {
+/// Reads which pieces are in a pack.
+fn read_pack(path: &Path) -> Result<Pack> {
     let mut file = File::open(path)?;
     let state = file.metadata()?;
     let mut pack = Pack { size: state.len(), written: state.modified().ok(), pieces: HashMap::new() };
     let mut start = vec![];
     Read::by_ref(&mut file).take(START).read_to_end(&mut start)?;
-    if start.len() < START as usize || !start.starts_with(&header(PACK)) {
+    if !start.starts_with(&header(PACK)) {
         return Ok(pack);
     }
+    // There can be gigabytes of them, so it only reads what comes before each piece. `get` checks the piece itself.
     let mut end = START;
-    if is_open {
-        let mut bytes = start;
-        file.read_to_end(&mut bytes)?;
-        for (name, _, piece) in pieces_in(&bytes) {
-            pack.pieces.insert(name, Place { start: end + BEFORE as u64, size: piece.len() as u32 });
-            end += (BEFORE + piece.len()) as u64;
-        }
-        if end < pack.size {
-            let file = OpenOptions::new().write(true).open(path)?;
-            file.set_len(end)?;
-            file.sync_all()?;
-            let state = file.metadata()?;
-            (pack.size, pack.written) = (state.len(), state.modified().ok());
-        }
-        return Ok(pack);
-    }
-    // A sealed one can be big and there can be many, so only the list of its pieces is read. `get` checks each piece.
     let mut bytes = [0; BEFORE];
     while end + BEFORE as u64 <= pack.size {
         file.seek(SeekFrom::Start(end))?;
@@ -378,9 +377,13 @@ fn read_pack(path: &Path, is_open: bool) -> Result<Pack> {
         let Some((name, _, size)) = read_before(&bytes) else { break };
         let start = end + BEFORE as u64;
         end = start + u64::from(size);
-        if end <= pack.size {
-            pack.pieces.insert(name, Place { start, size });
-        }
+        pack.pieces.insert(name, Place { start, size });
+    }
+    if end != pack.size {
+        // Something in it is damaged, so all of it is read.
+        let bytes = fs::read(path)?;
+        pack.pieces =
+            pieces_in(&bytes).map(|(start, name, _, piece)| (name, Place { start: start as u64, size: piece.len() as u32 })).collect();
     }
     Ok(pack)
 }
