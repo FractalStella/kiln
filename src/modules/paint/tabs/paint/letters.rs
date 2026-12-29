@@ -54,6 +54,8 @@ pub(super) struct Letters {
     waiting: bool,
     mine: Option<Vec<Style>>,
     find: String,
+    /// The last frame the list of fonts was open.
+    listed: u64,
     previews: previews::Previews,
     /// The panels as the settings show them, or what the next page starts with.
     pub(super) sheet: Sheet,
@@ -63,6 +65,12 @@ pub(super) struct Letters {
     hold: Option<panel_canvas::Hold>,
     /// The canvas size the next page's measures were made for.
     sheet_size: (i32, i32),
+    /// The current layer has none under it to draw on.
+    lowest: bool,
+    /// The user's own style (its place) that waits for a yes to be deleted.
+    leaving: Option<usize>,
+    /// The last change while typing was a setting, not words.
+    styling: bool,
     /// What the settings asked for that needs the canvas.
     wants: Vec<Want>,
 }
@@ -99,6 +107,7 @@ impl Default for Letters {
             waiting: false,
             mine: None,
             find: String::new(),
+            listed: 0,
             previews: Default::default(),
             sheet: Sheet::default(),
             sheet_seen: None,
@@ -106,6 +115,9 @@ impl Default for Letters {
             panel: None,
             hold: None,
             sheet_size: (0, 0),
+            lowest: false,
+            leaving: None,
+            styling: false,
             wants: vec![],
         }
     }
@@ -236,6 +248,10 @@ impl Paint {
         if !self.text.typing && !ctx.input(|i| i.pointer.any_down()) {
             self.text.fresh = true;
         }
+        if self.text.styling && !ctx.input(|i| i.pointer.any_down()) {
+            // The next setting is a step of its own, and so are the next words.
+            self.text.fresh = true;
+        }
     }
 
     /// A text layer that becomes the current one has its block picked, so the settings show it.
@@ -310,6 +326,11 @@ impl Paint {
             t.typing = false;
             self.status = "This text layer's pixels are locked: unlock it in the Layers panel to change its words".into();
             return;
+        }
+        // While typing, words are one step; a setting changed in between is its own, a slider drag one for the whole drag.
+        let styled = t.typing && changed && t.block.words == now.words;
+        if t.typing && changed && styled != t.styling {
+            (t.styling, t.fresh) = (styled, true);
         }
         if changed || arrived {
             let Some(mut all) = layer.text.clone() else { return };

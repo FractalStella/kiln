@@ -31,16 +31,16 @@ pub(super) fn colour(ui: &mut Ui, ink: &mut Ink, name: &str, tip: &str) {
 pub(super) fn tile(ui: &mut Ui, previews: &mut previews::Previews, b: &Block, (group, name): (&str, &str), picked: bool) -> egui::Response {
     /// What stands behind a preview: black and white letters both show on it.
     const PLATE: egui::Color32 = egui::Color32::from_rgb(150, 150, 154); // not a role: a neutral ground for any ink
+    /// The tile's edge round it.
+    const RIM: f32 = 3.0;
     let (r, resp) = kit::hand_drawn_selected(ui, THUMB, Sense::click(), name, picked);
     let scale = ui.ctx().pixels_per_point();
-    let px = (r.size() * scale).round();
+    let plate = r.shrink(RIM);
+    let px = (plate.size() * scale).round();
     let t = previews.block(ui.ctx(), &format!("{group}/{name}"), b, (px.x as i32, px.y as i32));
-    ui.painter().rect_filled(r, size::GAP_S, PLATE);
-    ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-    if picked || resp.hovered() {
-        let ink = if picked { theme::ACCENT } else { theme::TEXT };
-        ui.painter().rect_stroke(r, size::GAP_S, egui::Stroke::new(2.0, ink), egui::StrokeKind::Inside);
-    }
+    theme::look::tile(ui.painter(), r, theme::look::State::of(&resp, picked), theme::CONTROL);
+    ui.painter().rect_filled(plate, size::GAP_S, PLATE);
+    ui.painter().image(t.id(), plate, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
     resp.on_hover_text(name)
 }
 
@@ -83,20 +83,19 @@ impl Paint {
             t.auto_size = false;
             t.restyle(|l| l.size = size);
         }
-        let look = t.look().clone();
-        if theme::icon_text_button(ui, "bold", "", look.bold, "Bold").clicked() {
-            t.restyle(|l| l.bold = !look.bold);
+        let (mut bold, mut italic) = (t.look().bold, t.look().italic);
+        if theme::icon_toggle(ui, &mut bold, "bold", "Bold").changed() {
+            t.restyle(|l| l.bold = bold);
         }
-        if theme::icon_text_button(ui, "italic", "", look.italic, "Italic").clicked() {
-            t.restyle(|l| l.italic = !look.italic);
+        if theme::icon_toggle(ui, &mut italic, "italic", "Italic").changed() {
+            t.restyle(|l| l.italic = italic);
         }
         let mut align = t.block.align;
-        let tip = "How the lines of the text sit against each other";
         let ways = [
-            (Align::Left, "left", "Left", tip),
-            (Align::Centre, "center", "Centre", tip),
-            (Align::Right, "right", "Right", tip),
-            (Align::Justify, "rows", "Justify", "Every line as wide as the box"),
+            (Align::Left, "align_left", "", "Align left"),
+            (Align::Centre, "align_center", "", "Centre"),
+            (Align::Right, "align_right", "", "Align right"),
+            (Align::Justify, "align_justify", "", "Justify: every line as wide as the box"),
         ];
         if theme::segmented_icons(ui, &mut align, &ways) {
             layout_kept(&mut t.block, |b| b.align = align);
@@ -106,7 +105,7 @@ impl Paint {
     /// The drop-down with everything else.
     pub(in super::super) fn text_drop(&mut self, ui: &mut Ui) {
         if self.tool != Tool::Text {
-            theme::empty_note(ui, "text", "Text settings", "Pick the Text tool to change them.");
+            theme::empty_note(ui, "text", "Pick the Text tool", "");
             return;
         }
         let t = &mut self.text;
@@ -146,7 +145,7 @@ impl Letters {
                 if let Some(own) = own {
                     crate::ui::menu::right_click(&resp, |ui| {
                         if crate::ui::menu::item(ui, "delete", "Delete style").clicked() {
-                            drop = Some(own);
+                            self.leaving = Some(own);
                             ui.close();
                         }
                     });
@@ -156,8 +155,20 @@ impl Letters {
         if let Some(s) = pick {
             s.put(&mut self.block);
         }
-        let mut changed = drop.is_some();
         let list = self.mine.get_or_insert_default();
+        if let Some(own) = self.leaving {
+            let name = list.get(own).map_or(String::new(), |s| s.name.clone());
+            let question = format!("Delete the style \"{name}\"? It goes from every canvas's list and does not come back.");
+            match crate::ui::dialog::confirm(ui.ctx(), "Delete style", question, "Delete") {
+                crate::ui::dialog::Answer::Waiting => {}
+                crate::ui::dialog::Answer::Main => {
+                    drop = Some(own).filter(|n| *n < list.len());
+                    self.leaving = None;
+                }
+                _ => self.leaving = None,
+            }
+        }
+        let mut changed = drop.is_some();
         if let Some(n) = drop {
             list.remove(n);
         }
@@ -177,9 +188,9 @@ impl Letters {
         theme::section(ui, "Letters");
         let was = self.look().clone();
         let mut l = was.clone();
-        bar(ui, &mut l.thick, 0.0..=20.0, " %", "Weight", "Makes the letters heavier than the font draws them");
+        bar(ui, &mut l.thick, 0.0..=20.0, " %", "Thicken", "Makes the letters heavier than the font draws them");
         bar(ui, &mut l.track, -200.0..=1000.0, " ‰", "Spacing", "Room between letters, in thousandths of their size");
-        bar(ui, &mut l.wide, 25.0..=300.0, " %", "Width", "Narrower or wider letters");
+        bar(ui, &mut l.wide, 25.0..=300.0, " %", "Letter width", "Narrower or wider letters");
         bar(ui, &mut l.rise, -100.0..=100.0, " %", "Raise", "Lifts the letters off their line");
         ui.horizontal_wrapped(|ui| {
             kit::switch(ui, &mut l.caps, "Capitals", "Shows the letters as capitals");
@@ -207,18 +218,19 @@ impl Letters {
             });
         }
         let marked = self.marked();
-        if !marked.is_empty() {
+        theme::enabled_group(ui, !marked.is_empty(), "Mark letters on the canvas first", |ui| {
             let mut ruby = self
                 .block
                 .stretches()
                 .find(|(r, _)| r.start <= marked.start && marked.start < r.end)
                 .map_or(String::new(), |(_, s)| s.ruby.clone());
             let tip = "Small letters over the marked ones that say how they are read (furigana)";
-            let changed = kit::prop_row(ui, "Reading", tip, |ui| ui.add(kit::TextEdit::singleline(&mut ruby)).changed());
+            let changed =
+                kit::prop_row(ui, "Reading", tip, |ui| ui.add(kit::TextEdit::singleline(&mut ruby).hint_text("How it is read")).changed());
             if changed {
                 self.block.restyle(marked, |s| s.ruby = ruby.clone());
             }
-        }
+        });
     }
 
     fn line_rows(&mut self, ui: &mut Ui) {
@@ -379,7 +391,7 @@ impl Letters {
         bar(ui, shake, 0.0..=100.0, " %", "Shake", "Throws each letter about, for shouts and fear");
         bar(ui, rough, 0.0..=100.0, " %", "Rough edge", "Tears the letters' edges");
         if (*shake > 0.0 || *rough > 0.0)
-            && theme::icon_text_button(ui, "undo", "Another throw", false, "Throws the letters another way").clicked()
+            && theme::icon_text_button(ui, "dice", "Shuffle", false, "Throws and tears the letters another way").clicked()
         {
             *seed = seed.wrapping_add(1);
         }
@@ -421,11 +433,10 @@ impl Letters {
                 b.bend = 40.0;
             }
         }
-        if !matches!(b.warp, Warp::None | Warp::Curve) {
+        let why = if b.warp == Warp::Curve { "Drag the four round handles on the canvas" } else { "Pick a shape first" };
+        theme::enabled_group(ui, !matches!(b.warp, Warp::None | Warp::Curve), why, |ui| {
             bar(ui, &mut b.bend, -100.0..=100.0, " %", "Bend", "How far the text bends, and which way");
-        } else if b.warp == Warp::Curve {
-            theme::hint(ui, "Drag the four round handles on the canvas");
-        }
+        });
     }
 }
 

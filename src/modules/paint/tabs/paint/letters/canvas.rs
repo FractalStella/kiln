@@ -11,6 +11,8 @@ use eframe::egui::{Event, PointerButton, Shape, Stroke, pos2, vec2};
 const GRAB: f32 = 12.0;
 /// How far outside the frame the handles for turning and for a new tail stand, on screen.
 const OUT: f32 = 28.0;
+/// A bubble narrower or lower than this, on screen, has no handles on those sides.
+const SMALL: f32 = 60.0;
 /// A press that moves less than this, on screen, is a click.
 pub(super) const SLOP: f32 = 4.0;
 /// How near the canvas's middle a dragged block is pulled onto it, on screen.
@@ -128,7 +130,10 @@ impl Paint {
             (None, Warp::None, true) => &[(0.0, -1.0), (0.0, 1.0)],
             _ => &[],
         };
-        out.extend(sides.iter().map(|(x, y)| (Handle::Side(*x, *y), corner(b, &l, [*x, *y]))));
+        // On a small bubble they would cover the words: its corners do.
+        let small = frame(b, &l).1.map(|half| b.bubble.is_some() && half * 2.0 * self.view.zoom < SMALL);
+        let sides = sides.iter().filter(|(x, _)| !small[usize::from(*x != 0.0)]);
+        out.extend(sides.map(|(x, y)| (Handle::Side(*x, *y), corner(b, &l, [*x, *y]))));
         let (c, h) = frame(b, &l);
         let gap = OUT / self.view.zoom;
         out.push((Handle::Turn, place.turned([c[0], c[1] - h[1] - gap])));

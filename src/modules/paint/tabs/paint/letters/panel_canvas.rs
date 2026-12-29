@@ -57,6 +57,7 @@ impl Paint {
             self.panel_release(d);
         }
         self.panel_sync(d);
+        self.text.lowest = d.stack.active == 0;
     }
 
     /// The Panels tool's part of Paint's fixed keys. True when used.
@@ -146,7 +147,6 @@ impl Paint {
             Want::DrawInPanel => {
                 let Some(n) = self.text.panel else { return };
                 if d.stack.active == 0 {
-                    self.status = "Put a layer under the panels first: the art goes below them".into();
                     return;
                 }
                 self.panel_select(d);

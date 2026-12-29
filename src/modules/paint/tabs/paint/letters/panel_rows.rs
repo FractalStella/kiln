@@ -17,29 +17,31 @@ impl Paint {
         let picked = t.panel.is_some();
         let why = "Click a panel on the canvas first";
         theme::enabled_group(ui, picked, why, |ui| {
-            if theme::icon_text_button(ui, "brush", "Draw in panel", false, "A new layer under the panels, with this panel selected")
-                .clicked()
-            {
-                t.wants.push(Want::DrawInPanel);
-            }
+            theme::enabled_group(ui, !t.lowest || !picked, "Put a layer under the panels first: the art goes below them", |ui| {
+                let tip = "A new layer under the panels, with this panel selected";
+                if theme::icon_text_button(ui, "brush", "Draw in panel", false, tip).clicked() {
+                    t.wants.push(Want::DrawInPanel);
+                }
+            });
             if theme::icon_text_button(ui, "select", "Select panel", false, "Selects the inside of the panel").clicked() {
                 t.wants.push(Want::SelectPanel);
             }
             if theme::icon_text_button(ui, "delete", "Delete panel", false, "Takes the panel off the page").clicked() {
                 t.wants.push(Want::DeletePanel);
             }
-        });
-        if let Some(p) = t.panel.and_then(|n| t.sheet.panels.get_mut(n)) {
-            let mut framed = !p.bare;
-            if kit::switch(ui, &mut framed, "Frame", "The line round this panel").changed() {
+            let panel = t.panel.and_then(|n| t.sheet.panels.get_mut(n));
+            let mut framed = panel.as_ref().is_none_or(|p| !p.bare);
+            if kit::switch(ui, &mut framed, "Frame", "The line round this panel").changed()
+                && let Some(p) = panel
+            {
                 p.bare = !framed;
             }
-        }
+        });
     }
 
     pub(in super::super) fn panel_drop(&mut self, ui: &mut egui::Ui) {
         if self.tool != Tool::Panel {
-            theme::empty_note(ui, "columns", "Panel settings", "Pick the Panels tool to change them.");
+            theme::empty_note(ui, "columns", "Pick the Panels tool", "");
             return;
         }
         let t = &mut self.text;
@@ -74,6 +76,5 @@ impl Paint {
         kit::prop_row(ui, "Line style", "How the frames are drawn", |ui| theme::segmented_icons(ui, &mut s.frame, &ways));
         bar(ui, &mut s.round, 0.0..=300.0, " px", "Corners", "How round the corners are");
         bar(ui, &mut s.wobble, 0.0..=100.0, " %", "Hand-drawn", "Unsteady frames, as drawn by hand");
-        theme::hint(ui, "Draw a line through a panel to cut it. Drag its edges, Shift+click a neighbour to join them.");
     }
 }

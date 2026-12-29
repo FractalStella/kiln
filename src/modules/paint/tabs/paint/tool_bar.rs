@@ -400,9 +400,9 @@ impl Paint {
             };
             (GRADIENT, text, "Colour stops: several colours, and preset gradients".to_string())
         } else if self.tool == Tool::Text {
-            (TEXT, "Style and bubble ▾".to_string(), "Text settings: styles, outlines, effects, shape and speech bubble".to_string())
+            (TEXT, "Text settings ▾".to_string(), "Styles, outlines, effects, shape and speech bubble".to_string())
         } else if self.tool == Tool::Panel {
-            (super::letters::PANELS, "Layouts ▾".to_string(), "Panel settings: layouts, gaps, paper and frames".to_string())
+            (super::letters::PANELS, "Panel settings ▾".to_string(), "Layouts, gaps, paper and frames".to_string())
         } else if !self.is_soft(self.tool) {
             return;
         } else if self.tool == Tool::Eraser {

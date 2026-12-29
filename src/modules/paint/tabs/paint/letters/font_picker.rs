@@ -6,7 +6,7 @@ use eframe::egui::{Rect, Sense, pos2, vec2};
 
 /// The key of the file dialog that opens a font.
 const PICK: &str = "paint_text_font";
-const WIDTH: f32 = 170.0;
+const WIDTH: f32 = 150.0;
 const LIST_W: f32 = 300.0;
 const LIST_H: f32 = 420.0;
 const ROW: f32 = 28.0;
@@ -73,10 +73,18 @@ impl Letters {
     fn font_list(&mut self, ui: &mut egui::Ui, now: &str) -> Option<String> {
         let ctx = ui.ctx().clone();
         ui.set_width(LIST_W);
-        let mut chosen = None;
+        let (mut chosen, mut entered) = (None, false);
         ui.horizontal(|ui| {
             let field = LIST_W - size::CONTROL - size::GAP_M;
-            ui.add(kit::TextEdit::search(&mut self.find, "Find a font").desired_width(field));
+            // Not `menu::find`: hundreds of fonts, under headings and drawn in their own letters, need a list that only draws
+            // what is in sight.
+            let search = ui.add(kit::TextEdit::search(&mut self.find, "Find a font").desired_width(field));
+            // It has the keys as soon as the list opens, also while words are being typed on the canvas.
+            let frame = ctx.cumulative_frame_nr();
+            if std::mem::replace(&mut self.listed, frame) + 1 < frame {
+                search.request_focus();
+            }
+            entered = theme::submitted(ui, &search);
             if theme::icon_btn(ui, "open", "Open a font file (TTF, OTF)").clicked() {
                 crate::ui::files::pick(PICK, || crate::ui::files::Dialog::new().add_filter("Fonts", &fonts::EXTS).outside_projects());
                 ui.close();
@@ -85,6 +93,10 @@ impl Letters {
         let rows = found(fonts::list(), &self.find);
         if rows.is_empty() {
             theme::hint(ui, "No font has that name");
+        }
+        if entered && let Some(first) = rows.iter().flatten().next() {
+            chosen = Some(first.id.clone());
+            ui.close();
         }
         let scale = ctx.pixels_per_point();
         egui::ScrollArea::vertical().max_height(LIST_H).auto_shrink([false, true]).show_rows(ui, ROW, rows.len(), |ui, range| {

@@ -95,6 +95,23 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
+/// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).
+const LETTERING: [Action; 13] = [
+    Action::new("text_new", "New text").mouse("Click, or drag for a text box").not_in_palette(),
+    Action::new("text_second", "New text in the second colour").mouse("Right click").not_in_palette(),
+    Action::new("text_join", "New text on the same layer").mouse("Shift+click").not_in_palette(),
+    Action::new("text_edit", "Type in the picked text").mouse("Click it again, or Enter").not_in_palette(),
+    Action::new("text_nudge", "Move the picked text a pixel, or ten").mouse("Arrows, Shift+arrows").not_in_palette(),
+    Action::new("text_straight", "Move straight, or turn in steps").mouse("Shift while dragging").not_in_palette(),
+    Action::new("text_free", "Do not snap").mouse("Ctrl while dragging").not_in_palette(),
+    Action::new("text_delete", "Delete the picked text or panel").mouse("Backspace, or the Erase key").not_in_palette(),
+    Action::new("panel_cut", "Cut a panel in two").mouse("Drag a line through it").not_in_palette(),
+    Action::new("panel_new", "New panel").mouse("Drag beside the panels").not_in_palette(),
+    Action::new("panel_join", "Join two panels").mouse("Shift+click the neighbour").not_in_palette(),
+    Action::new("panel_alone", "Move only this panel's edge").mouse("Alt while dragging the edge").not_in_palette(),
+    Action::new("panel_stop", "Give up a panel drag").mouse("Right mouse").not_in_palette(),
+];
+
 /// Every action of Paint; the shell runs them.
 pub static KEYS: KeyList = KeyList::new(
     TAB,
@@ -110,6 +127,7 @@ pub static KEYS: KeyList = KeyList::new(
         ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
         ("Frames", &[NEW_FRAME, COPY_FRAME, DELETE_FRAME, FRAME_EARLIER, FRAME_LATER, NEXT_FRAME, PREV_FRAME, PLAY_FRAMES]),
         ("Mouse", &MOUSE),
+        ("Text and panels", &LETTERING),
     ],
 );
 

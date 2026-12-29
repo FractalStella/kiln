@@ -75,7 +75,7 @@ impl Letters {
                 if b.spiky() { ("Reach", "How far the bumps or spikes stand out") } else { ("Corners", "How round the corners are") };
             bar(ui, &mut b.reach, 0.0..=100.0, " %", name, tip);
         }
-        if b.shape != Shape::Oval && theme::icon_text_button(ui, "undo", "Another throw", false, "Draws the edge another way").clicked() {
+        if b.shape != Shape::Oval && theme::icon_text_button(ui, "dice", "Redraw edge", false, "Draws the edge another way").clicked() {
             b.seed = b.seed.wrapping_add(1);
         }
         self.tail_rows(ui);
@@ -91,12 +91,17 @@ impl Letters {
                 (TailKind::Dots, "", "Dots", "Small bubbles, for a thought"),
                 (TailKind::Thread, "", "Line", "A single line, for a voice from afar"),
             ];
-            kit::prop_row(ui, &format!("Tail {}", n + 1), "Drag its tip on the canvas", |ui| {
-                theme::segmented_icons(ui, &mut t.kind, &ways);
-                if theme::icon_btn(ui, "close", "Remove this tail").clicked() {
-                    drop = Some(n);
-                }
-            });
+            kit::prop_row(
+                ui,
+                &format!("Tail {}", n + 1),
+                "Drag its tip on the canvas; drag the + under the bubble for another tail",
+                |ui| {
+                    theme::segmented_icons(ui, &mut t.kind, &ways);
+                    if theme::icon_btn(ui, "close", "Remove this tail").clicked() {
+                        drop = Some(n);
+                    }
+                },
+            );
             ui.push_id(n, |ui| {
                 bar(ui, &mut t.bend, -100.0..=100.0, " %", "Bend", "How far it curves, and which way");
                 if t.kind != TailKind::Thread {
@@ -107,6 +112,5 @@ impl Letters {
         if let Some(n) = drop {
             b.tails.remove(n);
         }
-        theme::hint(ui, "Drag the + under the bubble to add a tail");
     }
 }
