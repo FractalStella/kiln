@@ -117,4 +117,25 @@ fn shots_paint_lettering() {
             }
         });
     }
+    // All the settings, one part beside the next.
+    let mut b = bubble("Boom", [0.0, 0.0], Shape::Cloud, [90.0, 90.0]);
+    styles::ready().iter().filter(|s| s.name == "Game title").for_each(|s| s.put(&mut b));
+    b.warp = Warp::Wave;
+    crate::test_support::shots::window("paint_text_settings", |gpu, rs| {
+        let mut paint = Paint::new(gpu, rs);
+        paint.tool = Tool::Text;
+        paint.text.block = b.clone();
+        move |ui, _, _| {
+            const COLUMNS: usize = 3;
+            let tall = ui.available_height();
+            ui.columns(COLUMNS, |columns| {
+                for (n, ui) in columns.iter_mut().enumerate() {
+                    let id = egui::Id::unique(("settings part", n));
+                    ui.push_id(id, |ui| {
+                        egui::ScrollArea::vertical().vertical_scroll_offset(tall * n as f32).show(ui, |ui| paint.text_drop(ui));
+                    });
+                }
+            });
+        }
+    });
 }
