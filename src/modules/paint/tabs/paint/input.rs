@@ -209,7 +209,8 @@ impl Paint {
         let pointer = crate::ui::pointer::Pointer::of(&ctx);
         self.pace = pointer.speed;
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
-        if resp.hovered() {
+        // Also over what the board has on it (nodes, name tabs), which take the clicks.
+        if resp.contains_pointer() {
             // A wheel zooms, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
             let scroll = crate::ui::touchpad::Scroll::of(&ctx);
             let zd = ctx.input(|i| i.zoom_delta());
@@ -234,7 +235,7 @@ impl Paint {
                 egui::Event::PointerButton { pos, pressed: true, .. } => {
                     rect.contains(*pos)
                         && own(*pos)
-                        && !self.over_header(*pos)
+                        && !self.board_takes(*pos)
                         && !space
                         && self.pick.xform.is_none()
                         && self.live.is_none()
@@ -245,7 +246,7 @@ impl Paint {
                 continue;
             }
             let inside = match &e {
-                egui::Event::PointerButton { pos, .. } => rect.contains(*pos) && own(*pos) && !self.over_header(*pos),
+                egui::Event::PointerButton { pos, .. } => rect.contains(*pos) && own(*pos) && !self.board_takes(*pos),
                 _ => false,
             };
             if self.frames_event(&e, inside) {
@@ -264,7 +265,7 @@ impl Paint {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
                     if rect.contains(pos)
                         && own(pos)
-                        && !self.over_header(pos)
+                        && !self.board_takes(pos)
                         && !self.over_ruler(pos)
                         && self.drag.is_none()
                         && !matches!(button, egui::PointerButton::Extra1 | egui::PointerButton::Extra2)

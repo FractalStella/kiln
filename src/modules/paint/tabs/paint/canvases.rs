@@ -126,6 +126,7 @@ impl Paint {
             self.reset_view_state();
         }
         self.tidy_tabs(&ids);
+        self.joined.sync(&ids);
         let id = self.canvases.cur?;
         if !self.canvases.docs.contains_key(&id) {
             let d = self.load_doc(cx, id)?;
@@ -162,6 +163,7 @@ impl Paint {
                     self.rules.guides.remove(&id);
                     self.rules.old_rulers.remove(&id);
                     self.board.board_pos.remove(&id);
+                    self.joined.forget_canvas(id);
                     self.lapse.timelapse.remove(&id);
                     if self.lapse.replay.as_ref().is_some_and(|r| r.id == id) {
                         self.lapse.replay = None;
@@ -201,6 +203,8 @@ impl Paint {
         self.lapse.replay = None;
         self.lapse.timelapse_clear_armed = None;
         self.board.board_pos.clear();
+        self.joined = Default::default();
+        self.preview.open = false;
         self.board.view_set = false;
         self.rules.guides.clear();
         self.rules.old_rulers.clear();

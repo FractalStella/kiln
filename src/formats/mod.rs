@@ -4,6 +4,7 @@ pub mod export;
 pub mod godot_props;
 pub mod import;
 pub mod md;
+pub mod pdf;
 pub mod psd;
 pub mod rigasset;
 

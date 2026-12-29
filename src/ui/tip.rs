@@ -59,6 +59,11 @@ pub fn card(ui: &mut egui::Ui, name: &str, keys: &str, hint: &str) {
     }
 }
 
+/// Words that go with the pointer for as long as something is dragged: why it cannot go there.
+pub fn with_pointer(ui: &egui::Ui, id: egui::Id, text: &str) {
+    egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id, egui::PopupAnchor::Pointer).show(|ui| ui.label(text));
+}
+
 /// A title and a plain sentence, on egui's own timing. Use it on everything that is not obvious.
 pub fn titled(resp: egui::Response, title: &str, body: &str) -> egui::Response {
     resp.on_hover_ui(|ui| {
