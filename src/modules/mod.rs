@@ -109,10 +109,10 @@ pub struct Shared {
     pub next_file: u32,
     /// This library's changes, for the modules that read it. Each `Shared` has its own: a process-wide log let a
     /// temporary one (a re-export, a test beside another) reset what modules keep for this one.
-    events: Mutex<EvLog>,
+    pub(crate) events: Mutex<EvLog>,
 }
 #[derive(Default)]
-struct EvLog {
+pub(crate) struct EvLog {
     log: Vec<(u64, SharedEvent)>,
     seq: u64,
     shadow: Vec<(u32, String, u32)>,
