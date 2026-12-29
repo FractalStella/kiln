@@ -94,24 +94,6 @@ pub enum Ask {
     SaveRoot,
 }
 
-pub fn games_in(folder: &Path) -> Vec<PathBuf> {
-    games_with(folder, crate::project::godot::GAME_FILE)
-}
-
-/// Stock Godot games (project.godot) in a folder: not Kiln games until Import from Godot renames their file.
-pub fn stock_games_in(folder: &Path) -> Vec<PathBuf> {
-    games_with(folder, crate::project::godot::GODOT_FILE)
-}
-
-fn games_with(folder: &Path, file: &str) -> Vec<PathBuf> {
-    if folder.join(file).is_file() {
-        return vec![folder.to_path_buf()];
-    }
-    let mut found = crate::project::repo::folder::folders_with(folder, file);
-    found.sort();
-    found
-}
-
 /// The game folder picked for Import from Godot: a stock Godot game (project.godot) or a Kiln game (game.kgame).
 pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
     use crate::project::godot::{GAME_FILE, GODOT_FILE};

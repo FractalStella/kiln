@@ -1407,6 +1407,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_game"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+ "kiln_downloads",
+ "kiln_git",
+ "kiln_project",
+ "kiln_system",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "walkdir",
+ "zip",
+]
+
+[[package]]
 name = "kiln_git"
 version = "0.0.0"
 dependencies = [

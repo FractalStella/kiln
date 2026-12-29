@@ -3,17 +3,12 @@ pub mod auto_export;
 pub mod class_cache;
 pub mod godot;
 pub mod histories;
-pub mod kgame;
 pub mod packages;
 pub mod refs;
 pub mod release;
 pub mod repo;
-pub mod scene_merge;
-pub mod scene_read;
-pub mod scene_text;
 pub mod store;
 pub mod team;
-pub mod tres;
 pub mod workspace;
 
 use anyhow::Result;

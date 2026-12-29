@@ -291,12 +291,6 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
     rows
 }
 
-#[derive(Clone, Debug)]
-pub struct Preset {
-    pub name: String,
-    pub platform: String,
-}
-
 /// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user
 /// happens to have installed, and only one built for this Kiln (an older engine cannot read game.kgame).
 pub fn godot_tool() -> Option<std::path::PathBuf> {
@@ -310,32 +304,6 @@ pub fn godot_tool_for(project: &Path) -> anyhow::Result<std::path::PathBuf> {
         return Ok(launcher);
     }
     godot_tool().ok_or_else(|| anyhow::anyhow!("Kiln's engine is missing or out of date: update it in the Engine tab"))
-}
-
-pub fn godot_presets(path: &Path) -> Vec<Preset> {
-    let Ok(t) = std::fs::read_to_string(path.join("export_presets.cfg")) else { return vec![] };
-    let mut out: Vec<(Option<String>, String)> = vec![];
-    let mut inp = false;
-    for l in t.lines() {
-        let l = l.trim();
-        if l.starts_with("[preset.") && l.ends_with(']') && !l.contains(".options") {
-            out.push((None, String::new()));
-            inp = true;
-        } else if l.starts_with('[') {
-            inp = false;
-        } else if inp {
-            if let Some(v) = l.strip_prefix("name=\"").and_then(|v| v.strip_suffix('"')) {
-                if let Some(o) = out.last_mut() {
-                    o.0 = Some(v.to_string());
-                }
-            } else if let Some(v) = l.strip_prefix("platform=\"").and_then(|v| v.strip_suffix('"')) {
-                if let Some(o) = out.last_mut() {
-                    o.1 = v.to_string();
-                }
-            }
-        }
-    }
-    out.into_iter().filter_map(|(n, p)| n.map(|name| Preset { name, platform: p })).collect()
 }
 
 pub fn valid_name(name: &str) -> anyhow::Result<()> {

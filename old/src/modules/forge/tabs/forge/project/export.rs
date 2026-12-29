@@ -41,74 +41,10 @@ pub(super) fn add_preset(project: &Path, platform: &str) -> anyhow::Result<Strin
     Ok(format!("Added the {platform} preset"))
 }
 
-pub(super) fn export_args(debug: bool, pack: &str) -> &'static str {
-    if !pack.is_empty() {
-        "--export-pack"
-    } else if debug {
-        "--export-debug"
-    } else {
-        "--export-release"
-    }
-}
-pub(super) fn build(
-    path: &Path,
-    p: &crate::project::repo::folder::Preset,
-    profile: &Value,
-    log: &(dyn Fn(String) + Sync),
-) -> anyhow::Result<PathBuf> {
-    use crate::project::release as rel;
-    let _ = super::lean::apply(path);
-    let is_web = p.platform == "Web";
-    if is_web {
-        crate::project::release::check_export(path, &p.platform, false)?;
-        super::web::prepare(path)?;
-        let _ = super::lean::apply(path);
-    }
-    let debug = profile["debug"].as_bool().unwrap_or(false);
-    let pack = match profile["pack"].as_str().unwrap_or("") {
-        "pck" => "pck",
-        "zip" => "zip",
-        _ => "",
-    };
-    crate::project::release::check_export(path, &p.platform, debug)?;
-    if !debug && pack.is_empty() {
-        let out = rel::godot_build(path, p, log)?;
-        if is_web {
-            super::web::finish(path, &out, log)?;
-        }
-        return Ok(out);
-    }
-    let out = rel::new_build_dir(path, p)?;
-    let name = rel::project_name(path);
-    let target = if !pack.is_empty() {
-        out.join(format!("{name}.{pack}"))
-    } else if p.platform == "Web" {
-        out.join("index.html")
-    } else {
-        out.join(format!("{name}{}", rel::ext(&p.platform)))
-    };
-    log(format!(
-        "Building {} ({}) -> {}",
-        p.name,
-        if !pack.is_empty() { pack.to_uppercase() + " only" } else { "debug".into() },
-        target.display()
-    ));
-    crate::platform::quiet_command::run(
-        crate::quiet_command::quiet_command(crate::project::repo::folder::godot_tool_for(path)?)
-            .args(["--headless", "--path"])
-            .arg(path)
-            .args([export_args(debug, pack), p.name.as_str()])
-            .arg(&target),
-        log,
-    )?;
-    if !target.exists() {
-        return Err(anyhow::anyhow!("The export finished but made no file. Check the export templates are installed"));
-    }
-    if is_web && pack.is_empty() {
-        super::web::finish(path, &out, log)?;
-    }
-    Ok(out)
-}
+// `build` is in `game/src/build.rs` now. What Forge does around it:
+// - before: `super::lean::apply(path)`, for the web also `super::web::prepare(path)` and then `lean` again, and
+//   `release::check_export(path, &p.platform, debug)`;
+// - in its `finish`, for the web and unless only the pack is made: `super::web::finish(path, &out, log)`.
 
 pub(super) fn template_version(version_line: &str) -> Option<String> {
     let mut p = version_line.trim().split('.');

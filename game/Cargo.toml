@@ -1,0 +1,18 @@
+[package]
+name = "kiln_game"
+version = "0.0.0"
+edition = "2024"
+license-file = "../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }
+kiln_downloads = { path = "../downloads" }
+kiln_git = { path = "../git" }
+kiln_project = { path = "../project" }
+kiln_system = { path = "../system" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+walkdir = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
