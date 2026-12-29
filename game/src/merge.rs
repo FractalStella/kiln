@@ -9,6 +9,7 @@ use kiln_base::text::numbered_name;
 
 use crate::scene::{node_path, parent_of};
 use crate::text::{Damage, Section, Text};
+use crate::value::Value;
 
 /// Two versions put together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -38,15 +39,15 @@ pub fn merge(base: &str, mine: &str, theirs: &str) -> Result<Merged, Damage> {
 
     let nodes = merge_nodes(&base, &mine_all, &their, &mut merged);
     let places = nodes.iter().map(node_path).collect::<HashSet<_>>();
-    // An end that is inside a placed scene is not in this file. Only one that was here and is gone takes the call along.
-    let was_here = |path: &String| [&base, &mine_all, &their].iter().any(|v| v.nodes.has(path));
-    let is_whole = |call: &Section| {
-        let ends = ["from", "to"].map(|end| call.field_text(end).unwrap_or_default());
-        ends.iter().all(|end| places.contains(end) || !was_here(end))
-    };
+    // An end that is inside a placed scene is not in this file. Only when it, or what it is in, was here and is gone, the
+    // line goes along.
+    let was_here = |path: &str| [&base, &mine_all, &their].iter().any(|v| v.nodes.has(path));
+    let is_gone = |path: &str| std::iter::once(path).chain(ancestors(path)).any(|at| was_here(at) && !places.contains(at));
+    let is_whole = |line: &Section| ["from", "to", "path"].iter().all(|end| !line.field_text(end).is_some_and(|path| is_gone(&path)));
     let mut calls = merge_lines(&base.calls, &mine_all.calls, &their.calls);
     calls.retain(is_whole);
-    let editable = merge_lines(&base.editable, &mine_all.editable, &their.editable);
+    let mut editable = merge_lines(&base.editable, &mine_all.editable, &their.editable);
+    editable.retain(is_whole);
     let mut quiet = vec![];
     let mut rest = merge_all(&base.rest, &mine_all.rest, &their.rest, &mut merged.notes);
     let files = merge_all(&base.files, &mine_all.files, &their.files, &mut quiet);
@@ -311,14 +312,17 @@ impl Used {
     }
 }
 
-/// What a section says, without what nobody can clash over.
+/// What a section says, without what nobody can clash over. Only fields of the engine are left out: a script can have a
+/// variable with the same name.
 fn said(section: &Section) -> [Vec<(String, String)>; 2] {
-    let all = |values: &mut dyn Iterator<Item = (&str, crate::value::Value)>| {
-        let mut all: Vec<_> = values.filter(|(n, _)| !NOT_COMPARED.contains(n)).map(|(n, v)| (n.to_string(), v.0)).collect();
-        all.sort();
-        all
-    };
-    [all(&mut section.fields()), all(&mut section.settings())]
+    let fields = section.fields().filter(|(name, _)| !NOT_COMPARED.contains(name));
+    let mut said = [fields.map(owned).collect::<Vec<_>>(), section.settings().map(owned).collect()];
+    said.iter_mut().for_each(|all| all.sort());
+    said
+}
+
+fn owned((name, value): (&str, Value)) -> (String, String) {
+    (name.into(), value.0)
 }
 
 fn is_same(a: &Section, b: &Section) -> bool {

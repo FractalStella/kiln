@@ -115,8 +115,19 @@ impl Game<'_> {
             return Err(Error::Failed("The engine finished but made no file. Check that the export templates are installed".into()));
         }
         finish(&folder)?;
-        put_in_place(&folder, &target)
-            .map_err(|why| Error::Failed(format!("{} cannot be replaced ({why}). Is the game still running?", target.display())))?;
+        // The last build waits in Kiln's own folder, which is deleted at the end: a name beside it could be the user's.
+        let last = new.path().join("last build");
+        let refused = |why| Error::Failed(format!("{} cannot be replaced ({why}). Is the game still running?", target.display()));
+        if target.exists() {
+            put_in_place(&target, &last).map_err(refused)?;
+        }
+        if let Err(why) = put_in_place(&folder, &target) {
+            if last.exists() && put_in_place(&last, &target).is_err() {
+                // It stays where it is, instead of being deleted.
+                let _ = new.keep();
+            }
+            return Err(refused(why));
+        }
         Ok(target)
     }
 

@@ -128,12 +128,16 @@ mod with_programs {
         let game = Game::of(&project).unwrap();
         fs::create_dir_all(at.path().join("builds/linux")).unwrap();
         fs::write(at.path().join("builds/linux/mine.txt"), "mine").unwrap();
+        for beside in ["old", "bad", "next", "part"] {
+            fs::create_dir(at.path().join(format!("builds/linux-kiln.{beside}"))).unwrap();
+        }
         let engine = program(at.path(), &MAKE.replace("$NAME", "a"));
         for _ in 0..2 {
             let built = game.build(&linux(), Kind::Release, &engine, |_| Ok(()), |_| {});
             assert_eq!(built, Ok(at.path().join("builds/linux-kiln")));
         }
         assert_eq!(fs::read_to_string(at.path().join("builds/linux/mine.txt")).unwrap(), "mine");
+        assert!(["old", "bad", "next", "part"].iter().all(|beside| at.path().join(format!("builds/linux-kiln.{beside}")).is_dir()));
     }
 
     #[test]

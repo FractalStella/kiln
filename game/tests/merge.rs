@@ -168,6 +168,21 @@ fn calls_into_a_placed_scene_stay() {
 }
 
 #[test]
+fn calls_into_a_placed_scene_go_with_it() {
+    let base = with_node(BASE, "[node name=\"Enemy\" parent=\".\" instance=ExtResource(\"1_a\")]");
+    let mine = base.clone() + "[connection signal=\"hit\" from=\"Enemy/Body\" to=\".\" method=\"_hit\"]\n\n[editable path=\"Enemy\"]\n";
+    assert_eq!(put(&base, &mine, BASE).text, BASE);
+}
+
+#[test]
+fn a_variable_of_a_script_can_have_the_name_of_a_field() {
+    let base = BASE.replace("fov = 70.0", "index = 1");
+    let changed = base.replace("index = 1", "index = 2");
+    assert_eq!(put(&base, &base.replace("radius = 0.4", "radius = 0.5"), &changed).text, changed.replace("radius = 0.4", "radius = 0.5"));
+    assert_eq!(put(&base, &changed, &base.replace("index = 1", "index = 3")).notes, ["Camera: kept your index"]);
+}
+
+#[test]
 fn the_order_follows_who_changed_it() {
     let swapped = BASE.replace(MODEL, "").replace(CAMERA, &format!("{CAMERA}{MODEL}"));
     assert_eq!(nodes(&put(BASE, &BASE.replace("70.0", "80.0"), &swapped).text), [".", "Collision", "Camera", "Model"]);

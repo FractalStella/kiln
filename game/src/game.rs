@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use kiln_base::files::{files_in, read_or_empty, save_file};
+use kiln_base::files::{files_in, has_ext, read_or_empty, save_file};
 use kiln_project::project::Project;
 use walkdir::{DirEntry, WalkDir};
 
@@ -17,6 +17,8 @@ pub const FILE: &str = "game.kgame";
 pub const GODOT_FILE: &str = "project.godot";
 /// The first line of every settings file. Kiln's engine writes it too.
 pub const HEADER: &str = "; Kiln game settings (game.kgame), format 1";
+/// Folders with builds, but only on top: deeper, they are names that a user can give, such as `art/target`.
+const MADE: [&str; 2] = ["builds", "target"];
 /// How many folders below the project its game can be.
 const DEPTH: usize = 2;
 
@@ -83,7 +85,8 @@ impl<'p> Game<'p> {
 
     /// The files of the game with one of these extensions, without what is made by the engine or by a build.
     pub fn files(&self, exts: &[&str]) -> Vec<PathBuf> {
-        files_in(&self.folder, is_not_source, |file| kiln_base::files::has_ext(file, exts))
+        let is_built = |file: &Path| MADE.iter().any(|made| file.starts_with(self.folder.join(made)));
+        files_in(&self.folder, is_not_source, |file| has_ext(file, exts) && !is_built(file))
     }
 }
 
@@ -123,15 +126,16 @@ pub(crate) fn read(file: &Path) -> Result<Text> {
 /// The nearest folder with this file: the folder itself, or one that is not too deep in it.
 fn folder_with(folder: &Path, file: &str) -> Option<PathBuf> {
     let name = |entry: &DirEntry| entry.file_name().to_string_lossy().into_owned();
+    let is_wanted = |name: &str, depth| !is_not_source(name) && !(depth == 1 && MADE.contains(&name));
     let folders = WalkDir::new(folder).max_depth(DEPTH).sort_by_file_name().into_iter();
-    let folders = folders.filter_entry(|entry| entry.depth() == 0 || entry.file_type().is_dir() && !is_not_source(&name(entry)));
+    let folders = folders.filter_entry(|entry| entry.depth() == 0 || entry.file_type().is_dir() && is_wanted(&name(entry), entry.depth()));
     let games = folders.flatten().filter(|entry| entry.path().join(file).is_file());
     games.min_by_key(DirEntry::depth).map(DirEntry::into_path)
 }
 
-/// The names of files and folders that hold nothing the user made: hidden ones, builds, and what other tools make.
+/// The names of files and folders that hold nothing the user made: hidden ones, and what other tools make.
 fn is_not_source(name: &str) -> bool {
-    name.starts_with('.') || matches!(name, "builds" | "node_modules" | "target" | "__pycache__")
+    name.starts_with('.') || matches!(name, "node_modules" | "__pycache__")
 }
 
 /// A path with `/` between its parts on every system.

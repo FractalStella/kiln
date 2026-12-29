@@ -105,6 +105,22 @@ fn without_its_notes_kiln_makes_a_safety_copy_first() {
 }
 
 #[test]
+fn what_was_written_before_a_failure_is_still_kilns() {
+    let at = At::new();
+    let files = [("sprites", "hero.png", "one"), ("sprites", "b.png", "one")].map(|(kind, name, text)| GameFile {
+        kind: kind.into(),
+        name: name.into(),
+        bytes: text.into(),
+    });
+    // A folder is where the second file should go.
+    fs::create_dir_all(at.path("game/assets/sprites/b.png")).unwrap();
+    assert!(at.game().send(&at.path("art/hero.kpaint"), &files).is_err());
+    assert_eq!(at.game().outdated().unwrap(), [at.path("art/hero.kpaint")]);
+    let sent = at.send(&[("sprites", "hero.png", "two")]);
+    assert_eq!((sent.written, sent.kept.len(), sent.backed_up.len()), (vec![HERO.into()], 0, 0));
+}
+
+#[test]
 fn ids_and_import_settings_come_back() {
     let at = At::new();
     let files = [("sprites", "hero.png", "one"), ("levels", "m.tscn", "[gd_scene format=3]\n\n[node name=\"M\" type=\"Node\"]\n")];

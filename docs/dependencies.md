@@ -67,14 +67,15 @@ The user said yes to these. They come in with the first piece that needs them, a
 | diffy | merging texts: like git, it calls edits on neighbouring lines a clash, where `base::diff::merge` keeps both |
 | downloader | LGPL |
 | duct, process-wrap | running programs: with both, a program that leaves another one running is waited for until that ends too, or its lines have to be read by hand |
+| git-url-parse | addresses of repositories: the same as gix-url, with 50 times fewer users |
 | git2 | git: Kiln used it until December 2026. The logins of the computer (Windows' credentials, SSH keys) had to be handled by hand, and it contains libgit2, which is GPL with an exception. Kiln runs the `git` program |
 | gix | git: no push, rebase or stash yet (December 2026) |
-| git-url-parse | addresses of repositories: the same as gix-url, with 50 times fewer users |
 | lsp-server | messages of language servers: it does not know those of debuggers, and ours is 40 lines for both |
 | nucleo-matcher | search: MPL-2.0 licence and no release since 2024; frizbee is MIT and finds the same |
 | oauth2 | signing in to GitHub: two small questions, and it brings more code than it saves |
 | open | opening files and links: on Windows it starts PowerShell each time; opener asks Windows itself |
 | self-replace | a new Kiln in the place of the running one: it does no folders, does not wait for a virus scanner and does not put the old one back |
+| tscn | scenes: it does not read `game.kgame`, and where two people change the same value it writes git's marks into the scene, which nothing can open then. `game::text` and `game::merge` do both |
 
 ## Programs
 Kiln runs these as they are; nothing of them is in the program. Those it can download are in `downloads/src/tools.rs`, each at one version with its SHA-256; only steamcmd has none, because Valve gives none and it updates itself.
@@ -95,9 +96,3 @@ Only for the checks of `.github/workflows/rework.yml`; nothing of these is in th
 | actions/checkout | fetches the code |
 | dtolnay/rust-toolchain | installs Rust |
 | Swatinem/rust-cache | keeps built crates between two runs, to be faster |
-
-## Looked at and not taken
-
-| Crate | Licence | Why not |
-|---|---|---|
-| tscn 0.3.6 | MIT | Reads and merges scenes well, byte for byte. But it does not read `game.kgame`, and where two people change the same value it writes git's marks into the scene, which nothing can open then. `game::text` and `game::merge` do both |

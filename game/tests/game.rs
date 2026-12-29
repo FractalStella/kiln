@@ -98,6 +98,10 @@ fn paths_stay_in_the_game() {
     let (at, project) = project();
     write(at.path(), FILE, "");
     let game = Game::of(&project).unwrap();
+    for file in ["art/target/a.tscn", "builds/b.tscn", ".godot/c.tscn"] {
+        write(at.path(), file, "");
+    }
+    assert_eq!(game.files(&["tscn"]), [at.path().join("art/target/a.tscn")]);
     assert_eq!(game.res_path(&at.path().join("art").join("hero.png")), "res://art/hero.png");
     assert_eq!(game.file_of("res://art/hero.png"), Some(at.path().join("art/hero.png")));
     for bad in ["res://../out", "art/hero.png", "res:///etc/passwd", "res://C:/x"] {

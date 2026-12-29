@@ -90,14 +90,33 @@ struct Books {
 impl Game<'_> {
     /// Writes the files that a document makes for the game. `document` is its path.
     pub fn send(&self, document: &Path, files: &[GameFile]) -> Result<Sent> {
-        let mut sent = Sent::default();
         let from = self.in_project(document).ok_or_else(|| Error::Failed(format!("{} is not in the project", document.display())))?;
         if files.is_empty() {
-            return Ok(sent);
+            return Ok(Sent::default());
         }
         let mut books = self.books()?;
         self.keep_engine_files(&mut books)?;
         let mut made = BTreeSet::new();
+        let sent = self.write_files(files, &mut books, &mut made);
+        // What an earlier save made and this one did not, such as the picture of a layer that is hidden now, is not listed
+        // any more: Kiln could not make it again, so git has to keep it. The notes still know it as Kiln's own.
+        books.list.retain(|name, listed| listed.from != from || made.contains(name) || sent.is_err());
+        for name in made {
+            let new = Listed { file: name.clone(), from: from.clone(), id: None, beside: BTreeMap::new() };
+            books.list.entry(name).or_insert(new).from = from.clone();
+        }
+        if sent.is_ok() {
+            books.notes.documents.insert(from, sha256_hex(&fs::read(document).map_err(Error::about(document))?));
+            self.keep_engine_files(&mut books)?;
+        }
+        // Also when a file failed: without a note, the next save would take those before it for the user's own.
+        self.save(&mut books)?;
+        sent
+    }
+
+    /// Writes the files of one document, notes each, and adds to `made` those that are Kiln's.
+    fn write_files(&self, files: &[GameFile], books: &mut Books, made: &mut BTreeSet<String>) -> Result<Sent> {
+        let mut sent = Sent::default();
         for file in files {
             let path = self.place_for(file)?;
             let name = self.in_project(&path).ok_or_else(|| Error::Failed(format!("{} is not in the project", path.display())))?;
@@ -145,16 +164,6 @@ impl Game<'_> {
             made.insert(name.clone());
             sent.written.push(name);
         }
-        // What an earlier save made and this one did not, such as the picture of a layer that is hidden now, is not listed
-        // any more: Kiln could not make it again, so git has to keep it. The notes still know it as Kiln's own.
-        books.list.retain(|name, listed| listed.from != from || made.contains(name));
-        for name in made {
-            let new = Listed { file: name.clone(), from: from.clone(), id: None, beside: BTreeMap::new() };
-            books.list.entry(name).or_insert(new).from = from.clone();
-        }
-        books.notes.documents.insert(from, sha256_hex(&fs::read(document).map_err(Error::about(document))?));
-        self.keep_engine_files(&mut books)?;
-        self.save(&mut books)?;
         Ok(sent)
     }
 
@@ -210,7 +219,7 @@ impl Game<'_> {
             let rest = file.strip_prefix(&old_stem).filter(|rest| rest.starts_with(['.', '_', ' ']));
             let next = rest.map(|rest| format!("{folder}{}{new_stem}{rest}", if folder.is_empty() { "" } else { "/" }));
             let [path, target] = [&name, next.as_ref().unwrap_or(&name)].map(|name| self.project.folder.join(name));
-            if let Some(next) = next.filter(|_| path.is_file() && !target.exists()) {
+            if let Some(next) = next.filter(|_| path.is_file() && (!target.exists() || is_same_file(&path, &target))) {
                 fs::rename(&path, &target).map_err(Error::about(&path))?;
                 move_beside(&path, &target).map_err(Error::about(&path))?;
                 let [old_name, new_name] = [&path, &target].map(|path| path.file_name().unwrap_or_default().to_string_lossy());
@@ -368,6 +377,11 @@ impl Game<'_> {
         }
         Ok(restored)
     }
+}
+
+/// Whether two names stand for one file. On Windows, `hero.png` and `Hero.png` do.
+fn is_same_file(a: &Path, b: &Path) -> bool {
+    a != b && fs::canonicalize(a).is_ok_and(|a| fs::canonicalize(b).is_ok_and(|b| a == b))
 }
 
 /// The file that the engine keeps beside another one.
