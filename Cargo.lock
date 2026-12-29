@@ -2290,6 +2290,7 @@ version = "0.0.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "image",
  "kiln_base",
  "kiln_controls",
  "kiln_look",
