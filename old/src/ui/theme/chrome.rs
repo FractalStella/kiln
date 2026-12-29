@@ -1,3 +1,5 @@
+// Keys are in crates/controls/src/keyboard.rs, a list with buttons under it in crates/controls/src/scroll.rs. What is left: the warm lines
+// of the window go with Kiln's window, `scrollbar` with the timeline, `hairline` with the panels.
 // Panels that let a picture through are in crates/look/src/see_through.rs.
 use super::*;
 
@@ -20,53 +22,6 @@ pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if let Some(lines) = crate::backdrop::shape(ui.ctx(), rect, &pattern, strength * scale) {
         ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(lines);
     }
-}
-
-/// A text field or a menu has the keys, or had them when this frame began. An open dialog takes them out of the input
-/// (`ui::dialog::keys`). Ask this before a key of a screen: Tab, Enter and Esc in a field take the focus from it first, so
-/// `text_edit_focused` alone gives them to the screen as well.
-pub fn keys_taken(ctx: &egui::Context) -> bool {
-    crate::ui::dialog::keys::were_taken(ctx) || ctx.text_edit_focused() || egui::Popup::is_any_open(ctx)
-}
-
-pub fn list_keys(ctx: &egui::Context) -> (bool, bool) {
-    if keys_taken(ctx) {
-        return (false, false);
-    }
-    ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::Delete), i.consume_key(egui::Modifiers::NONE, egui::Key::F2)))
-}
-
-/// Esc for a canvas or a panel: false when it only left a text field or closed a menu.
-pub fn esc(ctx: &egui::Context) -> bool {
-    esc_heard(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-}
-
-/// The same, but the key stays for what is drawn later, such as a panel being dragged or a window that Esc closes.
-pub fn esc_heard(ctx: &egui::Context) -> bool {
-    !keys_taken(ctx) && esc_pressed(ctx)
-}
-
-pub fn rename_key(ctx: &egui::Context) -> bool {
-    if keys_taken(ctx) {
-        return false;
-    }
-    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2))
-}
-
-pub fn delete_here(ui: &egui::Ui) -> bool {
-    if keys_taken(ui.ctx()) || !ui.rect_contains_pointer(ui.max_rect()) {
-        return false;
-    }
-    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
-}
-
-pub fn focus_field(ctx: &egui::Context, id: &str) {
-    ctx.memory_mut(|m| m.request_focus(egui::Id::unique(id)));
-}
-
-pub fn dialog_look(ui: &mut egui::Ui) {
-    spacing_rules(ui.style_mut());
-    ui.add_space(2.0);
 }
 
 /// A one pixel line across a panel body between two groups of rows (Clip Studio style rows).
@@ -129,41 +84,3 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
     *pos != before
 }
 
-pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let key = egui::Id::unique(("scroll_list_want", id));
-    let mut sa = egui::ScrollArea::vertical().id_salt(id).max_height((max_h - 32.0).max(40.0)).auto_shrink([false, true]);
-    if let Some(w) = ui.data_mut(|d| d.remove_temp::<f32>(key)) {
-        sa = sa.vertical_scroll_offset(w);
-    }
-    let out = sa.show(ui, add);
-    let (off, maxo) = (out.state.clamped_offset().y, (out.content_size.y - out.inner_rect.height()).max(0.0));
-    if maxo > 1.0 {
-        let page = out.inner_rect.height() * 0.8;
-        let mut want = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let b = |ui: &mut egui::Ui, id: &str, tip: &str, en: bool| {
-                let end = if matches!(id, "top" | "up") { "Already at the top" } else { "Already at the end" };
-                icon_btn_if(ui, en, id, tip).on_disabled_hover_text(end).clicked()
-            };
-            if b(ui, "top", "To the top", off > 0.5) {
-                want = Some(0.0);
-            }
-            if b(ui, "up", "Scroll up", off > 0.5) {
-                want = Some((off - page).max(0.0));
-            }
-            if b(ui, "down", "Scroll down", off < maxo - 0.5) {
-                want = Some((off + page).min(maxo));
-            }
-            if b(ui, "bottom", "To the end", off < maxo - 0.5) {
-                want = Some(maxo);
-            }
-            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(crate::theme::text::SMALL).color(TEXT_MUTED));
-        });
-        if let Some(w) = want {
-            ui.data_mut(|d| d.insert_temp(key, w));
-            ui.ctx().request_repaint();
-        }
-    }
-    out.inner
-}

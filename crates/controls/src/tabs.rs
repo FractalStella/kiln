@@ -1,0 +1,218 @@
+//! The one kind of tab. The open tab is lighter than its strip, joined to what it opens and has one orange line on top.
+//! A dock draws its panel headers with [`plate`]; a row of panels without a dock uses [`panels`], an open file, canvas,
+//! board or scene uses [`document`], both inside a [`strip`]. Views inside one panel are not tabs: they are
+//! `choice::row`.
+use crate::{by_hand, text as words};
+use egui::scroll_area::ScrollBarVisibility;
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Layout, Painter, Rect, Response, ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, pos2, vec2,
+};
+use kiln_look::colours::*;
+use kiln_look::sizes::{FOCUS_RING, HEADER, ICON, TAB_LINE, gap, text};
+use kiln_look::{Icon, State, fonts, see_through, states};
+
+/// A longer document name is cut short with an ellipsis; the tab's tooltip has it whole.
+const NAME_MAX: f32 = 160.0;
+/// The square a document tab's icon (or thumbnail) is drawn in.
+const PICTURE: f32 = ICON + gap::S;
+/// The dot after the name of a document with unsaved changes.
+const DOT: f32 = 6.0;
+/// The corners of the open tab.
+const ROUND: u8 = 4;
+
+/// What the open tab opens: its fill is that thing's colour, so the two are one shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joins {
+    Panel,
+    Document,
+}
+
+impl Joins {
+    /// The colour of what the tab opens.
+    pub fn colour(self) -> Color32 {
+        match self {
+            Joins::Panel => DOCK,
+            Joins::Document => BAR,
+        }
+    }
+}
+
+/// The font of a tab's name.
+pub fn font(open: bool) -> FontId {
+    FontId::new(text::BODY, if open { fonts::medium() } else { FontFamily::Proportional })
+}
+
+/// The colour of a tab's name.
+pub fn ink(open: bool, hovered: bool) -> Color32 {
+    if open || hovered { TEXT } else { TEXT_SECONDARY }
+}
+
+/// The shape behind a tab's content, in every strip of Kiln.
+pub fn plate(p: &Painter, r: Rect, open: bool, resp: &Response, joins: Joins) {
+    if open {
+        p.rect_filled(r, CornerRadius { nw: ROUND, ne: ROUND, sw: 0, se: 0 }, joins.colour());
+        let line = Rect::from_min_size(r.min, vec2(r.width(), TAB_LINE));
+        p.rect_filled(line, 0.0, ACCENT);
+    } else if resp.hovered() {
+        states::choice(p, r.shrink2(vec2(0.0, gap::S)), State::Hover);
+    }
+    if resp.has_focus() {
+        p.rect_stroke(r, ROUND, Stroke::new(FOCUS_RING, TEXT_SECONDARY), StrokeKind::Inside);
+    }
+}
+
+/// The bar tabs stand on, over the full width left in `ui`; what comes next is joined to it.
+pub fn strip<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), HEADER));
+    ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), PANEL_HEADER));
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    child.spacing_mut().item_spacing.x = gap::S;
+    let out = add(&mut child);
+    let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
+    ui.advance_cursor_after_rect(rect);
+    ui.spacing_mut().item_spacing = spacing;
+    out
+}
+
+/// Tabs that do not all fit scroll sideways (the wheel does it). No bar: the strip has no room for one.
+pub fn scroll<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ScrollArea::horizontal()
+        .id_salt(id)
+        .auto_shrink([true, false])
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| ui.horizontal(add).inner)
+        .inner
+}
+
+/// One tab of a row of panels that has no dock around it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Panel<'a> {
+    pub name: &'a str,
+    /// Shown in a pill after the name; zero shows none.
+    pub count: usize,
+    /// The count is of errors.
+    pub alert: bool,
+    pub tip: &'a str,
+}
+
+/// The tabs of a row of panels, `active` open. Gives the clicked one.
+pub fn panels(ui: &mut Ui, tabs: &[Panel], active: usize) -> Option<usize> {
+    scroll(ui, "panels", |ui| panel_row(ui, tabs, active))
+}
+
+/// The tabs of [`panels`], one after the other.
+fn panel_row(ui: &mut Ui, tabs: &[Panel], active: usize) -> Option<usize> {
+    let mut picked = None;
+    for (i, tab) in tabs.iter().enumerate() {
+        let measure = |t: &str, f: FontId| words::width(ui.painter(), t, f);
+        let count = (tab.count > 0).then(|| if tab.count > 99 { "99+".to_string() } else { tab.count.to_string() });
+        let count_font = FontId::proportional(text::SMALL);
+        let pill_w = count.as_ref().map_or(0.0, |c| measure(c, count_font.clone()) + gap::M);
+        let name_w = measure(tab.name, font(true));
+        let w = gap::L * 2.0 + name_w + if count.is_some() { gap::S + pill_w } else { 0.0 };
+        let resp = by_hand::area_chosen(ui, vec2(w, HEADER), Sense::click(), tab.name, i == active);
+        let r = resp.rect;
+        let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
+        let on = i == active;
+        plate(&p, r, on, &resp, Joins::Panel);
+        let at = pos2(r.left() + gap::L, r.center().y);
+        p.text(at, Align2::LEFT_CENTER, tab.name, font(on), ink(on, resp.hovered()));
+        if let Some(c) = count {
+            let pill = Rect::from_min_size(pos2(at.x + name_w + gap::S, r.center().y - ICON / 2.0), vec2(pill_w, ICON));
+            p.rect_filled(pill, gap::S, if tab.alert { DANGER } else { CONTROL });
+            let ink = if tab.alert { BACKGROUND } else { TEXT_SECONDARY };
+            p.text(pill.center(), Align2::CENTER_CENTER, c, count_font, ink);
+        }
+        let resp = if tab.tip.is_empty() { resp } else { resp.on_hover_text(tab.tip) };
+        if resp.clicked() {
+            picked = Some(i);
+        }
+    }
+    picked
+}
+
+/// An open document.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Document<'a> {
+    pub name: &'a str,
+    pub open: bool,
+    /// An orange dot after the name.
+    pub unsaved: bool,
+    /// The tooltip of the ×; `None` for a tab that cannot be closed now.
+    pub close: Option<&'a str>,
+}
+
+/// What was done to a [`document`] tab.
+pub struct DocumentOut {
+    /// The tab itself, for its tooltip, menu and dragging.
+    pub tab: Response,
+    /// The × or a middle click asked to close it.
+    pub closed: bool,
+}
+
+/// How wide a document tab is whose name measures `name_w`. Room for the × is kept on every tab that has one, so no
+/// tab moves when the pointer or the open tab does.
+pub fn document_width(name_w: f32, unsaved: bool, closable: bool) -> f32 {
+    let dot = if unsaved { gap::S + DOT } else { 0.0 };
+    let close = if closable { gap::S + ICON } else { 0.0 };
+    gap::M + PICTURE + gap::S + name_w.min(NAME_MAX) + dot + close + gap::M
+}
+
+/// One document tab; `picture` draws the icon or thumbnail at its start into the given square.
+pub fn document(ui: &mut Ui, doc: &Document, picture: impl FnOnce(&Painter, Rect)) -> DocumentOut {
+    let text = words::cut_middle(ui.painter(), doc.name, &font(true), NAME_MAX);
+    let name_w = words::width(ui.painter(), &text, font(true));
+    let w = document_width(name_w, doc.unsaved, doc.close.is_some());
+    let tab = by_hand::area_chosen(ui, vec2(w, HEADER), Sense::click_and_drag(), doc.name, doc.open);
+    let r = tab.rect;
+    let close = doc.close.map(|tip| {
+        let at = Rect::from_center_size(pos2(r.right() - gap::M - ICON / 2.0, r.center().y), vec2(ICON, ICON));
+        // Easier to hit than the × is big.
+        let hit = at.expand(gap::S / 2.0);
+        let resp = ui.interact(hit, tab.id.with("close"), Sense::click());
+        by_hand::say(ui, &resp, tip);
+        (at, resp.on_hover_text(tip))
+    });
+    // A document that has just become the open one is scrolled into sight (opened from a tree or a search).
+    // Remembered by name, since two can be open beside each other, with the pass that last drew it open: a tab that was
+    // closed since then is a new one.
+    if doc.open {
+        let (seen, now) = (ui.scope_id().with(("open_document", doc.name)), ui.ctx().cumulative_pass_nr());
+        let before = ui.data_mut(|d| {
+            let before = d.get_temp::<u64>(seen);
+            d.insert_temp(seen, now);
+            before
+        });
+        if before.is_none_or(|last| last + 1 < now) {
+            tab.scroll_to_me(None);
+        }
+    }
+    let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
+    let hovered = ui.rect_contains_pointer(r);
+    plate(&p, r, doc.open, &tab, Joins::Document);
+    let square = Rect::from_min_size(pos2(r.left() + gap::M, r.center().y - PICTURE / 2.0), vec2(PICTURE, PICTURE));
+    picture(&p, square);
+    let at = pos2(square.right() + gap::S, r.center().y);
+    let name = p.text(at, Align2::LEFT_CENTER, text, font(doc.open), ink(doc.open, hovered));
+    if doc.unsaved {
+        p.circle_filled(pos2(name.right() + gap::S + DOT / 2.0, r.center().y), DOT / 2.0, ACCENT);
+    }
+    let mut closed = doc.close.is_some() && tab.middle_clicked();
+    if let Some((at, resp)) = close {
+        if doc.open || hovered || resp.has_focus() {
+            if resp.hovered() {
+                states::choice(&p, at, State::Hover);
+            }
+            Icon::Close.draw(&p, at.center(), ink(false, resp.hovered()));
+        }
+        closed |= resp.clicked();
+    }
+    DocumentOut { tab, closed }
+}
+
+/// The usual picture of a document tab: an icon, quieter than the name.
+pub fn icon(icon: Icon) -> impl FnOnce(&Painter, Rect) {
+    move |p, r| icon.draw(p, r.center(), TEXT_SECONDARY)
+}

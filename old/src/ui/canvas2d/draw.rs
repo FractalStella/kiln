@@ -1,27 +1,7 @@
 use super::View2D;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
-pub fn checker(p: &Painter, area: Rect, cell: f32) {
-    checker_with(p, area, cell, crate::theme::SELECTED, crate::theme::SELECTED);
-}
-
-pub fn checker_with(p: &Painter, area: Rect, cell: f32, a: Color32, b: Color32) {
-    let cs = cell.max(2.0);
-    let mut y = area.top();
-    let mut row = 0;
-    while y < area.bottom() {
-        let mut x = area.left();
-        let mut col = row;
-        while x < area.right() {
-            let r = Rect::from_min_max(pos2(x, y), pos2((x + cs).min(area.right()), (y + cs).min(area.bottom())));
-            p.rect_filled(r, 0.0, if col % 2 == 0 { a } else { b });
-            x += cs;
-            col += 1;
-        }
-        y += cs;
-        row += 1;
-    }
-}
+// The checker under see-through pictures is `checker` in crates/controls/src/colour/swatches.rs.
 
 pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, stroke: Stroke) {
     for x in 0..=cols {

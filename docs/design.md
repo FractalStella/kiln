@@ -91,3 +91,37 @@ Every size and gap has a name in `crates/look/src/sizes.rs`; nothing in between.
 
 ## Key caps
 A shortcut is drawn as small keys, one cap for each (`look::keys`): 16 high, with a corner of 3, 4 inside and 2 apart, outlined in the colour of its text. This is the one exception to one style of border: a key looks like a key.
+
+## Controls
+All of them are in `crates/controls`, and `cargo run -p kiln_controls --example gallery` shows them. Nothing uses egui's own (a test checks it). What is drawn by hand, such as a point of a curve, gets its click and its name from `by_hand`.
+
+- **A name.** Every control has one, also where only an icon shows: it is in the tip and in what a screen reader says.
+- **Off.** What cannot be used now stays where it is, greyed, and its tip says why (`why_off`). It is hidden only when it never applies here.
+- **Nothing moves.** Pointing at, pressing or choosing something moves nothing. A window, a dialog and a menu keep the size they opened with; what needs more room scrolls inside. A number and a drop-down keep the width of the longest they showed.
+- **Tips** come after half a second and go with a press. A tip has the name, the keys, and a line only when that says more than the name.
+
+Which one:
+
+| To | Use |
+|---|---|
+| do something | `Button::new`; `Button::main` for the one main action of a screen; `Button::quiet` for Cancel and what matters less; `.removes()` for what destroys |
+| do something in a dense bar | `Button::icon`; `Button::tool` in a tool column |
+| turn something on or off | `Tick`; in a bar an icon that lights up, `Button::icon(..).switches(..)` |
+| pick one of two to five | `choice::row`; `choice::tiles` when each needs a line about it |
+| pick one of more | `DropDown`; `menu::find` inside it when the list is long |
+| set a number | `Slider` when it has two ends, else `Number`; `Vector` for x, y and z |
+| type | `Field::line`, `Field::lines`, `Field::search` |
+| name a value in a panel | `Property`: the name in a column at the left, the value beside it |
+| group rows | `section::heading`; `Fold` when it can close; `section::card` on a page |
+| offer more actions | `Button::menu`, `menu::right_click`. A menu is never the only way to something that is used all the time |
+| ask before going on | `Dialog`, `dialog::confirm`, `dialog::ask_text`. Only when Kiln cannot go on without the answer |
+| show something while the user works on | a panel, or `Window` |
+| say something | `message::note` in place; `message::Card` for a place that is empty, broken, offline or loading, with the button that repairs it |
+
+Keys:
+- Tab goes from control to control, Space and Enter press, the arrows move a slider (Shift: ten steps).
+- In a dialog Enter is the main button and Esc is Cancel. Enter never presses a red button. Typing goes to the first field.
+- Esc closes one thing at a time: first it leaves a field, then it closes a menu, then the window on top.
+- While a field has the keys, no shortcut of the screen behind hears them (`keyboard::is_taken`).
+
+Sliders: a drag sets the value under the pointer, with Shift it goes slowly; a double-click types a number. The bar is filled from zero when the range goes through it.

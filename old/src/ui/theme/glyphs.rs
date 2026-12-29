@@ -1,53 +1,7 @@
+// Icon buttons, the eye and the lock are in crates/controls/src/button.rs; `scaled` is Icon::draw_sized. What is left:
+// collider_toggle, radio_eye and switch_icon go with Rig, fixed_panel with the panels.
 // The drawings of the icons are in crates/look/src/icon.rs, with their names; what is left here goes to controls/.
 use super::*;
-
-pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
-    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
-    let hot = resp.hovered();
-    if hot {
-        ui.painter().rect_filled(rect, 4.0, CONTROL);
-    }
-    draw(ui.painter(), rect.center(), hot);
-    resp.on_hover_text(tip)
-}
-
-/// An icon in a line of text or a row, with nothing to click.
-pub fn icon_mark(ui: &mut egui::Ui, id: &str, col: Color32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), egui::Sense::hover());
-    glyph(ui.painter(), id, rect.center(), col);
-    resp
-}
-
-/// The arrow of a row that folds: down while its content shows, right while it is shut.
-pub fn fold_mark(p: &Painter, c: Pos2, open: bool, col: Color32) {
-    glyph_sized(p, kit::fold_arrow(open), c, col, size::BADGE);
-}
-
-pub fn eye_toggle(ui: &mut egui::Ui, on: bool, tip: &str) -> egui::Response {
-    icon_button(ui, tip, |p, c, hot| {
-        let col = if on && hot {
-            TEXT
-        } else if on {
-            TEXT_SECONDARY
-        } else {
-            TEXT_MUTED
-        };
-        glyph(p, if on { "eye" } else { "eye_off" }, c, col);
-    })
-}
-
-pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
-        let col = if on {
-            ACCENT
-        } else if hot {
-            TEXT_SECONDARY
-        } else {
-            TEXT_MUTED
-        };
-        glyph(p, if on { "lock" } else { "unlock" }, c, col);
-    })
-}
 
 pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response {
     icon_button(ui, tip, |p, c, hot| {
@@ -137,18 +91,3 @@ pub fn switch_icon(ui: &mut egui::Ui, col: Color32) {
     resp.on_hover_text("Swap set: exactly one option is shown");
 }
 
-/// What the closure `draw` adds to `p`, scaled by `s` about `c`. Icons are drawn for one size, so their shapes are scaled
-/// afterwards (line widths too) rather than every icon taking a size.
-pub fn scaled<R>(p: &Painter, c: Pos2, s: f32, draw: impl FnOnce() -> R) -> R {
-    let first = p.add(Shape::Noop);
-    let out = draw();
-    let end = p.add(Shape::Noop);
-    let t = egui::emath::TSTransform::new(c.to_vec2() * (1.0 - s), s);
-    p.ctx().graphics_mut(|g| {
-        let list = g.entry(p.layer_id());
-        for i in first.0 + 1..end.0 {
-            list.mutate_shape(egui::layers::ShapeIdx(i), |cs| cs.shape.transform(t));
-        }
-    });
-    out
-}

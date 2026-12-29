@@ -1,3 +1,5 @@
+// Buttons, sliders and numbers are in crates/controls/src/. What is left: place_button, icon_count_button and status_item go with
+// Kiln's window (top bar, status bar); stretch_* and not_reworked_corner with the one screen that uses each.
 use super::*;
 
 /// A button of the top bar that opens a place: its name, then a mark `mark_w` wide that `draw` paints from the point it
@@ -61,54 +63,6 @@ pub fn status_item(ui: &mut egui::Ui, icon: &str, colour: Color32, text: &str) -
     resp
 }
 
-pub fn parse_number(text: &str) -> Option<f64> {
-    let t: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .map(|c| match c {
-            '\u{2212}' => '-',
-            ',' => '.',
-            c => c,
-        })
-        .collect();
-    t.parse::<f64>().ok().filter(|v| v.is_finite())
-}
-
-pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> crate::theme::kit::DragValue<'a> {
-    crate::theme::kit::DragValue::new(v).custom_parser(parse_number)
-}
-
-pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> crate::theme::kit::Slider<'a> {
-    crate::theme::kit::Slider::new(v, range).custom_parser(parse_number)
-}
-
-pub fn destroys(label: &str) -> bool {
-    [
-        "Delete",
-        "Remove",
-        "Discard",
-        "Clear all",
-        "Clear this",
-        "Clear keys",
-        "Clear palette",
-        "Erase",
-        "Uninstall",
-        "Sign out",
-        "Reset all",
-        "Reset hard",
-        "Empty the",
-        "Wipe",
-        "Forget",
-        "Cancel the merge",
-    ]
-    .iter()
-    .any(|w| label.starts_with(w))
-}
-
-pub fn danger(text: &str) -> egui::RichText {
-    egui::RichText::new(text).color(DANGER)
-}
-
 /// A picture of how a Control stretches inside its parent: the outline is the parent, the filled part is the Control.
 pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, colour: Color32) {
     let (w, h) = (rect.width(), rect.height());
@@ -135,23 +89,6 @@ pub fn stretch_button(ui: &mut egui::Ui, size: egui::Vec2, preset: i64, picked: 
     resp.on_hover_text(tip)
 }
 
-/// Gives a control an accessible name (screen readers and UI tests): the name is the label that sits next to it.
-pub fn named(resp: egui::Response, label: &str) -> egui::Response {
-    let id = resp.id;
-    resp.ctx.accesskit_node_builder(id, |n| n.set_label(label));
-    resp
-}
-
-/// The tooltip of an icon-only button: `tip`, or the icon's name in sentence case when no tip was given.
-pub fn icon_tip(id: &str, tip: &str) -> String {
-    if !tip.trim().is_empty() {
-        return tip.to_string();
-    }
-    let words = id.replace(['_', '-'], " ");
-    let mut c = words.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
 /// The red corner of a module or game package that is not reworked yet (`Module::reworked`, a package's
 /// `"reworked"` in kiln_plugin.json), in the top-right corner of [param r].
 pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
@@ -160,7 +97,3 @@ pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
     p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
 }
 
-/// The body text size where `ui` is, so the kit widgets follow the type scale of the screen they are on.
-fn body(ui: &egui::Ui) -> f32 {
-    ui.style().text_styles.get(&egui::TextStyle::Body).map_or(crate::theme::text::BODY, |f| f.size)
-}

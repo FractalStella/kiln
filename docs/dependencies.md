@@ -14,7 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
-| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
+| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
@@ -46,6 +46,14 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 | zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`), taking settings to another computer (`settings::export`) |
+
+## Only for tests
+These never end up in Kiln itself.
+
+| Crate | Version | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|---|
+| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | the test window that shows every control (`crates/controls/examples/gallery`). Brings winit and glutin (Apache-2.0) and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
+| egui_kittest | 0.38 | MIT or Apache-2.0 | uses an interface without a window | the tests of the controls: they find a control by its name, click it and type, as a user would |
 
 ## egui with a repair
 `vendor/egui` is egui as published on crates.io, with the small changes in `vendor/egui.patch` (marked `KILN PATCH`).
