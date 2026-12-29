@@ -1,6 +1,6 @@
 use super::super::buf::{PixBuf, Rect};
-use super::super::fields::{blur, nearest};
 use super::{BlendSpace, Layer, Look, Merge, Stack, mask, mix, tinted};
+use crate::gfx::fields::{blur, nearest};
 use std::sync::Arc;
 
 /// The largest outline and glow, and the largest shadow blur, in pixels.

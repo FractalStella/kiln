@@ -48,7 +48,6 @@ mod drops;
 mod edit_menu;
 mod effects;
 mod exporting;
-mod fields;
 mod file_formats;
 mod fill;
 mod filter_brush;
