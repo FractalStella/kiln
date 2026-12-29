@@ -64,7 +64,11 @@ fn a_box_picks_nodes_which_move_copy_and_go_together() {
     let rects: Vec<ERect> = h.state().0.joined.links.nodes.iter().map(|n| h.state().0.node_rect(n)).collect();
     let click = |h: &mut egui_kittest::Harness<(Paint, Shared)>, at: Pos2, mods: Modifiers| {
         h.event(Event::ModifiersChanged(mods));
-        drag(h, at, at);
+        // Not `drag`: a button held as long as that one holds it is no click.
+        h.hover_at(at);
+        h.step();
+        h.drag_at(at);
+        h.drop_at(at);
         h.event(Event::ModifiersChanged(Modifiers::NONE));
         h.run_steps(2);
     };
