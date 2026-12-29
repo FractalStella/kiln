@@ -1,5 +1,6 @@
 //! How the board's nodes look and what is done in them. A node is drawn in its own small units (`WIDTH` across) and grows
 //! with the zoom like the canvases; it stays upright when the view is turned, so its words can be read.
+use super::dots::Carries;
 use super::links_ui::Want;
 use super::nodes::{COUNTS, Kind, Look, Made, Node};
 use super::*;
@@ -338,7 +339,7 @@ impl Paint {
             }
             Kind::Shades | Kind::Match | Kind::Print => {}
         }
-        if node.kind.gives_colours() {
+        if node.kind.gives().contains(&Carries::Colours) {
             let colours = self.joined.nodes.colours(node.id);
             let row = menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(node.kind.wants());
             if row.clicked() {

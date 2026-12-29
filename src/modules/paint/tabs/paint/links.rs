@@ -1,6 +1,8 @@
-//! What is joined on the board: arrows from canvas to canvas give a booklet's pages in reading order, arrows from a canvas
-//! to a node feed the node its picture, and arrows between nodes pass on colours. Only the rules; drawing and dragging are
-//! in links_ui.rs, and what a node works out is in nodes.rs.
+//! What is joined on the board: arrows from canvas to canvas give a booklet's pages in reading order, or bring one canvas
+//! into another as a layer; arrows from a canvas to a node feed the node its picture, and arrows between nodes pass on
+//! what they made. Only the rules; the dots are in dots.rs, drawing and dragging in links_ui.rs, and what a node works
+//! out is in nodes.rs.
+use super::dots::{Carries, Dot};
 use super::nodes::{Kind, Node};
 use crate::gfx::booklet::pages::Role;
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,15 @@ pub enum End {
 pub struct Arrow {
     pub from: End,
     pub to: End,
+    /// The dot it leaves from.
+    #[serde(default, skip_serializing_if = "Dot::is_main")]
+    pub out: Dot,
+    /// The dot it goes into: for a picture that goes into a canvas, the layer it is there.
+    #[serde(default, skip_serializing_if = "Dot::is_main")]
+    pub into: Dot,
+    /// The picture is only shown in the canvas it goes into, and never passed on or exported.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guide: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -51,24 +62,33 @@ impl Way {
 }
 
 impl Arrow {
+    /// Between the first dots of both.
+    pub fn new(from: End, to: End) -> Arrow {
+        Arrow { from, to, out: Dot::Main, into: Dot::Main, guide: false }
+    }
+    /// It says which page comes next, and carries no picture.
+    pub fn is_page(&self) -> bool {
+        matches!((self.from, self.to), (End::Canvas(_), End::Canvas(_))) && self.into == Dot::Main
+    }
     /// The socket it leaves from.
     pub fn leaves(&self) -> Way {
-        if matches!((self.from, self.to), (End::Canvas(_), End::Node(_))) { Way::Give } else { Way::Out }
+        if matches!(self.from, End::Canvas(_)) && !self.is_page() { Way::Give } else { Way::Out }
     }
 }
 
 impl Links {
-    pub fn next(&self, canvas: u32) -> Option<u32> {
-        self.arrows.iter().find_map(|a| match (a.from, a.to) {
-            (End::Canvas(from), End::Canvas(to)) if from == canvas => Some(to),
+    /// Each page and the one after it.
+    fn pages(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.arrows.iter().filter(|a| a.is_page()).filter_map(|a| match (a.from, a.to) {
+            (End::Canvas(from), End::Canvas(to)) => Some((from, to)),
             _ => None,
         })
     }
+    pub fn next(&self, canvas: u32) -> Option<u32> {
+        self.pages().find_map(|(from, to)| (from == canvas).then_some(to))
+    }
     pub fn previous(&self, canvas: u32) -> Option<u32> {
-        self.arrows.iter().find_map(|a| match (a.from, a.to) {
-            (End::Canvas(from), End::Canvas(to)) if to == canvas => Some(from),
-            _ => None,
-        })
+        self.pages().find_map(|(from, to)| (to == canvas).then_some(from))
     }
     /// The canvases joined with `canvas`, itself among them, in reading order.
     pub fn chain(&self, canvas: u32) -> Vec<u32> {
@@ -103,11 +123,28 @@ impl Links {
     pub fn inputs(&self, node: u32) -> impl Iterator<Item = End> + '_ {
         self.arrows.iter().filter(move |a| a.to == End::Node(node)).map(|a| a.from)
     }
-    fn gives_colours(&self, end: End) -> bool {
-        matches!(end, End::Node(id) if self.node(id).is_some_and(|n| n.kind.gives_colours()))
+    /// What `a` carries; None when its canvas or node has no such dot.
+    fn carries(&self, a: &Arrow) -> Option<Carries> {
+        match a.from {
+            End::Canvas(_) if a.is_page() => Some(Carries::Page),
+            End::Canvas(_) => Some(Carries::Picture),
+            End::Node(id) => self.node(id)?.kind.gives().get(a.out.place()?).copied(),
+        }
     }
-    /// Whether `to` follows from `from` through any arrows.
-    fn leads(&self, from: End, to: End) -> bool {
+    /// `a` at the first dot that takes what it carries, when the one it names does not: boards saved before dots had
+    /// names say only which node it goes to.
+    fn at_its_dot(&self, a: Arrow) -> Arrow {
+        let (End::Node(id), Some(what)) = (a.to, self.carries(&a)) else { return a };
+        let takes = self.node(id).map_or(&[][..], |n| n.kind.takes());
+        let fits = |t: &super::dots::Takes| t.what.contains(&what);
+        if a.into.place().and_then(|p| takes.get(p)).is_some_and(fits) {
+            return a;
+        }
+        Arrow { into: takes.iter().position(fits).map_or(a.into, Dot::nth), ..a }
+    }
+    /// Whether `to` follows from `from` through arrows that are pages, or through the others. A guide is passed on to
+    /// nothing, so nothing follows from it.
+    fn leads(&self, from: End, to: End, pages: bool) -> bool {
         let (mut seen, mut open) = (vec![], vec![from]);
         while let Some(at) = open.pop() {
             if at == to {
@@ -115,48 +152,64 @@ impl Links {
             }
             if !seen.contains(&at) {
                 seen.push(at);
-                open.extend(self.arrows.iter().filter(|a| a.from == at).map(|a| a.to));
+                open.extend(self.arrows.iter().filter(|a| a.from == at && a.is_page() == pages && !a.guide).map(|a| a.to));
             }
         }
         false
     }
     /// Why an arrow can't go from `from` to `to`; None when it can.
     pub fn refuses(&self, from: End, to: End) -> Option<&'static str> {
-        if from == to {
+        self.refuses_arrow(&self.at_its_dot(Arrow::new(from, to)))
+    }
+    fn refuses_arrow(&self, a: &Arrow) -> Option<&'static str> {
+        if a.from == a.to {
             return Some("An arrow joins two different things");
         }
-        match (from, to) {
-            (End::Node(_), End::Canvas(_)) => return Some("A node does not change a canvas"),
-            (End::Canvas(_), End::Canvas(_)) => {}
-            (End::Canvas(_), End::Node(id)) if self.node(id).is_none_or(|n| !n.kind.takes_pictures()) => {
-                return Some("This node takes no picture");
-            }
-            (End::Node(_), End::Node(id)) => {
-                if !self.gives_colours(from) || self.node(id).is_none_or(|n| !n.kind.takes_colours()) {
-                    return Some("These nodes have nothing to pass on");
+        let what = self.carries(a);
+        match a.to {
+            End::Canvas(_) if a.is_page() => {}
+            End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => return Some("A node does not change a canvas"),
+            End::Canvas(_) if what != Some(Carries::Picture) => return Some("A canvas takes only pictures"),
+            End::Canvas(_) => {}
+            End::Node(id) => {
+                let dot = self.node(id).and_then(|n| n.kind.takes().get(a.into.place()?));
+                if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {
+                    return Some(match a.from {
+                        End::Canvas(_) => "This node takes no picture",
+                        End::Node(_) => "These nodes have nothing to pass on",
+                    });
                 }
             }
-            (End::Canvas(_), End::Node(_)) => {}
         }
-        self.leads(to, from).then_some("The pages would go round in a circle")
+        if a.guide || !self.leads(a.to, a.from, a.is_page()) {
+            return None;
+        }
+        Some(if a.is_page() { "The pages would go round in a circle" } else { "The pictures would go round in a circle" })
     }
-    /// Joins two things. An arrow that can't stay beside the new one goes: a page has one page before it and one after,
-    /// and some nodes take one picture.
+    /// Joins two things at the first dots that fit.
     pub fn connect(&mut self, from: End, to: End) -> Result<(), &'static str> {
-        if let Some(why) = self.refuses(from, to) {
+        self.join(Arrow::new(from, to))
+    }
+    /// Puts `arrow` on the board. One that can't stay beside it goes: a page has one page before it and one after, and
+    /// some dots hold one wire.
+    pub fn join(&mut self, arrow: Arrow) -> Result<(), &'static str> {
+        let arrow = self.at_its_dot(arrow);
+        if let Some(why) = self.refuses_arrow(&arrow) {
             return Err(why);
         }
-        let arrow = Arrow { from, to };
         if self.arrows.contains(&arrow) {
             return Ok(());
         }
-        let page = |a: &Arrow| matches!((a.from, a.to), (End::Canvas(_), End::Canvas(_)));
-        if page(&arrow) {
-            self.arrows.retain(|a| !page(a) || (a.from != from && a.to != to));
-        } else if let End::Node(id) = to {
-            let one = self.node(id).is_some_and(|n| !n.kind.takes_many());
-            let colours = matches!(from, End::Node(_));
-            self.arrows.retain(|a| a.to != to || !one || matches!(a.from, End::Node(_)) != colours);
+        if arrow.is_page() {
+            self.arrows.retain(|a| !a.is_page() || (a.from != arrow.from && a.to != arrow.to));
+        } else {
+            let many = match arrow.to {
+                End::Node(id) => self.node(id).and_then(|n| n.kind.takes().get(arrow.into.place()?)).is_some_and(|t| t.many),
+                End::Canvas(_) => false,
+            };
+            // The same wire twice into a dot that holds many would count its canvas twice.
+            let same = |a: &Arrow| a.from == arrow.from && a.out == arrow.out;
+            self.arrows.retain(|a| a.to != arrow.to || a.into != arrow.into || (many && !same(a)));
         }
         self.arrows.push(arrow);
         Ok(())
@@ -204,7 +257,7 @@ impl Links {
                 End::Node(id) => self.node(id).is_some(),
             };
             if known(a.from) && known(a.to) {
-                let _ = self.connect(a.from, a.to);
+                let _ = self.join(a);
             }
         }
     }
@@ -254,7 +307,7 @@ impl Links {
         }
         for (arrow, _) in part.arrows.iter().filter(|(_, on)| *on) {
             // A canvas deleted since takes no arrow back.
-            let _ = self.connect(arrow.from, arrow.to);
+            let _ = self.join(*arrow);
         }
         for (id, role) in &part.roles {
             self.set_role(*id, *role);

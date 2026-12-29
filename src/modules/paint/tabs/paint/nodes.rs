@@ -59,19 +59,6 @@ impl Kind {
             Kind::Note => "Words beside a canvas",
         }
     }
-    pub fn takes_pictures(self) -> bool {
-        true
-    }
-    pub fn takes_colours(self) -> bool {
-        matches!(self, Kind::Shades | Kind::Recolour)
-    }
-    pub fn gives_colours(self) -> bool {
-        matches!(self, Kind::Palette | Kind::Shades)
-    }
-    /// It takes any number of pictures; the others take one.
-    pub fn takes_many(self) -> bool {
-        matches!(self, Kind::Palette | Kind::Match | Kind::Note)
-    }
     /// What to join when it has nothing to show.
     pub fn wants(self) -> &'static str {
         match self {

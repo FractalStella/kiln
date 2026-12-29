@@ -122,7 +122,57 @@ fn a_node_never_gets_the_number_of_a_deleted_one() {
 fn a_saved_board_drops_what_is_not_there() {
     let mut l = canvases(&[1, 2, 3]);
     l.set_role(3, Role::BackCover);
-    l.arrows.push(Arrow { from: End::Canvas(1), to: End::Node(44) });
+    l.arrows.push(Arrow::new(End::Canvas(1), End::Node(44)));
     l.tidy(|id| id != 3);
     assert_eq!(l, canvases(&[1, 2]));
+}
+
+/// A picture of `from` that is layer `layer` in `to`.
+fn picture(from: u32, to: u32, layer: u32) -> Arrow {
+    Arrow { into: Dot::Layer(layer), ..Arrow::new(End::Canvas(from), End::Canvas(to)) }
+}
+
+/// A board of the first version with nodes names no dots: its arrows are pages, and find the dot that takes them.
+#[test]
+fn a_board_saved_before_dots_had_names_loads_as_it_was() {
+    let saved = r#"{"arrows":[
+        {"from":{"canvas":1},"to":{"canvas":2}},
+        {"from":{"node":1},"to":{"node":2}},
+        {"from":{"canvas":2},"to":{"node":2}}],
+        "nodes":[{"id":1,"kind":"palette","at":[0,0],"width":100},{"id":2,"kind":"recolour","at":[0,0],"width":100}]}"#;
+    let mut l: Links = serde_json::from_str(saved).unwrap();
+    l.tidy(|_| true);
+    assert_eq!(l.chain(2), [1, 2]);
+    let into: Vec<Dot> = l.arrows.iter().map(|a| a.into).collect();
+    assert_eq!(into, [Dot::Main, Dot::Slot(1), Dot::Main], "the palette goes to the second dot of Recolour");
+}
+
+#[test]
+fn a_wire_keeps_its_dots_when_it_is_saved() {
+    let mut l = canvases(&[1, 2]);
+    l.join(Arrow { out: Dot::Layer(7), guide: true, ..picture(1, 2, 3) }).unwrap();
+    let again: Links = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+    assert_eq!(again, l);
+}
+
+#[test]
+fn a_picture_into_a_canvas_is_no_page() {
+    let mut l = canvases(&[1, 2]);
+    l.join(picture(3, 2, 5)).unwrap();
+    l.join(picture(1, 2, 6)).unwrap();
+    assert_eq!((l.chain(2), l.chain(3)), (vec![1, 2], vec![3]));
+    // Another picture for the same layer takes the place of the first.
+    l.join(picture(4, 2, 5)).unwrap();
+    assert_eq!(l.arrows.iter().filter(|a| a.into == Dot::Layer(5)).map(|a| a.from).collect::<Vec<_>>(), [End::Canvas(4)]);
+}
+
+#[test]
+fn pictures_go_round_in_no_circle_but_guides_may() {
+    let mut l = Links::default();
+    l.join(picture(1, 2, 5)).unwrap();
+    l.join(picture(2, 3, 5)).unwrap();
+    assert!(l.join(picture(3, 1, 5)).is_err());
+    assert!(l.join(Arrow { guide: true, ..picture(3, 1, 5) }).is_ok());
+    // The reading order has nothing to do with it.
+    assert!(l.connect(End::Canvas(3), End::Canvas(1)).is_ok());
 }

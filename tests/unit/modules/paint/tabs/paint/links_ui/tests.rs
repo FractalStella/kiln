@@ -205,7 +205,7 @@ fn shots_paint_story() {
         let links = &mut paint.joined.links;
         for (n, kind) in Kind::ALL.into_iter().enumerate() {
             let id = links.add_node(kind, [n as i32 * 236, 520], 210);
-            for c in if kind.takes_many() { &ids[..3] } else { &ids[1..2] } {
+            for c in if kind.takes()[0].many { &ids[..3] } else { &ids[1..2] } {
                 links.connect(End::Canvas(*c), End::Node(id)).unwrap();
             }
         }

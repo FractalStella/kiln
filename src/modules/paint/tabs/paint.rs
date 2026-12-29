@@ -42,6 +42,7 @@ mod cursor;
 mod dialogs;
 mod doc;
 mod docks;
+mod dots;
 mod drops;
 mod edit_menu;
 mod effects;

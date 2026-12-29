@@ -1,6 +1,7 @@
 //! Joining things on the board: sockets beside every canvas and node, arrows pulled between them, and the menu that an
 //! arrow let go over empty space opens. The rules are in links.rs, the nodes' look in nodes_ui.rs.
 use super::board::gap;
+use super::dots::Carries;
 use super::links::{Arrow, End, Links, Way};
 use super::nodes::{Job, Kind, Pic};
 use super::*;
@@ -194,7 +195,7 @@ impl Paint {
             }
             End::Node(id) => {
                 let node = self.joined.links.node(id)?;
-                if way == Way::Give || (way == Way::Out && !node.kind.gives_colours()) {
+                if way == Way::Give || (way == Way::Out && node.kind.gives().is_empty()) {
                     return None;
                 }
                 let r = self.node_rect(node);
@@ -373,7 +374,7 @@ impl Paint {
         });
         if down {
             let into = target
-                .and_then(|t| self.socket(t, if way.goes_out() { Way::In } else { Arrow { from: t, to: from }.leaves() }))
+                .and_then(|t| self.socket(t, if way.goes_out() { Way::In } else { Arrow::new(t, from).leaves() }))
                 .filter(|_| refused.is_none());
             let (end, into) = into.unwrap_or((at, -out));
             let mut line = nodekit::path_between(start, out, end, into);
@@ -394,7 +395,7 @@ impl Paint {
             Some(t) if refused.is_none() => {
                 let (a, b) = ends(t);
                 let links = self.joined.edit();
-                if let Some(was) = was.filter(|w| *w != (Arrow { from: a, to: b })) {
+                if let Some(was) = was.filter(|w| (w.from, w.to) != (a, b)) {
                     links.cut(was);
                 }
                 // `refuses` said yes above.
@@ -475,10 +476,10 @@ impl Paint {
                 let kinds: Vec<Kind> = Kind::ALL
                     .into_iter()
                     .filter(|k| match (from, way) {
-                        (End::Canvas(_), Way::Give) => k.takes_pictures(),
+                        (End::Canvas(_), Way::Give) => k.takes_a(Carries::Picture),
                         (End::Canvas(_), Way::Out | Way::In) => false,
-                        (End::Node(_), Way::Out | Way::Give) => k.takes_colours(),
-                        (End::Node(id), Way::In) => k.gives_colours() && links.node(id).is_some_and(|n| n.kind.takes_colours()),
+                        (End::Node(_), Way::Out | Way::Give) => k.takes_a(Carries::Colours),
+                        (End::Node(id), Way::In) => links.node(id).is_some_and(|n| k.gives().iter().any(|g| n.kind.takes_a(*g))),
                     })
                     .collect();
                 for kind in kinds {
