@@ -71,7 +71,6 @@ fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
     bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
 }
 /// Keeps the room a floating bar lies in on the right of every list in `scroll`'s style, so no row runs under it.
-/// Any style that makes the bar float (the shared one, menus) calls this; a style must not zero the margin instead.
 pub fn reserve_bar_room(scroll: &mut egui::style::ScrollStyle) {
     scroll.content_margin = egui::Margin { right: scroll_bar_room(scroll) as i8, ..egui::Margin::ZERO };
 }
