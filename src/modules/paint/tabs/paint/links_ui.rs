@@ -682,9 +682,10 @@ impl Paint {
         for want in std::mem::take(&mut self.joined.wanted) {
             // What a node gives is there once it was worked out (`refresh_nodes` sees that it is wanted). A new canvas is
             // opened, which would end a stroke under way.
-            let waits = want
-                .needs()
-                .is_some_and(|id| self.joined.links.source_of(End::Node(id), want.out()).is_none() && self.joined.nodes.waits(id));
+            let waits = want.needs().is_some_and(|id| {
+                let pending = want.out().place().is_some_and(|n| self.joined.nodes.pending(id, n));
+                self.joined.links.source_of(End::Node(id), want.out()).is_none() && pending
+            });
             if waits || (matches!(want, Want::Copy(_) | Want::Canvas { .. }) && self.drag.is_some()) {
                 self.joined.wanted.push(want);
                 continue;
@@ -868,12 +869,22 @@ impl Paint {
             }
             match (self.value_out(cx, a.from, a.out), a.from) {
                 (Some(value), _) => inputs.push((a.into, value)),
-                (None, End::Node(n)) if links.source_of(a.from, a.out).is_none() && self.joined.nodes.waits(n) => return None,
+                (None, End::Node(n))
+                    if links.source_of(a.from, a.out).is_none() && a.out.place().is_some_and(|p| self.joined.nodes.pending(n, p)) =>
+                {
+                    return None;
+                }
                 (None, _) => {}
             }
         }
         let taken = links.arrows.iter().any(|a| a.from == at) || self.joined.wanted.iter().any(|w| w.needs() == Some(id));
-        Some(Job { node, inputs, taken, read: None })
+        // A wire on its way to a canvas counts: its picture is wanted.
+        let asked = self.joined.wanted.iter().filter(|w| w.needs() == Some(id)).map(|w| w.out());
+        let mut wired: Vec<usize> =
+            links.arrows.iter().filter(|a| a.from == at).map(|a| a.out).chain(asked).filter_map(Dot::place).collect();
+        wired.sort_unstable();
+        wired.dedup();
+        Some(Job { node, inputs, taken, read: None, wired, had: vec![] })
     }
 
     /// Keeps the nodes in step with what they read. With the board put away only those that feed a canvas are.
@@ -891,7 +902,36 @@ impl Paint {
             if let Some(job) = self.job(cx, id) {
                 self.joined.nodes.refresh(ctx, job);
             }
+            self.keep_inks(id);
         }
+    }
+}
+
+impl Paint {
+    /// Saves with a Flat colours node which colour each of its dots stands for, which is no undo step.
+    fn keep_inks(&mut self, id: u32) {
+        let Some(inks) = self.joined.nodes.inks(id) else { return };
+        let table = inks.table.clone();
+        let Some(node) = self.joined.links.node(id) else { return };
+        let out = self.joined.links.arrows.iter().filter(|a| a.from == End::Node(id));
+        let dots = out.filter_map(|a| a.out.place()?.checked_sub(1)).filter(|n| *n < table.len());
+        let held = dots.fold(node.held, |all, n| all | 1 << n);
+        if node.kept == table && node.held == held {
+            return;
+        }
+        self.joined.read_layers(|links| {
+            if let Some(n) = links.node_mut(id) {
+                n.kept.clone_from(&table);
+                n.held = held;
+            }
+        });
+    }
+
+    /// The colour a dot of a Flat colours node stands for.
+    pub(super) fn ink_of(&self, end: End, out: Dot) -> Option<[u8; 3]> {
+        let End::Node(id) = end else { return None };
+        let node = self.joined.links.node(id).filter(|n| n.kind == Kind::Flats)?;
+        node.kept.get(out.place()?.checked_sub(1)?).copied()
     }
 }
 
