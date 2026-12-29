@@ -388,9 +388,13 @@ impl Links {
             before.right_to_left = Some(self.right_to_left);
             after.right_to_left = Some(now.right_to_left);
         }
-        if self.groups != now.groups {
-            before.groups = Some(self.groups.clone());
-            after.groups = Some(now.groups.clone());
+        for g in self.groups.iter().filter(|g| !now.groups.contains(g)) {
+            before.groups.push((g.clone(), true));
+            after.groups.push((g.clone(), false));
+        }
+        for g in now.groups.iter().filter(|g| !self.groups.contains(g)) {
+            before.groups.push((g.clone(), false));
+            after.groups.push((g.clone(), true));
         }
         (before != after).then_some((before, after))
     }
@@ -422,8 +426,13 @@ impl Links {
         if let Some(rtl) = part.right_to_left {
             self.right_to_left = rtl;
         }
-        if let Some(groups) = &part.groups {
-            self.groups = groups.clone();
+        for (g, _) in part.groups.iter().filter(|(_, on)| !on) {
+            self.groups.retain(|x| x.members != g.members);
+        }
+        for (g, _) in part.groups.iter().filter(|(_, on)| *on) {
+            // A node is in one group.
+            self.groups.retain(|x| !x.members.iter().any(|m| g.members.contains(m)));
+            self.groups.push(g.clone());
         }
         self.tidy(there);
     }
@@ -439,7 +448,8 @@ pub struct Part {
     nodes: Vec<(u32, Option<Node>)>,
     roles: Vec<(u32, Role)>,
     right_to_left: Option<bool>,
-    groups: Option<Vec<NodeGroup>>,
+    /// Each group that changed, and whether it is there.
+    groups: Vec<(NodeGroup, bool)>,
 }
 
 impl Part {
@@ -454,7 +464,7 @@ impl Part {
         }
         if !after.nodes.is_empty() {
             "Change node"
-        } else if after.groups.is_some() {
+        } else if !after.groups.is_empty() {
             "Change groups"
         } else if !after.roles.is_empty() {
             "Page kind"

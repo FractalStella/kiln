@@ -636,7 +636,7 @@ impl Paint {
         // From a click it stands under its canvas, after the nodes that are there.
         let at = place.unwrap_or_else(|| {
             let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), vec2(width, width));
-            let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.node_board_rect(n)).collect();
+            let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.shown_board_rect(n)).collect();
             while let Some(t) = taken.iter().find(|t| t.intersects(r)) {
                 r = r.translate(vec2(t.right() + gap(width) - r.left(), 0.0));
             }

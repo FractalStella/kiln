@@ -258,7 +258,7 @@ impl Paint {
     /// The upright rectangle on screen that holds every canvas of the board.
     fn board_all(&self, first: ERect) -> ERect {
         let canvases = self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)));
-        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.node_rect(n)))
+        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.shown_rect(n)))
     }
 
     /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
@@ -372,6 +372,8 @@ impl Paint {
     /// Draws every canvas's frame and header, and moves canvases dragged by their header.
     pub(super) fn board_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         if !self.board.board_on {
+            // A group's name half written is not waited for.
+            self.board.sel.nodes.let_go();
             return;
         }
         let rect = self.view.canvas_rect;

@@ -106,16 +106,29 @@ impl Paint {
         if by == [0, 0] {
             return;
         }
-        for id in self.board.sel.nodes.set.clone() {
-            if let Some(n) = self.joined.edit().node_mut(id) {
-                n.at = [n.at[0] + by[0], n.at[1] + by[1]];
-            }
-        }
+        let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
+        self.move_nodes(&nodes, by);
         for id in self.board.sel.canvases.clone() {
             if let Some(p) = self.board.board_pos.get(&id) {
                 self.move_canvas(id, [p[0] + by[0], p[1] + by[1]], pivot);
             }
         }
+    }
+
+    pub(super) fn move_nodes(&mut self, ids: &[u32], by: [i32; 2]) {
+        for id in ids {
+            if let Some(n) = self.joined.edit().node_mut(*id) {
+                n.at = [n.at[0] + by[0], n.at[1] + by[1]];
+            }
+        }
+    }
+
+    /// The whole board pixels in a drag of `by` points on screen; what is left over waits for the next frame.
+    pub(super) fn board_step(&mut self, by: Vec2) -> [i32; 2] {
+        self.board.board_acc += self.from_view(by) / self.view.zoom;
+        let step = vec2(self.board.board_acc.x.trunc(), self.board.board_acc.y.trunc());
+        self.board.board_acc -= step;
+        [step.x as i32, step.y as i32]
     }
 
     /// Puts a canvas at `to` on the board.
@@ -195,6 +208,10 @@ impl Paint {
         let picked = |n: &&super::nodes::Node| self.board.sel.nodes.set.contains(&n.id) && self.collapsed_group(n.id).is_none();
         for n in self.joined.links.nodes.iter().filter(picked) {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
+        }
+        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.members.iter().all(|m| self.board.sel.nodes.set.contains(m));
+        for r in self.joined.links.groups.iter().filter(whole).filter_map(|g| self.box_rect(g)) {
+            painter.rect_stroke(r.expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
         for (_, r) in self.board.board_rects.iter().filter(|(id, _)| self.board.sel.canvases.contains(id)) {
             let out = r.expand(4.0 / self.view.zoom);

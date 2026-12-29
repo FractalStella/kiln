@@ -92,6 +92,13 @@ fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
     assert!(links.groups.is_empty() && !links.node(id).unwrap().folded);
     links.put(&now, |_| true);
     assert_eq!(links.groups.len(), 1);
+    // A group made since, on another canvas, stays when this step is undone.
+    let other = links.add_node(Kind::Palette, [300, 0], 240);
+    crate::ui::nodekit::group(&mut links.groups, &[other].into());
+    links.put(&was, |_| true);
+    assert_eq!(links.groups.len(), 1);
+    links.put(&now, |_| true);
+    crate::ui::nodekit::forget_member(&mut links.groups, other);
     links.remove_node(id);
     assert!(links.groups.is_empty(), "a group with no node left goes");
 }

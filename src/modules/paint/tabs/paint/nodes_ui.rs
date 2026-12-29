@@ -13,7 +13,7 @@ use crate::ui::menu;
 
 /// A node's width in its own units.
 pub(super) const WIDTH: f32 = 256.0;
-const HEAD: f32 = 26.0;
+pub(super) const HEAD: f32 = 26.0;
 pub(super) const PAD: f32 = 8.0;
 const ROUND: f32 = 6.0;
 const SWATCHES_ACROSS: usize = 4;
@@ -83,6 +83,36 @@ fn font(size: f32, k: f32) -> egui::FontId {
 
 fn solid([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
+}
+
+/// A node's box and title bar in its group's `colour`, brighter under the pointer.
+pub(super) fn node_frame(painter: &egui::Painter, rect: ERect, colour: Color32, hovered: bool) {
+    let k = unit(rect);
+    let edge = theme::DOCK.lerp_to_gamma(colour, if hovered { 1.0 } else { EDGE_TINT });
+    painter.rect(rect, ROUND * k, theme::DOCK, EStroke::new(1.0, edge), egui::StrokeKind::Inside);
+    let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
+    painter.rect_filled(title(rect), corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
+}
+
+/// The dots at the right of a title, drawn; the button they are when the node is large enough on screen.
+pub(super) fn more_button(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    rect: ERect,
+    clip: ERect,
+    id: egui::Id,
+    named: &str,
+) -> Option<egui::Response> {
+    let k = unit(rect);
+    let at = title(rect).right_center() - vec2(HEAD * k * 0.5, 0.0);
+    let button = open(rect).then(|| {
+        let spot = ERect::from_center_size(at, egui::Vec2::splat(HEAD * k)).intersect(clip);
+        let more = ui.interact(spot, id, Sense::click());
+        theme::kit::name(ui, more, named).on_hover_text("More")
+    });
+    let hot = button.as_ref().is_some_and(egui::Response::hovered);
+    theme::glyph_sized(painter, "dots", at, if hot { theme::TEXT } else { theme::TEXT_SECONDARY }, theme::size::ICON * k);
+    button
 }
 
 /// How many squares of the checkerboard fit across a node's picture.
@@ -185,13 +215,7 @@ impl Paint {
         let (label, colour) = (file.as_deref().unwrap_or(spec.label), spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
         let body = theme::kit::name(ui, body, &format!("{} node", spec.label));
-        painter.rect(
-            rect,
-            ROUND * k,
-            theme::DOCK,
-            EStroke::new(1.0, theme::DOCK.lerp_to_gamma(colour, if body.hovered() { 1.0 } else { EDGE_TINT })),
-            egui::StrokeKind::Inside,
-        );
+        node_frame(&painter, rect, colour, body.hovered());
         // Where the board's files leave it, as Start says where a picture begins.
         if spec.used_for == theme::NodeUse::Export {
             let font = font(text::SMALL, k);
@@ -202,8 +226,6 @@ impl Paint {
             painter.galley(tag.center() - said.size() * 0.5, said, theme::DOCK);
         }
         let head = title(rect);
-        let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
-        painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
         let icon = theme::size::ICON * k;
         let slow = self.joined.nodes.working_for(node.id).is_some_and(|t| {
             if t < SLOW {
@@ -234,17 +256,11 @@ impl Paint {
         let mut gone = false;
         let rows = HEAD + self.node_rows(node) + PAD;
         let cover = self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
-        let spot = ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
-        let mut shade = theme::TEXT_SECONDARY;
-        if works {
-            let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
-            let more = theme::kit::name(ui, more, &format!("More for this {} node", spec.label.to_lowercase())).on_hover_text("More");
-            if more.hovered() {
-                shade = theme::TEXT;
-            }
+        let more_id = egui::Id::unique(("paint_board_node_more", node.id));
+        let named = format!("More for this {} node", spec.label.to_lowercase());
+        if let Some(more) = more_button(ui, &painter, rect, clip, more_id, &named) {
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
         }
-        theme::glyph_sized(&painter, "dots", head.right_center() - vec2(HEAD * k * 0.5, 0.0), shade, icon);
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
         if let Some(c) = &cover {
             menu::right_click(c, |ui| gone |= self.node_menu(ui, node));
@@ -530,15 +546,16 @@ impl Paint {
         }
         let picked = &self.board.sel.nodes;
         let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
-        if node.kind.has_preview() {
-            let shown = if node.folded { "Show" } else { "Hide" };
-            let words = if many > 1 { format!("{shown} {many} previews") } else { format!("{shown} preview") };
-            let icon = if node.folded { "eye" } else { "eye_off" };
-            if menu::item(ui, icon, &words).clicked() {
-                self.take_node(node.id, false);
-                self.fold_picked(!node.folded);
-                ui.close();
-            }
+        let have = |id: &u32| self.joined.links.node(*id).is_some_and(|n| n.kind.has_preview());
+        let previews = if many > 1 { picked.set.iter().filter(|id| have(id)).count() } else { usize::from(node.kind.has_preview()) };
+        let shown = if node.folded { "Show" } else { "Hide" };
+        let words = if previews > 1 { format!("{shown} {previews} previews") } else { format!("{shown} preview") };
+        let icon = if node.folded { "eye" } else { "eye_off" };
+        let item = menu::item_if(ui, previews > 0, icon, &words);
+        if item.on_disabled_hover_text("A note and a list of layers have no preview").clicked() {
+            self.take_node(node.id, false);
+            self.fold_picked(!node.folded);
+            ui.close();
         }
         let grouped = if many > 1 { format!("Group {many} nodes") } else { "Group node".to_string() };
         let keys = actions::keys(&actions::GROUP_NODES);
