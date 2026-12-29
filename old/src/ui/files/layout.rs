@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// `Kind`, `KINDS` and `kind` are in `game/src/folders.rs` now.
+// `Kind`, `KINDS` and `kind` are in `crates/game/src/folders.rs` now.
 
 fn source_of(module: &str) -> &'static str {
     match module {

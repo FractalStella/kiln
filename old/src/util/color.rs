@@ -1,4 +1,4 @@
-// What is left of the colour helpers after the general ones moved to `base/src/colour.rs`. Each goes with its own piece:
+// What is left of the colour helpers after the general ones moved to `crates/base/src/colour.rs`. Each goes with its own piece:
 // `hex_digits` with the interface, `hex_to_f32` with the 3D engine, `ooxml_hex` with the Office files, `BlendSpace` with
 // the painting engine.
 

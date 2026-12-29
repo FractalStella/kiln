@@ -1,7 +1,7 @@
 # Builds and tests the clean folders of the architecture rework; old/ is left alone. Not named check.yml: that file
 # still exists on release, and a merge from there must go to old/.github.
-# One job for each folder on each system, so its name says what broke. A new folder gets its jobs by being listed in
-# Cargo.toml. No job stops another.
+# One job for each folder on each system, so its name says what broke. A new folder in
+# crates/ gets its jobs by itself. No job stops another.
 name: rework
 on:
   push:
@@ -65,9 +65,9 @@ jobs:
           # Each folder keeps its own, or they would overwrite one another.
           key: ${{ matrix.folder }}
       - name: Build
-        run: cargo test --locked --manifest-path "${{ matrix.folder }}/Cargo.toml" --no-run 2>&1 | tee build.log
+        run: cargo test --locked --manifest-path "crates/${{ matrix.folder }}/Cargo.toml" --no-run 2>&1 | tee build.log
       - name: Test
-        run: cargo test --locked --manifest-path "${{ matrix.folder }}/Cargo.toml" --no-fail-fast 2>&1 | tee test.log
+        run: cargo test --locked --manifest-path "crates/${{ matrix.folder }}/Cargo.toml" --no-fail-fast 2>&1 | tee test.log
       - name: Summary
         if: always()
         run: .github/test_summary.sh "${{ matrix.folder }} / ${{ matrix.system }}" build.log test.log >> "$GITHUB_STEP_SUMMARY"

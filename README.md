@@ -17,22 +17,22 @@ The modules cover 3D modelling and levels, 2D rigging, paint and pixel art, text
 - Not a set of separate apps that share a window: modules hand work to each other on their own.
 
 ## This branch: the architecture rework
-Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was, its README included. It is only a source to move from: nothing builds, checks or fixes it here. Each piece leaves it for a clean folder at the root, with new tests, once the owner has reviewed it.
+Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds all of Kiln as it was, its README included. It is only a source to move from: nothing builds, checks or fixes it here. Each piece leaves it for a clean folder in `crates/`, with new tests, once the owner has reviewed it.
 - Every path in `CLAUDE.md` and in `.claude/agents` (`src/`, `docs/`, `tools/`...) is inside `old/` until its piece has moved.
 - Betas and releases are made from the `release` branch only. All workflows are parked in `old/.github/`, where GitHub does not run them; the new folders bring their own.
 - Fixes made on `release` come over with `git -c merge.directoryRenames=true merge origin/release`: git follows the files into `old/`. A folder that is new on `release` lands at the root: move it into `old/` before committing the merge. `Cargo.toml`, `Cargo.lock`, `README.md`, `CLAUDE.md` and `rustfmt.toml` at the root belong to the new folders: keep ours. A fix to a piece that has already left `old/` shows up as a conflict and is made by hand in the new folder.
 
 ## The new folders
-Each is a crate of its own and uses only the ones above it in this list.
+They are in `crates/`. Each is a crate of its own and uses only the ones above it in this list.
 - `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, colours, files, geometry, JSON).
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
 - `system/`: everything that talks to the computer. For now, running other programs, the user's code editor, and the clipboard.
 - `auth/`: signing in to GitHub, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
 - `git/`: runs the `git` program and answers questions about a project: its state, its history, its server's address, texts to merge.
 - `downloads/`: downloads that are checked, several at once with the time left, and the programs Kiln downloads, each version in a folder of its own.
-- `updates/`: finds new versions of Kiln, changes to one at the next start, and goes back when it does not open. It reads one list of versions, whose form is in `updates/src/list.rs`; the scripts that publish Kiln do not write that list yet.
+- `updates/`: finds new versions of Kiln, changes to one at the next start, and goes back when it does not open. It reads one list of versions, whose form is in `crates/updates/src/list.rs`; the scripts that publish Kiln do not write that list yet.
 - `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, the list of projects on this computer, and saving and opening documents, with their pictures and sounds in `project-data/`. Working with others comes next.
-- `game/`: the game of a project. Its settings, putting in it what the user saves in Kiln, scenes (reading them, merging two versions), renames that every file follows, builds, and sending those to itch.io and Steam. It has the one reader for all the engine's text files (`game/src/text.rs`).
+- `game/`: the game of a project. Its settings, putting in it what the user saves in Kiln, scenes (reading them, merging two versions), renames that every file follows, builds, and sending those to itch.io and Steam. It has the one reader for all the engine's text files (`crates/game/src/text.rs`).
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.

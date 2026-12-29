@@ -78,7 +78,7 @@ The user said yes to these. They come in with the first piece that needs them, a
 | tscn | scenes: it does not read `game.kgame`, and where two people change the same value it writes git's marks into the scene, which nothing can open then. `game::text` and `game::merge` do both |
 
 ## Programs
-Kiln runs these as they are; nothing of them is in the program. Those it can download are in `downloads/src/tools.rs`, each at one version with its SHA-256; only steamcmd has none, because Valve gives none and it updates itself.
+Kiln runs these as they are; nothing of them is in the program. Those it can download are in `crates/downloads/src/tools.rs`, each at one version with its SHA-256; only steamcmd has none, because Valve gives none and it updates itself.
 
 | Program | Licence | What Kiln uses it for |
 |---|---|---|

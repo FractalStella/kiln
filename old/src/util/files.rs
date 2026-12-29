@@ -1,4 +1,4 @@
-// What is left of the file helpers after the general ones moved to `base/src/files.rs`. Each goes with its own piece:
+// What is left of the file helpers after the general ones moved to `crates/base/src/files.rs`. Each goes with its own piece:
 // `not_source` and `source_files` with projects, `move_folder` with Forge, `new_folder` with Fonts, `read_up_to` with brushes.
 use std::path::{Path, PathBuf};
 

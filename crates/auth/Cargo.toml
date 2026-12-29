@@ -2,7 +2,7 @@
 name = "kiln_auth"
 version = "0.0.0"
 edition = "2024"
-license-file = "../LICENCE.md"
+license-file = "../../LICENCE.md"
 publish = false
 
 [dependencies]
