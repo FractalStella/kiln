@@ -573,6 +573,8 @@ impl Stack {
             f(&mut px);
             [px.d[0], px.d[1], px.d[2], px.d[3]]
         };
+        // A shared palette recolours pictures without a step (`follow`): this one has to bring back all of them.
+        let all = colours.as_ref().is_some_and(|c| c.from.is_some());
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
@@ -580,7 +582,7 @@ impl Stack {
             let Some(b) = l.buf.as_mut() else { continue };
             let mut out = b.crop(b.full());
             f(&mut out);
-            if out.d != b.px {
+            if all || out.d != b.px {
                 let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
                 pics.push(Pic { uid, part: Part::Pixels, w, h, px });
             }
