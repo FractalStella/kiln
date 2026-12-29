@@ -1,3 +1,4 @@
+use super::super::slots::Slots;
 use super::*;
 
 /// The booklet of the pictures and the tests: a cover, pages of panels and a back cover, joined in order.
@@ -317,5 +318,53 @@ fn shots_paint_nodes() {
     let kinds: Vec<Kind> = Kind::all().collect();
     for (n, row) in kinds.chunks(ROW).enumerate() {
         shot_nodes(&format!("paint_nodes_{}", n + 1), row);
+    }
+}
+
+/// Two sprites on one Palette node, then the same after two of its colours changed.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_indexed() {
+    const SIDE: i32 = 16;
+    const INKS: [[u8; 3]; 4] = [[38, 43, 68], [190, 74, 47], [254, 174, 52], [234, 212, 170]];
+    const NEW: [[u8; 3]; 4] = [[38, 43, 68], [0, 135, 81], [99, 199, 77], [234, 212, 170]];
+    let sprite = |f: fn(i32, i32) -> usize| -> Vec<u8> {
+        (0..SIDE * SIDE).flat_map(|k| INKS[f(k % SIDE - SIDE / 2, k / SIDE - SIDE / 2)]).fold(vec![], |mut px, v| {
+            px.push(v);
+            if px.len() % 4 == 3 {
+                px.push(255);
+            }
+            px
+        })
+    };
+    for (name, colours) in [("paint_indexed", INKS), ("paint_indexed_changed", NEW)] {
+        crate::test_support::shots::window(name, |gpu, rs| {
+            let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+            let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+            let ball = sprite(|x, y| match x * x + y * y {
+                0..16 => 2,
+                16..36 => 1,
+                36..49 => 0,
+                _ => 3,
+            });
+            let bricks = sprite(|x, y| if y % 4 == 0 || (x + (y / 4 % 2) * 4) % 8 == 0 { 0 } else { 1 + usize::from(y % 4 == 1) });
+            let ids = [("Ball", ball), ("Bricks", bricks)].map(|(name, px)| paint.add_tex(&mut cx, name, SIDE, SIDE, px));
+            let links = &mut paint.joined.links;
+            let node = links.add_node(Kind::Palette, [0, 40], 24);
+            links.node_mut(node).unwrap().hold(Slots::of(&INKS));
+            for id in ids {
+                let arrow = Arrow { into: Dot::Palette, ..Arrow::new(End::Node(node), End::Canvas(id)) };
+                paint.joined.wanted.push(Want::Link(arrow));
+            }
+            let mut wired = false;
+            move |ui, gpu, rs| {
+                drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+                if !wired && paint.joined.links.arrows.len() == 2 {
+                    wired = true;
+                    let node = paint.joined.links.node_mut(node).unwrap();
+                    node.hold(Slots::of(&INKS).placed(&colours).unwrap());
+                }
+            }
+        });
     }
 }
