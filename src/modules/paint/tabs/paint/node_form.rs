@@ -41,6 +41,11 @@ impl Paint {
         let form = egui::UiBuilder::new().id_salt(("paint_node_form", node.id)).layer_id(layer).max_rect(room);
         let mut form = ui.new_child(form.layout(egui::Layout::top_down(egui::Align::Min)));
         form.set_clip_rect(on_screen.inverse() * free);
+        // On a small node the settings only show: a disabled widget takes no pointer, and is not faded here.
+        if !super::nodes_ui::open(self.node_rect(node)) {
+            form.visuals_mut().disabled_alpha = 1.0;
+            form.disable();
+        }
         form.spacing_mut().item_spacing.y = theme::size::GAP_M;
         form.spacing_mut().combo_width = FORM_W;
         let mut to = node.clone();

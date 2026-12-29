@@ -30,13 +30,9 @@ const GRIP: f32 = 12.0;
 const INDENT: f32 = 12.0;
 /// The row of a dot and its name.
 pub(super) const ROW: f32 = 22.0;
-/// A node this small on screen is only its title and what it shows: its other words would not be read, and its dots,
-/// which keep their size, would not fit their rows.
-const WORDS_FROM: f32 = 0.8;
-/// The title of a small node keeps this height and this size of words on screen, as far as the node has room.
-const SMALL_HEAD: f32 = 20.0;
-const SMALL_HEAD_PART: f32 = 0.4;
-const SMALL_WORDS: f32 = 0.85;
+/// A node smaller on screen than this shows everything, but its controls take no pointer: they would be too small to
+/// aim at, and a drag on them should move the node.
+const WORKS_FROM: f32 = 0.8;
 /// How much of its colour a title and an edge have over the dock's.
 const TITLE_TINT: f32 = 0.42;
 const EDGE_TINT: f32 = 0.55;
@@ -50,9 +46,9 @@ pub(super) fn unit(node: ERect) -> f32 {
     node.width() / WIDTH
 }
 
-/// Whether a node is large enough on screen for its rows and words.
+/// Whether a node is large enough on screen for its controls to work.
 pub(super) fn open(node: ERect) -> bool {
-    unit(node) >= WORDS_FROM
+    unit(node) >= WORKS_FROM
 }
 
 /// The largest part of `free` that `over` leaves.
@@ -72,9 +68,7 @@ fn beside(free: ERect, over: ERect) -> ERect {
 
 /// The title of a node on screen.
 pub(super) fn title(node: ERect) -> ERect {
-    let full = HEAD * unit(node);
-    let height = if open(node) { full } else { full.max(SMALL_HEAD.min(node.height() * SMALL_HEAD_PART)) };
-    ERect::from_min_size(node.min, vec2(node.width(), height))
+    ERect::from_min_size(node.min, vec2(node.width(), HEAD * unit(node)))
 }
 
 /// The middle of the first row of dots.
@@ -213,43 +207,35 @@ impl Paint {
         // What it shows is from before a change: it says so when the new one takes its time.
         let label = if slow && self.joined.nodes.made(node.id).is_some() { format!("{label} · {WORKING}") } else { label.to_string() };
         let label = label.as_str();
-        let words = open(rect);
-        if !words {
+        let works = open(rect);
+        if !works {
             let says = self.joined.nodes.made(node.id).is_none() && !matches!(node.kind, Kind::Note | Kind::Layers);
             let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
             body.clone().on_hover_text(tip);
-            // Clear of the dots, which stand at the title here.
-            let at = head.left_center() + vec2(PAD, 0.0);
-            let room = head.width() - PAD * 2.0;
-            theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, SMALL_WORDS), theme::TEXT, room, false);
-        } else {
-            theme::glyph_sized(&painter, spec.glyph, head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
-            let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
-            let room = head.right() - at.x - HEAD * k;
-            theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
         }
+        theme::glyph_sized(&painter, spec.glyph, head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
+        let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
+        let room = head.right() - at.x - HEAD * k;
+        theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
         let size = vec2(WIDTH - PAD * 2.0, self.body_height(node)) * k;
-        let inside = if words {
-            ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size)
-        } else {
-            // The rows of its dots are not there, so what it shows has their room.
-            ERect::from_center_size(pos2(rect.center().x, (head.bottom() + rect.bottom()) * 0.5), size)
-        };
+        let inside = ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size);
         let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
         self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
 
         let mut gone = false;
-        if words {
-            let rows = HEAD + self.node_rows(node) + PAD;
-            self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
-            let spot =
-                ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
+        let rows = HEAD + self.node_rows(node) + PAD;
+        self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
+        let spot = ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
+        let mut shade = theme::TEXT_SECONDARY;
+        if works {
             let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
             let more = theme::kit::name(ui, more, &format!("More for this {} node", spec.label.to_lowercase())).on_hover_text("More");
-            let shade = if more.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
-            theme::glyph_sized(&painter, "dots", spot.center(), shade, icon);
+            if more.hovered() {
+                shade = theme::TEXT;
+            }
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
         }
+        theme::glyph_sized(&painter, "dots", head.right_center() - vec2(HEAD * k * 0.5, 0.0), shade, icon);
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
         if gone {
             self.joined.edit().remove_node(node.id);
@@ -295,11 +281,8 @@ impl Paint {
         if node.kind == Kind::Layers && self.joined.links.listed(node.id).is_some() {
             return self.layers_body(ui, painter, node, k);
         }
-        let words = k >= WORDS_FROM;
-        let line = |at: Pos2, align: egui::Align2, words_: &str, ink: Color32, wide: f32| {
-            if words {
-                theme::text_fit(painter, at, align, words_, font(text::SMALL, k), ink, wide, false);
-            }
+        let line = |at: Pos2, align: egui::Align2, words: &str, ink: Color32, wide: f32| {
+            theme::text_fit(painter, at, align, words, font(text::SMALL, k), ink, wide, false);
         };
         let mut swatches: Vec<(ERect, [u8; 3], Option<f32>)> = vec![];
         match self.joined.nodes.made(node.id) {
@@ -358,8 +341,6 @@ impl Paint {
                     self.compare_body(ui, painter, node, room, t.id(), k);
                 }
             }
-            // Marks alone would say nothing.
-            Some(Made::Print(_)) if !words => {}
             Some(Made::Print(lines)) => {
                 for (row, f) in lines.iter().enumerate() {
                     let y = room.top() + (row as f32 + 0.5) * LINE * k;
@@ -425,10 +406,8 @@ impl Paint {
         if self.joined.writing != Some(node.id) {
             let (words, ink) =
                 if node.text.is_empty() { (node.kind.spec().wants, theme::TEXT_MUTED) } else { (node.text.as_str(), theme::TEXT) };
-            if k >= WORDS_FROM || !node.text.is_empty() {
-                let laid = painter.layout(words.to_string(), egui::FontId::proportional(size), ink, room.width());
-                painter.with_clip_rect(room.intersect(self.view.canvas_rect)).galley(room.min, laid, ink);
-            }
+            let laid = painter.layout(words.to_string(), egui::FontId::proportional(size), ink, room.width());
+            painter.with_clip_rect(room.intersect(self.view.canvas_rect)).galley(room.min, laid, ink);
             return;
         }
         let mut words = node.text.clone();
@@ -452,16 +431,16 @@ impl Paint {
     /// The layers of a Layers node as a list, each at its dot. A folder opens in place.
     fn layers_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, k: f32) {
         let rect = self.node_rect(node);
-        if !open(rect) {
-            return;
-        }
         let canvas = self.joined.links.listed(node.id).unwrap_or_default();
         let mut fold = None;
         for dot in self.joined.dots.iter().filter(|d| d.end == End::Node(node.id) && d.way.goes_out() && !d.inside) {
             let row = dot.dot.layer().and_then(|uid| self.row(canvas, uid));
             let left = rect.left() + (PAD + row.map_or(0, |r| r.depth) as f32 * INDENT) * k;
             let icon = theme::size::ICON * k;
-            if let Some(r) = row.filter(|r| r.folder) {
+            if let Some(r) = row.filter(|r| r.folder && !open(rect)) {
+                let shown = if node.open.contains(&r.uid) { "down" } else { "right" };
+                theme::glyph_sized(painter, shown, pos2(left + icon * 0.5, dot.at.y), theme::TEXT_SECONDARY, icon);
+            } else if let Some(r) = row.filter(|r| r.folder) {
                 let spot = ERect::from_center_size(pos2(left + icon * 0.5, dot.at.y), egui::Vec2::splat(ROW * k));
                 let spot = spot.intersect(self.view.canvas_rect);
                 let resp = ui.interact(spot, egui::Id::unique(("paint_board_node_fold", node.id, r.uid)), Sense::click());

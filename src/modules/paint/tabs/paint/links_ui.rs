@@ -102,6 +102,11 @@ pub(super) enum Want {
         canvas: u32,
         layer: u32,
     },
+    /// A new canvas as large as what the dot `from` belongs to, joined to it.
+    Canvas {
+        from: Held,
+        place: Option<Pos2>,
+    },
     /// The picture of a node, as a canvas of its own.
     Copy(u32),
 }
@@ -109,12 +114,17 @@ pub(super) enum Want {
 impl Want {
     /// The dot of the node it needs.
     fn out(&self) -> Dot {
-        if let Want::Link(a) = self { a.out } else { Dot::Main }
+        match self {
+            Want::Link(a) => a.out,
+            Want::Canvas { from, .. } => from.dot,
+            _ => Dot::Main,
+        }
     }
     /// The node whose work it needs.
     fn needs(&self) -> Option<u32> {
         match self {
             Want::Link(Arrow { from: End::Node(id), .. }) | Want::Copy(id) => Some(*id),
+            Want::Canvas { from: Held { end: End::Node(id), way, .. }, .. } if way.goes_out() => Some(*id),
             _ => None,
         }
     }
@@ -404,12 +414,12 @@ impl Paint {
         let out = |a: &&Arrow| a.from == end && a.leaves() == way && a.out == dot.dot;
         let joined: Vec<Arrow> =
             if way.goes_out() { self.joined.links.arrows.iter().filter(out).copied().collect() } else { wire.into_iter().collect() };
-        let spot = ERect::from_center_size(dot.at, egui::Vec2::splat(DOT_HIT * 2.0)).intersect(self.view.canvas_rect);
+        let spot = ERect::from_center_size(dot.at, egui::Vec2::splat(DOT_HIT * 2.0 * dot.scale())).intersect(self.view.canvas_rect);
         let id = egui::Id::unique(("paint_board_dot", end, way, dot.dot, wire.map(|w| (w.from, w.out))));
         let resp = ui.interact(spot, id, Sense::click_and_drag());
         let does = match (end, way) {
             (End::Canvas(_), Way::Out) => "Drag to the next page, click to add one",
-            (End::Canvas(_), Way::Give) => "Drag to a canvas or a node, click to add a node",
+            (End::Canvas(_), Way::Give) => "Drag to a canvas or a node, click to add one",
             (End::Canvas(_), Way::In) if dot.adds => "Drag to the canvas whose picture you want here as a layer, click to open one",
             (End::Canvas(_), Way::In) if dot.carries == Carries::Picture => "Drag to the canvas this layer comes from, click to open one",
             (End::Canvas(_), Way::In) => "Drag to the page before, click to add one",
@@ -518,6 +528,7 @@ impl Paint {
                 (End::Canvas(_), Way::Out) => "Next page",
                 (End::Canvas(_), Way::In) if passes.contains(&Carries::Picture) => "Add a picture",
                 (End::Canvas(_), Way::In) => "Page before",
+                (End::Canvas(_), Way::Give) => "Use this picture",
                 (End::Node(_), Way::In) => "Join to this node",
                 _ => "Add a node",
             },
@@ -538,6 +549,9 @@ impl Paint {
                     // A cover goes to the front and a back cover to the end, wherever the arrow came from.
                     page(ui, free(Role::Cover), "book", "New cover", Role::Cover);
                     page(ui, free(Role::BackCover), "image", "New back cover", Role::BackCover);
+                }
+                if passes.contains(&Carries::Picture) && menu::item(ui, "plus", "New canvas, same size").clicked() {
+                    picked = Some(Want::Canvas { from: held, place });
                 }
                 if passes.contains(&Carries::Page) || (way == Way::In && passes.contains(&Carries::Picture)) {
                     let away: Vec<(u32, String)> = cx
@@ -647,7 +661,7 @@ impl Paint {
             let waits = want
                 .needs()
                 .is_some_and(|id| self.joined.links.source_of(End::Node(id), want.out()).is_none() && self.joined.nodes.waits(id));
-            if waits || (matches!(want, Want::Copy(_)) && self.drag.is_some()) {
+            if waits || (matches!(want, Want::Copy(_) | Want::Canvas { .. }) && self.drag.is_some()) {
                 self.joined.wanted.push(want);
                 continue;
             }
@@ -660,6 +674,7 @@ impl Paint {
                 }
                 Want::Link(arrow) => self.wire_into(cx, doc, arrow),
                 Want::Unlink { canvas, layer } => self.unwire(cx, doc, canvas, layer),
+                Want::Canvas { from, place } => self.add_canvas(cx, from, place),
                 Want::Copy(node) => self.copy_picture(cx, node),
             }
         }
@@ -746,6 +761,55 @@ impl Paint {
         let links = self.joined.edit();
         links.insert(beside, id, way);
         links.set_role(id, role);
+        self.join_canvas(id, size, at);
+    }
+
+    /// The size of a canvas made from the dot `held`, and the canvas its tags come from: the canvas of the dot, the
+    /// picture a node gives or takes, else the current canvas.
+    fn size_for(&self, cx: &TabCtx, held: Held) -> Option<(u32, u32, u32)> {
+        let picture = match held.end {
+            End::Canvas(id) => return cx.shared.texture(id).map(|t| (t.w, t.h, id)),
+            End::Node(_) if held.way.goes_out() => self.picture_out(cx, held.end, held.dot),
+            End::Node(_) => {
+                let into = self.joined.links.arrows.iter().filter(|a| a.to == held.end);
+                into.filter_map(|a| self.picture_out(cx, a.from, a.out)).next()
+            }
+        };
+        let current = || self.canvases.cur.and_then(|id| cx.shared.texture(id)).map(|t| (t.w, t.h, t.id));
+        picture.map(|p| (p.w, p.h, p.id)).or_else(current)
+    }
+
+    /// Makes a canvas for the dot `held` and wires the two together. One that takes a picture starts white, one that
+    /// gives a picture starts clear, so it covers nothing where it goes.
+    fn add_canvas(&mut self, cx: &mut TabCtx, held: Held, place: Option<Pos2>) {
+        let Some((w, h, like)) = self.size_for(cx, held) else { return };
+        let most = self.gpu.device.limits().max_texture_dimension_2d;
+        if w.max(h) > most {
+            self.status = format!("A canvas would be {w} x {h} px, and this graphics card takes {most} at most");
+            return;
+        }
+        let tags = cx.shared.texture(like).map(|t| t.tags);
+        let name = crate::util::text::numbered_name("Canvas", " ", |n| cx.shared.textures.iter().any(|t| t.name == n));
+        let fill = if held.way.goes_out() { u8::MAX } else { 0 };
+        let id = cx.shared.add_texture(&name, w, h, vec![fill; w as usize * h as usize * 4]);
+        if let Some(tags) = tags {
+            cx.shared.set_texture_tags(id, tags);
+        }
+        let size = vec2(w as f32, h as f32);
+        let at = match held.end {
+            End::Canvas(beside) => self.place_joined(beside, beside, held.way, size, place),
+            End::Node(n) => {
+                let Some(r) = self.joined.links.node(n).map(|n| self.node_board_rect(n)) else { return };
+                let out = held.way.goes_out();
+                let beside = if out { r.right() + gap(size.x) } else { r.left() - gap(size.x) };
+                let p = place.unwrap_or(pos2(beside, r.top()));
+                [(if out { p.x } else { p.x - size.x }) as i32, p.y as i32]
+            }
+        };
+        match self.wire_to(held, End::Canvas(id), None) {
+            Ok(new) => self.joined.rewire(None, Some(new)),
+            Err(why) => self.status = why.into(),
+        }
         self.join_canvas(id, size, at);
     }
 

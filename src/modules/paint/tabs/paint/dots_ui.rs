@@ -101,6 +101,13 @@ pub(super) struct Placed {
     words: f32,
 }
 
+impl Placed {
+    /// How large the dot and what is round it are: a node's dots shrink with a node seen from far.
+    pub(super) fn scale(&self) -> f32 {
+        (self.words / text::SMALL).max(0.4).min(1.0)
+    }
+}
+
 impl std::ops::Deref for Placed {
     type Target = Spot;
     fn deref(&self) -> &Spot {
@@ -254,12 +261,11 @@ impl Paint {
 
     fn place_node_dots(&self, node: &Node, dots: &mut Vec<Placed>) {
         let r = self.node_rect(node);
-        let (k, open) = (nodes_ui::unit(r), nodes_ui::open(r));
-        // Without words the dots start at the title and keep clear of each other.
-        let (first, row) = if open { (nodes_ui::first_row(r), nodes_ui::ROW * k) } else { (nodes_ui::title(r).center().y, TIGHT_ROW) };
+        let k = nodes_ui::unit(r);
+        let (first, row) = (nodes_ui::first_row(r), nodes_ui::ROW * k);
         let all = self.node_dots(node);
         let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out());
-        let room = if open { r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD } else { 0.0 };
+        let room = r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD * k;
         // The names of layers are drawn as a list (`node_body`), under the canvas they are of.
         let list = node.kind == Kind::Layers;
         let mut rows = [0, if list { node.kind.takes().len() } else { 0 }];
@@ -356,7 +362,7 @@ impl Paint {
     pub(super) fn draw_dot(&self, painter: &egui::Painter, dot: &Placed, name: &str, hot: bool, fits: bool) {
         let strength = self.wires_strength(painter.ctx()) * if fits { 1.0 } else { UNFIT };
         let colour = dot.carries.colour().gamma_multiply(strength);
-        let r = if hot { DOT_R + DOT_GROWS } else { DOT_R };
+        let r = if hot { DOT_R + DOT_GROWS } else { DOT_R } * dot.scale();
         let along = if dot.way.goes_out() { dot.out } else { -dot.out };
         let mut corners = dot.carries.corners(dot.at, r, along);
         let full = dot.way.goes_out() || dot.wire.is_some();
@@ -380,17 +386,18 @@ impl Paint {
             }
             painter.add(egui::Shape::convex_polygon(corners, fill, edge));
         }
-        if name.is_empty() || dot.room <= NAME_PAD {
+        let pad = NAME_PAD * dot.words / text::SMALL;
+        if name.is_empty() || dot.room <= pad {
             return;
         }
         let ink = if dot.adds { theme::TEXT_MUTED } else { theme::TEXT };
         let font = egui::FontId::proportional(dot.words);
-        let said = theme::elide(painter, name, &font, dot.room - NAME_PAD, false);
+        let said = theme::elide(painter, name, &font, dot.room - pad, false);
         let laid = painter.layout_no_wrap(said, font, ink.gamma_multiply(strength));
         // Its words go from the dot towards its canvas or into its node, never upside down.
         let right = dot.out.x >= 0.0;
         let reads = if right { dot.out } else { -dot.out };
-        let start = dot.at - dot.out * NAME_PAD - if right { reads * laid.size().x } else { egui::Vec2::ZERO };
+        let start = dot.at - dot.out * pad - if right { reads * laid.size().x } else { egui::Vec2::ZERO };
         let at = start + reads.rot90() * laid.size().y * 0.5;
         painter.add(egui::epaint::TextShape::new(at, laid, ink).with_angle(reads.angle()));
     }
