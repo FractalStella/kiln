@@ -230,7 +230,7 @@ pub(super) struct Canvases {
     pub(super) fresh: std::collections::BTreeSet<u32>,
     pub(super) closed: Vec<(u32, usize)>,
     /// Whether each canvas is blank, and the state of its layers when that was looked at.
-    pub(super) looked: RefCell<HashMap<u32, (u64, bool)>>,
+    pub(super) looked: std::cell::RefCell<HashMap<u32, (u64, bool)>>,
     /// The tabs closed since the file opened, for Reopen closed canvas, and that it was asked for.
     pub(super) closed_tabs: Vec<(u32, usize)>,
     pub(super) reopen_wanted: bool,
