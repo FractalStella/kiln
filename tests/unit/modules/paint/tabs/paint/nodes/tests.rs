@@ -8,7 +8,7 @@ fn plain(id: u32, c: [u8; 4], w: u32, h: u32) -> Pic {
 /// A node with values at its dots, by their places.
 fn job(kind: Kind, inputs: Vec<(usize, Value)>) -> Job {
     let inputs = inputs.into_iter().map(|(n, value)| (Dot::nth(n), Passed { rev: new_version(), value })).collect();
-    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true, read: None }
+    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true, read: None, wired: vec![], had: vec![] }
 }
 fn pictures(all: Vec<Pic>) -> Vec<(usize, Value)> {
     all.into_iter().map(|p| (0, Value::Picture(p))).collect()
@@ -165,7 +165,7 @@ fn split_inks_shows_a_dot_for_each_ink() {
 #[test]
 fn work_is_done_again_only_when_it_would_turn_out_different() {
     let j = job(Kind::Filter, pictures(vec![plain(1, [9; 4], 4, 4)]));
-    let mut moved = Job { node: j.node.clone(), inputs: j.inputs.clone(), taken: false, read: None };
+    let mut moved = Job { node: j.node.clone(), inputs: j.inputs.clone(), taken: false, read: None, wired: vec![], had: vec![] };
     moved.node.at = [50, 60];
     moved.node.adjust.as_mut().unwrap().params.channel = 2;
     assert!(moved.asked() == j.asked(), "where it is and what is edited change nothing");
@@ -190,5 +190,5 @@ fn a_palette_saved_with_a_plain_list_still_keeps_it() {
     v["kept"] = serde_json::json!([[1, 2, 3], [4, 5, 6]]);
     let n: Node = serde_json::from_value(v).unwrap();
     assert!(n.holds());
-    assert_eq!(n.held.unwrap().colours, [[1, 2, 3], [4, 5, 6]]);
+    assert_eq!(n.slots.unwrap().colours, [[1, 2, 3], [4, 5, 6]]);
 }

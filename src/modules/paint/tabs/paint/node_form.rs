@@ -59,7 +59,7 @@ impl Paint {
         self.setting_rows(&mut form, cx, &mut to);
         if node.kind == Kind::Palette && to.ticked(KEEPS) != node.ticked(KEEPS) {
             let now = self.joined.nodes.colours(node.id);
-            to.held = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
+            to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
         }
         let height = form.min_rect().height();
         let cover = (!super::nodes_ui::open(self.node_rect(node))).then(|| {

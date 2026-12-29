@@ -368,7 +368,7 @@ fn shots_paint_indexed() {
                 drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
                 // Both canvases are on it: now its colours change.
                 let node = paint.joined.links.node(node).cloned().unwrap();
-                if paint.joined.links.arrows.len() == 2 && node.held.as_ref().is_some_and(|h| h.colours != colours) {
+                if paint.joined.links.arrows.len() == 2 && node.slots.as_ref().is_some_and(|h| h.colours != colours) {
                     let slots = Slots::of(&INKS).placed(&colours).unwrap();
                     paint.joined.links.node_mut(node.id).unwrap().hold(slots);
                 }

@@ -28,7 +28,7 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
     (out, top)
 }
 
-// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference.
+// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference, and to `modules::USES_TEXTURES`.
 pub fn textures_clash(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> bool {
     !clashing(shared, all).0.is_empty()
 }
@@ -153,8 +153,10 @@ fn modules(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
     paint_files(all, numbers);
     rewrite(all, "paint/state.json", |v| {
         let mut changed = swap_at(v, "/cur", numbers) | swap_at(v, "/main", numbers);
-        for id in v.pointer_mut("/open").and_then(Value::as_array_mut).into_iter().flatten() {
-            changed |= swap(id, numbers);
+        for list in ["/open", "/fresh"] {
+            for id in v.pointer_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+                changed |= swap(id, numbers);
+            }
         }
         // What lies by canvas: places on the board, references, guides and rulers.
         for part in ["board_pos", "refs", "guides", "assist"] {

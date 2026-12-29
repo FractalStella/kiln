@@ -219,8 +219,10 @@ impl Layer {
     }
     /// Nothing a flat picture loses: the default name, no settings, no locks.
     fn keeps_nothing(&self) -> bool {
+        self.name == "Layer 1" && self.nothing_set()
+    }
+    fn nothing_set(&self) -> bool {
         self.is_plain()
-            && self.name == "Layer 1"
             && self.fill.is_none()
             && self.text.is_none()
             && self.linked.is_none()
@@ -231,6 +233,11 @@ impl Layer {
             && !self.lock_pos
             && !self.reference
     }
+}
+
+/// Every pixel is the same.
+pub fn one_colour(px: &[u8]) -> bool {
+    px.get(..4).is_none_or(|first| px.chunks_exact(4).all(|p| p == first))
 }
 
 /// The number of a new canvas's only layer.
@@ -883,6 +890,22 @@ impl Stack {
     /// Whether there is anything to undo.
     pub fn has_history(&self) -> bool {
         !self.history.is_empty()
+    }
+    /// Whether anything was done on the canvas since it opened, also when it was undone.
+    pub fn touched(&self) -> bool {
+        self.has_history() || !self.undone.is_empty()
+    }
+    /// Nothing is on the canvas: at most one colour in the lowest layer, and every layer over it clear, with no settings.
+    pub fn blank(&self, live: &PixBuf) -> bool {
+        self.colours.is_none()
+            && self.list.iter().enumerate().all(|(k, l)| {
+                let read = l.unread.is_none() && l.mask_unread.is_none();
+                let plain = l.nothing_set() && l.rulers.is_none() && l.frame.is_none() && read;
+                plain && {
+                    let px = &self.pixels(k, live).px;
+                    if k == 0 { one_colour(px) } else { px.iter().all(|v| *v == 0) }
+                }
+            })
     }
     /// The History panel's rows: the steps done, oldest first, and the steps undone, next redo first.
     pub fn steps(&self) -> (Vec<StepRow>, Vec<StepRow>) {

@@ -90,15 +90,26 @@ pub struct Node {
     pub adjust: Option<Adjust>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// The colours a Palette holds on to.
+    /// The colours a Palette keeps.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub held: Option<Slots>,
+    pub slots: Option<Slots>,
+    /// The colours the dots of Flat colours stand for, in their order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<[u8; 3]>,
     /// The folders whose contents a Layers node lists, by their numbers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<u32>,
     /// Its preview is put away, which keeps a board clear.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub folded: bool,
+    /// The colour dots of Flat colours that ever had a wire, a bit each: they stay with their colour, so that undo puts
+    /// a wire back where it was.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub held: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A node as files have it. Before nodes had settings of their own a Palette had `count`, a Check view `look` and a
@@ -118,7 +129,7 @@ struct Saved {
     #[serde(default)]
     open: Vec<u32>,
     #[serde(default)]
-    held: Option<Slots>,
+    slots: Option<Slots>,
     #[serde(default)]
     kept: Vec<[u8; 3]>,
     #[serde(default)]
@@ -129,16 +140,21 @@ struct Saved {
     by_light: bool,
     #[serde(default)]
     folded: bool,
+    #[serde(default)]
+    held: u32,
 }
 
 impl From<Saved> for Node {
     fn from(s: Saved) -> Node {
+        let palette = s.kind == Kind::Palette;
         let mut node = Node {
             values: s.values,
             text: s.text,
-            held: s.held.or_else(|| Some(Slots::of(&s.kept))).and_then(Slots::sound),
+            slots: s.slots.or_else(|| palette.then(|| Slots::of(&s.kept))).and_then(Slots::sound),
+            kept: if palette { vec![] } else { s.kept },
             open: s.open,
             folded: s.folded,
+            held: s.held,
             ..Node::new(s.id, s.kind, s.at, s.width)
         };
         if s.adjust.is_some() {
@@ -172,20 +188,38 @@ impl Node {
             _ => None,
         };
         let adjust = first.map(|kind| Adjust { kind, params: Params::default() });
-        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), held: None, open: vec![], folded: false }
+        Node {
+            id,
+            kind,
+            at,
+            width,
+            values: vec![],
+            adjust,
+            text: String::new(),
+            slots: None,
+            kept: vec![],
+            open: vec![],
+            folded: false,
+            held: 0,
+        }
     }
     /// Whether it is a Palette that keeps the colours it has.
     pub fn holds(&self) -> bool {
-        self.kind == Kind::Palette && self.ticked(KEEPS) && self.held.is_some()
+        self.kind == Kind::Palette && self.ticked(KEEPS) && self.slots.is_some()
     }
     /// Makes a Palette keep `slots`.
     pub fn hold(&mut self, slots: Slots) {
         self.set(KEEPS, 1.0);
-        self.held = Some(slots.taken_from(None));
+        self.slots = Some(slots.taken_from(None));
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
         let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], folded: false, ..self.clone() };
+        // The colours of Flat colours come out of the work, they do not change it.
+        if n.kind == Kind::Flats {
+            n.kept.clear();
+            n.held = 0;
+        }
         if let Some(a) = &mut n.adjust {
             a.params.show_as(&Params::default());
         }
@@ -275,6 +309,16 @@ pub struct Job {
     pub taken: bool,
     /// The line art Flat colours read before.
     pub read: Option<flats::Read>,
+    /// The places of the dots that wires leave from.
+    pub wired: Vec<usize>,
+    /// The colours Flat colours found the last time.
+    pub had: Vec<[u8; 3]>,
+}
+
+/// The colours of Flat colours: those its dots stand for, in order, and those in its picture now.
+pub struct Inks {
+    pub table: Vec<[u8; 3]>,
+    pub found: Vec<[u8; 3]>,
 }
 
 pub type Shares = Vec<([u8; 3], f32)>;
@@ -318,6 +362,7 @@ pub struct Worked {
     pub outs: Vec<Option<Value>>,
     pub looked: Option<Box<Looked>>,
     pub read: Option<flats::Read>,
+    pub inks: Option<Inks>,
 }
 
 /// What an answer was for.
@@ -327,6 +372,8 @@ struct Asked {
     inputs: Vec<(Dot, u64)>,
     /// What Colour match and Print check say of each picture besides how it looks.
     told: Vec<(String, u32, Role)>,
+    /// For Flat colours, which of its colours are wired: only those get a picture.
+    wired: Vec<usize>,
 }
 
 impl Job {
@@ -337,6 +384,7 @@ impl Job {
             node: self.node.settings(),
             inputs: self.inputs.iter().map(|(dot, v)| (*dot, v.rev)).collect(),
             told: self.inputs.iter().filter(|_| tells).filter_map(told).collect(),
+            wired: if self.node.kind == Kind::Flats { self.wired.clone() } else { vec![] },
         }
     }
 }
@@ -362,6 +410,7 @@ pub struct Nodes {
     working: HashMap<u32, (Asked, Option<Pending<Worked>>, Instant)>,
     /// The line art each Flat colours node read: reading it takes far longer than colouring it.
     read: HashMap<u32, flats::Read>,
+    inks: HashMap<u32, Inks>,
 }
 
 impl Nodes {
@@ -390,6 +439,18 @@ impl Nodes {
     pub fn out(&self, node: u32, place: usize) -> Option<&Passed> {
         self.shown.get(&node)?.outs.as_ref()?.get(place)?.as_ref()
     }
+    /// The colours of a Flat colours node, once it has worked.
+    pub fn inks(&self, node: u32) -> Option<&Inks> {
+        self.inks.get(&node)
+    }
+    /// The picture of the colour at `place` is still to be made.
+    fn owes(&self, node: u32, place: usize) -> bool {
+        place > 0 && self.inks.contains_key(&node) && self.shown.get(&node).is_some_and(|s| !s.failed && !s.asked.wired.contains(&place))
+    }
+    /// What the dot `place` gives is still to come.
+    pub fn pending(&self, node: u32, place: usize) -> bool {
+        self.waits(node) || self.owes(node, place)
+    }
     /// The colours a node passes on.
     pub fn colours(&self, node: u32) -> Vec<[u8; 3]> {
         match self.made(node) {
@@ -403,7 +464,7 @@ impl Nodes {
         if node.kind != Kind::Palette {
             return None;
         }
-        let held = node.held.clone().filter(|_| node.holds());
+        let held = node.slots.clone().filter(|_| node.holds());
         held.or_else(|| Slots::of(&self.colours(node.id)).sound())
     }
     /// It has not worked out yet what it gives, and will.
@@ -418,7 +479,10 @@ impl Nodes {
             // What takes it does so in the next frame.
             ctx.request_repaint();
             let failed = worked.is_none();
-            let Worked { made, outs, looked, read } = worked.unwrap_or_default();
+            let Worked { made, outs, looked, read, inks } = worked.unwrap_or_default();
+            if let Some(inks) = inks {
+                self.inks.insert(id, inks);
+            }
             if let Some(read) = read {
                 self.read.insert(id, read);
             }
@@ -447,6 +511,7 @@ impl Nodes {
             }
         }
         job.read = self.read.get(&id).cloned();
+        job.had = self.inks.get(&id).map_or_else(Vec::new, |i| i.found.clone());
         self.working.insert(id, (asked, Some(background::start(move || job.run())), Instant::now()));
     }
     /// Lets go of what nodes that are gone showed.
@@ -454,6 +519,7 @@ impl Nodes {
         self.shown.retain(|id, _| there(*id));
         self.working.retain(|id, _| there(*id));
         self.read.retain(|id, _| there(*id));
+        self.inks.retain(|id, _| there(*id));
     }
 }
 

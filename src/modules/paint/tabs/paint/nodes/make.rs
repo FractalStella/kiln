@@ -9,8 +9,8 @@ use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
 use super::sprites::{self, Layout, PIVOTS};
 use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, together};
-use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, specs};
-use crate::util::color::{main_colours, main_colours_by_share};
+use super::{Inks, Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, specs};
+use crate::util::color::{main_colours, main_colours_by_share, rgb_hex};
 use std::sync::Arc;
 
 /// How many colours Recolour takes from another picture.
@@ -84,8 +84,19 @@ impl Job {
             Kind::Flats => {
                 let (lines, hints) = (self.picture(0)?, self.picture(1)?);
                 let rev = self.inputs.iter().find(|(dot, _)| *dot == Dot::nth(0)).map_or(0, |(_, v)| v.rev);
-                let (img, read) = flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
-                Worked { read: Some(read), ..picture(lines.made(img)) }
+                let (img, read, found) = flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
+                let wired = |n: usize| self.wired.contains(&(n + 1));
+                let held = |n: usize| wired(n) || node.held >> n & 1 == 1;
+                let table = flats::slots(&node.kept, &self.had, &found, held);
+                // A picture only for the colours that are wired, as each takes as much memory as the whole.
+                let part = |(n, c): (usize, &[u8; 3])| {
+                    let name = format!("{} {}", lines.name, rgb_hex(*c));
+                    wired(n).then(|| Value::Picture(Pic { name, ..lines.made(flats::only(&img, *c)) }))
+                };
+                let parts: Vec<Option<Value>> = table.iter().enumerate().map(part).collect();
+                let mut worked = picture(lines.made(img));
+                worked.outs.extend(parts);
+                Worked { read: Some(read), inks: Some(Inks { table, found }), ..worked }
             }
             Kind::Sheet => {
                 let sprites = self.inputs_of(0).flat_map(|v| match v {
@@ -172,7 +183,7 @@ impl Job {
                 Worked { outs, ..told(Made::Picture(seen, None)) }
             }
             Kind::Palette => {
-                if let Some(held) = node.held.as_ref().filter(|_| node.holds()) {
+                if let Some(held) = node.slots.as_ref().filter(|_| node.holds()) {
                     // No longer of a picture, so each counts the same.
                     let found = held.colours.iter().map(|c| (*c, 1.0 / held.colours.len() as f32)).collect();
                     return Some(Worked { outs: vec![Some(Value::Colours(Arc::new(held.clone())))], ..told(Made::Colours(found)) });

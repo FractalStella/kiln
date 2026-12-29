@@ -228,6 +228,11 @@ pub(super) struct Canvases {
     pub(super) cur: Option<u32>,
     /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,
+    /// Canvases made here and never drawn on, those whose tab was just closed, and the ones removed last, which Undo on
+    /// the message brings back (blanks.rs).
+    pub(super) fresh: std::collections::BTreeSet<u32>,
+    pub(super) closed: Vec<blanks::Closed>,
+    pub(super) taken: Vec<blanks::Taken>,
     /// The canvas whose picture in the game has the file's own name (`Paint::game_pictures`).
     pub(super) main: Option<u32>,
     pub(super) refs: HashMap<u32, Vec<references::Reference>>,

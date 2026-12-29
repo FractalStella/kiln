@@ -47,7 +47,7 @@ impl Paint {
     pub(super) fn palette_shown(&self, doc: Option<&Doc>) -> Vec<[u8; 3]> {
         let Some((d, own)) = doc.and_then(|d| Some((d, d.stack.colours.as_ref()?))) else { return self.col.palette.clone() };
         // What was just changed in the node reaches the canvas some frames later, too late for a colour being dragged.
-        let held = self.palette_node(d).filter(|n| n.holds()).and_then(|n| n.held.as_ref());
+        let held = self.palette_node(d).filter(|n| n.holds()).and_then(|n| n.slots.as_ref());
         let soon = held.and_then(|h| own.following(h, || own.colours.iter().copied().collect()));
         soon.map_or_else(|| own.colours.clone(), |s| s.colours)
     }
