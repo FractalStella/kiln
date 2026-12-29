@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use kiln_base::files::{edit_text, slashed};
 use kiln_base::text::numbered_name;
 
+use crate::repo::Repo;
 use crate::run::{Error, Git, Result};
 
 /// The name that an old history gets with `Choice::Fresh`. With the name `.git` it works again.
@@ -104,7 +105,11 @@ pub fn submodules(folder: &Path) -> Vec<(String, bool)> {
     paths.map(|path| (path.clone(), folder.join(&path).join(".git").exists())).collect()
 }
 
-/// Downloads what the submodules of a repository need, and puts each one at the commit that the project names.
-pub fn update_submodules(folder: &Path) -> Result<()> {
-    Git::at(folder, ["submodule", "update", "--init", "--recursive"]).bytes().map(|_| ())
+impl Repo<'_> {
+    /// Downloads what the submodules of a repository need, and puts each one at the commit that the project names.
+    pub fn update_submodules(&self) -> Result<()> {
+        let _held = self.hold()?;
+        self.files.before_change()?;
+        Git::at(self.folder, ["submodule", "update", "--init", "--recursive"]).bytes().map(|_| ())
+    }
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use kiln_git::branches::{branches, on_server};
 use kiln_git::graph::graph;
 use kiln_git::merge::Merged;
-use kiln_git::nested::{ASIDE, Choice, histories, settle, submodules, update_submodules};
+use kiln_git::nested::{ASIDE, Choice, histories, settle, submodules};
 use kiln_git::rewrite::{Action, steps};
 use kiln_git::run::Git;
 use tempfile::TempDir;
@@ -56,6 +56,8 @@ fn a_project_without_a_server_or_a_branch_says_so() {
     let words = Words::default();
     let (_place, at) = start(&[("a.txt", "1")]);
     let repo = words.repo(&at);
+    assert!(!said(repo.publish("--mirror=push")).contains("usage"), "an address is never an option");
+    git(&at, &["remote", "remove", "origin"]);
     assert_eq!(said(repo.pull()), "This project is not on a server yet");
     git(&at, &["switch", "-q", "--detach"]);
     git(&at, &["remote", "add", "origin", "nowhere"]);
@@ -220,6 +222,30 @@ fn a_history_inside_another_is_kept_apart_or_put_aside() {
 }
 
 #[test]
+fn a_submodule_that_clashes_is_settled_in_its_own_folder() {
+    let (_place, at) = place();
+    let (tool, project) = (at.join("tool"), at.join("project"));
+    history(&tool);
+    history(&project);
+    git(&project, &["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", tool.to_str().unwrap(), "tool"]);
+    common::commit(&project, "Tool");
+    let inside = project.join("tool");
+    for side in ["theirs", "mine"] {
+        git(&inside, &["switch", "-qc", side, "main"]);
+        save(&inside, &[("game.txt", side)], side);
+        git(&project, &["switch", "-qc", side, "main"]);
+        common::commit(&project, side);
+    }
+    let words = Words::default();
+    let repo = words.repo(&project);
+    assert_eq!(repo.merge("theirs"), Ok(Merged::Clashes(vec!["tool".into()])));
+    assert!(said(repo.choose("tool", kiln_git::merge::Side::Mine)).contains("repository of its own"));
+    repo.is_fixed("tool").unwrap();
+    repo.finish_merge("Done").unwrap();
+    assert_eq!((state(&project), git(&project, &["diff", "HEAD^", "--name-only"])), (String::new(), String::new()));
+}
+
+#[test]
 fn a_submodule_is_fetched_and_is_not_a_history_of_its_own() {
     let (_place, at) = place();
     let (tool, project, copy) = (at.join("tool"), at.join("project"), at.join("copy"));
@@ -232,7 +258,7 @@ fn a_submodule_is_fetched_and_is_not_a_history_of_its_own() {
     assert_eq!((submodules(&project), histories(&project, &project).len()), (vec![("addons/tool".into(), true)], 0));
     Git::new(["clone", "-q"]).args([&project, &copy]).bytes().unwrap();
     assert_eq!(submodules(&copy), [("addons/tool".into(), false)]);
-    update_submodules(&copy).unwrap();
+    Words::default().repo(&copy).update_submodules().unwrap();
     assert_eq!((submodules(&copy), read(&copy, "addons/tool/game.txt")), (vec![("addons/tool".into(), true)], "x".into()));
     assert!(submodules(&tool).is_empty());
 }

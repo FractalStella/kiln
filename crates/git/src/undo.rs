@@ -1,6 +1,7 @@
 //! Going back: discarding work, reverting commits, and copying one from another branch.
 
 use std::fs;
+use std::path::Path;
 
 use crate::history::{commit_id, parents};
 use crate::ignored::spare;
@@ -12,7 +13,8 @@ impl Repo<'_> {
     /// Puts a file back to the last commit, after a safety copy. A new file is deleted. A renamed one gets its old name back.
     pub fn discard(&self, file: &str) -> Result<()> {
         let _held = self.hold()?;
-        self.ready()?;
+        self.not_halfway()?;
+        self.nothing_in_place_of(&[file.into()])?;
         self.keep_all(&[file.into()])?;
         let from = self.status()?.changes.into_iter().find(|change| change.path == file).and_then(|change| change.from);
         // The new name goes first: where names that differ only in case are one file, the old one comes back after it.
@@ -25,13 +27,32 @@ impl Repo<'_> {
         }
     }
 
-    /// Puts every file of the project back to the last commit, after a safety copy.
+    /// Puts every file of the project back to the last commit, after a safety copy. This is also the way out when stored work
+    /// clashes: it stays stored.
     pub fn discard_all(&self) -> Result<()> {
         let _held = self.hold()?;
-        self.ready()?;
+        self.not_halfway()?;
         let files: Vec<_> = self.changes()?.into_iter().map(|change| change.path).collect();
+        self.nothing_in_place_of(&files)?;
         self.keep_all(&files)?;
         files.iter().try_for_each(|file| self.put_back(file))
+    }
+
+    /// Refuses when a file was replaced by a folder, or its folder by a file: git would delete what is there now, also what
+    /// it ignores.
+    fn nothing_in_place_of(&self, files: &[String]) -> Result<()> {
+        for file in files {
+            let at = self.folder.join(file);
+            let is_folder = |path: &Path| path.is_dir() && !path.is_symlink();
+            let above = at.ancestors().skip(1).take_while(|above| *above != self.folder);
+            let blocked = above.filter(|above| above.symlink_metadata().is_ok() && !is_folder(above)).last();
+            // A submodule is a folder too, and git leaves what is in it alone.
+            let blocked = blocked.or_else(|| (is_folder(&at) && !at.join(".git").exists()).then_some(&at));
+            if let Some(blocked) = blocked {
+                return fail(format!("{} took the place of {file}. Move it away first. Nothing was changed", blocked.display()));
+            }
+        }
+        Ok(())
     }
 
     /// Puts one file back to the last commit, and deletes it when it is not in there.
@@ -55,6 +76,7 @@ impl Repo<'_> {
         let id = self.known(commit)?;
         spare(self.folder, "HEAD", &id, "reset")?;
         let files: Vec<_> = self.changes()?.into_iter().map(|change| change.path).collect();
+        self.nothing_in_place_of(&files)?;
         self.keep_all(&files)?;
         self.files.before_change()?;
         Git::at(self.folder, ["reset", "-q", "--hard", &id]).bytes().map(|_| ())
@@ -88,15 +110,23 @@ impl Repo<'_> {
     fn replay(&self, job: &str, id: &str, message: &str, clash: &str) -> Result<String> {
         self.author()?;
         self.files.before_change()?;
-        let started = self.as_me(&[job, "--no-commit", id])?.bytes();
-        let open = !conflicts(self.folder).is_empty();
-        let done = match started {
-            Err(why) if !open => Err(why),
-            _ if open && !self.combine_all()?.is_empty() => fail(format!("{clash}. Nothing was changed")),
-            _ if self.changes()?.is_empty() => fail("Those changes are here already. Nothing was changed"),
+        let job = self.as_me(&[job, "--no-commit", id])?;
+        let work = || {
+            let started = job.bytes();
+            let open = conflicts(self.folder);
+            if open.is_empty() {
+                started?;
+            } else if !self.combine(open)?.is_empty() {
+                return fail(format!("{clash}. Nothing was changed"));
+            }
+            if self.changes()?.is_empty() {
+                return fail("Those changes are here already. Nothing was changed");
+            }
             // The commit is the user's own. git would credit the author of the other one while it thinks that a copy goes on.
-            _ => clear_busy(self.folder).and_then(|()| self.commit_staged(message, &[])),
+            clear_busy(self.folder)?;
+            self.commit_staged(message, &[])
         };
+        let done = work();
         if done.is_err() {
             Git::at(self.folder, ["reset", "-q", "--hard", "HEAD"]).bytes()?;
             clear_busy(self.folder)?;

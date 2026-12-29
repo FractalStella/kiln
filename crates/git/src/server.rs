@@ -58,7 +58,8 @@ impl Repo<'_> {
         self.whole_only()?;
         self.on_branch()?;
         self.has_started()?;
-        Git::at(self.folder, ["remote", "add", "origin", address]).bytes()?;
+        // Not held here: the push does that itself.
+        Git::at(self.folder, ["remote", "add", "--", "origin", address]).bytes()?;
         self.push()
     }
 

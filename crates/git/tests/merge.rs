@@ -155,6 +155,7 @@ fn stored_work_comes_back_over_newer_work() {
     assert_eq!(repo.take_back(&stored[0].id), Ok(vec![]));
     assert_eq!((read(&at, "w.list"), read(&at, "new.txt")), ("a\nnewer\nstored\n".into(), "new".into()));
     assert!(repo.stored().unwrap().is_empty());
+    assert!(words.kept.borrow().contains(&("w.list".into(), "a\nstored\n".into())), "the stored version is in no commit");
     commit_all(&at);
 
     write(at.join("a.txt"), "stored\n");
@@ -163,6 +164,10 @@ fn stored_work_comes_back_over_newer_work() {
     let id = repo.stored().unwrap()[0].id.clone();
     assert_eq!(repo.take_back(&id), Ok(vec!["a.txt".into()]));
     assert!(read(&at, "a.txt").starts_with("<<<<<<< newer\nnewer\n=======\nstored\n>>>>>>> stored"), "{}", read(&at, "a.txt"));
+    assert!(said(repo.switch("main")).contains("each file that clashes"));
+    repo.discard_all().unwrap();
+    assert_eq!((read(&at, "a.txt"), repo.stored().unwrap().len()), ("newer\n".into(), 1), "a way out that loses nothing");
+    repo.take_back(&id).unwrap();
     repo.choose("a.txt", Side::Theirs).unwrap();
     assert_eq!((read(&at, "a.txt"), conflicts(&at).len(), repo.stored().unwrap().len()), ("stored\n".into(), 0, 1));
     repo.forget(&id).unwrap();
@@ -183,8 +188,8 @@ fn stored_work_stays_when_a_new_file_of_it_cannot_come_back() {
     repo.store("Later").unwrap();
     save(&at, &[("w.list", "a\nnewer\n"), ("new.txt", "newer")], "Newer");
     let id = repo.stored().unwrap()[0].id.clone();
-    assert!(repo.take_back(&id).is_err());
-    assert_eq!((read(&at, "new.txt"), repo.stored().unwrap().len()), ("newer".into(), 1));
+    assert!(said(repo.take_back(&id)).contains("new.txt is new in the stored work"));
+    assert_eq!((read(&at, "new.txt"), read(&at, "w.list"), repo.stored().unwrap().len()), ("newer".into(), "a\nnewer\n".into(), 1));
 }
 
 #[test]
@@ -290,6 +295,46 @@ fn a_rebase_started_in_a_terminal_is_left_alone() {
     let refused = [said(repo.rebase("other")), said(repo.merge("other")), said(repo.cancel_merge()), said(repo.finish_merge("x"))];
     assert!(refused.iter().all(|why| why.contains("rebase") || why.contains("No merge")), "{refused:?}");
     assert!(busy(&at) && !in_merge(&at));
+}
+
+#[test]
+fn what_another_program_left_is_put_together() {
+    let words = Words::default();
+    let both_new = [("w.list", "a\nmine\n"), ("o.list", "a\nmine\n")];
+    let (_place, at) = both(&[("w.list", "a\n"), ("o.list", "a\n")], &both_new, &[("w.list", "a\nt\n"), ("o.list", "a\nt\n")]);
+    assert!(kiln_git::run::Git::at(&at, ["merge", "-q", "other"]).text().is_err());
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options().append(true).open(at.join("o.list")).unwrap().set_modified(later).unwrap();
+    let by_hand = read(&at, "o.list");
+    assert_eq!(words.repo(&at).combine_waiting(), Ok(vec!["o.list".into()]));
+    assert_eq!((read(&at, "w.list"), read(&at, "o.list")), ("a\nmine\nt\n".into(), by_hand));
+}
+
+/// Files that can be put together, but not be written.
+struct Stuck<'a>(&'a Path);
+
+impl kiln_git::repo::Files for Stuck<'_> {
+    fn keep(&self, _: &str, _: &[u8]) -> kiln_git::run::Result<()> {
+        Ok(())
+    }
+
+    fn merge(&self, file: &str, _: Option<&[u8]>, _: &[u8], _: &[u8]) -> Option<kiln_git::repo::Combined> {
+        // A folder in its place cannot be written as a file.
+        std::fs::remove_file(self.0.join(file)).unwrap();
+        std::fs::create_dir(self.0.join(file)).unwrap();
+        Some(kiln_git::repo::Combined { bytes: b"x".into(), clashes: vec![] })
+    }
+}
+
+#[test]
+fn a_job_that_fails_halfway_changes_nothing() {
+    let (_place, at) = both(&[("w.list", "a\n")], &[("w.list", "a\nmine\n")], &[("w.list", "a\ntheirs\n")]);
+    let repo = kiln_git::repo::Repo { folder: &at, me: None, files: &Stuck(&at) };
+    for failed in [repo.copy_commit("other").map(|_| ()), repo.rebase("other").map(|_| ())] {
+        assert!(said(failed).contains("w.list"));
+        repo.ready().unwrap();
+        assert_eq!((state(&at), read(&at, "w.list"), subjects(&at)[0].as_str()), (String::new(), "a\nmine\n".into(), "Mine"));
+    }
 }
 
 #[test]

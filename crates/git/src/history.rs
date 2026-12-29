@@ -58,6 +58,11 @@ pub fn since_last_tag(folder: &Path, most: usize) -> Result<(Vec<Commit>, Option
     Ok((log(folder, &["-n", &most.to_string(), &range])?, tag))
 }
 
+/// The whole message of the last commit, to change it.
+pub fn last_message(folder: &Path) -> Option<String> {
+    Git::at(folder, ["log", "-1", "--format=%B"]).text().ok().map(|text| text.trim().to_string())
+}
+
 /// The version of a project by its tags, such as `v1.2` or `v1.2-3-gabc1234` for three commits later. None without a tag.
 pub fn version(folder: &Path) -> Option<String> {
     Git::at(folder, ["describe", "--tags"]).line()

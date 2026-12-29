@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 
 use kiln_git::changes::{diff, status};
-use kiln_git::history::{commit_id, log, since_last_tag, version};
+use kiln_git::history::{commit_id, last_message, log, since_last_tag, version};
 
 use common::{Words, git, read, said, save, start, state, subjects, write};
 
@@ -43,6 +43,8 @@ fn changing_the_last_commit_keeps_who_made_it() {
     let (_place, at) = start(&[("a.txt", "1")]);
     words.repo(&at).amend(&[], "Again").unwrap();
     assert_eq!(git(&at, &["log", "-1", "--format=%an|%cn"]), "Ana|Ben\n");
+    words.repo(&at).amend(&[], "Again\n\nWhy").unwrap();
+    assert_eq!(last_message(&at).as_deref(), Some("Again\n\nWhy"));
 }
 
 #[test]
@@ -181,4 +183,21 @@ fn a_file_that_leaves_git_is_not_committed_as_it_is_on_the_disk() {
     words.repo(&at).commit(&[".gitignore", "local.cfg"], "Keep it here").unwrap();
     assert_eq!(git(&top, &["show", "--format=", "--name-status", "HEAD"]), "A\tgame/.gitignore\nD\tgame/local.cfg\n");
     assert_eq!((read(&at, "local.cfg"), state(&top)), ("a password".into(), "M  other.txt\n".into()));
+}
+
+#[test]
+fn a_folder_that_took_the_place_of_a_file_is_not_deleted() {
+    let words = Words::default();
+    let (_place, at) = start(&[("a", "1"), ("b/c", "1"), (".gitignore", "secret\nb\n")]);
+    let repo = words.repo(&at);
+    save(&at, &[("d", "1")], "Second");
+    fs::remove_file(at.join("a")).unwrap();
+    write(at.join("a/secret"), "mine");
+    for refused in [repo.discard("a"), repo.discard_all(), repo.go_back_to("HEAD^")] {
+        assert!(said(refused).contains("took the place of a."));
+    }
+    fs::remove_dir_all(at.join("b")).unwrap();
+    write(at.join("b"), "mine too");
+    assert!(said(repo.discard("b/c")).contains("took the place of b/c."));
+    assert_eq!((read(&at, "a/secret"), read(&at, "b")), ("mine".into(), "mine too".into()));
 }

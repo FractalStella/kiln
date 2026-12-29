@@ -1,7 +1,5 @@
 //! Work that is stored for later (git calls it a stash).
 
-use std::fs;
-
 use crate::history::{commit_id, has_commits};
 use crate::ignored::spare;
 use crate::merge::{conflicts, stored};
@@ -51,20 +49,30 @@ impl Repo<'_> {
         // Only then is every clash after it one of the stored work, and not a file that is being fixed by hand.
         self.ready()?;
         spare(self.folder, &format!("{id}^"), id, "stored work")?;
+        // git would put back the other files and then stop at these.
+        let new = self.new_files(id)?;
+        if let Some(there) = new.iter().find(|file| self.folder.join(file).symlink_metadata().is_ok()) {
+            return fail(format!("{there} is new in the stored work, and is here already. Move it away first. Nothing was changed"));
+        }
         self.files.before_change()?;
         let place = self.place(id)?;
         if let Err(why) = self.as_me(&["stash", "pop", "-q", &place])?.bytes() {
-            if conflicts(self.folder).is_empty() {
+            let open = conflicts(self.folder);
+            if open.is_empty() {
                 return Err(why);
             }
-            let left = self.combine_all()?;
+            // The stored version is in no commit once the work is forgotten.
+            for file in &open {
+                if let Some(theirs) = stored(self.folder, &format!(":3:./{file}"))? {
+                    self.files.keep(file, &theirs)?;
+                }
+            }
+            let left = self.combine(open)?;
             if !left.is_empty() {
                 return Ok(left);
             }
-            if !self.new_files_are_back(id)? {
-                return fail(
-                    "New files of the stored work are here already with other contents, so they were left alone. The work stays stored too",
-                );
+            if let Some(missing) = new.iter().find(|file| self.folder.join(file).symlink_metadata().is_err()) {
+                return fail(format!("{missing} could not be put back, so the work stays stored too"));
             }
             Git::at(self.folder, ["stash", "drop", "-q", &self.place(id)?]).bytes()?;
         }
@@ -83,18 +91,13 @@ impl Repo<'_> {
         place.map(|place| format!("stash@{{{place}}}")).ok_or_else(|| Error::Failed("This work is not stored any more".into()))
     }
 
-    /// Whether the files that were new when the work was stored are here as they were. git keeps them in a third parent, and
-    /// leaves out every one that exists already.
-    fn new_files_are_back(&self, id: &str) -> Result<bool> {
+    /// The files that were new when the work was stored. git keeps them in a third parent.
+    fn new_files(&self, id: &str) -> Result<Vec<String>> {
         let new = format!("{id}^3");
         if commit_id(self.folder, &new).is_none() {
-            return Ok(true);
+            return Ok(vec![]);
         }
-        for file in Git::at(self.folder, ["ls-tree", "-r", "-z", "--name-only", &new]).text()?.split_terminator('\0') {
-            if fs::read(self.folder.join(file)).ok() != stored(self.folder, &format!("{new}:./{file}"))? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        let list = Git::at(self.folder, ["ls-tree", "-r", "-z", "--name-only", &new]).text()?;
+        Ok(list.split_terminator('\0').map(String::from).collect())
     }
 }

@@ -81,19 +81,27 @@ impl Repo<'_> {
         spare_each(self.folder, &range, "rebase")?;
         let count = Git::at(self.folder, ["rev-list", "--count", "--no-merges", &range]).text()?;
         self.files.before_change()?;
-        let mut step = self.rebase_step(&["-q", &onto])?;
-        // git stops at each commit it cannot make by itself.
+        let done = self.rebase_steps(&onto);
+        if done.is_err() && in_terminal(self.folder).is_some() {
+            self.rebase_step(&["--abort"])?;
+        }
+        done.map(|()| count.trim().parse().unwrap_or(0))
+    }
+
+    /// Runs a rebase to its end, and puts files together at each commit that git cannot make by itself.
+    fn rebase_steps(&self, onto: &str) -> Result<()> {
+        let mut step = self.rebase_step(&["-q", onto])?;
         while in_terminal(self.folder).is_some() {
-            let stopped_at_clash = !conflicts(self.folder).is_empty();
-            if !stopped_at_clash || !self.combine_all()?.is_empty() {
-                self.rebase_step(&["--abort"])?;
+            let open = conflicts(self.folder);
+            if open.is_empty() || !self.combine(open)?.is_empty() {
                 return fail("The commits of both branches clash, so nothing was changed. Merge the branch instead");
             }
+            self.files.before_commit()?;
             // A commit that brings nothing any more is left out.
             let is_empty = Git::at(self.folder, ["diff", "--cached", "--quiet"]).works();
             step = self.rebase_step(&[if is_empty { "--skip" } else { "--continue" }])?;
         }
-        if step.status.success() { Ok(count.trim().parse().unwrap_or(0)) } else { Err(why(&step)) }
+        if step.status.success() { Ok(()) } else { Err(why(&step)) }
     }
 
     /// Runs a part of a rebase. It never opens an editor for a message.
@@ -103,6 +111,7 @@ impl Repo<'_> {
 
     /// Makes a tag on the last commit. With a message, it also holds who made it and when.
     pub fn tag(&self, name: &str, message: &str) -> Result<()> {
+        let _held = self.hold()?;
         let git = if message.trim().is_empty() {
             Git::at(self.folder, ["tag", "--", name])
         } else {
@@ -113,6 +122,7 @@ impl Repo<'_> {
 
     /// Deletes a tag on this computer.
     pub fn delete_tag(&self, name: &str) -> Result<()> {
+        let _held = self.hold()?;
         Git::at(self.folder, ["tag", "-d", "--", name]).bytes().map(|_| ())
     }
 }

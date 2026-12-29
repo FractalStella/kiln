@@ -143,7 +143,7 @@ impl Repo<'_> {
             return fail(format!("The {what} could not start. Nothing was changed ({})", why(&started)));
         }
         let mut combined = conflicts(self.folder);
-        let left = self.combine_all()?;
+        let left = self.combine(combined.clone())?;
         if !left.is_empty() {
             return Ok(Merged::Clashes(left));
         }
@@ -152,12 +152,23 @@ impl Repo<'_> {
         Ok(Merged::Done { commits, combined })
     }
 
-    /// Puts together every file that clashes, right after git stopped at them. Gives those that are left for the user. A text
+    /// Puts together what a merge from another program left. Only files that nobody wrote since it stopped: one that is being
+    /// fixed by hand is never written over. Gives those that are left for the user.
+    pub fn combine_waiting(&self) -> Result<Vec<String>> {
+        let _held = self.hold()?;
+        let time = |file: &Path| fs::metadata(file).and_then(|about| about.modified()).ok();
+        let stopped = time(&git_dir(self.folder)?.join("MERGE_HEAD"));
+        let open = conflicts(self.folder).into_iter();
+        self.combine(open.filter(|file| stopped.is_some() && time(&self.folder.join(file)) <= stopped).collect())?;
+        Ok(conflicts(self.folder))
+    }
+
+    /// Puts together files that clash, as git left them. Gives those that are left for the user. A text
     /// gets git's marks at each clash. A type that `Files` knows never does, because nothing could open it then: it stays as
     /// in mine until the user chooses.
-    pub(crate) fn combine_all(&self) -> Result<Vec<String>> {
+    pub(crate) fn combine(&self, files: Vec<String>) -> Result<Vec<String>> {
         let mut left = vec![];
-        for file in conflicts(self.folder) {
+        for file in files {
             let versions = self.versions(&file)?;
             let [base, Some(mine), Some(theirs)] = &versions else {
                 left.push(file);
@@ -193,6 +204,9 @@ impl Repo<'_> {
     pub fn choose(&self, file: &str, side: Side) -> Result<()> {
         let _held = self.hold()?;
         self.is_open(file)?;
+        if self.is_submodule(file)? {
+            return fail(format!("{file} is a repository of its own. Switch it to the commit you want, then mark it as fixed"));
+        }
         let [base, mine, theirs] = self.versions(file)?;
         let (chosen, other) = if side == Side::Mine { (mine, theirs) } else { (theirs, mine) };
         let at = self.folder.join(file);
@@ -235,6 +249,12 @@ impl Repo<'_> {
             return Ok(());
         }
         fail(format!("{file} does not clash any more. Nothing was changed"))
+    }
+
+    /// Whether a path that clashes is a submodule: git keeps the name of a commit for it, and no contents.
+    fn is_submodule(&self, file: &str) -> Result<bool> {
+        let list = Git::at(self.folder, ["ls-files", "--unmerged", "-z", "--", file]).text()?;
+        Ok(list.split('\0').any(|entry| entry.starts_with("160000")))
     }
 
     /// Tells git that a file is settled.

@@ -84,8 +84,8 @@ impl Repo<'_> {
             return Ok(());
         }
         let picked = self.as_me(&["cherry-pick", "--no-commit", "--allow-empty", &step.id])?.bytes();
-        let open = !conflicts(self.folder).is_empty();
-        if (picked.is_err() && !open) || (open && !self.combine_all()?.is_empty()) {
+        let open = conflicts(self.folder);
+        if (picked.is_err() && open.is_empty()) || !self.combine(open)?.is_empty() {
             let subject = step.message.lines().next().unwrap_or_default();
             return fail(format!("“{subject}” clashes with the other changes. Nothing was changed"));
         }

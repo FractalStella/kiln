@@ -178,6 +178,7 @@ fn reason(said: &str) -> Error {
     }
 }
 
+/// Why git did not start: it is not installed, or something else.
 fn not_started(e: std::io::Error) -> Error {
     if e.kind() == ErrorKind::NotFound { Error::NotInstalled } else { Error::Failed(e.to_string()) }
 }

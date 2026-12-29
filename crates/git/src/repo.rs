@@ -22,7 +22,7 @@ pub trait Files {
         Ok(())
     }
 
-    /// Called before each commit, to stage what the files in it need.
+    /// Called before each commit that Kiln makes, to stage what the files in it need.
     fn before_commit(&self) -> Result<()> {
         Ok(())
     }
@@ -120,15 +120,21 @@ impl Repo<'_> {
         if self.changes()?.is_empty() { Ok(()) } else { fail("Commit, store or discard your changes first") }
     }
 
-    /// Refuses while a merge or anything like it is not finished.
+    /// Refuses while a merge or anything like it is not finished, or a file still clashes.
     pub fn ready(&self) -> Result<()> {
+        self.not_halfway()?;
+        if !conflicts(self.folder).is_empty() {
+            return fail("Choose a version of each file that clashes first, or discard all changes");
+        }
+        Ok(())
+    }
+
+    /// Refuses while a merge or anything like it is not finished. Files of stored work may still clash.
+    pub(crate) fn not_halfway(&self) -> Result<()> {
         if let Some(name) = in_terminal(self.folder) {
             return fail(format!("A git {name} is not finished. End it in a terminal first"));
         }
-        if busy(self.folder) || !conflicts(self.folder).is_empty() {
-            return fail("Finish or cancel the merge first");
-        }
-        Ok(())
+        if busy(self.folder) { fail("Finish or cancel the merge first") } else { Ok(()) }
     }
 
     /// Refuses before the first commit.
