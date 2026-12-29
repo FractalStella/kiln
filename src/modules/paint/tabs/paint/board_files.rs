@@ -24,6 +24,8 @@ const QUALITY: u8 = 90;
 pub(super) struct Listed {
     pub node: u32,
     pub file: String,
+    /// The name it saves under, without an ending: `file` is only for showing.
+    pub stem: String,
     /// What goes into it, and the files it becomes, for the Export card to say.
     pub from: String,
     pub saves: String,
@@ -164,7 +166,7 @@ impl Paint {
                 None
             };
             let (from, saves) = self.says(cx, n, &stem);
-            Listed { node: n.id, file: node_file(n, &stem), from, saves, off }
+            Listed { node: n.id, file: node_file(n, &stem), stem, from, saves, off }
         };
         nodes.into_iter().map(one).collect()
     }
@@ -282,7 +284,7 @@ impl Paint {
     fn saves(&self, cx: &TabCtx, doc: Option<&Doc>, listed: &Listed) -> Option<Saves> {
         let links = &self.joined.links;
         let node = links.node(listed.node)?;
-        let stem = listed.file.rsplit_once('.')?.0.to_string();
+        let stem = listed.stem.clone();
         let wire = self.wires_into(node.id).next()?;
         if node.kind == Kind::Booklet {
             let End::Canvas(last) = wire.from else { return None };

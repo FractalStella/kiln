@@ -186,7 +186,7 @@ impl Paint {
     /// Opens the Export card with this node's file picked: the one place files are saved from.
     fn export_button(&mut self, ui: &mut egui::Ui, cx: &TabCtx, id: u32) {
         let off = self.board_files(cx).into_iter().find(|l| l.node == id).and_then(|l| l.off);
-        let button = theme::primary_button_if(ui, off.is_none(), "export", "Export…");
+        let button = theme::btn_if(ui, off.is_none(), "Export…");
         if button.on_hover_text("Open Export with this file picked").on_disabled_hover_text(off.unwrap_or_default()).clicked() {
             self.canvases.export_pick.0 = exporting::Out::Board(Some(id));
             crate::ui::export_card::open(ui.ctx(), "paint");
