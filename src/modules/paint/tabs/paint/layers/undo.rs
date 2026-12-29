@@ -82,14 +82,14 @@ impl Change {
             ("sliders", format!("Correction of {}", a.name))
         } else if a.linked != b.linked {
             let wire = |m: &Meta| m.linked.as_ref().map(|l| (l.from, l.out));
-            let guide = |m: &Meta| m.linked.as_ref().is_some_and(|l| l.guide);
             let what = match (wire(b), wire(a)) {
                 (_, None) => "Cut the wire of",
                 (was, now) if was != now => "Wire of",
-                _ if guide(a) != guide(b) => "Guide on or off:",
                 _ => "Place",
             };
             ("link", format!("{what} {}", a.name))
+        } else if a.guide != b.guide {
+            ("onion", format!("{} {}", if a.guide { "Guide:" } else { "No guide:" }, a.name))
         } else if a.gives != b.gives {
             ("nodes", format!("{} {}", if a.gives { "Board dot for" } else { "No board dot for" }, a.name))
         } else if a.flats != b.flats {

@@ -123,7 +123,8 @@ fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
         return (String::new(), crate::theme::TEXT_MUTED);
     }
     let mode = match &l.linked {
-        Some(k) if l.wired || k.guide => format!("{} · {}", if k.guide { "Guide" } else { "Linked" }, mode_shown(l)),
+        _ if l.guide => format!("Guide · {}", mode_shown(l)),
+        Some(_) if l.wired => format!("Linked · {}", mode_shown(l)),
         _ => mode_shown(l).to_string(),
     };
     let pct = (l.opacity * 100.0).round();

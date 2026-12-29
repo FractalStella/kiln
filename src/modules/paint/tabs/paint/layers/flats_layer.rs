@@ -262,11 +262,17 @@ impl Stack {
         let px = &self.pixels(k, live).px;
         self.list[k].has_pixels() && px.iter().skip(3).step_by(4).filter(|a| **a >= SOLID).count() as f32 >= px.len() as f32 / 4.0 * PAPER
     }
-    /// The layers with something to see that layer `k` could have its lines from.
+    /// The layers with something to see that layer `k` could have its lines from; a guide only as the reference layer.
     fn line_layers(&self, k: usize, below: bool) -> Vec<usize> {
         let range = if below { 0..k } else { k + 1..self.list.len() };
         range
-            .filter(|&j| self.list[j].shown && self.list[j].has_pixels() && self.list[j].flats.is_none() && !self.hidden_by_folder(j))
+            .filter(|&j| {
+                self.list[j].shown
+                    && self.list[j].has_pixels()
+                    && self.list[j].flats.is_none()
+                    && !self.list[j].guide
+                    && !self.hidden_by_folder(j)
+            })
             .collect()
     }
     /// The reference layer, which holds the lines when there is one.
@@ -297,7 +303,12 @@ impl Stack {
     /// Whether layer `k` shows anything that could be lines.
     fn is_drawn(&self, k: usize, live: &PixBuf) -> bool {
         let l = &self.list[k];
-        l.shown && l.has_pixels() && l.flats.is_none() && !self.hidden_by_folder(k) && self.pixels(k, live).drawn_area().is_some()
+        l.shown
+            && l.has_pixels()
+            && l.flats.is_none()
+            && !l.guide
+            && !self.hidden_by_folder(k)
+            && self.pixels(k, live).drawn_area().is_some()
     }
     /// The layer a new flats layer takes its lines from: the reference layer, else the nearest one with something drawn,
     /// from the current layer down and then up.

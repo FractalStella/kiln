@@ -12,7 +12,7 @@ fn canvas() -> (Stack, PixBuf, [u32; 3]) {
     let (mut s, mut b) = Stack::with_background(8, 8, vec![255; N * 4]);
     s.add(&mut b, Some(RED.repeat(N)), Some("Red".into()));
     s.add(&mut b, Some(BLUE.repeat(N)), Some("Blue".into()));
-    let uids = [s.list[1].uid, s.list[2].uid];
+    let uids = [s.list[2].uid, s.list[3].uid];
     s.group(&mut b, &uids);
     let folder = s.list.iter().find(|l| l.folder).unwrap().uid;
     (s, b, [folder, uids[0], uids[1]])
@@ -36,8 +36,8 @@ fn a_clipped_layer_is_cut_to_its_base() {
     let (mut s, mut b) = Stack::with_background(8, 8, vec![0; N * 4]);
     s.add(&mut b, Some([RED.repeat(4), vec![0; N * 4 - 16]].concat()), None);
     s.add(&mut b, Some(BLUE.repeat(N)), None);
-    s.list[2].clipped = true;
-    let px = s.alone(&b, s.list[2].uid).unwrap();
+    s.list[3].clipped = true;
+    let px = s.alone(&b, s.list[3].uid).unwrap();
     assert_eq!((first(&px), first(&px[16..])), (BLUE, [0; 4]));
 }
 
@@ -47,7 +47,8 @@ fn rows_follow_the_layers_and_a_file_keeps_their_numbers() {
     let mut rows = vec![];
     s.list_rows(&mut rows);
     let seen: Vec<(u32, usize)> = rows.iter().map(|r| (r.uid, r.depth)).collect();
-    assert_eq!(seen, [(folder, 0), (blue, 1), (red, 1), (s.list[0].uid, 0)]);
+    let [paper, empty] = [0, 1].map(|k| s.list[k].uid);
+    assert_eq!(seen, [(folder, 0), (blue, 1), (red, 1), (empty, 0), (paper, 0)]);
     s.add(&mut b, None, None);
     s.remove(&mut b);
     let (meta, pictures) = s.save(&b).unwrap().unwrap();

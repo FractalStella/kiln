@@ -115,6 +115,8 @@ pub struct Layer {
     pub linked: Option<Linked>,
     /// It has a dot of its own on the board, to wire it on without the rest of the canvas.
     pub gives: bool,
+    /// Shown on its canvas only: it is in no export and goes on to no other canvas. It stays so without its wire.
+    pub guide: bool,
     /// Its wire is there: without the canvas it came from it is a picture like any other. `wires.rs` keeps it.
     pub wired: bool,
     /// A flats layer's scribbles (`layers/flats_layer.rs`): its pixels are the flat colours made from them.
@@ -180,6 +182,7 @@ impl Layer {
             correction: None,
             linked: None,
             gives: false,
+            guide: false,
             wired: false,
             flats: None,
             flats_made: None,
@@ -210,7 +213,7 @@ impl Layer {
             && !self.tint_on
             && !self.folder
             && self.correction.is_none()
-            && !self.is_guide()
+            && !self.guide
             && !self.masked()
             && !self.effects.any()
     }
@@ -362,6 +365,8 @@ impl Stack {
             && self.list[0].keeps_nothing()
             // A wire may name it by its number, and a canvas without saved layers starts with this one.
             && self.list[0].uid == FIRST
+            // Nor may a new layer get the number of one that is gone.
+            && self.next == FIRST
             && self.blend == BlendSpace::default()
             && self.colours.is_none()
             && self.unread().is_empty()

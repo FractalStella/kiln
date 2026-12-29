@@ -74,10 +74,12 @@ fn moving_is_one_step_and_a_file_keeps_the_wire() {
 fn a_guide_is_seen_and_does_not_leave_the_canvas() {
     let (mut s, mut b) = Stack::with_background(8, 8, vec![255; 8 * 8 * 4]);
     s.resync();
-    let mut l = linked((4, 4));
-    l.guide = true;
+    let l = linked((4, 4));
     let px = l.picture(&picture(4), (4, 4), (8, 8));
     s.add_linked(&mut b, l, "Sketch", px);
+    s.turn_guide();
     assert_eq!(s.seen(&b, 2, 2), RED);
     assert!(s.flat(&b).iter().all(|v| *v == 255));
+    s.let_go(s.active);
+    assert!(s.flat(&b).iter().all(|v| *v == 255), "nor without its wire");
 }

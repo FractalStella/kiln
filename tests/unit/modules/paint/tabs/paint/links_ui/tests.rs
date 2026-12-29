@@ -251,10 +251,10 @@ fn shots_paint_story() {
         for (id, x) in [(ids[1], -150.0), (ids[0], 150.0)] {
             paint.wire_into(&cx, &mut None, Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Canvas(id), End::Canvas(poster)) });
             let d = paint.canvases.docs.get_mut(&poster).unwrap();
-            d.stack.place_linked(&mut d.buf, |l| {
-                l.guide = x < 0.0;
-                l.place(|(px, py)| (px + x, py));
-            });
+            d.stack.place_linked(&mut d.buf, |l| l.place(|(px, py)| (px + x, py)));
+            if x < 0.0 {
+                d.stack.turn_guide();
+            }
             d.stack.list[d.stack.active].gives = true;
         }
         paint.joined.links.connect(End::Canvas(poster), End::Node(list)).unwrap();

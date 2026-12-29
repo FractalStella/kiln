@@ -24,15 +24,12 @@ pub struct Linked {
     /// Smooth resampling; off keeps hard pixels.
     #[serde(default)]
     pub smooth: bool,
-    /// Shown on this canvas only: it is in no export and goes on to no other canvas.
-    #[serde(default)]
-    pub guide: bool,
 }
 
 impl std::hash::Hash for Linked {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         let corners = self.corners.map(|c| c.map(f32::to_bits));
-        (self.from, self.out, self.size, corners, self.smooth, self.guide).hash(h);
+        (self.from, self.out, self.size, corners, self.smooth).hash(h);
     }
 }
 
@@ -42,7 +39,7 @@ impl Linked {
         let (x, y) = (((canvas.0 - size.0) / 2) as f32, ((canvas.1 - size.1) / 2) as f32);
         let (w, h) = (size.0 as f32, size.1 as f32);
         let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-        Linked { from, out, size: [size.0, size.1], corners, smooth: true, guide: false }
+        Linked { from, out, size: [size.0, size.1], corners, smooth: true }
     }
     /// Puts each corner where `to` says.
     pub fn place(&mut self, to: impl Fn((f32, f32)) -> (f32, f32)) {
@@ -88,13 +85,6 @@ impl Linked {
     }
 }
 
-impl Layer {
-    /// Shown on its canvas only, whether its wire is there or not.
-    pub fn is_guide(&self) -> bool {
-        self.linked.as_ref().is_some_and(|l| l.guide)
-    }
-}
-
 impl Stack {
     /// A new linked layer above the current one, made current, with its pixels made; undo removes it.
     pub fn add_linked(&mut self, live: &mut PixBuf, linked: Linked, name: &str, px: Vec<u8>) {
@@ -131,6 +121,14 @@ impl Stack {
         }
         self.track(true);
     }
+    /// Makes the current layer only a guide, or no longer one, as one undo step.
+    pub fn turn_guide(&mut self) {
+        self.track(true);
+        let l = &mut self.list[self.active];
+        l.guide = !l.guide;
+        self.resync();
+        self.track(true);
+    }
     /// The current layer's wire settings, while its own pixels are worked on and not its mask.
     pub fn linked_here(&self) -> Option<&Linked> {
         let l = &self.list[self.active];
@@ -151,15 +149,17 @@ impl Stack {
     pub fn fill_linked(&mut self, live: &mut PixBuf, k: usize, px: Vec<u8>) -> Option<Rect> {
         let here = k == self.active && !self.mask_edit;
         let buf = if here { live } else { self.list[k].buf.as_mut()? };
+        // One that was never current has no colours lent, or those of a lock that is gone.
+        buf.colours.clone_from(&self.colours);
         let (area, all) = (buf.replace_part_quiet(px)?, buf.full());
         // Effects reach past the pixels they are made from.
         Some(if self.list.iter().any(|l| l.effects.any()) { all } else { area })
     }
     pub fn has_guides(&self) -> bool {
-        self.list.iter().any(Layer::is_guide)
+        self.list.iter().any(|l| l.guide)
     }
     /// Layer `k` lost its wire and was painted on since: it is an ordinary layer now, and a wire that comes back would
-    /// take what was painted. No undo step.
+    /// take what was painted. A guide stays one. No undo step.
     pub fn let_go(&mut self, k: usize) {
         self.track(true);
         self.list[k].linked = None;
@@ -167,7 +167,7 @@ impl Stack {
     }
     /// What leaves the canvas: every layer but the guides; None when that is all of them.
     pub(super) fn but_guides(&self) -> Option<Only> {
-        let keep = self.list.iter().map(|l| !l.is_guide()).collect();
+        let keep = self.list.iter().map(|l| !l.guide).collect();
         self.has_guides().then_some(Only { keep, open_base: None })
     }
 }

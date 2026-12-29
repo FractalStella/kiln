@@ -41,7 +41,7 @@ fn a_picture_is_bent_by_the_red_and_green_of_another() {
     let mut img = Img { w: 8, h: 1, d: vec![255; 32] };
     (0..8).for_each(|x| img.d[x * 4] = x as u8 * 30);
     let grey = Img { w: 1, h: 1, d: vec![128, 128, 128, 255] };
-    assert!(bend(&img, &grey, 2.0).d.iter().zip(&img.d).all(|(a, b)| a.abs_diff(*b) <= 3), "middle grey moves nothing");
+    assert_eq!(bend(&img, &grey, 2.0).d, img.d, "middle grey moves nothing");
     let right = Img { w: 1, h: 1, d: vec![255, 128, 0, 255] };
     let out = bend(&img, &right, 2.0);
     assert!(out.d[4 * 2].abs_diff(4 * 30) <= 1, "read from two pixels to the right: {}", out.d[8]);

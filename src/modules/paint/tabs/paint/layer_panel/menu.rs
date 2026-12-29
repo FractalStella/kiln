@@ -91,7 +91,7 @@ impl RowFacts {
                 Some(c) if c.kind == Kind::Invert => Some("Invert has nothing to set"),
                 _ => None,
             },
-            guide: l.linked.as_ref().is_some_and(|l| l.guide),
+            guide: l.guide,
         }
     }
 }

@@ -30,6 +30,7 @@ pub(super) struct Meta {
     pub(super) correction: Option<Arc<Correction>>,
     pub(super) linked: Option<Linked>,
     pub(super) gives: bool,
+    pub(super) guide: bool,
     pub(super) flats: Option<Arc<Flats>>,
     pub(super) effects: Effects,
     pub(super) mask_id: u32,
@@ -61,6 +62,7 @@ impl Meta {
             correction: l.correction.clone(),
             linked: l.linked.clone(),
             gives: l.gives,
+            guide: l.guide,
             flats: l.flats.clone(),
             effects: l.effects,
             mask_id: l.mask_id,
@@ -92,6 +94,7 @@ impl Meta {
             correction,
             linked,
             gives,
+            guide,
             flats,
             effects,
             mask_id,
@@ -118,6 +121,7 @@ impl Meta {
         l.correction = correction.clone();
         l.linked = linked.clone();
         l.gives = *gives;
+        l.guide = *guide;
         l.flats = flats.clone();
         l.effects = *effects;
         l.mask_id = *mask_id;
@@ -149,6 +153,7 @@ impl Meta {
             correction,
             linked,
             gives,
+            guide,
             flats,
             effects,
             mask_id,
@@ -156,7 +161,7 @@ impl Meta {
         } = self;
         (uid, name, shown, opacity.to_bits(), mode, clipped, keep_alpha, lock_pixels, lock_pos, reference).hash(h);
         (tint_on, tint, folder, isolated, frame, parent, fill, text, linked, effects, mask_id).hash(h);
-        (mask_on, gives).hash(h);
+        (mask_on, gives, guide).hash(h);
         // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
         rulers.as_ref().map(|r| r.json().to_string()).hash(h);
         correction.as_ref().map(|c| c.mark()).hash(h);
@@ -188,6 +193,7 @@ impl Meta {
             correction,
             linked,
             gives,
+            guide,
             flats,
             effects,
             mask_id: _,
@@ -198,7 +204,7 @@ impl Meta {
             "lock_pixels": lock_pixels, "lock_pos": lock_pos, "reference": reference, "tint_on": tint_on, "tint": tint,
             "folder": folder, "isolated": isolated, "frame": frame, "parent": parent, "fill": fill.as_ref().map(Fill::json),
             "text": text.as_ref().map(super::text_layer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
-            "correction": correction.as_ref().map(|c| c.json()), "linked": linked, "gives": gives,
+            "correction": correction.as_ref().map(|c| c.json()), "linked": linked, "gives": gives, "guide": guide,
             "flats": flats.as_ref().map(|f| f.json()),
             "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on,
         })
@@ -231,6 +237,7 @@ impl Meta {
             correction: Correction::from_json(&m["correction"]),
             linked: serde_json::from_value(m["linked"].clone()).ok(),
             gives: m["gives"].as_bool().unwrap_or(false),
+            guide: m["guide"].as_bool().unwrap_or(false),
             flats: Flats::from_json(&m["flats"]),
             effects: Effects::from_json(&m["fx"]),
             // Set with the mask's picture.

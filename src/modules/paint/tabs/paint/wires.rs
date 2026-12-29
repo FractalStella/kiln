@@ -144,10 +144,10 @@ impl Paint {
                 End::Canvas(c) => cx.shared.texture(c).is_some(),
                 End::Node(n) => links.node(n).is_some(),
             };
-            let named = d.stack.list.iter().rev().filter_map(|l| l.linked.as_ref().map(|k| (l.uid, k)));
+            let named = d.stack.list.iter().rev().filter_map(|l| l.linked.as_ref().map(|k| (l, k)));
             let wires: Vec<Arrow> = named
                 .filter(|(_, k)| there(k.from))
-                .map(|(uid, k)| Arrow { from: k.from, out: k.out, to, into: Dot::Layer(uid), guide: k.guide })
+                .map(|(l, k)| Arrow { from: k.from, out: k.out, to, into: Dot::Layer(l.uid), guide: l.guide })
                 .collect();
             if wires.is_empty() && !self.joined.links.arrows.iter().any(|a| a.to == to && matches!(a.into, Dot::Layer(_))) {
                 d.stack.list.iter_mut().for_each(|l| l.wired = false);
@@ -338,11 +338,7 @@ impl Paint {
             self.status = why.into();
             return;
         }
-        d.stack.relink(uid, |l| {
-            if let Some(l) = l {
-                l.guide = !l.guide;
-            }
-        });
+        d.stack.turn_guide();
         Self::mark_changed(d);
     }
 }

@@ -136,7 +136,7 @@ pub(super) fn bend(img: &Img, by: &Img, most: f32) -> Img {
             let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
             // Colour times alpha; what is clear moves nothing. At the edge the last pixel goes on.
             let b = lasso::sample(by, (x * sx).max(0.5).min(by.w as f32 - 0.5), (y * sy).max(0.5).min(by.h as f32 - 0.5), true);
-            let off = |v: f32| if b[3] > 0.0 { (v / b[3] / 127.5 - 1.0) * b[3] / 255.0 * most } else { 0.0 };
+            let off = |v: f32| if b[3] > 0.0 { (v / b[3] - 128.0) / 127.0 * b[3] / 255.0 * most } else { 0.0 };
             let s = lasso::sample(img, x + off(b[0]), y + off(b[1]), true);
             if s[3] > 0.0 {
                 for k in 0..3 {
