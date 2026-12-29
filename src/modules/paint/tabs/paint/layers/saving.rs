@@ -1,7 +1,7 @@
 //! A canvas's layers in the project file: a JSON record of their settings and a PNG of each layer and mask.
 use super::super::buf::PixBuf;
 use super::settings::Meta;
-use super::{BlendSpace, Layer, Locked, Stack};
+use super::{BlendSpace, Layer, Slots, Stack};
 
 /// A canvas's layers as saved: their settings and their pictures (PNG), masks after the layers' own.
 pub type Kept = (serde_json::Value, Vec<Vec<u8>>);
@@ -126,7 +126,7 @@ impl Stack {
             // Saved as the folder's index; uids here are index + 1 until `renumber`.
             frame: meta["frame"].as_u64().map_or(0, |k| k as u32 + 1),
             next: 0,
-            colours: Locked::read(&meta["colours"]),
+            colours: Slots::read(&meta["colours"]),
             blend: meta["blend"].as_str().and_then(BlendSpace::from_key).unwrap_or(BlendSpace::Gamma),
             ..Stack::default()
         };

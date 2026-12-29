@@ -75,6 +75,7 @@ impl Paint {
                 palette: s.palette,
                 extract_n: 16,
                 palette_before: None,
+                dragged: None,
                 wheel: s.wheel,
                 wheel_hsv: crate::ui::colour::wheel::hsv_from_rgb(s.c1),
             },

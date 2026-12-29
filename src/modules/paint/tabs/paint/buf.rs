@@ -1,3 +1,6 @@
+use super::slots::{Recolour, Slots};
+use std::sync::Arc;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Rect {
     pub x: i32,
@@ -58,15 +61,35 @@ pub fn fit_undo(bufs: &mut [&mut PixBuf], budget: usize) {
     }
 }
 
-pub enum Entry {
+/// An undo step of a buffer: the pixels it puts back, and the slots they are in on an indexed canvas. A palette changes
+/// without a step of its own where a canvas follows a node, so older steps are put into the slots of now as they come back.
+pub struct Entry {
+    what: Kept,
+    colours: Option<Arc<Slots>>,
+}
+
+enum Kept {
     Tiles(Vec<(i32, i32, Vec<u8>)>),
     Full { w: i32, h: i32, px: Vec<u8> },
 }
 impl Entry {
     fn bytes(&self) -> usize {
-        match self {
-            Entry::Tiles(t) => t.iter().map(|x| x.2.len()).sum(),
-            Entry::Full { px, .. } => px.len(),
+        match &self.what {
+            Kept::Tiles(t) => t.iter().map(|x| x.2.len()).sum(),
+            Kept::Full { px, .. } => px.len(),
+        }
+    }
+    /// Puts its pixels into the slots `to`.
+    fn carry(&mut self, to: &Option<Arc<Slots>>) {
+        if self.colours == *to {
+            return;
+        }
+        let was = std::mem::replace(&mut self.colours, to.clone());
+        // Before the canvas was indexed, or after, a step has colours of its own.
+        let Some(by) = was.zip(to.as_ref()).map(|(was, to)| was.changes(to)) else { return };
+        match &mut self.what {
+            Kept::Tiles(t) => t.iter_mut().for_each(|t| by.run(&mut t.2)),
+            Kept::Full { px, .. } => by.run(px),
         }
     }
 }
@@ -106,8 +129,10 @@ pub struct PixBuf {
     stroke: Option<Stroke>,
     pub guard: Option<super::lasso::Shape>,
     pub lock_alpha: bool,
-    /// The colours a locked canvas keeps to (`Stack::lend_colours`): each stroke's end snaps what it changed to them.
-    pub colours: Option<std::sync::Arc<super::layers::Locked>>,
+    /// The slots of an indexed canvas (`Stack::lend_colours`): each stroke's end snaps what it changed to them.
+    pub colours: Option<Arc<Slots>>,
+    /// The colours the open stroke lays down on an indexed canvas.
+    pub inks: Vec<[u8; 3]>,
 }
 
 impl PixBuf {
@@ -133,6 +158,7 @@ impl PixBuf {
             guard: None,
             lock_alpha: false,
             colours: None,
+            inks: vec![],
         }
     }
     pub fn full(&self) -> Rect {
@@ -334,15 +360,25 @@ impl PixBuf {
         self.stroke = Some(s);
         self.guard = guard;
     }
-    /// The picture `px` in the locked colours, or as it is on a canvas that is not locked.
+    /// The picture `px` in the canvas's slots, or as it is on a canvas that is not indexed.
     fn in_colours(&self, w: i32, h: i32, px: Vec<u8>) -> Vec<u8> {
         let mut img = super::ops::Img { w, h, d: px };
         if let Some(c) = &self.colours {
-            c.snap(&mut img);
+            c.snap_near(&mut img, &self.inks);
         }
         img.d
     }
-    /// Snaps the tiles the open stroke changed to the locked colours. The rest of each tile already has them.
+    /// Changes the colours of the whole picture in place, with no undo step.
+    pub fn recolour(&mut self, by: &Recolour) {
+        if by.is_none() {
+            return;
+        }
+        by.run(&mut self.px);
+        self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
+        self.version += 1;
+    }
+    /// Snaps the tiles the open stroke changed to the slots. The rest of each tile already is in them.
     fn snap_tiles(&mut self) {
         let (Some(_), Some(s)) = (&self.colours, &self.stroke) else { return };
         let tiles: Vec<Rect> = s.tiles.iter().map(|(tx, ty, _)| self.tile_rect(*tx, *ty)).collect();
@@ -358,12 +394,13 @@ impl PixBuf {
     pub fn end(&mut self) -> bool {
         self.guard_tiles(None);
         self.snap_tiles();
+        self.inks.clear();
         let Some(s) = self.stroke.take() else { return false };
         if s.tiles.is_empty() {
             return false;
         }
         self.redo.clear();
-        let e = Entry::Tiles(s.tiles);
+        let e = Entry { what: Kept::Tiles(s.tiles), colours: self.colours.clone() };
         self.undo_bytes += e.bytes();
         self.undo.push(e);
         self.trim();
@@ -421,9 +458,10 @@ impl PixBuf {
         (self.version, self.dirty, self.unguarded) = (was.0, dirty, unguarded);
         area
     }
-    fn apply(&mut self, e: Entry) -> Entry {
-        match e {
-            Entry::Tiles(t) => Entry::Tiles(
+    fn apply(&mut self, mut e: Entry) -> Entry {
+        e.carry(&self.colours);
+        let what = match e.what {
+            Kept::Tiles(t) => Kept::Tiles(
                 t.into_iter()
                     .map(|(tx, ty, d)| {
                         let r = self.tile_rect(tx, ty);
@@ -434,8 +472,8 @@ impl PixBuf {
                     })
                     .collect(),
             ),
-            Entry::Full { w, h, px } => {
-                let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
+            Kept::Full { w, h, px } => {
+                let old = Kept::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
                 self.w = w;
                 self.h = h;
                 self.resized = true;
@@ -444,7 +482,8 @@ impl PixBuf {
                 self.version += 1;
                 old
             }
-        }
+        };
+        Entry { what, colours: self.colours.clone() }
     }
     pub fn undo(&mut self) -> bool {
         self.end();
@@ -503,7 +542,8 @@ impl PixBuf {
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
         self.end();
         let px = self.in_colours(w, h, px);
-        let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
+        let what = Kept::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
+        let old = Entry { what, colours: self.colours.clone() };
         self.w = w;
         self.h = h;
         self.resized = true;
@@ -563,20 +603,23 @@ impl PixBuf {
         self.end();
         if !more || self.undo.is_empty() {
             self.redo.clear();
-            self.undo.push(Entry::Tiles(vec![]));
+            self.undo.push(Entry { what: Kept::Tiles(vec![]), colours: self.colours.clone() });
+        }
+        if let Some(e) = self.undo.last_mut() {
+            e.carry(&self.colours);
         }
         if r.is_empty() || d.len() != (r.w * r.h * 4) as usize {
             self.trim();
             return;
         }
-        let kept: std::collections::HashSet<(i32, i32)> = match self.undo.last() {
-            Some(Entry::Tiles(t)) => t.iter().map(|t| (t.0, t.1)).collect(),
+        let kept: std::collections::HashSet<(i32, i32)> = match self.undo.last().map(|e| &e.what) {
+            Some(Kept::Tiles(t)) => t.iter().map(|t| (t.0, t.1)).collect(),
             _ => Default::default(),
         };
         let new = self.tiles_in(r).into_iter().filter(|t| !kept.contains(&(t.x / TILE, t.y / TILE)));
         let new: Vec<_> = new.map(|t| (t.x / TILE, t.y / TILE, self.read_region(t))).collect();
         // A whole picture kept there already holds every tile.
-        if let Some(Entry::Tiles(t)) = self.undo.last_mut() {
+        if let Some(Kept::Tiles(t)) = self.undo.last_mut().map(|e| &mut e.what) {
             self.undo_bytes += new.iter().map(|t| t.2.len()).sum::<usize>();
             t.extend(new);
         }

@@ -1574,7 +1574,8 @@ impl PatternsTab {
                 Some(Press::Pick(c)) => d.set_color(1, c),
                 Some(Press::Second(c)) => d.set_color(2, c),
                 Some(Press::Remove(i)) => { d.palette.remove(i); }
-                None => {}
+                // These swatches are not `editable`.
+                Some(Press::Change(..) | Press::Move(..)) | None => {}
             }
             ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if crate::theme::btn(ui, "Clear").clicked() { d.palette.clear(); } });
             ui.horizontal_wrapped(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_name).hint_text("Name").desired_width(110.0));

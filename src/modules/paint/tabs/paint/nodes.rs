@@ -5,6 +5,7 @@
 use super::adjust::{self, Params};
 use super::dots::Dot;
 use super::layers::Correction;
+use super::slots::Slots;
 use super::{Img, ops};
 use crate::gfx::booklet::pages::Role;
 use crate::ui::background::{self, Pending};
@@ -89,7 +90,10 @@ pub struct Node {
     pub adjust: Option<Adjust>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// The colours a Palette holds on to, or those the dots of Flat colours stand for, in their order.
+    /// The colours a Palette keeps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Slots>,
+    /// The colours the dots of Flat colours stand for, in their order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<[u8; 3]>,
     /// The folders whose contents a Layers node lists, by their numbers.
@@ -109,7 +113,7 @@ fn is_zero(n: &u32) -> bool {
 }
 
 /// A node as files have it. Before nodes had settings of their own a Palette had `count`, a Check view `look` and a
-/// Recolour `by_light`.
+/// Recolour `by_light`; the colours a Palette kept were `kept`, a plain list.
 #[derive(Deserialize)]
 struct Saved {
     id: u32,
@@ -124,6 +128,8 @@ struct Saved {
     text: String,
     #[serde(default)]
     open: Vec<u32>,
+    #[serde(default)]
+    slots: Option<Slots>,
     #[serde(default)]
     kept: Vec<[u8; 3]>,
     #[serde(default)]
@@ -140,10 +146,12 @@ struct Saved {
 
 impl From<Saved> for Node {
     fn from(s: Saved) -> Node {
+        let palette = s.kind == Kind::Palette;
         let mut node = Node {
             values: s.values,
             text: s.text,
-            kept: s.kept,
+            slots: s.slots.or_else(|| palette.then(|| Slots::of(&s.kept))).and_then(Slots::sound),
+            kept: if palette { vec![] } else { s.kept },
             open: s.open,
             folded: s.folded,
             held: s.held,
@@ -180,7 +188,29 @@ impl Node {
             _ => None,
         };
         let adjust = first.map(|kind| Adjust { kind, params: Params::default() });
-        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), kept: vec![], open: vec![], folded: false, held: 0 }
+        Node {
+            id,
+            kind,
+            at,
+            width,
+            values: vec![],
+            adjust,
+            text: String::new(),
+            slots: None,
+            kept: vec![],
+            open: vec![],
+            folded: false,
+            held: 0,
+        }
+    }
+    /// Whether it is a Palette that keeps the colours it has.
+    pub fn holds(&self) -> bool {
+        self.kind == Kind::Palette && self.ticked(KEEPS) && self.slots.is_some()
+    }
+    /// Makes a Palette keep `slots`.
+    pub fn hold(&mut self, slots: Slots) {
+        self.set(KEEPS, 1.0);
+        self.slots = Some(slots.taken_from(None));
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
@@ -211,6 +241,9 @@ pub struct Pic {
     pub places: Option<Arc<Places>>,
     pub rgba: Arc<Vec<u8>>,
 }
+
+/// The place of "Keep these" among a Palette's settings.
+pub const KEEPS: usize = 1;
 
 /// What a picture for the screen has.
 const SCREEN_DPI: u32 = 72;
@@ -244,7 +277,7 @@ impl Pic {
 pub enum Value {
     Picture(Pic),
     Mask(Mask),
-    Colours(Arc<Vec<[u8; 3]>>),
+    Colours(Arc<Slots>),
     Correction(Arc<Correction>),
     Frames(Arc<Vec<Pic>>),
 }
@@ -425,6 +458,14 @@ impl Nodes {
             Some(Made::Ramps(r)) => r.concat(),
             _ => vec![],
         }
+    }
+    /// The slots of a Palette, for a change of them: those it keeps, or what it makes now. None for other nodes.
+    pub fn slots(&self, node: &Node) -> Option<Slots> {
+        if node.kind != Kind::Palette {
+            return None;
+        }
+        let held = node.slots.clone().filter(|_| node.holds());
+        held.or_else(|| Slots::of(&self.colours(node.id)).sound())
     }
     /// It has not worked out yet what it gives, and will.
     pub fn waits(&self, node: u32) -> bool {
