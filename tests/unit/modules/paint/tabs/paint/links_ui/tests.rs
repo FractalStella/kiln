@@ -357,7 +357,7 @@ fn shots_paint_indexed() {
             for id in ids {
                 paint.joined.wanted.push(Want::Link(Arrow { into: Dot::Palette, ..Arrow::new(End::Node(node), End::Canvas(id)) }));
             }
-            paint.show_panel(PALETTES);
+            paint.show_panel("palettes");
             move |ui, gpu, rs| {
                 drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
                 // Both canvases are on it: now its colours change.
