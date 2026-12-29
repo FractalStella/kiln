@@ -231,7 +231,7 @@ impl Paint {
         let links = &self.joined.links;
         let mut dots = vec![];
         for (n, takes) in node.kind.takes().iter().enumerate() {
-            let dot = Dot::nth(n);
+            let dot = takes.dot(n);
             let spot = |wire: Option<Arrow>, adds: bool| {
                 let carries = wire.and_then(|w| links.carries(&w)).unwrap_or(takes.what[0]);
                 Spot { wire, adds, ..Spot::new(end, Way::In, dot, carries) }

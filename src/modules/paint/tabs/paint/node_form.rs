@@ -133,6 +133,12 @@ impl Paint {
                         node.set(n, f32::from(u8::from(on)));
                     }
                 }
+                Set::Words { name } => {
+                    let own = self.file_stem(cx, &Node { text: String::new(), ..node.clone() });
+                    let field = theme::kit::TextEdit::singleline(&mut node.text).hint_text(own).desired_width(f32::INFINITY);
+                    let field = ui.add(field);
+                    theme::kit::name(ui, field, name).on_hover_text(name);
+                }
                 Set::Colour { name, .. } => {
                     ui.horizontal(|ui| {
                         let mut c = node.ink(n);

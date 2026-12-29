@@ -23,7 +23,7 @@ const FIRST_SLOT: usize = 2;
 /// The red dot on the name tab of a canvas being recorded.
 const REC_DOT: f32 = 8.0;
 /// The tag beside a name.
-const TAG_H: f32 = 16.0;
+pub(super) const TAG_H: f32 = 16.0;
 
 /// The room beside something `width` wide on the board.
 pub(super) fn gap(width: f32) -> f32 {

@@ -1,0 +1,58 @@
+//! Works a part of the board out from its canvases, all in one go on a worker: what a File node saves, once for each
+//! picture a Switch before it has.
+use super::super::dots::Dot;
+use super::{Job, Node, Passed, Value, new_version};
+
+/// Where a step gets a value: it is there, or a step before it (by its place) gives it by one of its dots.
+#[derive(Clone)]
+pub enum Source {
+    Ready(Passed),
+    Step(usize, Dot),
+}
+
+pub struct Step {
+    pub node: Node,
+    pub inputs: Vec<(Dot, Source)>,
+}
+
+pub struct Batch {
+    /// Each after those it takes from.
+    pub steps: Vec<Step>,
+    pub last: Source,
+    /// The step that is a Switch to go through, and how many pictures it has.
+    pub switch: Option<(usize, usize)>,
+}
+
+impl Batch {
+    /// Gives `each` what comes out, for every picture of the Switch or just once. What the Switch does not change is
+    /// worked out once.
+    pub fn run(&self, mut each: impl FnMut(usize, Option<&Value>) -> anyhow::Result<()>) -> anyhow::Result<()> {
+        let mut changes = vec![false; self.steps.len()];
+        for (n, step) in self.steps.iter().enumerate() {
+            let before = step.inputs.iter().any(|(_, from)| matches!(from, Source::Step(s, _) if changes[*s]));
+            changes[n] = before || self.switch.is_some_and(|(s, _)| s == n);
+        }
+        let mut outs: Vec<Vec<Option<Passed>>> = vec![vec![]; self.steps.len()];
+        let get = |outs: &[Vec<Option<Passed>>], from: &Source| match from {
+            Source::Ready(v) => Some(v.clone()),
+            Source::Step(s, dot) => outs[*s].get(dot.place()?)?.clone(),
+        };
+        for version in 0..self.switch.map_or(1, |(_, count)| count) {
+            for (n, step) in self.steps.iter().enumerate().filter(|(n, _)| version == 0 || changes[*n]) {
+                let mut node = step.node.clone();
+                if self.switch.is_some_and(|(s, _)| s == n) {
+                    node.set(0, version as f32);
+                }
+                let inputs = step.inputs.iter().filter_map(|(dot, from)| Some((*dot, get(&outs, from)?))).collect();
+                let worked = Job { node, inputs, taken: true, read: None }.run();
+                outs[n] = worked.outs.into_iter().map(|v| v.map(|value| Passed { rev: new_version(), value })).collect();
+            }
+            each(version, get(&outs, &self.last).as_ref().map(|p| &p.value))?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/paint/tabs/paint/nodes/batch/tests.rs"]
+mod tests;

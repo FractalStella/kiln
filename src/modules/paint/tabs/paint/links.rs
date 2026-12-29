@@ -66,9 +66,9 @@ impl Arrow {
     pub fn new(from: End, to: End) -> Arrow {
         Arrow { from, to, out: Dot::Main, into: Dot::Main, guide: false }
     }
-    /// It says which page comes next, and carries no picture.
+    /// It says which page comes next, or which booklet a node takes, and carries no picture.
     pub fn is_page(&self) -> bool {
-        matches!((self.from, self.to), (End::Canvas(_), End::Canvas(_))) && self.into == Dot::Main
+        self.into == Dot::Page || (matches!((self.from, self.to), (End::Canvas(_), End::Canvas(_))) && self.into == Dot::Main)
     }
     /// The side it leaves from.
     pub fn leaves(&self) -> Way {
@@ -170,6 +170,9 @@ impl Links {
     /// names say only which node it goes to.
     fn at_its_dot(&self, a: Arrow) -> Arrow {
         let (End::Node(id), Some(what)) = (a.to, self.carries(&a)) else { return a };
+        if self.node(id).is_some_and(|n| n.kind == Kind::Booklet) && matches!((a.from, a.out), (End::Canvas(_), Dot::Main)) {
+            return Arrow { into: Dot::Page, ..a };
+        }
         let takes = self.node(id).map_or(&[][..], |n| n.kind.takes());
         let fits = |t: &super::dots::Takes| t.what.contains(&what);
         if a.into.place().and_then(|p| takes.get(p)).is_some_and(fits) {
@@ -238,7 +241,9 @@ impl Links {
             return Ok(());
         }
         if arrow.is_page() {
-            self.arrows.retain(|a| !a.is_page() || (a.from != arrow.from && a.to != arrow.to));
+            // The last page may go to a node too.
+            let next = |a: &Arrow| a.into == Dot::Main && arrow.into == Dot::Main && a.from == arrow.from;
+            self.arrows.retain(|a| !a.is_page() || (!next(a) && a.to != arrow.to));
         } else {
             let many = match arrow.to {
                 End::Node(id) => self.node(id).and_then(|n| n.kind.takes().get(arrow.into.place()?)).is_some_and(|t| t.many),
@@ -278,11 +283,16 @@ impl Links {
     }
     /// The canvas is gone from the project: the pages beside it are joined.
     pub fn remove_canvas(&mut self, id: u32) {
-        let beside = self.previous(id).zip(self.next(id));
+        let (before, after) = (self.previous(id), self.next(id));
+        let booklets: Vec<End> = self.arrows.iter().filter(|a| a.from == End::Canvas(id) && a.into == Dot::Page).map(|a| a.to).collect();
         self.arrows.retain(|a| a.from != End::Canvas(id) && a.to != End::Canvas(id));
         self.roles.remove(&id);
-        if let Some((from, to)) = beside {
+        if let Some((from, to)) = before.zip(after) {
             let _ = self.connect(End::Canvas(from), End::Canvas(to));
+        }
+        // A booklet stays joined to its node by another page.
+        for (page, node) in before.or(after).into_iter().flat_map(|p| booklets.iter().map(move |n| (p, *n))) {
+            let _ = self.connect(End::Canvas(page), node);
         }
     }
     /// Drops what a saved file names that is not there, and arrows that break the rules.

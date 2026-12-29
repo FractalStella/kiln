@@ -2,7 +2,7 @@
 use super::super::adjust;
 use super::super::dots::Dot;
 use super::super::layers::Correction;
-use super::super::ops::Img;
+use super::super::ops::{self, Img};
 use super::colours::{self, Mood, WAYS};
 use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
@@ -206,7 +206,14 @@ impl Job {
             }
             Kind::Check => told(check(self.picture(0)?.small(), LOOKS.get(node.picked(0)).copied().unwrap_or(LOOKS[0]))),
             Kind::Match => told(Made::Match(match_all(&self.pictures(0))?)),
-            Kind::Print => told(Made::Print(print_check(&self.pictures(0))?)),
+            Kind::Compare => {
+                let (mut both, after) = (self.picture(0)?.small(), self.picture(1)?.small());
+                both.d.extend(ops::resize_nearest(&after, both.w, both.h).d);
+                both.h *= 2;
+                told(Made::Compare(both))
+            }
+            Kind::File => told(Made::Picture(self.picture(0)?.small(), None)),
+            Kind::Print | Kind::Booklet => told(Made::Print(print_check(&self.pictures(0))?)),
             // `adjusted` does the first two; the others work nothing out.
             Kind::Filter | Kind::Correction | Kind::Layers | Kind::Note => return None,
         })

@@ -50,6 +50,8 @@ pub(super) struct Joined {
     pub(super) forms: HashMap<u32, f32>,
     /// The linked layers (wires.rs).
     pub(super) fed: super::wires::Fed,
+    /// Files of the board on their way into a folder.
+    pub(super) sending: super::board_files::Sending,
     /// The node the pointer was over when the board was last drawn: Delete is about it.
     pub(super) under_pointer: Option<u32>,
 }
@@ -274,6 +276,7 @@ impl Paint {
                 let layer = dot.filter(|d| d.layer().is_some() && !held.way.goes_out() && passes.contains(&Carries::Picture));
                 match found {
                     _ if layer.is_some() => layer.unwrap_or_default(),
+                    Some(n) if held.way.goes_out() => kind.takes()[n].dot(n),
                     Some(n) => Dot::nth(n),
                     None if passes.contains(&Carries::Page) => {
                         return Err("The pin says which page is next: pull the dot below it to a node");
@@ -768,7 +771,7 @@ impl Paint {
         let at = End::Node(id);
         let mut inputs = vec![];
         for a in links.arrows.iter().filter(|a| a.to == at) {
-            if let (End::Canvas(c), Kind::Print) = (a.from, node.kind) {
+            if let (End::Canvas(c), Kind::Print | Kind::Booklet) = (a.from, node.kind) {
                 inputs =
                     links.chain(c).into_iter().filter_map(|c| Some((a.into, self.value_out(cx, End::Canvas(c), Dot::Main)?))).collect();
                 continue;

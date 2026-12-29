@@ -1,5 +1,6 @@
 //! How the board's nodes look and what is done in them. A node is drawn in its own small units (`WIDTH` across) and grows
 //! with the zoom like the canvases; it stays upright when the view is turned, so its words can be read.
+use super::board::TAG_H;
 use super::dots::Carries;
 use super::dots_ui::Spot;
 use super::links::End;
@@ -72,6 +73,9 @@ fn solid([r, g, b]: [u8; 3]) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+/// The line of a Compare node is taken within this.
+const LINE_GRIP: f32 = 12.0;
+
 impl Paint {
     /// A node's height in its own units, for what it shows now.
     fn node_height(&self, node: &Node) -> f32 {
@@ -104,6 +108,8 @@ impl Paint {
             (_, Some(Made::Picture(img, shares))) => {
                 (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32 + if shares.is_some() { LINE + PAD } else { 0.0 }
             }
+            // Two pictures in one, the second below the first.
+            (_, Some(Made::Compare(img))) => (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32 * 0.5,
             (_, Some(Made::Print(lines))) => lines.len() as f32 * LINE,
             (_, None) => EMPTY,
         }
@@ -161,6 +167,14 @@ impl Paint {
             EStroke::new(1.0, theme::DOCK.lerp_to_gamma(colour, if body.hovered() { 1.0 } else { EDGE_TINT })),
             egui::StrokeKind::Inside,
         );
+        // Where the board's files leave it, as Start says where a picture begins.
+        if spec.used_for == theme::NodeUse::Export {
+            let font = egui::FontId::proportional(text::SMALL);
+            let said = painter.layout_no_wrap("Export".into(), font, theme::DOCK);
+            let tag = ERect::from_min_size(rect.left_top() - vec2(0.0, TAG_H + PAD * 0.5), vec2(said.size().x + PAD * 2.0, TAG_H));
+            painter.rect_filled(tag, TAG_H * 0.5, colour);
+            painter.galley(tag.center() - said.size() * 0.5, said, theme::DOCK);
+        }
         let head = title(rect);
         let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
         painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
@@ -300,6 +314,11 @@ impl Paint {
                     );
                 }
             }
+            Some(Made::Compare(_)) => {
+                if let Some(t) = self.joined.nodes.texture(node.id) {
+                    self.compare_body(ui, painter, node, room, t.id(), k);
+                }
+            }
             Some(Made::Print(lines)) => {
                 for (row, f) in lines.iter().enumerate() {
                     let y = room.top() + (row as f32 + 0.5) * LINE * k;
@@ -331,6 +350,31 @@ impl Paint {
                 self.set_color(2, c);
             }
         }
+    }
+
+    /// The first picture left of the line and the second right of it. The line goes where it is dragged.
+    fn compare_body(&self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, texture: egui::TextureId, k: f32) {
+        let id = egui::Id::unique(("paint_board_compare", node.id));
+        let mut at = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.5);
+        let line = |at: f32| room.left() + room.width() * at;
+        let grip =
+            ERect::from_center_size(pos2(line(at), room.center().y), vec2(LINE_GRIP, room.height())).intersect(self.view.canvas_rect);
+        if grip.is_positive() {
+            let resp = ui.interact(grip, id, Sense::drag());
+            let resp = theme::kit::name(ui, resp, "The line between the two pictures").on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
+                at = ((p.x - room.left()) / room.width().max(1.0)).max(0.0).min(1.0);
+                ui.data_mut(|d| d.insert_temp(id, at));
+            }
+        }
+        let part = |from: f32, to: f32, top: f32| {
+            let shown = ERect::from_min_max(pos2(line(from), room.top()), pos2(line(to), room.bottom()));
+            painter.image(texture, shown, ERect::from_min_max(pos2(from, top), pos2(to, top + 0.5)), theme::NO_TINT);
+        };
+        part(0.0, at, 0.0);
+        part(at, 1.0, 0.5);
+        painter.vline(line(at), room.y_range(), EStroke::new(2.0, theme::SELECTED_EDGE));
+        painter.circle(pos2(line(at), room.center().y), PAD * 0.5 * k, theme::DOCK, EStroke::new(2.0, theme::SELECTED_EDGE));
     }
 
     fn note_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, k: f32) {

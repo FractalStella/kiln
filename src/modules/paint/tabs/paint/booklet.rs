@@ -34,7 +34,7 @@ impl BookFmt {
             BookFmt::Pictures => "A zip of numbered pictures, as print shops ask for",
         }
     }
-    fn ext(self) -> &'static str {
+    pub fn ext(self) -> &'static str {
         match self {
             BookFmt::Pdf | BookFmt::Print => "pdf",
             BookFmt::Cbz => "cbz",
@@ -184,19 +184,20 @@ impl Paint {
         if chain.len() > 1 { chain } else { vec![] }
     }
 
-    /// The booklet the current canvas is in, with its pictures as they are now.
-    pub(super) fn book(&self, cx: &TabCtx, doc: Option<&Doc>, name: String) -> Book {
+    /// Canvas `id` as it is now, when it was drawn on a moment ago and is not all shared yet.
+    pub(super) fn fresh_picture(&self, doc: Option<&Doc>, id: u32) -> Option<(u32, u32, Arc<Vec<u8>>)> {
+        let d = doc.filter(|d| d.id == id).or_else(|| self.canvases.docs.get(&id)).filter(|d| d.push_at.get().is_some())?;
+        Some((d.buf.w as u32, d.buf.h as u32, Arc::new(self.settled_flat(d))))
+    }
+
+    /// The canvases `ids` as a booklet, with their pictures as they are now.
+    pub(super) fn book(&self, cx: &TabCtx, doc: Option<&Doc>, ids: Vec<u32>, name: String) -> Book {
         let sheet = |id: u32| {
             let t = cx.shared.texture(id)?;
-            // Canvases drawn on a moment ago are not all shared yet.
-            let doc = doc.filter(|d| d.id == id).or_else(|| self.canvases.docs.get(&id)).filter(|d| d.push_at.get().is_some());
-            let (w, h, rgba) = match doc {
-                Some(d) => (d.buf.w as u32, d.buf.h as u32, Arc::new(self.settled_flat(d))),
-                None => (t.w, t.h, t.rgba.clone()),
-            };
+            let (w, h, rgba) = self.fresh_picture(doc, id).unwrap_or_else(|| (t.w, t.h, t.rgba.clone()));
             Some(Sheet { role: self.joined.links.role(id), w, h, tags: t.tags, rgba })
         };
-        let sheets = self.booklet_of_current().into_iter().filter_map(sheet).collect();
+        let sheets = ids.into_iter().filter_map(sheet).collect();
         Book { name, sheets, right_to_left: self.joined.links.right_to_left }
     }
 

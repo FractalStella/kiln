@@ -36,6 +36,8 @@ pub enum Dot {
     Slot(u8),
     /// One layer of a canvas, by its number.
     Layer(u32),
+    /// The dot of a node that takes a booklet, by its last page.
+    Page,
 }
 
 impl Dot {
@@ -47,7 +49,7 @@ impl Dot {
     /// Its place among a node's dots; None for a layer.
     pub fn place(self) -> Option<usize> {
         match self {
-            Dot::Main => Some(0),
+            Dot::Main | Dot::Page => Some(0),
             Dot::Slot(n) => Some(n.into()),
             Dot::Layer(_) => None,
         }
@@ -74,6 +76,13 @@ pub struct Takes {
 pub struct Gives {
     pub name: &'static str,
     pub what: Carries,
+}
+
+impl Takes {
+    /// The dot it is, at place `n` of its node.
+    pub fn dot(&self, n: usize) -> Dot {
+        if self.what == [Carries::Page] { Dot::Page } else { Dot::nth(n) }
+    }
 }
 
 pub const fn one(name: &'static str, what: &'static [Carries]) -> Takes {

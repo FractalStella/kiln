@@ -43,6 +43,9 @@ pub struct Place {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Places(pub Vec<Place>);
 
+/// What it says of a sprite besides where it is.
+pub const SPRITE_KEYS: [&str; 7] = ["name", "trimmed_left", "trimmed_top", "whole_w", "whole_h", "pivot_x", "pivot_y"];
+
 impl Places {
     /// The list for a sheet saved `times` bigger. Its first words are those of an animated canvas's sheet
     /// (`sprite_sheet::Frames::json`), so what reads that reads this.

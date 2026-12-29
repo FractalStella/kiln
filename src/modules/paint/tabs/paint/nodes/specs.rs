@@ -9,10 +9,30 @@ use Carries::{Colours, Frames, Mask, Picture};
 /// A setting, as a control in the node. Its value is a number whatever it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Set {
-    Amount { name: &'static str, least: f32, most: f32, start: f32, unit: &'static str },
-    Choice { name: &'static str, of: &'static [&'static str], start: usize },
-    Tick { name: &'static str, start: bool },
-    Colour { name: &'static str, start: [u8; 3] },
+    Amount {
+        name: &'static str,
+        least: f32,
+        most: f32,
+        start: f32,
+        unit: &'static str,
+    },
+    Choice {
+        name: &'static str,
+        of: &'static [&'static str],
+        start: usize,
+    },
+    Tick {
+        name: &'static str,
+        start: bool,
+    },
+    Colour {
+        name: &'static str,
+        start: [u8; 3],
+    },
+    /// Words, which are the node's own (`Node::text`).
+    Words {
+        name: &'static str,
+    },
 }
 
 impl Set {
@@ -22,6 +42,7 @@ impl Set {
             Set::Choice { start, .. } => *start as f32,
             Set::Tick { start, .. } => f32::from(u8::from(*start)),
             Set::Colour { start, .. } => packed(*start),
+            Set::Words { .. } => 0.0,
         }
     }
 }
@@ -66,13 +87,14 @@ impl Node {
 }
 
 /// The groups of the menu that adds a node: icon and name.
-pub const NODE_GROUPS: [(NodeUse, &str, &str); 6] = [
+pub const NODE_GROUPS: [(NodeUse, &str, &str); 7] = [
     (NodeUse::Canvas, "layers", "Canvas"),
     (NodeUse::Picture, "image", "Pictures"),
     (NodeUse::Colours, "swatches", "Colours"),
     (NodeUse::Mask, "mask", "Masks"),
     (NodeUse::Sprite, "grid", "Sprites"),
     (NodeUse::Check, "eye", "Checks and notes"),
+    (NodeUse::Export, "export", "Files"),
 ];
 
 pub struct Spec {
@@ -483,6 +505,49 @@ pub static SPECS: &[Spec] = &[
         takes: PICTURE_IN,
         gives: &[],
         sets: &[],
+    },
+    Spec {
+        kind: Kind::Compare,
+        label: "Compare",
+        glyph: "columns",
+        used_for: NodeUse::Check,
+        tip: "Two pictures in one place, with a line to drag between them",
+        wants: "Join two pictures",
+        takes: &[one("Before", &[Picture]), one("After", &[Picture])],
+        gives: &[],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::File,
+        label: "File",
+        glyph: "png",
+        used_for: NodeUse::Export,
+        tip: "A picture that Export saves, in one size or several",
+        wants: "Join a picture to this node first",
+        takes: PICTURE_IN,
+        gives: &[],
+        sets: &[
+            tick("1×", true),
+            tick("2×", false),
+            tick("4×", false),
+            tick("Each picture of the Switch", false),
+            Set::Words { name: "File name" },
+        ],
+    },
+    Spec {
+        kind: Kind::Booklet,
+        label: "Booklet",
+        glyph: "booklet",
+        used_for: NodeUse::Export,
+        tip: "The pages a canvas is joined with, as one file that Export saves",
+        wants: "Join a page to this node first",
+        takes: &[one("Pages", &[Carries::Page])],
+        gives: &[],
+        sets: &[
+            choice("The kind of file", &["PDF", "PDF to print", "CBZ", "PNG pages"]),
+            tick("Keep every pixel", true),
+            Set::Words { name: "File name" },
+        ],
     },
     Spec {
         kind: Kind::Note,

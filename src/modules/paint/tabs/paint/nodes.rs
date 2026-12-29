@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub mod batch;
 mod colours;
 mod flats;
 mod make;
@@ -24,7 +25,7 @@ mod sprites;
 mod telling;
 pub use masks::Mask;
 pub use specs::{NODE_GROUPS, Set, packed};
-pub use sprites::Places;
+pub use sprites::{Places, SPRITE_KEYS};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -58,6 +59,9 @@ pub enum Kind {
     Check,
     Match,
     Print,
+    Compare,
+    File,
+    Booklet,
     Note,
 }
 
@@ -259,6 +263,8 @@ pub enum Made {
     /// A picture, and for three tones how much of it each tone takes, the darkest first.
     Picture(Img, Option<[f32; 3]>),
     Print(Vec<Finding>),
+    /// Two pictures of one size, the first above the other.
+    Compare(Img),
 }
 
 /// The picture a node's settings are about, for their controls.
@@ -288,7 +294,7 @@ struct Asked {
 impl Job {
     fn asked(&self) -> Asked {
         let told = |i: &(Dot, Passed)| if let Value::Picture(p) = &i.1.value { Some((p.name.clone(), p.dpi, p.role)) } else { None };
-        let tells = matches!(self.node.kind, Kind::Match | Kind::Print);
+        let tells = matches!(self.node.kind, Kind::Match | Kind::Print | Kind::Booklet);
         Asked {
             node: self.node.settings(),
             inputs: self.inputs.iter().map(|(dot, v)| (*dot, v.rev)).collect(),
@@ -364,7 +370,7 @@ impl Nodes {
                 self.read.insert(id, read);
             }
             let texture = match &made {
-                Some(Made::Picture(img, _)) => {
+                Some(Made::Picture(img, _) | Made::Compare(img)) => {
                     let pixels = egui::ColorImage::from_rgba_unmultiplied([img.w as usize, img.h as usize], &img.d);
                     Some(ctx.load_texture(format!("paint_node_{id}"), pixels, egui::TextureOptions::LINEAR))
                 }

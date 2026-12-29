@@ -203,3 +203,21 @@ fn the_nodes_that_feed_a_canvas_are_found_through_others() {
         "round in a circle through nodes"
     );
 }
+
+#[test]
+fn a_booklet_node_takes_the_pages_and_leaves_them_joined() {
+    let mut l = Links::default();
+    let [a, b, c] = [1, 2, 3].map(End::Canvas);
+    l.connect(a, b).unwrap();
+    let book = l.add_node(Kind::Booklet, [0, 0], 100);
+    l.connect(b, End::Node(book)).unwrap();
+    assert!(l.arrows[1].is_page() && l.arrows[1].into == Dot::Page);
+    assert_eq!(l.carries(&l.arrows[1]), Some(Carries::Page));
+    // A page after it, and another one that takes its place.
+    l.connect(b, c).unwrap();
+    assert_eq!((l.chain(1), l.inputs(book).collect::<Vec<_>>()), (vec![1, 2, 3], vec![b]));
+    l.remove_canvas(2);
+    assert_eq!((l.chain(1), l.inputs(book).collect::<Vec<_>>()), (vec![1, 3], vec![a]));
+    let file = l.add_node(Kind::File, [0, 0], 100);
+    assert!(l.join(Arrow { into: Dot::Page, ..Arrow::new(a, End::Node(file)) }).is_err(), "a file takes a picture, not pages");
+}

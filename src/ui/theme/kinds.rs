@@ -198,6 +198,8 @@ pub enum NodeUse {
     Mask,
     /// It makes the pictures of a game.
     Sprite,
+    /// It stands for a file.
+    Export,
     /// It tells something and changes nothing.
     Check,
 }
@@ -209,6 +211,7 @@ impl NodeUse {
             NodeUse::Picture => GROUP_5,
             NodeUse::Mask => GROUP_6,
             NodeUse::Sprite => GROUP_7,
+            NodeUse::Export => GROUP_4,
             NodeUse::Colours => GROUP_3,
             NodeUse::Check => TEXT_MUTED,
         }
