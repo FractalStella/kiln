@@ -807,7 +807,9 @@ impl Tab for Paint {
                 d.share(cx, flat);
             }
         }
-        let saved = self.saved();
+        let mut saved = self.saved();
+        // What another module may hold by now is not known any more once the file is opened again.
+        saved.fresh.retain(|id| !cx.shared.seen_elsewhere(*id));
         let ref_files = self.reference_files();
         let mut anims: Vec<serde_json::Value> = self
             .canvases

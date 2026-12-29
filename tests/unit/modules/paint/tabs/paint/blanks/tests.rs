@@ -114,6 +114,40 @@ fn a_canvas_with_anything_to_lose_stays_when_closed() {
 }
 
 #[test]
+fn several_removed_at_once_come_back_in_their_order() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut h = bench(&gpu, &rs);
+    let drawn = h.state().0.canvases.cur.unwrap();
+    let (a, b) = (new_canvas(&mut h), new_canvas(&mut h));
+    let paint = &mut h.state_mut().0;
+    paint.canvases.open = vec![drawn];
+    paint.canvases.closed = [(a, 0), (b, 1)].map(|(id, tab)| Closed { id, tab: Some(tab), place: None }).into();
+    paint.select_tex(drawn);
+    h.run_steps(3);
+    assert!(!there(&h, a) && !there(&h, b));
+    mailbox::post(actions::TAB, PUT_BACK, String::new());
+    h.run_steps(3);
+    assert_eq!(h.state().0.canvases.open, [a, b, drawn]);
+}
+
+#[test]
+fn a_canvas_another_module_may_use_is_not_saved_as_untouched() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut h = bench(&gpu, &rs);
+    let id = new_canvas(&mut h);
+    let fresh = |h: &mut Bench| {
+        let (paint, shared) = h.state_mut();
+        let files = paint.save_entries(&mut TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 });
+        let state = &files.iter().find(|(name, _)| name == "state.json").unwrap().1;
+        serde_json::from_slice::<Saved>(state).unwrap().fresh.contains(&id)
+    };
+    assert!(fresh(&mut h));
+    let shared = &mut h.state_mut().1;
+    shared.seen_to = shared.next_id;
+    assert!(!fresh(&mut h), "Paint was not drawn since");
+}
+
+#[test]
 fn the_list_offers_only_blank_canvases_and_deletes_the_ticked_ones() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut h = bench(&gpu, &rs);

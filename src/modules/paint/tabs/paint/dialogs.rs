@@ -238,7 +238,7 @@ impl Paint {
                 }
             }
             Dialog::Blanks(mut rows) => {
-                let form = dialog::Dialog::new("Delete blank canvases").main("Delete");
+                let form = dialog::Dialog::new("Delete blank canvases").main("Delete").destroys();
                 let answer = form.show(ctx, |ui, buttons| {
                     self.blank_rows(ui, &mut rows);
                     let n = rows.iter().filter(|r| r.goes).count();

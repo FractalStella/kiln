@@ -8,7 +8,7 @@ use eframe::egui::{self, vec2};
 /// The mail an Undo on the message sends Paint.
 const PUT_BACK: &str = "put_back_canvases";
 /// The side of a canvas's picture in the list, and the list's tallest.
-const PREVIEW: f32 = crate::theme::ROW_H;
+const PREVIEW: f32 = crate::theme::size::ROW_TALL;
 const LIST_H: f32 = 320.0;
 
 /// A canvas whose tab was just closed: its place among the tabs and on the board, for an Undo.
@@ -27,6 +27,8 @@ pub(super) struct Taken {
     doc: Option<Doc>,
     kept: Option<layers::Kept>,
     fresh: bool,
+    /// It was the file's main picture (`Canvases::main`).
+    main: bool,
 }
 
 /// A row of the list: a blank canvas, and whether it goes.
@@ -100,6 +102,7 @@ impl Paint {
                 doc: self.canvases.docs.remove(&id),
                 kept: self.canvases.kept.remove(&id),
                 fresh: self.canvases.fresh.remove(&id),
+                main: self.canvases.main == Some(id),
             });
         }
         let said = match taken.as_slice() {
@@ -119,7 +122,7 @@ impl Paint {
     }
 
     pub(super) fn put_back(&mut self, cx: &mut TabCtx) {
-        let mut show = None;
+        let mut tabs = vec![];
         // The last one taken first, so that each place is what it was when the canvas went.
         for t in std::mem::take(&mut self.canvases.taken).into_iter().rev() {
             let id = t.tex.id;
@@ -133,15 +136,19 @@ impl Paint {
             if t.fresh {
                 self.canvases.fresh.insert(id);
             }
-            if let Some(tab) = t.was.tab {
-                let tab = tab.min(self.canvases.open.len());
-                self.canvases.open.insert(tab, id);
-                self.board.board_pos.extend(t.was.place.map(|p| (id, p)));
-                show = Some(id);
+            if t.main {
+                self.canvases.main = Some(id);
             }
+            tabs.extend(t.was.tab.map(|tab| (tab, id)));
+            self.board.board_pos.extend(t.was.place.map(|p| (id, p)));
         }
-        if let Some(id) = show {
-            self.select_tex(id);
+        // The places of the tabs are all from before the first one went: from the left, each is right again.
+        tabs.sort_unstable();
+        for (tab, id) in &tabs {
+            self.canvases.open.insert((*tab).min(self.canvases.open.len()), *id);
+        }
+        if let Some((_, id)) = tabs.last() {
+            self.select_tex(*id);
         }
     }
 
@@ -153,7 +160,11 @@ impl Paint {
             .textures
             .iter()
             .filter(|t| self.is_blank(cx, t.id))
-            .map(|t| Row { id: t.id, name: t.name.clone(), size: (t.w, t.h), goes: true })
+            .map(|t| {
+                // Paper goes unless the user says no. One filled with a colour may be a texture somebody made.
+                let paper = t.rgba.get(..4).is_none_or(|p| p[3] == 0 || p == [255; 4]);
+                Row { id: t.id, name: t.name.clone(), size: (t.w, t.h), goes: paper }
+            })
             .collect();
         *doc = front.and_then(|id| self.canvases.docs.remove(&id));
         if rows.is_empty() {
@@ -165,7 +176,7 @@ impl Paint {
 
     /// The rows of the list: a tick, the picture, the name and the size.
     pub(super) fn blank_rows(&self, ui: &mut egui::Ui, rows: &mut [Row]) {
-        ui.label("Nothing is drawn on these. Materials using one lose their texture.");
+        ui.label("Each is one plain colour. Whatever uses one loses its picture.");
         ui.add_space(crate::theme::SPACE_S);
         egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(LIST_H).show(ui, |ui| {
             let width = crate::theme::beside_scrollbar(ui, ui.available_width(), 0.0);
@@ -175,10 +186,14 @@ impl Paint {
                     if let Some((_, thumb)) = self.canvases.thumbs.get(&row.id) {
                         crate::ui::list_view::show_preview(ui.painter(), well, thumb);
                     }
-                    crate::theme::kit::checkbox(ui, &mut row.goes, row.name.as_str());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let size = format!("{} × {}", row.size.0, row.size.1);
                         ui.label(egui::RichText::new(size).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+                        // The name has what the size leaves it.
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                            crate::theme::kit::checkbox(ui, &mut row.goes, row.name.as_str());
+                        });
                     });
                 });
             }

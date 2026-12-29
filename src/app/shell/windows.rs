@@ -253,7 +253,8 @@ impl Shell {
             Level::Warn => 7,
             _ => 4,
         };
-        self.toasts.clear();
+        // One with an Undo is the only way back: it stays beside the newer one until its time is over.
+        self.toasts.retain(|t| t.undo.is_some() && undo.is_none());
         self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs), undo });
     }
 
@@ -262,7 +263,7 @@ impl Shell {
         for note in tabs::take_notes() {
             // A note under a standing error waits on the Messages page.
             let error_up = self.toasts.iter().any(|t| t.level == Level::Error && t.msg != note.msg);
-            if note.level == Level::Error || !error_up {
+            if note.level == Level::Error || note.undo.is_some() || !error_up {
                 self.show_toast(note.level, note.msg.clone(), note.undo);
             }
             super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
