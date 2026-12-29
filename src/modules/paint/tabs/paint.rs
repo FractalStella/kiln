@@ -27,6 +27,7 @@ mod assist_ui;
 mod blurs;
 mod board;
 mod board_files;
+mod board_groups;
 mod board_select;
 mod booklet;
 mod booklet_ui;
