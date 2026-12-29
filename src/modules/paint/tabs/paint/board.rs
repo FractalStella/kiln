@@ -258,7 +258,7 @@ impl Paint {
     /// The upright rectangle on screen that holds every canvas of the board.
     fn board_all(&self, first: ERect) -> ERect {
         let canvases = self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)));
-        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.node_rect(n)))
+        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.shown_rect(n)))
     }
 
     /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
@@ -309,9 +309,9 @@ impl Paint {
         self.board.board_on && self.board.board_rects.iter().any(|(_, r)| self.header_of(*r).contains(p))
     }
 
-    /// Whether a name tab, an arrow or a node takes the pointer at `p`, so it does not draw.
+    /// Whether a name tab, a group's title, an arrow or a node takes the pointer at `p`, so it does not draw.
     pub(super) fn board_takes(&self, p: Pos2) -> bool {
-        self.over_header(p) || (self.board.board_on && self.over_links(p))
+        self.over_header(p) || self.over_group(p) || (self.board.board_on && self.over_links(p))
     }
 
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
@@ -328,6 +328,7 @@ impl Paint {
             return;
         }
         self.place_dots();
+        self.draw_groups(&painter.with_clip_rect(self.view.canvas_rect));
         self.draw_wires(painter);
         let rect = self.view.canvas_rect;
         let gpu = self.gpu.clone();
@@ -371,6 +372,8 @@ impl Paint {
     /// Draws every canvas's frame and header, and moves canvases dragged by their header.
     pub(super) fn board_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         if !self.board.board_on {
+            // A group's name half written is not waited for.
+            self.board.sel.nodes.let_go();
             return;
         }
         let rect = self.view.canvas_rect;
@@ -452,6 +455,7 @@ impl Paint {
                 self.move_canvas(id, p, picked.or(self.canvases.cur));
             }
         }
+        self.groups_ui(ui);
         self.nodes_ui(ui, cx);
         self.picked_ui(ui);
         self.links_ui(ui, cx);
