@@ -590,6 +590,13 @@ pub(super) fn style(style: &mut egui::Style) {
     // Over the rows: a bar with a column of its own slides in, and the menu widens while it opens.
     style.spacing.scroll.floating = true;
     style.spacing.scroll.floating_allocated_width = 0.0;
+    // Exception to docs/design.md rule 7 (a list keeps a margin for its bar): menus are short and their rows keep equal
+    // margins, so the thin bar floats over the edge inset (its text sits clear). Lists that need a clear edge (the canvas
+    // list, Find) keep their own room. Ask the owner to record this exception in the guide.
+    style.spacing.scroll.bar_width = size::GAP_S;
+    style.spacing.scroll.floating_width = size::GAP_S;
+    style.spacing.scroll.bar_inner_margin = 0.0;
+    style.spacing.scroll.bar_outer_margin = 0.0;
     style.spacing.scroll.content_margin = egui::Margin::ZERO;
 }
 
