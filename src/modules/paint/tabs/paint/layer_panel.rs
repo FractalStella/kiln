@@ -109,8 +109,11 @@ fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
 }
 
 impl Paint {
-    /// The picked layers, top first.
-    fn picked(&self, d: &Doc) -> Vec<u32> {
+    /// The picked layers, top first. None on another canvas than the panel last showed: uids repeat across canvases.
+    pub(super) fn picked(&self, d: &Doc) -> Vec<u32> {
+        if self.layer_list.layer_marks_doc != Some(d.id) {
+            return vec![];
+        }
         d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_list.layer_marks.contains(u)).collect()
     }
 
@@ -394,7 +397,7 @@ impl Paint {
                     // its pixels; Ctrl+click on the row marks it for several-layer actions.
                     if grab.clicked() || thumb_clicked {
                         let m = ui.input(|i| i.modifiers);
-                        if thumb_clicked && m.command && !l.folder {
+                        if thumb_clicked && m.command && l.has_pixels() {
                             row_pick = Some(Menu::SelectPixels);
                         } else if m.shift {
                             self.layer_list.layer_marks =

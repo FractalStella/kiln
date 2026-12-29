@@ -46,6 +46,8 @@ fn its_mask_and_its_clip_base_say_where() {
     s.add_mask(&mut b, Some(vec![255, 0, 255, 255]));
     s.edit_mask(&mut b, false);
     assert_eq!((s.seen(&b, 0, 0)[0], s.seen(&b, 1, 0)[0]), (155, 100));
+    s.apply_mask(&mut b);
+    assert!(s.list[1].masked(), "there are no pixels to bake it into");
     s.delete_mask(&mut b);
     // A dot over the grey, and the correction clipped to it.
     s.switch(&mut b, 0);

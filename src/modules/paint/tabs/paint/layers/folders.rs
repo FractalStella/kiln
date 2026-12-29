@@ -237,6 +237,8 @@ impl Stack {
             Place::Below => (self.block(to).start, target.parent),
             _ => (to + 1, target.parent),
         };
+        // The frame that shows stays when the current layer leaves it.
+        self.frame = self.frame_uid();
         let current = self.list[self.active].uid;
         let len = run.len();
         let moved: Vec<Layer> = self.list.drain(run.clone()).collect();

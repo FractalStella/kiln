@@ -173,7 +173,10 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             }
             item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
             item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
-            item(ui, true, "", "apply", "Apply mask", Menu::MaskApply);
+            // A correction has no pixels to bake it into.
+            if !paintless {
+                item(ui, true, "", "apply", "Apply mask", Menu::MaskApply);
+            }
             item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
         } else {
             item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
