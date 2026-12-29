@@ -904,7 +904,8 @@ impl Host<'_> {
                 painter.rect_stroke(r, size::GAP_S, egui::Stroke::new(size::TAB_UNDERLINE, theme::ACCENT), egui::StrokeKind::Inside);
             }
             // The tab itself follows the pointer, half see-through (docs/design/paint-ui/redesign/Behaviour.png).
-            ghost(&painter, p, self.tab(&st.panel));
+            let tab = self.tab(&st.panel);
+            theme::drag_ghost(&painter, p, tab.glyph, tab.colour, tab.name);
             ctx.data_mut(|d| d.insert_temp(drag_id(self.module), st));
             return;
         }
@@ -1116,17 +1117,6 @@ fn split_rects(r: Rect, axis: Axis, slots: &[tree::Slot]) -> Vec<Rect> {
             out
         })
         .collect()
-}
-
-/// The dragged tab as a see-through chip under the pointer.
-fn ghost(p: &egui::Painter, at: Pos2, tab: PanelTab) {
-    let font = egui::FontId::proportional(theme::text::BODY);
-    let galley = p.layout_no_wrap(tab.name.to_string(), font, theme::TEXT);
-    let w = super::tab_width(galley.size().x) + size::GAP_S;
-    let r = Rect::from_min_size(at + vec2(size::GAP_M, size::GAP_M), vec2(w, size::HEADER));
-    p.rect_filled(r, size::GAP_S, theme::a(theme::chrome(theme::PANEL_HEADER), 200));
-    theme::glyph(p, tab.glyph, pos2(r.left() + size::GAP_S * 2.0 + size::ICON / 2.0, r.center().y), tab.colour);
-    p.galley(pos2(r.left() + size::GAP_S * 3.0 + size::ICON, r.center().y - galley.size().y / 2.0), galley, theme::TEXT);
 }
 
 #[cfg(test)]

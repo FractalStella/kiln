@@ -220,7 +220,7 @@ fn folders_move_delete_and_duplicate_with_their_contents() {
     assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"], "a folder can't go inside itself");
     assert_eq!(s.shift_target(true), None, "Top is at the top of its folder");
     assert_eq!(s.shift_target(false), Some(0));
-    assert!(s.can_merge_down(), "Top merges into Red, both in the folder");
+    assert_eq!(s.merge_down_why_not(s.active), None, "Top merges into Red, both in the folder");
     s.switch(&mut b, 2);
     s.duplicate(&mut b);
     assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Red", "Top", "Folder 1 copy", "Layer 1"]);
@@ -773,7 +773,7 @@ fn nothing_merges_into_a_layer_with_locked_pixels() {
     let mut s = Stack::default();
     s.list[0].lock_pixels = true;
     s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), None);
-    assert!(!s.can_merge_down());
+    assert!(s.merge_down_why_not(s.active).is_some());
     s.merge_many(&mut b, &[0, 1]);
     assert_eq!(s.list.len(), 2);
 }

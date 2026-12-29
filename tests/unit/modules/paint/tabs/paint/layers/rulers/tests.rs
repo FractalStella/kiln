@@ -73,7 +73,7 @@ fn a_ruler_layer_takes_no_paint_and_no_merge() {
     let k = s.add_ruler_layer(&b, RulerLayer::default());
     s.switch(&mut b, k);
     assert!(s.why_not(Edit::Paint).is_some_and(|w| w.contains("ruler layer")));
-    assert!(!s.can_merge_down());
+    assert!(s.merge_down_why_not(s.active).is_some());
 }
 
 #[test]

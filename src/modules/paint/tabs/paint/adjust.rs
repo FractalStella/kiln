@@ -1,6 +1,8 @@
 //! Paint's adjustments and filters (QA-0195, QA-0218): what each one does to a picture, as plain functions over `Img`.
 //! adjust_ui.rs opens them from the Image and Filter menus, one window each, with a live preview on the canvas.
 use super::ops::{self, Img};
+use crate::gfx::colour_map::Map;
+pub use crate::gfx::colour_map::luma;
 use rayon::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,10 +32,15 @@ pub enum Kind {
     Posterize,
     Offset,
     Seamless,
+    /// Has no settings: Invert colours in the Filter menu, and a correction layer.
+    Invert,
 }
 
 /// The adjustments, in the Image menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
+/// What a correction layer can be, in menu order.
+pub const CORRECTIONS: [Kind; 8] =
+    [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold, Kind::Posterize, Kind::Invert];
 /// The filters with settings, in the Filter menu.
 pub const FILTERS: [Kind; 19] = [
     Kind::Blur,
@@ -91,6 +98,7 @@ impl Kind {
             Kind::Posterize => "Posterise",
             Kind::Offset => "Offset",
             Kind::Seamless => "Make seamless",
+            Kind::Invert => "Invert colours",
         }
     }
     pub fn icon(self) -> &'static str {
@@ -120,6 +128,7 @@ impl Kind {
             Kind::Posterize => "layers",
             Kind::Offset => "move",
             Kind::Seamless => "patterns",
+            Kind::Invert => "invert",
         }
     }
     pub fn tip(self) -> &'static str {
@@ -149,6 +158,7 @@ impl Kind {
             Kind::Posterize => "Cut each channel to this many levels",
             Kind::Offset => "Slide the picture and wrap it round, to see seams",
             Kind::Seamless => "Blend the edges so the picture tiles",
+            Kind::Invert => "Swap every colour for its opposite",
         }
     }
     /// Its submenu in the Filter menu, a place in `GROUPS`.
@@ -157,7 +167,7 @@ impl Kind {
             Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial => 0,
             Kind::Sharpen | Kind::HighPass | Kind::Noise => 1,
             Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => 2,
-            Kind::Quantize | Kind::Dither | Kind::Posterize => COLOURS,
+            Kind::Quantize | Kind::Dither | Kind::Posterize | Kind::Invert => COLOURS,
             _ => 4,
         }
     }
@@ -276,10 +286,13 @@ impl Default for Params {
 impl Params {
     /// Puts the one adjustment back to doing nothing.
     pub fn reset(&mut self, kind: Kind) {
-        let d = Params::default();
+        self.take(kind, &Params::default());
+    }
+    /// Takes the settings of `kind`, and no others, from `d`.
+    pub fn take(&mut self, kind: Kind, d: &Params) {
         match kind {
             Kind::Levels => self.levels = d.levels,
-            Kind::Curves => self.curves = d.curves,
+            Kind::Curves => self.curves = d.curves.clone(),
             Kind::HueSat => (self.hsbc, self.colorize) = (d.hsbc, d.colorize),
             Kind::Balance => (self.balance, self.balance_luma) = (d.balance, d.balance_luma),
             Kind::GradientMap => self.gmap = d.gmap.clone(),
@@ -301,6 +314,7 @@ impl Params {
             Kind::Dither | Kind::Posterize => self.steps = d.steps,
             Kind::Offset => self.off_xy = d.off_xy,
             Kind::Seamless => self.seam_blend = d.seam_blend,
+            Kind::Invert => {}
             Kind::Halftone => self.halftone = ops::Halftone { colour: self.halftone.colour, at: self.halftone.at, ..d.halftone },
         }
     }
@@ -339,26 +353,56 @@ pub fn put(img: &mut Img, x: i32, y: i32, src: &Img) {
     }
 }
 
+/// At 100 a tone of Colour balance moves a channel by a quarter of its range.
+const BALANCE_REACH: f32 = 64.0;
+
+/// The adjustments that change every colour by itself, wherever it is, as a map: what a correction layer can be made of.
+/// None for the filters that read the pixels round it or its place.
+pub fn colour_map(kind: Kind, p: &Params) -> Option<Map> {
+    // The table for all channels first, then the channel's own.
+    let chain = |luts: [[u8; 256]; 4]| Map::channels(move |k, v| luts[k + 1][luts[0][v as usize] as usize]);
+    Some(match kind {
+        Kind::Levels => chain(p.levels.map(levels_lut)),
+        Kind::Curves => chain([0, 1, 2, 3].map(|c| curve_lut(&p.curves[c]))),
+        Kind::HueSat => {
+            let [hue, sat, bri, con] = p.hsbc;
+            Map::Hue { hue, sat, bri, con, colorize: p.colorize }
+        }
+        Kind::Balance => Map::Balance { push: p.balance.map(|tone| tone.map(|v| v / 100.0 * BALANCE_REACH)), keep_light: p.balance_luma },
+        Kind::GradientMap => {
+            let stops = crate::ui::gradient::tidy(&p.gmap, ([0, 0, 0, 255], [255, 255, 255, 255]));
+            Map::light(|l| {
+                let [r, g, b, _] = crate::ui::gradient::sample(&stops, l as f32 / 255.0);
+                [r, g, b]
+            })
+        }
+        Kind::Threshold => Map::light(|l| [if l as f32 >= p.threshold { 255 } else { 0 }; 3]),
+        Kind::Posterize => {
+            let step = 255.0 / (p.steps.max(2) - 1) as f32;
+            Map::channels(|_, v| ((v as f32 / step).round() * step).round().clamp(0.0, 255.0) as u8)
+        }
+        Kind::Invert => Map::channels(|_, v| 255 - v),
+        _ => return None,
+    })
+}
+
 /// What one adjustment or filter makes of `img`, which starts at `at` on the canvas so dither, noise and halftone
 /// patterns line up with the canvas. `seed` keeps Add noise the same while its panel is open.
 pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img {
+    if let Some(map) = colour_map(kind, p) {
+        map.run(&mut img.d);
+        return img;
+    }
     match kind {
-        Kind::Levels => {
-            let luts = [0, 1, 2, 3].map(|c| levels_lut(p.levels[c]));
-            map_rgb(&mut img, |k, v| luts[k + 1][luts[0][v as usize] as usize]);
-        }
-        Kind::Curves => {
-            let luts = [0, 1, 2, 3].map(|c| curve_lut(&p.curves[c]));
-            map_rgb(&mut img, |k, v| luts[k + 1][luts[0][v as usize] as usize]);
-        }
-        Kind::HueSat if p.colorize => {
-            colorize(&mut img, p.hsbc[0], p.hsbc[1]);
-            ops::hsbc(&mut img, 0.0, 0.0, p.hsbc[2], p.hsbc[3]);
-        }
-        Kind::HueSat => ops::hsbc(&mut img, p.hsbc[0], p.hsbc[1], p.hsbc[2], p.hsbc[3]),
-        Kind::Balance => balance(&mut img, &p.balance, p.balance_luma),
-        Kind::GradientMap => gradient_map_stops(&mut img, &p.gmap),
-        Kind::Threshold => threshold(&mut img, p.threshold),
+        // Done above.
+        Kind::Levels
+        | Kind::Curves
+        | Kind::HueSat
+        | Kind::Balance
+        | Kind::GradientMap
+        | Kind::Threshold
+        | Kind::Posterize
+        | Kind::Invert => {}
         Kind::Blur => ops::blur(&mut img, p.blur_px),
         Kind::Lens => super::blurs::lens_blur(&mut img, &p.lens),
         Kind::Motion => super::blurs::motion_blur(&mut img, p.motion[0], p.motion[1]),
@@ -375,50 +419,10 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img
         Kind::Quantize => ops::quantize_median(&mut img, p.quant_cols.max(2) as usize),
         Kind::Dither => ops::ordered_dither(&mut img, p.steps, at),
         Kind::Halftone => ops::halftone(&mut img, &ops::Halftone { at, ..p.halftone }),
-        Kind::Posterize => ops::posterize(&mut img, p.steps),
         Kind::Offset => img = ops::offset_wrap(&img, p.off_xy[0], p.off_xy[1]),
         Kind::Seamless => img = ops::make_seamless(&img, p.seam_blend),
     }
     img
-}
-
-fn map_rgb(img: &mut Img, f: impl Fn(usize, u8) -> u8 + Sync) {
-    img.d.par_chunks_mut(4).for_each(|px| {
-        for k in 0..3 {
-            px[k] = f(k, px[k]);
-        }
-    });
-}
-
-pub fn luma(px: &[u8]) -> f32 {
-    (0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32) / 255.0
-}
-
-/// Colorize: every pixel in hue `hue` (degrees) at saturation `sat` (-100 to 100, 0 is half), keeping its lightness.
-pub fn colorize(img: &mut Img, hue: f32, sat: f32) {
-    let h = hue.rem_euclid(360.0);
-    let s = ((sat + 100.0) / 200.0).clamp(0.0, 1.0);
-    img.d.par_chunks_mut(4).for_each(|px| {
-        let (mx, mn) = (px[0].max(px[1]).max(px[2]), px[0].min(px[1]).min(px[2]));
-        let l = (f32::from(mx) + f32::from(mn)) / 510.0;
-        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
-        let p = 2.0 * l - q;
-        let part = |t: f32| {
-            let t = t.rem_euclid(360.0);
-            if t < 60.0 {
-                p + (q - p) * t / 60.0
-            } else if t < 180.0 {
-                q
-            } else if t < 240.0 {
-                p + (q - p) * (240.0 - t) / 60.0
-            } else {
-                p
-            }
-        };
-        for (k, v) in [part(h + 120.0), part(h), part(h - 120.0)].into_iter().enumerate() {
-            px[k] = (v * 255.0).round().clamp(0.0, 255.0) as u8;
-        }
-    });
 }
 
 /// Levels' Auto: the black and white points where the darkest and the lightest `clip` share of the pixels start, so
@@ -516,53 +520,6 @@ pub fn curve_lut(points: &[[f32; 2]]) -> [u8; 256] {
         };
         y.round().clamp(0.0, 255.0) as u8
     })
-}
-
-/// How much a pixel of lightness `l` is shadow, middle tone and highlight; the three add up to one.
-pub fn tone_weights(l: f32) -> [f32; 3] {
-    let s = ((0.5 - l) * 2.0).clamp(0.0, 1.0);
-    let h = ((l - 0.5) * 2.0).clamp(0.0, 1.0);
-    [s, 1.0 - s - h, h]
-}
-
-/// At 100 a tone moves a channel by a quarter of its range.
-const BALANCE_REACH: f32 = 64.0;
-
-/// With `keep_luma` the pixel's lightness is put back after the colour moved (Preserve luminosity).
-pub fn balance(img: &mut Img, b: &[[f32; 3]; 3], keep_luma: bool) {
-    img.d.par_chunks_mut(4).for_each(|px| {
-        let was = luma(px);
-        let w = tone_weights(was);
-        let mut c = [0.0f32; 3];
-        for (k, v) in c.iter_mut().enumerate() {
-            let shift: f32 = (0..3).map(|t| w[t] * b[t][k] / 100.0 * BALANCE_REACH).sum();
-            *v = (px[k] as f32 + shift).clamp(0.0, 255.0);
-        }
-        if keep_luma {
-            let lift = (was * 255.0) - (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
-            c.iter_mut().for_each(|v| *v = (*v + lift).clamp(0.0, 255.0));
-        }
-        for k in 0..3 {
-            px[k] = c[k].round() as u8;
-        }
-    });
-}
-
-/// Colours every pixel by its lightness along the stops (dark at 0, light at 1); alpha stays.
-pub fn gradient_map_stops(img: &mut Img, stops: &[crate::ui::gradient::Stop]) {
-    let stops = crate::ui::gradient::tidy(stops, ([0, 0, 0, 255], [255, 255, 255, 255]));
-    let lut: Vec<[u8; 4]> = (0..=255).map(|i| crate::ui::gradient::sample(&stops, i as f32 / 255.0)).collect();
-    img.d.par_chunks_mut(4).for_each(|px| {
-        let c = lut[(luma(px) * 255.0).round().clamp(0.0, 255.0) as usize];
-        px[..3].copy_from_slice(&c[..3]);
-    });
-}
-
-pub fn threshold(img: &mut Img, level: f32) {
-    img.d.par_chunks_mut(4).for_each(|px| {
-        let v = if luma(px) * 255.0 >= level { 255 } else { 0 };
-        px[..3].fill(v);
-    });
 }
 
 /// The share of pixels at each lightness, for the Levels window (alpha-weighted, so empty pixels do not count).

@@ -18,6 +18,8 @@ pub enum LayerKind {
     Text,
     /// A ruler layer (card 229): drawing rulers and a symmetry setup, no paint.
     Rulers,
+    /// A correction layer: it recolours what is under it by its settings.
+    Correction,
 }
 
 impl LayerKind {
@@ -28,6 +30,7 @@ impl LayerKind {
             LayerKind::Fill => "bucket",
             LayerKind::Text => "text",
             LayerKind::Rulers => "measure",
+            LayerKind::Correction => "sliders",
         }
     }
     pub fn colour(self) -> Color32 {
@@ -38,6 +41,8 @@ impl LayerKind {
             LayerKind::Text => crate::theme::Thing::Text.colour(),
             // The drawing rulers' own colour on the canvas.
             LayerKind::Rulers => crate::theme::GROUP_6,
+            // The adjustments' own colour in the menus.
+            LayerKind::Correction => crate::theme::GROUP_2,
         }
     }
     pub fn label(self) -> &'static str {
@@ -47,15 +52,16 @@ impl LayerKind {
             LayerKind::Fill => "Fill layer",
             LayerKind::Text => "Text layer",
             LayerKind::Rulers => "Ruler layer",
+            LayerKind::Correction => "Correction layer",
         }
     }
-    /// Its pixels are made from settings, so paint tools leave them alone (its mask still takes paint).
+    /// What it shows is made from settings, so paint tools leave it alone (its mask still takes paint).
     pub fn made(self) -> bool {
-        matches!(self, LayerKind::Fill | LayerKind::Text)
+        matches!(self, LayerKind::Fill | LayerKind::Text | LayerKind::Correction)
     }
-    /// It has pixels of its own to merge (a folder mixes others; a ruler layer holds none).
+    /// It has pixels of its own to merge (a folder mixes others; a ruler or correction layer holds none).
     pub fn has_pixels(self) -> bool {
-        !matches!(self, LayerKind::Folder | LayerKind::Rulers)
+        !matches!(self, LayerKind::Folder | LayerKind::Rulers | LayerKind::Correction)
     }
 }
 
@@ -65,6 +71,8 @@ impl Layer {
             LayerKind::Folder
         } else if self.rulers.is_some() {
             LayerKind::Rulers
+        } else if self.correction.is_some() {
+            LayerKind::Correction
         } else if self.text.is_some() {
             LayerKind::Text
         } else if self.fill.is_some() {
@@ -120,6 +128,7 @@ impl Stack {
         if kind.made() && !self.mask_edit {
             return Some(match kind {
                 LayerKind::Text => "This is a text layer: rasterize it from its layer menu to change it",
+                LayerKind::Correction => "This is a correction layer: paint on its mask, or pick a picture layer",
                 _ => "This is a fill layer: rasterize it from its layer menu to change it",
             });
         }

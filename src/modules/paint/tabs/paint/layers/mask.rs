@@ -181,11 +181,11 @@ impl Stack {
         Some((l.uid, std::mem::take(&mut l.mask_id)))
     }
     /// Apply mask: the current layer keeps only what its mask shows and the mask goes, as one undo step. A folder has
-    /// no pixels to bake it into, so its mask just goes.
+    /// no pixels to bake it into, so its mask just goes; a correction layer keeps its mask, which says where it works.
     pub fn apply_mask(&mut self, live: &mut PixBuf) {
         self.edit_mask(live, false);
         let a = self.active;
-        if !self.list[a].masked() {
+        if !self.list[a].masked() || self.list[a].correction.is_some() {
             return;
         }
         if self.list[a].folder {
