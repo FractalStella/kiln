@@ -31,6 +31,8 @@ impl Change {
                         "folder"
                     } else if new[0].rulers.is_some() {
                         "ruler layer"
+                    } else if new[0].correction.is_some() {
+                        "correction layer"
                     } else {
                         "layer"
                     },
@@ -72,6 +74,8 @@ impl Change {
             ("text", format!("Text of {}", a.name))
         } else if a.rulers != b.rulers {
             ("measure", format!("Rulers of {}", a.name))
+        } else if a.correction != b.correction {
+            ("sliders", format!("Correction of {}", a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {

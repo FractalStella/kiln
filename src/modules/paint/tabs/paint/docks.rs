@@ -28,7 +28,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
     ("history", tab("history", "History", GROUP_6)),
-    ("fill", tab("bucket", "Fill layer", GROUP_6)),
+    ("fill", tab("sliders", "Layer settings", GROUP_6)),
     ("effects", tab("sparkle", "Effects", GROUP_6)),
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
@@ -290,7 +290,7 @@ impl Content for Bodies<'_, '_, '_> {
             crate::theme::enabled_group(ui, false, "Apply or cancel the open adjustment first", |ui| match panel {
                 "layers" => paint.layer_panel(ui, d),
                 "history" => paint.history_panel(ui, d),
-                "fill" => paint.fill_page(ui, d),
+                "fill" => paint.layer_settings_page(ui, d),
                 super::frames_ui::PANEL => paint.frames_panel(ui, d),
                 _ => paint.effects_page(ui, d),
             });
@@ -299,7 +299,7 @@ impl Content for Bodies<'_, '_, '_> {
         match panel {
             "layers" => paint.layer_panel(ui, d),
             "history" => paint.history_panel(ui, d),
-            "fill" => paint.fill_page(ui, d),
+            "fill" => paint.layer_settings_page(ui, d),
             "effects" => paint.effects_page(ui, d),
             "timelapse" => paint.timelapse_page(ui, d, self.cx),
             "preview" => paint.game_preview(ui, self.cx, d),
@@ -334,13 +334,15 @@ impl Content for Bodies<'_, '_, '_> {
             _ => self.least_body(panel),
         }
     }
-    /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
+    /// The Layer settings tab only for a layer made from settings (fill, correction), Effects only for a layer with an effect on or whose Layer effects
     /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
     fn shows(&self, panel: &str) -> bool {
         let layer = self.doc.as_ref().and_then(|d| d.stack.list.get(d.stack.active));
         match panel {
-            "fill" => layer.is_some_and(|l| l.fill.is_some()),
-            "effects" => layer.is_some_and(|l| l.rulers.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid))),
+            "fill" => layer.is_some_and(|l| l.fill.is_some() || l.correction.is_some()),
+            "effects" => layer.is_some_and(|l| {
+                l.rulers.is_none() && l.correction.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid))
+            }),
             _ => true,
         }
     }

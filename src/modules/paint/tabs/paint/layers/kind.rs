@@ -16,8 +16,12 @@ pub enum LayerKind {
     Fill,
     /// A text layer: its pixels are made from its words until it is rasterized.
     Text,
+    /// A page of comic panels, with words on it or not: made from its settings like a text layer.
+    Panels,
     /// A ruler layer (card 229): drawing rulers and a symmetry setup, no paint.
     Rulers,
+    /// A correction layer: it recolours what is under it by its settings.
+    Correction,
 }
 
 impl LayerKind {
@@ -27,7 +31,9 @@ impl LayerKind {
             LayerKind::Folder => "folder",
             LayerKind::Fill => "bucket",
             LayerKind::Text => "text",
+            LayerKind::Panels => "columns",
             LayerKind::Rulers => "measure",
+            LayerKind::Correction => "sliders",
         }
     }
     pub fn colour(self) -> Color32 {
@@ -35,9 +41,11 @@ impl LayerKind {
             LayerKind::Pixels => crate::theme::Thing::Picture.colour(),
             LayerKind::Folder => crate::theme::Thing::Folder.colour(),
             LayerKind::Fill => crate::theme::Thing::Material.colour(),
-            LayerKind::Text => crate::theme::Thing::Text.colour(),
+            LayerKind::Text | LayerKind::Panels => crate::theme::Thing::Text.colour(),
             // The drawing rulers' own colour on the canvas.
             LayerKind::Rulers => crate::theme::GROUP_6,
+            // The adjustments' own colour in the menus.
+            LayerKind::Correction => crate::theme::GROUP_2,
         }
     }
     pub fn label(self) -> &'static str {
@@ -46,16 +54,18 @@ impl LayerKind {
             LayerKind::Folder => "Folder",
             LayerKind::Fill => "Fill layer",
             LayerKind::Text => "Text layer",
+            LayerKind::Panels => "Panel layer",
             LayerKind::Rulers => "Ruler layer",
+            LayerKind::Correction => "Correction layer",
         }
     }
-    /// Its pixels are made from settings, so paint tools leave them alone (its mask still takes paint).
+    /// What it shows is made from settings, so paint tools leave it alone (its mask still takes paint).
     pub fn made(self) -> bool {
-        matches!(self, LayerKind::Fill | LayerKind::Text)
+        matches!(self, LayerKind::Fill | LayerKind::Text | LayerKind::Panels | LayerKind::Correction)
     }
-    /// It has pixels of its own to merge (a folder mixes others; a ruler layer holds none).
+    /// It has pixels of its own to merge (a folder mixes others; a ruler or correction layer holds none).
     pub fn has_pixels(self) -> bool {
-        !matches!(self, LayerKind::Folder | LayerKind::Rulers)
+        !matches!(self, LayerKind::Folder | LayerKind::Rulers | LayerKind::Correction)
     }
 }
 
@@ -65,8 +75,10 @@ impl Layer {
             LayerKind::Folder
         } else if self.rulers.is_some() {
             LayerKind::Rulers
-        } else if self.text.is_some() {
-            LayerKind::Text
+        } else if self.correction.is_some() {
+            LayerKind::Correction
+        } else if let Some(t) = &self.text {
+            if t.sheet.is_some() { LayerKind::Panels } else { LayerKind::Text }
         } else if self.fill.is_some() {
             LayerKind::Fill
         } else {
@@ -119,7 +131,9 @@ impl Stack {
         }
         if kind.made() && !self.mask_edit {
             return Some(match kind {
-                LayerKind::Text => "This is a text layer: change it with the Text or Panels tool, or rasterize it from its layer menu",
+                LayerKind::Text => "This is a text layer: change it with the Text tool, or rasterize it from its layer menu",
+                LayerKind::Panels => "This is a panel layer: change it with the Panels tool, or rasterize it from its layer menu",
+                LayerKind::Correction => "This is a correction layer: paint on its mask, or pick a picture layer",
                 _ => "This is a fill layer: rasterize it from its layer menu to change it",
             });
         }

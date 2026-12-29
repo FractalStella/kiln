@@ -122,6 +122,5 @@ QA-0220 Paint UI, left (critique parts 5 and 8, docs/design/paint-ui): a lint ba
 
 ## Paint text and panels: later (tools built 2026-12-29)
 - A transparent main colour cuts the text out of the picture again (QA-0045; lost when text became layers).
-- Panel layers get their own kind and icon in the Layers dock (waits for PR 428).
 - PSD files: write text layers as text, not only as pixels.
 - Paint (from card 225): pinned brushes and their keys are not listed in F1 (they are not actions). The six former tools lost their F1 rows; add the pins there.

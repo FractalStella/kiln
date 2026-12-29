@@ -4,8 +4,9 @@ use super::settings::Meta;
 use super::{Fill, Layer, Look, Merge, Only, Stack, TextLayer};
 
 impl Stack {
-    /// The layer a clipped layer `k` is clipped to: the nearest unclipped entry under it in its folder.
-    fn clip_base_of(&self, k: usize) -> Option<usize> {
+    /// The layer a clipped layer `k` is clipped to: the nearest unclipped entry under it in its folder, None when every one is
+    /// clipped, and then nothing of `k` shows.
+    pub fn clip_base_of(&self, k: usize) -> Option<usize> {
         let parent = self.list[k].parent;
         (0..k).rev().find(|&j| self.list[j].parent == parent && !self.list[j].clipped)
     }
@@ -23,8 +24,49 @@ impl Stack {
         self.list.insert(look.at.min(self.list.len()), l);
         self.active = self.list.iter().position(|l| l.uid == current).unwrap_or(0);
     }
+    /// Why layer `k` can't merge into the one below, None when it can: that takes a layer right under it, in the same
+    /// folder, whose pixels are not locked.
+    pub fn merge_down_why_not(&self, k: usize) -> Option<&'static str> {
+        let Some(layer) = self.list.get(k) else { return Some("there is no layer") };
+        if layer.folder {
+            return Some("a folder becomes one layer with Convert to layer");
+        }
+        if !layer.merges() {
+            return Some("this layer has no paint");
+        }
+        match k.checked_sub(1).map(|b| &self.list[b]).filter(|b| b.parent == layer.parent) {
+            None => Some("nothing is below it in this folder"),
+            Some(below) if below.folder => Some("a folder is below it, not a layer"),
+            Some(below) if !below.has_pixels() => Some("the layer below has no paint"),
+            Some(below) if below.lock_pixels => Some("the layer below has its pixels locked"),
+            Some(_) => None,
+        }
+    }
+    /// The layers `at` (indices, bottom first) from the lowest with pixels on: that one takes the picture, and a correction
+    /// under it has nothing of theirs to change.
+    fn from_pixels(&self, mut at: Vec<usize>) -> Vec<usize> {
+        let low = at.iter().position(|&k| self.list[k].has_pixels()).unwrap_or(at.len());
+        at.split_off(low)
+    }
+    /// The indices of the layers `uids` that a merge takes, bottom first.
+    fn mergeable(&self, uids: &[u32]) -> Vec<usize> {
+        self.from_pixels((0..self.list.len()).filter(|&k| uids.contains(&self.list[k].uid) && self.list[k].merges()).collect())
+    }
+    /// Why the picked layers `uids` can't merge into one, None when they can.
+    pub fn merge_picks_why_not(&self, uids: &[u32]) -> Option<&'static str> {
+        let at = self.mergeable(uids);
+        match at.first() {
+            Some(&low) if at.len() > 1 && self.list[low].lock_pixels => Some("the lowest picked layer has its pixels locked"),
+            Some(_) if at.len() > 1 => None,
+            _ => Some("pick two or more layers with paint (folders become one with Convert to layer)"),
+        }
+    }
+    /// Merges the picked layers `uids` into the lowest of them.
+    pub fn merge_picks(&mut self, live: &mut PixBuf, uids: &[u32]) {
+        self.merge_many(live, &self.mergeable(uids));
+    }
     pub fn merge_down(&mut self, live: &mut PixBuf) {
-        if !self.can_merge_down() {
+        if self.merge_down_why_not(self.active).is_some() {
             return;
         }
         self.merge_many(live, &[self.active - 1, self.active]);
@@ -47,14 +89,15 @@ impl Stack {
         (lca, Only { keep, open_base: None })
     }
     /// Merges the layers at `at` (QA-0151) into the lowest of them, which then holds exactly what they showed
-    /// together: their masks, colours, effects, clipping and the settings of the folders they are in baked in, as a
+    /// together: their masks, colours, effects, corrections, clipping and the settings of the folders they are in baked in, as a
     /// Normal layer at full opacity in the deepest folder holding them all (a clipped lowest layer stays clipped to
     /// its base). The others, and folders left empty, are removed; Undo gives them all back, and so does "Bring
     /// back". Layers in between that are not listed keep their place. Nothing merges into a layer with locked pixels.
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
-        let mut at: Vec<usize> = at.iter().copied().filter(|k| self.list.get(*k).is_some_and(Layer::has_pixels)).collect();
+        let mut at: Vec<usize> = at.iter().copied().filter(|k| self.list.get(*k).is_some_and(Layer::merges)).collect();
         at.sort_unstable();
         at.dedup();
+        let at = self.from_pixels(at);
         let Some(&low) = at.first() else { return };
         if at.len() < 2 || self.list[low].lock_pixels {
             return;
@@ -116,7 +159,7 @@ impl Stack {
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
         let mut shown: Vec<usize> =
-            (0..self.list.len()).filter(|k| self.list[*k].shown && self.list[*k].has_pixels() && !self.hidden_by_folder(*k)).collect();
+            (0..self.list.len()).filter(|k| self.list[*k].shown && self.list[*k].merges() && !self.hidden_by_folder(*k)).collect();
         // With frames, only this frame's: the layers behind every frame would leave the others.
         if let Some(f) = self.frame_at() {
             let uid = self.list[f].uid;

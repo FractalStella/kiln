@@ -17,6 +17,7 @@ use std::{
 
 pub(crate) mod actions;
 mod adjust;
+mod adjust_form;
 mod adjust_panel;
 mod adjust_ui;
 mod aids;

@@ -209,6 +209,8 @@ pub(super) struct LayerList {
     pub(super) fx_drag: Option<(u32, u32, layers::Effects)>,
     /// The pointer was over the Layers panel when it was last drawn. The Delete key then means the layer, not its pixels.
     pub(super) under_pointer: bool,
+    /// The histograms of what is under the correction layer whose settings show (layer_panel/pages.rs).
+    pub(super) under: Option<layer_panel::Under>,
     /// Delete was pressed over the panel: it takes the layer away when it is next drawn.
     pub(super) delete_wanted: bool,
 }
