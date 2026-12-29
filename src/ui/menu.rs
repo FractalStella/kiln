@@ -511,8 +511,12 @@ pub(super) fn style(style: &mut egui::Style) {
     // Over the rows: a bar with a column of its own slides in, and the menu widens while it opens.
     style.spacing.scroll.floating = true;
     style.spacing.scroll.floating_allocated_width = 0.0;
-    // The bar floats over the room the menu keeps for it, so rows (a canvas list, a Find box, a long combo) stop short of it.
-    crate::theme::reserve_bar_room(&mut style.spacing.scroll);
+    // A thin bar that floats over the menu's own edge: rows keep no margin (equal on both sides), and their text
+    // sits inside the row's inset, clear of the bar. Lists that need a clear edge (the canvas list, Find) keep their own room.
+    style.spacing.scroll.bar_width = size::GAP_S;
+    style.spacing.scroll.floating_width = size::GAP_S;
+    style.spacing.scroll.bar_inner_margin = 0.0;
+    style.spacing.scroll.bar_outer_margin = 0.0;
 }
 
 /// The rows, scrolling when they are taller than `height`. Remembers their full height for `place`.
