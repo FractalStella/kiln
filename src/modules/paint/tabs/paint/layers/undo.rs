@@ -75,7 +75,7 @@ impl Change {
         } else if a.rulers != b.rulers {
             ("measure", format!("Rulers of {}", a.name))
         } else if a.correction != b.correction {
-            ("sliders", format!("Settings of {}", a.name))
+            ("sliders", format!("Correction of {}", a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {

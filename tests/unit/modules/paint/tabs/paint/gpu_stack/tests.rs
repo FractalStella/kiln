@@ -307,6 +307,8 @@ fn a_clipped_layer_takes_its_base_opacity() {
 }
 
 /// Each kind of correction over the same picture, with a mask, an opacity and a blend mode, in both blending spaces.
+/// The GPU corrects a premultiplied 8-bit colour, which is coarse where the picture is faint: there only what shows
+/// (the premultiplied colour) is compared, and the straight colour on a solid picture.
 #[test]
 fn corrections_match_the_cpu() {
     use super::super::adjust::{CORRECTIONS, Kind, Params};
@@ -321,11 +323,17 @@ fn corrections_match_the_cpu() {
     p.curves[2].insert(1, [90.0, 140.0]);
     let colorize = Params { colorize: true, ..p.clone() };
     for space in [BlendSpace::Gamma, BlendSpace::Linear] {
-        // Threshold turns one step of rounding under it into black or white, which linear light can bring.
-        let steady = |k: &Kind| space == BlendSpace::Gamma || !matches!(k, Kind::Threshold | Kind::Posterize);
-        let kinds = CORRECTIONS.into_iter().filter(steady).map(|k| (k, &p)).chain([(Kind::HueSat, &colorize)]);
-        for (kind, params) in kinds {
-            let mut live = PixBuf::new(W, H, pattern(3));
+        let kinds = CORRECTIONS.into_iter().map(|k| (k, &p)).chain([(Kind::HueSat, &colorize)]);
+        for ((kind, params), solid) in kinds.flat_map(|k| [(k, true), (k, false)]) {
+            // These turn one step of rounding under them into a jump, which linear light or a faint pixel can bring.
+            if matches!(kind, Kind::Threshold | Kind::Posterize) && (space == BlendSpace::Linear || !solid) {
+                continue;
+            }
+            let mut px = pattern(3);
+            if solid {
+                px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            }
+            let mut live = PixBuf::new(W, H, px);
             let mut s = Stack::default();
             s.blend = space;
             s.add_correction(&mut live, Correction::new(kind, params).unwrap());
@@ -338,8 +346,8 @@ fn corrections_match_the_cpu() {
                 let mut gs = GpuStack::new(&g);
                 assert!(gs.sync(&mut s, &mut live), "{kind:?} needs no CPU");
                 let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
-                let what = format!("{kind:?} {space:?} mode {mode}: alpha {alpha}, premultiplied {premul}, straight {straight}");
-                assert!(alpha <= 2 && premul <= 2 && straight <= 2, "{what}");
+                let what = format!("{kind:?} {space:?} mode {mode} solid {solid}: alpha {alpha}, premultiplied {premul}, straight {straight}");
+                assert!(alpha <= 2 && premul <= 2 && (straight <= 2 || !solid), "{what}");
             }
         }
     }

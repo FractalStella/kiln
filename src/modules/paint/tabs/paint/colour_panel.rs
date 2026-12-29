@@ -15,7 +15,7 @@ const SECOND_OFFSET: f32 = 14.0;
 const SECOND_SIDE: f32 = 20.0;
 /// The wheel keeps this size while the column has room for every dock; the dock is then never shorter than what shows it
 /// whole (`least_body`).
-const WHEEL_MIN: f32 = 140.0;
+const WHEEL_MIN: f32 = 128.0;
 /// In a column too short for its docks the wheel gives way down to this, so the brush list beside it stays open
 /// (`tight_body`). The buttons in its corners still fit beside it.
 const WHEEL_TIGHT: f32 = 88.0;
@@ -53,9 +53,10 @@ pub(super) const fn least_body() -> f32 {
     WHEEL_MIN + UNDER_WHEEL_LEAST + size::INSET * 2.0
 }
 
-/// `least_body` in a column too short for every dock: the wheel at its tightest.
+/// `least_body` in a column too short for every dock: the wheel at its tightest, and the palette a scroll away under
+/// the colour history.
 pub(super) const fn tight_body() -> f32 {
-    WHEEL_TIGHT + UNDER_WHEEL_LEAST + size::INSET * 2.0
+    WHEEL_TIGHT + UNDER_WHEEL_LEAST - PALETTE_ROW + size::INSET * 2.0
 }
 
 /// The palette swatches' size so whole swatches fill `width` in each row, near PALETTE_SWATCH.
