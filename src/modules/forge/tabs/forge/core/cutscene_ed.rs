@@ -494,7 +494,8 @@ impl CutsceneEditor {
         ui.push_id(("cut_key", ti, ki), |ui| edit_fields(ui, key, key_fields(&kind), files));
         if kind == "pose" {
             let poses = crate::gfx::gfx3d::humanoid::poses::saved();
-            ui.add_enabled_ui(!poses.is_empty(), |ui| {
+            let why = "This project has no saved poses. Kiln can't make new ones for now";
+            crate::theme::enabled_group(ui, !poses.is_empty(), why, |ui| {
                 crate::theme::kit::menu_button(ui, "Use a saved pose…", |ui| {
                     for (name, pose) in &poses {
                         if crate::ui::menu::item(ui, "", &name).clicked() {
@@ -503,9 +504,7 @@ impl CutsceneEditor {
                             ui.close();
                         }
                     }
-                })
-                .response
-                .on_disabled_hover_text("This project has no saved poses. Kiln can't make new ones for now");
+                });
             });
         }
         if crate::theme::btn_any(ui, RichText::new("Delete key").color(theme::DANGER)).clicked() {
