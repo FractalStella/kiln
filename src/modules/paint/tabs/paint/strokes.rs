@@ -41,6 +41,10 @@ impl Paint {
         if self.tool.kind() == ToolKind::Text {
             return;
         }
+        if self.tool == Tool::Flats {
+            let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+            return self.scribble_begin(doc, at.into(), button);
+        }
         let (x, y) = self.assist_begin(doc, x, y);
         // Ctrl+click picks where to copy from (Alt stays the picker); it changes no pixels, so any layer will do.
         let copies = self.paints().copies();
@@ -643,6 +647,7 @@ impl Paint {
                     _ => None,
                 };
             }
+            Drag::Scribble(s) => self.scribble_end(doc, s),
             // The colour let go on, not every colour passed on the way.
             Drag::Pick(button) => {
                 let n = usize::from(button == 2);

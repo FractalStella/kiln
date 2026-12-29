@@ -2,7 +2,7 @@ use super::super::aids::Aid;
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::settings::Meta;
-use super::{BlendSpace, Fill, Layer, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
+use super::{BlendSpace, Fill, Flats, Layer, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
 use std::sync::Arc;
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
@@ -33,6 +33,8 @@ impl Change {
                         "ruler layer"
                     } else if new[0].correction.is_some() {
                         "correction layer"
+                    } else if new[0].flats.is_some() {
+                        "flats layer"
                     } else {
                         "layer"
                     },
@@ -76,6 +78,8 @@ impl Change {
             ("measure", format!("Rulers of {}", a.name))
         } else if a.correction != b.correction {
             ("sliders", format!("Correction of {}", a.name))
+        } else if a.flats != b.flats {
+            ("scribble", format!("Scribbles on {}", a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {
@@ -144,16 +148,20 @@ struct Look {
     fill: Option<Fill>,
     text: Option<TextLayer>,
     rulers: Option<RulerLayer>,
+    /// The scribbles, and those the pixels were made from.
+    flats: [Option<Arc<Flats>>; 2],
 }
 
 impl Look {
     fn of(l: &Layer) -> Look {
-        Look { uid: l.uid, fill: l.fill, text: l.text.clone(), rulers: l.rulers.clone() }
+        Look { uid: l.uid, fill: l.fill, text: l.text.clone(), rulers: l.rulers.clone(), flats: [l.flats.clone(), l.flats_made.clone()] }
     }
     fn swap(&mut self, l: &mut Layer) {
         std::mem::swap(&mut l.fill, &mut self.fill);
         std::mem::swap(&mut l.text, &mut self.text);
         std::mem::swap(&mut l.rulers, &mut self.rulers);
+        std::mem::swap(&mut l.flats, &mut self.flats[0]);
+        std::mem::swap(&mut l.flats_made, &mut self.flats[1]);
     }
 }
 
@@ -166,7 +174,7 @@ pub(super) struct Canvas {
     /// The canvas size on the other side.
     size: (i32, i32),
     pics: Vec<Pic>,
-    /// Fill, text and ruler layer settings on the other side, which move and scale with the canvas (C6).
+    /// Fill, text, ruler and flats layer settings on the other side, which move and scale with the canvas (C6).
     looks: Vec<Look>,
     /// The locked colours on the other side, for a step that changes them (outer None: it does not).
     colours: Option<Option<Arc<Locked>>>,
@@ -497,6 +505,11 @@ impl Stack {
         for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
             r.follow(&place, size, (live.w, live.h));
         }
+        // The pixels went along, so they still are what the scribbles make: they are not made again, which on a cropped or
+        // smaller picture could come out otherwise.
+        for l in self.every_layer().filter(|l| l.flats.is_some()) {
+            l.follow_flats(|f| f.moved(&place));
+        }
         self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None, aid: None })));
         self.resync();
     }
@@ -521,13 +534,14 @@ impl Stack {
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
-            // Fill and text layers make their pixels again from these, so they change with them.
+            // Fill, text and flats layers make their pixels again from these, so they change with them.
             if let Some(fill) = &mut l.fill {
                 (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
             }
             if let Some(t) = &mut l.text {
                 t.each_ink(|c| *c = one(*c));
             }
+            l.follow_flats(|f| f.recoloured(|c| one([c[0], c[1], c[2], u8::MAX])[..3].try_into().unwrap_or(c)));
             let Some(b) = l.buf.as_mut() else { continue };
             let mut out = b.crop(b.full());
             f(&mut out);
@@ -555,7 +569,7 @@ impl Stack {
         let size = (live.w, live.h);
         let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
         let inside = |l: &Layer| uids.contains(&l.uid) && l.fill.is_none();
-        let looks = self.list.iter().filter(|l| inside(l) && l.text.is_some()).map(|l| Look::of(l)).collect();
+        let looks = self.list.iter().filter(|l| inside(l) && (l.text.is_some() || l.flats.is_some())).map(|l| Look::of(l)).collect();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.list.iter_mut().filter(|l| inside(l)) {
@@ -572,6 +586,7 @@ impl Stack {
                 // What was off the canvas and comes into view has no pixels yet.
                 t.stale = true;
             }
+            l.follow_flats(|f| f.moved(&Remap::framed((1.0, 1.0), (dx, dy))));
         }
         self.unpark(live, parked);
         self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None, aid: None })));

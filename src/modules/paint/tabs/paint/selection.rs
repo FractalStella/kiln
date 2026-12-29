@@ -173,7 +173,11 @@ impl Paint {
     }
     /// Smooth shapes are drawn analytically (soft::smooth_shape), so they take the soft brush's size; hard-pixel tools stamp every pixel and stay at MAX_BRUSH.
     pub(super) fn size_cap(&self) -> i32 {
-        if self.tool.kind() == ToolKind::Shape && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
+        if (self.tool.kind() == ToolKind::Shape && self.opts.smooth) || self.tool == Tool::Flats {
+            MAX_SOFT_BRUSH as i32
+        } else {
+            MAX_BRUSH
+        }
     }
     /// The size and tip the current pixel or shape tool draws with: each keeps its own (`ToolKit`).
     pub(super) fn tool_tip(&self) -> super::tool_kit::Tip {

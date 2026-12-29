@@ -1,6 +1,6 @@
 //! A layer's settings in one place: copying a layer, undo, the unsaved check and the saved file all go through
 //! `Meta`. Its functions name every field, so a setting added here and forgotten in one of them does not compile.
-use super::{Correction, Effects, Fill, Layer, RulerLayer, TextLayer, default_tint};
+use super::{Correction, Effects, Fill, Flats, Layer, RulerLayer, TextLayer, default_tint};
 use crate::gfx::sprite_sheet::MS_RANGE;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -28,6 +28,7 @@ pub(super) struct Meta {
     pub(super) text: Option<TextLayer>,
     pub(super) rulers: Option<RulerLayer>,
     pub(super) correction: Option<Arc<Correction>>,
+    pub(super) flats: Option<Arc<Flats>>,
     pub(super) effects: Effects,
     pub(super) mask_id: u32,
     pub(super) mask_on: bool,
@@ -56,6 +57,7 @@ impl Meta {
             text: l.text.clone(),
             rulers: l.rulers.clone(),
             correction: l.correction.clone(),
+            flats: l.flats.clone(),
             effects: l.effects,
             mask_id: l.mask_id,
             mask_on: l.mask_on,
@@ -84,6 +86,7 @@ impl Meta {
             text,
             rulers,
             correction,
+            flats,
             effects,
             mask_id,
             mask_on,
@@ -107,6 +110,7 @@ impl Meta {
         l.text = text.clone();
         l.rulers = rulers.clone();
         l.correction = correction.clone();
+        l.flats = flats.clone();
         l.effects = *effects;
         l.mask_id = *mask_id;
         l.mask_on = *mask_on;
@@ -135,6 +139,7 @@ impl Meta {
             text,
             rulers,
             correction,
+            flats,
             effects,
             mask_id,
             mask_on,
@@ -144,6 +149,7 @@ impl Meta {
         // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
         rulers.as_ref().map(|r| r.json().to_string()).hash(h);
         correction.as_ref().map(|c| c.mark()).hash(h);
+        flats.as_ref().map(|f| f.mark()).hash(h);
     }
     /// The settings as saved. `parent` is the folder's place in the saved list; the mask is saved as a picture, and
     /// its number says there is one.
@@ -169,6 +175,7 @@ impl Meta {
             text,
             rulers,
             correction,
+            flats,
             effects,
             mask_id: _,
             mask_on,
@@ -178,7 +185,7 @@ impl Meta {
             "lock_pixels": lock_pixels, "lock_pos": lock_pos, "reference": reference, "tint_on": tint_on, "tint": tint,
             "folder": folder, "isolated": isolated, "frame": frame, "parent": parent, "fill": fill.as_ref().map(Fill::json),
             "text": text.as_ref().map(super::text_layer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
-            "correction": correction.as_ref().map(|c| c.json()),
+            "correction": correction.as_ref().map(|c| c.json()), "flats": flats.as_ref().map(|f| f.json()),
             "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on,
         })
     }
@@ -208,6 +215,7 @@ impl Meta {
             text: super::text_layer::from_json(&m["text"]),
             rulers: RulerLayer::from_json(&m["rulers"]),
             correction: Correction::from_json(&m["correction"]),
+            flats: Flats::from_json(&m["flats"]),
             effects: Effects::from_json(&m["fx"]),
             // Set with the mask's picture.
             mask_id: 0,

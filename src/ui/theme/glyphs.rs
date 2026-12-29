@@ -1146,6 +1146,11 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.add(Shape::line(vec![pt(-6.0, -2.5), pt(-0.5, -8.0), pt(5.0, -2.5)], thin));
             p.rect_filled(Rect::from_min_max(pt(-5.0, 2.0), pt(4.2, 6.5)), 0.0, soft);
         }
+        // A rough zigzag over a flat patch, for Scribble flats.
+        "scribble" => {
+            p.rect_filled(Rect::from_min_max(pt(-6.5, -4.5), pt(6.5, 6.5)), 2.0, soft);
+            p.add(Shape::line(vec![pt(-6.0, 2.5), pt(-3.0, -5.5), pt(-1.5, 4.5), pt(1.5, -4.5), pt(3.0, 4.0), pt(6.5, -6.0)], thin));
+        }
         "sparkle" => {
             for (x, y, r) in [(-3.0f32, -2.0f32, 5.0f32), (4.5, 4.0, 3.0)] {
                 p.add(Shape::convex_polygon(

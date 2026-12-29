@@ -133,6 +133,7 @@ impl Stack {
             stack.next += 1;
             let mut l = Layer::plain(stack.next, "");
             Meta::read(stack.next, m).put(&mut l);
+            l.flats_fit();
             l.open = m["open"].as_bool().unwrap_or(true);
             let buf = read(k);
             any |= buf.is_some();

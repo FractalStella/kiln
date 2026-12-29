@@ -312,7 +312,9 @@ impl Paint {
             let t = self.tool_tip_mut();
             t.size = t.size.min(cap);
             pixels(ui, &mut t.size, 1..=cap, "Size", &tip);
-            crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            if tool != Tool::Flats {
+                crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            }
         }
         match tool {
             Tool::Shape => {
@@ -338,6 +340,7 @@ impl Paint {
                 pixels(ui, &mut self.opts.fill_grow, 0..=super::fill::MAX_REACH, "Grow", tip);
                 layers(ui, &mut self.opts.fill_all, ("Fill what this layer shows", "Lines on other layers stop the fill"));
             }
+            Tool::Flats => self.scribble_values(ui),
             Tool::Wand => {
                 self.tolerance(ui, PICK_TOLERANCE_TIP);
                 pixels(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, CLOSE_GAPS_TIP);
@@ -470,6 +473,13 @@ impl Paint {
         }
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither: ordered, for pixel art"),
+            Tool::Flats => {
+                switch(ui, &mut self.opts.show_scribbles, "eye", "Show the scribbles while this tool is in hand");
+                let tip = "Follow the lines again, after you changed them (a new scribble does it too)";
+                if crate::theme::icon_text_button(ui, "sync", "Update", false, tip).clicked() {
+                    self.scribbles.again = true;
+                }
+            }
             Tool::Move => {
                 let tip = "Auto-select layer: a press takes the topmost layer with paint under the pointer";
                 switch(ui, &mut self.opts.move_auto, "select", tip);

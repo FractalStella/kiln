@@ -6,6 +6,7 @@ mod correction;
 mod draw_plan;
 mod effects;
 mod fill_layer;
+mod flats_layer;
 mod folders;
 mod frames;
 mod kind;
@@ -25,6 +26,7 @@ use correction::corrected;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
+pub use flats_layer::{Flats, Ink, Scribble};
 pub use folders::Place;
 pub use frames::due as frame_due;
 pub use kind::{Edit, LayerKind};
@@ -104,6 +106,10 @@ pub struct Layer {
     pub rulers: Option<RulerLayer>,
     /// A correction layer's settings (`layers/correction.rs`): it recolours what is under it; its pixels stay clear.
     pub correction: Option<std::sync::Arc<Correction>>,
+    /// A flats layer's scribbles (`layers/flats_layer.rs`): its pixels are the flat colours made from them.
+    pub flats: Option<std::sync::Arc<Flats>>,
+    /// The scribbles its pixels were made from last.
+    flats_made: Option<std::sync::Arc<Flats>>,
     pub buf: Option<PixBuf>,
     /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
     /// between. The number of the one in use, 0 for none: `masks` holds its pixels, or the live buffer while it is
@@ -161,6 +167,8 @@ impl Layer {
             text: None,
             rulers: None,
             correction: None,
+            flats: None,
+            flats_made: None,
             buf: None,
             mask_id: 0,
             mask_on: true,
@@ -197,6 +205,7 @@ impl Layer {
             && self.name == "Layer 1"
             && self.fill.is_none()
             && self.text.is_none()
+            && self.flats.is_none()
             && !self.keep_alpha
             && !self.lock_pixels
             && !self.lock_pos
@@ -252,12 +261,15 @@ struct Merge {
     low_mask: Option<(u32, u32)>,
     /// The layer whose effects the step baked in, with the effects it had.
     low_fx: Option<(u32, Effects)>,
-    /// The layer whose fill or text settings the step dropped (its pixels no longer match them), with what it had.
-    low_set: Option<(u32, Option<Fill>, Option<TextLayer>)>,
+    /// The layer whose fill, text or flats settings the step dropped (its pixels no longer match them), with what it had.
+    low_set: Option<Dropped>,
     /// The merged layer's place and settings before and after: a merge bakes its look in and takes it out of the
     /// folders whose settings it baked.
     look: Option<(u32, Look, Look)>,
 }
+
+/// A layer (its uid) and the settings that made its pixels.
+type Dropped = (u32, Option<Fill>, Option<TextLayer>, Option<std::sync::Arc<Flats>>);
 
 impl Merge {
     fn took(&self, uid: u32) -> bool {
@@ -336,6 +348,7 @@ impl Stack {
                 let from = &self.list[k];
                 let mut l = Layer::plain(from.uid, "");
                 Meta::of(from).put(&mut l);
+                l.flats_made = from.flats_made.clone();
                 l.open = from.open;
                 l.buf = Some(same(self.pixels(k, live)));
                 l.masks = self.mask_px(k, live).map(|b| (l.mask_id, same(b))).into_iter().collect();
@@ -647,12 +660,13 @@ impl Stack {
         self.edit_mask(live, false);
         let (px, name, from) = (live.px.clone(), format!("{} copy", self.list[self.active].name), self.active);
         let mask = self.mask_copy(from, live);
-        let settings = Meta::of(&self.list[from]);
+        let (settings, made) = (Meta::of(&self.list[from]), self.list[from].flats_made.clone());
         self.add(live, Some(px), Some(name));
         let l = &mut self.list[self.active];
         // It stays where `add` put it, and there is one reference layer at a time.
         let (name, parent) = (l.name.clone(), l.parent);
         settings.put(l);
+        l.flats_made = made;
         (l.name, l.parent, l.reference) = (name, parent, false);
         l.copy_mask(mask);
     }

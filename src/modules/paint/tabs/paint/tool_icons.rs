@@ -102,6 +102,7 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.circle_filled(c + vec2(1.0, 1.0), 0.7, crate::theme::BACKGROUND);
         }
         Icon::Tool(Tool::Eraser) => crate::theme::glyph(p, "eraser", c, col),
+        Icon::Tool(Tool::Flats) => crate::theme::glyph(p, "scribble", c, col),
         Icon::Tool(Tool::Fill) => crate::theme::glyph(p, "bucket", c, col),
         Icon::Dither => {
             for (i, j) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] {
