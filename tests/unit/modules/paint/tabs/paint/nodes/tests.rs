@@ -1,4 +1,4 @@
-use super::telling::{Look, RAMP, TONES, check, light, print_check};
+use super::telling::{Look, RAMP, TONES, check, colour_blind, info, light, print_check};
 use super::*;
 
 fn plain(id: u32, c: [u8; 4], w: u32, h: u32) -> Pic {
@@ -52,6 +52,49 @@ fn a_check_view_shows_its_three_tones_with_their_shares() {
     let two = Img { w: 2, h: 1, d: vec![1, 1, 1, 255, 2, 2, 2, 255] };
     let Made::Picture(img, None) = check(two, Look::Mirrored) else { panic!("no picture") };
     assert_eq!(img.d, [2, 2, 2, 255, 1, 1, 1, 255]);
+}
+
+fn shown(made: Made) -> Vec<u8> {
+    let Made::Picture(img, _) = made else { panic!("no picture") };
+    img.d
+}
+fn pixels(d: &[u8]) -> Img {
+    Img { w: d.len() as i32 / 4, h: 1, d: d.to_vec() }
+}
+
+#[test]
+fn a_value_check_weighs_colours_as_light_does() {
+    // Pure red, green and blue: far apart in value, though taking the saturation away would make all three 128.
+    let d = shown(check(pixels(&[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255]), Look::Grey));
+    assert_eq!((d[0], d[4], d[8]), (127, 220, 76));
+    // A grey stays itself.
+    assert_eq!(shown(check(pixels(&[90, 90, 90, 255]), Look::Grey)), [90, 90, 90, 255]);
+}
+
+#[test]
+fn a_silhouette_is_the_shape_in_black_and_asks_for_a_see_through_picture() {
+    let d = shown(check(pixels(&[200, 10, 10, 255, 0, 0, 0, 0]), Look::Silhouette));
+    assert_eq!(d, [0, 0, 0, 255, 255, 255, 255, 255]);
+    assert!(matches!(check(pixels(&[1, 2, 3, 255]), Look::Silhouette), Made::Facts(_)));
+    assert_eq!(shown(check(pixels(&[20, 0, 0, 255]), Look::Saturation)), [20, 20, 20, 255]);
+}
+
+#[test]
+fn colour_blindness_brings_red_and_green_together_and_leaves_grey() {
+    let d = shown(colour_blind(pixels(&[120, 120, 120, 255]), 0));
+    assert!(d[..3].iter().all(|v| v.abs_diff(120) <= 1), "{d:?}");
+    let d = shown(colour_blind(pixels(&[255, 0, 0, 255]), 0));
+    assert!(d[1] > 100, "red gains green: {d:?}");
+}
+
+#[test]
+fn picture_info_counts_colours_and_the_see_through_part() {
+    let mut p = plain(1, [255, 0, 0, 255], 4, 2);
+    let mut px = p.rgba.to_vec();
+    px[..4].fill(0);
+    p.rgba = Arc::new(px);
+    let Made::Facts(said) = info(&p) else { panic!("no facts") };
+    assert_eq!(said, ["4 × 2 pixels", "0.0 × 0.0 cm at 300 dpi", "1 colour", "12% see-through", "Power-of-two size"]);
 }
 
 #[test]
