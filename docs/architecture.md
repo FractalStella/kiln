@@ -58,6 +58,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `Question` for a button that asks GitHub something in the background, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, `tight_body` when it can give way more before a dock of a short column folds, and `work_share` when a side panel is itself a place of work) | same |
 | Lettering: styled words with outlines, shadows, glow, depth, bends, speech bubbles, and comic panels | `gfx/lettering`: `Lettering` (`Block`, `Bubble`, `Sheet`), `draw` to pixels, `fonts` (bundled, system and Fonts-module fonts, with samples), `styles` (ready-made looks) | Paint |
+| Flat colours from line art and rough colour strokes | `gfx::flats`: `Lines::read` (the slow part, keep it while the lines stay the same), then `Lines::colour` after each stroke; no layers or interface in it | Paint |
+| Distance to the nearest marked pixel, and a soft blur of a field | `gfx::fields` | Paint's selections and layer effects, `gfx::flats` |
 | Blur of a mask or a picture at any radius | `gfx::box_blur::blur`, with what lies beyond the edge | the brush engine, Paint's blur, feather, glow and shadow |
 | Text drawn into pixels (exports, previews, brush tips) | `gfx::letters::Letters`: `screen` or `with` a font of one's own; letters it lacks come from the screen's other fonts, then the computer's; joined and right-to-left scripts are laid out as they are written | Fonts' template, Ref's and Present's exports, brush tips, Forge's previews, text layers in Paint and Rig |
 | Undo steps of a tab | `ui::history`: `Steps`, or `Recorder` for a document small enough to copy whole; `settled` says when to make a step, `ui::keymap::undo_pressed` for Ctrl+Z | Brushes, Ref and Fonts; others move to it at their rework |
@@ -181,6 +183,7 @@ src/
     brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes (`packs`), the shared brush library; `samples` makes the pictures of a brush (the sample stroke of Paint's list and Brushes' set, with its cache `Previews`, and the editor's tip stamp)
     colour_blend  the blend modes that need all three channels, for layers and brushes
     colour_map  colour corrections (levels, curves, hue, balance...) as maps from a colour to a colour, for Paint's adjustments and correction layers; the same formulas are in gpu/layer.wgsl
+    flats/     flat colours from messy line art and rough strokes: reading the lines, areas and how they touch, the best split (a minimum cut), clean edges
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
     gpu/       2D GPU layer compositor (layer.wgsl), shared by Rig 2D and Paint's canvas (Paint's layer colour as `tint_as_colour`, Paint's Dissolve hash)
   audio/  formats/  platform/  project/  services/
