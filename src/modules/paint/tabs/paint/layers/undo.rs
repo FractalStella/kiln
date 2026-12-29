@@ -2,7 +2,7 @@ use super::super::aids::Aid;
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::settings::Meta;
-use super::{BlendSpace, Fill, Flats, Layer, Linked, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
+use super::{BlendSpace, Fill, Flats, Layer, Linked, Merge, Remap, RulerLayer, Slots, Stack, TextLayer};
 use std::sync::Arc;
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
@@ -199,8 +199,12 @@ pub(super) struct Canvas {
     pics: Vec<Pic>,
     /// Fill, text, ruler and flats layer settings on the other side, which move and scale with the canvas (C6).
     looks: Vec<Look>,
-    /// The locked colours on the other side, for a step that changes them (outer None: it does not).
-    colours: Option<Option<Arc<Locked>>>,
+    /// The slots of an indexed canvas on the other side, for a step that changes them (outer None: it does not).
+    colours: Option<Option<Arc<Slots>>>,
+    /// The step only changed what the slots look like: undo recolours the pictures, so it holds none.
+    by_slot: bool,
+    /// For a step that leaves the slots as they are: those its pictures are in, as they may change meanwhile.
+    slots: Option<Arc<Slots>>,
     /// The guides before and after a step that moved them with the picture.
     pub(super) aid: Option<Box<(Aid, Aid)>>,
 }
@@ -501,13 +505,14 @@ impl Stack {
         let looks =
             self.every_layer().filter(|l| l.kind().made() || l.rulers.is_some() || l.linked.is_some()).map(|l| Look::of(l)).collect();
         let colours = self.colours.clone();
+        let slots = colours.clone();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
             for (part, b) in parts(l) {
                 let mut out = f(&b.crop(b.full()));
-                // A smooth resize blends colours a locked canvas does not have.
+                // A smooth resize blends colours an indexed canvas does not have.
                 if part == Part::Pixels
                     && let Some(c) = &colours
                 {
@@ -537,7 +542,17 @@ impl Stack {
         for l in self.every_layer().filter(|l| l.flats.is_some()) {
             l.follow_flats(|f| f.moved(&place));
         }
-        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks, colours: None, aid: None })));
+        self.push(Step::Canvas(Box::new(Canvas {
+            glyph: label.0,
+            text: label.1,
+            size,
+            pics,
+            looks,
+            colours: None,
+            by_slot: false,
+            slots,
+            aid: None,
+        })));
         self.resync();
     }
     /// The canvas-wide step just made also turned `before` into `after`: one undo takes both back.
@@ -546,9 +561,9 @@ impl Stack {
             c.aid = Some(Box::new((before, after)));
         }
     }
-    /// Makes `colours` the canvas's locked colours and runs `f`, which recolours a picture in place, on every layer's
+    /// Makes `colours` the canvas's slots and runs `f`, which recolours a picture in place, on every layer's
     /// pixels, as one undo step. Masks stay as they are.
-    pub fn repaint(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), colours: Option<Arc<Locked>>, f: impl Fn(&mut Img)) {
+    pub fn repaint(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), colours: Option<Arc<Slots>>, f: impl Fn(&mut Img)) {
         self.track(true);
         let size = (live.w, live.h);
         let looks = self.every_layer().filter(|l| l.kind().made()).map(|l| Look::of(l)).collect();
@@ -558,31 +573,66 @@ impl Stack {
             f(&mut px);
             [px.d[0], px.d[1], px.d[2], px.d[3]]
         };
+        // A shared palette recolours pictures without a step (`follow`): this one has to bring back all of them.
+        let all = colours.as_ref().is_some_and(|c| c.from.is_some());
         let mut pics = vec![];
         for l in self.every_layer() {
             let uid = l.uid;
-            // Fill, text and flats layers make their pixels again from these, so they change with them.
-            if let Some(fill) = &mut l.fill {
-                (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
-            }
-            if let Some(t) = &mut l.text {
-                t.each_ink(|c| *c = one(*c));
-            }
-            l.follow_flats(|f| f.recoloured(|c| one([c[0], c[1], c[2], u8::MAX])[..3].try_into().unwrap_or(c)));
+            recolour_made(l, one);
             let Some(b) = l.buf.as_mut() else { continue };
             let mut out = b.crop(b.full());
             f(&mut out);
-            if out.d != b.px {
+            if all || out.d != b.px {
                 let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
                 pics.push(Pic { uid, part: Part::Pixels, w, h, px });
             }
         }
-        self.unpark(live, parked);
         let was = std::mem::replace(&mut self.colours, colours);
+        self.lend_all();
+        self.unpark(live, parked);
         self.lend_colours(live);
         let (glyph, text) = label;
-        self.push(Step::Canvas(Box::new(Canvas { glyph, text, size, pics, looks, colours: Some(was), aid: None })));
+        let step = Canvas { glyph, text, size, pics, looks, colours: Some(was), by_slot: false, slots: None, aid: None };
+        self.push(Step::Canvas(Box::new(step)));
         self.resync();
+    }
+    /// Gives the slots of an indexed canvas the colours of `to`, which has every one of them, as one undo step; with
+    /// `more` as a part of the last one, when that was a change of colours too (a colour being dragged in the picker).
+    pub fn recolour(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), to: Arc<Slots>, more: bool) {
+        let Some(was) = self.colours.clone() else { return };
+        self.track(true);
+        let (glyph, text) = label;
+        let last = self.history.last().is_some_and(|(s, _)| matches!(s, Step::Canvas(c) if c.by_slot && c.text == text));
+        let looks = self.every_layer().filter(|l| l.kind().made()).map(|l| Look::of(l)).collect();
+        self.carry(live, to);
+        if !(more && last && self.undone.is_empty()) {
+            let (size, colours) = ((live.w, live.h), Some(Some(was)));
+            let step = Canvas { glyph, text, size, pics: vec![], looks, colours, by_slot: true, slots: None, aid: None };
+            self.push(Step::Canvas(Box::new(step)));
+        }
+        self.resync();
+    }
+    /// Recolours every layer's pixels and settings from the slots there are to `to`, with no undo step.
+    pub(super) fn carry(&mut self, live: &mut PixBuf, to: Arc<Slots>) {
+        let Some(was) = self.colours.clone() else { return };
+        self.track(true);
+        let by = was.changes(&to);
+        let parked = self.park(live);
+        for l in self.every_layer() {
+            // A setting may have a colour between the slots: it goes with the one its pixels are in.
+            recolour_made(l, |c| {
+                let [r, g, b, a] = was.nearest(c);
+                let [r, g, b] = by.one([r, g, b]);
+                [r, g, b, a]
+            });
+            if let Some(b) = l.buf.as_mut() {
+                b.recolour(&by);
+            }
+        }
+        self.colours = Some(to);
+        self.lend_all();
+        self.unpark(live, parked);
+        self.lend_colours(live);
     }
     /// Moves every layer of folder `k`, the folder included (pixels and masks), by `dx`, `dy` as one undo step: Move
     /// on a folder (audit D19). Paint pushed off the canvas is cut, as Move does on one layer; text settings move with
@@ -620,7 +670,9 @@ impl Stack {
             l.follow_flats(|f| f.moved(&Remap::framed((1.0, 1.0), (dx, dy))));
         }
         self.unpark(live, parked);
-        self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None, aid: None })));
+        let slots = self.colours.clone();
+        let step = Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None, by_slot: false, slots, aid: None };
+        self.push(Step::Canvas(Box::new(step)));
         self.resync();
     }
     /// Undo or redo of a canvas-wide step: swaps its pictures with the layers' own, so the same step does the other
@@ -631,6 +683,14 @@ impl Stack {
         let parked = self.park(live);
         let (tw, th) = c.size;
         let mut held = std::mem::take(&mut c.pics);
+        // The palette may have changed since, without a step here: a canvas that follows a node.
+        if let Some(was) = c.slots.take()
+            && let Some(now) = self.colours.clone()
+        {
+            let by = was.changes(&now);
+            held.iter_mut().filter(|p| p.part == Part::Pixels).for_each(|p| by.run(&mut p.px));
+            c.slots = Some(now);
+        }
         let mut back = Vec::with_capacity(held.len());
         for l in self.every_layer() {
             let uid = l.uid;
@@ -656,6 +716,12 @@ impl Stack {
         c.size = size;
         if let Some(colours) = &mut c.colours {
             std::mem::swap(colours, &mut self.colours);
+            if c.by_slot
+                && let Some(by) = colours.as_ref().zip(self.colours.as_ref()).map(|(was, now)| was.changes(now))
+            {
+                self.every_layer().filter_map(|l| l.buf.as_mut()).for_each(|b| b.recolour(&by));
+            }
+            self.lend_all();
         }
         self.unpark(live, parked);
         self.lend_colours(live);
@@ -722,6 +788,17 @@ impl Stack {
         let (shot, active) = if back { (&change.before, change.from) } else { (&change.after, change.to) };
         self.apply(live, shot, active);
     }
+}
+
+/// Changes the colours a fill, text or flats layer makes its pixels again from.
+fn recolour_made(l: &mut Layer, one: impl Fn([u8; 4]) -> [u8; 4]) {
+    if let Some(fill) = &mut l.fill {
+        (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
+    }
+    if let Some(t) = &mut l.text {
+        t.each_ink(|c| *c = one(*c));
+    }
+    l.follow_flats(|f| f.recoloured(|c| one([c[0], c[1], c[2], u8::MAX])[..3].try_into().unwrap_or(c)));
 }
 
 /// `img` moved by `dx`, `dy` on a picture of the same size; what moves off it is cut, what comes in is `fill`.

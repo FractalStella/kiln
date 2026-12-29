@@ -126,7 +126,7 @@ impl Paint {
                     let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
                     let p = crate::util::color::main_colours(&seen.d, self.col.extract_n as usize);
                     if !p.is_empty() {
-                        self.replace_palette(Some(d), p);
+                        self.found_palette(d, p);
                     }
                 }
             }

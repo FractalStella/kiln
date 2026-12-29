@@ -7,6 +7,7 @@ use super::dots_ui::Spot;
 use super::links::End;
 use super::links_ui::Want;
 use super::nodes::{Kind, Made, Node, WORKING};
+use super::slots::Slots;
 use super::*;
 use crate::theme::{self, text};
 use crate::ui::{colour, menu};
@@ -420,9 +421,10 @@ impl Paint {
             }
             let hex = crate::util::color::rgb_hex(c);
             let resp = ui.interact(spot, egui::Id::unique(("paint_board_swatch", node.id, n)), Sense::click());
+            let edit = if node.kind == Kind::Palette { ", double-click to change it" } else { "" };
             let part = share.map_or(String::new(), |s| format!(", {:.0}% of the picture", s * 100.0));
             let resp = theme::kit::name(ui, resp, &format!("Paint with {hex}"))
-                .on_hover_text(format!("{hex}{part}\nClick to paint with it, right-click for the second colour"));
+                .on_hover_text(format!("{hex}{part}\nClick to paint with it, right-click for the second colour{edit}"));
             if resp.hovered() {
                 painter.rect_stroke(r, 2.0 * k, EStroke::new(1.5, theme::SELECTED_EDGE), egui::StrokeKind::Inside);
             }
@@ -431,6 +433,25 @@ impl Paint {
             } else if resp.secondary_clicked() {
                 self.set_color(2, c);
             }
+            if node.kind == Kind::Palette {
+                self.palette_swatch(ui, node, n, &resp, c);
+            }
+        }
+    }
+
+    /// The picker of colour `n` of a Palette node. A palette that is changed keeps its colours from then on.
+    fn palette_swatch(&mut self, ui: &mut egui::Ui, node: &Node, n: usize, swatch: &egui::Response, shown: [u8; 3]) {
+        // What it shows is worked out beside the window, too late for a colour that is being dragged.
+        let held = node.slots.as_ref().filter(|_| node.holds());
+        let was = held.and_then(|h| h.colours.get(n)).copied().unwrap_or(shown);
+        let mut c = was;
+        if !crate::ui::colour::change(ui, swatch, &mut c) {
+            return;
+        }
+        if let Some(to) = self.joined.nodes.slots(node).and_then(|s| s.with_colour(n, c))
+            && let Some(node) = self.joined.edit().node_mut(node.id)
+        {
+            node.hold(to);
         }
     }
 
@@ -565,6 +586,16 @@ impl Paint {
         }
         if gives(Carries::Colours) {
             let colours = self.joined.nodes.colours(node.id);
+            if node.kind == Kind::Palette {
+                let take = menu::item_if(ui, !self.col.palette.is_empty(), "import", "Take Paint's palette");
+                if take.on_disabled_hover_text("Paint's palette is empty").clicked() {
+                    let to = node.slots.as_ref().filter(|_| node.holds()).and_then(|h| h.placed(&self.col.palette));
+                    if let Some(n) = self.joined.edit().node_mut(node.id) {
+                        n.hold(to.unwrap_or_else(|| Slots::of(&self.col.palette)));
+                    }
+                    ui.close();
+                }
+            }
             if menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(wants).clicked() {
                 self.joined.wanted.push(Want::Palette(colours));
                 ui.close();
@@ -586,20 +617,20 @@ impl Paint {
             self.fold_picked(!node.folded);
             ui.close();
         }
-        let grouped = if many > 1 { format!("Group {many} nodes") } else { "Group node".to_string() };
+        let grouped = if many > 1 { crate::util::text::pl(format!("Group {many} node(s)")) } else { "Group node".to_string() };
         let keys = actions::keys(&actions::GROUP_NODES);
         if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
             self.take_node(node.id, false);
             self.group_picked();
             ui.close();
         }
-        let copies = if many > 1 { format!("Duplicate {many} nodes") } else { "Duplicate node".to_string() };
+        let copies = if many > 1 { crate::util::text::pl(format!("Duplicate {many} node(s)")) } else { "Duplicate node".to_string() };
         if menu::item(ui, "duplicate", &copies).clicked() {
             self.take_node(node.id, false);
             self.duplicate_picked();
             ui.close();
         }
-        let delete = if many > 1 { format!("Delete {many} nodes") } else { "Delete node".to_string() };
+        let delete = if many > 1 { crate::util::text::pl(format!("Delete {many} node(s)")) } else { "Delete node".to_string() };
         if menu::item(ui, "delete", &delete).clicked() {
             ui.close();
             return true;

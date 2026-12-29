@@ -165,7 +165,7 @@ fn a_layered_file_past_the_largest_side_is_refused_before_any_layer_is_laid_out(
 #[test]
 fn linear_data_is_never_converted_and_every_format_keeps_the_print_size() {
     let (s, live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [200, 100, 50, 255])])).unwrap();
-    let wide = ExportColour { space: Space::AdobeRgb, deep: false };
+    let wide = ExportColour { space: Space::AdobeRgb, ..Default::default() };
     let data = PictureTags { dpi: 300, linear: true };
     for fmt in [ExportFmt::Jpeg, ExportFmt::Webp, ExportFmt::Tiff, ExportFmt::Png] {
         let b = fmt.prepare(&s, &live, s.flat(&live), data, 90, wide).encode().unwrap();
@@ -240,6 +240,6 @@ fn only_the_frame_that_shows_is_on_in_a_psd() {
 fn the_export_card_has_room_for_every_type() {
     let longest = ExportFmt::ALL.map(|f| f.rows() + f.rows_to_keep());
     assert!(longest.iter().all(|rows| *rows == longest[0]), "{longest:?}");
-    assert_eq!(ExportFmt::Psd.rows_to_keep(), 3, "a PSD has no size, colours or depth");
+    assert_eq!(ExportFmt::Psd.rows_to_keep(), 4, "a PSD has no size, profile, indexed colours or depth");
     assert_eq!(ExportFmt::Png.rows_to_keep(), 0);
 }

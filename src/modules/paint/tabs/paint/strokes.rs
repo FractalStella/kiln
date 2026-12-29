@@ -116,9 +116,12 @@ impl Paint {
         // The eraser takes paint away on an alpha-locked layer too (QA-0274).
         doc.buf.lock_alpha = doc.stack.keeps_alpha() && tool != Tool::Eraser && !(tool.selects() || tool.kind() == ToolKind::Move);
         doc.stack.lend_colours(&mut doc.buf);
-        // A locked canvas shows its own colour from the first dab, not only once the stroke ends.
+        // An indexed canvas shows its own colour from the first dab, not only once the stroke ends.
         let (a, o) = doc.buf.colours.as_ref().map_or((a, o), |l| (l.nearest(a), l.nearest(o)));
         doc.buf.begin();
+        if doc.buf.colours.is_some() {
+            doc.buf.inks = [a, o].iter().map(|c| [c[0], c[1], c[2]]).collect();
+        }
         let lays_colour = self.lays_colour() || (tool == Tool::Lasso && self.opts.lasso_fill);
         if a[3] != 0 && lays_colour {
             self.push_recent(if button == 2 { self.col.c2 } else { self.col.c1 });

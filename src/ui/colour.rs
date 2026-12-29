@@ -146,9 +146,10 @@ pub fn swatch(p: &egui::Painter, rect: Rect, colour: Option<[u8; 4]>) {
 }
 
 /// A swatch to click, with the light outline of a chosen tile when it is the current one.
-fn swatch_button(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, picked: bool) -> Response {
+fn swatch_button(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, picked: bool, drags: bool) -> Response {
+    let sense = if drags { Sense::click_and_drag() } else { Sense::click() };
     let name = if colour.is_none() { "No colour" } else { "Colour swatch" };
-    let (rect, resp) = kit::hand_drawn_selected(ui, Vec2::splat(side), Sense::click(), name, picked);
+    let (rect, resp) = kit::hand_drawn_selected(ui, Vec2::splat(side), sense, name, picked);
     swatch(ui.painter(), rect, colour);
     if picked || resp.hovered() {
         let edge = Stroke::new(if picked { size::SELECTED_EDGE } else { BORDER_WIDTH }, theme::TEXT);
@@ -165,6 +166,10 @@ pub enum Press {
     /// The right button, for a second colour.
     Second([u8; 3]),
     Remove(usize),
+    /// The colour picked for one of them in its card.
+    Change(usize, [u8; 3]),
+    /// One dragged to the place of another.
+    Move(usize, usize),
 }
 
 /// Rows of swatches, as many in a row as fit.
@@ -175,12 +180,14 @@ pub struct Swatches<'a> {
     picked: Option<[u8; 3]>,
     second: bool,
     removable: bool,
+    editable: bool,
     tip: &'a str,
+    more: &'a str,
 }
 
 impl<'a> Swatches<'a> {
     pub fn new(list: &'a [[u8; 3]], side: f32) -> Self {
-        Self { list, side, picked: None, second: false, removable: false, tip: "" }
+        Self { list, side, picked: None, second: false, removable: false, editable: false, tip: "", more: "" }
     }
     /// Marks the current colour.
     pub fn picked(mut self, colour: Option<[u8; 3]>) -> Self {
@@ -197,9 +204,19 @@ impl<'a> Swatches<'a> {
         self.removable = true;
         self
     }
+    /// A double click opens the picker on one, and a drag moves it.
+    pub fn editable(mut self) -> Self {
+        self.editable = true;
+        self
+    }
     /// What a click does, when it does not pick the colour.
     pub fn tip(mut self, tip: &'a str) -> Self {
         self.tip = tip;
+        self
+    }
+    /// What the caller does with a click and a key held, as "key = what".
+    pub fn more(mut self, more: &'a str) -> Self {
+        self.more = more;
         self
     }
     pub fn show(self, ui: &mut Ui) -> Option<Press> {
@@ -211,8 +228,11 @@ impl<'a> Swatches<'a> {
     }
     fn each(&self, ui: &mut Ui) -> Option<Press> {
         let mut press = None;
+        // Where they are, and the one that is dragged with whether it is let go.
+        let (mut places, mut dragged) = (vec![], None);
         for (i, c) in self.list.iter().enumerate() {
-            let resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c));
+            let resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c), self.editable);
+            places.push(resp.rect);
             let mut tip = rgb_hex(*c);
             if !self.tip.is_empty() {
                 tip += ": ";
@@ -224,6 +244,13 @@ impl<'a> Swatches<'a> {
             if self.removable {
                 tip += ", Shift+click = remove";
             }
+            if self.editable {
+                tip += ", double-click = change, drag = move";
+            }
+            if !self.more.is_empty() {
+                tip += ", ";
+                tip += self.more;
+            }
             let resp = resp.on_hover_text(tip);
             if resp.clicked() {
                 let remove = self.removable && ui.input(|i| i.modifiers.shift);
@@ -232,9 +259,52 @@ impl<'a> Swatches<'a> {
             if self.second && resp.secondary_clicked() {
                 press = Some(Press::Second(*c));
             }
+            if self.editable {
+                let mut now = *c;
+                if change(ui, &resp, &mut now) {
+                    press = Some(Press::Change(i, now));
+                }
+                if drag_scrolls(ui, &resp) {
+                    ui.scroll_with_delta(Vec2::Y * resp.drag_delta().y);
+                } else if resp.dragged() || resp.drag_stopped() {
+                    dragged = Some((i, resp.drag_stopped()));
+                }
+            }
+        }
+        if let Some((from, stopped)) = dragged
+            && let Some(at) = ui.ctx().pointer_latest_pos()
+            && let Some(to) = places.iter().position(|r| r.contains(at)).filter(|to| *to != from)
+        {
+            let edge = Stroke::new(size::SELECTED_EDGE, theme::SELECTED_EDGE);
+            ui.painter().rect_stroke(places[to], SWATCH_ROUND, edge, StrokeKind::Outside);
+            if stopped {
+                press = Some(Press::Move(from, to));
+            }
         }
         press
     }
+}
+
+/// Whether the drag of swatch `resp` scrolls the list it is in: one with a pen or a finger that began up or down. One that
+/// began sideways, or with the mouse, takes the swatch along.
+fn drag_scrolls(ui: &Ui, resp: &Response) -> bool {
+    let id = resp.id.with("scrolls");
+    if resp.drag_started() {
+        let way = resp.total_drag_delta().unwrap_or_default();
+        let scrolls = ui.input(|i| i.any_touches()) && way.y.abs() > way.x.abs();
+        ui.data_mut(|d| d.insert_temp(id, scrolls));
+    }
+    ui.data(|d| d.get_temp(id)).unwrap_or(false)
+}
+
+/// The picker of a swatch that a click does something else with: a double click on it opens the card. True when `colour`
+/// changed.
+pub fn change(ui: &mut Ui, swatch: &Response, colour: &mut [u8; 3]) -> bool {
+    let menu = crate::ui::menu::of(swatch).stays_open().on_double_click();
+    let new = card(ui, swatch.id.with("colour"), Some(opaque(*colour)), false, false, |_, add| menu.show(add).map(|r| r.inner));
+    let Some(Some([r, g, b, _])) = new else { return false };
+    let was = std::mem::replace(colour, [r, g, b]);
+    *colour != was
 }
 
 /// A module's own swatches, then a button for any other colour. True when it changed.
@@ -243,7 +313,7 @@ pub fn choice<C: Colour>(ui: &mut Ui, list: &[[u8; 3]], colour: &mut C) -> bool 
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(theme::SPACE_XS);
         let mut changed = false;
-        if C::NONE && swatch_button(ui, CHOICE, None, now.is_none()).on_hover_text("No colour").clicked() {
+        if C::NONE && swatch_button(ui, CHOICE, None, now.is_none(), false).on_hover_text("No colour").clicked() {
             colour.set(None);
             changed = true;
         }
@@ -282,7 +352,7 @@ fn opener<C: Colour>(ui: &mut Ui, colour: &mut C, shows: bool) -> Response {
     // A type that forgets the colour of what is fully see-through gives back less than was picked.
     let kept: Option<Kept> = ui.data(|d| d.get_temp(id.with("kept")));
     let shown = kept.filter(|k| now == Some(k.read)).map_or(now, |k| Some(k.picked));
-    if let Some(new) = card(ui, id, &resp, shown, C::ALPHA, C::NONE)
+    if let Some(new) = card(ui, id, shown, C::ALPHA, C::NONE, |ui, add| crate::ui::menu::card(ui, &resp, add))
         && new != shown
     {
         colour.set(new);
@@ -312,8 +382,18 @@ struct Open {
     picked: bool,
 }
 
-/// The card of `button`; gives the colour picked in this pass.
-fn card(ui: &mut Ui, id: egui::Id, button: &Response, now: Option<[u8; 4]>, alpha: bool, none: bool) -> Option<Option<[u8; 4]>> {
+/// The colours a card gives when one was picked in this pass.
+type Picked = Option<Option<[u8; 4]>>;
+
+/// The picker's card, drawn by `under` while it is open; gives the colour picked in this pass.
+fn card(
+    ui: &mut Ui,
+    id: egui::Id,
+    now: Option<[u8; 4]>,
+    alpha: bool,
+    none: bool,
+    under: impl FnOnce(&Ui, &mut dyn FnMut(&mut Ui) -> Picked) -> Option<Picked>,
+) -> Picked {
     // With no colour yet it starts at a full red, so that turning only the hue already gives a colour.
     let [r, g, b, a] = now.unwrap_or([255, 0, 0, 255]);
     let rgb = [r, g, b];
@@ -322,7 +402,7 @@ fn card(ui: &mut Ui, id: egui::Id, button: &Response, now: Option<[u8; 4]>, alph
     if now.is_some() {
         wheel::follow(&mut open.hsv, rgb);
     }
-    let shown = crate::ui::menu::card(ui, button, |ui| {
+    let shown = under(ui, &mut |ui: &mut Ui| {
         ui.set_width(CARD_W);
         let mut out = None;
         let mut a = a;
@@ -351,7 +431,7 @@ fn card(ui: &mut Ui, id: egui::Id, button: &Response, now: Option<[u8; 4]>, alph
             let row = quick_colours(ui.ctx(), CARD_SWATCHES - usize::from(none));
             let gaps = size::GAP_S * (CARD_SWATCHES - 1) as f32;
             let side = ((CARD_W - gaps) / CARD_SWATCHES as f32).floor();
-            if none && swatch_button(ui, side, None, now.is_none()).on_hover_text("No colour").clicked() {
+            if none && swatch_button(ui, side, None, now.is_none(), false).on_hover_text("No colour").clicked() {
                 out = Some(None);
             }
             if let Some(Press::Pick(c)) = Swatches::new(&row, side).picked(now.map(|_| rgb)).each(ui) {

@@ -3,12 +3,13 @@
 //! type and the change between Paint's layer stack and the files' layer trees.
 use super::buf::PixBuf;
 use super::gpu_stack::{blend_of, mode_of};
-use super::layers::{self, Layer, Stack};
+use super::layers::{self, Layer, Slots, Stack};
 use crate::formats::psd::Node;
 use crate::gfx::rig2d::model::{ImpDoc, ImpNode, Mask};
 use crate::gfx::sprite_sheet::{Frames, upscale};
 use crate::modules::PictureTags;
 use crate::util::colour_space::Space;
+use std::sync::Arc;
 
 /// The colour profile and depth of an exported file (QA-0209). Paint works in sRGB, 8 bits per channel; Display P3,
 /// Adobe RGB and Rec. 2020 are conversions on the way out.
@@ -16,6 +17,8 @@ use crate::util::colour_space::Space;
 pub struct ExportColour {
     pub space: Space,
     pub deep: bool,
+    /// An indexed canvas as a file with its palette, slot for slot.
+    pub indexed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,9 +88,16 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff | ExportFmt::Sheet)
     }
+    /// PNG can hold a palette and a number for each pixel.
+    pub fn has_palette(self) -> bool {
+        matches!(self, ExportFmt::Png | ExportFmt::Sheet)
+    }
     /// How many rows of its own this type has in the Export card.
     pub(super) fn rows(self) -> usize {
-        [self.has_quality(), self.has_times(), self.has_profile(), self.has_deep()].into_iter().filter(|has| *has).count()
+        [self.has_quality(), self.has_times(), self.has_profile(), self.has_deep(), self.has_palette()]
+            .into_iter()
+            .filter(|has| *has)
+            .count()
     }
     /// How many rows the longest type has more than this one: the card keeps them free, as it doesn't grow while it is open.
     pub fn rows_to_keep(self) -> usize {
@@ -97,7 +107,8 @@ impl ExportFmt {
     /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
     pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
         let layers = (self == ExportFmt::Psd || self.has_frames()).then(|| stack.copy(live));
-        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, layers, tags, quality, colour, times: 1 }
+        let slots = stack.colours.clone().filter(|_| self.has_palette() && colour.indexed);
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, layers, tags, quality, colour, slots, times: 1 }
     }
 }
 
@@ -112,6 +123,7 @@ pub struct ExportJob {
     tags: PictureTags,
     quality: u8,
     colour: ExportColour,
+    slots: Option<Arc<Slots>>,
     times: u32,
 }
 
@@ -130,7 +142,7 @@ impl ExportJob {
     /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
     /// channel (QA-0209). Linear data is never converted. The print resolution goes in wherever the format holds one.
     pub fn encode(self) -> anyhow::Result<Vec<u8>> {
-        let ExportJob { fmt, w, h, flat, layers, tags, quality, colour, times } = self;
+        let ExportJob { fmt, w, h, flat, layers, tags, quality, colour, slots, times } = self;
         let frames = layers.as_ref().filter(|_| fmt.has_frames()).and_then(|(stack, live)| stack.animation(live));
         if fmt == ExportFmt::Gif {
             return frames.ok_or_else(|| anyhow::anyhow!("this canvas has no frames"))?.gif(times);
@@ -138,6 +150,9 @@ impl ExportJob {
         // A sprite sheet is its frames side by side.
         let (w, flat) = frames.map_or((w, flat), |f| (f.strip_w(), f.strip()));
         let (w, h, flat) = if times > 1 { (w * times, h * times, upscale(&flat, w, h, times)) } else { (w, h, flat) };
+        if let Some(slots) = slots {
+            return crate::imgfmt::png_indexed(w, h, &flat, &slots.colours, tags);
+        }
         let space = if fmt.has_profile() && !tags.linear { colour.space } else { Space::Srgb };
         let deep = fmt.has_deep() && colour.deep;
         match fmt {
