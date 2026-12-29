@@ -64,6 +64,18 @@ pub fn with_pointer(ui: &egui::Ui, id: egui::Id, text: &str) {
     egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id, egui::PopupAnchor::Pointer).show(|ui| ui.label(text));
 }
 
+/// Words left where something was just refused: `at` the drop, for as long as a status message stays. `why` is None once
+/// there is nothing to say. False once they are gone, so the caller can let go of them.
+pub fn left_at(ui: &egui::Ui, id: &str, at: egui::Pos2, why: Option<&str>) -> bool {
+    // Asked with "" too, which starts the time again for the next refusal, also one in the same words.
+    let shown = theme::message_fresh(ui, id, why.unwrap_or_default());
+    if let Some(why) = why.filter(|_| shown) {
+        let id = egui::Id::unique(("kiln_left_tip", id));
+        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id, egui::PopupAnchor::Position(at)).show(|ui| ui.label(why));
+    }
+    shown
+}
+
 /// A title and a plain sentence, on egui's own timing. Use it on everything that is not obvious.
 pub fn titled(resp: egui::Response, title: &str, body: &str) -> egui::Response {
     resp.on_hover_ui(|ui| {
