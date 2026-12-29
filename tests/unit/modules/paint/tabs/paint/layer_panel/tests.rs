@@ -116,3 +116,75 @@ fn delete_counts_as_pressed_after_an_action_took_it() {
     assert!(seen(egui::Key::Delete));
     assert!(!seen(egui::Key::Enter), "Enter in the command palette is not Delete");
 }
+
+/// A picture of the Layers panel for `tools/shots.sh`, in a dock as wide as it starts and in the narrowest one: clipped
+/// layers, folders, blend modes; then its list of blend modes, and two layers being dragged into a folder.
+#[test]
+#[ignore = "screenshots: run by tools/shots.sh"]
+fn shots_layers() {
+    use crate::modules::{Shared, TabCtx};
+    use crate::test_support::shots;
+    let (gpu, rs) = shots::gpu();
+    let size = shots::SIZES[0];
+    let Some(dir) = shots::dir(size) else { return };
+    for (width, name) in [(size::DOCK_SIDE.default, "wide"), (size::DOCK_SIDE.min, "narrow")] {
+        let mut shared = Shared::default();
+        let mut paint = Paint::new(&gpu, &rs);
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        let id = paint.add_tex(&mut cx, "layers", 64, 64, [210u8, 190, 170, 255].repeat(64 * 64));
+        let mut doc = paint.load_doc(&cx, id).unwrap();
+        paint.canvases.cur = Some(id);
+        let spot = |k: usize| -> Vec<u8> {
+            (0..64 * 64).flat_map(|i| [(k * 40) as u8, 90, 160, if (i % 64) / 8 % 3 == k % 3 { 255 } else { 0 }]).collect()
+        };
+        let layers = [
+            ("Skin", 0, 1.0, false),
+            ("Skin shade", 1, 0.6, true),
+            ("Blush on both cheeks", 10, 1.0, true),
+            ("Hair", 0, 1.0, false),
+            ("Hair light", 23, 0.45, true),
+            ("Line art", 0, 1.0, false),
+        ];
+        for (k, (name, mode, opacity, clipped)) in layers.into_iter().enumerate() {
+            doc.stack.add(&mut doc.buf, Some(spot(k)), Some(name.into()));
+            let l = &mut doc.stack.list[k + 1];
+            (l.mode, l.opacity, l.clipped) = (mode, opacity, clipped);
+        }
+        let uid = |d: &Doc, name: &str| d.stack.list.iter().find(|l| l.name == name).unwrap().uid;
+        let face = [uid(&doc, "Skin"), uid(&doc, "Skin shade"), uid(&doc, "Blush on both cheeks")];
+        doc.stack.group(&mut doc.buf, &face);
+        let k = doc.stack.list.iter().position(|l| l.name == "Hair light").unwrap();
+        doc.stack.switch(&mut doc.buf, k);
+        paint.layer_list.layer_marks = [uid(&doc, "Hair"), uid(&doc, "Line art")].into();
+        paint.layer_list.layer_marks_doc = Some(id);
+        let mut driver = shots::Driver::themed(&rs, size);
+        let mut draw = |ui: &mut egui::Ui| {
+            ui.painter().rect_filled(ui.max_rect(), 0.0, crate::theme::BACKGROUND);
+            let dock = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(width, 460.0));
+            ui.painter().rect_filled(dock, 0.0, crate::theme::DOCK);
+            let inner = egui::UiBuilder::new().max_rect(dock.shrink2(egui::vec2(size::INSET, 0.0)));
+            paint.layer_panel(&mut ui.new_child(inner), &mut doc);
+        };
+        driver.run(8, vec![], &mut draw);
+        driver.save(&dir.join(format!("window_paint_layers_{name}.png")));
+        let place = |driver: &shots::Driver, label: &str| driver.nodes().into_iter().find(|n| n.label == label).map(|n| n.rect.center());
+        if let Some(at) = place(&driver, "Lighter colour") {
+            driver.click(at, egui::PointerButton::Primary, &mut draw);
+            driver.save(&dir.join(format!("window_paint_layers_{name}_modes.png")));
+            driver.escape(&mut draw);
+        }
+        let (Some(hair), Some(folder)) = (place(&driver, "Hair"), place(&driver, "Folder 1")) else {
+            panic!("the rows are named: {:?}", driver.nodes());
+        };
+        let press = egui::Event::PointerButton {
+            pos: hair,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        };
+        driver.run(1, vec![egui::Event::PointerMoved(hair), press], &mut draw);
+        driver.run(2, vec![egui::Event::PointerMoved(hair + egui::vec2(0.0, 20.0))], &mut draw);
+        driver.run(4, vec![egui::Event::PointerMoved(folder)], &mut draw);
+        driver.save(&dir.join(format!("window_paint_layers_{name}_drag.png")));
+    }
+}
