@@ -390,16 +390,17 @@ struct RailFit {
     one_column: f32,
 }
 
-/// The width of a rail of `columns` buttons across: equal gaps between and outside them.
-pub fn rail_w(columns: usize) -> f32 {
-    columns as f32 * size::TOOL_BUTTON + (columns + 1) as f32 * size::GAP_S
+/// The width of a rail of `columns` buttons across: equal gaps between and outside them, and `bar` for the scrollbar
+/// that floats in the room every scroll area keeps for it (`scroll_bar_room`), so it never covers a button.
+pub fn rail_w(columns: usize, bar: f32) -> f32 {
+    columns as f32 * size::TOOL_BUTTON + (columns + 1) as f32 * size::GAP_S + bar
 }
 
 /// How wide the rail `id` wants its column to be: one button, or two when one column did not fit its height
 /// (the drawing-app habit: a short window shows the tools in two columns instead of hiding some).
 pub fn rail_width(ctx: &egui::Context, id: &str) -> f32 {
     let auto = ctx.data(|d| d.get_temp::<RailFit>(rail_id(id))).map_or(1, |f| f.columns.max(1));
-    rail_w(rail_chosen(ctx, id).unwrap_or(auto))
+    rail_w(rail_chosen(ctx, id).unwrap_or(auto), super::scroll_bar_room(&ctx.style().spacing.scroll))
 }
 
 /// The most columns a rail can be dragged out to.
@@ -415,8 +416,8 @@ pub fn rail_chosen(ctx: &egui::Context, id: &str) -> Option<usize> {
 }
 
 /// The columns a rail dragged to `width` holds: the nearest whole number of buttons, 1 to `RAIL_MAX_COLUMNS`.
-pub fn rail_columns_for(width: f32) -> usize {
-    ((width - size::GAP_S) / (size::TOOL_BUTTON + size::GAP_S)).round().clamp(1.0, RAIL_MAX_COLUMNS as f32) as usize
+pub fn rail_columns_for(width: f32, bar: f32) -> usize {
+    ((width - size::GAP_S - bar) / (size::TOOL_BUTTON + size::GAP_S)).round().clamp(1.0, RAIL_MAX_COLUMNS as f32) as usize
 }
 
 /// A module's tool column: a `rail` in its own strip at the left edge. Returns the width it took.
@@ -440,9 +441,9 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     let columns = chosen.unwrap_or(fit.columns.max(1));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Center)));
     child.set_clip_rect(top.intersect(ui.clip_rect()));
-    child.spacing_mut().scroll.floating = true;
-    child.spacing_mut().scroll.bar_width = size::GAP_S;
-    child.spacing_mut().scroll.content_margin = egui::Margin::ZERO;
+    // The shared scroll style: the bar floats in the room it keeps on the right (`content_margin`), which `rail_w`
+    // already counts, so the buttons stay clear of it. (Zeroing the margin here put the bar over the buttons.)
+    let bar = super::scroll_bar_room(&ui.spacing().scroll);
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.add_space(size::GAP_S);
         let start = ui.cursor().top();
@@ -452,7 +453,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
                 body(ui, 1);
             });
         } else {
-            let w = rail_w(columns) - 2.0 * size::GAP_S;
+            let w = rail_w(columns, bar) - bar - 2.0 * size::GAP_S;
             let x = ui.max_rect().center().x - w / 2.0;
             let r = Rect::from_min_size(pos2(x, start), vec2(w, f32::INFINITY));
             let mut grid =
@@ -493,7 +494,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     } else if resp.dragged()
         && let Some(p) = ui.ctx().pointer_latest_pos()
     {
-        let want = rail_columns_for(p.x - full.left());
+        let want = rail_columns_for(p.x - full.left(), bar);
         if Some(want) != chosen && !(chosen.is_none() && want == columns) {
             ui.ctx().data_mut(|d| d.insert_persisted(rail_chosen_id(id), want));
             crate::ui::pointer::discard_pass(ui.ctx(), "the rail was resized");

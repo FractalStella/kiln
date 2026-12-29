@@ -43,11 +43,12 @@ fn a_slot_not_measured_yet_still_gets_a_place() {
 #[test]
 fn a_dragged_rail_holds_whole_columns_from_one_to_three() {
     // `super::*` is theme::bars.
+    let bar = 14.0;
     for c in 1..=RAIL_MAX_COLUMNS {
-        assert_eq!(rail_columns_for(rail_w(c)), c, "a rail {c} columns wide stays {c}");
+        assert_eq!(rail_columns_for(rail_w(c, bar), bar), c, "a rail {c} columns wide stays {c}");
     }
-    assert_eq!(rail_columns_for(4.0), 1, "the narrowest rail is one vertical line of buttons");
-    assert_eq!(rail_columns_for(2000.0), RAIL_MAX_COLUMNS);
+    assert_eq!(rail_columns_for(4.0, bar), 1, "the narrowest rail is one vertical line of buttons");
+    assert_eq!(rail_columns_for(2000.0, bar), RAIL_MAX_COLUMNS);
 }
 
 fn draw(ctx: &egui::Context, add: impl FnMut(&mut egui::Ui)) {
