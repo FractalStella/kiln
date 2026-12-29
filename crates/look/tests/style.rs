@@ -57,6 +57,20 @@ fn panels_let_a_picture_through_only_while_there_is_one() {
     assert_eq!(ctx.global_style().visuals.panel_fill, DOCK);
 }
 
+#[test]
+fn egui_paints_nothing_in_its_own_greys() {
+    let ctx = kiln();
+    // A colour of egui's own look is a grey; none of Kiln's surfaces is.
+    let v = &ctx.global_style().visuals;
+    let widgets = [&v.widgets.noninteractive, &v.widgets.inactive, &v.widgets.hovered, &v.widgets.active, &v.widgets.open];
+    let fills = widgets.iter().flat_map(|w| [w.bg_fill, w.weak_bg_fill]);
+    let others =
+        [v.panel_fill, v.window_fill, v.extreme_bg_color, v.faint_bg_color, v.code.bg_color, v.text_edit_bg_color(), v.selection.bg_fill];
+    for colour in fills.chain(others) {
+        assert!(colour.r() != colour.g() || colour.g() != colour.b(), "{colour:?}");
+    }
+}
+
 /// Every family Kiln uses.
 fn families() -> [FontFamily; 5] {
     [FontFamily::Proportional, FontFamily::Monospace, fonts::medium(), fonts::display(), fonts::logo()]

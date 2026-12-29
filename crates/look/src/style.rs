@@ -109,6 +109,7 @@ fn visuals(v: &mut Visuals) {
     v.extreme_bg_color = BAR;
     v.text_edit_bg_color = Some(FIELD);
     v.faint_bg_color = BAR;
+    v.code.bg_color = BAR;
     v.window_stroke = Stroke::new(BORDER, SEPARATOR);
     v.window_corner_radius = CornerRadius::from(ROUND);
     v.menu_corner_radius = CornerRadius::same(3);
