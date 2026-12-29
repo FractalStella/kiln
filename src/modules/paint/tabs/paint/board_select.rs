@@ -35,9 +35,6 @@ impl Picked {
     pub(super) fn clear(&mut self) {
         *self = Picked::default();
     }
-    pub(super) fn boxing(&self) -> bool {
-        self.band.is_some()
-    }
 }
 
 /// One click on a node or a name tab: Shift adds it or takes it off.

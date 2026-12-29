@@ -1,7 +1,6 @@
 use super::super::links_ui::tests::paint_ui;
 use super::super::nodes::Kind;
 use super::*;
-use crate::gpu::Gpu;
 use crate::modules::{Shared, TabCtx};
 use egui::{Event, Modifiers, pos2};
 
