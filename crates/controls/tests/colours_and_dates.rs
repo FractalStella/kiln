@@ -192,6 +192,10 @@ fn the_numbers_of_a_colour_card_look_like_fields() {
     let mut add = |ui: &mut egui::Ui| colour::button(ui, &mut paint, "Paint").rect.center();
     let at = screen.settle(&mut add);
     screen.click(at, &mut add);
+    // The card fades in.
+    for _ in 0..5 {
+        screen.settle(&mut add);
+    }
     let shapes = screen.shapes(|ui| {
         add(ui);
     });
