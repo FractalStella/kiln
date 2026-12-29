@@ -67,7 +67,7 @@ pub const PAGE_GAP: f32 = 16.0;
 pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
     (width - scroll_bar_room(&ui.spacing().scroll) - gap).max(0.0)
 }
-pub(super) fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
+fn scroll_bar_room(bar: &egui::style::ScrollStyle) -> f32 {
     bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin
 }
 /// `add` with no more than `width` of the room: a text it cuts ends there.
