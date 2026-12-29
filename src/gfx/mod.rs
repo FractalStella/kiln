@@ -3,6 +3,7 @@ pub mod brush;
 pub mod colour_blend;
 pub mod gfx3d;
 pub mod gpu;
+pub mod lettering;
 pub mod letters;
 pub mod pigment;
 pub mod retro;
