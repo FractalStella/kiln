@@ -89,7 +89,9 @@ fn a_smooth_resize_and_a_new_layer_stay_in_the_colours() {
     let (mut s, mut b) = canvas([0, 0, 0, 255]);
     b.px[..4].copy_from_slice(&[255, 0, 0, 255]);
     index(&mut s, &mut b, Slots::new(&[RED, BLACK], None));
-    s.reshape(&mut b, ("fit", "Resize"), super::super::Remap::framed((1.0, 1.0), (0, 0)), |i| ops::resize_bicubic(i, 150, 9));
+    s.reshape(&mut b, ("fit", "Resize"), super::super::Remap::framed((1.0, 1.0), (0, 0)), |i| {
+        super::super::super::ops::resize_bicubic(i, 150, 9)
+    });
     let known = |b: &PixBuf| b.px.chunks(4).all(|p| p[3] == 0 || p[..3] == RED || p[..3] == BLACK);
     assert!(known(&b));
     s.add(&mut b, Some([90, 80, 70, 255].repeat(150 * 9)), None);

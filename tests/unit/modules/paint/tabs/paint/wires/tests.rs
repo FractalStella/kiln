@@ -156,7 +156,7 @@ fn a_cut_wire_leaves_the_picture_and_undo_brings_it_back() {
     b.wire(ids[0], ids[1]);
     let Dot::Layer(uid) = b.paint.joined.links.arrows[0].into else { panic!("a wire into a canvas goes to a layer") };
     let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
-    b.paint.unwire(&cx, &mut None, ids[1], uid);
+    b.paint.unwire(&cx, &mut None, ids[1], Dot::Layer(uid));
     b.frames(1);
     assert!(b.paint.joined.links.arrows.is_empty());
     assert!(b.kind(ids[1]) == LayerKind::Pixels);
@@ -310,7 +310,7 @@ fn a_wire_into_a_closed_canvas_is_cut() {
     let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
     let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
-    b.paint.unwire(&cx, &mut None, ids[1], uid);
+    b.paint.unwire(&cx, &mut None, ids[1], Dot::Layer(uid));
     b.frames(2);
     assert!(b.paint.joined.links.arrows.is_empty());
 }
