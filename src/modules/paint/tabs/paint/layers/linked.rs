@@ -8,7 +8,7 @@ use super::super::lasso;
 use super::super::links::End;
 use super::super::ops::Img;
 use super::super::warp::quad_at;
-use super::{Correction, Layer, Only, Stack};
+use super::{Correction, Only, Stack};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
