@@ -164,7 +164,11 @@ fn shots_paint_canvas_list() {
             egui::Area::new(egui::Id::unique("shot_canvas_list")).fixed_pos(pos2(420.0, 80.0)).order(egui::Order::Foreground).show(
                 ui.ctx(),
                 |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| paint.gallery(ui, &mut cx, &mut None));
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        // As a menu does: egui gives a new area 400 points at most.
+                        ui.set_max_height(crate::ui::menu::work_area(ui.ctx()).height());
+                        paint.gallery(ui, &mut cx, &mut None);
+                    });
                 },
             );
         }
