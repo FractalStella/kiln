@@ -25,7 +25,8 @@ const RIGHT_W: f32 = 380.0;
 /// The two columns with room for the gaps between them; without it the window scrolled sideways.
 const WINDOW_W: f32 = LEFT_W + RIGHT_W + theme::SPACE_L * 3.0;
 const LIST_H: f32 = 340.0;
-/// Width of the Width and Height fields, the same so they line up.
+/// Width of the Width, Height and Resolution fields, the same so they line up. Wider than `size::NUMBER_W`, which
+/// is too narrow for "4800 px/in".
 const FIELD_W: f32 = 110.0;
 /// The box the canvas preview is fitted into.
 const PREVIEW: f32 = 64.0;
@@ -683,7 +684,7 @@ fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
     let p = ui.painter();
     paint_fill(p, rect.shrink(3.0), fill);
     let ring = if picked {
-        theme::ACCENT
+        theme::SELECTED_EDGE
     } else if r.hovered() {
         theme::TEXT_MUTED
     } else {
