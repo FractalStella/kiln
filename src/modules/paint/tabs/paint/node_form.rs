@@ -148,14 +148,15 @@ impl Paint {
                     });
                     row.on_hover_text(name);
                 }
-                // Only PNG pages can be packed or not.
-                Set::Tick { .. }
-                    if node.kind == Kind::Booklet && n == ONE_ZIP && BookFmt::ALL[node.picked(0).min(3)] != BookFmt::Pictures => {}
                 Set::Tick { name, .. } => {
                     let mut on = node.ticked(n);
                     // A canvas would change with every stroke on the picture the colours are from.
                     let free = node.kind != Kind::Palette || !on || !self.joined.links.colours_a_canvas(node.id);
-                    let why = "A canvas takes these colours, so the palette keeps them";
+                    let mut why = "A canvas takes these colours, so the palette keeps them";
+                    let mut free = free;
+                    if node.kind == Kind::Booklet && n == ONE_ZIP && BookFmt::ALL[node.picked(0).min(3)] != BookFmt::Pictures {
+                        (free, why) = (false, "Only PNG pages can go into a ZIP");
+                    }
                     if theme::enabled_group(ui, free, why, |ui| theme::kit::checkbox(ui, &mut on, name).changed()).inner {
                         node.set(n, f32::from(u8::from(on)));
                     }

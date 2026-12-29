@@ -102,7 +102,8 @@ impl Paint {
             // The files of the artboard have the names their nodes say.
             let named = !matches!(picked, Out::Board(_));
             let mut of_node = match picked {
-                Out::Board(Some(n)) => board.iter().find(|l| l.node == n).map_or(String::new(), |l| l.file.clone()),
+                Out::Board(Some(n)) => board.iter().find(|l| l.node == n).map_or(String::new(), |l| l.stem.clone()),
+                Out::Board(None) => "Each node's own name".to_string(),
                 _ => String::new(),
             };
             crate::theme::enabled_group(ui, named, "Its node on the artboard names this file", |ui| {
@@ -151,7 +152,7 @@ impl Paint {
             out = export_card::formats(ui, &mut picked, &list);
             let stem = if name.trim().is_empty() { "texture" } else { name.trim() };
             let (what, saves) = match out {
-                Out::File(f) => (format!("This canvas, {} ({} × {})", own, d.buf.w, d.buf.h), format!("{stem}.{}", f.ext())),
+                Out::File(f) => (format!("This canvas, {} ({} × {} px)", own, d.buf.w, d.buf.h), format!("{stem}.{}", f.ext())),
                 Out::Timelapse(f) => (format!("The recording of {own}"), format!("{stem}.{}", f.ext())),
                 Out::Booklet(f) => {
                     let names = if f == BookFmt::Pictures && !zip { page_names(stem, pages) } else { vec![format!("{stem}.{}", f.ext())] };
