@@ -214,6 +214,9 @@ impl Paint {
             self.joined.pull = None;
             self.joined.drop = None;
         }
+        if self.board.sel.len() > 0 && crate::theme::esc(ctx) {
+            self.board.sel.clear();
+        }
     }
 
     /// An arrow or its menu has the pointer, so nothing under it does.

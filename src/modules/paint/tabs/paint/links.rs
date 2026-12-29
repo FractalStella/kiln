@@ -289,6 +289,36 @@ impl Links {
         self.nodes.retain(|n| n.id != id);
         self.arrows.retain(|a| a.from != End::Node(id) && a.to != End::Node(id));
     }
+    /// Copies of the nodes, a little aside, with the wires between them and those that come into them. Wires that go
+    /// out to the rest stay with the originals, as a dot takes one.
+    pub fn duplicate_nodes(&mut self, ids: &[u32]) -> Vec<u32> {
+        let mut copies = std::collections::BTreeMap::new();
+        for id in ids {
+            let Some(node) = self.node(*id).cloned() else { continue };
+            let aside = node.width / 8;
+            let new = self.add_node(node.kind, [node.at[0] + aside, node.at[1] + aside], node.width);
+            if let Some(n) = self.node_mut(new) {
+                *n = Node { id: new, at: n.at, ..node };
+            }
+            copies.insert(*id, new);
+        }
+        let copy = |end: End| match end {
+            End::Node(id) => copies.get(&id).map(|n| End::Node(*n)),
+            End::Canvas(_) => None,
+        };
+        let wires: Vec<Arrow> = self
+            .arrows
+            .iter()
+            .filter_map(|a| match (copy(a.from), copy(a.to)) {
+                (Some(from), Some(to)) => Some(Arrow { from, to, ..*a }),
+                // A page has one wire out of its pin, which the original keeps.
+                (None, Some(to)) if a.into != Dot::Page => Some(Arrow { to, ..*a }),
+                _ => None,
+            })
+            .collect();
+        self.arrows.extend(wires);
+        copies.into_values().collect()
+    }
     /// The canvas is gone from the project: the pages beside it are joined.
     pub fn remove_canvas(&mut self, id: u32) {
         let (before, after) = (self.previous(id), self.next(id));
