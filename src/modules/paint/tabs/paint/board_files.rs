@@ -154,6 +154,13 @@ impl Paint {
         nodes.into_iter().map(one).collect()
     }
 
+    /// Whether a Booklet node saves the booklet that `canvas` is in.
+    pub(super) fn has_book_node(&self, canvas: u32) -> bool {
+        let links = &self.joined.links;
+        let books = links.nodes.iter().filter(|n| n.kind == Kind::Booklet).flat_map(|n| links.inputs(n.id));
+        books.filter_map(|from| if let End::Canvas(c) = from { Some(c) } else { None }).any(|c| links.chain(c).contains(&canvas))
+    }
+
     pub(super) fn file_name_of(&self, cx: &TabCtx, node: &Node) -> String {
         format!("{}.{}", self.file_stem(cx, node), extension(node))
     }
@@ -193,7 +200,7 @@ impl Paint {
             );
         } else if !names.is_empty() {
             self.joined.sending = Sending(Some((all, None)));
-            crate::ui::files::export_folder(FOLDER, || crate::ui::files::Dialog::new().set_title("Folder for the board's files"));
+            crate::ui::files::export_folder(FOLDER, || crate::ui::files::Dialog::new().set_title("Folder for the artboard's files"));
         }
     }
 

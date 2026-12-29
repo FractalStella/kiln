@@ -29,5 +29,5 @@ A node reads pictures and never changes them. Wire what it gives into a canvas, 
 # Pages of a booklet
 The gold pins join canvases in reading order. Right-click a canvas's name to make it a cover or a double page.
 
-# Files from the board
-A File node is a picture in one or more sizes, and a Booklet node takes the pin of any page. Export lists both under Board.
+# Files from the artboard
+A File node is a picture in one or more sizes, and a Booklet node takes the pin of any page. Export lists both under Artboard.

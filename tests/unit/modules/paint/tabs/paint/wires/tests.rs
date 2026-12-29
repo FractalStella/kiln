@@ -314,3 +314,15 @@ fn a_wire_into_a_closed_canvas_is_cut() {
     b.frames(2);
     assert!(b.paint.joined.links.arrows.is_empty());
 }
+
+#[test]
+fn a_booklet_node_reads_the_pages_joined_with_its_own() {
+    let (mut b, ids) = Bench::new(&[RED, WHITE]);
+    let links = &mut b.paint.joined.links;
+    links.connect(End::Canvas(ids[0]), End::Canvas(ids[1])).unwrap();
+    let book = links.add_node(Kind::Booklet, [0, 0], 100);
+    links.connect(End::Canvas(ids[1]), End::Node(book)).unwrap();
+    b.paint.board.board_on = true;
+    b.until(|b| matches!(b.paint.joined.nodes.made(book), Some(nodes::Made::Print(_))));
+    assert!(b.paint.has_book_node(ids[0]) && b.paint.has_book_node(ids[1]));
+}

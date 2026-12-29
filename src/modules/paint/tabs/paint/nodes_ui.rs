@@ -5,13 +5,13 @@ use super::dots::Carries;
 use super::dots_ui::Spot;
 use super::links::End;
 use super::links_ui::Want;
-use super::nodes::{Kind, Made, Node};
+use super::nodes::{Kind, Made, Node, WORKING};
 use super::*;
 use crate::theme::{self, text};
 use crate::ui::menu;
 
 /// A node's width in its own units.
-pub(super) const WIDTH: f32 = 220.0;
+pub(super) const WIDTH: f32 = 256.0;
 const HEAD: f32 = 26.0;
 pub(super) const PAD: f32 = 8.0;
 const ROUND: f32 = 6.0;
@@ -32,7 +32,7 @@ const INDENT: f32 = 12.0;
 pub(super) const ROW: f32 = 22.0;
 /// A node this small on screen is only its title and what it shows: its other words would not be read, and its dots,
 /// which keep their size, would not fit their rows.
-const WORDS_FROM: f32 = 0.68;
+const WORDS_FROM: f32 = 0.9;
 /// The title of a small node keeps this height and this size of words on screen, as far as the node has room.
 const SMALL_HEAD: f32 = 20.0;
 const SMALL_HEAD_PART: f32 = 0.4;
@@ -40,6 +40,8 @@ const SMALL_WORDS: f32 = 0.85;
 /// How much of its colour a title and an edge have over the dock's.
 const TITLE_TINT: f32 = 0.42;
 const EDGE_TINT: f32 = 0.55;
+/// A node that works longer than this says so while it still shows what it had.
+const SLOW: Duration = Duration::from_millis(400);
 /// How narrow and how wide a node can be made, in board pixels.
 const WIDTHS: [i32; 2] = [32, 8192];
 
@@ -51,6 +53,21 @@ pub(super) fn unit(node: ERect) -> f32 {
 /// Whether a node is large enough on screen for its rows and words.
 pub(super) fn open(node: ERect) -> bool {
     unit(node) >= WORDS_FROM
+}
+
+/// The largest part of `free` that `over` leaves.
+fn beside(free: ERect, over: ERect) -> ERect {
+    if !free.intersects(over) {
+        return free;
+    }
+    let parts = [
+        ERect::from_min_max(free.min, pos2(over.left(), free.bottom())),
+        ERect::from_min_max(pos2(over.right(), free.top()), free.max),
+        ERect::from_min_max(free.min, pos2(free.right(), over.top())),
+        ERect::from_min_max(pos2(free.left(), over.bottom()), free.max),
+    ];
+    let area = |r: &ERect| r.width().max(0.0) * r.height().max(0.0);
+    parts.into_iter().max_by(|a, b| area(a).total_cmp(&area(b))).filter(ERect::is_positive).unwrap_or(ERect::NOTHING)
 }
 
 /// The title of a node on screen.
@@ -139,10 +156,13 @@ impl Paint {
         self.joined.naming = false;
         let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
         self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
-        for node in self.joined.links.nodes.clone() {
-            let rect = self.node_rect(&node);
+        let nodes = self.joined.links.nodes.clone();
+        for (n, node) in nodes.iter().enumerate() {
+            let rect = self.node_rect(node);
             if rect.intersects(self.view.canvas_rect) {
-                held |= self.node_ui(ui, cx, &node, rect);
+                let over = nodes[n + 1..].iter().map(|o| self.node_rect(o)).filter(|o| o.intersects(rect));
+                let free = over.fold(rect.intersect(self.view.canvas_rect), beside);
+                held |= self.node_ui(ui, cx, node, rect, free);
                 written |= self.joined.writing == Some(node.id);
             }
         }
@@ -154,8 +174,8 @@ impl Paint {
         }
     }
 
-    /// Draws one node; true while it is dragged or sized.
-    fn node_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, rect: ERect) -> bool {
+    /// Draws one node, whose controls have `free` of it; true while it is dragged or sized.
+    fn node_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, rect: ERect, free: ERect) -> bool {
         let k = unit(rect);
         let clip = self.view.canvas_rect;
         let painter = ui.painter_at(clip);
@@ -184,9 +204,18 @@ impl Paint {
         let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
         painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
         let icon = theme::size::ICON * k;
+        let slow = self.joined.nodes.working_for(node.id).is_some_and(|t| {
+            ui.ctx().request_repaint_after(SLOW.saturating_sub(t));
+            t >= SLOW
+        });
+        // What it shows is from before a change: it says so when the new one takes its time.
+        let label = if slow { format!("{label} · {WORKING}") } else { label.to_string() };
+        let label = label.as_str();
         let words = open(rect);
         if !words {
-            body.clone().on_hover_text(label);
+            let says = self.joined.nodes.made(node.id).is_none() && !matches!(node.kind, Kind::Note | Kind::Layers);
+            let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
+            body.clone().on_hover_text(tip);
             // Clear of the dots, which stand at the title here.
             let at = head.left_center() + vec2(PAD, 0.0);
             let room = head.width() - PAD * 2.0;
@@ -210,7 +239,7 @@ impl Paint {
         let mut gone = false;
         if words {
             let rows = HEAD + self.node_rows(node) + PAD;
-            self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k);
+            self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
             let spot =
                 ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
             let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
@@ -229,7 +258,8 @@ impl Paint {
 
         let grip = ERect::from_min_max(rect.max - egui::Vec2::splat(GRIP * k.max(1.0)), rect.max).intersect(clip);
         let size = ui.interact(grip, egui::Id::unique(("paint_board_node_size", node.id)), Sense::drag());
-        let size = theme::kit::name(ui, size, "Resize this node").on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+        let size =
+            theme::kit::name(ui, size, "Resize this node").on_hover_cursor(egui::CursorIcon::ResizeNwSe).on_hover_text("Drag to resize");
         if size.hovered() || size.dragged() {
             for part in [0.4, 0.8] {
                 let d = grip.size() * part;
@@ -369,6 +399,7 @@ impl Paint {
         if grip.is_positive() {
             let resp = ui.interact(grip, id, Sense::drag());
             let resp = theme::kit::name(ui, resp, "The line between the two pictures").on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            let resp = resp.on_hover_text("Drag to show more of one picture");
             if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
                 at = ((p.x - room.left()) / room.width().max(1.0)).max(0.0).min(1.0);
                 ui.data_mut(|d| d.insert_temp(id, at));
@@ -502,3 +533,7 @@ fn share_bar(painter: &egui::Painter, bar: ERect, colours: &nodes::Shares) {
         x = next;
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/nodes_ui/tests.rs"]
+mod tests;

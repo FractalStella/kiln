@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 pub mod batch;
 mod colours;
@@ -317,11 +318,14 @@ struct Shown {
     failed: bool,
 }
 
+/// What a node at work says.
+pub const WORKING: &str = "Working…";
+
 /// What the nodes have worked out.
 #[derive(Default)]
 pub struct Nodes {
     shown: HashMap<u32, Shown>,
-    working: HashMap<u32, (Asked, Option<Pending<Worked>>)>,
+    working: HashMap<u32, (Asked, Option<Pending<Worked>>, Instant)>,
     /// The line art each Flat colours node read: reading it takes far longer than colouring it.
     read: HashMap<u32, flats::Read>,
 }
@@ -336,11 +340,15 @@ impl Nodes {
     pub fn looked(&self, node: u32) -> Option<&Looked> {
         self.shown.get(&node)?.looked.as_deref()
     }
+    /// How long a node has been at work.
+    pub fn working_for(&self, node: u32) -> Option<Duration> {
+        Some(self.working.get(&node)?.2.elapsed())
+    }
     /// What a node with nothing to show says.
     pub fn says(&self, node: &Node) -> &'static str {
         match self.shown.get(&node.id) {
-            Some(s) if s.failed => "This could not be worked out",
-            _ if self.working.contains_key(&node.id) => "Working…",
+            Some(s) if s.failed => "Did not work: try another setting",
+            _ if self.working.contains_key(&node.id) => WORKING,
             _ => node.kind.spec().wants,
         }
     }
@@ -363,7 +371,7 @@ impl Nodes {
     /// Works the node out again when what it reads has changed. What it showed and gave stays until the answer is there.
     pub fn refresh(&mut self, ctx: &egui::Context, mut job: Job) {
         let id = job.node.id;
-        if let Some((_, slot)) = self.working.get_mut(&id) {
+        if let Some((_, slot, _)) = self.working.get_mut(&id) {
             let Some(worked) = background::done(slot) else { return };
             // What takes it does so in the next frame.
             ctx.request_repaint();
@@ -383,7 +391,7 @@ impl Nodes {
                 _ => None,
             };
             let outs = outs.into_iter().map(|v| v.map(|value| Passed { rev: new_version(), value })).collect();
-            if let Some((asked, _)) = self.working.remove(&id) {
+            if let Some((asked, ..)) = self.working.remove(&id) {
                 self.shown.insert(id, Shown { asked, made, outs: Some(outs), looked, texture, failed });
             }
         }
@@ -397,7 +405,7 @@ impl Nodes {
             }
         }
         job.read = self.read.get(&id).cloned();
-        self.working.insert(id, (asked, Some(background::start(move || job.run()))));
+        self.working.insert(id, (asked, Some(background::start(move || job.run())), Instant::now()));
     }
     /// Lets go of what nodes that are gone showed.
     pub fn keep(&mut self, there: impl Fn(u32) -> bool) {

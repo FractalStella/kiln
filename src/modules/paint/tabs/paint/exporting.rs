@@ -69,7 +69,9 @@ impl Paint {
             Out::Board(None) => board.len() > 1,
             _ => true,
         };
-        if !there(picked) {
+        // One way to save a booklet: its node, when it has one.
+        let own_node = !board.is_empty() && doc.as_ref().is_some_and(|d| self.has_book_node(d.id));
+        if !there(picked) || own_node && matches!(picked, Out::Booklet(_)) {
             picked = Out::File(ExportFmt::Png);
         }
         let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file, a timelapse or a booklet")
@@ -86,10 +88,11 @@ impl Paint {
             // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
             let linear = cx.shared.texture(d.id).is_some_and(|t| t.tags.linear);
             let frames = d.stack.frames().len();
-            // The files of the board have the names their nodes say.
-            if !matches!(picked, Out::Board(_)) {
+            // The files of the artboard have the names their nodes say.
+            let named = !matches!(picked, Out::Board(_));
+            crate::theme::enabled_group(ui, named, "Its node on the artboard names this file", |ui| {
                 export_card::name_row(ui, &mut name, "my_picture");
-            }
+            });
             // Why each timelapse file cannot be saved, when it cannot.
             let why = FORMATS.map(|f| {
                 if recorded < MIN_FRAMES {
@@ -113,15 +116,20 @@ impl Paint {
             }
             list.extend(BookFmt::ALL.map(|f| {
                 let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet");
-                row.off_when(pages == 0, "Join this canvas to another one on the artboards first")
+                let why = if own_node {
+                    "Its Booklet node on the artboard saves it, below"
+                } else {
+                    "Join this canvas to another one on the artboards first"
+                };
+                row.off_when(pages == 0 || own_node, why)
             }));
             list.extend(board.iter().map(|l| {
-                let row = Format::new(Out::Board(Some(l.node)), &l.file, "As its node on the board is set").group("Board");
+                let row = Format::new(Out::Board(Some(l.node)), &l.file, "As its node on the artboard is set").group("Artboard");
                 row.off_when(l.off.is_some(), l.off.unwrap_or_default())
             }));
             if board.len() > 1 {
-                let row =
-                    Format::new(Out::Board(None), "Every file on the board", "All File and Booklet nodes, into one folder").group("Board");
+                let row = Format::new(Out::Board(None), "Every file on the artboard", "All File and Booklet nodes, into one folder")
+                    .group("Artboard");
                 list.push(row.off_when(ready == 0, "Join pictures to the File nodes first"));
             }
             out = export_card::formats(ui, &mut picked, &list);

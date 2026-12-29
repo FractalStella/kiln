@@ -9,9 +9,7 @@ use crate::theme::{self, BarSlider};
 use crate::ui::menu;
 use egui::emath::TSTransform;
 
-/// How wide the controls think the node is: enough for a curve. They are drawn smaller by as much as it is narrower.
-const FORM_W: f32 = 240.0;
-const FORM_PART: f32 = (WIDTH - PAD * 2.0) / FORM_W;
+const FORM_W: f32 = WIDTH - PAD * 2.0;
 /// The room controls are given to grow into.
 const FORM_ROOM: f32 = 4096.0;
 /// A row of the form, until it was drawn once and its height is known.
@@ -25,23 +23,24 @@ impl Paint {
         if rows == 0.0 {
             return 0.0;
         }
-        self.joined.forms.get(&node.id).copied().unwrap_or(rows * ROW) * FORM_PART + PAD
+        self.joined.forms.get(&node.id).copied().unwrap_or(rows * ROW) + PAD
     }
 
-    /// The settings of a node, from `at` on screen, with `k` points to one of the node's units.
-    pub(super) fn node_form(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, at: Pos2, k: f32) {
+    /// The settings of a node, from `at` on screen, with `k` points to one of the node's units. Its layer lies over the
+    /// whole board, so only `free` of the screen is drawn on, where nothing lies over the node.
+    pub(super) fn node_form(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, at: Pos2, k: f32, free: ERect) {
         if self.form_height(node) == 0.0 {
             return;
         }
         let ctx = ui.ctx().clone();
         let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", node.id)));
-        let on_screen = TSTransform::new(at.to_vec2(), k * FORM_PART);
+        let on_screen = TSTransform::new(at.to_vec2(), k);
         ctx.set_transform_layer(layer, on_screen);
         ctx.set_sublayer(ui.layer_id(), layer);
         let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W, FORM_ROOM));
         let form = egui::UiBuilder::new().id_salt(("paint_node_form", node.id)).layer_id(layer).max_rect(room);
         let mut form = ui.new_child(form.layout(egui::Layout::top_down(egui::Align::Min)));
-        form.set_clip_rect(on_screen.inverse() * self.view.canvas_rect);
+        form.set_clip_rect(on_screen.inverse() * free);
         form.spacing_mut().item_spacing.y = theme::size::GAP_M;
         form.spacing_mut().combo_width = FORM_W;
         let mut to = node.clone();
@@ -101,12 +100,11 @@ impl Paint {
 
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {
         let spec = node.kind.spec();
-        let tint = spec.used_for.colour();
         for (n, set) in spec.sets.iter().enumerate() {
             match *set {
                 Set::Amount { name, least, most, unit, .. } => {
                     let mut v = node.value(n);
-                    ui.add(BarSlider::new(&mut v, least..=most, name).icon("sliders", tint).suffix(unit).in_row());
+                    ui.add(BarSlider::new(&mut v, least..=most, name).suffix(unit).in_row());
                     if v != node.value(n) {
                         node.set(n, v);
                     }
@@ -147,7 +145,7 @@ impl Paint {
                             node.set(n, packed(c));
                         }
                         ui.label(name);
-                        if theme::btn(ui, "Brush colour").on_hover_text("Take the colour you paint with").clicked() {
+                        if theme::btn(ui, "Use brush colour").on_hover_text("Take the colour you paint with").clicked() {
                             node.set(n, packed(self.col.c1));
                         }
                     });

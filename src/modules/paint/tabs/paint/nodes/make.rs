@@ -20,7 +20,8 @@ const GRAIN: u32 = 1;
 impl Job {
     /// What comes in by dot `n`, the first joined first.
     fn inputs_of(&self, n: usize) -> impl Iterator<Item = &Value> {
-        self.inputs.iter().filter(move |(dot, _)| *dot == Dot::nth(n)).map(|(_, v)| &v.value)
+        let from = self.node.kind.takes().get(n).map(|t| t.dot(n));
+        self.inputs.iter().filter(move |(dot, _)| Some(*dot) == from).map(|(_, v)| &v.value)
     }
     fn pictures(&self, n: usize) -> Vec<&Pic> {
         self.inputs_of(n).filter_map(|v| if let Value::Picture(p) = v { Some(p) } else { None }).collect()

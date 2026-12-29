@@ -192,7 +192,7 @@ pub static SPECS: &[Spec] = &[
         sets: &[
             choice("What it draws", &["Clouds", "Paper", "Cells", "Waves", "Speed lines", "Focus lines"]),
             amount("Size", [4.0, 1000.0], 120.0, " px"),
-            amount("Another one", [1.0, 100.0], 1.0, ""),
+            amount("Variation", [1.0, 100.0], 1.0, ""),
             amount("Width", [16.0, 8192.0], 1024.0, " px"),
             amount("Height", [16.0, 8192.0], 1024.0, " px"),
         ],
@@ -222,13 +222,13 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Repair,
         label: "Repair",
-        glyph: "wrap",
+        glyph: "hole",
         used_for: NodeUse::Picture,
         tip: "Fills what the mask shows with what is around it",
         wants: "Join a picture and a mask",
         takes: &[one("Picture", &[Picture]), one("Mask", &[Mask])],
         gives: PICTURE_OUT,
-        sets: &[amount("Look around", [4.0, 200.0], 24.0, " px")],
+        sets: &[amount("Reach", [4.0, 200.0], 24.0, " px")],
     },
     Spec {
         kind: Kind::Tidy,
@@ -331,7 +331,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Shades,
         label: "Shades",
-        glyph: "opacity",
+        glyph: "rows",
         used_for: NodeUse::Colours,
         tip: "Lighter and darker steps of each colour",
         wants: "Join a palette or a picture",
@@ -365,7 +365,7 @@ pub static SPECS: &[Spec] = &[
         gives: &[gives("Shadows", Mask), gives("Middle", Mask), gives("Highlights", Mask)],
         sets: &[
             amount("Shadows to", [0.0, 100.0], 33.0, " %"),
-            amount("Highlights from", [0.0, 100.0], 66.0, " %"),
+            amount("Lights from", [0.0, 100.0], 66.0, " %"),
             amount("Edge", [0.0, 100.0], 20.0, " %"),
         ],
     },
@@ -425,7 +425,7 @@ pub static SPECS: &[Spec] = &[
         sets: &[
             choice("The point that stands still", &["Pivot: feet", "Pivot: middle", "Pivot: top left"]),
             choice("How they are laid out", &["Packed", "Places of one size"]),
-            amount("Space around", [0.0, 32.0], 1.0, " px"),
+            amount("Margin", [0.0, 32.0], 1.0, " px"),
             tick("Trim clear edges", true),
         ],
     },
@@ -438,7 +438,7 @@ pub static SPECS: &[Spec] = &[
         wants: "Join a sheet",
         takes: PICTURE_IN,
         gives: &PIECES,
-        sets: &[amount("Piece width", [4.0, 1024.0], 32.0, " px"), amount("Piece height", [4.0, 1024.0], 32.0, " px")],
+        sets: &[amount("Width", [4.0, 1024.0], 32.0, " px"), amount("Height", [4.0, 1024.0], 32.0, " px")],
     },
     Spec {
         kind: Kind::Directions,
@@ -465,7 +465,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Normals,
         label: "Normal map",
-        glyph: "light",
+        glyph: "axes",
         used_for: NodeUse::Sprite,
         tip: "For lights in a game: light parts stand out, dark ones are deep",
         wants: "Join a picture",
@@ -487,7 +487,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Match,
         label: "Colour match",
-        glyph: "opacity",
+        glyph: "chart",
         used_for: NodeUse::Check,
         tip: "How close the colours of each picture are to the first one's",
         wants: "Join two pictures or more",
@@ -520,7 +520,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::File,
         label: "File",
-        glyph: "png",
+        glyph: "export",
         used_for: NodeUse::Export,
         tip: "A picture that Export saves, in one size or several",
         wants: "Join a picture to this node first",

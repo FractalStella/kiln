@@ -91,7 +91,7 @@ impl Change {
         } else if a.guide != b.guide {
             ("onion", format!("{} {}", if a.guide { "Guide:" } else { "No guide:" }, a.name))
         } else if a.gives != b.gives {
-            ("nodes", format!("{} {}", if a.gives { "Board dot for" } else { "No board dot for" }, a.name))
+            ("nodes", format!("{} {}", if a.gives { "Artboard dot for" } else { "No artboard dot for" }, a.name))
         } else if a.flats != b.flats {
             ("scribble", format!("Scribbles on {}", a.name))
         } else if a.effects != b.effects {

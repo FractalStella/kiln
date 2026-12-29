@@ -114,7 +114,7 @@ fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
 }
 
 /// Why a correction layer that is wired to a node has no settings of its own.
-const FOLLOWS: &str = "This layer follows a node on the board: its settings are there";
+const FOLLOWS: &str = "This layer follows a node on the artboard: its settings are there";
 
 /// The quiet line under a layer's name, its look without a click (QA-0281): the blend mode, and the opacity below 100 %.
 /// Ruler layers have neither.
