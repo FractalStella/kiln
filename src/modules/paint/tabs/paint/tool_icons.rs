@@ -152,6 +152,12 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.line_segment([c + vec2(-5.0, -5.5), c + vec2(5.0, -5.5)], EStroke::new(2.0, col));
             p.line_segment([c + vec2(0.0, -5.5), c + vec2(0.0, 6.0)], EStroke::new(2.0, col));
         }
+        Icon::Tool(Tool::Panel) => {
+            // A comic page: one wide panel over two.
+            p.rect_stroke(sq(-6.5, -6.5, 13.0), 1.0, s, egui::StrokeKind::Middle);
+            p.line_segment([c + vec2(-6.5, -0.5), c + vec2(6.5, -0.5)], s);
+            p.line_segment([c + vec2(1.5, -0.5), c + vec2(-0.5, 6.5)], s);
+        }
         Icon::Tool(Tool::Select) => {
             let r = ERect::from_center_size(c, vec2(13.0, 11.0));
             for (a, b) in [

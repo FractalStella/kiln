@@ -57,10 +57,11 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Dialog, confirm question | `ui::dialog`: `Dialog`, `confirm`, `ask_text`, which also keep every click from what is behind; rare choices go under its "More" (`Dialog::more`) | same; none of Forge's windows draws its own |
 | Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `Question` for a button that asks GitHub something in the background, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, `tight_body` when it can give way more before a dock of a short column folds, and `work_share` when a side panel is itself a place of work) | same |
+| Lettering: styled words with outlines, shadows, glow, depth, bends, speech bubbles, and comic panels | `gfx/lettering`: `Lettering` (`Block`, `Bubble`, `Sheet`), `draw` to pixels, `fonts` (bundled, system and Fonts-module fonts, with samples), `styles` (ready-made looks) | Paint |
 | Blur of a mask or a picture at any radius | `gfx::box_blur::blur`, with what lies beyond the edge | the brush engine, Paint's blur, feather, glow and shadow |
 | Text drawn into pixels (exports, previews, brush tips) | `gfx::letters::Letters`: `screen` or `with` a font of one's own; letters it lacks come from the screen's other fonts, then the computer's; joined and right-to-left scripts are laid out as they are written | Fonts' template, Ref's and Present's exports, brush tips, Forge's previews, text layers in Paint and Rig |
 | Undo steps of a tab | `ui::history`: `Steps`, or `Recorder` for a document small enough to copy whole; `settled` says when to make a step, `ui::keymap::undo_pressed` for Ctrl+Z | Brushes, Ref and Fonts; others move to it at their rework |
-| The main colours of a picture | `util::color::main_colours` (median cut) | Paint (palette from a picture, Snap to palette), Ref's Properties |
+| The main colours of a picture | `util::color::main_colours` (median cut); `main_colours_by_share` for ones that look different, with how much of the picture each takes | Paint (palette from a picture, Snap to palette), Ref's Properties |
 | Show menu of a module's panels | `ui::dock::host::Host`: `show_rows` and `reset_row` | Code, Git Tracker, Level, Model, Notes, Ref, Rig and Story; Paint's Docks menu lists its families |
 | Small popup that can be pinned into a panel | `ui::dock::popout::Popout`: `button` where its button is drawn, `show` for the card, `scrolled` in the `Content::body` that draws it as a panel; `home_button` for a panel with a place in the module's layout, which is only brought to the front. Its panel is one of the module's `Host::panels` | same |
 | A person as a disc with their initials | `ui::avatar`: `show`, `paint` | Board and Team |
@@ -80,6 +81,9 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23). A row can carry an icon the module draws and an eye (`Row::mark`, `Row::eye`), and `free` lets keys stand between frames | same (Forge's animation and cutscenes too); Music and Studio still have their own until their tasks |
 | Mixer row: name, volume, mute, solo, where it goes | `ui::mixer`: `row` with a `Strip`, answers with one `Change`; `mute_solo` for the two buttons alone | Forge's buses; Music uses `mute_solo`, its rows move with 8.9 |
 | Node graph | `ui::nodekit` (2.24) | same |
+| A wire between sockets that face any way | `ui::nodekit::path_between`, `distance` | Paint's artboards: its canvases lie on Paint's own view, so it can't use `nodekit::show` |
+| A booklet: page order, sheets to fold, bending pages, its 3D picture | `gfx::booklet` (`pages`, `paper`, `render`) | Paint's booklet preview and export |
+| Writing a PDF of pictures | `formats::pdf` | Present, Paint's booklets |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
 | Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |

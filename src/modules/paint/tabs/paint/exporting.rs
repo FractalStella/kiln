@@ -1,4 +1,5 @@
-//! Paint's Export card: this canvas as a picture, an animation or a layered file.
+//! Paint's Export card: this canvas as a picture, an animation or a layered file, or the booklet it is in.
+use super::booklet::BookFmt;
 use super::file_formats::ExportFmt;
 use super::timelapse::{self, FORMATS, MIN_FRAMES};
 use super::*;
@@ -10,6 +11,8 @@ use crate::ui::export_card::{self, ExportCard, Format};
 pub enum Out {
     File(ExportFmt),
     Timelapse(animenc::Format),
+    /// The canvases joined with this one (`booklet.rs`).
+    Booklet(BookFmt),
 }
 
 impl Out {
@@ -18,6 +21,7 @@ impl Out {
         match self {
             Out::File(f) => f.rows_to_keep(),
             Out::Timelapse(_) => ExportFmt::Png.rows().saturating_sub(1),
+            Out::Booklet(f) => ExportFmt::Png.rows().saturating_sub(if f.may_shrink() { 2 } else { 0 }),
         }
     }
 }
@@ -32,6 +36,12 @@ const TIMES: [(u32, &str, &str); 4] = [
 /// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
 const MAX_SIDE: i32 = 16384;
 
+fn quality_row(ui: &mut egui::Ui, quality: &mut u8) {
+    let mut q = f32::from(*quality);
+    crate::theme::kit::prop_row(ui, "Quality", "", |ui| ui.add(crate::theme::slider(&mut q, 1.0..=100.0).integer().suffix(" %")));
+    *quality = q.round() as u8;
+}
+
 impl Paint {
     /// Paint's main action at the right end of the shell's top bar (`Tab::bar_end`): Export.
     pub(super) fn shell_bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
@@ -42,7 +52,13 @@ impl Paint {
         let (mut picked, mut quality, mut colour, mut times) = self.canvases.export_pick;
         let recorded = doc.as_ref().and_then(|d| self.lapse.timelapse.get(&d.id)).map_or(0, |r| r.frames.len());
         let mut short = self.lapse.timelapse_short;
-        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file or a timelapse")
+        let pages = self.booklet_of_current().len();
+        let mut lossless = self.canvases.export_lossless;
+        // The booklet picked for one canvas is not there for a canvas on its own.
+        if pages == 0 && matches!(picked, Out::Booklet(_)) {
+            picked = Out::File(ExportFmt::Png);
+        }
+        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file, a timelapse or a booklet")
             .keep_rows(picked.rows_to_keep())
             .nothing_when(doc.is_none(), "Make or open a canvas first");
         // The name typed for this canvas; another canvas starts from its own.
@@ -78,6 +94,10 @@ impl Paint {
                 let row = Format::new(Out::Timelapse(f), name, about).group("Timelapse");
                 list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
             }
+            list.extend(BookFmt::ALL.map(|f| {
+                let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet");
+                row.off_when(pages == 0, "Join this canvas to another one on the artboards first")
+            }));
             out = export_card::formats(ui, &mut picked, &list);
             let fmt = match out {
                 Out::File(f) => f,
@@ -90,13 +110,19 @@ impl Paint {
                     end.main(format!("Export {}…", f.label()));
                     return;
                 }
+                Out::Booklet(f) => {
+                    if f.may_shrink() {
+                        crate::theme::kit::switch(ui, &mut lossless, "Keep every pixel", "Larger files, for printing");
+                        ui.add_enabled_ui(!lossless, |ui| quality_row(ui, &mut quality))
+                            .response
+                            .on_disabled_hover_text("Every pixel is kept, so there is no quality to choose");
+                    }
+                    end.main(format!("Export booklet as {}…", f.label()));
+                    return;
+                }
             };
             if fmt.has_quality() {
-                let mut q = f32::from(quality);
-                crate::theme::kit::prop_row(ui, "Quality", "", |ui| {
-                    ui.add(crate::theme::slider(&mut q, 1.0..=100.0).integer().suffix(" %"))
-                });
-                quality = q.round() as u8;
+                quality_row(ui, &mut quality);
             }
             let across = if fmt == ExportFmt::Sheet { frames as i32 } else { 1 };
             let longest = (d.buf.w * across).max(d.buf.h);
@@ -125,6 +151,7 @@ impl Paint {
         });
         self.canvases.export_pick = (picked, quality, colour, times);
         self.lapse.timelapse_short = short;
+        self.canvases.export_lossless = lossless;
         if let Some(d) = doc.as_mut() {
             if pressed {
                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
@@ -133,6 +160,10 @@ impl Paint {
                 match out {
                     Out::File(fmt) => self.export_as(d, n, fmt, quality, tags, colour, times),
                     Out::Timelapse(f) => self.timelapse_export(d.id, n, f),
+                    Out::Booklet(f) => {
+                        let small = f.may_shrink() && !lossless;
+                        self.export_booklet(self.book(cx, Some(d), n.to_string()), f, small.then_some(quality));
+                    }
                 }
             }
             // Only a name the user typed is kept: the canvas may be renamed later.

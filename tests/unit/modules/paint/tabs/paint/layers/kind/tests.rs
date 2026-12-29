@@ -15,7 +15,7 @@ fn a_layer_reads_its_kind_from_its_data() {
     assert_eq!(s.list[s.active].kind(), LayerKind::Pixels);
     s.add_fill(&mut b, Fill::solid([255, 0, 0, 255]));
     assert_eq!(s.list[s.active].kind(), LayerKind::Fill);
-    assert!(LayerKind::Fill.made() && LayerKind::Text.made() && !LayerKind::Pixels.made());
+    assert!(LayerKind::Fill.made() && LayerKind::Text.made() && LayerKind::Panels.made() && !LayerKind::Pixels.made());
     s.add_folder(&mut b);
     assert_eq!(s.list[s.active].kind(), LayerKind::Folder);
 }

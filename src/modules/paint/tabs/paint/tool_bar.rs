@@ -5,6 +5,7 @@
 //! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
 use super::drops::{BRUSH, GRADIENT, SYMMETRY};
 use super::lasso::SelMode;
+use super::letters::TEXT;
 use super::{Doc, Paint, Sample, Tool, actions, docks, soft};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, size};
@@ -196,6 +197,9 @@ impl Paint {
             self.apply_layout(ui.ctx(), &l);
         }
         ui.separator();
+        if self.board.board_on {
+            self.preview_button(ui);
+        }
         let flip =
             crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
         if flip.clicked() {
@@ -359,6 +363,7 @@ impl Paint {
                 }
             }
             Tool::Text => self.text_values(ui),
+            Tool::Panel => self.panel_values(ui),
             Tool::Pick => {
                 crate::theme::segmented_icons(
                     ui,
@@ -397,6 +402,10 @@ impl Paint {
                 n => format!("{n} stops ▾"),
             };
             (GRADIENT, text, "Colour stops: several colours, and preset gradients".to_string())
+        } else if self.tool == Tool::Text {
+            (TEXT, "Text settings ▾".to_string(), "Styles, outlines, effects, shape and speech bubble".to_string())
+        } else if self.tool == Tool::Panel {
+            (super::letters::PANELS, "Panel settings ▾".to_string(), "Layouts, gaps, paper and frames".to_string())
         } else if !self.is_soft(self.tool) {
             return;
         } else if self.tool == Tool::Eraser {

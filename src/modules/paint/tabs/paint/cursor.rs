@@ -62,6 +62,7 @@ pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode)
     }
     let small = tip.is_none_or(|t| t < SMALL_TIP);
     match tool {
+        Tool::Panel => Look::Tool { tool, cross: true, icon: true, badge: Badge::None },
         _ if tool.kind() == ToolKind::Text => Look::Text,
         _ if tool.kind() == ToolKind::Move => Look::Move,
         _ if tool.kind() == ToolKind::Brush => Look::Tool { tool, cross: true, icon: small, badge: Badge::None },
@@ -244,7 +245,7 @@ impl Paint {
         let (pic, name) = self.shown_tool();
         let look = if matches!(self.drag, Some(Drag::Size { .. })) {
             Look::Resize(0.0)
-        } else if let Some(l) = self.xform_cursor(at).or_else(|| self.crop_cursor(at)) {
+        } else if let Some(l) = self.xform_cursor(at).or_else(|| self.crop_cursor(at)).or_else(|| self.lettering_cursor(at)) {
             l
         } else {
             let tip = if self.is_soft(self.tool) || self.tool.kind() == ToolKind::Pixel {

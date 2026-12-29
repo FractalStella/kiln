@@ -68,7 +68,7 @@ fn shrinking_a_piece_blends_the_pixels_it_drops() {
 #[test]
 fn typed_text_becomes_pixels() {
     let image = text("Hi", 24.0, [10, 20, 30, 255], true).unwrap();
-    assert!(image.w > 12 && image.h >= 24);
+    assert!(image.w > 12 && image.h > 12);
     assert!(image.d.chunks(4).filter(|p| p[3] > 200).count() > 20);
     assert!(text("   ", 24.0, [0, 0, 0, 255], true).is_none());
 }

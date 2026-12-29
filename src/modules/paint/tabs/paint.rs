@@ -26,6 +26,8 @@ mod app_file;
 mod assist_ui;
 mod blurs;
 mod board;
+mod booklet;
+mod booklet_ui;
 mod brush_library;
 mod brush_panel;
 mod buf;
@@ -60,12 +62,17 @@ mod input;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+mod letters;
+mod links;
+mod links_ui;
 mod loading;
 mod loads;
 mod locked_ui;
 mod loop_fill;
 mod navigator;
 pub(crate) mod new_texture;
+mod nodes;
+mod nodes_ui;
 mod ops;
 mod parts;
 mod pen_curve;
@@ -83,7 +90,6 @@ mod status_bar;
 mod strokes;
 mod symmetry;
 mod symmetry_ui;
-mod text_edit;
 mod timelapse;
 mod tip_cursor;
 mod tool_bar;
@@ -167,6 +173,7 @@ impl Paint {
             main: self.main_canvas(),
             board_on: self.board.board_on,
             board_pos: self.board.board_pos.clone(),
+            links: self.joined.links.clone(),
             refs: self.reference_metas(),
             refs_shown: self.canvases.refs_shown,
             guides: self.rules.guides.clone(),
@@ -341,6 +348,8 @@ struct Saved {
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
     board_on: bool,
     board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The booklets and nodes on it (links.rs).
+    links: links::Links,
     /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
     refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
     refs_shown: bool,
@@ -369,6 +378,7 @@ impl Default for Saved {
             main: None,
             board_on: false,
             board_pos: Default::default(),
+            links: Default::default(),
             refs: Default::default(),
             refs_shown: true,
             guides: Default::default(),
@@ -385,6 +395,10 @@ pub struct Paint {
     canvases: parts::Canvases,
     /// Artboards: every open canvas side by side on one surface (board.rs).
     board: parts::Board,
+    /// What the board joins: booklets, arrows and nodes (links.rs, links_ui.rs).
+    joined: links_ui::Joined,
+    /// The joined canvases as a booklet on a table, in place of the canvas (booklet_ui.rs).
+    preview: booklet_ui::Slot,
     tool: Tool,
     opts: Opts,
     /// The brush colours, recent colours, the palette and the wheel (colours, palette).
@@ -407,8 +421,8 @@ pub struct Paint {
     drag: Option<Drag>,
     /// The selection, its outline, the floating piece and the clipboard (selection.rs, float.rs, lasso.rs).
     pick: parts::Pick,
-    /// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
-    text: parts::TextTool,
+    /// The Text and Panels tools: what is picked and what the next one starts with (letters.rs).
+    text: letters::Letters,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
@@ -574,6 +588,9 @@ impl Tab for Paint {
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
+        if self.preview_tab(ui, cx) {
+            return;
+        }
         self.board_pick(ui);
         let mut doc = self.sync(cx);
         if rename && let Some(d) = &doc {
@@ -584,9 +601,12 @@ impl Tab for Paint {
         self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
+        self.refresh_nodes(&ctx, cx);
         self.xform_check(doc.as_mut());
-        // Only the key itself means the layer: from the palette or Quick access the action erases, wherever the pointer is.
-        self.layer_list.under_pointer &= layer_panel::delete_pressed(&ctx);
+        // Only the key itself means the layer or the node: from the palette or Quick access the action erases, wherever the pointer is.
+        if !layer_panel::delete_pressed(&ctx) {
+            (self.layer_list.under_pointer, self.joined.under_pointer) = (false, None);
+        }
         self.run_queued(doc.as_mut());
         self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
@@ -654,6 +674,7 @@ impl Tab for Paint {
             }),
             None => {}
         }
+        self.run_links(cx, &mut doc);
         self.references_ui(&ctx);
         self.adjust_tick(&ctx, &mut doc);
         self.fx_drag_settle(&ctx, &mut doc);
@@ -663,7 +684,6 @@ impl Tab for Paint {
             self.xform_paint(d);
         }
         self.sel_bar(&ctx, &mut doc);
-        self.text_ui(&ctx, &mut doc);
         self.pen_curve_load(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
@@ -854,6 +874,7 @@ impl Tab for Paint {
             self.canvases.main = s.main;
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
+            self.joined.load(s.links);
             self.canvases.refs_shown = s.refs_shown;
             self.rules.guides = s.guides;
             self.rules.aid_check.forget();

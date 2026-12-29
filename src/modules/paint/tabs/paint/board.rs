@@ -6,9 +6,14 @@
 use super::canvas::{self, DrawCb, U};
 use super::*;
 
-const GAP: i32 = 48;
+/// The least room between canvases, in board pixels.
+const GAP: f32 = 48.0;
+/// The room beside a canvas as a part of its width, so the sockets and an arrow fit between large pages.
+const GAP_PART: f32 = 0.25;
 const HEAD: f32 = 22.0;
 const HEAD_MIN_W: f32 = 70.0;
+/// The least room worth giving a name beside the kind of page.
+const LEAST_NAME: f32 = 40.0;
 const HEAD_ROUND: f32 = 4.0;
 const HEAD_PAD: f32 = 6.0;
 /// A tab turned by less than this, in radians, is upright: quarter turns leave a rounding remainder.
@@ -17,6 +22,11 @@ const FIRST_SLOT: usize = 2;
 
 /// The red dot on the name tab of a canvas being recorded.
 const REC_DOT: f32 = 8.0;
+
+/// The room beside something `width` wide on the board.
+pub(super) fn gap(width: f32) -> f32 {
+    (width * GAP_PART).round().max(GAP)
+}
 
 /// A canvas's name tab: a strip `HEAD` tall standing on an edge of the canvas, turned with it.
 #[derive(Clone, Copy, Debug)]
@@ -42,13 +52,24 @@ impl Header {
         let corners = [self.point(0.0, 0.0), self.point(self.width, 0.0), self.point(self.width, HEAD), self.point(0.0, HEAD)];
         ERect::from_points(&corners)
     }
-    fn draw(&self, painter: &egui::Painter, name: &str, fill: Color32, ink: Color32, recording: bool) {
+    fn draw(&self, painter: &egui::Painter, page: &str, name: &str, fill: Color32, ink: Color32, recording: bool) {
         let strip = ERect::from_center_size(self.point(self.width * 0.5, HEAD * 0.5), vec2(self.width, HEAD));
         painter.add(egui::epaint::RectShape::filled(strip, HEAD_ROUND, fill).with_angle(self.angle));
         // Shortened as on the document tabs, not clipped: a clip is always upright.
         let font = egui::FontId::proportional(crate::theme::text::BODY);
         let mark = if recording { REC_DOT + HEAD_PAD } else { 0.0 };
-        let name = crate::theme::elide(painter, name, &font, self.width - HEAD_PAD * 2.0 - mark, true);
+        let room = self.width - HEAD_PAD * 2.0 - mark;
+        let mut name = crate::theme::elide(painter, name, &font, room, true);
+        // The kind of page stays whole; the name has the room beside it, or none.
+        if !page.is_empty() {
+            let page = format!("{page}  ·  ");
+            let left = room - painter.layout_no_wrap(page.clone(), font.clone(), ink).size().x;
+            name = if left >= LEAST_NAME {
+                page + &crate::theme::elide(painter, &name, &font, left, true)
+            } else {
+                crate::theme::elide(painter, page.trim_end_matches("  ·  "), &font, room, true)
+            };
+        }
         let text = painter.layout_no_wrap(name, font, ink);
         if recording {
             let dot = self.point(HEAD_PAD + text.size().x + HEAD_PAD, HEAD * 0.5);
@@ -76,7 +97,7 @@ impl Paint {
         self.board_screen(self.cur_board_rect()).center()
     }
 
-    fn cur_board_rect(&self) -> ERect {
+    pub(super) fn cur_board_rect(&self) -> ERect {
         let page = self.view.page_px / self.view.zoom.max(f32::EPSILON);
         let at = self.canvases.cur.and_then(|c| self.board.board_pos.get(&c)).map_or(Pos2::ZERO, |p| pos2(p[0] as f32, p[1] as f32));
         self.canvases
@@ -86,7 +107,7 @@ impl Paint {
     }
 
     /// Where the middle of a board canvas is on screen with the view turned or flipped.
-    fn board_centre(&self, r: ERect) -> Pos2 {
+    pub(super) fn board_centre(&self, r: ERect) -> Pos2 {
         let pivot = self.board_pivot();
         pivot + self.to_view(self.board_screen(r).center() - pivot)
     }
@@ -139,7 +160,7 @@ impl Paint {
         for id in self.canvases.open.clone() {
             let Some((w, h)) = size(id) else { continue };
             let p = *self.board.board_pos.entry(id).or_insert_with(|| {
-                let x = right.map_or(0, |r| r + GAP);
+                let x = right.map_or(0, |r| r + gap(w as f32) as i32);
                 right = Some(x + w);
                 [x, 0]
             });
@@ -202,11 +223,13 @@ impl Paint {
 
     /// The upright rectangle on screen that holds every canvas of the board.
     fn board_all(&self, first: ERect) -> ERect {
-        self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)))
+        let canvases = self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)));
+        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.node_rect(n)))
     }
 
     /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
     pub(super) fn board_pick(&mut self, ui: &egui::Ui) {
+        self.links_esc(ui.ctx());
         if !self.board.board_on || self.drag.is_some() || self.dialog.is_some() {
             return;
         }
@@ -227,7 +250,7 @@ impl Paint {
         // The colour picker (or Alt) never changes the canvas you draw on.
         let picking = self.tool == Tool::Pick || ctx.input(|i| i.modifiers.alt);
         let Some(p) = press.filter(|_| !space && !picking) else { return };
-        if !self.view.canvas_rect.contains(p) || ctx.layer_id_at(p).is_some_and(|l| l != ui.layer_id()) || self.over_header(p) {
+        if !self.view.canvas_rect.contains(p) || ctx.layer_id_at(p).is_some_and(|l| l != ui.layer_id()) || self.board_takes(p) {
             return;
         }
         let hit = |s: &Self, id: u32| s.board.board_rects.iter().find(|(i, _)| *i == id).is_some_and(|(_, r)| s.board_hit(*r, p));
@@ -252,6 +275,11 @@ impl Paint {
         self.board.board_on && self.board.board_rects.iter().any(|(_, r)| self.header_of(*r).contains(p))
     }
 
+    /// Whether a name tab, an arrow or a node takes the pointer at `p`, so it does not draw.
+    pub(super) fn board_takes(&self, p: Pos2) -> bool {
+        self.over_header(p) || (self.board.board_on && self.over_links(p))
+    }
+
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
     /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
     pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
@@ -265,6 +293,7 @@ impl Paint {
         if !self.board.board_on {
             return;
         }
+        self.draw_wires(painter);
         let rect = self.view.canvas_rect;
         let gpu = self.gpu.clone();
         // Flip view mirrors the whole board: each canvas here, its place in `board_centre`.
@@ -344,11 +373,13 @@ impl Paint {
             };
             let name = cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone());
             let ink = if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
-            head.draw(&painter, &name, fill, ink, self.recording(*id));
+            let page = self.page_label(*id);
+            head.draw(&painter, &page, &name, fill, ink, self.recording(*id));
             let Some(resp) = resp else { continue };
             let resp = resp
                 .on_hover_cursor(egui::CursorIcon::Grab)
-                .on_hover_text(format!("{name}\nDrag to move this canvas, double-click to rename it"));
+                .on_hover_text(format!("{name}\nDrag to move this canvas, double-click to rename it, right-click for its kind of page"));
+            crate::ui::menu::right_click(&resp, |ui| self.page_kind_menu(ui, *id));
             if resp.clicked() || resp.drag_started() {
                 picked = Some(*id);
             }
@@ -378,6 +409,8 @@ impl Paint {
                 self.view.pan += self.to_view(by) - by;
             }
         }
+        self.nodes_ui(ui);
+        self.links_ui(ui, cx);
         if let Some(id) = picked {
             self.select_tex(id);
         }

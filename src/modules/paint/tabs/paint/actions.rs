@@ -11,16 +11,12 @@ use egui::{Key, KeyboardShortcut, Modifiers as M};
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
-/// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
+/// One action per tool, in the order of `SPECS`.
 pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
     let mut out = [FIT; SPECS.len()];
     let mut n = 0;
     while n < SPECS.len() {
-        let spec = &SPECS[n];
-        out[n] = match spec.hidden_by {
-            Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
-            _ => spec.action,
-        };
+        out[n] = SPECS[n].action;
         n += 1;
     }
     out
@@ -35,6 +31,7 @@ pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NO
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
 pub(super) const ROTATE_RESET: Action = Action::new("rotate_reset", "Turn the view upright again");
+pub(super) const PREVIEW_BOOKLET: Action = Action::new("preview_booklet", "Preview booklet");
 pub(super) const FIT: Action = Action::new("fit", "Fit in view").keys(M::COMMAND, Key::Num0);
 pub(super) const ACTUAL_SIZE: Action = Action::new("actual_size", "Actual size (100%)").keys(M::COMMAND, Key::Num1);
 pub(super) const ZOOM_IN: Action = Action::new("zoom_in", "Zoom in").keys(M::NONE, Key::Equals).repeats();
@@ -100,6 +97,23 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
+/// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).
+const LETTERING: [Action; 13] = [
+    Action::new("text_new", "New text").mouse("Click, or drag for a text box").not_in_palette(),
+    Action::new("text_second", "New text in the second colour").mouse("Right click").not_in_palette(),
+    Action::new("text_join", "New text on the same layer").mouse("Shift+click").not_in_palette(),
+    Action::new("text_edit", "Type in the picked text").mouse("Click it again, or Enter").not_in_palette(),
+    Action::new("text_nudge", "Move the picked text a pixel, or ten").mouse("Arrows, Shift+arrows").not_in_palette(),
+    Action::new("text_straight", "Move straight, or turn in steps").mouse("Shift while dragging").not_in_palette(),
+    Action::new("text_free", "Do not snap").mouse("Ctrl while dragging").not_in_palette(),
+    Action::new("text_delete", "Delete the picked text or panel").mouse("Backspace, or the Erase key").not_in_palette(),
+    Action::new("panel_cut", "Cut a panel in two").mouse("Drag a line through it").not_in_palette(),
+    Action::new("panel_new", "New panel").mouse("Drag beside the panels").not_in_palette(),
+    Action::new("panel_join", "Join two panels").mouse("Shift+click the neighbour").not_in_palette(),
+    Action::new("panel_alone", "Move only this panel's edge").mouse("Alt while dragging the edge").not_in_palette(),
+    Action::new("panel_stop", "Give up a panel drag").mouse("Right mouse").not_in_palette(),
+];
+
 /// Every action of Paint; the shell runs them.
 pub static KEYS: KeyList = KeyList::new(
     TAB,
@@ -114,10 +128,37 @@ pub static KEYS: KeyList = KeyList::new(
             &[SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM, DUPLICATE_LAYER, MERGE_DOWN, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS],
         ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
-        ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE]),
+        ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE, PREVIEW_BOOKLET]),
         ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
         ("Frames", &[NEW_FRAME, COPY_FRAME, DELETE_FRAME, FRAME_EARLIER, FRAME_LATER, NEXT_FRAME, PREV_FRAME, PLAY_FRAMES]),
         ("Mouse", &MOUSE),
+        ("Text and panels", &LETTERING),
+    ],
+);
+
+/// The keys of the booklet preview, which stands in place of the canvas (`booklet_ui.rs`).
+pub static BOOKLET_KEYS: KeyList = KeyList::new(
+    "paint_booklet",
+    "Booklet preview",
+    Runs::InTab,
+    &[
+        (
+            "Pages",
+            &[
+                Action::new("page_right", "The pages at the right").keys(M::NONE, Key::ArrowRight).not_in_palette(),
+                Action::new("page_left", "The pages at the left").keys(M::NONE, Key::ArrowLeft).not_in_palette(),
+                Action::new("page_first", "Front cover").keys(M::NONE, Key::Home).not_in_palette(),
+                Action::new("page_last", "Back cover").keys(M::NONE, Key::End).not_in_palette(),
+            ],
+        ),
+        (
+            "Mouse",
+            &[
+                Action::gesture("page_drag", "Turn a page", "Drag it"),
+                Action::gesture("booklet_look", "Look from another side", "Right-drag, or drag beside the booklet"),
+                Action::gesture("booklet_move", "Move the view", "Middle-drag"),
+            ],
+        ),
     ],
 );
 
@@ -196,6 +237,7 @@ impl Paint {
         let queued = std::mem::take(&mut self.queued);
         // Taken every frame: a panel that is closed or folded does not draw, so it could not say the pointer left.
         let over_layers = std::mem::take(&mut self.layer_list.under_pointer);
+        let over_node = self.joined.under_pointer.take();
         if self.dialog.is_some() {
             return;
         }
@@ -214,15 +256,22 @@ impl Paint {
                 self.layer_list.delete_wanted = true;
                 continue;
             }
+            if id == ERASE.id
+                && let Some(node) = over_node
+            {
+                self.joined.edit().remove_node(node);
+                continue;
+            }
+            // With words or a panel picked on the canvas the key takes those away.
+            if id == ERASE.id && doc.as_deref_mut().is_some_and(|d| self.lettering_key(d, Key::Backspace, false)) {
+                continue;
+            }
             self.run_action(id, doc.as_deref_mut());
         }
     }
 
     fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
         if let Some(t) = SPECS.iter().find(|s| s.action.id == id).map(|s| s.tool) {
-            if !t.shown() {
-                return;
-            }
             if t.springs() {
                 // Held, the key of a momentary tool (Picker, Rotate view) works for a moment and gives the tool back
                 // on release (input.rs).
@@ -257,6 +306,7 @@ impl Paint {
                 self.opts.tile = !self.opts.tile;
                 self.view.fit_pending = true;
             }
+            "preview_booklet" => self.toggle_preview(),
             "flip_view" => self.mirror_view(),
             "rotate_left" => self.rotate_view(-super::ROTATE_STEP),
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),

@@ -41,7 +41,7 @@ fn draws_and_writes_every_format() {
     assert_ne!(at(400, 190), bg, "the star is drawn");
     assert_ne!(at(237, 100), bg, "the picture is drawn");
     assert!((60..300).any(|x| (20..50).any(|y| at(x, y) != bg)), "the title text is drawn");
-    let p = pdf(&d, &m, 320);
+    let p = pdf(&d, &m, 320).unwrap();
     assert!(p.starts_with(b"%PDF-1.4") && p.ends_with(b"%%EOF\n"));
     assert_eq!(p.windows(10).filter(|w| w == b"/Type /Pag").count(), 3);
     let z = pptx(&d, &m);

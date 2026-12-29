@@ -127,6 +127,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if f.kind == LayerKind::Text {
             item(ui, true, "", "pixels", "Rasterize text", Menu::Rasterize);
         }
+        if f.kind == LayerKind::Panels {
+            item(ui, true, "", "pixels", "Rasterize panels", Menu::Rasterize);
+        }
         item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
         item(ui, true, "", "rename", "Rename", Menu::Rename);

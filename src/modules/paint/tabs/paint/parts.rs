@@ -26,25 +26,6 @@ pub(super) struct Board {
     pub(super) view_set: bool,
 }
 
-/// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
-pub(super) struct TextTool {
-    /// The Text tool's next layer and the current text layer's look (text_edit.rs): size, font, alignment, line
-    /// spacing. `word_auto` keeps the size at a sixteenth of the canvas until the size is set by hand.
-    pub(super) word_size: f32,
-    pub(super) word_auto: bool,
-    pub(super) word_font: u8,
-    pub(super) word_align: layers::Align,
-    pub(super) word_gap: u32,
-    /// The uid of the text layer being typed in, the one the tool bar values were last read from, and whether the
-    /// tool bar changed a value, the next edit is an undo step, and the typing box takes focus.
-    pub(super) text_edit: Option<u32>,
-    pub(super) text_synced: Option<u32>,
-    pub(super) text_dirty: bool,
-    pub(super) text_fresh: bool,
-    pub(super) text_focus: bool,
-    pub(super) text_c1: [u8; 4],
-}
-
 /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
 pub(super) struct Rules {
     /// Guides by canvas (QA-0186), and the one being dragged.
@@ -259,6 +240,8 @@ pub(super) struct Canvases {
     pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     /// The file type, JPEG quality, colours and size the Export card opens with: the ones used last.
     pub(super) export_pick: (exporting::Out, u8, file_formats::ExportColour, u32),
+    /// Whether an exported booklet keeps every pixel, at the cost of a larger file.
+    pub(super) export_lossless: bool,
     /// The name typed in the Export card, and the canvas it is for.
     pub(super) export_name: Option<(u32, String)>,
 }

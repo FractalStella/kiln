@@ -4,7 +4,7 @@ use super::*;
 fn the_default_column_is_the_spec_order_in_groups() {
     let col = default_column();
     assert!(col.len() > 1);
-    assert_eq!(col[0][0], SPECS.iter().find(|s| s.tool.shown()).unwrap().tool);
+    assert_eq!(col[0][0], SPECS[0].tool);
     assert!(to_ids(&col).is_empty(), "the default is saved as nothing");
     assert_eq!(from_ids(&[]), col);
 }
