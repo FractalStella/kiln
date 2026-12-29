@@ -326,17 +326,14 @@ fn shots_paint_nodes() {
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_paint_indexed() {
-    const SIDE: i32 = 16;
+    // A sprite of 16 pixels a side, each drawn as a square of this many.
+    const DOT: i32 = 16;
+    const SIDE: i32 = 16 * DOT;
     const INKS: [[u8; 3]; 4] = [[38, 43, 68], [190, 74, 47], [254, 174, 52], [234, 212, 170]];
     const NEW: [[u8; 3]; 4] = [[38, 43, 68], [0, 135, 81], [99, 199, 77], [234, 212, 170]];
-    let sprite = |f: fn(i32, i32) -> usize| -> Vec<u8> {
-        (0..SIDE * SIDE).flat_map(|k| INKS[f(k % SIDE - SIDE / 2, k / SIDE - SIDE / 2)]).fold(vec![], |mut px, v| {
-            px.push(v);
-            if px.len() % 4 == 3 {
-                px.push(255);
-            }
-            px
-        })
+    let sprite = |ink: fn(i32, i32) -> usize| -> Vec<u8> {
+        let at = |k: i32| ink(k % SIDE / DOT - 8, k / SIDE / DOT - 8);
+        (0..SIDE * SIDE).map(|k| INKS[at(k)]).flat_map(|[r, g, b]| [r, g, b, 255]).collect()
     };
     for (name, colours) in [("paint_indexed", INKS), ("paint_indexed_changed", NEW)] {
         crate::test_support::shots::window(name, |gpu, rs| {
@@ -348,22 +345,26 @@ fn shots_paint_indexed() {
                 36..49 => 0,
                 _ => 3,
             });
-            let bricks = sprite(|x, y| if y % 4 == 0 || (x + (y / 4 % 2) * 4) % 8 == 0 { 0 } else { 1 + usize::from(y % 4 == 1) });
+            let bricks = sprite(|x, y| match (x + (y.div_euclid(4) & 1) * 4).rem_euclid(8) {
+                _ if y % 4 == 0 => 0,
+                0 => 0,
+                _ => 1 + usize::from(y.rem_euclid(4) == 1),
+            });
             let ids = [("Ball", ball), ("Bricks", bricks)].map(|(name, px)| paint.add_tex(&mut cx, name, SIDE, SIDE, px));
-            let links = &mut paint.joined.links;
-            let node = links.add_node(Kind::Palette, [0, 40], 24);
-            links.node_mut(node).unwrap().hold(Slots::of(&INKS));
+            paint.board.board_on = true;
+            let node = paint.joined.links.add_node(Kind::Palette, [140, 380], SIDE);
+            paint.joined.links.node_mut(node).unwrap().hold(Slots::of(&INKS));
             for id in ids {
-                let arrow = Arrow { into: Dot::Palette, ..Arrow::new(End::Node(node), End::Canvas(id)) };
-                paint.joined.wanted.push(Want::Link(arrow));
+                paint.joined.wanted.push(Want::Link(Arrow { into: Dot::Palette, ..Arrow::new(End::Node(node), End::Canvas(id)) }));
             }
-            let mut wired = false;
+            paint.show_panel(PALETTES);
             move |ui, gpu, rs| {
                 drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
-                if !wired && paint.joined.links.arrows.len() == 2 {
-                    wired = true;
-                    let node = paint.joined.links.node_mut(node).unwrap();
-                    node.hold(Slots::of(&INKS).placed(&colours).unwrap());
+                // Both canvases are on it: now its colours change.
+                let node = paint.joined.links.node(node).cloned().unwrap();
+                if paint.joined.links.arrows.len() == 2 && node.held.as_ref().is_some_and(|h| h.colours != colours) {
+                    let slots = Slots::of(&INKS).placed(&colours).unwrap();
+                    paint.joined.links.node_mut(node.id).unwrap().hold(slots);
                 }
             }
         });
