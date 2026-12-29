@@ -1,10 +1,10 @@
-use super::super::super::*;
-use super::*;
-
 /// A page is laid out, cut and joined through the tool's own entry points, each one undo step.
+#[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn panels_are_cut_and_joined_on_their_layer() {
+    use super::super::super::*;
+    use super::*;
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut shared = Shared::default();
     let mut paint = Paint::new(&gpu, &rs);
