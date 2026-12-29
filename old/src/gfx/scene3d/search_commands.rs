@@ -79,52 +79,8 @@ pub(crate) static MODEL: Source =
     Source { tab: "model", list: model_commands, stars: Some(&Stars { has: is_favourite, toggle: toggle_favourite }) };
 pub(crate) static LEVEL: Source = Source { tab: "level", list: level_commands, stars: None };
 
-/// The quick favourites, by command name; read from disk once.
-static FAVOURITES: Mutex<Option<Vec<String>>> = Mutex::new(None);
-
-fn favourites_path() -> Option<std::path::PathBuf> {
-    let test = cfg!(test) || std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off");
-    crate::shell::data_dir(test).map(|d| d.join("model_favourites.json"))
-}
-
-fn with_favourites<R>(f: impl FnOnce(&mut Vec<String>) -> R) -> R {
-    let mut kept = FAVOURITES.lock().unwrap_or_else(|e| e.into_inner());
-    f(kept.get_or_insert_with(|| {
-        if cfg!(test) {
-            vec![]
-        } else {
-            favourites_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-        }
-    }))
-}
-
-pub(super) fn favourites() -> Vec<String> {
-    with_favourites(|list| list.clone())
-}
-
-// Ignoring case: favourites saved before names became sentence case still match.
-pub(super) fn is_favourite(name: &str) -> bool {
-    with_favourites(|list| list.iter().any(|n| n.eq_ignore_ascii_case(name)))
-}
-
-pub(super) fn toggle_favourite(name: &str) {
-    let list = with_favourites(|list| {
-        match list.iter().position(|n| n.eq_ignore_ascii_case(name)) {
-            Some(i) => {
-                list.remove(i);
-            }
-            None => list.push(name.to_string()),
-        }
-        list.clone()
-    });
-    if !cfg!(test)
-        && let Some(p) = favourites_path()
-        && let Ok(b) = serde_json::to_vec_pretty(&list)
-        && let Err(e) = crate::util::files::save_file(p, b)
-    {
-        crate::modules::notify_brief(format!("Could not remember favourites: {e}"));
-    }
-}
+// The quick favourites are `kiln_settings::favourites` in `crates/` now, for the module `model`. Use the id of a command: the
+// old list had its name on the screen.
 
 fn named(name: &str) -> Option<Cmd> {
     COMMANDS.iter().find(|c| c.1 == name).map(|c| c.0)

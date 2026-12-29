@@ -9,8 +9,6 @@ pub struct LibState {
     pub sort: u8,
     pub back: Vec<String>,
     pub forward: Vec<String>,
-    pub favorites: Vec<String>,
-    pub favorites_for: Option<PathBuf>,
     pub wanted: Vec<String>,
     pub asked: HashMap<String, u8>,
     pub asked_at: Option<Instant>,
@@ -108,39 +106,9 @@ pub(super) fn renamed_script_class(text: &str, from: &Path, to: &Path) -> String
     out.join("\n")
 }
 
-fn favorites_file(project: &Path) -> PathBuf {
-    project.join(".kiln").join("favorites.txt")
-}
+// Favourite files are `kiln_settings::favourites` in `crates/` now, for the module `forge` and with the folder of the project.
 
 impl Engine {
-    pub(super) fn load_favorites(&mut self, project: &Path) {
-        if self.xf.x.lib.favorites_for.as_deref() == Some(project) {
-            return;
-        }
-        let text: String = std::fs::read_to_string(favorites_file(project)).unwrap_or_default();
-        self.xf.x.lib.favorites = text.lines().filter(|line| !line.is_empty()).map(String::from).collect();
-        self.xf.x.lib.favorites_for = Some(project.to_path_buf());
-    }
-
-    pub(super) fn toggle_favorite(&mut self, project: &Path, res: &str) {
-        self.load_favorites(project);
-        let list: &mut Vec<String> = &mut self.xf.x.lib.favorites;
-        match list.iter().position(|entry| entry == res) {
-            Some(at) => {
-                list.remove(at);
-            }
-            None => list.push(res.to_string()),
-        }
-        let text: String = list.join("\n");
-        let file: PathBuf = favorites_file(project);
-        if let Some(folder) = file.parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        if let Err(error) = crate::util::files::save_file(file, text) {
-            notify(Level::Error, format!("Could not keep the favorite: {error}"));
-        }
-    }
-
     pub(super) fn duplicate_file(&mut self, path: &Path) {
         match duplicate(path) {
             Ok(copy) => {

@@ -1,16 +1,17 @@
 //! The user's projects on this computer, and what they say about them for themselves.
 
-use std::fs::{self, File};
-use std::io::{ErrorKind, Result};
+use std::fs;
+use std::io::Result;
 use std::path::{Path, PathBuf};
 
-use kiln_base::files::save_json;
-use kiln_base::text::free_name;
+use kiln_settings::kept::{self, Loaded};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::project::Project;
 
+/// The list, in the folder for what Kiln remembers.
+const FILE: &str = "projects.json";
 /// The colours of projects. Each new one gets the next.
 pub const COLOURS: [[u8; 3]; 8] =
     [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]];
@@ -39,56 +40,23 @@ pub struct Projects {
     pub last: Option<PathBuf>,
     /// The folder that the user chose for new projects. See `home`.
     pub home: Option<PathBuf>,
-    /// What a newer Kiln wrote and this one does not know, so that saving does not lose it.
-    #[serde(flatten)]
-    other: Map<String, Value>,
-}
-
-/// The list as it was read.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Loaded {
-    pub projects: Projects,
-    /// Where the old list is, when it could not be read and a new one had to begin. The user must be told.
-    pub damaged: Option<PathBuf>,
 }
 
 impl Projects {
-    /// Reads the list from the folder with Kiln's settings.
-    pub fn load(settings: &Path) -> Result<Loaded> {
-        Projects::change(settings, |_| ())
+    /// Reads the list. `state` is the folder for what Kiln remembers on this computer.
+    pub fn load(state: &Path) -> Result<Loaded<Projects>> {
+        kept::load(&state.join(FILE))
     }
 
-    /// Changes the list and saves it. It is read again first, and one Kiln at a time does this, so that two open Kilns do
-    /// not forget each other's projects.
-    pub fn change(settings: &Path, change: impl FnOnce(&mut Projects)) -> Result<Loaded> {
-        fs::create_dir_all(settings)?;
-        // Free again when it goes out of scope.
-        let lock = File::options().write(true).create(true).truncate(false).open(settings.join("projects.lock"))?;
-        lock.lock()?;
-        let file = settings.join("projects.json");
-        let mut damaged = None;
-        let old = match fs::read(&file) {
-            Ok(bytes) => serde_json::from_slice(&bytes).or_else(|_| {
-                damaged = Some(put_aside(&file)?);
-                Ok::<_, std::io::Error>(Projects::default())
-            })?,
-            Err(e) if e.kind() == ErrorKind::NotFound => Projects::default(),
-            // It is there, so an empty list must not take its place.
-            Err(e) => return Err(e),
-        };
-        let mut projects = old.clone();
-        change(&mut projects);
-        if projects != old {
-            save_json(&file, &projects)?;
-        }
-        Ok(Loaded { projects, damaged })
+    /// Changes the list and saves it.
+    pub fn change(state: &Path, change: impl FnOnce(&mut Projects)) -> Result<Loaded<Projects>> {
+        kept::change(&state.join(FILE), change)
     }
 
     /// Where new projects go: the folder that the user chose, or `Kiln` in their documents.
     pub fn home(&self) -> Option<PathBuf> {
         self.home.clone().or_else(|| {
-            let own = std::env::home_dir()?;
-            Some(own.join("Documents")).filter(|documents| documents.is_dir()).or(Some(own)).map(|folder| folder.join("Kiln"))
+            dirs::document_dir().filter(|documents| documents.is_dir()).or_else(dirs::home_dir).map(|folder| folder.join("Kiln"))
         })
     }
 
@@ -120,12 +88,4 @@ impl Projects {
         known.sort_by_key(|known| (!known.pinned, known.name.to_lowercase()));
         known
     }
-}
-
-/// Gives a damaged list a free name beside it.
-fn put_aside(file: &Path) -> Result<PathBuf> {
-    let name = free_name(1, |n| format!("projects (damaged {n}).json"), |name| file.with_file_name(name).exists());
-    let aside = file.with_file_name(name);
-    fs::rename(file, &aside)?;
-    Ok(aside)
 }

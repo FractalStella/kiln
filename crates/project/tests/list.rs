@@ -9,10 +9,10 @@ use kiln_project::project::Project;
 #[test]
 fn projects_are_remembered_with_what_the_user_says_about_them() {
     let at = tempfile::tempdir().unwrap();
-    let settings = at.path().join("settings");
-    assert_eq!(Projects::load(&settings).unwrap().projects, Projects::default());
+    let state = at.path().join("state");
+    assert_eq!(Projects::load(&state).unwrap().value, Projects::default());
     let mut projects = ["beta", "Alpha", "gamma"].map(|name| Project::create_in(at.path(), name).unwrap());
-    Projects::change(&settings, |list| {
+    Projects::change(&state, |list| {
         projects.iter().for_each(|project| list.add(project));
         let gamma = list.find(&projects[2].folder).unwrap();
         (gamma.pinned, gamma.notes) = (true, "mine".into());
@@ -20,12 +20,12 @@ fn projects_are_remembered_with_what_the_user_says_about_them() {
     })
     .unwrap();
     projects[2].change(|about| about.name = "Delta".into()).unwrap();
-    let list = Projects::change(&settings, |list| list.add(&projects[2])).unwrap().projects;
+    let list = Projects::change(&state, |list| list.add(&projects[2])).unwrap().value;
     let shown: Vec<_> = list.sorted().into_iter().map(|known| (known.name.as_str(), known.colour, known.notes.as_str())).collect();
     assert_eq!(shown, [("Delta", COLOURS[2], "mine"), ("Alpha", COLOURS[1], ""), ("beta", COLOURS[0], "")]);
-    assert_eq!(Projects::load(&settings).unwrap().projects, list);
+    assert_eq!(Projects::load(&state).unwrap().value, list);
 
-    let list = Projects::change(&settings, |list| list.forget(&projects[2].folder)).unwrap().projects;
+    let list = Projects::change(&state, |list| list.forget(&projects[2].folder)).unwrap().value;
     assert_eq!((list.known.len(), list.last), (2, None));
     assert!(projects[2].folder.exists());
 }
@@ -64,17 +64,17 @@ fn what_a_newer_kiln_wrote_stays() {
 #[test]
 fn two_kilns_do_not_forget_each_others_projects() {
     let at = tempfile::tempdir().unwrap();
-    let settings = at.path().join("settings");
+    let state = at.path().join("state");
     thread::scope(|threads| {
         for n in 0..8 {
-            let (at, settings) = (at.path(), &settings);
+            let (at, state) = (at.path(), &state);
             threads.spawn(move || {
                 let project = Project::create_in(at, &format!("Game {n}")).unwrap();
-                Projects::change(settings, |list| list.add(&project)).unwrap();
+                Projects::change(state, |list| list.add(&project)).unwrap();
             });
         }
     });
-    assert_eq!(Projects::load(&settings).unwrap().projects.known.len(), 8);
+    assert_eq!(Projects::load(&state).unwrap().value.known.len(), 8);
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn a_damaged_list_is_kept_aside() {
     for text in ["{half", "[]]"] {
         fs::write(&file, text).unwrap();
         let loaded = Projects::load(at.path()).unwrap();
-        assert_eq!(loaded.projects, Projects::default());
+        assert_eq!(loaded.value, Projects::default());
         assert_eq!(fs::read_to_string(loaded.damaged.unwrap()).unwrap(), text, "each one is kept");
         assert_eq!(Projects::load(at.path()).unwrap().damaged, None);
     }

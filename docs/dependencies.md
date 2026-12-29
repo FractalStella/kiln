@@ -13,6 +13,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 |---|---|---|---|---|
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
+| dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
@@ -30,8 +31,8 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
 | semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`) |
-| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`) |
-| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`), the list of files Kiln made for a game (`game::send`) |
+| serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, `pictures::save::PictureTags`), the list of versions (`updates::list`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`), files with choices (`settings::kept`) |
+| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`), files with choices (`settings::kept`), the list of files Kiln made for a game (`game::send`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | fingerprints of texts and files (`base::text::sha256_hex`), checking downloads while they arrive (`downloads::get`), the names of pieces (`documents::pieces`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
@@ -43,7 +44,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub and making a repository (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
-| zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`) |
+| zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`), taking settings to another computer (`settings::export`) |
 
 ## Chosen for later pieces
 The user said yes to these. They come in with the first piece that needs them, and move to the table above then.

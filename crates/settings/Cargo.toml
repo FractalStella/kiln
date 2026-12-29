@@ -1,0 +1,17 @@
+[package]
+name = "kiln_settings"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+dirs = "7"
+kiln_base = { path = "../base" }
+serde = { version = "1", features = ["derive"] }
+# What a newer Kiln wrote in a file stays as it is: `preserve_order` keeps its order, `float_roundtrip` its numbers.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"

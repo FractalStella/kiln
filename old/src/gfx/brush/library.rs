@@ -96,12 +96,12 @@ pub fn take_for_editor() -> Option<Brush> {
     TO_EDIT.lock().ok().and_then(|mut t| t.take())
 }
 
-/// The painter's favourites and the order they dragged brushes into, by uuid. Kiln-wide like the brushes, in
-/// `shelf.json` next to them, so every module that lists brushes shows the same favourites in the same order.
+// Favourites are `kiln_settings::favourites` in `crates/` now, for the module `brushes`. Paint reads the same file.
+/// The order the painter dragged brushes into, by uuid. Kiln-wide like the brushes, in
+/// `shelf.json` next to them, so every module that lists brushes shows them in the same order.
 #[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Shelf {
-    pub favourites: Vec<String>,
     pub order: Vec<String>,
     /// Brushes pinned to Paint's tool column, in column order, each with the keys that pick it.
     pub pins: Vec<Pin>,
@@ -192,18 +192,6 @@ impl Shelf {
         if from < self.pins.len() && to < self.pins.len() {
             let p = self.pins.remove(from);
             self.pins.insert(to, p);
-        }
-    }
-
-    pub fn is_favourite(&self, uuid: &str) -> bool {
-        self.favourites.iter().any(|f| f == uuid)
-    }
-
-    pub fn toggle_favourite(&mut self, uuid: &str) {
-        if self.is_favourite(uuid) {
-            self.favourites.retain(|f| f != uuid);
-        } else {
-            self.favourites.push(uuid.to_string());
         }
     }
 

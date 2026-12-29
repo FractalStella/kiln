@@ -1,11 +1,11 @@
 //! The people who work on a project, and which one the user is. The list goes to teammates with the project, with one person on
 //! each line: when two teammates add someone, git keeps both lines. Who the user is stays on this computer.
 
-use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::fs::File;
 use std::path::Path;
 
-use kiln_base::files::{read_or_empty, save_file, save_json};
+use kiln_base::files::{read_or_empty, save_file};
+use kiln_settings::kept::{self, Loaded};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -16,7 +16,7 @@ use crate::project::{Error, Project, Result};
 pub const FILE: &str = "people.jsonl";
 /// Tells git to keep the lines of both when two people changed the list.
 const KEEP_BOTH: &str = "/people.jsonl merge=union";
-/// Who the user is, in the folder with Kiln's settings.
+/// Who the user is, in the folder for what Kiln remembers.
 const ME: &str = "me.json";
 
 /// Someone who works on a project.
@@ -130,23 +130,12 @@ impl Project {
     }
 }
 
-/// Who the user is. `settings` is the folder with Kiln's settings. None when they did not say.
-pub fn me(settings: &Path) -> Result<Option<Person>> {
-    let file = settings.join(ME);
-    match fs::read(&file) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|why| Error::Damaged(file, why.to_string())),
-        Err(why) if why.kind() == ErrorKind::NotFound => Ok(None),
-        Err(why) => Err(why.into()),
-    }
+/// Who the user is. None when they did not say. `state` is the folder for what Kiln remembers on this computer.
+pub fn me(state: &Path) -> std::io::Result<Loaded<Option<Person>>> {
+    kept::load(&state.join(ME))
 }
 
 /// Writes down who the user is, or forgets it.
-pub fn set_me(settings: &Path, me: Option<&Person>) -> Result<()> {
-    let file = settings.join(ME);
-    match me {
-        Some(me) => fs::create_dir_all(settings).and_then(|()| save_json(&file, me))?,
-        None if file.exists() => fs::remove_file(&file)?,
-        None => {}
-    }
-    Ok(())
+pub fn set_me(state: &Path, me: Option<&Person>) -> std::io::Result<()> {
+    kept::change(&state.join(ME), |own| *own = me.cloned()).map(|_| ())
 }

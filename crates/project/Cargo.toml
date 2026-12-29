@@ -6,8 +6,10 @@ license-file = "../../LICENCE.md"
 publish = false
 
 [dependencies]
+dirs = "7"
 getrandom = "0.4"
 kiln_base = { path = "../base" }
+kiln_settings = { path = "../settings" }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # What a newer Kiln wrote in a file stays as it is: `preserve_order` keeps its order, `float_roundtrip` its numbers.

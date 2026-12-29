@@ -21,7 +21,7 @@ mod adjust_panel;
 mod adjust_ui;
 mod aids;
 mod anim;
-mod app_file;
+// app_file is `kiln_settings::kept` in `crates/` now.
 mod assist_ui;
 mod blurs;
 mod board;

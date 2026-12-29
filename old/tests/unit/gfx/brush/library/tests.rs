@@ -9,15 +9,6 @@ fn ids(v: &[&Brush]) -> Vec<String> {
 }
 
 #[test]
-fn a_star_adds_and_takes_away_a_favourite() {
-    let mut s = Shelf::default();
-    s.toggle_favourite("a");
-    assert!(s.is_favourite("a"));
-    s.toggle_favourite("a");
-    assert!(!s.is_favourite("a"));
-}
-
-#[test]
 fn dragged_brushes_come_first_in_their_order_and_the_rest_keep_theirs() {
     let (a, b, c, d) = (brush("a", "A"), brush("b", "B"), brush("c", "C"), brush("d", "D"));
     let s = Shelf { order: vec!["c".into(), "a".into()], ..Shelf::default() };

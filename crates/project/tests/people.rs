@@ -81,14 +81,13 @@ fn a_damaged_list_is_never_saved_over() {
 #[test]
 fn who_the_user_is_stays_on_this_computer() {
     let at = tempfile::tempdir().unwrap();
-    let settings = at.path().join("settings");
-    assert_eq!(me(&settings), Ok(None));
-    set_me(&settings, None).unwrap();
+    let state = at.path().join("state");
+    let me = || me(&state).unwrap().value;
+    assert_eq!(me(), None);
+    set_me(&state, None).unwrap();
     let rae = person("Rae", "rae@x", "");
-    set_me(&settings, Some(&rae)).unwrap();
-    assert_eq!(me(&settings), Ok(Some(rae)));
-    set_me(&settings, None).unwrap();
-    assert_eq!(me(&settings), Ok(None));
-    fs::write(settings.join("me.json"), "{").unwrap();
-    assert!(me(&settings).is_err());
+    set_me(&state, Some(&rae)).unwrap();
+    assert_eq!(me(), Some(rae));
+    set_me(&state, None).unwrap();
+    assert_eq!(me(), None);
 }
