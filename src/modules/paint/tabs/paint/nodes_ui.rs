@@ -300,7 +300,7 @@ impl Paint {
             // Counted from the press, so slow drags lose no part of a pixel.
             let by = step(whole) - step(whole - last);
             let by = [by.x as i32, by.y as i32];
-            if self.board.sel.nodes.contains(&node.id) {
+            if self.board.sel.nodes.set.contains(&node.id) {
                 self.move_picked(by, self.canvases.cur);
             } else if let Some(n) = self.joined.edit().node_mut(node.id) {
                 n.at = [n.at[0] + by[0], n.at[1] + by[1]];

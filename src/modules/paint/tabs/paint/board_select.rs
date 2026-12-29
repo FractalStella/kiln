@@ -8,7 +8,7 @@ use egui::{Pos2, Rect as ERect, Stroke as EStroke, Vec2, vec2};
 
 use super::{Paint, Tool};
 use crate::theme;
-use crate::ui::canvas2d::draw::marquee;
+use crate::ui::canvas2d::marquee;
 use crate::ui::nodekit::Picks;
 
 /// A press this near a canvas is a stroke that starts off the paper, not a box.
