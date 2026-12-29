@@ -13,7 +13,8 @@ impl Paint {
             self.status.clear();
         }
         let note = self.status == self.status_note;
-        let status = &self.status;
+        // The status text is taken for the frame, so the right side can change `self`.
+        let status = std::mem::take(&mut self.status);
         let lays = self.lays_colour();
         crate::theme::status_bar(
             ui,
@@ -32,7 +33,7 @@ impl Paint {
                 }
                 if !status.is_empty() {
                     let ink = if note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
-                    crate::theme::message(ui, status, ink);
+                    crate::theme::message(ui, &status, ink);
                 }
             },
             |ui| {
@@ -49,8 +50,14 @@ impl Paint {
                 };
                 fact(ui, "at", at);
                 fact(ui, "colour", colour);
+                // Last, so it stands left of the two facts and its two widths move neither.
+                self.timelapse_status(ui);
             },
         );
+        // The click on the right may have left a message of its own.
+        if self.status.is_empty() {
+            self.status = status;
+        }
     }
 
     /// The Palettes panel: add and the palette's menu, the palette, then the ready-made ones.

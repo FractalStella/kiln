@@ -46,11 +46,40 @@ pub fn step<K: Clone + PartialEq>(open: &[K], cur: Option<&K>, by: i32) -> Optio
     (open.len() > 1).then(|| open[(at as i32 + by).rem_euclid(open.len() as i32) as usize].clone())
 }
 
+/// The radius of the dot on a marked picture: small enough to leave the thumbnail readable.
+const MARK: f32 = 3.5;
+
 pub enum Picture {
     Glyph(&'static str),
     Image(egui::TextureHandle),
     /// The module draws it, into the square it is given.
     Drawn(Box<dyn Fn(&egui::Painter, egui::Rect)>),
+}
+
+impl Picture {
+    /// The picture with a dot on its corner, for a state the name does not say.
+    pub fn marked(self, ink: egui::Color32) -> Picture {
+        Picture::Drawn(Box::new(move |p, r| {
+            self.draw(p, r);
+            let at = r.right_bottom() - egui::vec2(MARK, MARK);
+            p.circle(at, MARK, ink, egui::Stroke::new(1.0, theme::DOCK));
+        }))
+    }
+
+    /// Draws into the square a tab gives it.
+    fn draw(&self, p: &egui::Painter, r: egui::Rect) {
+        match self {
+            Picture::Glyph(g) => tabs::icon(g)(p, r),
+            Picture::Image(t) => {
+                p.rect_filled(r, theme::SPACE_XS, theme::BACKGROUND);
+                let s = t.size_vec2();
+                let at = egui::Rect::from_center_size(r.center(), s * (r.width() / s.x.max(s.y).max(1.0)));
+                let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                p.image(t.id(), at, whole, theme::NO_TINT);
+            }
+            Picture::Drawn(draw) => draw(p, r),
+        }
+    }
 }
 
 pub struct Item {
@@ -87,17 +116,7 @@ fn tab_row(
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 for (k, item, open) in items {
                     let tab = tabs::Document { name: &item.name, open: *open, unsaved: item.unsaved, close: closes.then_some("Close tab") };
-                    let out = tabs::document(ui, &tab, |p, r| match &item.picture {
-                        Picture::Glyph(g) => tabs::icon(g)(p, r),
-                        Picture::Image(t) => {
-                            p.rect_filled(r, theme::SPACE_XS, theme::BACKGROUND);
-                            let s = t.size_vec2();
-                            let at = egui::Rect::from_center_size(r.center(), s * (r.width() / s.x.max(s.y).max(1.0)));
-                            let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                            p.image(t.id(), at, whole, theme::NO_TINT);
-                        }
-                        Picture::Drawn(draw) => draw(p, r),
-                    });
+                    let out = tabs::document(ui, &tab, |p, r| item.picture.draw(p, r));
                     let resp = if item.tip.is_empty() { out.tab } else { out.tab.on_hover_text(&item.tip) };
                     if out.closed {
                         ask = Some(Ask::Close(*k));

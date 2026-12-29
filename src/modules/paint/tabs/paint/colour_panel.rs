@@ -24,8 +24,12 @@ const PALETTE_SWATCH: f32 = 24.0;
 pub(super) const PALETTE_GAP: f32 = SPACE_XS;
 /// A row of palette swatches; a swatch grows a little to fill its row.
 const PALETTE_ROW: f32 = PALETTE_SWATCH + PALETTE_GAP * 2.0;
-/// The least the dock shows under the wheel: the row of values and one row of the palette.
-const UNDER_WHEEL_LEAST: f32 = size::GAP_M + size::CONTROL + PALETTE_ROW;
+/// The least the dock shows under the wheel: the row of values, the colour history and one row of the palette.
+const UNDER_WHEEL_LEAST: f32 = size::GAP_M + size::CONTROL + RECENT_BLOCK + PALETTE_ROW;
+/// The colour history's one row, with the gap over it.
+const RECENT_BLOCK: f32 = PALETTE_GAP + PALETTE_ROW;
+/// The history icon at the start of that row.
+const RECENT_MARK: f32 = size::ICON + size::GAP_S;
 /// What it can show under the wheel, the most first: the second palette row and the folded Sliders section, the second
 /// row alone, the least. The wheel gives way to the most that leaves it WHEEL_MIN, so nothing is cut in half.
 const UNDER_WHEEL: [f32; 3] =
@@ -62,8 +66,8 @@ pub(super) fn palette_swatch_size(width: f32) -> f32 {
 }
 
 impl Paint {
-    /// The Colour dock: the wheel as big as the dock has room for, the row of values under it, then the palette (two rows
-    /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Only the
+    /// The Colour dock: the wheel as big as the dock has room for, the row of values under it, the colour history, then
+    /// the palette (two rows of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Only the
     /// corners beside the wheel hold buttons; a dock near its least, opened sliders or a long palette scroll.
     pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         let height = ui.available_height() - size::INSET * 2.0;
@@ -76,6 +80,7 @@ impl Paint {
             egui::Frame::NONE.inner_margin(around).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 self.colour_panel(ui, height);
+                self.recent_row(ui);
                 self.palette_rows(ui, doc);
                 self.sliders_section(ui);
             });
@@ -211,11 +216,25 @@ impl Paint {
         let harmony: Vec<[u8; 3]> = offsets.iter().map(|o| wheel::rgb_from_hsv([(hue + o).rem_euclid(1.0), sat, val])).collect();
         let pressed = Swatches::new(&harmony, size::CONTROL).second().show(ui);
         self.pick_swatch(pressed);
-        if !self.col.recent.is_empty() {
-            ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
-            let pressed = Swatches::new(&self.col.recent, size::ICON).second().show(ui);
-            self.pick_swatch(pressed);
-        }
+    }
+
+    /// The colour history: the colours painted with last, newest first, one row behind a history icon. Above the palette
+    /// and never folded away with the sliders; empty until the first stroke, so nothing moves when it comes.
+    fn recent_row(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(PALETTE_GAP);
+        let side = palette_swatch_size(ui.available_width() - RECENT_MARK);
+        let fit = ((ui.available_width() - RECENT_MARK + PALETTE_GAP) / (side + PALETTE_GAP)).floor().max(1.0) as usize;
+        let mut pressed = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.set_min_height(side);
+            let (mark, r) = ui.allocate_exact_size(vec2(RECENT_MARK, side), egui::Sense::hover());
+            let at = egui::pos2(mark.left() + size::ICON / 2.0, mark.center().y);
+            crate::theme::glyph(ui.painter(), "history", at, crate::theme::TEXT_MUTED);
+            r.on_hover_text("Recent colours: the ones you painted with last");
+            pressed = Swatches::new(&self.col.recent[..fit.min(self.col.recent.len())], side).second().show(ui);
+        });
+        self.pick_swatch(pressed);
     }
 
     fn pick_swatch(&mut self, pressed: Option<Press>) {

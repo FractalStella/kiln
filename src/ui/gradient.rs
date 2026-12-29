@@ -7,6 +7,8 @@ use crate::theme;
 use eframe::egui::{self, Color32, Mesh, Stroke, StrokeKind, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
+pub mod sets;
+
 /// One colour of a multi-stop gradient: where it sits (0 to 1) and its straight RGBA colour.
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Stop {
@@ -89,23 +91,6 @@ pub fn two(a: [u8; 3], b: [u8; 3]) -> Vec<Stop> {
     vec![Stop { at: 0.0, col: [a[0], a[1], a[2], 255] }, Stop { at: 1.0, col: [b[0], b[1], b[2], 255] }]
 }
 
-/// The built-in multi-stop presets, by name.
-pub fn presets() -> Vec<(&'static str, Vec<Stop>)> {
-    let ramp = |cols: &[[u8; 3]]| -> Vec<Stop> {
-        let n = (cols.len() - 1).max(1) as f32;
-        cols.iter().enumerate().map(|(i, c)| Stop { at: i as f32 / n, col: [c[0], c[1], c[2], 255] }).collect()
-    };
-    vec![
-        ("Sunset", ramp(&[[38, 20, 84], [190, 50, 110], [255, 140, 50], [255, 225, 130]])),
-        ("Rainbow", ramp(&[[230, 40, 40], [250, 200, 40], [60, 200, 80], [50, 130, 240], [150, 60, 220]])),
-        ("Fire", ramp(&[[10, 0, 0], [160, 20, 0], [255, 120, 0], [255, 230, 120], [255, 255, 255]])),
-        ("Ice", ramp(&[[10, 30, 80], [40, 120, 200], [150, 220, 250], [255, 255, 255]])),
-        ("Chrome", ramp(&[[40, 44, 52], [220, 226, 236], [90, 96, 108], [250, 252, 255], [120, 126, 138]])),
-        ("Forest", ramp(&[[8, 40, 24], [30, 110, 50], [140, 190, 70], [235, 240, 150]])),
-        ("Mono", ramp(&[[0, 0, 0], [255, 255, 255]])),
-    ]
-}
-
 /// Height of the editor's strip, and the size of one checker square in it.
 const STRIP_H: f32 = 28.0;
 const CHECK: f32 = 7.0;
@@ -113,20 +98,48 @@ const STRIP_ROUND: f32 = 4.0;
 const HANDLE_W: f32 = 10.0;
 const HANDLE_H: f32 = 12.0;
 
-/// The preset swatches: each a small strip of its colours; a click gives the stops.
-pub fn preset_row(ui: &mut egui::Ui, stops: &mut Vec<Stop>) {
+/// One ready-made gradient's swatch.
+const SWATCH: egui::Vec2 = vec2(34.0, 18.0);
+
+/// The ready-made gradients: a list of the sets, then the chosen set's swatches, each a small strip of its colours; a
+/// click gives the stops. Where the gradient has no see-through (`opaque`, a gradient map) the see-through sets are greyed.
+pub fn preset_row(ui: &mut egui::Ui, stops: &mut Vec<Stop>, opaque: bool) {
+    let id = egui::Id::unique("gradient_set");
+    let was: usize = ui.data_mut(|d| d.get_persisted(id)).unwrap_or(0).min(sets::SETS.len() - 1);
+    let off = |i: usize| opaque && sets::see_through(sets::SETS[i].1);
+    // A see-through set picked in the Gradient tool shows as the first one here, and stays picked there.
+    let shown = if off(was) { 0 } else { was };
+    let mut set = shown;
+    theme::kit::ComboBox::from_id_salt(id).width(ui.available_width()).selected_text(sets::SETS[set].0).show_ui(ui, |ui| {
+        for (i, (name, _)) in sets::SETS.iter().enumerate() {
+            theme::enabled_group(ui, !off(i), "A gradient map has no see-through", |ui| {
+                theme::kit::selectable_value(ui, &mut set, i, *name)
+            });
+        }
+    });
+    if set != shown {
+        ui.data_mut(|d| d.insert_persisted(id, set));
+    }
+    // As tall as the longest set, so what follows stays put when another set is picked.
+    let gap = ui.spacing().item_spacing;
+    let per_row = ((ui.available_width() + gap.x) / (SWATCH.x + gap.x)).floor().max(1.0) as usize;
+    let rows = sets::SETS.iter().map(|s| s.1.len()).max().unwrap_or(1).div_ceil(per_row);
+    let top = ui.cursor().top();
     ui.horizontal_wrapped(|ui| {
-        for (name, set) in presets() {
-            let (rect, resp) = theme::kit::hand_drawn(ui, vec2(34.0, 18.0), egui::Sense::click(), name);
+        for &(name, cols) in sets::SETS[set].1 {
+            let (rect, resp) = theme::kit::hand_drawn(ui, SWATCH, egui::Sense::click(), name);
+            let ramp = sets::stops(cols);
             let p = ui.painter_at(rect);
-            strip(&p, rect, &set);
+            strip(&p, rect, &ramp);
             let edge = if resp.hovered() { theme::TEXT } else { theme::SEPARATOR };
             p.rect_stroke(rect, 3.0, Stroke::new(1.0, edge), StrokeKind::Inside);
             if resp.on_hover_text(name).clicked() {
-                *stops = set;
+                *stops = ramp;
             }
         }
     });
+    let tall = rows as f32 * SWATCH.y + (rows - 1) as f32 * gap.y;
+    ui.add_space((tall - (ui.cursor().top() - top - gap.y)).max(0.0));
 }
 
 /// Paints the stops across `rect` over a checkerboard.

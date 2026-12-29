@@ -488,7 +488,7 @@ impl Paint {
                         p.gmap = gradient::two(brush[0], brush[1]);
                     }
                 });
-                gradient::preset_row(ui, &mut p.gmap);
+                gradient::preset_row(ui, &mut p.gmap, true);
             }
             Kind::Threshold => {
                 histogram_picture(ui, &hist[0], &[p.threshold]);
