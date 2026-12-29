@@ -240,7 +240,8 @@ impl Paint {
                 dots.push(spot(wires.next(), false));
             }
         }
-        dots.extend(node.kind.gives().iter().enumerate().map(|(n, g)| Spot::new(end, Way::Out, Dot::nth(n), g.what)));
+        let wired = links.arrows.iter().filter(|a| a.from == end).filter_map(|a| a.out.place()).map(|n| n + 1).max().unwrap_or(0);
+        dots.extend(node.gives(wired).iter().enumerate().map(|(n, g)| Spot::new(end, Way::Out, Dot::nth(n), g.what)));
         if node.kind == Kind::Layers {
             dots.extend(self.layer_dots(node));
         }

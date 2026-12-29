@@ -3,11 +3,14 @@ use super::super::adjust;
 use super::super::dots::Dot;
 use super::super::layers::Correction;
 use super::super::ops::Img;
-use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, recolour, together};
+use super::colours::{self, Mood, WAYS};
+use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, together};
 use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, masks, specs};
-use crate::util::color::main_colours_by_share;
+use crate::util::color::{main_colours, main_colours_by_share};
 use std::sync::Arc;
 
+/// How many colours Recolour takes from another picture.
+const OTHERS: usize = 8;
 /// The grain of a filter that adds noise: always the same, or the picture would change each time it is worked out.
 const GRAIN: u32 = 1;
 
@@ -50,15 +53,48 @@ impl Job {
                 picture((*all.get(node.picked(0)).or(all.last())?).clone())
             }
             Kind::Recolour => {
-                let (p, palette) = (self.picture(0)?, self.colours(1)?);
+                let p = self.picture(0)?;
+                let way = WAYS.get(node.picked(0)).copied().unwrap_or(WAYS[0]);
                 let mut img = p.img();
-                recolour(&mut img, palette, node.picked(0) == 1);
+                match (self.colours(1), self.picture(1)) {
+                    (Some(palette), _) => colours::recolour(&mut img, palette, way),
+                    (None, Some(other)) if way == colours::Way::Mood => colours::mood(&mut img, &Mood::of_picture(&other.small())),
+                    (None, other) => colours::recolour(&mut img, &main_colours(&other?.small().d, OTHERS), way),
+                }
                 picture(p.made(img))
             }
+            Kind::Index => {
+                let p = self.picture(0)?;
+                let palette = match self.colours(1) {
+                    Some(c) => c.clone(),
+                    None => Arc::new(main_colours(&p.small().d, node.picked(0).max(1))),
+                };
+                let mut img = p.img();
+                colours::index(&mut img, &palette, part(1));
+                let mut worked = picture(p.made(img));
+                worked.outs.push(Some(Value::Colours(palette)));
+                worked
+            }
+            Kind::Split => {
+                let p = self.picture(0)?;
+                let count = node.picked(0).max(1);
+                let own = || main_colours_by_share(&p.small().d, count).into_iter().map(|c| c.0).collect();
+                let mut inks: Vec<[u8; 3]> = self.colours(1).map_or_else(own, |c| c.to_vec());
+                inks.truncate(count);
+                let img = p.img();
+                let mut seen = p.small();
+                colours::index(&mut seen, &inks, 0.0);
+                let outs = colours::split(&img, &inks).into_iter().map(|m| Some(Value::Mask(m))).collect();
+                Worked { outs, ..told(Made::Picture(seen, None)) }
+            }
             Kind::Palette => {
-                let seen: Vec<Img> = self.pictures(0).into_iter().map(Pic::small).collect();
-                let count = specs::COUNT.get(node.picked(0)).copied().unwrap_or(specs::COUNT[0]);
-                let found = together(&seen, count)?;
+                let found = if node.ticked(1) && !node.kept.is_empty() {
+                    // No longer of a picture, so each counts the same.
+                    node.kept.iter().map(|c| (*c, 1.0 / node.kept.len() as f32)).collect()
+                } else {
+                    let seen: Vec<Img> = self.pictures(0).into_iter().map(Pic::small).collect();
+                    together(&seen, specs::COUNT.get(node.picked(0)).copied().unwrap_or(specs::COUNT[0]))?
+                };
                 let colours = found.iter().map(|c| c.0).collect();
                 Worked { outs: vec![Some(Value::Colours(Arc::new(colours)))], ..told(Made::Colours(found)) }
             }

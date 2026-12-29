@@ -47,6 +47,9 @@ impl Paint {
         let mut to = node.clone();
         self.adjust_rows(&mut form, &mut to);
         self.setting_rows(&mut form, cx, &mut to);
+        if node.kind == Kind::Palette && to.ticked(1) != node.ticked(1) {
+            to.kept = if to.ticked(1) { self.joined.nodes.colours(node.id) } else { vec![] };
+        }
         let height = form.min_rect().height();
         if self.joined.forms.insert(node.id, height) != Some(height) {
             ctx.request_repaint();

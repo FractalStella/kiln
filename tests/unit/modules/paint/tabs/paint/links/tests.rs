@@ -143,8 +143,9 @@ fn a_board_saved_before_dots_had_names_loads_as_it_was() {
     let mut l: Links = serde_json::from_str(saved).unwrap();
     l.tidy(|_| true);
     assert_eq!(l.chain(2), [1, 2]);
-    let into: Vec<Dot> = l.arrows.iter().map(|a| a.into).collect();
-    assert_eq!(into, [Dot::Main, Dot::Slot(1), Dot::Main], "the palette goes to the second dot of Recolour");
+    let into = |from: End, to: End| l.arrows.iter().find(|a| (a.from, a.to) == (from, to)).map(|a| a.into);
+    assert_eq!(into(End::Canvas(2), End::Node(2)), Some(Dot::Main));
+    assert_eq!(into(End::Node(1), End::Node(2)), Some(Dot::Slot(1)), "the palette goes to the second dot of Recolour");
 }
 
 #[test]

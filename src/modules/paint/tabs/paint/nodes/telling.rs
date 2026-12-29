@@ -86,21 +86,6 @@ pub(super) fn light([r, g, b]: [u8; 3]) -> f32 {
     luma([r, g, b].map(|v| f32::from(v) / 255.0))
 }
 
-/// Gives every pixel a colour of `palette`: the nearest, or the one at its lightness with the palette ordered from dark
-/// to light.
-pub(super) fn recolour(img: &mut Img, palette: &[[u8; 3]], by_light: bool) {
-    use rayon::prelude::*;
-    if !by_light || palette.is_empty() {
-        return ops::quantize_palette(img, palette);
-    }
-    let mut ordered = palette.to_vec();
-    ordered.sort_by(|a, b| light(*a).total_cmp(&light(*b)));
-    img.d.par_chunks_mut(4).with_min_len(4096).for_each(|p| {
-        let at = (light([p[0], p[1], p[2]]) * ordered.len() as f32) as usize;
-        p[..3].copy_from_slice(&ordered[at.min(ordered.len() - 1)]);
-    });
-}
-
 pub(super) fn check(mut seen: Img, look: Look) -> Made {
     let mut shares = None;
     match look {

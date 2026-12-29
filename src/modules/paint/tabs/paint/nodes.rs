@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod colours;
 mod make;
 mod masks;
 mod specs;
@@ -28,6 +29,8 @@ pub enum Kind {
     Switch,
     Correction,
     Recolour,
+    Index,
+    Split,
     Palette,
     Shades,
     ColourMask,
@@ -65,6 +68,9 @@ pub struct Node {
     pub adjust: Option<Adjust>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// The colours a Palette holds on to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<[u8; 3]>,
     /// The folders whose contents a Layers node lists, by their numbers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<u32>,
@@ -87,6 +93,8 @@ struct Saved {
     #[serde(default)]
     open: Vec<u32>,
     #[serde(default)]
+    kept: Vec<[u8; 3]>,
+    #[serde(default)]
     count: Option<usize>,
     #[serde(default)]
     look: Option<String>,
@@ -96,7 +104,7 @@ struct Saved {
 
 impl From<Saved> for Node {
     fn from(s: Saved) -> Node {
-        let mut node = Node { values: s.values, text: s.text, open: s.open, ..Node::new(s.id, s.kind, s.at, s.width) };
+        let mut node = Node { values: s.values, text: s.text, kept: s.kept, open: s.open, ..Node::new(s.id, s.kind, s.at, s.width) };
         if s.adjust.is_some() {
             node.adjust = s.adjust;
         }
@@ -121,7 +129,7 @@ impl Node {
             _ => None,
         };
         let adjust = first.map(|kind| Adjust { kind, params: Params::default() });
-        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), open: vec![] }
+        Node { id, kind, at, width, values: vec![], adjust, text: String::new(), kept: vec![], open: vec![] }
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {

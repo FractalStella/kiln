@@ -1,4 +1,4 @@
-use super::telling::{Look, RAMP, TONES, check, light, print_check, recolour};
+use super::telling::{Look, RAMP, TONES, check, light, print_check};
 use super::*;
 
 fn plain(id: u32, c: [u8; 4], w: u32, h: u32) -> Pic {
@@ -40,17 +40,6 @@ fn canvases_with_the_same_colours_match() {
     let Some(Made::Match(m)) = job(Kind::Match, pictures(all)).run().made else { panic!("no match") };
     assert!(m[1].close > 0.95 && m[2].close < 0.1, "{m:?}");
     assert!(job(Kind::Match, pictures(vec![plain(1, [0; 4], 4, 4)])).run().made.is_none(), "one canvas has nothing to match");
-}
-
-#[test]
-fn recolour_keeps_the_nearest_colour_and_clear_pixels_clear() {
-    let palette = [[255, 0, 0], [0, 0, 0], [255, 255, 255]];
-    let mut img = Img { w: 2, h: 1, d: vec![230, 20, 10, 255, 20, 20, 20, 0] };
-    recolour(&mut img, &palette, false);
-    assert_eq!((&img.d[..4], img.d[7]), (&[255, 0, 0, 255][..], 0));
-    img.d = vec![250, 250, 250, 255, 5, 5, 5, 255];
-    recolour(&mut img, &palette, true);
-    assert_eq!(img.d, [255, 255, 255, 255, 0, 0, 0, 255]);
 }
 
 #[test]
@@ -151,6 +140,23 @@ fn a_colour_setting_keeps_its_colour() {
         n.set(0, packed(c));
         assert_eq!(n.ink(0), c);
     }
+}
+
+#[test]
+fn a_palette_keeps_its_colours_when_told_to() {
+    let mut j = job(Kind::Palette, pictures(vec![plain(1, [200, 30, 30, 255], 8, 8)]));
+    j.node.set(1, 1.0);
+    j.node.kept = vec![[1, 2, 3], [4, 5, 6]];
+    let done = j.run();
+    assert!(matches!(&done.outs[0], Some(Value::Colours(c)) if **c == j.node.kept));
+}
+
+#[test]
+fn split_inks_shows_a_dot_for_each_ink() {
+    let mut n = Node::new(1, Kind::Split, [0, 0], 80);
+    n.set(0, 2.0);
+    assert_eq!((n.gives(0).len(), n.gives(5).len()), (2, 5), "a dot with a wire stays");
+    assert_eq!(Node::new(1, Kind::Filter, [0, 0], 80).gives(0).len(), 1);
 }
 
 #[test]

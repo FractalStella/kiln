@@ -1,6 +1,7 @@
 //! What each kind of node is: its name, its dots and its settings. links.rs joins by the dots, nodes_ui.rs draws them, and
 //! `Job::run` works by the settings' order here, which saved boards count on too: new ones go at the end.
 use super::super::dots::{Carries, Gives, Takes, many, one};
+use super::colours::INKS;
 use super::{Kind, Node};
 use crate::theme::NodeUse;
 use Carries::{Colours, Mask, Picture};
@@ -40,6 +41,13 @@ impl Node {
             self.values.push(self.value(self.values.len()));
         }
         self.values[n] = v;
+    }
+    /// Its dots on the side a wire goes out. Split inks has one for each ink it is set to, and `wired`, the first so many,
+    /// as long as wires hold on to them.
+    pub fn gives(&self, wired: usize) -> &'static [Gives] {
+        let all = self.kind.gives();
+        let shown = if self.kind == Kind::Split { self.picked(0).max(wired) } else { all.len() };
+        &all[..shown.min(all.len())]
     }
     pub fn picked(&self, n: usize) -> usize {
         self.value(n).max(0.0) as usize
@@ -151,11 +159,42 @@ pub static SPECS: &[Spec] = &[
         label: "Recolour",
         glyph: "swap",
         used_for: NodeUse::Colours,
-        tip: "The picture in the colours of a palette",
-        wants: "Join a picture and a palette",
-        takes: &[one("Picture", &[Picture]), one("Palette", &[Colours])],
+        tip: "The picture in the colours of a palette, or in the mood of another picture",
+        wants: "Join a picture, and a palette or another picture",
+        takes: &[one("Picture", &[Picture]), one("Palette", &[Colours, Picture])],
         gives: PICTURE_OUT,
-        sets: &[choice("Which colour a pixel takes", &["Nearest colour", "By lightness"])],
+        sets: &[choice("How the colours change", &["Nearest colour", "By lightness", "Swap in order", "Same mood"])],
+    },
+    Spec {
+        kind: Kind::Index,
+        label: "Index colours",
+        glyph: "grid",
+        used_for: NodeUse::Colours,
+        tip: "The picture in only a few colours: its own, or those of a palette",
+        wants: "Join a picture",
+        takes: &[one("Picture", &[Picture]), one("Palette", &[Colours])],
+        gives: &[gives("Picture", Picture), gives("Palette", Colours)],
+        sets: &[amount("Colours", [2.0, 64.0], 16.0, ""), amount("Dither", [0.0, 100.0], 0.0, " %")],
+    },
+    Spec {
+        kind: Kind::Split,
+        label: "Split inks",
+        glyph: "separate",
+        used_for: NodeUse::Colours,
+        tip: "A mask for every ink, for printing one colour at a time",
+        wants: "Join a picture",
+        takes: &[one("Picture", &[Picture]), one("Palette", &[Colours])],
+        gives: &[
+            gives("Ink 1", Mask),
+            gives("Ink 2", Mask),
+            gives("Ink 3", Mask),
+            gives("Ink 4", Mask),
+            gives("Ink 5", Mask),
+            gives("Ink 6", Mask),
+            gives("Ink 7", Mask),
+            gives("Ink 8", Mask),
+        ],
+        sets: &[amount("Inks", [2.0, INKS as f32], 3.0, "")],
     },
     Spec {
         kind: Kind::Palette,
@@ -166,7 +205,7 @@ pub static SPECS: &[Spec] = &[
         wants: "Join a picture",
         takes: &[many("Picture", &[Picture])],
         gives: &[gives("Palette", Colours)],
-        sets: &[Set::Choice { name: "How many colours", of: COUNTS, start: 2 }],
+        sets: &[Set::Choice { name: "How many colours", of: COUNTS, start: 2 }, tick("Keep these", false)],
     },
     Spec {
         kind: Kind::Shades,
