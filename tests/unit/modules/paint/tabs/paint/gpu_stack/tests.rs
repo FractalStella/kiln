@@ -346,7 +346,8 @@ fn corrections_match_the_cpu() {
                 let mut gs = GpuStack::new(&g);
                 assert!(gs.sync(&mut s, &mut live), "{kind:?} needs no CPU");
                 let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
-                let what = format!("{kind:?} {space:?} mode {mode} solid {solid}: alpha {alpha}, premultiplied {premul}, straight {straight}");
+                let what =
+                    format!("{kind:?} {space:?} mode {mode} solid {solid}: alpha {alpha}, premultiplied {premul}, straight {straight}");
                 assert!(alpha <= 2 && premul <= 2 && (straight <= 2 || !solid), "{what}");
             }
         }
