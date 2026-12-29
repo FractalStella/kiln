@@ -36,7 +36,9 @@ impl std::hash::Hash for Linked {
 impl Linked {
     /// A picture `size` large in the middle of a canvas, as large as it is.
     pub fn new(from: End, out: Dot, size: (i32, i32), canvas: (i32, i32)) -> Linked {
-        let (x, y) = (((canvas.0 - size.0) / 2) as f32, ((canvas.1 - size.1) / 2) as f32);
+        // A wait for a picture keeps the exact middle, so the picture lands where it would have without the wait.
+        let mid = |canvas: i32, size: i32| if size == 0 { canvas as f32 / 2.0 } else { ((canvas - size) / 2) as f32 };
+        let (x, y) = (mid(canvas.0, size.0), mid(canvas.1, size.1));
         let (w, h) = (size.0 as f32, size.1 as f32);
         let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
         Linked { from, out, size: [size.0, size.1], corners, smooth: true }
@@ -47,8 +49,11 @@ impl Linked {
     }
     /// Lays the first picture, `size` large, round the point where the wire has waited for it.
     fn settle(&mut self, size: (i32, i32)) {
-        let [x, y] = self.corners[0].map(|v| v as i32);
-        *self = Linked { smooth: self.smooth, ..Linked::new(self.from, self.out, size, (x * 2 + size.0 % 2, y * 2 + size.1 % 2)) };
+        let [x, y] = self.corners[0];
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let (x, y) = ((x - w / 2.0).floor(), (y - h / 2.0).floor());
+        self.corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        self.size = [size.0, size.1];
     }
     /// Puts each corner where `to` says.
     pub fn place(&mut self, to: impl Fn((f32, f32)) -> (f32, f32)) {

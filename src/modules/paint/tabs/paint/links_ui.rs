@@ -412,7 +412,9 @@ impl Paint {
             }
         }
         self.pull_ui(ui, &painter);
-        if self.joined.pull.is_some() {
+        // It belongs to where the wire was let go, so anything done after takes it away.
+        let moved_on = ui.input(|i| i.pointer.any_pressed() || i.smooth_scroll_delta != egui::Vec2::ZERO || i.key_pressed(egui::Key::Escape));
+        if moved_on || self.joined.pull.is_some() {
             self.joined.refused = None;
         }
         let (why, at) = self.joined.refused.as_ref().map_or((None, Pos2::ZERO), |(why, at)| (Some(why.as_str()), *at));
@@ -450,7 +452,11 @@ impl Paint {
         if !joined.is_empty() {
             tip.push_str(if way == Way::In { "\nDrag to take the wire off, right-click to cut it" } else { "\nRight-click to cut" });
         }
-        let resp = crate::theme::kit::name(ui, resp, does).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let mut resp = crate::theme::kit::name(ui, resp, does).on_hover_cursor(egui::CursorIcon::PointingHand);
+        // The reason a wire was refused is not covered by the dot's own tip.
+        if self.joined.refused.is_none() {
+            resp = resp.on_hover_text(tip);
+        }
         let this = Held { end, way, dot: dot.dot };
         // While a wire is in hand the dots it can't go to step back.
         let fits = held.is_none_or(|h| {
@@ -892,10 +898,10 @@ fn no_fit(kind: Kind, goes_out: bool, passes: &[Carries]) -> String {
     let gives: Vec<Carries> = kind.gives().iter().map(|g| g.what).collect();
     let fits = |of: &[Carries]| of.iter().any(|w| passes.contains(w));
     match goes_out {
-        true if takes.is_empty() => format!("{name} takes no wire in: drag from its own dot instead"),
-        true if fits(&takes) => format!("That dot does not take {}: drop on the node itself", in_words(passes)),
-        true => format!("{name} does not take {}: join it to a node that does", in_words(passes)),
-        false if fits(&gives) => format!("That dot does not give {}: drop on the node itself", in_words(passes)),
+        true if takes.is_empty() => format!("{name} takes no wire in: drop the wire on a node that does"),
+        true if fits(&takes) => format!("That dot does not take {}: drop the wire on the node itself", in_words(passes)),
+        true => format!("{name} does not take {}: drop the wire on a node that does", in_words(passes)),
+        false if fits(&gives) => format!("That dot does not give {}: drop the wire on the node itself", in_words(passes)),
         false => format!("{name} does not give {}: drag from a node or canvas that does", in_words(passes)),
     }
 }

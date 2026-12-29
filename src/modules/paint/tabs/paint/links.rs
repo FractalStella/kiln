@@ -219,7 +219,7 @@ impl Links {
                 let dot = self.node(id).and_then(|n| n.kind.takes().get(a.into.place()?));
                 if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {
                     return Some(match a.from {
-                        End::Canvas(_) => "This node takes no picture: join it to a canvas or another node",
+                        End::Canvas(_) => "This node takes no picture: drop the wire on a canvas or another node",
                         End::Node(_) => "These two dots do not fit: try another dot",
                     });
                 }

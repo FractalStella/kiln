@@ -304,7 +304,7 @@ impl Paint {
         };
         // 0 by 0 says that no picture has come in yet.
         let size = now.as_ref().map_or((0, 0), |p| (p.w as i32, p.h as i32));
-        self.on_canvas(cx, doc, to, |_, d| {
+        self.on_canvas(cx, doc, to, |p, d| {
             let canvas = (d.buf.w, d.buf.h);
             if a.into == Dot::NEW_LAYER {
                 let linked = Linked::new(a.from, a.out, size, canvas);
@@ -313,6 +313,11 @@ impl Paint {
                     None => vec![0; d.buf.px.len()],
                 };
                 d.stack.add_linked(&mut d.buf, linked, &name, px);
+                if now.is_none() {
+                    // No picture has this version, so `feed` opens the canvas for the first one even once it is closed.
+                    let none = Source { from: a.from, out: a.out, rev: u64::MAX };
+                    p.joined.fed.made.insert((to, d.stack.list[d.stack.active].uid), (none, None));
+                }
             } else {
                 d.stack.relink(uid, |l| {
                     if let Some(l) = l {
