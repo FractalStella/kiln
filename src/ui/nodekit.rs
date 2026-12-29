@@ -10,6 +10,9 @@ pub use canvas::{Card, Choice, HEAD, Habits, Link, Nodes, ROW, Socket, View, WID
 pub struct NodeGroup {
     pub name: String,
     pub members: Vec<u32>,
+    /// Shown as one box in place of its nodes. A graph that offers it draws the box itself; the frame is not drawn.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub collapsed: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -47,7 +50,7 @@ pub fn group(groups: &mut Vec<NodeGroup>, members: &BTreeSet<u32>) -> Option<usi
         g.members.retain(|m| !members.contains(m));
     }
     groups.retain(|g| !g.members.is_empty());
-    groups.push(NodeGroup { name: format!("Group {}", groups.len() + 1), members: members.iter().copied().collect() });
+    groups.push(NodeGroup { name: format!("Group {}", groups.len() + 1), members: members.iter().copied().collect(), collapsed: false });
     Some(groups.len() - 1)
 }
 
@@ -286,6 +289,9 @@ fn nearest(layout: &Layout, wires: &[Wire], p: Pos2) -> Option<(f32, usize, usiz
 }
 
 fn frame_rect(g: &NodeGroup, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+    if g.collapsed {
+        return None;
+    }
     let mut r = Rect::NOTHING;
     for m in &g.members {
         if let Some(x) = rect_of(*m) {
@@ -368,6 +374,7 @@ pub fn group_frames(
     groups: &mut Vec<NodeGroup>,
     picks: &mut Picks,
     rect_of: &dyn Fn(u32) -> Option<Rect>,
+    collapses: bool,
 ) -> Frames {
     let mut out = Frames::default();
     let mut drop_group = None;
@@ -420,6 +427,11 @@ pub fn group_frames(
                 picks.set = groups[k].members.iter().copied().collect();
                 ui.close();
             }
+            if collapses && crate::ui::menu::item(ui, "group", "Collapse").on_hover_text("One box in place of the nodes").clicked() {
+                groups[k].collapsed = true;
+                out.changed = true;
+                ui.close();
+            }
             if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
                 drop_group = Some(k);
                 ui.close();
@@ -448,7 +460,7 @@ fn interact(
     let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
     let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
     let on_title = pointer.is_some_and(|p| layout.groups.iter().any(|g| frame_title(g, &rect_of).is_some_and(|t| t.contains(p))));
-    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of);
+    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of, false);
     out.over |= frames.over;
     out.changed |= frames.changed;
     out.moves = frames.moves;

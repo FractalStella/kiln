@@ -145,7 +145,8 @@ impl Paint {
     }
 
     pub(super) fn node_at(&self, p: Pos2) -> Option<u32> {
-        self.joined.links.nodes.iter().rev().find(|n| self.node_rect(n).contains(p)).map(|n| n.id)
+        let shown = |n: &&Node| self.collapsed_group(n.id).is_none() && self.node_rect(n).contains(p);
+        self.joined.links.nodes.iter().rev().find(shown).map(|n| n.id)
     }
 
     pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
@@ -154,7 +155,8 @@ impl Paint {
         self.joined.naming = false;
         let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
         self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
-        let nodes = self.joined.links.nodes.clone();
+        let mut nodes = self.joined.links.nodes.clone();
+        nodes.retain(|n| self.collapsed_group(n.id).is_none());
         for (n, node) in nodes.iter().enumerate() {
             let rect = self.node_rect(node);
             if rect.intersects(self.view.canvas_rect) {

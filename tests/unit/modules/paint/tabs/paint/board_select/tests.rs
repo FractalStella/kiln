@@ -81,7 +81,7 @@ fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
     let mut links = super::super::links::Links::default();
     let id = links.add_node(Kind::Palette, [0, 0], 240);
     let before = links.clone();
-    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id] });
+    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id], collapsed: false });
     links.node_mut(id).unwrap().folded = true;
     let (was, now) = before.change(&links).unwrap();
 
@@ -94,4 +94,26 @@ fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
     assert_eq!(links.groups.len(), 1);
     links.remove_node(id);
     assert!(links.groups.is_empty(), "a group with no node left goes");
+}
+
+#[test]
+fn a_collapsed_group_shows_only_the_wires_that_leave_it() {
+    use super::super::links::End;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut paint = Paint::new(&gpu, &rs);
+    let links = &mut paint.joined.links;
+    let [first, second, outside] = [0, 1, 2].map(|n| links.add_node(Kind::Filter, [n * 300, 0], 240));
+    links.connect(End::Node(first), End::Node(second)).unwrap();
+    links.connect(End::Node(second), End::Node(outside)).unwrap();
+    let mut groups = vec![];
+    crate::ui::nodekit::group(&mut groups, &[first, second].into());
+    groups[0].collapsed = true;
+    paint.joined.links.groups = groups;
+
+    let dots = paint.box_dots(&paint.joined.links.groups[0]);
+    assert_eq!(dots.len(), 1, "the wire between the two is not shown");
+    assert!(dots[0].way.goes_out() && dots[0].end == End::Node(second));
+    paint.place_dots();
+    let [inner, outer] = [paint.joined.links.arrows[0], paint.joined.links.arrows[1]];
+    assert!(paint.dots_of(&inner).is_none() && paint.dots_of(&outer).is_some());
 }
