@@ -85,7 +85,6 @@ impl Bench<'_> {
 }
 
 #[test]
-#[ignore = "slow: drives the whole tab headless, run by tools/test.sh window"]
 fn an_arrow_joins_two_canvases_and_comes_off_again() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
@@ -103,7 +102,6 @@ fn an_arrow_joins_two_canvases_and_comes_off_again() {
 }
 
 #[test]
-#[ignore = "slow: drives the whole tab headless, run by tools/test.sh window"]
 fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     use egui_kittest::kittest::Queryable as _;
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
@@ -126,7 +124,6 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
 
 /// A page put in between moves the pages after it on, so no canvas lies on another.
 #[test]
-#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
 fn a_page_added_from_a_socket_makes_its_own_room() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     for rtl in [false, true] {
@@ -150,7 +147,6 @@ fn a_page_added_from_a_socket_makes_its_own_room() {
 }
 
 #[test]
-#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
 fn joining_undoes_as_one_step_and_a_file_keeps_it() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);

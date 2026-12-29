@@ -55,7 +55,6 @@ fn the_place_names_the_pages_that_show() {
 
 #[cfg(feature = "m-engine")]
 #[test]
-#[ignore = "slow: drives the whole tab headless, run by tools/test.sh window"]
 fn the_preview_opens_turns_and_closes() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());
