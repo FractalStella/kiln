@@ -286,7 +286,16 @@ impl Paint {
                     let ((x, y), fine) = self.snapped(d, (x, y), self.shifted_fine(pos), None);
                     self.fine = Some(fine);
                     self.shift_held = modifiers.shift;
-                    if space && modifiers.command && button == egui::PointerButton::Primary {
+                    let draws = button == egui::PointerButton::Primary && !space && self.pick.xform.is_none();
+                    let boxes = draws && !modifiers.alt && self.tool != Tool::Rotate && self.band_starts(pos);
+                    if draws && !boxes {
+                        // Back to the canvas: what was picked on the board is let go.
+                        self.board.sel.clear();
+                    }
+                    if boxes {
+                        let shift = modifiers.shift || ctx.input(|i| i.modifiers.shift);
+                        self.begin_band(pos, shift);
+                    } else if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.view.zoom });
                     } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
                         && button == egui::PointerButton::Primary

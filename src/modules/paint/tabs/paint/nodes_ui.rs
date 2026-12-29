@@ -241,7 +241,7 @@ impl Paint {
         if let Some(c) = &cover {
             menu::right_click(c, |ui| gone |= self.node_menu(ui, node));
         }
-        if gone {
+        if gone && !self.delete_picked(Some(node.id)) {
             self.joined.edit().remove_node(node.id);
         }
         if node.kind == Kind::Note && body.double_clicked() {
@@ -260,9 +260,21 @@ impl Paint {
                 painter.line_segment([rect.max - vec2(d.x, 2.0), rect.max - vec2(2.0, d.y)], EStroke::new(1.0, theme::TEXT_SECONDARY));
             }
         }
+        let shift = ui.input(|i| i.modifiers.shift);
+        let over_settings = cover.as_ref();
+        if body.clicked() || over_settings.is_some_and(egui::Response::clicked) {
+            self.click_node(node.id, shift);
+        }
+        let primary = egui::PointerButton::Primary;
+        if body.drag_started_by(primary)
+            || over_settings.is_some_and(|c| c.drag_started_by(primary))
+            || body.secondary_clicked()
+            || over_settings.is_some_and(egui::Response::secondary_clicked)
+        {
+            self.take_node(node.id, shift);
+        }
         // How far the node was dragged, whole and since the last frame: by itself, or by the cover over its settings,
         // whose points are the node's own units.
-        let primary = egui::PointerButton::Primary;
         let moved = if body.dragged_by(primary) {
             Some((body.total_drag_delta().unwrap_or_default(), body.drag_delta()))
         } else {
@@ -279,8 +291,11 @@ impl Paint {
             let step = |v: egui::Vec2| (self.from_view(v) / self.view.zoom).round();
             // Counted from the press, so slow drags lose no part of a pixel.
             let by = step(whole) - step(whole - last);
-            if let Some(n) = self.joined.edit().node_mut(node.id) {
-                n.at = [n.at[0] + by.x as i32, n.at[1] + by.y as i32];
+            let by = [by.x as i32, by.y as i32];
+            if self.board.sel.nodes.contains(&node.id) {
+                self.move_picked(by, self.canvases.cur);
+            } else if let Some(n) = self.joined.edit().node_mut(node.id) {
+                n.at = [n.at[0] + by[0], n.at[1] + by[1]];
             }
         }
         sized || moved.is_some()
@@ -505,7 +520,16 @@ impl Paint {
         if node.kind == Kind::Note || gives(Carries::Picture) || gives(Carries::Colours) {
             ui.separator();
         }
-        if menu::item(ui, "delete", "Delete node").clicked() {
+        let picked = &self.board.sel.nodes;
+        let many = if picked.contains(&node.id) { picked.len() } else { 1 };
+        let copies = if many > 1 { format!("Duplicate {many} nodes") } else { "Duplicate node".to_string() };
+        if menu::item(ui, "duplicate", &copies).clicked() {
+            self.take_node(node.id, false);
+            self.duplicate_picked();
+            ui.close();
+        }
+        let delete = if many > 1 { format!("Delete {many} nodes") } else { "Delete node".to_string() };
+        if menu::item(ui, "delete", &delete).clicked() {
             ui.close();
             return true;
         }

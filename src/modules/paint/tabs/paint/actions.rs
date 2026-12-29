@@ -256,6 +256,9 @@ impl Paint {
                 self.layer_list.delete_wanted = true;
                 continue;
             }
+            if id == ERASE.id && self.delete_picked(over_node) {
+                continue;
+            }
             if id == ERASE.id
                 && let Some(node) = over_node
             {

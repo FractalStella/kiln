@@ -159,7 +159,7 @@ impl Paint {
     }
 
     /// The four corners of a board canvas on screen with the view turned.
-    fn board_corners(&self, r: ERect) -> [Pos2; 4] {
+    pub(super) fn board_corners(&self, r: ERect) -> [Pos2; 4] {
         let (c, h) = (self.board_centre(r), r.size() * self.view.zoom * 0.5);
         [vec2(-h.x, -h.y), vec2(h.x, -h.y), vec2(h.x, h.y), vec2(-h.x, h.y)].map(|v| c + self.turn(v, self.view.rot))
     }
@@ -180,6 +180,7 @@ impl Paint {
     pub(super) fn place_on_board(&mut self, cx: &TabCtx) {
         self.board.board_rects.clear();
         if !self.board.board_on {
+            self.board.sel.clear();
             return;
         }
         let size = |id: u32| cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32));
@@ -384,6 +385,7 @@ impl Paint {
         }
         let mut picked = None;
         let mut moved: Option<(u32, [i32; 2])> = None;
+        let shift = ui.input(|i| i.modifiers.shift);
         for (id, r) in rects.iter() {
             let is_cur = self.canvases.cur == Some(*id);
             painter.add(egui::Shape::closed_line(
@@ -411,11 +413,17 @@ impl Paint {
             let start = self.joined.links.starts(*id);
             head.draw(&painter, &Said { page: &page, name: &name, fill, ink, recording: self.recording(*id), start });
             let Some(resp) = resp else { continue };
-            let resp = resp
-                .on_hover_cursor(egui::CursorIcon::Grab)
-                .on_hover_text(format!("{name}\nDrag to move this canvas, double-click to rename it, right-click for its kind of page"));
+            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(format!(
+                "{name}\nDrag to move this canvas, Shift+click to pick more, double-click to rename it, right-click for its kind of page"
+            ));
             crate::ui::menu::right_click(&resp, |ui| self.page_kind_menu(ui, *id));
-            if resp.clicked() || resp.drag_started() {
+            if resp.drag_started() {
+                self.take_canvas(*id, shift);
+            } else if resp.clicked() {
+                self.click_canvas(*id, shift);
+            }
+            // Shift only picks it: the canvas being drawn on stays.
+            if (resp.clicked() || resp.drag_started()) && !shift {
                 picked = Some(*id);
             }
             // QA-0260: double-click the name to rename, as the tab's Rename does.
@@ -437,14 +445,15 @@ impl Paint {
             self.board.board_acc = vec2(0.0, 0.0);
         }
         if let Some((id, p)) = moved {
-            let from = self.board.board_pos.insert(id, p).unwrap_or(p);
-            // The board turns and flips about the current canvas: moving that one pans, so the others stay.
-            if self.canvases.cur == Some(id) || picked == Some(id) {
-                let by = vec2((p[0] - from[0]) as f32, (p[1] - from[1]) as f32) * self.view.zoom;
-                self.view.pan += self.to_view(by) - by;
+            let from = self.board.board_pos.get(&id).copied().unwrap_or(p);
+            if self.board.sel.canvases.contains(&id) {
+                self.move_picked([p[0] - from[0], p[1] - from[1]], picked.or(self.canvases.cur));
+            } else {
+                self.move_canvas(id, p, picked);
             }
         }
         self.nodes_ui(ui, cx);
+        self.picked_ui(ui);
         self.links_ui(ui, cx);
         if let Some(id) = picked {
             self.select_tex(id);

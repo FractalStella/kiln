@@ -24,6 +24,7 @@ pub(super) struct Board {
     pub(super) head_held: Option<u32>,
     /// The view has been set once on the board, so opening another canvas does not move it.
     pub(super) view_set: bool,
+    pub(super) sel: super::board_select::Picked,
 }
 
 /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).

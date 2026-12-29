@@ -1,0 +1,78 @@
+use super::super::links_ui::tests::paint_ui;
+use super::super::nodes::Kind;
+use super::*;
+use crate::gpu::Gpu;
+use crate::modules::{Shared, TabCtx};
+use egui::{Event, Modifiers, pos2};
+
+fn links(paint: &Paint) -> Vec<[i32; 2]> {
+    paint.joined.links.nodes.iter().map(|n| n.at).collect()
+}
+
+fn drag(h: &mut egui_kittest::Harness<(Paint, Shared)>, from: Pos2, to: Pos2) {
+    h.hover_at(from);
+    h.step();
+    h.drag_at(from);
+    h.step();
+    for k in 1..=4 {
+        h.hover_at(from.lerp(to, k as f32 / 4.0));
+        h.step();
+    }
+    h.drop_at(to);
+    h.run_steps(2);
+}
+
+#[test]
+fn a_box_picks_nodes_which_move_copy_and_go_together() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let (gpu, rs) = (&gpu, &rs);
+    let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+    let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+    paint.add_tex(&mut cx, "a", 200, 300, vec![255; 200 * 300 * 4]);
+    paint.board.board_on = true;
+    paint.joined.links.add_node(Kind::Note, [500, 0], 240);
+    paint.joined.links.add_node(Kind::Note, [800, 0], 240);
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1600.0, 900.0)).build_ui_state(
+        |ui, (paint, shared): &mut (Paint, Shared)| paint_ui(ui, paint, &mut TabCtx { gpu, rs, shared, dt: 0.016 }),
+        (paint, shared),
+    );
+    h.run_steps(3);
+    h.state_mut().0.fit_board();
+    h.run_steps(3);
+
+    // From under the two nodes, on the empty board, to above them.
+    let rects: Vec<ERect> = h.state().0.joined.links.nodes.iter().map(|n| h.state().0.node_rect(n)).collect();
+    let all = rects[0].union(rects[1]);
+    drag(&mut h, all.right_bottom() + vec2(20.0, 20.0), pos2(all.left() + 5.0, all.top() + 5.0));
+    assert_eq!(h.state().0.board.sel.nodes.len(), 2, "the box picks both");
+
+    let before = links(&h.state().0);
+    let from = rects[0].center_top() + vec2(0.0, 8.0);
+    drag(&mut h, from, from + vec2(0.0, 60.0));
+    let after = links(&h.state().0);
+    assert!(after[0][1] > before[0][1], "the dragged node moved");
+    assert_eq!(after[0][1] - before[0][1], after[1][1] - before[1][1], "and the other picked one with it");
+
+    h.state_mut().0.duplicate_picked();
+    h.run_steps(2);
+    assert_eq!(h.state().0.joined.links.nodes.len(), 4);
+    assert!(h.state_mut().0.delete_picked(None), "the copies are picked");
+    h.run_steps(2);
+    assert_eq!(links(&h.state().0), after);
+    assert_eq!(h.state().0.canvases.open.len(), 1, "no canvas goes");
+
+    // Shift+click picks one more, and takes it off again.
+    let rects: Vec<ERect> = h.state().0.joined.links.nodes.iter().map(|n| h.state().0.node_rect(n)).collect();
+    let click = |h: &mut egui_kittest::Harness<(Paint, Shared)>, at: Pos2, mods: Modifiers| {
+        h.event(Event::ModifiersChanged(mods));
+        drag(h, at, at);
+        h.event(Event::ModifiersChanged(Modifiers::NONE));
+        h.run_steps(2);
+    };
+    click(&mut h, rects[0].center_top() + vec2(0.0, 8.0), Modifiers::NONE);
+    assert_eq!(h.state().0.board.sel.nodes.len(), 1);
+    click(&mut h, rects[1].center_top() + vec2(0.0, 8.0), Modifiers::SHIFT);
+    assert_eq!(h.state().0.board.sel.nodes.len(), 2);
+    click(&mut h, rects[1].center_top() + vec2(0.0, 8.0), Modifiers::SHIFT);
+    assert_eq!(h.state().0.board.sel.nodes.len(), 1);
+}
