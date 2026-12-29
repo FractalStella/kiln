@@ -50,7 +50,7 @@ pub(super) fn recolour(img: &mut Img, palette: &[[u8; 3]], way: Way) {
         }
         Way::Mood => {
             let to = Mood::of(palette.iter().map(|c| (*c, 1.0)));
-            mood(img, &to);
+            moved(img, &to);
         }
     }
 }
@@ -107,10 +107,11 @@ impl Mood {
 
 /// Gives a picture the mood of `other`, unless there is nothing on that.
 pub(super) fn mood(img: &mut Img, other: &Img) {
-    if other.d.chunks_exact(4).all(|p| p[3] == 0) {
-        return;
+    if other.d.chunks_exact(4).any(|p| p[3] > 0) {
+        moved(img, &Mood::of_picture(other));
     }
-    let to = Mood::of_picture(other);
+}
+fn moved(img: &mut Img, to: &Mood) {
     let from = Mood::of_picture(img);
     let by = [0, 1, 2].map(|k| if from.spread[k] < EVEN { 1.0 } else { to.spread[k] / from.spread[k] });
     each(img, |c| {

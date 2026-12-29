@@ -1,3 +1,4 @@
+use super::super::super::ops;
 use super::*;
 use crate::gfx::booklet::pages::Role;
 
@@ -53,7 +54,8 @@ fn a_sheet_is_cut_into_the_pieces_that_have_something() {
 #[test]
 fn a_sprite_is_turned_round_and_a_relief_has_normals() {
     let one = sprite("s", [9, 3], [0, 0], [2, 3], 200);
-    let back = mirrored(one.img());
+    let mut back = one.img();
+    ops::flip_h(&mut back);
     assert_eq!((back.d[8 * 4], back.d[3]), (200, 0));
     let n = normals(&one, 0.5);
     assert_eq!((n.d.len(), n.d[3], n.d[8 * 4 + 3]), (one.rgba.len(), 255, 0));

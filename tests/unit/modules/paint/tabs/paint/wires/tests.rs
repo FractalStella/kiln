@@ -155,7 +155,8 @@ fn a_cut_wire_leaves_the_picture_and_undo_brings_it_back() {
     let (mut b, ids) = Bench::new(&[RED, WHITE]);
     b.wire(ids[0], ids[1]);
     let Dot::Layer(uid) = b.paint.joined.links.arrows[0].into else { panic!("a wire into a canvas goes to a layer") };
-    b.paint.unwire(&mut None, ids[1], uid);
+    let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
+    b.paint.unwire(&cx, &mut None, ids[1], uid);
     b.frames(1);
     assert!(b.paint.joined.links.arrows.is_empty());
     assert!(b.kind(ids[1]) == LayerKind::Pixels);

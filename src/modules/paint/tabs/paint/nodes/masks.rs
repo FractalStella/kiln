@@ -1,6 +1,6 @@
 //! Masks: where something shows, one byte a pixel, and the nodes that make and change them.
 use super::super::layers::edge_distance;
-use super::super::ops::{self, Img};
+use super::super::ops::{self, Img, smooth};
 use super::telling::light;
 use crate::util::color::apart;
 use rayon::prelude::*;
