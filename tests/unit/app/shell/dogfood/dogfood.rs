@@ -1615,7 +1615,7 @@ fn reopening_and_recovering_stay_inside_the_project() {
     let crash = root.join("crash.kiln");
     crate::project::save_doc(&crash, &entries).unwrap();
     r.app.request(Act::Project(Some(two.clone())), &ctx);
-    assert!(r.app.recover_all(&crash, &ctx));
+    assert!(r.app.recover_all(&crash, &ctx).is_some());
     assert_eq!(r.app.ws.current.as_ref(), Some(&one), "recovered work goes back to the project it came from");
     assert!(r.app.open.iter().any(|m| suite::is_instance(m.id)), "the second copy comes back");
     r.app.switch_to(Some(paint));

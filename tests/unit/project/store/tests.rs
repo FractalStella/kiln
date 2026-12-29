@@ -103,6 +103,23 @@ fn sealing_with_compaction_keeps_only_what_documents_use() {
 }
 
 #[test]
+fn a_document_this_kiln_no_longer_opens_keeps_its_data() {
+    let d = temp("retired");
+    std::fs::write(d.join(crate::project::workspace::MARK), "{\"name\": \"P\"}").unwrap();
+    let px: Vec<u8> = (0..64 * 64 * 4).map(|i| (i % 200) as u8 + 1).collect();
+    let png = crate::imgfmt::png(64, 64, &px, image::ExtendedColorType::Rgba8).unwrap();
+    crate::project::pack::save(&d.join("a.kroom"), "rooms", &[("p.png".into(), png)]).unwrap();
+    let store = Store::shared(&d).unwrap();
+    let mut s = store.lock().unwrap();
+    let kept = s.len();
+    assert!(kept > 0);
+    s.seal_all(true).unwrap();
+    assert_eq!(s.len(), kept);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn records_read_from_bytes_stop_at_damage() {
     let mut bytes = pack::header(KIND).to_vec();
     bytes.extend_from_slice(&[0u8; WRITER_LEN as usize]);

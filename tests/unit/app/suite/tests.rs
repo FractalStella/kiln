@@ -88,5 +88,7 @@ fn every_group_has_its_own_colour_and_modules_take_it() {
 fn work_from_a_tab_that_is_gone_is_noticed() {
     let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
     assert_eq!(retired_work(names(&["model/build.json", "rooms/room.json", "pose/mesh/0.json"]).iter()), ["Pose", "Rooms"]);
+    assert_eq!(retired_work(names(&["copy/model~2/rooms/room.json"]).iter()), ["Rooms"]);
+    assert_eq!(retired_file(Path::new("a.KPOSE")), Some("Pose"));
     assert!(retired_work(names(&["model/pose/x.json", "shared.json"]).iter()).is_empty());
 }

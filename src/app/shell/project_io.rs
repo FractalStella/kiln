@@ -63,12 +63,14 @@ impl Shell {
         self.shared.sync_events();
     }
 
-    pub(super) fn recover_all(&mut self, p: &Path, ctx: &egui::Context) -> bool {
+    /// Brings back the work in an autosave. Returns the tabs Kiln no longer has whose work is in it, or None when the
+    /// file could not be read.
+    pub(super) fn recover_all(&mut self, p: &Path, ctx: &egui::Context) -> Option<Vec<&'static str>> {
         let all = match project::load_doc(p) {
             Ok(a) => a,
             Err(e) => {
                 notify(Level::Error, format!("Could not read the autosave: {e}"));
-                return false;
+                return None;
             }
         };
         if let Some(folder) = self.autosaved_in(&all).filter(|folder| *folder != self.ws.current) {
@@ -115,7 +117,7 @@ impl Shell {
         self.switch_to(None);
         self.recover_copies(&all);
         self.switch_to(back);
-        true
+        Some(suite::retired_work(all.keys()))
     }
 
     pub(super) fn drop_file(&mut self, p: PathBuf, ctx: &egui::Context) {
@@ -267,9 +269,13 @@ impl Shell {
                 }
             }
         }
+        let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
         notify(
             Level::Warn,
-            format!("No workspace can open {}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())),
+            match suite::retired_file(&p) {
+                Some(tab) => format!("{name} is from {tab}, which Kiln no longer has. The file stays as it is"),
+                None => format!("No workspace can open {name}"),
+            },
         );
     }
 
@@ -602,7 +608,7 @@ impl Shell {
             notify(
                 Level::Warn,
                 format!(
-                    "{} also holds work from {}, which Kiln no longer has. To keep that work in the original, Save will ask for a new file name",
+                    "{} also holds work from {}, which Kiln no longer has. Save makes a new file, so the original keeps that work",
                     p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
                     retired.join(" and "),
                 ),
@@ -613,7 +619,7 @@ impl Shell {
             crate::modules::notify_detail(
                 Level::Error,
                 format!(
-                    "{} is damaged: some of it could not be read. To keep the original safe, Save will ask for a new file name",
+                    "{} is damaged: some of it could not be read. Save makes a new file, so the original stays as it is",
                     p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
                 ),
                 Some(damage.join("\n")),

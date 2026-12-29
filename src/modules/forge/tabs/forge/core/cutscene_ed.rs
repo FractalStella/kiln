@@ -494,17 +494,18 @@ impl CutsceneEditor {
         ui.push_id(("cut_key", ti, ki), |ui| edit_fields(ui, key, key_fields(&kind), files));
         if kind == "pose" {
             let poses = crate::gfx::gfx3d::humanoid::poses::saved();
-            crate::theme::kit::menu_button(ui, "Use a saved pose…", |ui| {
-                if poses.is_empty() {
-                    ui.label("No saved poses");
-                }
-                for (name, pose) in &poses {
-                    if crate::ui::menu::item(ui, "", &name).clicked() {
-                        key["name"] = json!(name);
-                        key["bones"] = pose_bones(pose);
-                        ui.close();
+            ui.add_enabled_ui(!poses.is_empty(), |ui| {
+                crate::theme::kit::menu_button(ui, "Use a saved pose…", |ui| {
+                    for (name, pose) in &poses {
+                        if crate::ui::menu::item(ui, "", &name).clicked() {
+                            key["name"] = json!(name);
+                            key["bones"] = pose_bones(pose);
+                            ui.close();
+                        }
                     }
-                }
+                })
+                .response
+                .on_disabled_hover_text("This project has no saved poses. Kiln can't make new ones for now");
             });
         }
         if crate::theme::btn_any(ui, RichText::new("Delete key").color(theme::DANGER)).clicked() {
