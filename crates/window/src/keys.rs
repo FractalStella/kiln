@@ -25,7 +25,7 @@ impl KilnWindow {
     /// Hears the keys of a window and does what they say.
     pub(crate) fn keys(&mut self, ctx: &Context, place: Where) {
         let here = place.or_else(|| self.open.shown().filter(|opened| !opened.away).map(|opened| opened.id));
-        let keeps = here.and_then(|id| self.open.get(id)).is_some_and(|opened| opened.broke.is_none() && opened.module.keeps_keys(ctx));
+        let keeps = here.and_then(|id| self.open.get(id)).is_some_and(|opened| opened.peek(|module| module.keeps_keys(ctx)));
         if keeps || is_recording(ctx) || self.is_busy(ctx) {
             return;
         }

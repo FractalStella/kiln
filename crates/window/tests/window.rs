@@ -231,6 +231,10 @@ fn what_another_program_changed_is_read_again_but_never_over_work() {
     assert_eq!(kiln.open(), ["0.kdraw"]);
     fs::remove_file(&file).unwrap();
     kiln.until("the loss", |kiln| kiln.open.all()[0].is_unsaved());
+    // It comes back, as after a change of branch: nothing was done here, so it is read.
+    drawing(&file, 7);
+    kiln.until("the file again", |kiln| !kiln.open.all()[0].is_unsaved());
+    assert!(kiln.shows_part("Draw has 7 strokes"));
 }
 
 #[test]
@@ -355,7 +359,7 @@ fn changing_the_project_brings_back_what_was_open_in_it() {
 
 #[test]
 fn nothing_in_the_top_bar_overlaps() {
-    for size in [vec2(800.0, 600.0), vec2(1100.0, 700.0), vec2(1920.0, 1080.0)] {
+    for size in [vec2(640.0, 400.0), vec2(800.0, 600.0), vec2(1100.0, 700.0), vec2(1920.0, 1080.0)] {
         let at = tempfile::tempdir().unwrap();
         let place = project(at.path(), "A project with a long name");
         let file = place.join("a drawing with a name that is far too long to fit anywhere.kdraw");
@@ -371,7 +375,9 @@ fn nothing_in_the_top_bar_overlaps() {
         kiln.click("Add one");
         let rects: Vec<_> = kiln
             .harness
-            .query_all(egui_kittest::kittest::By::new().predicate(|node| matches!(node.role(), Role::Button | Role::Tab)))
+            .query_all(
+                egui_kittest::kittest::By::new().predicate(|node| matches!(node.role(), Role::Button | Role::Tab | Role::RadioButton)),
+            )
             // The harness leaves 8 points free around Kiln.
             .filter(|node| node.rect().bottom() <= 8.0 + TOP_BAR)
             .map(|node| (node.accesskit_node().label().unwrap_or_default().to_string(), node.rect()))
@@ -385,6 +391,8 @@ fn nothing_in_the_top_bar_overlaps() {
                 assert!(within || both.width() < 1.0 || both.height() < 1.0, "{size}: {a} {one} is over {b} {other}");
             }
         }
+        let (_, tab) = rects.iter().find(|(name, _)| name == "Draw").unwrap();
+        assert!(rects.iter().any(|(name, rect)| name.starts_with("Close it") && tab.contains_rect(*rect)), "{size}: the open tab is cut");
         for name in ["Help", "Settings", "Undo", "Draw", "Export"] {
             assert!(rects.iter().any(|(other, _)| other == name), "{size}: {name} has no place in {rects:?}");
         }
@@ -432,4 +440,144 @@ fn an_example_opens_in_a_tab_of_its_own() {
     kiln.step();
     assert!(kiln.shows_part("Draw has 5 strokes"));
     assert_eq!(kiln.open().len(), 2);
+}
+
+#[test]
+fn what_was_saved_is_not_brought_back_after_a_crash() {
+    let (at, mut kiln) = with_work(0);
+    kiln.window().copy_now();
+    kiln.step();
+    wait(&mut kiln);
+    kiln.ctrl(Key::S);
+    kiln.until("the file", |kiln| !kiln.open.all()[0].is_unsaved());
+    wait(&mut kiln);
+    drop(kiln);
+    let kiln = start(&at.path().join("kiln"), LARGE);
+    assert!(!kiln.shows("Bring back unsaved work?"));
+}
+
+#[test]
+fn work_of_a_project_that_is_not_there_stays_for_later() {
+    let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Project(Some(moss.clone())), &ctx);
+    kiln.go("Draw");
+    kiln.click("Add one");
+    kiln.window().copy_now();
+    wait(&mut kiln);
+    drop(kiln);
+    fs::rename(&moss, at.path().join("away")).unwrap();
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    kiln.click_button("Bring it back");
+    assert!(kiln.open().iter().all(|name| !name.ends_with('*')), "{:?}", kiln.open());
+    drop(kiln);
+    fs::rename(at.path().join("away"), &moss).unwrap();
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    kiln.click_button("Bring it back");
+    assert_eq!(kiln.open(), ["New drawing*"]);
+}
+
+/// A photo that is being written: the module is slow at that.
+fn slow_photo(at: &std::path::Path) -> (std::path::PathBuf, Kiln) {
+    let moss = project(at, "Moss");
+    let mut kiln = start(&at.join("kiln"), LARGE);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.go("Photo");
+    kiln.click("Add one");
+    kiln.files.lock().unwrap().push(moss.join("a.kphoto"));
+    kiln.ctrl(Key::S);
+    kiln.until("the photo", |kiln| !kiln.open.all()[0].is_unsaved());
+    kiln.window().do_it(Request::Project(Some(moss.clone())), &ctx);
+    kiln.window().open_file(&moss.join("a.kphoto"), &ctx);
+    kiln.step();
+    (moss, kiln)
+}
+
+#[test]
+fn saving_elsewhere_while_it_is_written_ends_elsewhere() {
+    let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.go("Photo");
+    for name in ["a.kphoto", "b.kphoto"] {
+        kiln.click("Add one");
+        kiln.files.lock().unwrap().push(moss.join(name));
+        kiln.window().do_it(Request::SaveAs, &ctx);
+        kiln.step();
+    }
+    let b = moss.join("b.kphoto");
+    kiln.until("the second", |kiln| kiln.open.all()[0].file.as_ref() == Some(&b) && !kiln.open.all()[0].is_unsaved());
+    assert_eq!((strokes(&moss.join("a.kphoto")), strokes(&b)), (1, 2));
+}
+
+#[test]
+fn quitting_waits_for_a_copy_that_is_written() {
+    let at = tempfile::tempdir().unwrap();
+    let (_, mut kiln) = slow_photo(at.path());
+    let (ctx, sent) = (kiln.harness.ctx.clone(), at.path().join("sent.kphoto"));
+    kiln.files.lock().unwrap().push(sent.clone());
+    kiln.window().do_it(Request::SaveSingle, &ctx);
+    kiln.step();
+    kiln.ask_to_close();
+    assert!(!kiln.is_closed() && !sent.exists());
+    let since = std::time::Instant::now();
+    while !kiln.is_closed() {
+        assert!(since.elapsed().as_secs() < 10, "it never closed");
+        kiln.harness.step();
+    }
+    assert_eq!(strokes(&sent), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_never_renamed_over_its_own_file() {
+    let (at, mut kiln) = with_work(1);
+    let ctx = kiln.harness.ctx.clone();
+    let (real, link) = (at.path().join("Tree.kdraw"), at.path().join("tree.kdraw"));
+    drawing(&real, 4);
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    kiln.window().open_file(&link, &ctx);
+    kiln.window().do_it(Request::Rename, &ctx);
+    kiln.step();
+    kiln.harness.event(egui::Event::Text("Tree".into()));
+    kiln.step();
+    kiln.key(Modifiers::NONE, Key::Enter);
+    assert_eq!(kiln.said(), "There is already a Tree.kdraw");
+    assert!(!real.is_symlink() && strokes(&real) == 4);
+}
+
+#[test]
+fn nothing_under_the_page_with_messages_can_be_reached() {
+    let (_at, mut kiln) = with_work(0);
+    kiln.key(CTRL_SHIFT, Key::M);
+    assert!(kiln.shows("Copy all"));
+    for _ in 0..12 {
+        kiln.key(Modifiers::NONE, Key::Tab);
+        let focus = kiln.harness.query_all(egui_kittest::kittest::By::new().predicate(|node| node.is_focused())).next();
+        let name = focus.and_then(|node| node.accesskit_node().label()).unwrap_or_default().to_string();
+        assert!(!["Export", "Add one", "Menu", "Help"].contains(&&*name), "{name} has the keyboard");
+    }
+    kiln.key(CTRL_SHIFT, Key::M);
+    assert!(!kiln.shows("Copy all"));
+}
+
+#[test]
+fn the_menu_of_a_tab_opens_with_the_keyboard() {
+    let (_at, mut kiln) = with_work(0);
+    kiln.harness.get_by_label("Draw").focus();
+    kiln.step();
+    kiln.key(Modifiers::SHIFT, Key::F10);
+    assert!(kiln.shows("Put in a new group"));
+    kiln.key(Modifiers::NONE, Key::Escape);
+    assert!(!kiln.shows("Put in a new group"));
+}
+
+/// Gives the threads time, and Kiln a frame to hear of them.
+fn wait(kiln: &mut Kiln) {
+    kiln.step();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    kiln.step();
 }

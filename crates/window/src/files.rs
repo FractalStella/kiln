@@ -6,6 +6,7 @@ use crate::own_window::viewport;
 use crate::window::KilnWindow;
 use egui::Context;
 use kiln_base::files::slashed;
+use kiln_base::text::file_name;
 use kiln_controls::{Answer as Said, Button, Dialog, dialog};
 use kiln_documents::document;
 use kiln_saving::{Answer, Asked, Choose, SaveInto};
@@ -29,8 +30,8 @@ pub(crate) struct Saving {
     /// [`changes`](crate::Module::changes) of what is written.
     changes: u64,
     job: Option<Job<Result<()>>>,
-    /// Save was asked again meanwhile.
-    again: bool,
+    /// Where to save it once more after that: only one write of an open file runs at a time.
+    again: Option<PathBuf>,
 }
 
 impl KilnWindow {
@@ -144,8 +145,8 @@ impl KilnWindow {
 
     /// Writes an open file here.
     fn save_in(&mut self, id: OpenId, file: PathBuf, ctx: &Context) {
-        if let Some(saving) = self.saving.iter_mut().find(|saving| saving.id == id && saving.file == file && !saving.is_copy) {
-            saving.again = true;
+        if let Some(saving) = self.saving.iter_mut().find(|saving| saving.id == id && !saving.is_copy) {
+            saving.again = Some(file);
             return;
         }
         let Some((write, changes)) = self.ask_module(id, ctx, |module, _| (module.write(), module.changes())) else { return };
@@ -162,7 +163,7 @@ impl KilnWindow {
                 write(&to)
             },
         );
-        self.saving.push(Saving { id, is_copy, file, changes, job: Some(job), again: false });
+        self.saving.push(Saving { id, is_copy, file, changes, job: Some(job), again: None });
     }
 
     /// Takes the answers of threads and of the system's window.
@@ -172,10 +173,13 @@ impl KilnWindow {
             self.open_file(&file, ctx);
         }
         for mut saving in std::mem::take(&mut self.saving) {
-            match background::take(&mut saving.job) {
-                None => self.saving.push(saving),
-                Some(Some(Ok(()))) if saving.is_copy => self.say(Level::Done, format!("Saved a copy in {}", saving.file.display())),
-                Some(Some(Ok(()))) => {
+            let Some(done) = background::take(&mut saving.job) else {
+                self.saving.push(saving);
+                continue;
+            };
+            match done {
+                Some(Ok(())) if saving.is_copy => self.say(Level::Done, format!("Saved a copy in {}", saving.file.display())),
+                Some(Ok(())) => {
                     self.is_recent(&saving.file);
                     if let Some(opened) = self.open.get_mut(saving.id) {
                         opened.is_saved_in(saving.file.clone(), saving.changes);
@@ -184,15 +188,17 @@ impl KilnWindow {
                         let taken = kiln.taken();
                         self.answer(taken, ctx, Some(saving.id));
                     }
-                    if saving.again {
-                        self.save_in(saving.id, saving.file, ctx);
-                    }
+                    // Its safety copy is older than the file now.
+                    self.copied_at = None;
                 }
-                Some(failed) => {
+                failed => {
                     let why = failed.and_then(Result::err).map_or("The module broke while it was written.".into(), |e| e.to_string());
                     self.fail(format!("{} was not saved", name_of(&saving.file)), format!("{}\n{why}", saving.file.display()));
                     self.stop_leaving();
                 }
+            }
+            if let Some(file) = saving.again {
+                self.save_in(saving.id, file, ctx);
             }
         }
         if let Some(copied) = self.copies.as_mut().and_then(|copies| copies.finished()) {
@@ -206,6 +212,13 @@ impl KilnWindow {
         }
     }
 
+    /// Whether a file is open or being written, by another one than `id`.
+    fn has_file(&self, file: &Path, id: Option<OpenId>) -> bool {
+        let is_written =
+            |saving: &Saving| (saving.is_copy || Some(saving.id) != id) && (saving.file == file || saving.again.as_deref() == Some(file));
+        self.open.with_file(file).is_some_and(|other| Some(other.id) != id) || self.saving.iter().any(is_written)
+    }
+
     /// Draws the question where a file goes.
     pub(crate) fn show_placing(&mut self, ctx: &Context) {
         let Some((id, mut place)) = self.placing.take() else { return };
@@ -214,12 +227,12 @@ impl KilnWindow {
         }
         match place.show(ctx) {
             None => self.placing = Some((id, place)),
-            Some(Answer::Save(file)) => match self.open.with_file(&file).filter(|other| other.id != id) {
-                Some(_) => {
+            Some(Answer::Save(file)) => match self.has_file(&file, Some(id)) {
+                true => {
                     self.say(Level::Warning, format!("{} is open in another tab. Close it there first", name_of(&file)));
                     self.stop_leaving();
                 }
-                None => self.save_in(id, file, ctx),
+                false => self.save_in(id, file, ctx),
             },
             Some(Answer::Cancel) => self.stop_leaving(),
         }
@@ -249,7 +262,7 @@ impl KilnWindow {
         let (id, Some(files)) = (*id, Asked::answer(asked)) else { return };
         self.placing_single = None;
         let Some(file) = files.into_iter().next() else { return };
-        if self.open.with_file(&file).is_some() {
+        if self.has_file(&file, None) {
             return self.say(Level::Warning, format!("{} is open. Give the copy another name", name_of(&file)));
         }
         if let Some(work) = self.ask_module(id, ctx, |module, _| module.work()) {
@@ -279,11 +292,12 @@ impl KilnWindow {
         if self.saving.iter().any(|saving| saving.id == id) {
             return self.say(Level::Info, "The file is being written. Rename it in a moment");
         }
-        if name.contains(['/', '\\', ':']) {
-            return self.say(Level::Warning, "A name cannot have / \\ or : in it");
+        if name.is_empty() || file_name(name, "") != name {
+            return self.say(Level::Warning, "This name does not work on every computer. Use letters, digits, spaces, - and _");
         }
-        // On Windows, hero and Hero are the same file: that is only another way to write its name.
-        let is_same = fs::canonicalize(&to).is_ok_and(|to| fs::canonicalize(&from).is_ok_and(|from| from == to));
+        // On Windows, hero and Hero are the same file: that is only another way to write its name. Never through a link.
+        let real = |file: &Path| fs::canonicalize(file).ok();
+        let is_same = name_of(&to).to_lowercase() == name_of(&from).to_lowercase() && !from.is_symlink() && real(&to) == real(&from);
         if to.exists() && !is_same {
             return self.say(Level::Warning, format!("There is already a {}", name_of(&to)));
         }
@@ -330,9 +344,12 @@ impl KilnWindow {
         opened.stamp = now;
         let name = opened.name();
         if now.is_none() {
-            opened.saved = None;
+            opened.gone = true;
             self.say(Level::Warning, format!("{name} is gone from its folder. Save it to have it there again"));
-        } else if opened.is_unsaved() {
+            return;
+        }
+        opened.gone = false;
+        if opened.is_unsaved() {
             self.say(Level::Warning, format!("Another program changed {name}. Saving yours replaces that; Save as keeps both"));
         } else if self.read(id, &file, ctx) {
             self.say(Level::Info, format!("{name} was changed by another program, and is up to date again"));
@@ -377,6 +394,8 @@ impl KilnWindow {
     /// Closes one at once, whatever is not saved.
     pub(crate) fn close_now(&mut self, id: OpenId) {
         let Some(kind) = self.open.get(id).map(|opened| opened.kind.id) else { return };
+        // What was not saved is thrown away on purpose: its safety copy too.
+        self.copied_at = None;
         let was_shown = self.open.shown().is_some_and(|opened| opened.id == id);
         if !self.open.close(id) {
             let order = &mut self.remembered.order;

@@ -37,6 +37,10 @@ impl KilnWindow {
             (Fixed::Help, Icon::Help, Some(Request::Help)),
         ];
         for (key, icon, request) in kilns {
+            // Settings that are a module are in the list already.
+            if key == Fixed::Settings && all.iter().any(|(entry, _)| entry.name == key.name()) {
+                continue;
+            }
             if let Some(request) = request {
                 all.push((Entry { icon: grey(icon), keys: key.keys(), ..entry(key.name(), "Kiln") }, request));
             }
@@ -45,7 +49,7 @@ impl KilnWindow {
             let module = here.filter(|opened| opened.kind.id == kind.id && opened.broke.is_none());
             for list in kind.actions {
                 for action in list.actions().filter(|action| action.in_search && action.mouse.is_none() && !action.held) {
-                    if module.is_some_and(|opened| opened.module.now(action.id).off.is_some()) {
+                    if module.is_some_and(|opened| opened.peek(|module| module.now(action.id)).off.is_some()) {
                         continue;
                     }
                     let icon = action.icon.and_then(grey);

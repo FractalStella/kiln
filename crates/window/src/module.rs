@@ -112,7 +112,8 @@ pub trait Module {
         Box::new(move |file| document::save(file, &work()?))
     }
 
-    /// Its part of the middle of the top bar, such as its pages. `ui` is as wide as there is room.
+    /// Its part of the middle of the top bar, such as its pages, in one row from the left. Only as wide as it has to be: when
+    /// that is more than there is room for, it does not show.
     fn middle(&mut self, _ui: &mut Ui, _kiln: &mut Requests) {}
     /// Its main action at the right end of the top bar, most often Export. Laid out from the right.
     fn end(&mut self, _ui: &mut Ui, _kiln: &mut Requests) {}

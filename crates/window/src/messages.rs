@@ -1,6 +1,6 @@
 //! What Kiln tells the user: a note at the bottom for some seconds, and a page with everything it said since it started.
 use egui::{
-    Align, Align2, Area, Color32, Context, Id, Key, Label, Layout, Margin, Modifiers, Order, RichText, ScrollArea, Sense, Ui, vec2,
+    Align, Align2, Area, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modifiers, Order, RichText, ScrollArea, Sense, Ui, vec2,
 };
 use kiln_base::time::{ago, unix_now};
 use kiln_controls::{Button, button, by_hand, message};
@@ -25,6 +25,7 @@ pub enum Level {
 }
 
 impl Level {
+    /// Its name.
     pub fn word(self) -> &'static str {
         match self {
             Level::Info => "Info",
@@ -33,6 +34,7 @@ impl Level {
             Level::Error => "Error",
         }
     }
+    /// The colour of its icon.
     pub fn colour(self) -> Color32 {
         match self {
             Level::Info => INFO,
@@ -96,6 +98,7 @@ pub enum Pressed {
 }
 
 impl Messages {
+    /// All of them, newest first.
     pub fn list(&self) -> &[Message] {
         &self.list
     }
@@ -161,12 +164,13 @@ impl Messages {
         let screen = ctx.content_rect();
         // A menu that is open closes first.
         let mut closes = !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-        let area = Area::new(Id::unique("kiln_messages")).fixed_pos(screen.min).order(Order::Foreground);
+        let area = Area::new(page_id()).fixed_pos(screen.min).order(Order::Foreground);
         area.show(ctx, |ui| {
+            // Neither the Tab key nor a click reaches what is under it.
+            ctx.memory_mut(|m| m.set_modal_layer(ui.layer_id()));
             ui.set_min_size(screen.size());
             ui.painter().rect_filled(screen, 0.0, BACKGROUND);
-            // Takes the clicks from what is under it.
-            by_hand::at(ui, screen, Id::unique("kiln_messages_ground"), Sense::click_and_drag(), "Messages");
+            by_hand::at(ui, screen, page_id().with("ground"), Sense::click_and_drag(), "Messages");
             let inside = egui::UiBuilder::new().max_rect(screen.shrink(gap::L)).layout(Layout::top_down(Align::Min));
             ui.scope_builder(inside, |ui| closes |= self.page(ui));
         });
@@ -202,9 +206,14 @@ impl Messages {
     }
 }
 
+/// The id of the page.
+pub(crate) fn page_id() -> Id {
+    Id::unique("kiln_messages")
+}
+
 /// One message on the page.
 fn row(ui: &mut Ui, message: &Message, now: i64) {
-    egui::Frame::NONE.fill(BAR).corner_radius(ROUND).inner_margin(gap::M).show(ui, |ui| {
+    Frame::NONE.fill(BAR).corner_radius(ROUND).inner_margin(gap::M).show(ui, |ui| {
         ui.set_width(ui.available_width().min(PAGE_WIDTH));
         ui.horizontal_top(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {

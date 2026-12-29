@@ -126,8 +126,10 @@ impl Module for Sheet {
         self.strokes.len() as u64
     }
     fn work(&self) -> Work {
-        let strokes = self.strokes.clone();
+        let (strokes, is_slow) = (self.strokes.clone(), self.title == "Photo");
         Box::new(move || {
+            // Long enough to see that it is being saved, and to do something meanwhile.
+            std::thread::sleep(std::time::Duration::from_millis(if is_slow { 400 } else { 0 }));
             let mut entries = Entries::default();
             entries.add_json("strokes.json", &strokes)?;
             Ok(Document { kind: "draw".into(), kiln_version: "1.0.0".parse().map_err(Error::other)?, entries })

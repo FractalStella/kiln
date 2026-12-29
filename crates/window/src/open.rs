@@ -1,7 +1,10 @@
 //! What is open: one list for all of Kiln, each with its module, its file, and whether that is saved. Without a screen.
 use crate::module::{Kind, Module};
+use std::any::Any;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -27,11 +30,14 @@ pub struct Opened {
     pub away: bool,
     /// What it said when it broke. It is not drawn until the user says so.
     pub(crate) broke: Option<String>,
+    /// The same, from a question that cannot change it: the window breaks it at the end of the frame.
+    pub(crate) fell: RefCell<Option<String>>,
     /// [`Module::changes`], as last heard: a broken module is not asked again.
     pub(crate) changes: u64,
-    /// What that was when the file was saved. None when the work is in no file although nothing changed since: it was
-    /// brought back after a crash, or its file is gone.
+    /// What that was when the file was saved. None when the work was brought back after a crash.
     pub(crate) saved: Option<u64>,
+    /// Its file is not in its folder any more, so the work is nowhere else.
+    pub(crate) gone: bool,
     /// The file as Kiln last read or wrote it.
     pub(crate) stamp: Stamp,
 }
@@ -39,7 +45,7 @@ pub struct Opened {
 impl Opened {
     /// Whether it has work that is not in its file.
     pub fn is_unsaved(&self) -> bool {
-        self.kind.files.is_some() && self.saved != Some(self.changes)
+        self.kind.files.is_some() && (self.gone || self.saved != Some(self.changes))
     }
     /// Nothing was done in it yet, so a file can open in its place.
     pub fn is_empty(&self) -> bool {
@@ -47,7 +53,17 @@ impl Opened {
     }
     /// The step that Undo undoes, or that Redo does again.
     pub(crate) fn next_step(&self, redo: bool) -> Option<String> {
-        if self.broke.is_some() { None } else { self.module.next_step(redo) }
+        self.peek(|module| module.next_step(redo))
+    }
+    /// Asks the module something. One that is broken, or breaks now, answers nothing.
+    pub(crate) fn peek<R: Default>(&self, ask: impl FnOnce(&dyn Module) -> R) -> R {
+        if self.broke.is_some() || self.fell.borrow().is_some() {
+            return R::default();
+        }
+        catch_unwind(AssertUnwindSafe(|| ask(&*self.module))).unwrap_or_else(|why| {
+            *self.fell.borrow_mut() = Some(words_of(why));
+            R::default()
+        })
     }
     /// The name of its file, or of the module when it has none.
     pub fn name(&self) -> String {
@@ -59,8 +75,14 @@ impl Opened {
     }
     /// Its work is in this file now, as it was at `changes`.
     pub(crate) fn is_saved_in(&mut self, file: PathBuf, changes: u64) {
-        (self.stamp, self.file, self.saved) = (stamp(&file), Some(file), Some(changes));
+        (self.stamp, self.file, self.saved, self.gone) = (stamp(&file), Some(file), Some(changes), false);
     }
+}
+
+/// What a module said when it broke.
+pub(crate) fn words_of(why: Box<dyn Any + Send>) -> String {
+    let why = why.downcast::<String>().map(|why| *why).or_else(|why| why.downcast::<&str>().map(|why| why.to_string()));
+    why.unwrap_or_else(|_| "It did not say why.".into())
 }
 
 /// Everything that is open.
@@ -80,18 +102,35 @@ impl OpenList {
         self.next += 1;
         let changes = module.changes();
         let id = self.next;
-        self.all.push(Opened { id, kind, module, file: None, away: false, broke: None, changes, saved: Some(changes), stamp: None });
+        let (broke, fell) = (None, RefCell::default());
+        self.all.push(Opened {
+            id,
+            kind,
+            module,
+            file: None,
+            away: false,
+            broke,
+            fell,
+            changes,
+            saved: Some(changes),
+            gone: false,
+            stamp: None,
+        });
         id
     }
+    /// Every open file, those of a module in the order of their tabs.
     pub fn all(&self) -> &[Opened] {
         &self.all
     }
+    /// The same, to change them.
     pub fn all_mut(&mut self) -> &mut [Opened] {
         &mut self.all
     }
+    /// The one with this id.
     pub fn get(&self, id: OpenId) -> Option<&Opened> {
         self.all.iter().find(|opened| opened.id == id)
     }
+    /// The same, to change it.
     pub fn get_mut(&mut self, id: OpenId) -> Option<&mut Opened> {
         self.all.iter_mut().find(|opened| opened.id == id)
     }

@@ -5,6 +5,7 @@ use crate::keys::Where;
 use crate::leave::{Act, Leaving};
 use crate::messages::{Level, Messages};
 use crate::module::{Kind, Request, Requests, Said};
+use crate::open::words_of;
 use crate::open::{OpenId, OpenList};
 use crate::order::Order;
 use egui::{Color32, Context, Rect, Ui, UiBuilder, ViewportCommand, ViewportId, vec2};
@@ -86,7 +87,8 @@ pub(crate) struct Remembered {
     pub zoom: f32,
 }
 
-/// Kiln's window with everything in it.
+/// Kiln's window with everything in it. The program that shows it calls `kiln_system::background::wait` when it is closed:
+/// a file can still be written then.
 pub struct KilnWindow {
     pub(crate) program: Box<dyn Program>,
     pub(crate) folders: Folders,
@@ -172,7 +174,7 @@ impl KilnWindow {
             || self.which.is_some()
             || self.renaming.is_some()
             || self.naming.is_some()
-            || ctx.memory(|m| m.top_modal_layer().is_some())
+            || ctx.memory(|m| m.top_modal_layer().is_some_and(|layer| layer.id != crate::messages::page_id()))
     }
 
     /// Draws one frame of Kiln.
@@ -201,6 +203,8 @@ impl KilnWindow {
         self.over(&ctx, None);
         self.keys_left_over(&ctx);
         self.go_on_leaving(&ctx);
+        let fell: Vec<_> = self.open.all().iter().filter_map(|opened| Some((opened.id, opened.fell.take()?))).collect();
+        fell.into_iter().for_each(|(id, why)| self.breaks(id, why, &ctx));
         self.keep_copies(&ctx, false);
         self.remember(&ctx);
         self.set_title(&ctx);
@@ -274,17 +278,24 @@ impl KilnWindow {
                 Some(answer)
             }
             Err(why) => {
-                let why = why.downcast::<String>().map(|why| *why).or_else(|why| why.downcast::<&str>().map(|why| why.to_string()));
-                let why = why.unwrap_or_else(|_| "It did not say why.".into());
-                let words = format!("{} stopped. The rest of Kiln goes on", opened.kind.name);
-                opened.broke = Some(why.clone());
-                self.fail(words, why);
-                self.keep_copies(ctx, true);
+                self.breaks(id, words_of(why), ctx);
                 None
             }
         };
         self.answer(taken, ctx, Some(id));
         out
+    }
+
+    /// A module broke: it is not drawn or asked any more until the user says so, and its work is copied.
+    fn breaks(&mut self, id: OpenId, why: String, ctx: &Context) {
+        let Some(opened) = self.open.get_mut(id) else { return };
+        // It can have changed its work just before. When it does not even say that, it counts as changed.
+        let changes = catch_unwind(AssertUnwindSafe(|| opened.module.changes()));
+        opened.changes = changes.unwrap_or(opened.changes.wrapping_add(1));
+        opened.broke = Some(why.clone());
+        let words = format!("{} stopped. The rest of Kiln goes on", opened.kind.name);
+        self.fail(words, why);
+        self.keep_copies(ctx, true);
     }
 
     /// Lets the modules that are not on the screen go on with what they do.

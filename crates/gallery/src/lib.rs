@@ -14,6 +14,8 @@ mod messages;
 pub mod panels;
 mod pick;
 mod press;
+/// Pretended modules, which the tests of the window use too.
+#[path = "../../window/tests/common/pretend.rs"]
 pub mod pretend;
 mod set;
 pub mod work;

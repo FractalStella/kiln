@@ -19,6 +19,10 @@ const SEARCH_WORDS_FROM: f32 = 1440.0;
 const SEARCH: f32 = 190.0;
 /// From this width on the file has room for its state, and the project for a long name.
 const WIDE_FROM: f32 = 1100.0;
+/// From this width on Home and the project have their names beside their icons.
+const NAMES_FROM: f32 = 720.0;
+/// From this width on the file shows in the bar.
+const FILE_FROM: f32 = 900.0;
 const FILE: f32 = 200.0;
 const FILE_NARROW: f32 = 112.0;
 /// The most letters of the project's name, in a wide window and in a narrow one.
@@ -26,6 +30,8 @@ const PROJECT: usize = 16;
 const PROJECT_NARROW: usize = 8;
 /// With less room than this, the module's middle does not show.
 const MIDDLE_LEAST: f32 = 60.0;
+/// The room to measure the middle in.
+const ENDLESS: f32 = 10_000.0;
 /// The menu that Undo and Redo are in.
 const EDIT: &str = "Edit";
 
@@ -41,7 +47,7 @@ impl KilnWindow {
         // The middle gets what the open tab leaves it.
         let least = self.least_tabs(ui);
         let middle = shown.map_or(0.0, |id| {
-            let place = Rect::from_min_max(pos2(left + least + project, bar.top()), pos2(right - gap::L, bar.bottom()));
+            let place = Rect::from_min_max(pos2(left + least + project + gap::L, bar.top()), pos2(right - gap::L, bar.bottom()));
             self.middle(ui, place, bar.center().x, id)
         });
         let tabs = (free - middle).max(least.min(free)).max(0.0);
@@ -69,7 +75,8 @@ impl KilnWindow {
         let mut ui = ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center)).id_salt("kiln_left"));
         ui.spacing_mut().item_spacing.x = gap::S;
         let is_home = self.open.shown().is_none();
-        let home = Button::quiet("Kiln").with_icon(Icon::Flame).chosen(is_home).tip("Home: your modules and recent files (Alt+Left)");
+        let home = if bar.width() < NAMES_FROM { Button::icon(Icon::Flame, "Kiln") } else { Button::quiet("Kiln").with_icon(Icon::Flame) };
+        let home = home.chosen(is_home).tip("Home: your modules and recent files (Alt+Left)");
         if home.show(&mut ui).clicked() {
             self.run(Request::Home, &ui.ctx().clone(), None);
         }
@@ -124,7 +131,8 @@ impl KilnWindow {
                     asked = Some(if redo { Request::Redo } else { Request::Undo });
                 }
             }
-            if opened.kind.files.is_some() {
+            // Without room for it, the tab of the file says the same.
+            if opened.kind.files.is_some() && (own || bar.width() >= FILE_FROM) {
                 ui.add_space(gap::M);
                 let is_saving = self.saving.iter().any(|saving| saving.id == opened.id);
                 let path = opened.file.as_ref().map(|file| self.path_words(file));
@@ -167,13 +175,15 @@ impl KilnWindow {
         if place.width() < MIDDLE_LEAST {
             return 0.0;
         }
-        // As wide as it was in the last frame; in the first one it is measured, and drawn again in the right place.
-        let width = self.middle.min(place.width());
-        let left = (centre - width / 2.0).min(place.right() - width).max(place.left());
-        let rect = Rect::from_min_max(pos2(left, place.top()), place.max);
+        // As wide as it was in the last frame; in the first one it is measured, and drawn again in the right place. It has
+        // all the room it wants, so nothing wraps; one that is wider than the place is only measured.
+        let fits = self.middle <= place.width();
+        let left = (centre - self.middle / 2.0).min(place.right() - self.middle).max(place.left());
+        let rect = Rect::from_min_size(pos2(left, place.top()), vec2(ENDLESS, place.height()));
         let layout = Layout::left_to_right(Align::Center);
-        let mut inside = ui.new_child(UiBuilder::new().max_rect(rect).layout(layout).id_salt("kiln_middle"));
-        inside.set_clip_rect(rect.intersect(ui.clip_rect()));
+        let build = UiBuilder::new().max_rect(rect).layout(layout).id_salt("kiln_middle");
+        let mut inside = ui.new_child(if fits { build } else { build.invisible() });
+        inside.set_clip_rect(place.intersect(ui.clip_rect()));
         let ctx = ui.ctx().clone();
         self.ask_module(id, &ctx, |module, kiln| module.middle(&mut inside, kiln));
         let took = inside.min_rect().width();
@@ -181,7 +191,7 @@ impl KilnWindow {
             self.middle = took;
             ctx.request_discard("the middle of the top bar has another width");
         }
-        if took == 0.0 { 0.0 } else { place.right() - left + gap::L }
+        if took == 0.0 || !fits { 0.0 } else { place.right() - left + gap::L }
     }
 
     /// The menu with everything Kiln and the module `about` can do.
@@ -191,8 +201,8 @@ impl KilnWindow {
         let shown = button.menu(ui, |ui| {
             let opened = about.and_then(|id| self.open.get(id));
             Item::new("File").sub(ui, |ui| self.file_menu(ui, opened, &mut asked));
-            if let Some(opened) = opened {
-                Item::new("Edit").sub(ui, |ui| {
+            Item::new("Edit").on_if(opened.is_some()).why_off("Nothing is open").sub(ui, |ui| {
+                if let Some(opened) = opened {
                     for redo in [false, true] {
                         if undo_item(opened, redo).show(ui).clicked() {
                             asked = Some(if redo { Request::Redo } else { Request::Undo });
@@ -203,7 +213,9 @@ impl KilnWindow {
                         ui.separator();
                         action_rows(ui, opened, list, actions, &mut asked);
                     }
-                });
+                }
+            });
+            if let Some(opened) = opened {
                 action_menus(ui, opened, &mut asked);
             }
             ui.separator();
@@ -279,7 +291,7 @@ impl KilnWindow {
 
     /// Where the tabs end that `tabs` has room for: the project stands right after them.
     fn tabs_end(&self, ui: &Ui, tabs: Rect) -> f32 {
-        tabs.left() + self.tabs_width(ui).min(tabs.width())
+        tabs.left() + self.tabs_width(ui, tabs.width()).min(tabs.width())
     }
 
     /// The name on the button of the project.
@@ -297,6 +309,9 @@ impl KilnWindow {
 
     /// The room for that button.
     fn project_width(&self, ui: &Ui, bar: f32) -> f32 {
+        if bar < NAMES_FROM {
+            return ICON_BUTTON;
+        }
         let marks = if self.has_dot(bar) { 2.0 } else { 1.0 };
         kiln_controls::button::width(ui, &self.project_name(bar)) + marks * (ICON + gap::M)
     }
@@ -311,7 +326,7 @@ impl KilnWindow {
             None => "Files are not in a project. Choose one here, or make one on Home".into(),
         };
         let mut asked = None;
-        let mut button = Button::quiet(name).tip(about);
+        let mut button = if bar < NAMES_FROM { Button::icon(Icon::Folder, name) } else { Button::quiet(name) }.tip(about);
         if self.has_dot(bar) {
             let ink = self.project_colour;
             button = button.drawn(move |p, at, _| draw_dot(p, at, ink));
@@ -325,6 +340,9 @@ impl KilnWindow {
                 if item.on_if(there).why_off("Its folder is not there now").show(ui).clicked() && !is_open {
                     asked = Some(Request::Project(Some(project.folder.clone())));
                 }
+            }
+            if known.known.is_empty() && Item::new("Make a project on Home").icon(Icon::Flame).show(ui).clicked() {
+                asked = Some(Request::Home);
             }
             ui.separator();
             if Item::new("Close the project").icon(Icon::Close).on_if(own.is_some()).why_off("No project is open").show(ui).clicked() {
@@ -367,7 +385,7 @@ fn action_menus(ui: &mut Ui, opened: &Opened, asked: &mut Option<Request>) {
 /// A row for each action, ticked or greyed as the module says.
 fn action_rows(ui: &mut Ui, opened: &Opened, list: &ActionList, actions: Vec<&'static Action>, asked: &mut Option<Request>) {
     for action in actions {
-        let now = opened.module.now(action.id);
+        let now = opened.peek(|module| module.now(action.id));
         let mut on = now.on.unwrap_or_default();
         let item = if now.on.is_some() {
             Item::tick(&mut on, action.name).keys(list.keys(ui.ctx(), action.id)).tip(action.tip)
@@ -437,7 +455,7 @@ fn file_place(ui: &mut Ui, opened: &Opened, is_saving: bool, path: Option<String
     if wide {
         p.text(pos2(end + gap::M, at.y), egui::Align2::LEFT_CENTER, state, small, TEXT_MUTED);
     }
-    tip::titled(resp, &path.unwrap_or(name), about)
+    resp.on_hover_ui(|ui| tip::card(ui, &path.unwrap_or(name), &Fixed::Save.keys(), about, ""))
 }
 
 /// The search: looks like a field, and opens the real one. Without `words` it is an icon like those beside it.

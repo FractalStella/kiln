@@ -50,7 +50,7 @@ impl KilnWindow {
             name: kind.name,
             open: self.open.shown().is_some_and(|opened| opened.kind.id == kind.id),
             unsaved: self.open.of(kind.id).any(|opened| opened.is_unsaved()),
-            close: Some("Close"),
+            close: Some(if kind.files.is_some() { "Close it and all its files" } else { "Close" }),
             // The tabs of its files have it.
             window: kind.files.is_none().then_some(window),
         }
@@ -62,9 +62,20 @@ impl KilnWindow {
         own + if self.remembered.order.open.len() > 1 { MORE + gap::S } else { 0.0 }
     }
 
-    /// The room of the whole row.
-    pub(crate) fn tabs_width(&self, ui: &Ui) -> f32 {
-        self.widths(ui, &self.parts()).iter().sum()
+    /// How much of `room` the row takes.
+    pub(crate) fn tabs_width(&self, ui: &Ui, room: f32) -> f32 {
+        let parts = self.parts();
+        let widths = self.widths(ui, &parts);
+        let fit = self.fitting(&parts, &widths, room);
+        let more = if fit.len() < parts.len() { MORE + gap::S } else { 0.0 };
+        fit.iter().map(|i| widths[*i]).sum::<f32>() + more
+    }
+
+    /// Which of the parts have room.
+    fn fitting(&self, parts: &[Part], widths: &[f32], room: f32) -> Vec<usize> {
+        let shown = self.open.shown().map(|opened| opened.kind.id);
+        let current = parts.iter().position(|part| matches!(part, Part::Tab(kind) if Some(kind.id) == shown));
+        that_fit(widths, current, room, MORE + gap::S)
     }
 
     /// How wide each part is, with the gap after it.
@@ -115,9 +126,7 @@ impl KilnWindow {
         ui.spacing_mut().item_spacing.x = gap::S;
         let parts = self.parts();
         let widths = self.widths(&ui, &parts);
-        let shown = self.open.shown().map(|opened| opened.kind.id);
-        let current = parts.iter().position(|part| matches!(part, Part::Tab(kind) if Some(kind.id) == shown));
-        let fit = that_fit(&widths, current, rect.width(), MORE + gap::S);
+        let fit = self.fitting(&parts, &widths, rect.width());
         let mut did = None;
         let (mut places, mut groups) = (Vec::new(), Vec::new());
         ui.horizontal(|ui| {
@@ -173,7 +182,7 @@ impl KilnWindow {
             let own = order.group_of(kind.id);
             for (i, group) in order.groups.iter().enumerate().filter(|(i, _)| Some(*i) != own) {
                 let name = if group.name.is_empty() { COLOURS[usize::from(group.colour) % 8] } else { &group.name };
-                if Item::new(format!("Put in {name}")).thing(Icon::Group, colour_of(group.colour)).show(ui).clicked() {
+                if Item::new(format!("Put in the group {name}")).thing(Icon::Group, colour_of(group.colour)).show(ui).clicked() {
                     *did = Some(Did::Join(kind.id, i));
                 }
             }
@@ -182,7 +191,9 @@ impl KilnWindow {
             }
             ui.separator();
             let at = order.open.iter().position(|id| id == kind.id).unwrap_or_default();
-            if Item::new("Close").icon(Icon::Close).show(ui).clicked() {
+            // Ctrl+W closes one file, not a module with files.
+            let keys = if kind.files.is_none() { Fixed::Close.keys() } else { String::new() };
+            if Item::new("Close").icon(Icon::Close).keys(keys).show(ui).clicked() {
                 *did = Some(Did::Close(vec![kind.id.into()]));
             }
             let several = order.open.len() > 1;
@@ -218,7 +229,8 @@ impl KilnWindow {
             }
             Item::new("Colour").thing(Icon::Group, colour).sub(ui, |ui| {
                 for (i, name) in COLOURS.iter().enumerate() {
-                    if Item::new(*name).thing(Icon::Group, GROUPS[i]).show(ui).clicked() {
+                    let icon = if i == usize::from(group.colour) % COLOURS.len() { Icon::Check } else { Icon::Group };
+                    if Item::new(*name).thing(icon, GROUPS[i]).show(ui).clicked() {
                         *did = Some(Did::Colour(at, i as u8));
                     }
                 }

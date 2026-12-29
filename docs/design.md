@@ -230,8 +230,9 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 ## The window
 `crates/window`. A module gives a `Kind` (its name, colour, files and actions) and is a `Module`. It never draws a tab, a File menu, a Save button or a question about unsaved work.
 
-- **The top bar**, from the left: Home, the menu, the tabs of modules, the project; from the right: the main action of the module (its Export button), help, settings, search, the buttons to other modules (Git, the team), Undo and Redo, the file. The right side always keeps its room. In a narrow window what the module puts in the middle goes first, so everything in it is also an action.
+- **The top bar**, from the left: Home, the menu, the tabs of modules, the project; from the right: the main action of the module (its Export button), help, settings, search, the buttons to other modules (Git, the team), Undo and Redo, the file. The right side always keeps its room. In a narrow window what the module puts in the middle goes first, so everything in it is also an action; the narrowest shows icons for Home and the project, and leaves the file to its tab.
 - **The menu** has every row on every screen. One that cannot be used is grey and says why. The actions of the module follow, one submenu for each group; a group called Edit joins Undo and Redo.
+- **Every menu of a right click** also opens with Shift+F10 or the menu key, for the control that has the keyboard.
 - **Tabs of modules** are dragged to another place, onto each other to make a group, or to a window of their own. A tab that does not fit goes under "+n", never the one that is open.
 - **Tabs of files** stand under the bar when a module has more than one open. A file is open once. A dot marks one that is not saved.
 - **Nothing is lost without a question.** Closing a file, a module or Kiln, and changing the project, ask first, in the window where it was asked. The question names every file, and Save waits until they are written. A save that fails closes nothing.

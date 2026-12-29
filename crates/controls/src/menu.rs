@@ -2,7 +2,7 @@
 //! icon or a mark, the name, key caps or › at the right. A menu opens under its button, never covers Kiln's top bar, and
 //! scrolls when it is taller than its room.
 //!
-//! - Open one: [`crate::Button::menu`], [`under`] anything else, or [`right_click`].
+//! - Open one: [`crate::Button::menu`], [`under`] anything else, or [`right_click`] (Shift+F10 and the menu key too).
 //! - Fill it with [`Item`]s: something to do, [`Item::tick`] (on or off), [`Item::round`] (one of several), [`Item::sub`]
 //!   (a submenu); or [`find`], a long list with a search field.
 mod find;
@@ -15,8 +15,8 @@ pub use place::area;
 
 use egui::containers::menu::{MenuConfig, MenuState, SubMenu, find_menu_root, is_in_menu};
 use egui::{
-    Area, Context, Id, InnerResponse, Layout, Order, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, RichText, SetOpenCommand,
-    Ui,
+    Area, Context, Id, InnerResponse, InputState, Key, Layout, Modifiers, Order, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign,
+    Response, RichText, SetOpenCommand, Ui,
 };
 use kiln_look::colours::TEXT;
 
@@ -182,6 +182,16 @@ fn context<R>(resp: &Response, popup: Popup<'_>, add: impl FnOnce(&mut Ui) -> R)
     let id = right_click_id(resp);
     // With no room below the pointer egui moves the menu up; no taller than its area, it stays under the top bar.
     let height = place::area(&resp.ctx).height();
+    // Shift+F10 and the menu key open it as well, under the control that has the keyboard.
+    let (by_key, ctx) = (id.with("by_key"), &resp.ctx);
+    let asks = |i: &mut InputState| i.consume_key(Modifiers::SHIFT, Key::F10) || i.consume_key(Modifiers::NONE, Key::Menu);
+    if resp.has_focus() && ctx.input_mut(asks) {
+        ctx.data_mut(|data| data.insert_temp(by_key, true));
+        Popup::open_id(ctx, id);
+    } else if resp.secondary_clicked() {
+        ctx.data_mut(|data| data.insert_temp(by_key, false));
+    }
+    let popup = if ctx.data(|data| data.get_temp(by_key)).unwrap_or(false) { popup.anchor(resp) } else { popup };
     let popup = popup.id(id).style(place::style).align(RectAlign::BOTTOM_START).align_alternatives(&[RectAlign::BOTTOM_END]);
     popup.show(|ui| place::body(ui, id, height, add)).map(|out| out.inner)
 }

@@ -62,6 +62,9 @@ impl KilnWindow {
                             }
                         }
                         let is_saved = file.is_some();
+                        if Item::new("Rename…").icon(Icon::Rename).on_if(is_saved).why_off("Save it first").show(ui).clicked() {
+                            asked.push((Request::Rename, Some(id)));
+                        }
                         if Item::new("Copy its path").icon(Icon::Copy).on_if(is_saved).why_off("Save it first").show(ui).clicked()
                             && let Some(file) = &file
                         {

@@ -27,7 +27,7 @@ fn read<T>(loaded: Result<Loaded<T>>, what: &str, messages: &mut Messages) -> Op
     match loaded {
         Ok(loaded) => {
             if let Some(old) = loaded.damaged {
-                let words = format!("{what} could not be read, so Kiln begins anew with them. The old file is kept");
+                let words = format!("{what} could not be read, so Kiln starts without it. The old file is kept");
                 messages.say(Level::Warning, words, Some(old.display().to_string()));
             }
             Some(loaded.value)

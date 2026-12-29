@@ -2,7 +2,7 @@
 use crate::copies::Unsaved;
 use crate::files::name_of;
 use crate::messages::Level;
-use crate::open::OpenId;
+use crate::open::{OpenId, stamp};
 use crate::window::KilnWindow;
 use egui::{Context, RichText, ScrollArea, Ui, ViewportCommand, ViewportId};
 use kiln_base::text::count;
@@ -12,7 +12,7 @@ use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::text;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// How often there is a safety copy of what is not saved.
 const COPY_EVERY: Duration = Duration::from_secs(2 * 60);
@@ -54,8 +54,13 @@ impl KilnWindow {
             return;
         }
         if self.unsaved_in(&act).is_empty() {
-            self.leaving = None;
-            return self.perform(act, ctx);
+            // A file that is still written, or a copy of one, must not be cut off.
+            let waits = act == Act::Quit && !self.saving.is_empty();
+            self.leaving = waits.then(|| Leaving { act: act.clone(), left: Some(vec![]) });
+            if !waits {
+                self.perform(act, ctx);
+            }
+            return;
         }
         if let Act::Close(ids) = &act {
             // The user sees what the question is about.
@@ -155,15 +160,22 @@ impl KilnWindow {
         if now {
             self.copied_at = None;
         }
-        if self.copies.is_none() || self.may_close || self.copied_at.is_some_and(|at| at.elapsed() < COPY_EVERY) {
+        if self.copies.is_none() || self.may_close {
             return;
+        }
+        let since = self.copied_at.map_or(COPY_EVERY, |at| at.elapsed());
+        if since < COPY_EVERY {
+            // Also when the user stopped working meanwhile, and nothing else draws a frame.
+            return ctx.request_repaint_after(COPY_EVERY - since);
         }
         let ids: Vec<OpenId> = self.open.all().iter().filter(|opened| opened.is_unsaved()).map(|opened| opened.id).collect();
         let mut unsaved = Vec::new();
         for id in ids {
             // One that broke is asked too: most often only what it draws is wrong.
             let Some(opened) = self.open.get_mut(id) else { continue };
-            let Ok(work) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| opened.module.work())) else { continue };
+            let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| opened.module.work()));
+            // Then the copy from before stays.
+            let work = work.unwrap_or_else(|_| Box::new(|| Err(std::io::Error::other("its module stopped"))));
             let (kind, name, file) = (opened.kind.id.into(), opened.name(), opened.file.clone());
             unsaved.push(Unsaved { id, changes: opened.changes, kind, name, file, work });
         }
@@ -185,14 +197,16 @@ impl KilnWindow {
         let project = left.project.as_deref().map(name_of);
         let dialog = Dialog::new("Bring back unsaved work?").main("Bring it back").icon(Icon::History).cancel("Later");
         let answer = dialog.show(ctx, |ui, buttons| {
-            buttons.other_destroys("Delete it", "Deletes these copies for good");
+            buttons.other_destroys("Delete the copies", "Nothing brings this work back then");
             let of = project.map(|name| format!(" in {name}")).unwrap_or_default();
             ui.label(format!("Kiln did not close by itself, and this work{of} was not saved. The copies were made {since}."));
             list_of(
                 ui,
                 left.works.iter().map(|work| {
-                    let kind = self.kind(&work.kind).map_or(String::new(), |kind| kind.name.into());
-                    (work.name.clone(), kind)
+                    let kind = self.kind(&work.kind).map_or("", |kind| kind.name);
+                    let saved = work.file.as_deref().and_then(stamp).and_then(|(at, _)| at.duration_since(UNIX_EPOCH).ok());
+                    let is_newer = saved.is_some_and(|saved| saved.as_secs() as i64 > left.at);
+                    (work.name.clone(), if is_newer { format!("{kind}, older than its file") } else { kind.into() })
                 }),
             );
             ui.label(RichText::new("Your files stay as they are until you save.").size(text::SMALL).color(TEXT_MUTED));
@@ -217,6 +231,10 @@ impl KilnWindow {
                 return;
             }
             self.change_project(left.project.clone(), ctx);
+            if left.project != self.project.as_ref().map(|project| project.folder.clone()) {
+                // It said why. The copies stay for the next start.
+                return;
+            }
         }
         let mut failed = Vec::new();
         for work in &left.works {
@@ -225,15 +243,16 @@ impl KilnWindow {
                 continue;
             };
             let open = work.file.as_deref().and_then(|file| self.open.with_file(file)).map(|opened| opened.id);
-            let Some(id) = open.or_else(|| self.open_empty(kind.id, ctx)) else { continue };
+            let empty = || self.open.of(kind.id).find(|opened| opened.is_empty() && opened.broke.is_none()).map(|opened| opened.id);
+            let Some(id) = open.or_else(empty).or_else(|| self.open_empty(kind.id, ctx)) else { continue };
             let put = left.read(work).and_then(|document| {
                 let put = self.ask_module(id, ctx, |module, kiln| module.put(document, kiln));
                 put.unwrap_or_else(|| Err(std::io::Error::other("the module stopped")))
             });
             match (put, self.open.get_mut(id)) {
                 (Ok(()), Some(opened)) => {
-                    opened.saved = None;
-                    opened.stamp = work.file.as_deref().and_then(crate::open::stamp);
+                    (opened.saved, opened.gone) = (None, false);
+                    opened.stamp = work.file.as_deref().and_then(stamp);
                     opened.file = work.file.clone();
                     self.show_tab(Some(id), ctx);
                 }

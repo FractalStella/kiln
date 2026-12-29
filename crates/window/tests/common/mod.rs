@@ -2,7 +2,6 @@
 #![allow(dead_code, unused_imports)]
 #[path = "../../../controls/tests/common/mod.rs"]
 mod controls;
-#[path = "../../../gallery/src/pretend.rs"]
 pub mod pretend;
 pub use controls::seen;
 

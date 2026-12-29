@@ -210,7 +210,10 @@ pub fn left_in(place: &Path) -> Vec<Left> {
             Err(TryLockError::WouldBlock | TryLockError::Error(_)) => continue,
         }
         let folder = lock.with_extension("");
-        let text = fs::read(folder.join(LIST)).unwrap_or_default();
+        let text = match fs::read(folder.join(LIST)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => continue, // The disk may give it another time.
+            text => text.unwrap_or_default(),
+        };
         match serde_json::from_slice::<List>(&text) {
             Ok(list) if !list.works.is_empty() => {
                 found.push(Left { folder, _lock: file, project: list.project, at: list.at, works: list.works });
