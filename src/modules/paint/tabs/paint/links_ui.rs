@@ -280,7 +280,7 @@ impl Paint {
             }
             End::Canvas(_) => dot.filter(|d| d.layer().is_some() && passes.contains(&Carries::Picture)).unwrap_or(Dot::Main),
             End::Node(id) => {
-                let Some(kind) = links.node(id).map(|n| n.kind) else { return Err("This node is gone".into()) };
+                let Some((kind, name)) = links.node(id).map(|n| (n.kind, n.label())) else { return Err("This node is gone".into()) };
                 let named = |n: usize| dot.is_none_or(|d| d == Dot::nth(n));
                 let found = if held.way.goes_out() {
                     let taken = |n: usize| links.arrows.iter().any(|a| a.to == end && a.into == Dot::nth(n));
@@ -299,7 +299,7 @@ impl Paint {
                     None if passes.contains(&Carries::Page) => {
                         return Err("The pin says which page is next: pull the dot below it to a node".into());
                     }
-                    None => return Err(no_fit(kind, held.way.goes_out(), passes)),
+                    None => return Err(no_fit((kind, name), held.way.goes_out(), passes)),
                 }
             }
         };
@@ -873,9 +873,8 @@ impl Paint {
     }
 }
 
-/// Why no dot of a `kind` node took the wire, and what would fit instead.
-fn no_fit(kind: Kind, goes_out: bool, passes: &[Carries]) -> String {
-    let name = kind.label();
+/// Why no dot of the node, of this kind and name, took the wire, and what would fit instead.
+fn no_fit((kind, name): (Kind, &str), goes_out: bool, passes: &[Carries]) -> String {
     let takes: Vec<Carries> = kind.takes().iter().flat_map(|t| t.what.iter().copied()).collect();
     let gives: Vec<Carries> = kind.gives().iter().map(|g| g.what).collect();
     let fits = |of: &[Carries]| of.iter().any(|w| passes.contains(w));
