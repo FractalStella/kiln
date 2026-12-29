@@ -193,7 +193,7 @@ impl Stack {
             return;
         }
         self.track(true);
-        // The pixels no longer match a fill, text or flats layer's settings: made again from them, they would lose the mask.
+        // The pixels no longer match a fill, text, linked or flats layer's settings: made again from them, they would lose the mask.
         let low_set = self.drop_settings(a);
         let mut out = live.px.clone();
         let low_mask = self.bake_mask_into(a, &mut out);

@@ -154,10 +154,12 @@ impl Stack {
             }
         }
     }
-    /// Turns the current fill, text or flats layer into an ordinary layer: its pixels stay, its settings go, paint tools work on it.
+    /// Turns the current fill, text, linked or flats layer into an ordinary layer: its pixels stay, its settings go, paint tools
+    /// work on it.
     pub fn rasterize(&mut self) {
         self.list[self.active].fill = None;
         self.list[self.active].text = None;
+        self.list[self.active].linked = None;
         self.list[self.active].flats = None;
     }
 }

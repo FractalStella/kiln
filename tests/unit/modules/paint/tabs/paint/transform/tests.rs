@@ -30,6 +30,7 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         bounds: Rect::new(0, 0, 0, 0),
         mask: Img::new(w, h),
         hist: Hist::default(),
+        whole: false,
         flipped: (false, false),
     }
 }

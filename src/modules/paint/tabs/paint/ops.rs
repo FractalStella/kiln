@@ -1,6 +1,7 @@
 use super::buf::Rect;
 use crate::gfx::box_blur;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[derive(Clone)]
@@ -240,7 +241,8 @@ pub fn ordered_dither(img: &mut Img, levels: i32, at: [i32; 2]) {
     });
 }
 /// The shape a screentone's dots grow in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Dot {
     Round,
     Square,
@@ -249,7 +251,8 @@ pub enum Dot {
 }
 
 /// What a screentone is printed with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum ToneInk {
     /// Dots in one colour on a clear layer (a manga tone layer).
     Tone,
@@ -260,7 +263,7 @@ pub enum ToneInk {
 }
 
 /// Halftone and screentone settings (QA-0207).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Halftone {
     /// Distance between dot centres, in pixels.
     pub cell: f32,
@@ -434,6 +437,11 @@ pub fn blur(img: &mut Img, radius: f32) {
 /// Up to this radius `blur` uses the exact Gaussian kernel (at most 19 taps): box blurs are coarse when small.
 const EXACT_BLUR: f32 = 3.0;
 
+/// Blurs one number a pixel, as `blur` does a picture.
+pub fn blur_grey(v: &mut Vec<f32>, w: usize, h: usize, radius: f32) {
+    box_blur::blur::<1>(v, w, h, &gauss_boxes(radius.max(0.1)), box_blur::Edge::Repeat);
+}
+
 /// The radii of three box blurs that together come close to a Gaussian of standard deviation `sigma`.
 fn gauss_boxes(sigma: f32) -> [usize; 3] {
     let ideal = (12.0 * sigma * sigma / 3.0 + 1.0).sqrt();
@@ -529,7 +537,8 @@ pub fn offset_wrap(img: &Img, dx: i32, dy: i32) -> Img {
     });
     o
 }
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
+/// 0 up to `a` and 1 from `b` on, going over softly between them.
+pub(super) fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

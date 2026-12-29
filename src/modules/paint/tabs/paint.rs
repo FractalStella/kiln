@@ -26,6 +26,7 @@ mod app_file;
 mod assist_ui;
 mod blurs;
 mod board;
+mod board_files;
 mod booklet;
 mod booklet_ui;
 mod brush_library;
@@ -42,6 +43,8 @@ mod cursor;
 mod dialogs;
 mod doc;
 mod docks;
+mod dots;
+mod dots_ui;
 mod drops;
 mod edit_menu;
 mod effects;
@@ -70,6 +73,7 @@ mod locked_ui;
 mod loop_fill;
 mod navigator;
 pub(crate) mod new_texture;
+mod node_form;
 mod nodes;
 mod nodes_ui;
 mod ops;
@@ -100,6 +104,7 @@ mod tools;
 mod transform;
 mod view;
 mod warp;
+mod wires;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -778,7 +783,12 @@ impl Tab for Paint {
                 let flat = match (&d.view, held.get(&d.id)) {
                     (_, Some(b)) => d.stack.flat(b),
                     (Some(view), None)
-                        if d.buf.dirty.is_none() && d.stale.is_none() && d.peek.is_none() && !d.stack.simple() && !d.stack.shows_mask() =>
+                        if d.buf.dirty.is_none()
+                            && d.stale.is_none()
+                            && d.peek.is_none()
+                            && !d.stack.simple()
+                            && !d.stack.shows_mask()
+                            && !d.stack.has_guides() =>
                     {
                         view.px.clone()
                     }

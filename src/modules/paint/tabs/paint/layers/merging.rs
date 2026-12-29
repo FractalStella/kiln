@@ -31,12 +31,16 @@ impl Stack {
         if layer.folder {
             return Some("a folder becomes one layer with Convert to layer");
         }
+        if layer.guide {
+            return Some("this layer is only a guide");
+        }
         if !layer.merges() {
             return Some("this layer has no paint");
         }
         match k.checked_sub(1).map(|b| &self.list[b]).filter(|b| b.parent == layer.parent) {
             None => Some("nothing is below it in this folder"),
             Some(below) if below.folder => Some("a folder is below it, not a layer"),
+            Some(below) if below.guide => Some("the layer below is only a guide"),
             Some(below) if !below.has_pixels() => Some("the layer below has no paint"),
             Some(below) if below.lock_pixels => Some("the layer below has its pixels locked"),
             Some(_) => None,
@@ -167,12 +171,12 @@ impl Stack {
         }
         self.merge_many(live, &shown);
     }
-    /// Turns layer `k` into an ordinary layer (its pixels no longer match its fill, text or flats settings); the uid and
-    /// the settings it had, for undo. None when it had none.
+    /// Turns layer `k` into an ordinary layer (its pixels no longer match its fill, text, wire or flats settings); the uid
+    /// and the settings it had, for undo. None when it had none.
     pub(super) fn drop_settings(&mut self, k: usize) -> Option<Dropped> {
         let l = &mut self.list[k];
-        let had = (l.uid, l.fill.take(), l.text.take(), l.flats.take());
-        (had.1.is_some() || had.2.is_some() || had.3.is_some()).then_some(had)
+        let had = (l.uid, l.fill.take(), l.text.take(), l.linked.take(), l.flats.take());
+        (had.1.is_some() || had.2.is_some() || had.3.is_some() || had.4.is_some()).then_some(had)
     }
     /// Undo of a merge: its layers come back from "Bring back", or from `limbo` when an undo of Bring back put them
     /// there.
@@ -188,11 +192,12 @@ impl Stack {
         {
             l.effects = fx;
         }
-        if let Some((uid, fill, text, flats)) = m.low_set.clone()
+        if let Some((uid, fill, text, linked, flats)) = m.low_set.clone()
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
             l.fill = fill;
             l.text = text;
+            l.linked = linked;
             l.flats = flats;
         }
         let (look, gone) = (m.look, m.gone.clone());
@@ -228,7 +233,7 @@ impl Stack {
         if let Some((uid, ..)) = m.low_set
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
-            (l.fill, l.text, l.flats) = (None, None, None);
+            (l.fill, l.text, l.linked, l.flats) = (None, None, None, None);
         }
         let look = m.look;
         let out: Vec<usize> = (0..self.list.len()).rev().filter(|k| m.took(self.list[*k].uid)).collect();

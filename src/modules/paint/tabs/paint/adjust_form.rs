@@ -10,6 +10,9 @@ use crate::ui::gradient;
 /// The Levels, Threshold and Curves pictures.
 const GRAPH_H: f32 = 96.0;
 const CURVE_SIDE: f32 = 220.0;
+/// The hues of Colour by hue: which, its letter and its name.
+const HUES: [(usize, &str, &str); 6] =
+    [(0, "R", "Reds"), (1, "Y", "Yellows"), (2, "G", "Greens"), (3, "C", "Cyans"), (4, "B", "Blues"), (5, "M", "Magentas")];
 /// Levels' Auto leaves out this share of the darkest and of the lightest pixels, so a few stray ones do not hold the
 /// stretch back.
 const AUTO_CLIP: f32 = 0.001;
@@ -105,9 +108,25 @@ pub(super) fn form(ui: &mut egui::Ui, kind: Kind, p: &mut Params, picture: &Pict
             crate::theme::kit::switch(ui, &mut p.balance_luma, "Preserve luminosity", "")
                 .on_hover_text("Keep each pixel as light as it was, so only its colour moves");
         }
+        Kind::HueMix => {
+            crate::theme::segmented(ui, &mut p.hue, &HUES);
+            let h = &mut p.hues[p.hue.min(HUES.len() - 1)];
+            ui.add(BarSlider::new(&mut h[0], -100.0..=100.0, "Hue").icon("sparkle", tint).in_row())
+                .on_hover_text("Towards the colours beside it");
+            ui.add(BarSlider::new(&mut h[1], -100.0..=100.0, "Saturation").icon("fog", tint).in_row());
+            ui.add(BarSlider::new(&mut h[2], -100.0..=100.0, "Lightness").icon("light", tint).in_row());
+        }
+        Kind::SplitTone => {
+            for (n, name) in ["Shadows", "Lights"].into_iter().enumerate() {
+                ui.horizontal(|ui| {
+                    crate::ui::colour::button(ui, &mut p.split[n]);
+                    ui.add(BarSlider::new(&mut p.split_amt[n], 0.0..=100.0, name).suffix(" %").in_row());
+                });
+            }
+        }
         Kind::GradientMap => {
             let view = gradient::Editor { stops: &p.gmap, preview: None, min: 2, ordered: false };
-            if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_map"), &view) {
+            if let Some(edit) = gradient::editor(ui, egui::Id::unique(("paint_gradient_map", ui.scope_id())), &view) {
                 gradient::apply(&mut p.gmap, edit);
             }
             for s in p.gmap.iter_mut() {
@@ -186,6 +205,36 @@ pub(super) fn form(ui: &mut egui::Ui, kind: Kind, p: &mut Params, picture: &Pict
         }
         Kind::Chromatic => {
             ui.add(BarSlider::new(&mut p.fringe, 0.0..=40.0, "Amount").icon("blend", tint).suffix(" px").decimals(1).in_row());
+        }
+        Kind::Smooth => {
+            ui.add(BarSlider::new(&mut p.smooth_px, 1.0..=20.0, "Patch size").icon("brush", tint).suffix(" px").in_row());
+        }
+        Kind::Despeckle => {
+            ui.add(BarSlider::new(&mut p.speck_px, 1.0..=8.0, "Speck size").icon("eraser", tint).suffix(" px").in_row());
+        }
+        Kind::Rays => {
+            ui.add(BarSlider::new(&mut p.rays[0], 1.0..=100.0, "Length").icon("move", tint).suffix(" %").in_row());
+            ui.add(BarSlider::new(&mut p.rays[1], 0.0..=300.0, "Amount").icon("light", tint).suffix(" %").in_row());
+            ui.add(BarSlider::new(&mut p.rays[2], 0.0..=99.0, "Threshold").icon("mask", tint).suffix(" %").in_row())
+                .on_hover_text("Only parts lighter than this shine");
+            ui.add(BarSlider::new(&mut p.rays_from[0], -50.0..=150.0, "From left").icon("move", tint).suffix(" %").in_row());
+            ui.add(BarSlider::new(&mut p.rays_from[1], -50.0..=150.0, "From top").icon("move", tint).suffix(" %").in_row());
+        }
+        Kind::Stars => {
+            ui.add(BarSlider::new(&mut p.stars[0], 4.0..=300.0, "Size").icon("fit", tint).suffix(" px").logarithmic().in_row());
+            crate::theme::segmented(
+                ui,
+                &mut p.stars[1],
+                &[(4.0, "4", "Four points"), (6.0, "6", "Six points"), (8.0, "8", "Eight points")],
+            );
+            ui.add(BarSlider::new(&mut p.stars[2], 0.0..=90.0, "Turn").icon("rotate", tint).suffix("°").in_row());
+            ui.add(BarSlider::new(&mut p.stars[3], 0.0..=300.0, "Amount").icon("sparkle", tint).suffix(" %").in_row());
+            ui.add(BarSlider::new(&mut p.stars[4], 0.0..=99.0, "Threshold").icon("mask", tint).suffix(" %").in_row())
+                .on_hover_text("Only spots lighter than this shine");
+        }
+        Kind::Bend => {
+            ui.add(BarSlider::new(&mut p.bend, -100.0..=100.0, "Bend").icon("fit", tint).suffix(" %").in_row())
+                .on_hover_text("Above zero bulges out, below pulls in");
         }
         Kind::Noise => {
             ui.add(BarSlider::new(&mut p.noise_amt, 0.0..=100.0, "Amount").icon("sparkle", tint).suffix(" %").in_row());

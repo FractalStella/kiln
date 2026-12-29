@@ -326,7 +326,7 @@ impl Stack {
             return;
         }
         let run = self.block(f);
-        let px = self.composed(live, &self.level_nodes(self.list[f].uid), None);
+        let px = self.composed(live, &self.level_nodes(self.list[f].uid), self.but_guides().as_ref());
         let px = self.in_colours(live.w, live.h, px);
         self.next += 1;
         let l = &self.list[f];

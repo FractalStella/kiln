@@ -1,6 +1,6 @@
 //! A layer's settings in one place: copying a layer, undo, the unsaved check and the saved file all go through
 //! `Meta`. Its functions name every field, so a setting added here and forgotten in one of them does not compile.
-use super::{Correction, Effects, Fill, Flats, Layer, RulerLayer, TextLayer, default_tint};
+use super::{Correction, Effects, Fill, Flats, Layer, Linked, RulerLayer, TextLayer, default_tint};
 use crate::gfx::sprite_sheet::MS_RANGE;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -28,6 +28,9 @@ pub(super) struct Meta {
     pub(super) text: Option<TextLayer>,
     pub(super) rulers: Option<RulerLayer>,
     pub(super) correction: Option<Arc<Correction>>,
+    pub(super) linked: Option<Linked>,
+    pub(super) gives: bool,
+    pub(super) guide: bool,
     pub(super) flats: Option<Arc<Flats>>,
     pub(super) effects: Effects,
     pub(super) mask_id: u32,
@@ -57,6 +60,9 @@ impl Meta {
             text: l.text.clone(),
             rulers: l.rulers.clone(),
             correction: l.correction.clone(),
+            linked: l.linked.clone(),
+            gives: l.gives,
+            guide: l.guide,
             flats: l.flats.clone(),
             effects: l.effects,
             mask_id: l.mask_id,
@@ -86,6 +92,9 @@ impl Meta {
             text,
             rulers,
             correction,
+            linked,
+            gives,
+            guide,
             flats,
             effects,
             mask_id,
@@ -110,6 +119,9 @@ impl Meta {
         l.text = text.clone();
         l.rulers = rulers.clone();
         l.correction = correction.clone();
+        l.linked = linked.clone();
+        l.gives = *gives;
+        l.guide = *guide;
         l.flats = flats.clone();
         l.effects = *effects;
         l.mask_id = *mask_id;
@@ -139,13 +151,17 @@ impl Meta {
             text,
             rulers,
             correction,
+            linked,
+            gives,
+            guide,
             flats,
             effects,
             mask_id,
             mask_on,
         } = self;
         (uid, name, shown, opacity.to_bits(), mode, clipped, keep_alpha, lock_pixels, lock_pos, reference).hash(h);
-        (tint_on, tint, folder, isolated, frame, parent, fill, text, effects, mask_id, mask_on).hash(h);
+        (tint_on, tint, folder, isolated, frame, parent, fill, text, linked, effects, mask_id).hash(h);
+        (mask_on, gives, guide).hash(h);
         // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
         rulers.as_ref().map(|r| r.json().to_string()).hash(h);
         correction.as_ref().map(|c| c.mark()).hash(h);
@@ -175,6 +191,9 @@ impl Meta {
             text,
             rulers,
             correction,
+            linked,
+            gives,
+            guide,
             flats,
             effects,
             mask_id: _,
@@ -185,7 +204,8 @@ impl Meta {
             "lock_pixels": lock_pixels, "lock_pos": lock_pos, "reference": reference, "tint_on": tint_on, "tint": tint,
             "folder": folder, "isolated": isolated, "frame": frame, "parent": parent, "fill": fill.as_ref().map(Fill::json),
             "text": text.as_ref().map(super::text_layer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
-            "correction": correction.as_ref().map(|c| c.json()), "flats": flats.as_ref().map(|f| f.json()),
+            "correction": correction.as_ref().map(|c| c.json()), "linked": linked, "gives": gives, "guide": guide,
+            "flats": flats.as_ref().map(|f| f.json()),
             "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on,
         })
     }
@@ -215,6 +235,9 @@ impl Meta {
             text: super::text_layer::from_json(&m["text"]),
             rulers: RulerLayer::from_json(&m["rulers"]),
             correction: Correction::from_json(&m["correction"]),
+            linked: serde_json::from_value(m["linked"].clone()).ok(),
+            gives: m["gives"].as_bool().unwrap_or(false),
+            guide: m["guide"].as_bool().unwrap_or(false),
             flats: Flats::from_json(&m["flats"]),
             effects: Effects::from_json(&m["fx"]),
             // Set with the mask's picture.

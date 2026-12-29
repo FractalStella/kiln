@@ -2,7 +2,7 @@ use super::super::aids::Aid;
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::settings::Meta;
-use super::{BlendSpace, Fill, Flats, Layer, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
+use super::{BlendSpace, Fill, Flats, Layer, Linked, Locked, Merge, Remap, RulerLayer, Stack, TextLayer};
 use std::sync::Arc;
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
@@ -33,6 +33,8 @@ impl Change {
                         "ruler layer"
                     } else if new[0].correction.is_some() {
                         "correction layer"
+                    } else if new[0].linked.is_some() {
+                        "linked layer"
                     } else if new[0].flats.is_some() {
                         "flats layer"
                     } else {
@@ -78,6 +80,18 @@ impl Change {
             ("measure", format!("Rulers of {}", a.name))
         } else if a.correction != b.correction {
             ("sliders", format!("Correction of {}", a.name))
+        } else if a.linked != b.linked {
+            let wire = |m: &Meta| m.linked.as_ref().map(|l| (l.from, l.out));
+            let what = match (wire(b), wire(a)) {
+                (_, None) => "Cut the wire of",
+                (was, now) if was != now => "Wire of",
+                _ => "Place",
+            };
+            ("link", format!("{what} {}", a.name))
+        } else if a.guide != b.guide {
+            ("onion", format!("{} {}", if a.guide { "Guide:" } else { "No guide:" }, a.name))
+        } else if a.gives != b.gives {
+            ("nodes", format!("{} {}", if a.gives { "Artboard dot for" } else { "No artboard dot for" }, a.name))
         } else if a.flats != b.flats {
             ("scribble", format!("Scribbles on {}", a.name))
         } else if a.effects != b.effects {
@@ -148,18 +162,27 @@ struct Look {
     fill: Option<Fill>,
     text: Option<TextLayer>,
     rulers: Option<RulerLayer>,
+    linked: Option<Linked>,
     /// The scribbles, and those the pixels were made from.
     flats: [Option<Arc<Flats>>; 2],
 }
 
 impl Look {
     fn of(l: &Layer) -> Look {
-        Look { uid: l.uid, fill: l.fill, text: l.text.clone(), rulers: l.rulers.clone(), flats: [l.flats.clone(), l.flats_made.clone()] }
+        Look {
+            uid: l.uid,
+            fill: l.fill,
+            text: l.text.clone(),
+            rulers: l.rulers.clone(),
+            linked: l.linked.clone(),
+            flats: [l.flats.clone(), l.flats_made.clone()],
+        }
     }
     fn swap(&mut self, l: &mut Layer) {
         std::mem::swap(&mut l.fill, &mut self.fill);
         std::mem::swap(&mut l.text, &mut self.text);
         std::mem::swap(&mut l.rulers, &mut self.rulers);
+        std::mem::swap(&mut l.linked, &mut self.linked);
         std::mem::swap(&mut l.flats, &mut self.flats[0]);
         std::mem::swap(&mut l.flats_made, &mut self.flats[1]);
     }
@@ -475,7 +498,8 @@ impl Stack {
     pub fn reshape(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), place: Remap, f: impl Fn(&Img) -> Img) {
         self.track(true);
         let size = (live.w, live.h);
-        let looks = self.every_layer().filter(|l| l.kind().made() || l.rulers.is_some()).map(|l| Look::of(l)).collect();
+        let looks =
+            self.every_layer().filter(|l| l.kind().made() || l.rulers.is_some() || l.linked.is_some()).map(|l| Look::of(l)).collect();
         let colours = self.colours.clone();
         let parked = self.park(live);
         let mut pics = vec![];
@@ -504,6 +528,9 @@ impl Stack {
         }
         for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
             r.follow(&place, size, (live.w, live.h));
+        }
+        for l in self.every_layer().filter_map(|l| l.linked.as_mut()) {
+            l.place(|p| place.at(p));
         }
         // The pixels went along, so they still are what the scribbles make: they are not made again, which on a cropped or
         // smaller picture could come out otherwise.
@@ -569,7 +596,8 @@ impl Stack {
         let size = (live.w, live.h);
         let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
         let inside = |l: &Layer| uids.contains(&l.uid) && l.fill.is_none();
-        let looks = self.list.iter().filter(|l| inside(l) && (l.text.is_some() || l.flats.is_some())).map(|l| Look::of(l)).collect();
+        let made = |l: &Layer| l.text.is_some() || l.linked.is_some() || l.flats.is_some();
+        let looks = self.list.iter().filter(|l| inside(l) && made(l)).map(|l| Look::of(l)).collect();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.list.iter_mut().filter(|l| inside(l)) {
@@ -585,6 +613,9 @@ impl Stack {
                 t.reframe([1.0; 2], [dx as f32, dy as f32]);
                 // What was off the canvas and comes into view has no pixels yet.
                 t.stale = true;
+            }
+            if let Some(l) = l.linked.as_mut() {
+                l.place(|(x, y)| (x + dx as f32, y + dy as f32));
             }
             l.follow_flats(|f| f.moved(&Remap::framed((1.0, 1.0), (dx, dy))));
         }

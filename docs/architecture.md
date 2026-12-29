@@ -180,12 +180,14 @@ src/
   lang/
     ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
   gfx/
+    blob_tiles  the 47 tiles ground needs for any mix of neighbours: their list, and drawing them from a middle, an edge and a corner (Tiles, Paint's Tileset node)
     brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes (`packs`), the shared brush library; `samples` makes the pictures of a brush (the sample stroke of Paint's list and Brushes' set, with its cache `Previews`, and the editor's tip stamp)
     colour_blend  the blend modes that need all three channels, for layers and brushes
     colour_map  colour corrections (levels, curves, hue, balance...) as maps from a colour to a colour, for Paint's adjustments and correction layers; the same formulas are in gpu/layer.wgsl
     flats/     flat colours from messy line art and rough strokes: reading the lines, areas and how they touch, the best split (a minimum cut), clean edges
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
     gpu/       2D GPU layer compositor (layer.wgsl), shared by Rig 2D and Paint's canvas (Paint's layer colour as `tint_as_colour`, Paint's Dissolve hash)
+    packing    rectangles side by side on square pages (the Forge's atlas, Paint's Sprite sheet node)
   audio/  formats/  platform/  project/  services/
   modules/
     mod.rs       the module interface (Tab, TabCtx, notify...): shared folders may use it

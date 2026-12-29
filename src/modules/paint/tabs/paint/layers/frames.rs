@@ -71,7 +71,7 @@ impl Stack {
         if alone {
             nodes.retain(|n| n.index() == k);
         }
-        self.composed(live, &nodes, None)
+        self.composed(live, &nodes, self.but_guides().as_ref())
     }
     /// Changes when the picture `frame_flat` makes does.
     pub fn frame_key(&self, live: &PixBuf, k: usize, alone: bool) -> u64 {

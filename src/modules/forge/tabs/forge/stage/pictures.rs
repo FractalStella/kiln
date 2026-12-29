@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::packing::shelf_pack;
 use anyhow::Context as _;
 use eframe::egui::RichText;
 use image::{DynamicImage, GenericImageView, ImageFormat};
@@ -208,44 +209,6 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
         }
     }
     (made, notes)
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Placed {
-    pub name: String,
-    pub page: usize,
-    pub x: u32,
-    pub y: u32,
-    pub w: u32,
-    pub h: u32,
-}
-
-pub(super) fn shelf_pack(sizes: &[(String, u32, u32)], page: u32, pad: u32) -> anyhow::Result<Vec<Placed>> {
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by(|a, b| sizes[*b].2.cmp(&sizes[*a].2).then(sizes[*a].0.cmp(&sizes[*b].0)));
-    let mut out: Vec<Placed> = vec![];
-    let (mut pg, mut x, mut y, mut shelf) = (0usize, 0u32, 0u32, 0u32);
-    for i in order {
-        let (name, w, h) = (&sizes[i].0, sizes[i].1, sizes[i].2);
-        if w + pad * 2 > page || h + pad * 2 > page {
-            return Err(anyhow::anyhow!("{name} is {w} × {h}, bigger than a {page} page"));
-        }
-        if x + w + pad * 2 > page {
-            x = 0;
-            y += shelf;
-            shelf = 0;
-        }
-        if y + h + pad * 2 > page {
-            pg += 1;
-            x = 0;
-            y = 0;
-            shelf = 0;
-        }
-        out.push(Placed { name: name.clone(), page: pg, x: x + pad, y: y + pad, w, h });
-        x += w + pad * 2;
-        shelf = shelf.max(h + pad * 2);
-    }
-    Ok(out)
 }
 
 /// Copies each picture's outer pixels into its padding so filtering never bleeds in a neighbour.

@@ -119,6 +119,8 @@ pub struct Xform {
     /// the selection the transform leaves.
     mask: Img,
     hist: Hist,
+    /// The piece is a linked layer: only its four corners are kept, so it can't be bent.
+    whole: bool,
     /// How the piece is flipped now (left to right, top to bottom), so undo can flip it back.
     flipped: (bool, bool),
 }
@@ -357,6 +359,21 @@ impl Xform {
         }
         out
     }
+    /// The box is not as it was opened.
+    fn moved(&self) -> bool {
+        let still = |a: Rect| self.c == (a.x as f32 + a.w as f32 / 2.0, a.y as f32 + a.h as f32 / 2.0);
+        !self.untransformed() || self.flipped != (false, false) || !self.area.is_some_and(still)
+    }
+    /// Where the box takes the canvas point `p`, for a piece lifted from `area`.
+    fn carried(&self, area: Rect, p: (f32, f32)) -> (f32, f32) {
+        let part = |p: f32, from: i32, size: i32, flipped: bool| {
+            let t = (p - from as f32) / size.max(1) as f32;
+            if flipped { 1.0 - t } else { t }
+        };
+        let at = self.corners();
+        let (u, v) = (part(p.0, area.x, area.w, self.flipped.0), part(p.1, area.y, area.h, self.flipped.1));
+        warp::quad_at(lasso::square_to_quad(at), at, u, v)
+    }
     pub fn is_plain(&self) -> bool {
         self.quad == NO_QUAD
     }
@@ -577,7 +594,7 @@ impl Paint {
         if self.pick.xform.is_some() {
             self.xform_commit(doc);
         }
-        if self.refuse(doc, super::layers::Edit::Transform) {
+        if self.refuse(doc, super::layers::Edit::Transform) || self.refuse_part(doc) {
             return;
         }
         self.sel_edit();
@@ -659,6 +676,7 @@ impl Paint {
             bounds: Rect::new(0, 0, 0, 0),
             mask,
             hist: Hist::default(),
+            whole: area.is_some() && doc.stack.linked_here().is_some(),
             flipped: (false, false),
         });
         self.pick.sel = None;
@@ -730,6 +748,22 @@ impl Paint {
     pub(super) fn xform_commit(&mut self, doc: &mut Doc) {
         self.xform_paint(doc);
         let Some(x) = self.pick.xform.take() else { return };
+        if let Some(area) = x.area.filter(|_| x.whole) {
+            // Its picture is laid anew where the box is, from the canvas it comes from.
+            // The pixels were put back when the box is where it was opened.
+            if x.moved() {
+                doc.stack.place_linked(&mut doc.buf, |l| {
+                    l.smooth = x.smooth;
+                    l.place(|p| x.carried(area, p));
+                });
+                Self::mark_changed(doc);
+            }
+            doc.buf.end_quiet();
+            // Nothing was selected before the box opened.
+            self.take_sel_edit(doc.id);
+            self.status.clear();
+            return;
+        }
         let wrote = doc.buf.end();
         // The selection as it was before the box opened (its edit, recorded when the box opened): with pixels
         // written it rides on the transform's own step, otherwise it is filed as a selection step.

@@ -169,7 +169,7 @@ impl Doc {
     }
     /// The picture as every shown layer makes it, also while the canvas shows a mask.
     pub(super) fn flat(&mut self) -> Vec<u8> {
-        if self.stack.shows_mask() {
+        if self.stack.shows_mask() || self.stack.has_guides() {
             return self.stack.flat(&self.buf);
         }
         if self.refresh_view()

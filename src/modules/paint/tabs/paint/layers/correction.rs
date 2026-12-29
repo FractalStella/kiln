@@ -32,6 +32,8 @@ fn key(kind: Kind) -> &'static str {
         Kind::Curves => "curves",
         Kind::HueSat => "hue",
         Kind::Balance => "balance",
+        Kind::HueMix => "hue_mix",
+        Kind::SplitTone => "split_tone",
         Kind::GradientMap => "gradient_map",
         Kind::Threshold => "threshold",
         Kind::Posterize => "posterize",
@@ -74,6 +76,9 @@ impl Correction {
             colorize: read(v, "colorize", d.colorize),
             balance: read(v, "balance", d.balance),
             balance_luma: read(v, "keep_light", d.balance_luma),
+            hues: read(v, "hues", d.hues),
+            split: read(v, "colours", d.split),
+            split_amt: read(v, "strength", d.split_amt),
             gmap: read(v, "stops", d.gmap.clone()),
             threshold: read(v, "level", d.threshold),
             steps: read(v, "steps", d.steps),
@@ -89,6 +94,8 @@ fn json_of(kind: Kind, p: &Params) -> Value {
         Kind::Curves => json!({ "curves": p.curves }),
         Kind::HueSat => json!({ "hsbc": p.hsbc, "colorize": p.colorize }),
         Kind::Balance => json!({ "balance": p.balance, "keep_light": p.balance_luma }),
+        Kind::HueMix => json!({ "hues": p.hues }),
+        Kind::SplitTone => json!({ "colours": p.split, "strength": p.split_amt }),
         Kind::GradientMap => json!({ "stops": p.gmap }),
         Kind::Threshold => json!({ "level": p.threshold }),
         Kind::Posterize => json!({ "steps": p.steps }),
@@ -167,9 +174,9 @@ impl Stack {
 }
 
 impl Layer {
-    /// Whether a merge can take it: it has pixels, or changes those of the layers under it.
+    /// Whether a merge can take it: it has pixels, or changes those of the layers under it. A guide goes nowhere.
     pub fn merges(&self) -> bool {
-        self.has_pixels() || self.correction.is_some()
+        (self.has_pixels() || self.correction.is_some()) && !self.guide
     }
 }
 

@@ -86,6 +86,9 @@ impl Paint {
         if !self.tool.selects() && self.refuse(doc, edit) {
             return;
         }
+        if self.tool == Tool::Move && self.refuse_part(doc) {
+            return;
+        }
         if copies && self.clone_src.is_none() {
             self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
             return;
@@ -190,7 +193,11 @@ impl Paint {
                     };
                     flood_seen(&mut doc.buf, seen, &c, x, y, a);
                 }
-                Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
+                Tool::Move => {
+                    // What of a linked layer is off the canvas is still there: it does not come in on the other side.
+                    d.eo.wrap &= doc.stack.linked_here().is_none();
+                    d.mv = Some(self.carry(doc, ctrl));
+                }
                 Tool::Wand | Tool::ColourRange => {
                     // The wand finds the touching area on the layer or the whole picture; Colour range the colour
                     // wherever it is, on the picture its options name (QA-0259).
@@ -629,7 +636,12 @@ impl Paint {
                         self.join_sel(Some(base), new);
                     }
                 }
-                if doc.buf.end() {
+                let linked = d.mv.as_ref().filter(|_| doc.stack.linked_here().is_some());
+                if let Some((dx, dy)) = linked.map(|m| (m.lies.x - m.sx, m.lies.y - m.sy)) {
+                    doc.stack.place_linked(&mut doc.buf, |l| l.place(|(x, y)| (x + dx as f32, y + dy as f32)));
+                    Self::mark_changed(doc);
+                    d.mv = None;
+                } else if doc.buf.end() {
                     // Carried pixels move the selection with them: one step holds both.
                     match d.mv.is_some().then(|| self.take_sel_edit(doc.id)).flatten() {
                         Some(before) => doc.stack.wrote_moving(before, (self.pick.sel, self.pick.shape.clone())),

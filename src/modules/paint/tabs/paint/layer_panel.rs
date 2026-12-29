@@ -113,15 +113,22 @@ fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
     }
 }
 
+/// Why a correction layer that is wired to a node has no settings of its own.
+const FOLLOWS: &str = "This layer follows a node on the artboard: its settings are there";
+
 /// The quiet line under a layer's name, its look without a click (QA-0281): the blend mode, and the opacity below 100 %.
 /// Ruler layers have neither.
 fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
     if l.kind() == layers::LayerKind::Rulers {
         return (String::new(), crate::theme::TEXT_MUTED);
     }
-    let mode = mode_shown(l);
+    let mode = match &l.linked {
+        _ if l.guide => format!("Guide · {}", mode_shown(l)),
+        Some(_) if l.wired => format!("Linked · {}", mode_shown(l)),
+        _ => mode_shown(l).to_string(),
+    };
     let pct = (l.opacity * 100.0).round();
-    let text = if pct < 100.0 { format!("{mode} · {pct} %") } else { mode.to_string() };
+    let text = if pct < 100.0 { format!("{mode} · {pct} %") } else { mode };
     (text, if l.mode == 0 || !l.shown { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
 }
 
@@ -163,6 +170,7 @@ impl Paint {
         let mut menu: Option<(Menu, usize)> = None;
         let mut solo: Option<usize> = None;
         let mut mask_view: Option<usize> = None;
+        let mut go_to = None;
         let d_len = d.stack.list.len();
         if self.layer_list.layer_marks_doc != self.canvases.cur {
             self.layer_list.layer_marks.clear();
@@ -219,6 +227,10 @@ impl Paint {
                 let mut row_pick = None;
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
+                let comes_from = l.linked.as_ref().filter(|_| l.wired).and_then(|k| {
+                    let (from, _) = self.joined.links.source_of(k.from, k.out)?;
+                    Some((from, self.joined.fed.from.get(&(d.id, uid))?.clone()))
+                });
                 ui.push_id(l.uid, |ui| {
                     use crate::ui::tree_list::{Part, Row};
                     let edit_id = rename_id(l.uid);
@@ -380,12 +392,19 @@ impl Paint {
                                 (l.lock_pixels, "pixels", "Pixels locked".into(), quiet),
                                 (l.lock_pos, "anchor", "Position locked".into(), quiet),
                                 (l.reference, "onion", "Reference layer".into(), quiet),
+                                (l.gives, "nodes", "Has its own dot on the artboard".into(), quiet),
                             ];
                             // Laid out from the right end, so the last mark goes first.
                             for (_, glyph, tip, ink) in badges.into_iter().rev().filter(|b| b.0) {
                                 let (r, resp) = ui.allocate_exact_size(egui::vec2(size::ICON, size::ICON), egui::Sense::hover());
                                 crate::theme::glyph(ui.painter(), glyph, r.center(), ink);
                                 resp.on_hover_text(tip);
+                            }
+                            if let Some((from, name)) = &comes_from {
+                                let tip = format!("From {name}: click to go there");
+                                if crate::theme::icon_btn(ui, "link", &tip).clicked() {
+                                    go_to = Some(*from);
+                                }
                             }
                         }
                     });
@@ -455,6 +474,9 @@ impl Paint {
             clip::lines(ui, &d.stack, &rows);
             moved = self.drag_layers(ui, d, &rows, &marks);
         });
+        if let Some(from) = go_to {
+            self.select_tex(from);
+        }
         self.layer_footer(ui, d, &mut act);
         ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
@@ -520,7 +542,7 @@ impl Paint {
     }
 
     /// The whole canvas is redrawn from the stack and the change is counted for the undo step.
-    fn touch_all(d: &mut Doc) {
+    pub(super) fn touch_all(d: &mut Doc) {
         // No version bump: the pixels did not change, and a new version made the layer's effects again (B13).
         d.buf.dirty = Some(d.buf.full());
         Self::mark_changed(d);
@@ -562,6 +584,12 @@ impl Paint {
             use crate::theme::icon_toggle;
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
+            .changed();
+            let pictureless = matches!(l.kind(), layers::LayerKind::Correction | layers::LayerKind::Rulers);
+            *changed |= crate::theme::enabled_group(ui, !pictureless, "This layer has no picture to pass on", |ui| {
+                icon_toggle(ui, &mut l.gives, "nodes", "Dot on the artboard: wire this layer on without the rest of the canvas")
+            })
+            .inner
             .changed();
             // Greyed, not gone, where the layer has no paint to look at or to lock, so the row stays put.
             let why = paintless(l.kind()).filter(|_| l.rulers.is_none());

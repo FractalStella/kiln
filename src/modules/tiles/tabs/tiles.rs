@@ -1,3 +1,4 @@
+use crate::gfx::blob_tiles;
 use crate::ui::dialog::{Answer, Dialog};
 use crate::{
     modules::{Level, Tab, TabCtx, mailbox, notify},
@@ -334,22 +335,10 @@ const TEMPLATES: [(u8, &str, &str); 3] = [
     (1, "Terrain 16", "16 tiles, one for each mix of the four corners (Godot terrain: match corners)"),
     (2, "Blob 47", "47 tiles, one for each mix of sides and corners (Godot terrain: match corners and sides)"),
 ];
-fn blob_masks() -> &'static [u8] {
-    static M: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    M.get_or_init(|| {
-        (0u16..256)
-            .map(|m| m as u8)
-            .filter(|&m| {
-                let (n, e, s, w) = (m & 1 != 0, m & 4 != 0, m & 16 != 0, m & 64 != 0);
-                (m & 2 == 0 || (n && e)) && (m & 8 == 0 || (s && e)) && (m & 32 == 0 || (s && w)) && (m & 128 == 0 || (n && w))
-            })
-            .collect()
-    })
-}
 fn template_size(t: u8) -> (u32, u32) {
     match t {
         1 => (4, 4),
-        2 => (8, 6),
+        2 => (blob_tiles::ACROSS, blob_tiles::DOWN),
         _ => (8, 8),
     }
 }
@@ -373,7 +362,7 @@ fn template_inside(template: u8, idx: u32, fx: f32, fy: f32) -> Option<bool> {
             } != 0,
         ),
         2 => {
-            let m = *blob_masks().get(idx as usize)? as u32;
+            let m = *blob_tiles::masks().get(idx as usize)? as u32;
             let bit = match (q(fx), q(fy)) {
                 (1, 1) => return Some(true),
                 (1, 0) => 1,
@@ -436,7 +425,7 @@ fn peering(template: u8, idx: u32) -> Option<Vec<&'static str>> {
                 .collect(),
         ),
         2 => {
-            let m = *blob_masks().get(idx as usize)?;
+            let m = *blob_tiles::masks().get(idx as usize)?;
             Some(
                 [
                     (1, "top_side"),

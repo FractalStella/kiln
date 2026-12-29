@@ -51,6 +51,15 @@ pub(in crate::modules::paint::tabs::paint) fn paint_ui(ui: &mut egui::Ui, paint:
     }
 }
 
+/// Where the first dot on that side is, and which way its wire leaves.
+fn dot(paint: &Paint, end: End, way: Way) -> Option<(Pos2, egui::Vec2)> {
+    paint.joined.dots.iter().find(|d| d.end == end && d.way == way).map(|d| (d.at, d.out))
+}
+
+fn picture_of(canvas: u32) -> Held {
+    Held { end: End::Canvas(canvas), way: Way::Give, dot: Dot::Main }
+}
+
 struct Bench<'a> {
     h: egui_kittest::Harness<'a, (Paint, Shared)>,
 }
@@ -98,13 +107,13 @@ fn an_arrow_joins_two_canvases_and_comes_off_again() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [one, two] = b.ids();
-    let (from, _) = b.paint().socket(End::Canvas(one), Way::Out).unwrap();
+    let (from, _) = dot(b.paint(), End::Canvas(one), Way::Out).unwrap();
     let (r, zoom) = (b.paint().board_rect(two).unwrap(), b.paint().view.zoom);
     let middle = b.paint().board_centre(r);
     b.drag(from, middle);
     assert_eq!(b.paint().joined.links.chain(two), [one, two]);
     assert_eq!(b.paint().page_label(two), "p. 2");
-    let (into, _) = b.paint().socket(End::Canvas(two), Way::In).unwrap();
+    let (into, _) = dot(b.paint(), End::Canvas(two), Way::In).unwrap();
     b.drag(into, middle + vec2(0.0, r.height() * zoom * 0.5 + 60.0));
     assert_eq!(b.paint().joined.links.chain(two), [two], "let go over nothing, the arrow is gone");
     assert!(b.paint().joined.drop.is_none(), "and no menu asks for a page");
@@ -116,7 +125,7 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [_, two] = b.ids();
-    let (from, _) = b.paint().socket(End::Canvas(two), Way::Out).unwrap();
+    let (from, _) = dot(b.paint(), End::Canvas(two), Way::Out).unwrap();
     b.drag(from, from + vec2(60.0, 90.0));
     assert!(b.paint().joined.drop.is_some());
     b.h.get_by_label("New page").click();
@@ -126,13 +135,34 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     assert_ne!(new, two);
     assert_eq!(paint.joined.links.chain(two), [two, new]);
     assert!(paint.joined.drop.is_none());
-    let (to, _) = paint.socket(End::Canvas(new), Way::In).unwrap();
-    let (from, _) = paint.socket(End::Canvas(two), Way::Out).unwrap();
-    assert!((to - from - vec2(60.0, 90.0)).length() < SOCKET_OUT * 2.0 + 2.0, "its socket is where the arrow was let go: {from:?} {to:?}");
+    let (to, _) = dot(paint, End::Canvas(new), Way::In).unwrap();
+    let (from, _) = dot(paint, End::Canvas(two), Way::Out).unwrap();
+    assert!((to - from - vec2(60.0, 90.0)).length() < 3.0, "its pin is where the arrow was let go: {from:?} {to:?}");
     // The step is on the new canvas, which is the one in front.
     b.h.state_mut().0.wanted_history = Some(false);
     b.h.run_steps(2);
     assert_eq!(b.paint().joined.links.chain(two), [two]);
+}
+
+/// The picture dot goes to the first dot that fits and is free, or to the one it is let go on, and nowhere else.
+#[test]
+fn a_wire_goes_to_the_dot_it_is_let_go_on() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    let paint = &mut b.h.state_mut().0;
+    let links = &mut paint.joined.links;
+    let (palette, recolour) = (links.add_node(Kind::Palette, [0, 500], 100), links.add_node(Kind::Recolour, [200, 500], 100));
+    let to = |paint: &Paint, held: Held, end: End, dot: Option<Dot>| paint.wire_to(held, end, dot).map(|a| a.into);
+    let colours = Held { end: End::Node(palette), way: Way::Out, dot: Dot::Main };
+    assert_eq!(to(paint, picture_of(one), End::Node(recolour), None), Ok(Dot::Main));
+    assert_eq!(to(paint, colours, End::Node(recolour), None), Ok(Dot::nth(1)));
+    assert!(to(paint, colours, End::Node(recolour), Some(Dot::Main)).is_err(), "colours do not go into a picture dot");
+    assert_eq!(to(paint, picture_of(one), End::Canvas(two), None), Ok(Dot::NEW_LAYER));
+    assert!(to(paint, colours, End::Canvas(two), None).is_err(), "a canvas takes only pictures");
+    let page = Held { way: Way::Out, ..picture_of(one) };
+    assert_eq!(to(paint, page, End::Canvas(two), None), Ok(Dot::Main));
+    assert!(to(paint, page, End::Node(palette), None).is_err(), "a pin only says which page is next");
 }
 
 /// A page put in between moves the pages after it on, so no canvas lies on another.
@@ -183,7 +213,7 @@ fn a_note_is_one_undo_step_however_long() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [_, two] = b.ids();
-    b.h.state_mut().0.add_node(Kind::Note, End::Canvas(two), Way::Out, None);
+    b.h.state_mut().0.add_node(Kind::Note, picture_of(two), None);
     b.h.run_steps(3);
     for letter in ["r", "a", "i", "n"] {
         b.h.event(egui::Event::Text(letter.into()));
@@ -203,19 +233,89 @@ fn shots_paint_story() {
         let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
         let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
         let links = &mut paint.joined.links;
-        for (n, kind) in Kind::ALL.into_iter().enumerate() {
-            let id = links.add_node(kind, [n as i32 * 236, 520], 210);
-            for c in if kind.takes_many() { &ids[..3] } else { &ids[1..2] } {
-                links.connect(End::Canvas(*c), End::Node(id)).unwrap();
+        let mut put = |kind: Kind, x: i32, y: i32| links.add_node(kind, [x, y], 210);
+        let [filter, palette, recolour] = [put(Kind::Filter, 0, 560), put(Kind::Palette, 300, 560), put(Kind::Recolour, 600, 560)];
+        let [light, file, book] = [put(Kind::LightMask, 0, 1140), put(Kind::File, 900, 560), put(Kind::Booklet, 900, 1140)];
+        let list = put(Kind::Layers, 1200, 560);
+        for (from, to) in [(0, filter), (0, light), (1, palette), (2, palette), (2, recolour), (3, book)] {
+            links.connect(End::Canvas(ids[from]), End::Node(to)).unwrap();
+        }
+        links.connect(End::Node(palette), End::Node(recolour)).unwrap();
+        links.connect(End::Node(recolour), End::Node(file)).unwrap();
+        links.join(Arrow { into: Dot::nth(1), ..Arrow::new(End::Node(light), End::Node(filter)) }).unwrap();
+        // Two of its pages in a canvas of their own, one of them only a guide.
+        let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+        let poster = paint.add_tex(&mut cx, "Poster", 640, 424, vec![255; 640 * 424 * 4]);
+        let doc = paint.load_doc(&cx, poster).unwrap();
+        paint.canvases.docs.insert(poster, doc);
+        for (id, x) in [(ids[1], -150.0), (ids[0], 150.0)] {
+            paint.wire_into(&cx, &mut None, Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Canvas(id), End::Canvas(poster)) });
+            let d = paint.canvases.docs.get_mut(&poster).unwrap();
+            d.stack.place_linked(&mut d.buf, |l| l.place(|(px, py)| (px + x, py)));
+            if x < 0.0 {
+                d.stack.turn_guide();
+            }
+            d.stack.list[d.stack.active].gives = true;
+        }
+        paint.joined.links.connect(End::Canvas(poster), End::Node(list)).unwrap();
+        move |ui, gpu, rs| drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+    });
+}
+
+/// Draws Paint and gives the nodes' workers time, so the pictures show what they made.
+fn drawn(paint: &mut Paint, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    paint.ui(ui, cx);
+    std::thread::sleep(std::time::Duration::from_millis(250));
+}
+
+/// A row of nodes, `kinds` of them, large enough for their settings.
+fn shot_nodes(name: &str, kinds: &[Kind]) {
+    const WIDE: i32 = 256;
+    const STEP: i32 = 290;
+    const TOP: i32 = 1200;
+    const ZOOM: f32 = 1.0;
+    crate::test_support::shots::window(name, |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        // What gives the others colours, masks and frames stands out of the picture.
+        let [palette, light, slice] = [Kind::Palette, Kind::LightMask, Kind::Slice].map(|k| {
+            let id = links.add_node(k, [links.nodes.len() as i32 * STEP, 560], WIDE);
+            links.connect(End::Canvas(ids[1]), End::Node(id)).unwrap();
+            id
+        });
+        links.node_mut(slice).unwrap().values = vec![150.0, 140.0];
+        for (n, kind) in kinds.iter().enumerate() {
+            let id = links.add_node(*kind, [n as i32 * STEP, TOP], WIDE);
+            for (n, takes) in kind.takes().iter().enumerate() {
+                let into = takes.dot(n);
+                let (from, out) = match takes.what[0] {
+                    Carries::Page => (End::Canvas(ids[3]), Dot::Main),
+                    Carries::Colours => (End::Node(palette), Dot::Main),
+                    Carries::Mask => (End::Node(light), Dot::nth(n)),
+                    Carries::Frames => (End::Node(slice), Dot::Main),
+                    _ => (End::Canvas(ids[(n + 1) % 3]), Dot::Main),
+                };
+                links.join(Arrow { from, out, to: End::Node(id), into, guide: false }).unwrap();
             }
         }
-        let of = |links: &Links, k: Kind| links.nodes.iter().find(|n| n.kind == k).unwrap().id;
-        let (palette, shades, recolour, note, check) =
-            (of(links, Kind::Palette), of(links, Kind::Shades), of(links, Kind::Recolour), of(links, Kind::Note), of(links, Kind::Check));
-        links.connect(End::Node(palette), End::Node(shades)).unwrap();
-        links.connect(End::Node(palette), End::Node(recolour)).unwrap();
-        links.node_mut(note).unwrap().text = "The rain starts on page 3".into();
-        links.node_mut(check).unwrap().look = nodes::Look::Tones;
-        move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+        let first = links.nodes.iter().find(|n| n.at[1] == TOP).unwrap().clone();
+        move |ui, gpu, rs| {
+            drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            // Once it has fitted the board, the row in place of all of it.
+            paint.view.zoom = ZOOM;
+            let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+            paint.view.pan += corner - paint.node_rect(&first).min;
+        }
     });
+}
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_nodes() {
+    const ROW: usize = 4;
+    let kinds: Vec<Kind> = Kind::all().collect();
+    for (n, row) in kinds.chunks(ROW).enumerate() {
+        shot_nodes(&format!("paint_nodes_{}", n + 1), row);
+    }
 }

@@ -394,6 +394,7 @@ pub(super) fn kind_tint(kind: Kind) -> Color32 {
         Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => {
             crate::theme::GROUP_5
         }
+        Kind::Rays | Kind::Stars | Kind::Bend => crate::theme::GROUP_5,
         k if ADJUSTMENTS.contains(&k) => crate::theme::GROUP_2,
         _ => crate::theme::GROUP_6,
     }

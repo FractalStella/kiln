@@ -1,45 +1,45 @@
+use super::telling::{Look, RAMP, TONES, check, light, print_check};
 use super::*;
 
 fn plain(id: u32, c: [u8; 4], w: u32, h: u32) -> Pic {
     let rgba = Arc::new(c.repeat((w * h) as usize));
-    Pic { id, rev: 0, name: format!("Page {id}"), w, h, dpi: 300, role: Role::Page, rgba }
+    Pic { id, name: format!("Page {id}"), w, h, dpi: 300, role: Role::Page, places: None, rgba }
 }
-fn job(kind: Kind, pictures: Vec<Pic>, colours: Vec<[u8; 3]>) -> Job {
-    Job { node: Node::new(1, kind, [0, 0], 100), pictures, colours }
+/// A node with values at its dots, by their places.
+fn job(kind: Kind, inputs: Vec<(usize, Value)>) -> Job {
+    let inputs = inputs.into_iter().map(|(n, value)| (Dot::nth(n), Passed { rev: new_version(), value })).collect();
+    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true, read: None }
+}
+fn pictures(all: Vec<Pic>) -> Vec<(usize, Value)> {
+    all.into_iter().map(|p| (0, Value::Picture(p))).collect()
+}
+fn first_pixel(v: &Option<Value>) -> [u8; 4] {
+    let Some(Value::Picture(p)) = v else { panic!("no picture") };
+    p.rgba[..4].try_into().unwrap()
 }
 
 #[test]
 fn a_palette_weighs_every_canvas_the_same() {
-    let pictures = vec![plain(1, [255, 0, 0, 255], 100, 100), plain(2, [0, 0, 255, 255], 10, 10)];
-    let Some(Made::Colours(c)) = job(Kind::Palette, pictures, vec![]).run() else { panic!("no colours") };
+    let all = vec![plain(1, [255, 0, 0, 255], 100, 100), plain(2, [0, 0, 255, 255], 10, 10)];
+    let Some(Made::Colours(c)) = job(Kind::Palette, pictures(all)).run().made else { panic!("no colours") };
     assert_eq!(c.len(), 2, "{c:?}");
     assert!((c[0].1 - 0.5).abs() < 0.05, "{c:?}");
 }
 
 #[test]
 fn a_ramp_goes_from_light_to_dark_through_its_colour() {
-    let Some(Made::Ramps(r)) = job(Kind::Shades, vec![], vec![[200, 100, 50]]).run() else { panic!("no ramp") };
+    let from = Value::Colours(Arc::new(vec![[200, 100, 50]]));
+    let Some(Made::Ramps(r)) = job(Kind::Shades, vec![(0, from)]).run().made else { panic!("no ramp") };
     assert_eq!(r[0][RAMP.len() / 2], [200, 100, 50]);
     assert!(r[0].windows(2).all(|p| light(p[0]) > light(p[1])), "{r:?}");
 }
 
 #[test]
 fn canvases_with_the_same_colours_match() {
-    let pictures = vec![plain(1, [200, 30, 30, 255], 20, 20), plain(2, [200, 30, 30, 255], 30, 9), plain(3, [0, 200, 220, 255], 20, 20)];
-    let Some(Made::Match(m)) = job(Kind::Match, pictures, vec![]).run() else { panic!("no match") };
+    let all = vec![plain(1, [200, 30, 30, 255], 20, 20), plain(2, [200, 30, 30, 255], 30, 9), plain(3, [0, 200, 220, 255], 20, 20)];
+    let Some(Made::Match(m)) = job(Kind::Match, pictures(all)).run().made else { panic!("no match") };
     assert!(m[1].close > 0.95 && m[2].close < 0.1, "{m:?}");
-    assert!(job(Kind::Match, vec![plain(1, [0; 4], 4, 4)], vec![]).run().is_none(), "one canvas has nothing to match");
-}
-
-#[test]
-fn recolour_keeps_the_nearest_colour_and_clear_pixels_clear() {
-    let palette = [[255, 0, 0], [0, 0, 0], [255, 255, 255]];
-    let mut img = Img { w: 2, h: 1, d: vec![230, 20, 10, 255, 20, 20, 20, 0] };
-    recolour(&mut img, &palette, false);
-    assert_eq!((&img.d[..4], img.d[7]), (&[255, 0, 0, 255][..], 0));
-    img.d = vec![250, 250, 250, 255, 5, 5, 5, 255];
-    recolour(&mut img, &palette, true);
-    assert_eq!(img.d, [255, 255, 255, 255, 0, 0, 0, 255]);
+    assert!(job(Kind::Match, pictures(vec![plain(1, [0; 4], 4, 4)])).run().made.is_none(), "one canvas has nothing to match");
 }
 
 #[test]
@@ -63,10 +63,113 @@ fn a_print_check_names_what_is_wrong() {
         p.rgba = Arc::new(px);
     }
     (book[0].role, book[5].role) = (Role::Cover, Role::BackCover);
-    let bad = |book: &[Pic]| print_check(book).unwrap().into_iter().filter(|f| !f.good).map(|f| f.text).collect::<Vec<_>>();
+    let bad = |book: &[Pic]| {
+        print_check(&book.iter().collect::<Vec<_>>()).unwrap().into_iter().filter(|f| !f.good).map(|f| f.text).collect::<Vec<_>>()
+    };
     assert_eq!(bad(&book), [] as [&str; 0], "nothing to put right");
     book[1].dpi = 72;
     book[2] = plain(3, [255; 4], 41, 60);
     let bad = bad(&book).join("; ");
     assert!(bad.contains("72 dpi") && bad.contains("differ in size") && bad.contains("Page 3 is blank"), "{bad}");
+}
+
+#[test]
+fn a_filter_works_at_full_size_and_only_where_its_mask_is() {
+    let p = plain(1, [200, 10, 10, 255], 700, 2);
+    let mut half = vec![255u8; 700];
+    half.extend([0; 700]);
+    let mask = Value::Mask(Mask { w: 700, h: 2, d: Arc::new(half) });
+    let mut j = job(Kind::Filter, vec![(0, Value::Picture(p)), (1, mask)]);
+    j.node.adjust = Some(Adjust { kind: adjust::Kind::Posterize, params: Params { steps: 2, ..Params::default() } });
+    let done = j.run();
+    let Some(Value::Picture(out)) = &done.outs[0] else { panic!("no picture") };
+    assert_eq!((out.w, out.h), (700, 2));
+    assert_eq!((&out.rgba[..3], &out.rgba[2800..2803]), (&[255, 0, 0][..], &[200, 10, 10][..]));
+}
+
+#[test]
+fn a_correction_is_there_without_a_picture_and_changes_one() {
+    let mut j = job(Kind::Correction, vec![]);
+    let invert = Adjust { kind: adjust::Kind::Invert, params: Params::default() };
+    j.node.adjust = Some(invert.clone());
+    let done = j.run();
+    assert!(done.made.is_none() && matches!(&done.outs[..], [Some(Value::Correction(c)), None] if c.kind == adjust::Kind::Invert));
+    let mut j = job(Kind::Correction, pictures(vec![plain(1, [255, 0, 0, 255], 2, 2)]));
+    j.node.adjust = Some(invert);
+    assert_eq!(first_pixel(&j.run().outs[1]), [0, 255, 255, 255]);
+}
+
+#[test]
+fn a_switch_passes_on_the_one_it_shows() {
+    let two = || pictures(vec![plain(1, [1, 1, 1, 255], 4, 4), plain(2, [2, 2, 2, 255], 8, 8)]);
+    let mut j = job(Kind::Switch, two());
+    assert_eq!(first_pixel(&j.run().outs[0])[0], 1);
+    j.node.set(0, 1.0);
+    assert_eq!(first_pixel(&j.run().outs[0])[0], 2);
+    j.node.set(0, 7.0);
+    assert_eq!(first_pixel(&j.run().outs[0])[0], 2, "the wire of the one it showed was cut");
+}
+
+#[test]
+fn every_kind_is_listed_once_with_dots_that_fit_it() {
+    let all: Vec<Kind> = Kind::all().collect();
+    for k in &all {
+        assert_eq!((k.spec().kind, all.iter().filter(|o| *o == k).count()), (*k, 1), "{k:?}");
+        assert!(NODE_GROUPS.iter().any(|g| g.0 == k.spec().used_for), "{k:?} is in no group of the menu");
+        assert_eq!(
+            job(*k, vec![]).run().outs.iter().flatten().count(),
+            usize::from(matches!(k, Kind::Correction | Kind::Generate)),
+            "{k:?} needs its input"
+        );
+    }
+}
+
+#[test]
+fn a_board_saved_before_nodes_had_settings_keeps_them() {
+    let read = |json: &str| serde_json::from_str::<Node>(json).unwrap();
+    let old = |kind: &str| {
+        read(&format!(r#"{{"id":3,"kind":"{kind}","at":[1,2],"width":90,"count":12,"look":"mirrored","by_light":true,"text":""}}"#))
+    };
+    assert_eq!((specs::COUNT[old("palette").picked(0)], old("check").picked(0), old("recolour").picked(0)), (12, 2, 1));
+    let mut n = Node::new(4, Kind::Filter, [0, 0], 80);
+    n.adjust.as_mut().unwrap().params.blur_px = 7.0;
+    n.set(1, 0.5);
+    assert_eq!(read(&serde_json::to_string(&n).unwrap()), n);
+}
+
+#[test]
+fn a_colour_setting_keeps_its_colour() {
+    let mut n = Node::new(1, Kind::ColourMask, [0, 0], 80);
+    for c in [[255, 254, 253], [0, 0, 1], [18, 52, 86]] {
+        n.set(0, packed(c));
+        assert_eq!(n.ink(0), c);
+    }
+}
+
+#[test]
+fn a_palette_keeps_its_colours_when_told_to() {
+    let mut j = job(Kind::Palette, pictures(vec![plain(1, [200, 30, 30, 255], 8, 8)]));
+    j.node.set(1, 1.0);
+    j.node.kept = vec![[1, 2, 3], [4, 5, 6]];
+    let done = j.run();
+    assert!(matches!(&done.outs[0], Some(Value::Colours(c)) if **c == j.node.kept));
+}
+
+#[test]
+fn split_inks_shows_a_dot_for_each_ink() {
+    let mut n = Node::new(1, Kind::Split, [0, 0], 80);
+    n.set(0, 2.0);
+    assert_eq!((n.gives(0).len(), n.gives(5).len()), (2, 5), "a dot with a wire stays");
+    assert_eq!(Node::new(1, Kind::Filter, [0, 0], 80).gives(0).len(), 1);
+}
+
+#[test]
+fn work_is_done_again_only_when_it_would_turn_out_different() {
+    let j = job(Kind::Filter, pictures(vec![plain(1, [9; 4], 4, 4)]));
+    let mut moved = Job { node: j.node.clone(), inputs: j.inputs.clone(), taken: false, read: None };
+    moved.node.at = [50, 60];
+    moved.node.adjust.as_mut().unwrap().params.channel = 2;
+    assert!(moved.asked() == j.asked(), "where it is and what is edited change nothing");
+    moved.node.adjust.as_mut().unwrap().params.blur_px = 9.0;
+    assert!(moved.asked() != j.asked());
 }

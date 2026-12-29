@@ -68,6 +68,8 @@ impl Stack {
         let layer = |l: &Layer| {
             let mut saved = Meta::of(l).json(self.index_of(l.parent));
             saved["open"] = l.open.into();
+            // Wires name layers by their number.
+            saved["uid"] = l.uid.into();
             // Its colours were still being worked out: opened again, they are.
             if l.flats_due().is_some() {
                 saved["flats_due"] = true.into();
@@ -76,6 +78,8 @@ impl Stack {
         };
         let layers: Vec<serde_json::Value> = self.list.iter().map(layer).collect();
         let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": layers });
+        // The number of a layer that is gone is never given again: a wire may still name it.
+        meta["next"] = self.next.into();
         if let Some(c) = &self.colours {
             meta["colours"] = serde_json::to_value(&**c).map_err(|e| e.to_string())?;
         }
@@ -119,7 +123,7 @@ impl Stack {
         }
         let mut stack = Stack {
             list: vec![],
-            // Saved as the folder's index; uids here are index + 1.
+            // Saved as the folder's index; uids here are index + 1 until `renumber`.
             frame: meta["frame"].as_u64().map_or(0, |k| k as u32 + 1),
             next: 0,
             colours: Locked::read(&meta["colours"]),
@@ -160,6 +164,8 @@ impl Stack {
         if !any {
             return None;
         }
+        stack.renumber(&list.iter().map(|m| m["uid"].as_u64().unwrap_or(0) as u32).collect::<Vec<_>>());
+        stack.next = stack.next.max(meta["next"].as_u64().unwrap_or(0) as u32);
         // One reference layer at a time: a hand-edited file with more keeps only the first.
         let mut kept = false;
         for l in stack.list.iter_mut() {
@@ -187,6 +193,20 @@ impl Stack {
             stack.mark = Some(mark);
         }
         fits.then_some((stack, live))
+    }
+    /// Gives freshly read layers, numbered from 1, the numbers they were saved with. Files from before those were saved
+    /// keep the new ones.
+    fn renumber(&mut self, saved: &[u32]) {
+        let all: std::collections::HashSet<u32> = saved.iter().copied().filter(|n| *n != 0).collect();
+        if all.len() != self.list.len() {
+            return;
+        }
+        let new = |uid: u32| uid.checked_sub(1).and_then(|k| saved.get(k as usize)).copied().unwrap_or(0);
+        for l in &mut self.list {
+            (l.uid, l.parent) = (new(l.uid), new(l.parent));
+        }
+        self.frame = new(self.frame);
+        self.next = all.into_iter().max().unwrap_or(self.next);
     }
     /// For files saved before the mark: whether `flat` is the picture these layers make (`made`) wherever the unread ones
     /// cannot show, which is where filling them in black and in white changes nothing.

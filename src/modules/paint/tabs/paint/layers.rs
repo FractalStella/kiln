@@ -1,6 +1,7 @@
 use super::buf::{PixBuf, Rect};
 pub use crate::util::color::BlendSpace;
 
+mod alone;
 mod blend;
 mod correction;
 mod draw_plan;
@@ -10,6 +11,7 @@ mod flats_layer;
 mod folders;
 mod frames;
 mod kind;
+mod linked;
 mod locked;
 mod mask;
 mod merging;
@@ -19,17 +21,20 @@ mod saving;
 mod settings;
 mod text_layer;
 mod undo;
+pub use alone::Row;
 pub use blend::mix;
 use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_working};
 pub use correction::Correction;
 use correction::corrected;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
+pub use effects::distance as edge_distance;
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use flats_layer::{Flats, Ink, Scribble};
 pub use folders::Place;
 pub use frames::due as frame_due;
 pub use kind::{Edit, LayerKind};
+pub use linked::Linked;
 pub use locked::{Locked, swap as swap_colour};
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::{Remap, RulerLayer};
@@ -106,6 +111,14 @@ pub struct Layer {
     pub rulers: Option<RulerLayer>,
     /// A correction layer's settings (`layers/correction.rs`): it recolours what is under it; its pixels stay clear.
     pub correction: Option<std::sync::Arc<Correction>>,
+    /// A linked layer's wire and place (`layers/linked.rs`).
+    pub linked: Option<Linked>,
+    /// It has a dot of its own on the board, to wire it on without the rest of the canvas.
+    pub gives: bool,
+    /// Shown on its canvas only: it is in no export and goes on to no other canvas. It stays so without its wire.
+    pub guide: bool,
+    /// Its wire is there: without the canvas it came from it is a picture like any other. `wires.rs` keeps it.
+    pub wired: bool,
     /// A flats layer's scribbles (`layers/flats_layer.rs`): its pixels are the flat colours made from them.
     pub flats: Option<std::sync::Arc<Flats>>,
     /// The scribbles its pixels were made from last.
@@ -167,6 +180,10 @@ impl Layer {
             text: None,
             rulers: None,
             correction: None,
+            linked: None,
+            gives: false,
+            guide: false,
+            wired: false,
             flats: None,
             flats_made: None,
             buf: None,
@@ -196,6 +213,7 @@ impl Layer {
             && !self.tint_on
             && !self.folder
             && self.correction.is_none()
+            && !self.guide
             && !self.masked()
             && !self.effects.any()
     }
@@ -205,6 +223,8 @@ impl Layer {
             && self.name == "Layer 1"
             && self.fill.is_none()
             && self.text.is_none()
+            && self.linked.is_none()
+            && !self.gives
             && self.flats.is_none()
             && !self.keep_alpha
             && !self.lock_pixels
@@ -212,6 +232,9 @@ impl Layer {
             && !self.reference
     }
 }
+
+/// The number of a new canvas's only layer.
+const FIRST: u32 = 1;
 
 pub struct Stack {
     pub list: Vec<Layer>,
@@ -261,7 +284,7 @@ struct Merge {
     low_mask: Option<(u32, u32)>,
     /// The layer whose effects the step baked in, with the effects it had.
     low_fx: Option<(u32, Effects)>,
-    /// The layer whose fill, text or flats settings the step dropped (its pixels no longer match them), with what it had.
+    /// The layer whose fill, text, wire or flats settings the step dropped (its pixels no longer match them), with what it had.
     low_set: Option<Dropped>,
     /// The merged layer's place and settings before and after: a merge bakes its look in and takes it out of the
     /// folders whose settings it baked.
@@ -269,7 +292,7 @@ struct Merge {
 }
 
 /// A layer (its uid) and the settings that made its pixels.
-type Dropped = (u32, Option<Fill>, Option<TextLayer>, Option<std::sync::Arc<Flats>>);
+type Dropped = (u32, Option<Fill>, Option<TextLayer>, Option<Linked>, Option<std::sync::Arc<Flats>>);
 
 impl Merge {
     fn took(&self, uid: u32) -> bool {
@@ -299,10 +322,10 @@ pub(super) struct Only {
 impl Default for Stack {
     fn default() -> Self {
         Stack {
-            list: vec![Layer::plain(1, "Layer 1")],
+            list: vec![Layer::plain(FIRST, "Layer 1")],
             active: 0,
             frame: 0,
-            next: 1,
+            next: FIRST,
             history: vec![],
             undone: vec![],
             last: None,
@@ -340,6 +363,10 @@ impl Stack {
     pub fn flat_keeps_all(&self) -> bool {
         self.simple()
             && self.list[0].keeps_nothing()
+            // A wire may name it by its number, and a canvas without saved layers starts with this one.
+            && self.list[0].uid == FIRST
+            // Nor may a new layer get the number of one that is gone.
+            && self.next == FIRST
             && self.blend == BlendSpace::default()
             && self.colours.is_none()
             && self.unread().is_empty()
@@ -354,6 +381,7 @@ impl Stack {
                 Meta::of(from).put(&mut l);
                 l.flats_made = from.flats_made.clone();
                 l.open = from.open;
+                l.wired = from.wired;
                 l.buf = Some(same(self.pixels(k, live)));
                 l.masks = self.mask_px(k, live).map(|b| (l.mask_id, same(b))).into_iter().collect();
                 l.mask_last = from.mask_last;
@@ -574,9 +602,13 @@ impl Stack {
         Meta::of(l).hash(h);
         (l.open, self.pixels(k, live).version, self.mask_px(k, live).map(|b| b.version)).hash(h);
     }
+    /// The picture that leaves the canvas: every shown layer but the guides.
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
             return live.px.clone();
+        }
+        if let Some(only) = self.but_guides() {
+            return self.composed(live, &self.tree(), Some(&only));
         }
         let mut out = vec![0u8; live.px.len()];
         self.compose_into(live, &mut out, live.full());

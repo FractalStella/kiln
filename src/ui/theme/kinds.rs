@@ -157,6 +157,13 @@ pub enum Port {
     Shape,
     Picture,
     Colour,
+    /// Which page of a booklet comes next.
+    Page,
+    /// Where something shows, one number a pixel.
+    Mask,
+    /// A change of colours that is not a picture yet.
+    Correction,
+    Frames,
 }
 
 impl Port {
@@ -172,6 +179,41 @@ impl Port {
             Port::Shape => GROUP_5,
             Port::Picture => TEXT,
             Port::Colour => GROUP_3,
+            Port::Page => DECORATION,
+            Port::Mask => GROUP_6,
+            Port::Correction => GROUP_1,
+            Port::Frames => GROUP_7,
+        }
+    }
+}
+
+/// What a node of Paint's board is for: the colour of its title.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NodeUse {
+    /// It takes a canvas apart.
+    Canvas,
+    /// It makes or changes a picture.
+    Picture,
+    Colours,
+    Mask,
+    /// It makes the pictures of a game.
+    Sprite,
+    /// It stands for a file.
+    Export,
+    /// It tells something and changes nothing.
+    Check,
+}
+
+impl NodeUse {
+    pub const fn colour(self) -> Color32 {
+        match self {
+            NodeUse::Canvas => GROUP_8,
+            NodeUse::Picture => GROUP_5,
+            NodeUse::Mask => GROUP_6,
+            NodeUse::Sprite => GROUP_7,
+            NodeUse::Export => GROUP_4,
+            NodeUse::Colours => GROUP_3,
+            NodeUse::Check => TEXT_MUTED,
         }
     }
 }

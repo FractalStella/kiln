@@ -122,7 +122,122 @@ fn a_node_never_gets_the_number_of_a_deleted_one() {
 fn a_saved_board_drops_what_is_not_there() {
     let mut l = canvases(&[1, 2, 3]);
     l.set_role(3, Role::BackCover);
-    l.arrows.push(Arrow { from: End::Canvas(1), to: End::Node(44) });
+    l.arrows.push(Arrow::new(End::Canvas(1), End::Node(44)));
     l.tidy(|id| id != 3);
     assert_eq!(l, canvases(&[1, 2]));
+}
+
+/// A picture of `from` that is layer `layer` in `to`.
+fn picture(from: u32, to: u32, layer: u32) -> Arrow {
+    Arrow { into: Dot::Layer(layer), ..Arrow::new(End::Canvas(from), End::Canvas(to)) }
+}
+
+/// A board of the first version with nodes names no dots: its arrows are pages, and find the dot that takes them.
+#[test]
+fn a_board_saved_before_dots_had_names_loads_as_it_was() {
+    let saved = r#"{"arrows":[
+        {"from":{"canvas":1},"to":{"canvas":2}},
+        {"from":{"node":1},"to":{"node":2}},
+        {"from":{"canvas":2},"to":{"node":2}}],
+        "nodes":[{"id":1,"kind":"palette","at":[0,0],"width":100},{"id":2,"kind":"recolour","at":[0,0],"width":100}]}"#;
+    let mut l: Links = serde_json::from_str(saved).unwrap();
+    l.tidy(|_| true);
+    assert_eq!(l.chain(2), [1, 2]);
+    let into = |from: End, to: End| l.arrows.iter().find(|a| (a.from, a.to) == (from, to)).map(|a| a.into);
+    assert_eq!(into(End::Canvas(2), End::Node(2)), Some(Dot::Main));
+    assert_eq!(into(End::Node(1), End::Node(2)), Some(Dot::Slot(1)), "the palette goes to the second dot of Recolour");
+}
+
+#[test]
+fn a_wire_keeps_its_dots_when_it_is_saved() {
+    let mut l = canvases(&[1, 2]);
+    l.join(Arrow { out: Dot::Layer(7), guide: true, ..picture(1, 2, 3) }).unwrap();
+    let again: Links = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+    assert_eq!(again, l);
+}
+
+#[test]
+fn a_picture_into_a_canvas_is_no_page() {
+    let mut l = canvases(&[1, 2]);
+    l.join(picture(3, 2, 5)).unwrap();
+    l.join(picture(1, 2, 6)).unwrap();
+    assert_eq!((l.chain(2), l.chain(3)), (vec![1, 2], vec![3]));
+    // Another picture for the same layer takes the place of the first.
+    l.join(picture(4, 2, 5)).unwrap();
+    assert_eq!(l.arrows.iter().filter(|a| a.into == Dot::Layer(5)).map(|a| a.from).collect::<Vec<_>>(), [End::Canvas(4)]);
+}
+
+#[test]
+fn pictures_go_round_in_no_circle_but_guides_may() {
+    let mut l = Links::default();
+    l.join(picture(1, 2, 5)).unwrap();
+    l.join(picture(2, 3, 5)).unwrap();
+    assert!(l.join(picture(3, 1, 5)).is_err());
+    assert!(l.join(Arrow { guide: true, ..picture(3, 1, 5) }).is_ok());
+    // The reading order has nothing to do with it.
+    assert!(l.connect(End::Canvas(3), End::Canvas(1)).is_ok());
+}
+
+/// Shades held a canvas and a palette in old boards, and showed the palette's colours.
+#[test]
+fn an_old_board_keeps_the_palette_of_its_shades() {
+    let mut l = Links::default();
+    let (palette, shades) = (l.add_node(Kind::Palette, [0, 0], 100), l.add_node(Kind::Shades, [0, 0], 100));
+    l.arrows = vec![Arrow::new(End::Node(palette), End::Node(shades)), Arrow::new(End::Canvas(1), End::Node(shades))];
+    l.tidy(|_| true);
+    assert_eq!(l.inputs(shades).collect::<Vec<_>>(), [End::Node(palette)]);
+}
+
+#[test]
+fn the_nodes_that_feed_a_canvas_are_found_through_others() {
+    let mut l = Links::default();
+    let [a, b, c] = [Kind::Filter, Kind::Filter, Kind::Check].map(|k| l.add_node(k, [0, 0], 100));
+    l.connect(End::Canvas(1), End::Node(a)).unwrap();
+    l.connect(End::Node(a), End::Node(b)).unwrap();
+    l.connect(End::Node(b), End::Node(c)).unwrap();
+    assert!(l.feeding().is_empty());
+    l.join(Arrow { into: Dot::Layer(5), ..Arrow::new(End::Node(b), End::Canvas(2)) }).unwrap();
+    assert_eq!(l.feeding(), [b, a]);
+    assert!(
+        l.join(Arrow { into: Dot::Layer(5), ..Arrow::new(End::Canvas(2), End::Canvas(1)) }).is_err(),
+        "round in a circle through nodes"
+    );
+}
+
+#[test]
+fn a_booklet_node_takes_the_pages_and_leaves_them_joined() {
+    let mut l = Links::default();
+    let [a, b, c] = [1, 2, 3].map(End::Canvas);
+    l.connect(a, b).unwrap();
+    let book = l.add_node(Kind::Booklet, [0, 0], 100);
+    l.connect(b, End::Node(book)).unwrap();
+    assert!(l.arrows[1].is_page() && l.arrows[1].into == Dot::Page);
+    assert_eq!(l.carries(&l.arrows[1]), Some(Carries::Page));
+    // A page after it, and another one that takes its place.
+    l.connect(b, c).unwrap();
+    assert_eq!((l.chain(1), l.inputs(book).collect::<Vec<_>>()), (vec![1, 2, 3], vec![b]));
+    l.remove_canvas(2);
+    assert_eq!((l.chain(1), l.inputs(book).collect::<Vec<_>>()), (vec![1, 3], vec![a]));
+    let file = l.add_node(Kind::File, [0, 0], 100);
+    assert!(l.join(Arrow { into: Dot::Page, ..Arrow::new(a, End::Node(file)) }).is_err(), "a file takes a picture, not pages");
+}
+
+/// A Switch counts its pictures by their order.
+#[test]
+fn the_order_of_wires_into_one_dot_is_kept() {
+    let mut l = Links::default();
+    let make = l.add_node(Kind::Generate, [0, 0], 100);
+    let switch = l.add_node(Kind::Switch, [0, 0], 100);
+    let from = [End::Node(make), End::Canvas(1), End::Canvas(2)];
+    from.into_iter().for_each(|f| l.connect(f, End::Node(switch)).unwrap());
+    let order = |l: &Links| l.inputs(switch).collect::<Vec<_>>();
+    l.tidy(|_| true);
+    assert_eq!(order(&l), from, "loading");
+    let was = l.clone();
+    l.cut(l.arrows[0]);
+    let (before, after) = was.change(&l).unwrap();
+    l.put(&before, |_| true);
+    assert_eq!(order(&l), from, "undo");
+    l.put(&after, |_| true);
+    assert_eq!(order(&l), from[1..], "redo");
 }

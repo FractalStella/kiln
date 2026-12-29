@@ -1,5 +1,5 @@
 //! The Layers dock's pages for one layer: the settings of a fill or correction layer, and Layer effects.
-use super::super::adjust::{self, Kind, Params};
+use super::super::adjust::{self, Kind};
 use super::super::adjust_form::{Picture, form};
 use super::super::docks::{dock_form, dock_hint};
 use super::super::{Doc, Paint, layers};
@@ -33,7 +33,11 @@ pub(in super::super) struct Under {
 impl Paint {
     /// The Layer settings tab of the Layers dock, for a layer made from settings.
     pub(in super::super) fn layer_settings_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        match d.stack.list[d.stack.active].correction.clone() {
+        let l = &d.stack.list[d.stack.active];
+        if l.correction.is_some() && l.linked.is_some() && l.wired {
+            return dock_hint(ui, super::FOLLOWS);
+        }
+        match l.correction.clone() {
             Some(c) => crate::ui::dock::popout::scrolled(ui, |ui| self.correction_page(ui, d, &c)),
             None => self.fill_page(ui, d),
         }
@@ -43,8 +47,8 @@ impl Paint {
     /// undo step (`Stack::track`).
     fn correction_page(&mut self, ui: &mut egui::Ui, d: &mut Doc, was: &layers::Correction) {
         let kind = was.kind;
-        // Which channel or tone is being edited is the panel's, not the layer's.
-        let mut p = Params { channel: self.adjust.channel, tone: self.adjust.tone, ..was.params.clone() };
+        let mut p = was.params.clone();
+        p.show_as(&self.adjust);
         let hist = if matches!(kind, Kind::Levels | Kind::Curves | Kind::Threshold) { self.hist_under(ui, d) } else { [[0; 256]; 4] };
         let picture = Picture { hist, size: [d.buf.w as f32, d.buf.h as f32], brush: [self.col.c2, self.col.c1] };
         dock_form(ui, |ui| {
@@ -56,8 +60,8 @@ impl Paint {
                 p.reset(kind);
             }
         });
-        (self.adjust.channel, self.adjust.tone) = (p.channel, p.tone);
-        (p.channel, p.tone) = (was.params.channel, was.params.tone);
+        self.adjust.show_as(&p);
+        p.show_as(&was.params);
         if p != was.params
             && let Some(now) = layers::Correction::new(kind, &p)
         {

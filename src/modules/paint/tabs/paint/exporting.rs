@@ -13,6 +13,8 @@ pub enum Out {
     Timelapse(animenc::Format),
     /// The canvases joined with this one (`booklet.rs`).
     Booklet(BookFmt),
+    /// What one File or Booklet node of the board stands for, or all of them (`board_files.rs`).
+    Board(Option<u32>),
 }
 
 impl Out {
@@ -21,6 +23,7 @@ impl Out {
         match self {
             Out::File(f) => f.rows_to_keep(),
             Out::Timelapse(_) => ExportFmt::Png.rows().saturating_sub(1),
+            Out::Board(_) => ExportFmt::Png.rows(),
             Out::Booklet(f) => ExportFmt::Png.rows().saturating_sub(if f.may_shrink() { 2 } else { 0 }),
         }
     }
@@ -34,7 +37,7 @@ const TIMES: [(u32, &str, &str); 4] = [
     (8, "8x", "Eight times as big, every pixel a hard square"),
 ];
 /// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
-const MAX_SIDE: i32 = 16384;
+pub(super) const MAX_SIDE: i32 = 16384;
 
 fn quality_row(ui: &mut egui::Ui, quality: &mut u8) {
     let mut q = f32::from(*quality);
@@ -58,6 +61,19 @@ impl Paint {
         if pages == 0 && matches!(picked, Out::Booklet(_)) {
             picked = Out::File(ExportFmt::Png);
         }
+        self.sending_ui(ui.ctx());
+        let board = if self.board.board_on { self.board_files(cx) } else { vec![] };
+        let ready = board.iter().filter(|l| l.off.is_none()).count();
+        let there = |out: Out| match out {
+            Out::Board(Some(node)) => board.iter().any(|l| l.node == node),
+            Out::Board(None) => board.len() > 1,
+            _ => true,
+        };
+        // One way to save a booklet: its node, when it has one.
+        let own_node = !board.is_empty() && doc.as_ref().is_some_and(|d| self.has_book_node(d.id));
+        if !there(picked) || own_node && matches!(picked, Out::Booklet(_)) {
+            picked = Out::File(ExportFmt::Png);
+        }
         let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file, a timelapse or a booklet")
             .keep_rows(picked.rows_to_keep())
             .nothing_when(doc.is_none(), "Make or open a canvas first");
@@ -72,7 +88,11 @@ impl Paint {
             // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
             let linear = cx.shared.texture(d.id).is_some_and(|t| t.tags.linear);
             let frames = d.stack.frames().len();
-            export_card::name_row(ui, &mut name, "my_picture");
+            // The files of the artboard have the names their nodes say.
+            let named = !matches!(picked, Out::Board(_));
+            crate::theme::enabled_group(ui, named, "Its node on the artboard names this file", |ui| {
+                export_card::name_row(ui, &mut name, "my_picture");
+            });
             // Why each timelapse file cannot be saved, when it cannot.
             let why = FORMATS.map(|f| {
                 if recorded < MIN_FRAMES {
@@ -96,8 +116,22 @@ impl Paint {
             }
             list.extend(BookFmt::ALL.map(|f| {
                 let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet");
-                row.off_when(pages == 0, "Join this canvas to another one on the artboards first")
+                let why = if own_node {
+                    "Its Booklet node on the artboard saves it, below"
+                } else {
+                    "Join this canvas to another one on the artboards first"
+                };
+                row.off_when(pages == 0 || own_node, why)
             }));
+            list.extend(board.iter().map(|l| {
+                let row = Format::new(Out::Board(Some(l.node)), &l.file, "As its node on the artboard is set").group("Artboard");
+                row.off_when(l.off.is_some(), l.off.unwrap_or_default())
+            }));
+            if board.len() > 1 {
+                let row = Format::new(Out::Board(None), "Every file on the artboard", "All File and Booklet nodes, into one folder")
+                    .group("Artboard");
+                list.push(row.off_when(ready == 0, "Join pictures to the File nodes first"));
+            }
             out = export_card::formats(ui, &mut picked, &list);
             let fmt = match out {
                 Out::File(f) => f,
@@ -108,6 +142,11 @@ impl Paint {
                         crate::theme::segmented(ui, &mut short, &[(false, "Full", &full), (true, "Short", &few)])
                     });
                     end.main(format!("Export {}…", f.label()));
+                    return;
+                }
+                Out::Board(node) => {
+                    let file = node.and_then(|n| board.iter().find(|l| l.node == n)).map(|l| l.file.as_str());
+                    end.main(format!("Export {}…", file.unwrap_or("every file")));
                     return;
                 }
                 Out::Booklet(f) => {
@@ -162,8 +201,9 @@ impl Paint {
                     Out::Timelapse(f) => self.timelapse_export(d.id, n, f),
                     Out::Booklet(f) => {
                         let small = f.may_shrink() && !lossless;
-                        self.export_booklet(self.book(cx, Some(d), n.to_string()), f, small.then_some(quality));
+                        self.export_booklet(self.book(cx, Some(d), self.booklet_of_current(), n.to_string()), f, small.then_some(quality));
                     }
+                    Out::Board(node) => self.send_files(cx, Some(d), node),
                 }
             }
             // Only a name the user typed is kept: the canvas may be renamed later.

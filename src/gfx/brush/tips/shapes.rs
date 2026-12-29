@@ -22,7 +22,7 @@ fn turned(x: f32, y: f32, angle: f32) -> (f32, f32) {
 }
 /// Distances to the nearest and second nearest of points scattered one per cell, `cells` cells across, and the
 /// nearest one's own random number. Repeats every `cells` cells, so it can tile.
-fn cells(x: f32, y: f32, per: i32, seed: u32) -> (f32, f32, f32) {
+pub fn cells(x: f32, y: f32, per: i32, seed: u32) -> (f32, f32, f32) {
     let (ci, cj) = (x.floor() as i32, y.floor() as i32);
     let (mut near, mut next, mut id) = (9.0f32, 9.0f32, 0.0);
     for j in cj - 1..=cj + 1 {

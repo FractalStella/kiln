@@ -1,17 +1,21 @@
-//! The blur family beyond the Gaussian (`ops::blur`): Lens, Motion and Radial (spin or zoom). Each gathers taps around a
+//! Lens bend, and the blur family beyond the Gaussian (`ops::blur`): Lens, Motion and Radial (spin or zoom). Each gathers taps around a
 //! pixel from an alpha-weighted copy of the picture, so clear areas do not bleed black into the edges.
 use super::ops::Img;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
 /// Radial blur kind: turns round the centre, or streaks away from it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Radial {
     Spin,
     Zoom,
+    /// Zoom towards the middle only, so what is bright runs away from it.
+    Out,
 }
 
 /// Lens blur settings: the shape of the opening and how much bright spots bloom.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     pub radius: f32,
     /// Blades of the iris: under 3 is a round disc.
@@ -134,6 +138,24 @@ pub fn lens_blur(img: &mut Img, l: &Lens) {
     });
 }
 
+/// How much further in or out the corners are at 100 %.
+const BEND: f32 = 0.6;
+
+/// Lens bend: bulges the picture out from its middle (`amount` above zero) or pulls it in, up to 100 %. The corners stay
+/// where they are when it bulges, and the edge goes on where there is no picture when it is pulled in.
+pub fn lens_bend(img: &mut Img, amount: f32) {
+    let (cx, cy) = (img.w as f32 / 2.0, img.h as f32 / 2.0);
+    let far = (cx * cx + cy * cy).max(1.0);
+    let k = amount / 100.0 * BEND;
+    let src = Buf::of(img);
+    gather(img, &src, |b, x, y| {
+        let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+        // From 1 at the corners to 1 - k in the middle: the middle is read from closer by, so it is larger.
+        let part = 1.0 - k * (1.0 - (dx * dx + dy * dy) / far);
+        b.bilinear(cx + dx * part, cy + dy * part)
+    });
+}
+
 /// Motion blur: the mean of the picture along a line of `distance` pixels at `angle` degrees, centred on the pixel.
 pub fn motion_blur(img: &mut Img, angle: f32, distance: f32) {
     if distance < 0.5 {
@@ -165,7 +187,7 @@ pub fn radial_blur(img: &mut Img, kind: Radial, amount: f32, centre: [f32; 2]) {
     let far = ((img.w.max(img.h)) as f32).max(1.0);
     let n = match kind {
         Radial::Spin => (amount.abs().to_radians() * far * 0.5).ceil() as usize,
-        Radial::Zoom => (amount.abs() / 100.0 * far * 0.5).ceil() as usize,
+        Radial::Zoom | Radial::Out => (amount.abs() / 100.0 * far * 0.5).ceil() as usize,
     }
     .clamp(4, 129);
     let src = Buf::of(img);
@@ -179,7 +201,8 @@ pub fn radial_blur(img: &mut Img, kind: Radial, amount: f32, centre: [f32; 2]) {
                     let (s, c) = (t * amount.to_radians()).sin_cos();
                     (px * c - py * s, px * s + py * c)
                 }
-                Radial::Zoom => {
+                Radial::Zoom | Radial::Out => {
+                    let t = if kind == Radial::Out { t - 0.5 } else { t };
                     let k = 1.0 + t * amount / 100.0;
                     (px * k, py * k)
                 }

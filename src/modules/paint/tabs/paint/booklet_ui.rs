@@ -427,7 +427,7 @@ impl Paint {
                     p.renderer.free(cx.rs);
                 }
                 let at = chain.iter().position(|id| Some(*id) == self.canvases.cur).unwrap_or(0);
-                Preview::new(&self.gpu, self.book(cx, doc.as_ref(), String::new()), made_from, at)
+                Preview::new(&self.gpu, self.book(cx, doc.as_ref(), self.booklet_of_current(), String::new()), made_from, at)
             }
         };
         let mut right_to_left = self.joined.links.right_to_left;

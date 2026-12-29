@@ -2,7 +2,7 @@
 use super::super::actions::{MERGE_DOWN, keys, menu_label};
 use super::super::adjust::{CORRECTIONS, Kind};
 use super::super::{Doc, Paint, lasso, layers};
-use super::{for_picks, rename_layer, targets};
+use super::{FOLLOWS, for_picks, rename_layer, targets};
 use eframe::egui;
 
 /// What the right-click menu of a layer row asks for (QA-0151, QA-0182).
@@ -18,6 +18,8 @@ pub(super) enum Menu {
     /// The Layer settings tab, for a layer made from settings.
     Settings,
     Rasterize,
+    /// A linked layer that is only a guide, or no longer one.
+    Guide,
     /// Turns a flats layer into a layer for each colour.
     SplitFlats,
     Effects,
@@ -61,8 +63,9 @@ pub(super) struct RowFacts {
     masked: bool,
     mask_on: bool,
     on_mask: bool,
-    /// Its settings page has something to set.
-    settings: bool,
+    /// Why its settings page has nothing to set.
+    settings: Option<&'static str>,
+    guide: bool,
 }
 
 impl RowFacts {
@@ -83,7 +86,12 @@ impl RowFacts {
             masked: l.masked(),
             mask_on: l.mask_on,
             on_mask,
-            settings: l.correction.as_ref().is_none_or(|c| c.kind != Kind::Invert),
+            settings: match &l.correction {
+                Some(_) if l.linked.is_some() && l.wired => Some(FOLLOWS),
+                Some(c) if c.kind == Kind::Invert => Some("Invert has nothing to set"),
+                _ => None,
+            },
+            guide: l.guide,
         }
     }
 }
@@ -120,7 +128,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         });
         item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Correction {
-            item(ui, f.settings, "Invert has nothing to set", "gear", "Correction settings...", Menu::Settings);
+            item(ui, f.settings.is_none(), f.settings.unwrap_or_default(), "gear", "Correction settings...", Menu::Settings);
         }
         if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", "Fill settings...", Menu::Settings);
@@ -135,6 +143,14 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         }
         if f.kind == LayerKind::Panels {
             item(ui, true, "", "pixels", "Rasterize panels", Menu::Rasterize);
+        }
+        // A guide stays one when what it came from is gone.
+        if f.kind == LayerKind::Linked || f.guide {
+            let guide = if f.guide { "Use as a normal layer" } else { "Use only as a guide" };
+            item(ui, true, "", "onion", guide, Menu::Guide);
+        }
+        if f.kind == LayerKind::Linked {
+            item(ui, true, "", "pixels", "Rasterize linked layer", Menu::Rasterize);
         }
         item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
@@ -242,6 +258,7 @@ impl Paint {
             | Menu::Correct(_)
             | Menu::Settings
             | Menu::Rasterize
+            | Menu::Guide
             | Menu::SplitFlats
             | Menu::Effects
             | Menu::ApplyEffects
@@ -269,6 +286,7 @@ impl Paint {
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
+                    Menu::Guide => self.turn_guide(d),
                     Menu::SplitFlats => d.stack.split_flats(&mut d.buf),
                     Menu::Effects => {
                         self.docks.effects_for = Some(uid);
