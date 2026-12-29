@@ -58,6 +58,7 @@ These never end up in Kiln itself.
 ## egui with a repair
 `vendor/egui` is egui as published on crates.io, with the small changes in `vendor/egui.patch` (marked `KILN PATCH`).
 - Why: pressing a scroll bar that is shorter than its handle closes the whole program, for example in a list that just became empty. egui 0.38.1 still has the fault. The test `pressing_the_bar_of_a_list_that_just_shrank_is_safe` (`crates/look/tests/scroll_bar.rs`) says when it is gone.
+- It also draws the fold arrow of a window's title as Kiln's own thin arrow (`paint_default_icon`): egui draws it itself and takes no other.
 - `tools/egui.sh update VERSION` puts a newer egui there and repairs it. `tools/egui.sh save` writes the patch again after a change by hand.
 
 ## Fonts

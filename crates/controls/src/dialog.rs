@@ -113,7 +113,8 @@ impl Dialog {
         self
     }
 
-    /// The main button removes something for good: it is red, and Enter alone does not press it.
+    /// The main button removes something for good: it is red, and Enter alone does not press it. Give it an [`icon`](Self::icon)
+    /// too: the bin when it deletes something.
     pub fn destroys(mut self) -> Self {
         self.buttons.change_main(|main| main.destroys = true);
         self
@@ -274,9 +275,9 @@ pub(crate) fn first_field(resp: &Response, line: bool) {
 }
 
 /// Asks before something that cannot be undone. `question` names the thing and says what is lost; `verb` is the red
-/// button. Call it every frame until it answers.
-pub fn confirm(ctx: &Context, title: &str, question: &str, verb: &str) -> Answer {
-    Dialog::new(title).main(verb).destroys().show(ctx, |ui, _| {
+/// button, with `icon`: the bin when it deletes something. Call it every frame until it answers.
+pub fn confirm(ctx: &Context, title: &str, question: &str, icon: Icon, verb: &str) -> Answer {
+    Dialog::new(title).main(verb).icon(icon).destroys().show(ctx, |ui, _| {
         ui.label(RichText::new(question).color(TEXT_SECONDARY));
     })
 }

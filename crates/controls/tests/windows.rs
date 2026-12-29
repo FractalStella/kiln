@@ -5,7 +5,7 @@ mod common;
 
 use common::{SCREEN, Screen, button, harness};
 use egui::collapsing_header::CollapsingState;
-use egui::{Event, Id, Margin, Rect, Ui, Vec2, pos2, vec2};
+use egui::{Color32, Event, Id, Margin, Rect, Shape, Ui, Vec2, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use kiln_controls::window::{footer, still};
 use kiln_controls::{Answer, Button, Dialog, Window};
@@ -402,4 +402,13 @@ fn a_drag_from_before_a_window_opened_does_not_change_its_size() {
     let later = step(is_open, vec![]);
     assert_eq!((opened.size(), let_go.size()), (rect.size(), rect.size()));
     assert_eq!(later.size(), rect.size());
+}
+
+#[test]
+fn a_window_folds_with_kilns_thin_arrow() {
+    let shapes = Screen::new().shapes(|ui| drop(Window::new("Export").show(ui.ctx(), |ui| ui.label("Picture"))));
+    let arrows: Vec<_> =
+        shapes.iter().filter_map(|s| if let Shape::Path(p) = s { Some(p) } else { None }).filter(|p| p.points.len() == 3).collect();
+    assert_eq!(arrows.len(), 1);
+    assert!(!arrows[0].closed && arrows[0].fill == Color32::TRANSPARENT, "{:?}", arrows[0]);
 }

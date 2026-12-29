@@ -6,13 +6,14 @@ use egui::{Event, Id, Key, Pos2, Rect, Ui, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use kiln_controls::dialog::{Answer, Dialog, ask_text, confirm};
 use kiln_controls::{Button, Field, Window, keyboard};
+use kiln_look::Icon;
 
 fn place_of(ui: &Ui, title: &str) -> Rect {
     ui.memory(|m| m.area_rect(Id::unique(("kiln_dialog", title)))).unwrap_or(Rect::NOTHING)
 }
 
 fn sure(ui: &mut Ui) -> Answer {
-    confirm(ui.ctx(), "Delete rock?", "It is gone for good.", "Delete")
+    confirm(ui.ctx(), "Delete rock?", "It is gone for good.", Icon::Delete, "Delete")
 }
 
 #[test]
@@ -345,4 +346,14 @@ fn clicks_stop_at_the_dialog() {
     assert_eq!(click(&mut harness, behind), (0, true, Answer::Waiting));
     assert_eq!(click(&mut harness, keep), (0, false, Answer::Main), "the dialog still hears its own");
     assert_eq!(click(&mut harness, behind).0, 1);
+}
+
+#[test]
+fn a_question_that_deletes_has_the_bin_on_its_red_button() {
+    let harness = harness(SCREEN, (), |ui, _| {
+        sure(ui);
+    });
+    let button = harness.get_by_label("Delete").rect().width();
+    let bare = common::harness(SCREEN, (), |ui, _| drop(Button::main("Delete").removes().show(ui))).get_by_label("Delete").rect().width();
+    assert!(button >= bare + kiln_look::sizes::ICON, "{button} has no room for an icon beside {bare}");
 }

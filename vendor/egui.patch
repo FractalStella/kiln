@@ -1,3 +1,38 @@
+diff -ruN a/src/containers/collapsing_header.rs b/src/containers/collapsing_header.rs
+--- a/src/containers/collapsing_header.rs
++++ b/src/containers/collapsing_header.rs
+@@ -1,6 +1,6 @@
+ use crate::{
+     AsIdSalt, Atom, AtomExt as _, Atoms, Context, Frame, Id, IdSalt, InnerResponse, IntoAtoms,
+-    Margin, NumExt as _, Rect, Response, Role, Sense, TextStyle, TextWrapMode, Ui, UiBuilder,
++    Margin, NumExt as _, Response, Role, Sense, TextStyle, TextWrapMode, Ui, UiBuilder,
+     UiKind, UiStackInfo, WidgetAtom, WidgetInfo, pos2, remap, remap_clamp, vec2,
+ };
+ use emath::GuiRounding as _;
+@@ -338,16 +338,13 @@
+ 
+     let rect = response.rect;
+ 
+-    // Draw a pointy triangle arrow:
+-    let rect = Rect::from_center_size(rect.center(), vec2(rect.width(), rect.height()) * 0.75);
+-    let rect = rect.expand(visuals.expansion);
+-    use core::f32::consts::TAU;
+-    let rotation = remap(openness, 0.0..=1.0, -TAU * 0.25..=0.0);
+-
+-    ui.painter().add(epaint::Shape::rotated_triangle(
+-        rect,
+-        rotation,
+-        visuals.fg_stroke.color,
++    // KILN PATCH: the thin arrow of Kiln's own folds (`Icon::Down` in crates/look), in place of a solid triangle.
++    // A window's title draws this one and has no way to be given another.
++    let turn = emath::Rot2::from_angle(remap(openness, 0.0..=1.0, -core::f32::consts::TAU * 0.25..=0.0));
++    let points = [vec2(-4.5, -2.2), vec2(0.0, 2.6), vec2(4.5, -2.2)];
++    ui.painter().add(epaint::Shape::line(
++        points.map(|p| rect.center() + turn * p).to_vec(),
++        epaint::Stroke::new(1.7, visuals.fg_stroke.color),
+     ));
+ }
+ 
 diff -ruN a/src/containers/scroll_area.rs b/src/containers/scroll_area.rs
 --- a/src/containers/scroll_area.rs
 +++ b/src/containers/scroll_area.rs

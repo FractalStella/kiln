@@ -4,6 +4,7 @@ mod common;
 use common::{Screen, harness, seen};
 use egui::{Rect, Shape, Ui, vec2};
 use egui_kittest::kittest::Queryable;
+use kiln_controls::colour;
 use kiln_controls::property::names_width;
 use kiln_controls::section::{self, Fold};
 use kiln_controls::{Button, DropDown, Field, Number, Property, Slider, Tick, Vector, tip};
@@ -200,4 +201,19 @@ fn buttons_of_a_row_stand_on_one_line_and_have_one_height() {
         assert!((rect.height() - sizes::CONTROL).abs() <= 1.0, "{rect:?}");
         assert!((rect.center().y - rects[0].center().y).abs() <= 0.5, "{rect:?} is not level with {:?}", rects[0]);
     }
+}
+
+#[test]
+fn a_row_of_swatches_is_as_tall_as_any_other() {
+    let list = [[200, 60, 40], [40, 160, 90], [60, 90, 200]];
+    let heights = panel(400.0).settle(|ui| {
+        let mut colour = [200, 60, 40];
+        let swatches = Property::new("Colour").show_row(ui, |ui| colour::choice(ui, &list, &mut colour)).response.rect.height();
+        let slider =
+            Property::new("Size").show_row(ui, |ui| Slider::new(&mut 0.5, 0.0..=1.0, "Size").bare().show(ui)).response.rect.height();
+        let alone = ui.scope(|ui| colour::choice(ui, &list, &mut colour)).response.rect.height();
+        let many = ui.scope(|ui| colour::Swatches::new(&list, 16.0).show(ui)).response.rect.height();
+        [swatches, slider, alone, many]
+    });
+    assert_eq!(heights, [22.0; 4]);
 }

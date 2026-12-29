@@ -1,12 +1,13 @@
 //! What Kiln says: tips, empty and broken places, progress.
 mod common;
 
-use common::{button, harness};
-use egui::{Vec2, pos2, vec2};
+use common::{Screen, button, harness};
+use egui::{Shape, Vec2, pos2, vec2};
 use egui_kittest::kittest::Queryable;
-use kiln_controls::message::{Card, loading_list, network_advice};
+use kiln_controls::message::{Card, loading_list, network_advice, progress};
 use kiln_controls::{Button, tip};
 use kiln_look::Icon;
+use kiln_look::sizes::ROUND;
 
 const ROOM: Vec2 = vec2(600.0, 400.0);
 
@@ -113,4 +114,11 @@ fn advice_on_a_network_error_names_the_likely_cause() {
         assert_eq!(network_advice(raw), connection, "{raw}");
     }
     assert_ne!(network_advice("status code 500"), connection);
+}
+
+#[test]
+fn a_progress_bar_has_the_corners_of_the_other_controls() {
+    let shapes = Screen::new().shapes(|ui| drop(progress(ui, 0.6, "Building")));
+    let corners: Vec<_> = shapes.iter().filter_map(|s| if let Shape::Rect(r) = s { Some(r.corner_radius) } else { None }).collect();
+    assert!(corners.len() >= 2 && corners.iter().all(|c| *c == ROUND.into()), "{corners:?}");
 }

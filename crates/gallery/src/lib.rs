@@ -171,7 +171,7 @@ impl Gallery {
             }
             Some(Opened::Delete) => {
                 let question = "Delete “Forest”? This cannot be undone.";
-                self.close_unless(dialog::confirm(&ctx, "Delete a canvas", question, "Delete").waiting());
+                self.close_unless(dialog::confirm(&ctx, "Delete a canvas", question, Icon::Delete, "Delete").waiting());
             }
             Some(Opened::Answers) => {
                 let ask = Dialog::new("Close without saving?").main("Close").icon(Icon::Close).tip("The changes are lost").destroys();

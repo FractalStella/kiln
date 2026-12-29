@@ -68,7 +68,7 @@ pub fn network_advice(raw: &str) -> &'static str {
 
 /// How far a piece of work is, `done` from 0 to 1, with a line about it in the bar.
 pub fn progress(ui: &mut Ui, done: f32, words: &str) -> Response {
-    ui.add(ProgressBar::new(done).fill(TEXT_SELECTION).text(RichText::new(words).color(TEXT)))
+    ui.add(ProgressBar::new(done).corner_radius(ROUND).fill(TEXT_SELECTION).text(RichText::new(words).color(TEXT)))
 }
 
 /// A card in the middle of a place that has nothing to show now.
