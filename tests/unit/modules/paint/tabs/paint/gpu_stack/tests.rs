@@ -305,3 +305,41 @@ fn a_clipped_layer_takes_its_base_opacity() {
         );
     }
 }
+
+/// Each kind of correction over the same picture, with a mask, an opacity and a blend mode, in both blending spaces.
+#[test]
+fn corrections_match_the_cpu() {
+    use super::super::adjust::{CORRECTIONS, Kind, Params};
+    use super::super::layers::Correction;
+    let Some(g) = gpu() else { return };
+    let mut p = Params {
+        hsbc: [70.0, 30.0, -8.0, 20.0],
+        balance: [[40.0, -20.0, 0.0], [0.0, 60.0, -30.0], [-50.0, 0.0, 20.0]],
+        ..Params::default()
+    };
+    p.levels[0] = [20.0, 1.4, 230.0, 10.0, 250.0];
+    p.curves[2].insert(1, [90.0, 140.0]);
+    let colorize = Params { colorize: true, ..p.clone() };
+    for space in [BlendSpace::Gamma, BlendSpace::Linear] {
+        // Threshold turns one step of rounding under it into black or white, which linear light can bring.
+        let steady = |k: &Kind| space == BlendSpace::Gamma || !matches!(k, Kind::Threshold | Kind::Posterize);
+        let kinds = CORRECTIONS.into_iter().filter(steady).map(|k| (k, &p)).chain([(Kind::HueSat, &colorize)]);
+        for (kind, params) in kinds {
+            let mut live = PixBuf::new(W, H, pattern(3));
+            let mut s = Stack { blend: space, ..Stack::default() };
+            s.add_correction(&mut live, Correction::new(kind, params).unwrap());
+            let values: Vec<u8> = (0..W * H).map(|i| ((i % W) * 4) as u8).collect();
+            s.add_mask(&mut live, Some(values));
+            s.edit_mask(&mut live, false);
+            for (mode, opacity) in [(0, 1.0), (1, 0.6)] {
+                let k = s.active;
+                (s.list[k].mode, s.list[k].opacity) = (mode, opacity);
+                let mut gs = GpuStack::new(&g);
+                assert!(gs.sync(&mut s, &mut live), "{kind:?} needs no CPU");
+                let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
+                let what = format!("{kind:?} {space:?} mode {mode}: alpha {alpha}, premultiplied {premul}, straight {straight}");
+                assert!(alpha <= 2 && premul <= 2 && straight <= 2, "{what}");
+            }
+        }
+    }
+}

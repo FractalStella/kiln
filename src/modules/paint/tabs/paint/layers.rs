@@ -2,6 +2,7 @@ use super::buf::{PixBuf, Rect};
 pub use crate::util::color::BlendSpace;
 
 mod blend;
+mod correction;
 mod draw_plan;
 mod effects;
 mod fill_layer;
@@ -19,6 +20,8 @@ mod text_layer;
 mod undo;
 pub use blend::mix;
 use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_working};
+pub use correction::Correction;
+use correction::corrected;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
@@ -102,6 +105,8 @@ pub struct Layer {
     pub text: Option<TextLayer>,
     /// A ruler layer's drawing rulers and symmetry (card 229, `layers/rulers.rs`); its pixels stay clear.
     pub rulers: Option<RulerLayer>,
+    /// A correction layer's settings (`layers/correction.rs`): it recolours what is under it; its pixels stay clear.
+    pub correction: Option<std::sync::Arc<Correction>>,
     pub buf: Option<PixBuf>,
     /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
     /// between. The number of the one in use, 0 for none: `masks` holds its pixels, or the live buffer while it is
@@ -158,6 +163,7 @@ impl Layer {
             fill: None,
             text: None,
             rulers: None,
+            correction: None,
             buf: None,
             mask_id: 0,
             mask_on: true,
@@ -184,6 +190,7 @@ impl Layer {
             && !self.clipped
             && !self.tint_on
             && !self.folder
+            && self.correction.is_none()
             && !self.masked()
             && !self.effects.any()
     }
@@ -408,7 +415,7 @@ impl Stack {
     /// The pixel at byte offset `i` as the shown layers of `nodes` make it over `under`. An isolated folder's
     /// contents are mixed on their own first, then the result is mixed in like one layer, so its opacity and blend
     /// mode act on the whole folder; a pass-through folder's contents mix straight onto what is under them and its
-    /// opacity and mask fade that in. A clipped layer shows only where its base shows, base opacity included.
+    /// opacity and mask fade that in. A correction layer recolours what is under it. A clipped layer shows only where its base shows, base opacity included.
     /// `fx` holds each layer's effects picture (`fx_images`), which goes under the layer. `only` limits it to the
     /// layers a merge takes.
     pub(super) fn seen_in(
@@ -454,6 +461,19 @@ impl Stack {
                 continue;
             }
             let space = self.blend;
+            if let Some(c) = &layer.correction {
+                let mut cover = self.mask_seen(k, live, i).unwrap_or(255) as f32 / 255.0;
+                if layer.clipped {
+                    cover *= base_alpha;
+                } else {
+                    base_alpha = if open { 1.0 } else { cover * layer.opacity.clamp(0.0, 1.0) };
+                }
+                if kept {
+                    let place = (i / 4, live.w.max(0) as usize);
+                    seen = corrected(seen, c.map(), cover, (layer.opacity, layer.mode), space, place);
+                }
+                continue;
+            }
             let mut top = match node {
                 folders::Node::Folder(_, inside) => self.seen_in(inside, live, i, fx, CLEAR, sub),
                 folders::Node::Layer(_) => {

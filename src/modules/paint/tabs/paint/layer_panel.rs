@@ -1,4 +1,5 @@
 use super::actions::{MERGE_DOWN, with_keys};
+use super::adjust::{Kind, Params};
 use super::{Doc, Paint, lasso, layers};
 use crate::theme::size;
 use eframe::egui;
@@ -9,6 +10,7 @@ mod menu;
 mod pages;
 mod thumbs;
 use menu::{Menu, RowFacts, row_menu};
+pub(super) use pages::Under;
 pub(super) use thumbs::Thumb;
 
 /// A layer row: the tall panel row, with its preview inside the row's gaps (QA-0006).
@@ -186,7 +188,11 @@ impl Paint {
                     let pixels = if k == active && !on_mask { Some(&d.buf) } else { l.buf.as_ref() };
                     (l.uid, pixels.map_or(0, |b| b.version))
                 };
-                let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
+                let preview = if d.stack.list[k].folder || d.stack.list[k].correction.is_some() {
+                    None
+                } else {
+                    self.layer_preview(&ctx, d, k, uid, version)
+                };
                 let mask_preview = self.mask_preview(&ctx, d, k, uid);
                 let facts = RowFacts::of(d, k, &targets(&marks, uid), on_mask);
                 let marked = self.layer_list.layer_marks.contains(&uid);
@@ -254,6 +260,14 @@ impl Paint {
                             if l.folder {
                                 let kind = layers::LayerKind::Folder;
                                 crate::theme::glyph(ui.painter(), kind.icon(), rect.center(), kind.colour());
+                            } else if let Some(c) = &l.correction {
+                                // No picture of its own: what it does stands for it.
+                                crate::theme::glyph(ui.painter(), c.kind.icon(), rect.center(), l.kind().colour());
+                                ui.interact(rect, egui::Id::unique("layer_kind").with(k), egui::Sense::hover()).on_hover_text(format!(
+                                    "{}: {}",
+                                    l.kind().label(),
+                                    c.kind.name()
+                                ));
                             } else {
                                 crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
                                 crate::ui::canvas2d::checker_with(
@@ -274,7 +288,7 @@ impl Paint {
                                     crate::theme::NO_TINT,
                                 );
                             }
-                            if !l.folder {
+                            if !l.folder && l.correction.is_none() {
                                 // The kind of layer, in a badge at the thumbnail's corner: text, fill or picture (paint).
                                 let kind = l.kind();
                                 let badge = crate::theme::corner_badge(ui.painter(), rect, kind.icon(), kind.colour());
@@ -526,7 +540,8 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
             .changed();
-            if !l.folder {
+            // A correction layer has no paint to look at or to lock.
+            if !l.folder && l.correction.is_none() {
                 let was = l.reference;
                 if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
                 .changed()
@@ -544,9 +559,11 @@ impl Paint {
                 *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
                 .changed();
             }
-            ui.add_space(size::GAP_M);
-            *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
-            if l.tint_on {
+            if l.correction.is_none() {
+                ui.add_space(size::GAP_M);
+                *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
+            }
+            if l.tint_on && l.correction.is_none() {
                 if crate::ui::colour::button(ui, &mut l.tint).on_hover_text("This layer's colour").changed() {
                     *changed = true;
                 }
@@ -613,11 +630,26 @@ impl Paint {
         });
     }
 
+    /// The selection, a plain box too.
+    fn selected_shape(&self) -> Option<lasso::Shape> {
+        self.active_shape().or_else(|| self.pick.sel.and_then(lasso::Shape::from_rect))
+    }
+
+    /// A new correction layer over the current one, only on the selection when there is one, with its settings open.
+    fn add_correction(&mut self, d: &mut Doc, kind: Kind) {
+        let Some(correction) = layers::Correction::new(kind, &Params::default()) else { return };
+        d.stack.add_correction(&mut d.buf, correction);
+        if self.selected_shape().is_some() {
+            self.add_mask_from_selection(d);
+        }
+        self.show_panel("fill");
+    }
+
     /// A mask for the current layer from the selection, which then goes;
     /// with no selection the mask shows everything.
     fn add_mask_from_selection(&mut self, d: &mut Doc) {
         let (w, h) = (d.buf.w, d.buf.h);
-        let shape = self.active_shape().or_else(|| self.pick.sel.and_then(lasso::Shape::from_rect));
+        let shape = self.selected_shape();
         let values = shape.map(|s| s.values(w, h));
         if values.is_some() {
             self.deselect();

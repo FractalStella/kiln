@@ -150,6 +150,11 @@ fn shots_layers() {
         let uid = |d: &Doc, name: &str| d.stack.list.iter().find(|l| l.name == name).unwrap().uid;
         let face = [uid(&doc, "Skin"), uid(&doc, "Skin shade"), uid(&doc, "Blush on both cheeks")];
         doc.stack.group(&mut doc.buf, &face);
+        let k = doc.stack.list.iter().position(|l| l.name == "Hair").unwrap();
+        doc.stack.switch(&mut doc.buf, k);
+        doc.stack.add_correction(&mut doc.buf, layers::Correction::new(Kind::Curves, &Params::default()).unwrap());
+        let k = doc.stack.active;
+        doc.stack.list[k].clipped = true;
         let k = doc.stack.list.iter().position(|l| l.name == "Hair light").unwrap();
         doc.stack.switch(&mut doc.buf, k);
         paint.layer_list.layer_marks = [uid(&doc, "Hair"), uid(&doc, "Line art")].into();
@@ -179,5 +184,17 @@ fn shots_layers() {
         driver.run(2, vec![egui::Event::PointerMoved(hair + egui::vec2(0.0, 20.0))], &mut draw);
         driver.run(4, vec![egui::Event::PointerMoved(folder)], &mut draw);
         driver.save(&dir.join(format!("window_paint_layers_{name}_drag.png")));
+        // The settings of the correction layer.
+        paint.layer_list.layer_drag = None;
+        let k = doc.stack.list.iter().position(|l| l.correction.is_some()).unwrap();
+        doc.stack.switch(&mut doc.buf, k);
+        let mut driver = shots::Driver::themed(&rs, size);
+        let mut draw = |ui: &mut egui::Ui| {
+            let dock = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(width, 460.0));
+            ui.painter().rect_filled(dock, 0.0, crate::theme::DOCK);
+            paint.layer_settings_page(&mut ui.new_child(egui::UiBuilder::new().max_rect(dock)), &mut doc);
+        };
+        driver.run(8, vec![], &mut draw);
+        driver.save(&dir.join(format!("window_paint_layers_{name}_settings.png")));
     }
 }

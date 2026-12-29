@@ -145,6 +145,7 @@ impl Paint {
                 layer_marks: std::collections::HashSet::new(),
                 layer_marks_doc: None,
                 layer_drag: None,
+                under: None,
                 fx_drag: None,
                 under_pointer: false,
                 delete_wanted: false,

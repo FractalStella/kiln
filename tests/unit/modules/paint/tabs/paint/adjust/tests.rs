@@ -32,48 +32,58 @@ fn curves_pass_through_their_points_and_stay_in_range() {
     assert!(lut.windows(2).all(|w| w[0] <= w[1]));
 }
 
-#[test]
-fn tone_weights_add_up_to_one() {
-    for l in [0.0, 0.2, 0.5, 0.8, 1.0] {
-        let w = tone_weights(l);
-        assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
-    }
-    assert_eq!(tone_weights(0.0), [1.0, 0.0, 0.0]);
-    assert_eq!(tone_weights(1.0), [0.0, 0.0, 1.0]);
+fn adjusted(kind: Kind, p: Params, px: &[[u8; 4]]) -> Vec<u8> {
+    run(kind, &p, img(px), 0, [0, 0]).d
 }
 
 #[test]
 fn threshold_and_gradient_map_follow_lightness() {
-    let mut a = img(&[[20, 20, 20, 255], [230, 230, 230, 255]]);
-    threshold(&mut a, 128.0);
-    assert_eq!(a.d, vec![0, 0, 0, 255, 255, 255, 255, 255]);
-    gradient_map_stops(&mut a, &crate::ui::gradient::two([10, 0, 0], [0, 0, 200]));
-    assert_eq!(&a.d[..3], &[10, 0, 0]);
-    assert_eq!(&a.d[4..7], &[0, 0, 200]);
+    let p = Params { threshold: 128.0, gmap: crate::ui::gradient::two([10, 0, 0], [0, 0, 200]), ..Params::default() };
+    let a = adjusted(Kind::Threshold, p.clone(), &[[20, 20, 20, 255], [230, 230, 230, 255]]);
+    assert_eq!(a, vec![0, 0, 0, 255, 255, 255, 255, 255]);
+    let a = adjusted(Kind::GradientMap, p, &[[0, 0, 0, 255], [255, 255, 255, 90]]);
+    assert_eq!(a, vec![10, 0, 0, 255, 0, 0, 200, 90]);
+}
+
+#[test]
+fn posterize_and_invert_work_on_each_channel() {
+    let p = Params { steps: 2, ..Params::default() };
+    assert_eq!(adjusted(Kind::Posterize, p.clone(), &[[100, 200, 0, 7]]), vec![0, 255, 0, 7]);
+    assert_eq!(adjusted(Kind::Invert, p, &[[100, 200, 0, 7]]), vec![155, 55, 255, 7]);
 }
 
 #[test]
 fn balance_pushes_shadows_only_in_the_dark() {
-    let mut a = img(&[[0, 0, 0, 255], [255, 255, 255, 255]]);
     let mut b = [[0.0; 3]; 3];
     b[0][0] = 100.0;
-    balance(&mut a, &b, false);
-    assert!(a.d[0] > 0);
-    assert_eq!(&a.d[4..7], &[255, 255, 255]);
+    let p = Params { balance: b, balance_luma: false, ..Params::default() };
+    let a = adjusted(Kind::Balance, p, &[[0, 0, 0, 255], [255, 255, 255, 255]]);
+    assert!(a[0] > 0);
+    assert_eq!(&a[4..7], &[255, 255, 255]);
 }
 
 #[test]
 fn balance_can_keep_each_pixels_lightness() {
-    let grey = [100u8, 100, 100, 255];
     let mut b = [[0.0; 3]; 3];
     b[1][0] = 100.0;
-    let mut kept = img(&[grey]);
-    balance(&mut kept, &b, true);
-    let mut free = img(&[grey]);
-    balance(&mut free, &b, false);
-    assert!(kept.d[0] > kept.d[1], "still pushed towards red");
-    assert!((luma(&kept.d) * 255.0 - 100.0).abs() < 1.0, "lightness kept");
-    assert!(luma(&free.d) * 255.0 > 101.0, "without it red also lightens");
+    let with = |keep| adjusted(Kind::Balance, Params { balance: b, balance_luma: keep, ..Params::default() }, &[[100, 100, 100, 255]]);
+    let (kept, free) = (with(true), with(false));
+    assert!(kept[0] > kept[1], "still pushed towards red");
+    assert!((luma(&kept) * 255.0 - 100.0).abs() < 1.0, "lightness kept");
+    assert!(luma(&free) * 255.0 > 101.0, "without it red also lightens");
+}
+
+#[test]
+fn every_correction_is_a_colour_map_and_neutral_ones_change_nothing() {
+    for kind in CORRECTIONS {
+        assert!(colour_map(kind, &Params::default()).is_some(), "{kind:?}");
+        if kind.starts_neutral() {
+            let px = [[12, 130, 240, 255], [200, 90, 90, 40], [128, 128, 128, 255]];
+            let out = adjusted(kind, Params::default(), &px);
+            assert!(out.iter().zip(px.iter().flatten()).all(|(a, b)| a.abs_diff(*b) <= 1), "{kind:?}: {out:?}");
+        }
+    }
+    assert!(colour_map(Kind::Blur, &Params::default()).is_none());
 }
 
 #[test]

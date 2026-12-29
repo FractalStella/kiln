@@ -53,7 +53,7 @@ struct Held {
     /// The buffer's pixel storage when copied: another buffer for the same layer means copy it all.
     from: usize,
     size: (i32, i32),
-    /// The effects picture's serial (`Stack::fx_pictures`); 0 for pixels and masks.
+    /// The serial of a picture Paint makes (`copy_made`); 0 for pixels and masks.
     serial: u64,
     seen: bool,
 }
@@ -149,7 +149,13 @@ impl GpuStack {
         }
         for (k, picture) in fx.iter().enumerate() {
             if let Some((px, serial, patched)) = picture {
-                self.copy_effects(stack.list[k].uid, px, *serial, (live.w, live.h), *patched);
+                self.copy_made((stack.list[k].uid, Picture::Effects), px, *serial, (live.w, live.h), *patched);
+            }
+        }
+        for step in &plan {
+            if let PlanStep::Draw(PlanDraw { uid, picture, correction: Some(c), .. }) = step {
+                let table = c.map().table();
+                self.copy_made((*uid, *picture), &table, c.mark(), (table.len() as i32 / 4, 1), None);
             }
         }
         for (uid, picture, buf) in stack.picture_bufs(live) {
@@ -215,12 +221,13 @@ impl GpuStack {
             h.seen = true;
         }
     }
-    fn copy_effects(&mut self, uid: u32, px: &[u8], serial: u64, size: (i32, i32), patch: Option<Rect>) {
-        let key = (uid, Picture::Effects);
+    /// As `copy_buf` for a picture Paint makes (effects, a correction's table): `serial` changes when it is made again,
+    /// `patch` is the part changed since.
+    fn copy_made(&mut self, key: (u32, Picture), px: &[u8], serial: u64, size: (i32, i32), patch: Option<Rect>) {
         let same = self.held.get(&key).is_some_and(|h| h.serial == serial && h.size == size);
         let area = if same { patch.map(|r| r.clip(size.0, size.1)) } else { Some(Rect::new(0, 0, size.0, size.1)) };
         if !same {
-            let kept = self.make(Picture::Effects, px, size.0, size.1);
+            let kept = self.make(key.1, px, size.0, size.1);
             self.held.insert(key, Held { kept, from: 0, size, serial, seen: true });
         } else if let Some(r) = area.filter(|r| !r.is_empty())
             && let Some(h) = self.held.get(&key)
@@ -287,9 +294,10 @@ impl GpuStack {
                 PlanStep::Begin { opacity, mode } => layers.push(layer(any, *opacity, *mode, GRP_BEGIN)),
                 PlanStep::End => layers.push(layer(any, 1.0, 0, GRP_END)),
                 PlanStep::Draw(d) => {
-                    let PlanDraw { uid, picture, opacity, mode, tint, masked, clip, .. } = d;
+                    let PlanDraw { uid, picture, opacity, mode, tint, masked, clip, correction, .. } = d;
                     let Some(color) = colour(*uid, *picture) else { return false };
                     let mut l = layer(color, *opacity, *mode, 0);
+                    l.correct = correction.as_ref().map(|c| c.map());
                     if let Some(t) = tint {
                         l.tint = t.map(|c| c as f32 / 255.0);
                         l.tint_as_colour = true;
@@ -322,6 +330,7 @@ impl GpuStack {
 /// `color` over the whole canvas, as one compositor layer.
 fn whole_layer<'a>(color: &'a GpuTex, quad: &'a LayerGeo, (w, h): (f32, f32), opacity: f32, mode: u8, grp: u8) -> DrawLayer<'a> {
     DrawLayer {
+        correct: None,
         shade: [0.0; 4],
         color,
         geo: quad,

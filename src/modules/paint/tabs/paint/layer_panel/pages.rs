@@ -1,4 +1,6 @@
-//! The Layers dock's pages for one layer: a fill layer's settings, and Layer effects.
+//! The Layers dock's pages for one layer: the settings of a fill or correction layer, and Layer effects.
+use super::super::adjust::{self, Kind, Params};
+use super::super::adjust_form::{Picture, form};
 use super::super::docks::{dock_form, dock_hint};
 use super::super::{Doc, Paint, layers};
 use eframe::egui;
@@ -16,10 +18,78 @@ fn px_bar<N: Copy + TryFrom<i64> + Into<i64>>(ui: &mut egui::Ui, v: &mut N, rang
     }
 }
 
+/// About how many pixels under a correction layer its histograms count: enough for their shape, and quick to compose.
+const COUNTED: f32 = 262_144.0;
+
+/// The histograms of what is under a correction layer, and what they were counted from.
+pub(in super::super) struct Under {
+    /// The canvas and the layer (uid).
+    layer: (u32, u32),
+    /// `Stack::revision` then.
+    revision: u64,
+    hist: [[u32; 256]; 4],
+}
+
 impl Paint {
-    /// The Fill layer tab (QA-0201) of the Layers dock for the current fill layer: its kind, colours and cell size.
+    /// The Layer settings tab of the Layers dock, for a layer made from settings.
+    pub(in super::super) fn layer_settings_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        match d.stack.list[d.stack.active].correction.clone() {
+            Some(c) => crate::ui::dock::popout::scrolled(ui, |ui| self.correction_page(ui, d, &c)),
+            None => self.fill_page(ui, d),
+        }
+    }
+
+    /// The settings of the current correction layer `was` (QA-0279), as the Filter panel shows them. A slider drag is one
+    /// undo step (`Stack::track`).
+    fn correction_page(&mut self, ui: &mut egui::Ui, d: &mut Doc, was: &layers::Correction) {
+        let kind = was.kind;
+        // Which channel or tone is being edited is the panel's, not the layer's.
+        let mut p = Params { channel: self.adjust.channel, tone: self.adjust.tone, ..was.params.clone() };
+        let hist = if matches!(kind, Kind::Levels | Kind::Curves | Kind::Threshold) { self.hist_under(ui, d) } else { [[0; 256]; 4] };
+        let picture = Picture { hist, size: [d.buf.w as f32, d.buf.h as f32], brush: [self.col.c2, self.col.c1] };
+        dock_form(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = crate::theme::size::GAP_M;
+            form(ui, kind, &mut p, &picture);
+            if kind != Kind::Invert
+                && crate::theme::btn_icon(ui, "reset", "Reset").on_hover_text("Put these settings back to doing nothing").clicked()
+            {
+                p.reset(kind);
+            }
+        });
+        (self.adjust.channel, self.adjust.tone) = (p.channel, p.tone);
+        (p.channel, p.tone) = (was.params.channel, was.params.tone);
+        if p != was.params
+            && let Some(now) = layers::Correction::new(kind, &p)
+        {
+            let active = d.stack.active;
+            d.stack.list[active].correction = Some(now);
+            Self::touch_all(d);
+        }
+    }
+
+    /// The histograms of what is under the current layer. While something is held they stay as they were: counting costs a
+    /// picture of the layers.
+    fn hist_under(&mut self, ui: &egui::Ui, d: &Doc) -> [[u32; 256]; 4] {
+        use std::hash::Hasher;
+        let k = d.stack.active;
+        let layer = (d.id, d.stack.list[k].uid);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        d.stack.revision(&d.buf, &mut h);
+        let revision = h.finish();
+        let held = ui.input(|i| i.pointer.any_down());
+        if let Some(u) = self.layer_list.under.as_ref().filter(|u| u.layer == layer && (held || u.revision == revision)) {
+            return u.hist;
+        }
+        let step = (d.buf.w as f32 * d.buf.h as f32 / COUNTED).sqrt().ceil() as usize;
+        let img = d.stack.picture_under(&d.buf, k, step);
+        let hist = [0, 1, 2, 3].map(|c| adjust::histogram(&img, c));
+        self.layer_list.under = Some(Under { layer, revision, hist });
+        hist
+    }
+
+    /// The Layer settings tab (QA-0201) for the current fill layer: its kind, colours and cell size.
     /// Changes make the layer's pixels again.
-    pub(in super::super) fn fill_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+    fn fill_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let active = d.stack.active;
         let Some(mut fill) = d.stack.list[active].fill else {
             dock_hint(ui, "Pick a fill layer, then Fill settings in its menu.");

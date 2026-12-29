@@ -1,5 +1,6 @@
 //! The menu of a layer: right click on its row, and the Layer menu of the menu bar.
 use super::super::actions::{MERGE_DOWN, keys, menu_label};
+use super::super::adjust::{CORRECTIONS, Kind};
 use super::super::{Doc, Paint, lasso, layers};
 use super::{for_picks, rename_layer, targets};
 use eframe::egui;
@@ -11,8 +12,11 @@ pub(super) enum Menu {
     Below,
     SolidFill,
     PatternFill,
+    /// A new correction layer of this kind.
+    Correct(Kind),
     Rulers,
-    FillSettings,
+    /// The Layer settings tab, for a layer made from settings.
+    Settings,
     Rasterize,
     Effects,
     ApplyEffects,
@@ -104,9 +108,17 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "plus", "New layer below", Menu::Below);
         item(ui, true, "", "bucket", "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", "New pattern layer", Menu::PatternFill);
+        crate::ui::menu::sub(ui, "sliders", "New correction layer", |ui| {
+            for kind in CORRECTIONS {
+                item(ui, true, "", kind.icon(), kind.name(), Menu::Correct(kind));
+            }
+        });
         item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
+        if f.kind == LayerKind::Correction {
+            item(ui, true, "", "gear", "Correction settings...", Menu::Settings);
+        }
         if f.kind == LayerKind::Fill {
-            item(ui, true, "", "gear", "Fill settings...", Menu::FillSettings);
+            item(ui, true, "", "gear", "Fill settings...", Menu::Settings);
             item(ui, true, "", "pixels", "Rasterize fill", Menu::Rasterize);
         }
         if f.kind == LayerKind::Text {
@@ -116,13 +128,15 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
         item(ui, true, "", "rename", "Rename", Menu::Rename);
         ui.separator();
-        // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it.
+        // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it. A correction
+        // layer has none either, but it can be clipped and masked.
         let rulers = f.kind == LayerKind::Rulers;
+        let paintless = rulers || f.kind == LayerKind::Correction;
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
             item(ui, true, "", "clip", clip, Menu::Clip);
         }
-        if !folder && !rulers {
+        if !folder && !paintless {
             item(ui, true, "", "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         } else if folder {
             let (text, tip) = if f.isolated {
@@ -135,10 +149,10 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
                 ui.close();
             }
         }
-        if !rulers {
+        if !paintless {
             item(ui, !folder, "A folder has no pixels of its own", "select", "Select pixels", Menu::SelectPixels);
         }
-        if !rulers {
+        if !paintless {
             item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
             // A folder's effects bake with Convert to layer.
             if f.effects && !folder {
@@ -154,7 +168,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             // No mask entries: see above.
         } else if f.masked {
             let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
-            item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
+            if !(paintless && f.on_mask) {
+                item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
+            }
             item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
             item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
             item(ui, true, "", "apply", "Apply mask", Menu::MaskApply);
@@ -210,7 +226,8 @@ impl Paint {
             | Menu::SolidFill
             | Menu::PatternFill
             | Menu::Rulers
-            | Menu::FillSettings
+            | Menu::Correct(_)
+            | Menu::Settings
             | Menu::Rasterize
             | Menu::Effects
             | Menu::ApplyEffects
@@ -232,7 +249,8 @@ impl Paint {
                         let at = d.stack.add_ruler_layer(&d.buf, layers::RulerLayer::default());
                         d.stack.switch(&mut d.buf, at);
                     }
-                    Menu::FillSettings => {
+                    Menu::Correct(kind) => self.add_correction(d, kind),
+                    Menu::Settings => {
                         self.show_panel("fill");
                         clear = false;
                     }
