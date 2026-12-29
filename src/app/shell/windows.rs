@@ -245,14 +245,17 @@ impl Shell {
 
     // One notice at a time (task 2.14): the newest takes the place. A tool's hint answers what the user just did, so it
     // shows even over an error (which stays on the Messages page).
-    fn show_toast(&mut self, level: Level, msg: String) {
+    fn show_toast(&mut self, level: Level, msg: String, undo: Option<(&'static str, &'static str)>) {
         let secs = match level {
             Level::Error => 10,
+            // Time to read it and reach the button.
+            _ if undo.is_some() => 10,
             Level::Warn => 7,
             _ => 4,
         };
-        self.toasts.clear();
-        self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs) });
+        // One with an Undo is the only way back: it stays beside the newer one until its time is over.
+        self.toasts.retain(|t| t.undo.is_some() && undo.is_none());
+        self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs), undo });
     }
 
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
@@ -260,13 +263,13 @@ impl Shell {
         for note in tabs::take_notes() {
             // A note under a standing error waits on the Messages page.
             let error_up = self.toasts.iter().any(|t| t.level == Level::Error && t.msg != note.msg);
-            if note.level == Level::Error || !error_up {
-                self.show_toast(note.level, note.msg.clone());
+            if note.level == Level::Error || note.undo.is_some() || !error_up {
+                self.show_toast(note.level, note.msg.clone(), note.undo);
             }
             super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
         }
         if let Some(hint) = tabs::take_hint() {
-            self.show_toast(hint.level, hint.msg);
+            self.show_toast(hint.level, hint.msg, hint.undo);
         }
         let now = Instant::now();
         self.toasts.retain(|t| t.until > now);
@@ -293,6 +296,7 @@ impl Shell {
                         Level::Success => (theme::SUCCESS, ""),
                         Level::Info => (theme::TEXT_MUTED, ""),
                     };
+                    let mut undo = None;
                     let r = egui::Frame::new()
                         .fill(theme::DOCK)
                         .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::SEPARATOR }))
@@ -312,6 +316,9 @@ impl Shell {
                                 }
                                 ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::TEXT)).wrap());
                             });
+                            if t.undo.is_some() {
+                                undo = Some(theme::btn(ui, "Undo"));
+                            }
                         })
                         .response;
                     ui.painter().rect_filled(
@@ -322,9 +329,19 @@ impl Shell {
                         1.5,
                         accent,
                     );
+                    if let (Some((tab, mail)), Some(button)) = (t.undo, &undo)
+                        && button.clicked()
+                    {
+                        tabs::mailbox::post(tab, mail, String::new());
+                        tabs::request_tab(tab);
+                        dismiss = Some(i);
+                    }
                     let looks = matches!(t.level, Level::Error | Level::Warn);
                     let tip = if looks { "Click to see the full message" } else { "Click to dismiss" };
-                    if crate::theme::kit::name(ui, r.interact(egui::Sense::click()), "Message").on_hover_text(tip).clicked() {
+                    // The click that dismisses covers the words only, or it would take the button's.
+                    let words = undo.as_ref().map_or(r.rect, |b| r.rect.with_max_y(b.rect.min.y));
+                    let press = ui.interact(words, r.id.with("press"), egui::Sense::click());
+                    if crate::theme::kit::name(ui, press, "Message").on_hover_text(tip).clicked() {
                         dismiss = Some(i);
                         open_messages |= looks;
                     }

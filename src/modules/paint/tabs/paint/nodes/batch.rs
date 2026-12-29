@@ -50,7 +50,11 @@ impl Batch {
                     node.set(0, 0.0);
                 }
                 let inputs = from.iter().filter_map(|(dot, from)| Some((*dot, get(&outs, from)?))).collect();
-                let worked = Job { node, inputs, taken: true, read: None }.run();
+                // The dots later steps take from: Flat colours makes a picture only for those.
+                let from_here = self.steps.iter().flat_map(|s| s.inputs.iter().map(|i| &i.1)).chain([&self.last]);
+                let taken = |from: &Source| if let Source::Step(s, dot) = from { (*s == n).then(|| dot.place()).flatten() } else { None };
+                let wired = from_here.filter_map(taken).collect();
+                let worked = Job { node, inputs, taken: true, read: None, wired, had: vec![] }.run();
                 outs[n] = worked.outs.into_iter().map(|v| v.map(|value| Passed { rev: new_version(), value })).collect();
             }
             each(version, get(&outs, &self.last).as_ref().map(|p| &p.value))?;

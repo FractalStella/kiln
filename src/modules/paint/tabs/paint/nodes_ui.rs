@@ -9,7 +9,7 @@ use super::links_ui::Want;
 use super::nodes::{Kind, Made, Node, WORKING};
 use super::*;
 use crate::theme::{self, text};
-use crate::ui::menu;
+use crate::ui::{colour, menu};
 use crate::util::text::pl;
 
 /// A node's width in its own units.
@@ -32,6 +32,9 @@ const GRIP: f32 = 12.0;
 const INDENT: f32 = 12.0;
 /// The row of a dot and its name.
 pub(super) const ROW: f32 = 22.0;
+/// The row of a colour of Flat colours, and the size of its swatch.
+pub(super) const INK_ROW: f32 = 14.0;
+const INK: [f32; 2] = [28.0, 10.0];
 /// A node smaller on screen than this shows everything, but its controls take no pointer: they would be too small to
 /// aim at, and a drag on them should move the node.
 const WORKS_FROM: f32 = 0.8;
@@ -130,8 +133,11 @@ impl Paint {
     /// The room of the rows of its dots.
     fn node_rows(&self, node: &Node) -> f32 {
         let (out, into): (Vec<Spot>, Vec<Spot>) = self.node_dots(node).into_iter().filter(|d| !d.inside).partition(|d| d.way.goes_out());
-        let rows = if node.kind == Kind::Layers { into.len() + out.len() } else { into.len().max(out.len()) };
-        rows as f32 * ROW
+        match node.kind {
+            Kind::Layers => (into.len() + out.len()) as f32 * ROW,
+            Kind::Flats => (into.len() as f32 * ROW).max(ROW + out.len().saturating_sub(1) as f32 * INK_ROW),
+            _ => into.len().max(out.len()) as f32 * ROW,
+        }
     }
 
     fn body_height(&self, node: &Node) -> f32 {
@@ -250,6 +256,9 @@ impl Paint {
         let size = vec2(WIDTH - PAD * 2.0, self.body_height(node)) * k;
         let inside = ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size);
         let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
+        if node.kind == Kind::Flats {
+            self.ink_swatches(ui, &painter.with_clip_rect(under), node, k);
+        }
         if !node.folded {
             self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
         }
@@ -426,6 +435,26 @@ impl Paint {
         }
     }
 
+    /// The colour of each colour dot of Flat colours, beside it; only an edge for one that is gone.
+    fn ink_swatches(&self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, k: f32) {
+        let found = self.joined.nodes.inks(node.id).map(|i| i.found.as_slice());
+        let end = End::Node(node.id);
+        for dot in self.joined.dots.iter().filter(|d| d.end == end && d.way.goes_out()) {
+            let Some(c) = self.ink_of(end, dot.dot) else { continue };
+            let size = vec2(INK[0], INK[1]) * k;
+            let middle = dot.at - dot.out * (PAD * k + size.x * 0.5);
+            let r = ERect::from_center_size(middle, size);
+            let there = found.is_none_or(|f| f.contains(&c));
+            colour::swatch(painter, r, there.then(|| colour::opaque(c)));
+            let spot = r.intersect(self.view.canvas_rect);
+            if spot.is_positive() && k >= WORKS_FROM {
+                let hex = crate::util::color::rgb_hex(c);
+                let said = if there { hex } else { format!("{hex}, no longer scribbled") };
+                let resp = ui.interact(spot, egui::Id::unique(("paint_board_ink", node.id, dot.dot)), Sense::hover());
+                theme::kit::name(ui, resp, &said).on_hover_text(said);
+            }
+        }
+    }
     /// The first picture left of the line and the second right of it. The line goes where it is dragged.
     fn compare_body(&self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, texture: egui::TextureId, k: f32) {
         let id = egui::Id::unique(("paint_board_compare", node.id));

@@ -296,8 +296,10 @@ impl Paint {
         let whole = self.joined.links.source_of(a.from, a.out).map(|(canvas, _)| (End::Canvas(canvas), Dot::Main));
         let now = self.picture_out(cx, a.from, a.out);
         let made = matches!(a.from, End::Node(_)).then(|| self.end_name(a.from, cx));
+        let ink = || self.ink_of(a.from, a.out).map(crate::util::color::rgb_hex);
         let of_canvas = || whole.and_then(|(end, out)| self.picture_out(cx, end, out)).map(|p| p.name);
-        let named = self.layer_name(a.from, a.out).or(made).or_else(|| now.as_ref().map(|p| p.name.clone())).or_else(of_canvas);
+        let named =
+            self.layer_name(a.from, a.out).or_else(ink).or(made).or_else(|| now.as_ref().map(|p| p.name.clone())).or_else(of_canvas);
         let Some(name) = named else {
             self.status = "The canvas this wire comes from is gone".into();
             return;

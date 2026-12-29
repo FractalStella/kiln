@@ -3,6 +3,7 @@
 use super::super::dots::{Carries, Gives, Takes, many, one};
 use super::super::layers::MODES;
 use super::colours::INKS;
+use super::flats;
 use super::{Kind, Node};
 use crate::theme::NodeUse;
 use Carries::{Colours, Frames, Mask, Picture};
@@ -83,6 +84,7 @@ impl Node {
         let shown = match self.kind {
             Kind::Split => self.picked(0).max(wired),
             Kind::Slice => wired.max(1) + 1,
+            Kind::Flats => wired.max(self.kept.len() + 1),
             _ => all.len(),
         };
         &all[..shown.min(all.len())]
@@ -141,6 +143,12 @@ const WIDE: Set = amount("Width", [16.0, MAX_SIDE], 1024.0, " px");
 const HIGH: Set = amount("Height", [16.0, MAX_SIDE], 1024.0, " px");
 /// No node makes a picture wider or higher than this.
 pub(super) const MAX_SIDE: f32 = 8192.0;
+/// The whole picture of Flat colours, then a dot for each of its colours, shown as their swatches.
+const FLATS_OUT: [Gives; flats::INKS + 1] = {
+    let mut all = [gives("Colour", Picture); flats::INKS + 1];
+    all[0] = gives("Picture", Picture);
+    all
+};
 /// How many colours a palette may show.
 pub const COUNTS: &[&str] = &["4 colours", "6 colours", "8 colours", "12 colours", "16 colours"];
 pub const COUNT: [usize; 5] = [4, 6, 8, 12, 16];
@@ -257,10 +265,10 @@ pub static SPECS: &[Spec] = &[
         label: "Flat colours",
         glyph: "bucket",
         used_for: NodeUse::Picture,
-        tip: "Fills line art from a few rough strokes of colour",
+        tip: "Fills line art from a few rough strokes of colour; the first 32 colours get a wire each",
         wants: "Join line art, and strokes of colour",
         takes: &[one("Lines", &[Picture]), one("Colour hints", &[Picture])],
-        gives: PICTURE_OUT,
+        gives: &FLATS_OUT,
         sets: &[tick("White stays empty", true)],
     },
     Spec {
