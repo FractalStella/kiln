@@ -435,6 +435,9 @@ pub fn find(
     names: &[impl AsRef<str>],
     mut row: impl FnMut(&mut Ui, usize) -> Response,
 ) -> Option<Found> {
+    // Cap the width first: the menu sizes itself to its contents, and the field and rows would otherwise take
+    // whatever width the menu had last frame, so the menu grew every frame (QA, 2026-12-29).
+    ui.set_max_width(FIND_W);
     let id = ui.scope_id().with("find");
     let (mut words, fresh) = kept(ui, id, String::new);
     let search = crate::theme::kit::TextEdit::search(&mut words, hint.to_string()).id(id.with("words")).desired_width(FIND_W);
@@ -447,7 +450,10 @@ pub fn find(
     let new = (!typed.is_empty() && !new.is_empty() && !names.iter().any(|n| n.as_ref().trim().to_lowercase() == new.to_lowercase()))
         .then_some(new);
     let mut found = None;
-    egui::ScrollArea::vertical().id_salt("found").max_height(FIND_H).show(ui, |ui| {
+    // The bar floats over the right edge (menus have no content margin): rows stop short of it.
+    let rows = crate::theme::beside_scrollbar(ui, FIND_W, 0.0);
+    egui::ScrollArea::vertical().id_salt("found").auto_shrink([false, true]).max_height(FIND_H).show(ui, |ui| {
+        ui.set_max_width(rows);
         for i in hits.iter().copied().take(FIND_MOST) {
             if row(ui, i).clicked() {
                 found = Some(Found::Row(i));
