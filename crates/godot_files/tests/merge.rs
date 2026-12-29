@@ -1,8 +1,8 @@
 //! Tests of putting two versions of a scene together.
 
-use kiln_game::merge::{Merged, merge};
-use kiln_game::scene::Scene;
-use kiln_game::text::Text;
+use kiln_godot_files::merge::{Merged, merge};
+use kiln_godot_files::scene::Scene;
+use kiln_godot_files::text::Text;
 
 const BASE: &str = r#"[gd_scene load_steps=3 format=3]
 
@@ -120,7 +120,7 @@ fn the_same_id_for_two_things_is_no_clash() {
         let part = scene.sections.iter().find(|s| s.name == "sub_resource" && s.field_text("id").as_ref() == Some(&id)).unwrap();
         assert_eq!(part.get("name").unwrap().text().as_deref(), Some(name));
         let node = Scene::of(&scene).node(name).unwrap().clone();
-        assert_eq!(node.script, kiln_game::scene::NodeScript::File(format!("res://{name}.gd")));
+        assert_eq!(node.script, kiln_godot_files::scene::NodeScript::File(format!("res://{name}.gd")));
     }
     assert!(merged.text.contains("load_steps=7") && merged.notes.is_empty());
     let same = put(BASE, &add("one"), &add("one"));

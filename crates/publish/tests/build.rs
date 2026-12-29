@@ -4,10 +4,10 @@
 use std::fs;
 
 use kiln_game::Game;
-use kiln_game::build::{MARK, PRESETS, Preset, zip_build};
 use kiln_game::game::FILE;
-use kiln_game::publish::{Depot, itch_channel, write_steam_files};
 use kiln_project::project::Project;
+use kiln_publish::build::{MARK, PRESETS, Preset, presets, zip_build};
+use kiln_publish::stores::{Depot, itch_channel, write_steam_files};
 use tempfile::TempDir;
 
 const TWO: &str = "[preset.0]\n\nname=\"Linux\"\nplatform=\"Linux\"\n\n[preset.0.options]\n\nname=\"not this\"\n\n[preset.1]\n\nname=\"My \\\"web\\\"\"\nplatform=\"Web\"\n";
@@ -28,10 +28,10 @@ fn presets_are_read() {
     let (at, project) = game();
     let game = Game::of(&project).unwrap();
     let web = Preset { name: "My \"web\"".into(), platform: "Web".into() };
-    assert_eq!(game.presets(), Ok(vec![linux(), web.clone()]));
+    assert_eq!(presets(&game), Ok(vec![linux(), web.clone()]));
     assert_eq!([web.folder_name(), itch_channel(&web), itch_channel(&linux())], ["my-web", "html5", "linux"]);
     fs::remove_file(at.path().join(PRESETS)).unwrap();
-    assert_eq!(game.presets(), Ok(vec![]));
+    assert_eq!(presets(&game), Ok(vec![]));
 }
 
 #[test]
@@ -75,8 +75,8 @@ fn steam_gets_the_files_of_its_guide() {
 #[cfg(unix)]
 mod with_programs {
     use super::*;
-    use kiln_game::build::Kind;
-    use kiln_game::publish::{ItchPage, send_to_itch, send_to_steam};
+    use kiln_publish::build::{Kind, build, last_build};
+    use kiln_publish::stores::{ItchPage, send_to_itch, send_to_steam};
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
 
@@ -95,27 +95,27 @@ mod with_programs {
     fn a_build_takes_the_place_of_the_last_one_when_it_is_whole() {
         let (at, project) = game();
         let game = Game::of(&project).unwrap();
-        let build = |engine: &Path, kind| {
+        let built_by = |engine: &Path, kind| {
             let mut log = vec![];
-            (game.build(&linux(), kind, engine, |_| Ok(()), |line| log.push(line)), log)
+            (build(&game, &linux(), kind, engine, |_| Ok(()), |line| log.push(line)), log)
         };
         let folder = at.path().join("builds/linux");
-        assert_eq!(game.last_build(&linux()), None);
-        let (built, log) = build(&program(at.path(), &MAKE.replace("$NAME", "old")), Kind::Release);
-        assert_eq!((built, game.last_build(&linux())), (Ok(folder.clone()), Some(folder.clone())));
+        assert_eq!(last_build(&game, &linux()), None);
+        let (built, log) = built_by(&program(at.path(), &MAKE.replace("$NAME", "old")), Kind::Release);
+        assert_eq!((built, last_build(&game, &linux())), (Ok(folder.clone()), Some(folder.clone())));
         assert!(log[1].starts_with(&format!("--headless --path {} --export-release Linux /", at.path().display())), "{log:?}");
         assert!(folder.join("Moss_2.x86_64").is_file() && folder.join("old.txt").is_file());
 
         for bad in ["exit 1", "true"] {
-            assert!(build(&program(at.path(), bad), Kind::Release).0.is_err());
+            assert!(built_by(&program(at.path(), bad), Kind::Release).0.is_err());
             assert!(folder.join("Moss_2.x86_64").is_file(), "the last build stays");
         }
         let engine = program(at.path(), &MAKE.replace("$NAME", "new"));
-        let refused = game.build(&linux(), Kind::Debug, &engine, |_| Err(kiln_game::Error::Failed("no".into())), |_| {});
+        let refused = build(&game, &linux(), Kind::Debug, &engine, |_| Err(kiln_game::Error::Failed("no".into())), |_| {});
         assert!(refused.is_err() && folder.join("old.txt").is_file());
-        build(&engine, Kind::Debug).0.unwrap();
+        built_by(&engine, Kind::Debug).0.unwrap();
         assert!(!folder.join("old.txt").exists() && folder.join("new.txt").is_file(), "nothing old is left in it");
-        build(&engine, Kind::Pack).0.unwrap();
+        built_by(&engine, Kind::Pack).0.unwrap();
         assert!(folder.join("Moss_2.pck").is_file());
         let mut left: Vec<_> = fs::read_dir(at.path().join("builds")).unwrap().map(|file| file.unwrap().file_name()).collect();
         left.sort();
@@ -133,7 +133,7 @@ mod with_programs {
         }
         let engine = program(at.path(), &MAKE.replace("$NAME", "a"));
         for _ in 0..2 {
-            let built = game.build(&linux(), Kind::Release, &engine, |_| Ok(()), |_| {});
+            let built = build(&game, &linux(), Kind::Release, &engine, |_| Ok(()), |_| {});
             assert_eq!(built, Ok(at.path().join("builds/linux-kiln")));
         }
         assert_eq!(fs::read_to_string(at.path().join("builds/linux/mine.txt")).unwrap(), "mine");

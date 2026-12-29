@@ -1,0 +1,18 @@
+[package]
+name = "kiln_publish"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }
+kiln_downloads = { path = "../downloads" }
+kiln_game = { path = "../game" }
+kiln_godot_files = { path = "../godot_files" }
+kiln_system = { path = "../system" }
+tempfile = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+kiln_project = { path = "../project" }

@@ -1433,15 +1433,13 @@ name = "kiln_game"
 version = "0.0.0"
 dependencies = [
  "kiln_base",
- "kiln_downloads",
  "kiln_git",
+ "kiln_godot_files",
  "kiln_project",
- "kiln_system",
  "serde",
  "serde_json",
  "tempfile",
  "walkdir",
- "zip",
 ]
 
 [[package]]
@@ -1452,6 +1450,13 @@ dependencies = [
  "kiln_base",
  "kiln_system",
  "tempfile",
+]
+
+[[package]]
+name = "kiln_godot_files"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
 ]
 
 [[package]]
@@ -1478,6 +1483,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "walkdir",
+]
+
+[[package]]
+name = "kiln_publish"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+ "kiln_downloads",
+ "kiln_game",
+ "kiln_godot_files",
+ "kiln_project",
+ "kiln_system",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]

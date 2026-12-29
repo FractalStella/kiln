@@ -1,0 +1,9 @@
+[package]
+name = "kiln_godot_files"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }

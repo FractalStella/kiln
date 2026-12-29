@@ -146,6 +146,11 @@ fn is_same_folder(entry: &DirEntry, folder: &Path) -> bool {
     entry.file_type().is_dir() && fs::canonicalize(entry.path()).is_ok_and(|real| real == folder)
 }
 
+/// The text of a path with `/` between its parts on every system, for files that also open on another one.
+pub fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
 /// Tells whether a file has one of these extensions, in capitals or not: `has_ext(path, &["png", "jpg"])`.
 pub fn has_ext(path: &Path, exts: &[&str]) -> bool {
     path.extension().is_some_and(|ext| exts.iter().any(|wanted| ext.eq_ignore_ascii_case(wanted)))

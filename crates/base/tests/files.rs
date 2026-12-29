@@ -17,7 +17,7 @@ fn folder(files: &[&str]) -> tempfile::TempDir {
 
 /// The paths of the files under `root`, written with `/`.
 fn names(root: &Path, files: &[std::path::PathBuf]) -> Vec<String> {
-    files.iter().map(|file| file.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/")).collect()
+    files.iter().map(|file| slashed(file.strip_prefix(root).unwrap())).collect()
 }
 
 #[test]
@@ -205,4 +205,10 @@ fn the_time_of_a_file_is_when_it_was_saved() {
     assert!(SystemTime::now() + Duration::from_secs(2) > written);
     assert!(written > SystemTime::now() - Duration::from_secs(60));
     assert_eq!(written_at(&root.path().join("none.txt")), None);
+}
+
+#[test]
+fn a_path_is_written_the_same_on_every_system() {
+    assert_eq!(slashed(&Path::new("art").join("hero.png")), "art/hero.png");
+    assert_eq!(slashed(Path::new(r"C:\art\hero.png")), "C:/art/hero.png");
 }

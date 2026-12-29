@@ -11,9 +11,9 @@ use kiln_base::files::save_file;
 
 use crate::error::Result;
 use crate::game::{Game, read};
-use crate::scene::{NodeScript, Scene, node_path, parent_of};
 use crate::send::move_beside;
-use crate::text::Text;
+use kiln_godot_files::scene::{NodeScript, Scene, node_path, parent_of};
+use kiln_godot_files::text::Text;
 
 /// The files that can hold a `res://` path.
 const WITH_PATHS: [&str; 15] =

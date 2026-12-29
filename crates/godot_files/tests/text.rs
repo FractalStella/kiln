@@ -1,7 +1,7 @@
 //! Tests of the reader for the engine's text files.
 
-use kiln_game::text::Text;
-use kiln_game::value::Value;
+use kiln_godot_files::text::Text;
+use kiln_godot_files::value::Value;
 
 const SETTINGS: &str = "; Kiln game settings (game.kgame), format 1\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"Moss\"\nconfig/tags=PackedStringArray(\"a\", \"b, c\")\n\n[input]\n\njump={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventKey,\"keycode\":32)\n]\n}\n";
 

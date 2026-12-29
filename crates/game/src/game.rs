@@ -3,13 +3,13 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use kiln_base::files::{files_in, has_ext, read_or_empty, save_file};
+use kiln_base::files::{files_in, has_ext, read_or_empty, save_file, slashed};
 use kiln_project::project::Project;
 use walkdir::{DirEntry, WalkDir};
 
 use crate::error::{Error, Result};
-use crate::ids::{id_of_file, listed_by_engine};
-use crate::text::Text;
+use kiln_godot_files::ids::{id_of_file, listed_by_engine};
+use kiln_godot_files::text::Text;
 
 /// The settings file of a game, which makes its folder a game. Kiln's engine reads only this one.
 pub const FILE: &str = "game.kgame";
@@ -118,7 +118,7 @@ fn with_header(text: &str) -> String {
 }
 
 /// Reads one of the engine's text files.
-pub(crate) fn read(file: &Path) -> Result<Text> {
+pub fn read(file: &Path) -> Result<Text> {
     let text = read_or_empty(file).map_err(Error::about(file))?;
     Text::read(&text).map_err(|why| Error::Damaged(file.into(), why.to_string()))
 }
@@ -136,11 +136,6 @@ fn folder_with(folder: &Path, file: &str) -> Option<PathBuf> {
 /// The names of files and folders that hold nothing the user made: hidden ones, and what other tools make.
 fn is_not_source(name: &str) -> bool {
     name.starts_with('.') || matches!(name, "node_modules" | "__pycache__")
-}
-
-/// A path with `/` between its parts on every system.
-pub(crate) fn slashed(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
 }
 
 /// A path inside a folder. None when it leads out of it.

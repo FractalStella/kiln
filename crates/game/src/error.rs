@@ -15,7 +15,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     /// Says which file could not be read or saved: the system only says why.
-    pub(crate) fn about(file: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    pub fn about(file: &Path) -> impl FnOnce(std::io::Error) -> Error {
         move |why| Error::Failed(format!("{}: {why}", file.display()))
     }
 }

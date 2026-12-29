@@ -10,14 +10,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use kiln_base::files::{edit_text, has_ext, read_or_empty, save_file, save_json};
+use kiln_base::files::{edit_text, has_ext, read_or_empty, save_file, save_json, slashed};
 use kiln_base::text::sha256_hex;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::folders::kind;
-use crate::game::{Game, inside, slashed};
-use crate::ids::{has_own_id, id_in, id_of_file, own_id, with_id, without_id};
+use crate::game::{Game, inside};
+use kiln_godot_files::ids::{has_own_id, id_in, id_of_file, own_id, with_id, without_id};
 
 /// The shared list, in the folder of the project.
 pub const LIST: &str = "kiln/game-files.jsonl";

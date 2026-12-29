@@ -3,11 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use kiln_base::files::slashed;
+use kiln_game::{Error, Result};
 use kiln_system::programs::{quiet_command, run};
 
 use crate::build::{MARK, Preset};
-use crate::error::{Error, Result};
-use crate::game::slashed;
 
 /// The name that itch.io uses for a platform, which also tells its app where a build runs.
 pub fn itch_channel(preset: &Preset) -> String {

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use kiln_base::files::{has_ext, save_file};
+use kiln_base::files::{has_ext, save_file, slashed};
 use kiln_git::run::Git;
 use walkdir::WalkDir;
 
@@ -216,7 +216,7 @@ impl Data {
         for file in WalkDir::new(&folder).into_iter().flatten().filter(|file| has_ext(file.path(), &[EXTENSION])) {
             let state = file.metadata()?;
             let (size, written) = (state.len(), state.modified().ok());
-            let name = file.path().strip_prefix(&folder).unwrap_or(file.path()).to_string_lossy().replace('\\', "/");
+            let name = slashed(file.path().strip_prefix(&folder).unwrap_or(file.path()));
             let pack = match old.remove(&name).filter(|pack| (pack.size, pack.written) == (size, written)) {
                 Some(pack) => pack,
                 None => read_pack(file.path())?,

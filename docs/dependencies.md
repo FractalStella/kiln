@@ -37,13 +37,13 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
 | spellbook | 0.4 | MPL-2.0 | spelling with Hunspell dictionaries | checking words and offering corrections (`base::spelling`). Its licence asks to publish changes made to its own files; Kiln makes none. Brings hashbrown (MIT or Apache-2.0) and foldhash (Zlib) |
 | tar | 0.4 | MIT or Apache-2.0 | tar archives | unpacking them (`downloads::unpack`) |
-| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), texts for git to merge (`git::merge`), downloads that are not whole yet (`downloads::get`), and folders for the tests of every piece, builds that are not finished (`game::build`) |
+| tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), texts for git to merge (`git::merge`), downloads that are not whole yet (`downloads::get`), and folders for the tests of every piece, builds that are not finished (`publish::build`) |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
 | ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
-| zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`game::build`) |
+| zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`) |
 
 ## Chosen for later pieces
 The user said yes to these. They come in with the first piece that needs them, and move to the table above then.
@@ -75,7 +75,7 @@ The user said yes to these. They come in with the first piece that needs them, a
 | oauth2 | signing in to GitHub: two small questions, and it brings more code than it saves |
 | open | opening files and links: on Windows it starts PowerShell each time; opener asks Windows itself |
 | self-replace | a new Kiln in the place of the running one: it does no folders, does not wait for a virus scanner and does not put the old one back |
-| tscn | scenes: it does not read `game.kgame`, and where two people change the same value it writes git's marks into the scene, which nothing can open then. `game::text` and `game::merge` do both |
+| tscn | scenes: it does not read `game.kgame`, and where two people change the same value it writes git's marks into the scene, which nothing can open then. `godot_files::text` and `godot_files::merge` do both |
 
 ## Programs
 Kiln runs these as they are; nothing of them is in the program. Those it can download are in `crates/downloads/src/tools.rs`, each at one version with its SHA-256; only steamcmd has none, because Valve gives none and it updates itself.

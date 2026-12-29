@@ -87,7 +87,7 @@ impl Scene {
 }
 
 /// The path of a node, from the `[node ...]` section it has.
-pub(crate) fn node_path(section: &Section) -> String {
+pub fn node_path(section: &Section) -> String {
     let name = section.field_text("name").unwrap_or_default();
     match section.field_text("parent").as_deref() {
         None => ".".into(),
@@ -97,7 +97,7 @@ pub(crate) fn node_path(section: &Section) -> String {
 }
 
 /// The path of the node that holds this one. None for the root.
-pub(crate) fn parent_of(path: &str) -> Option<&str> {
+pub fn parent_of(path: &str) -> Option<&str> {
     (path != ".").then(|| path.rsplit_once('/').map_or(".", |(parent, _)| parent))
 }
 

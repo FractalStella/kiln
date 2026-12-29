@@ -41,7 +41,7 @@ pub(super) fn add_preset(project: &Path, platform: &str) -> anyhow::Result<Strin
     Ok(format!("Added the {platform} preset"))
 }
 
-// `build` is in `crates/game/src/build.rs` now. What Forge does around it:
+// `build` is in `crates/publish/src/build.rs` now. What Forge does around it:
 // - before: `super::lean::apply(path)`, for the web also `super::web::prepare(path)` and then `lean` again, and
 //   `release::check_export(path, &p.platform, debug)`;
 // - in its `finish`, for the web and unless only the pack is made: `super::web::finish(path, &out, log)`.

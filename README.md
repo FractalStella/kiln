@@ -33,7 +33,9 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `updates/`: finds new versions of Kiln, changes to one at the next start, and goes back when it does not open. It reads one list of versions, whose form is in `crates/updates/src/list.rs`; the scripts that publish Kiln do not write that list yet.
 - `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, and the list of projects on this computer. Working with others comes next.
 - `documents/`: saving and opening the documents of a project, with their pictures and sounds in `project-data/`.
-- `game/`: the game of a project. Its settings, putting in it what the user saves in Kiln, scenes (reading them, merging two versions), renames that every file follows, builds, and sending those to itch.io and Steam. It has the one reader for all the engine's text files (`crates/game/src/text.rs`).
+- `godot_files/`: reading and writing Godot's text files, which Kiln's engine uses too: settings, scenes, resources, and merging two versions of one. It has the one reader for all of them (`crates/godot_files/src/text.rs`), and knows nothing about projects.
+- `game/`: the game of a project. Its settings, putting in it what the user saves in Kiln, and renames that every file follows.
+- `publish/`: building the game for players, and sending the builds to itch.io and Steam.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
