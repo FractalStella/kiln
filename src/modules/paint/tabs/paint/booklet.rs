@@ -31,7 +31,7 @@ impl BookFmt {
             BookFmt::Pdf => "Every canvas a page, in reading order",
             BookFmt::Print => "Two pages on each side of a sheet, in the order for folding. Print on both sides, flipped on the short edge",
             BookFmt::Cbz => "A comic archive, for comic readers",
-            BookFmt::Pictures => "A zip of numbered pictures, as print shops ask for",
+            BookFmt::Pictures => "A numbered picture for each page, as print shops ask for",
         }
     }
     pub fn ext(self) -> &'static str {
@@ -60,6 +60,19 @@ pub struct Book {
     pub name: String,
     pub sheets: Vec<Sheet>,
     pub right_to_left: bool,
+}
+
+/// The files of `n` pages saved one by one.
+pub(super) fn page_names(name: &str, n: usize) -> Vec<String> {
+    (1..=n).map(|k| format!("{name} {k:03}.png")).collect()
+}
+
+/// `names` on one line: all of a few, the first and the last of many.
+pub(super) fn names_line(names: &[String]) -> String {
+    match names {
+        [first, _, .., last] if names.len() > 3 => format!("{first} … {last} ({} files)", names.len()),
+        _ => names.join(", "),
+    }
 }
 
 /// Points in an inch, the unit of a PDF.
@@ -153,6 +166,12 @@ impl Book {
             z.write_all(&picture)?;
         }
         Ok(z.finish().context("closing the archive")?.into_inner())
+    }
+
+    /// Page `k` as a picture of its own, for pages saved without a ZIP.
+    pub fn page_png(&self, k: usize) -> anyhow::Result<Vec<u8>> {
+        let s = &self.sheets[k];
+        crate::imgfmt::png_tagged(s.w, s.h, &s.rgba, s.tags)
     }
 
     /// What comic readers read beside the pictures: the title, which way it is read, and which pages are covers or

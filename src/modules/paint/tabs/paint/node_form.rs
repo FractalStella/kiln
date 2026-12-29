@@ -2,6 +2,8 @@
 //! the node. What a kind can be set to is in nodes/specs.rs.
 use super::adjust::{self, CORRECTIONS, FILTERS, GROUPS};
 use super::adjust_form;
+use super::board_files::ONE_ZIP;
+use super::booklet::BookFmt;
 use super::nodes::{KEEPS, Kind, Node, Set, packed};
 use super::nodes_ui::{PAD, WIDTH};
 use super::slots::Slots;
@@ -57,6 +59,9 @@ impl Paint {
         let mut to = node.clone();
         self.adjust_rows(&mut form, &mut to);
         self.setting_rows(&mut form, cx, &mut to);
+        if matches!(node.kind, Kind::File | Kind::Booklet) {
+            self.export_button(&mut form, cx, node.id);
+        }
         if node.kind == Kind::Palette && to.ticked(KEEPS) != node.ticked(KEEPS) {
             let now = self.joined.nodes.colours(node.id);
             to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
@@ -143,6 +148,9 @@ impl Paint {
                     });
                     row.on_hover_text(name);
                 }
+                // Only PNG pages can be packed or not.
+                Set::Tick { .. }
+                    if node.kind == Kind::Booklet && n == ONE_ZIP && BookFmt::ALL[node.picked(0).min(3)] != BookFmt::Pictures => {}
                 Set::Tick { name, .. } => {
                     let mut on = node.ticked(n);
                     // A canvas would change with every stroke on the picture the colours are from.
@@ -172,6 +180,16 @@ impl Paint {
                     });
                 }
             }
+        }
+    }
+
+    /// Opens the Export card with this node's file picked: the one place files are saved from.
+    fn export_button(&mut self, ui: &mut egui::Ui, cx: &TabCtx, id: u32) {
+        let off = self.board_files(cx).into_iter().find(|l| l.node == id).and_then(|l| l.off);
+        let button = theme::primary_button_if(ui, off.is_none(), "export", "Export…");
+        if button.on_hover_text("Open Export with this file picked").on_disabled_hover_text(off.unwrap_or_default()).clicked() {
+            self.canvases.export_pick.0 = exporting::Out::Board(Some(id));
+            crate::ui::export_card::open(ui.ctx(), "paint");
         }
     }
 

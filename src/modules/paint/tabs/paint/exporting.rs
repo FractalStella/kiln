@@ -1,5 +1,5 @@
 //! Paint's Export card: this canvas as a picture, an animation or a layered file, or the booklet it is in.
-use super::booklet::BookFmt;
+use super::booklet::{BookFmt, names_line, page_names};
 use super::file_formats::ExportFmt;
 use super::timelapse::{self, FORMATS, MIN_FRAMES};
 use super::*;
@@ -24,7 +24,7 @@ impl Out {
             Out::File(f) => f.rows_to_keep(),
             Out::Timelapse(_) => ExportFmt::Png.rows().saturating_sub(1),
             Out::Board(_) => ExportFmt::Png.rows(),
-            Out::Booklet(f) => ExportFmt::Png.rows().saturating_sub(if f.may_shrink() { 2 } else { 0 }),
+            Out::Booklet(f) => ExportFmt::Png.rows().saturating_sub(if f.may_shrink() { 2 } else { 1 }),
         }
     }
 }
@@ -38,6 +38,13 @@ const TIMES: [(u32, &str, &str); 4] = [
 ];
 /// The longest side an enlarged export may have: past it the picture alone takes a gigabyte of memory.
 pub(super) const MAX_SIDE: i32 = 16384;
+
+/// A line of the card that says something: one line, whole under the pointer, so the card keeps its size.
+fn told(ui: &mut egui::Ui, label: &str, words: &str) {
+    crate::theme::kit::prop_row(ui, label, "", |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(words).color(crate::theme::TEXT_MUTED)).truncate()).on_hover_text(words);
+    });
+}
 
 fn quality_row(ui: &mut egui::Ui, quality: &mut u8) {
     let mut q = f32::from(*quality);
@@ -57,6 +64,10 @@ impl Paint {
         let mut short = self.lapse.timelapse_short;
         let pages = self.booklet_of_current().len();
         let mut lossless = self.canvases.export_lossless;
+        let mut zip = self.canvases.export_zip;
+        let chain = self.booklet_of_current();
+        let tab = |id: u32| cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+        let ends = [chain.first(), chain.last()].map(|c| c.map_or(String::new(), |c| tab(*c)));
         // The booklet picked for one canvas is not there for a canvas on its own.
         if pages == 0 && matches!(picked, Out::Booklet(_)) {
             picked = Out::File(ExportFmt::Png);
@@ -90,8 +101,12 @@ impl Paint {
             let frames = d.stack.frames().len();
             // The files of the artboard have the names their nodes say.
             let named = !matches!(picked, Out::Board(_));
+            let mut of_node = match picked {
+                Out::Board(Some(n)) => board.iter().find(|l| l.node == n).map_or(String::new(), |l| l.file.clone()),
+                _ => String::new(),
+            };
             crate::theme::enabled_group(ui, named, "Its node on the artboard names this file", |ui| {
-                export_card::name_row(ui, &mut name, "my_picture");
+                export_card::name_row(ui, if named { &mut name } else { &mut of_node }, "my_picture");
             });
             // Why each timelapse file cannot be saved, when it cannot.
             let why = FORMATS.map(|f| {
@@ -106,6 +121,7 @@ impl Paint {
             let mut list: Vec<_> = ExportFmt::ALL
                 .map(|f| {
                     Format::new(Out::File(f), f.label(), f.tip())
+                        .group("This canvas")
                         .off_when(f.has_frames() && frames < 2, "This canvas has one frame: add more first")
                 })
                 .into();
@@ -115,7 +131,7 @@ impl Paint {
                 list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
             }
             list.extend(BookFmt::ALL.map(|f| {
-                let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet");
+                let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet: the joined pages");
                 let why = if own_node {
                     "Its Booklet node on the artboard saves it, below"
                 } else {
@@ -124,15 +140,33 @@ impl Paint {
                 row.off_when(pages == 0 || own_node, why)
             }));
             list.extend(board.iter().map(|l| {
-                let row = Format::new(Out::Board(Some(l.node)), &l.file, "As its node on the artboard is set").group("Artboard");
+                let row = Format::new(Out::Board(Some(l.node)), &l.file, "As its node on the artboard is set").group("Export nodes");
                 row.off_when(l.off.is_some(), l.off.unwrap_or_default())
             }));
             if board.len() > 1 {
-                let row = Format::new(Out::Board(None), "Every file on the artboard", "All File and Booklet nodes, into one folder")
-                    .group("Artboard");
+                let row = Format::new(Out::Board(None), "Every file on the artboard", "Every export node's file, into one folder")
+                    .group("Export nodes");
                 list.push(row.off_when(ready == 0, "Join pictures to the File nodes first"));
             }
             out = export_card::formats(ui, &mut picked, &list);
+            let stem = if name.trim().is_empty() { "texture" } else { name.trim() };
+            let (what, saves) = match out {
+                Out::File(f) => (format!("This canvas, {} ({} × {})", own, d.buf.w, d.buf.h), format!("{stem}.{}", f.ext())),
+                Out::Timelapse(f) => (format!("The recording of {own}"), format!("{stem}.{}", f.ext())),
+                Out::Booklet(f) => {
+                    let names = if f == BookFmt::Pictures && !zip { page_names(stem, pages) } else { vec![format!("{stem}.{}", f.ext())] };
+                    (crate::util::text::pl(format!("{pages} page(s), {} to {}", ends[0], ends[1])), names_line(&names))
+                }
+                Out::Board(Some(n)) => {
+                    board.iter().find(|l| l.node == n).map_or_else(Default::default, |l| (l.from.clone(), l.saves.clone()))
+                }
+                Out::Board(None) => {
+                    let all: Vec<&str> = board.iter().filter(|l| l.off.is_none()).map(|l| l.file.as_str()).collect();
+                    (crate::util::text::pl(format!("{ready} export node(s)")), all.join(", "))
+                }
+            };
+            told(ui, "What", &what);
+            told(ui, "Saves", &saves);
             let fmt = match out {
                 Out::File(f) => f,
                 Out::Timelapse(f) => {
@@ -154,6 +188,9 @@ impl Paint {
                         crate::theme::kit::switch(ui, &mut lossless, "Keep every pixel", "Larger files, for printing");
                         let why = "Every pixel is kept, so there is no quality to choose";
                         crate::theme::enabled_group(ui, !lossless, why, |ui| quality_row(ui, &mut quality));
+                    }
+                    if f == BookFmt::Pictures {
+                        crate::theme::kit::switch(ui, &mut zip, "One ZIP file", "Off: the pictures go into a folder you choose");
                     }
                     end.main(format!("Export booklet as {}…", f.label()));
                     return;
@@ -203,6 +240,7 @@ impl Paint {
         self.canvases.export_pick = (picked, quality, colour, times);
         self.lapse.timelapse_short = short;
         self.canvases.export_lossless = lossless;
+        self.canvases.export_zip = zip;
         if let Some(d) = doc.as_mut() {
             if pressed {
                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
@@ -214,7 +252,12 @@ impl Paint {
                     Out::Timelapse(f) => self.timelapse_export(d.id, n, f),
                     Out::Booklet(f) => {
                         let small = f.may_shrink() && !lossless;
-                        self.export_booklet(self.book(cx, Some(d), self.booklet_of_current(), n.to_string()), f, small.then_some(quality));
+                        let book = self.book(cx, Some(d), self.booklet_of_current(), n.to_string());
+                        if f == BookFmt::Pictures && !zip {
+                            self.send_pages(book);
+                        } else {
+                            self.export_booklet(book, f, small.then_some(quality));
+                        }
                     }
                     Out::Board(node) => self.send_files(cx, Some(d), node),
                 }
