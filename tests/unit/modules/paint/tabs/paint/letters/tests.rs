@@ -102,7 +102,7 @@ fn shots_paint_lettering() {
                 1000,
                 [236, 220, 200, 255].repeat(1_000_000),
             );
-            let mut frame = 0;
+            let (mut frame, made) = (0, made.clone());
             move |ui, gpu, rs| {
                 frame += 1;
                 if frame == 2 {
