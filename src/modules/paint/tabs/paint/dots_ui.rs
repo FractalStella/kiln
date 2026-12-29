@@ -104,7 +104,7 @@ pub(super) struct Placed {
 impl Placed {
     /// How large the dot and what is round it are: a node's dots shrink with a node seen from far.
     pub(super) fn scale(&self) -> f32 {
-        (self.words / text::SMALL).max(0.4).min(1.0)
+        (self.words / text::SMALL).min(1.0)
     }
 }
 

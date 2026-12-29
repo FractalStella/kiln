@@ -66,8 +66,10 @@ fn a_dot_that_takes_many_has_a_row_for_each_wire_and_one_more() {
     for zoom in [1.0, 0.2] {
         paint.view.zoom = zoom;
         paint.place_dots();
-        let at: Vec<f32> = paint.joined.dots.iter().filter(|d| d.end == End::Node(palette) && d.way == Way::In).map(|d| d.at.y).collect();
-        assert!(at.windows(2).all(|w| w[1] - w[0] >= DOT_R * 2.0), "the dots keep clear of each other at zoom {zoom}: {at:?}");
+        let dots: Vec<&Placed> = paint.joined.dots.iter().filter(|d| d.end == End::Node(palette) && d.way == Way::In).collect();
+        // A node's dots shrink with it.
+        let clear = dots.windows(2).all(|w| w[1].at.y - w[0].at.y >= DOT_R * 2.0 * w[0].scale());
+        assert!(clear, "the dots keep clear of each other at zoom {zoom}: {dots:?}");
         assert!(paint.joined.links.arrows.iter().all(|a| zoom < 1.0 || paint.dots_of(a).is_some()));
     }
 }
