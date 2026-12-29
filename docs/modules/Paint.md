@@ -217,6 +217,7 @@ Edit menu: Invert selection, Select layer pixels, Grow, Shrink, Feather, Border,
 
 ## New file and Ctrl+N, 2026-12-16
 - Ctrl+N inside Paint (owner 2026-12-17) opens the New canvas window and keeps the project: the canvas is added to it, and Esc or Cancel goes back to the canvas that was open. Paint claims the key with `Tab::claims_new_key`, so the shell starts no new project.
+- The New canvas window shows one list of ready-made sizes at a time (Game, Print, Screen, Retro; `Group`), opened on the list of the last size; saved sizes sit above every list. A small preview shows the canvas shape and fill.
 - File > New (also Don't save on its ask) puts the open canvases away and opens the New canvas window (`Tab::started_new`). The shell drops the shared textures only when Paint is the only open module, the same rule Open uses (`Shell::alone`); with other modules open, or Paint popped out into its own window, the canvases stay, since they share them. Shared files (sounds, meshes) are kept: they belong to the Library. When the canvases stay, a notice says why.
 
 ## Open gaps (compiled only, nothing run in the real app; see docs/status/untested.md)

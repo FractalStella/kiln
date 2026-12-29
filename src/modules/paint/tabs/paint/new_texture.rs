@@ -24,7 +24,12 @@ const LEFT_W: f32 = 230.0;
 const RIGHT_W: f32 = 380.0;
 /// The two columns with room for the gaps between them; without it the window scrolled sideways.
 const WINDOW_W: f32 = LEFT_W + RIGHT_W + theme::SPACE_L * 3.0;
-const LIST_H: f32 = 380.0;
+const LIST_H: f32 = 340.0;
+/// Width of the Width, Height and Resolution fields, the same so they line up. Wider than `size::NUMBER_W`, which
+/// is too narrow for "4800 px/in".
+const FIELD_W: f32 = 110.0;
+/// The box the canvas preview is fitted into.
+const PREVIEW: f32 = 64.0;
 const SWATCH: f32 = 26.0;
 /// The paper colour a new canvas starts with (a white page; Transparent is one click away).
 const PAPER: [u8; 3] = [255, 255, 255];
@@ -234,6 +239,31 @@ pub const SCREEN: [Preset; 6] = [
     px("4K", 3840.0, 2160.0),
     px("Phone, upright", 1080.0, 1920.0),
 ];
+/// The kinds of ready-made size, one list each, so every kind is one click away.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Group {
+    Game,
+    Print,
+    Screen,
+    Retro,
+}
+impl Group {
+    pub const ALL: [Group; 4] = [Group::Game, Group::Print, Group::Screen, Group::Retro];
+    pub fn presets(self) -> &'static [Preset] {
+        match self {
+            Group::Game => &GAME,
+            Group::Print => &PRINT,
+            Group::Screen => &SCREEN,
+            Group::Retro => &HARDWARE,
+        }
+    }
+    /// The first list that holds `size`, so the window opens on the row it has picked.
+    pub fn holding(size: Size) -> Group {
+        let holds = |g: &Group| g.presets().iter().any(|p| p.picked(size.dpi, size.orientation()) == size);
+        Group::ALL.into_iter().find(holds).unwrap_or(Group::Game)
+    }
+}
+
 /// The screens of the machines a canvas can be locked to.
 pub const HARDWARE: [Preset; retro::MACHINES.len()] = {
     let mut sizes = [const { px("", 1.0, 1.0) }; retro::MACHINES.len()];
@@ -278,6 +308,8 @@ pub struct Form {
     forgotten: Option<(usize, SavedSize)>,
     /// The ready-made size clicked last, so only its row is highlighted when two have the same size.
     preset: Option<&'static str>,
+    /// The list of ready-made sizes on show.
+    group: Group,
 }
 
 pub struct Made {
@@ -299,9 +331,11 @@ impl Form {
     pub fn new(name: String, memory: Memory) -> Self {
         let fill = memory.fill.unwrap_or(Fill::Colour(PAPER));
         let custom = if let Fill::Colour(c) = fill { c } else { PAPER };
+        let size = memory.last.unwrap_or_default();
         Self {
             name,
-            size: memory.last.unwrap_or_default(),
+            group: Group::holding(size),
+            size,
             linear: memory.linear,
             fill,
             custom,
@@ -346,8 +380,20 @@ impl Form {
     }
 
     fn presets(&mut self, ui: &mut egui::Ui) {
+        theme::segmented(
+            ui,
+            &mut self.group,
+            &[
+                (Group::Game, "Game", "Square texture sizes"),
+                (Group::Print, "Print", "Paper sizes"),
+                (Group::Screen, "Screen", "Monitor and phone sizes"),
+                (Group::Retro, "Retro", "The screens of old hardware"),
+            ],
+        );
+        ui.add_space(theme::SPACE_S);
+        // Each list scrolls from its own top.
         egui::ScrollArea::vertical()
-            .id_salt("paint_new_presets")
+            .id_salt(("paint_new_presets", self.group as u8))
             .min_scrolled_height(LIST_H)
             .max_height(LIST_H)
             .auto_shrink([false, false])
@@ -384,26 +430,26 @@ impl Form {
                     });
                 }
                 // The row clicked last wins only while it still is the form's size; typed or saved sizes light every match.
-                let all = GAME.iter().chain(&PRINT).chain(&SCREEN).chain(&HARDWARE);
-                let clicked = all
+                let list = self.group.presets();
+                let clicked = list
+                    .iter()
                     .filter(|p| self.preset == Some(p.name))
                     .any(|p| p.picked(self.size.dpi, self.size.orientation()) == self.size)
                     .then_some(self.preset)
                     .flatten();
-                for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..]), ("Old hardware", &HARDWARE[..])]
-                {
-                    theme::section(ui, title);
-                    for p in list {
-                        let size = p.picked(self.size.dpi, self.size.orientation());
-                        let picked = self.size.unit == size.unit
-                            && self.size.w == size.w
-                            && self.size.h == size.h
-                            && clicked.is_none_or(|n| n == p.name);
-                        if preset_row(ui, p.name, size, picked, row_w, self.max_side) {
-                            self.size = size;
-                            self.preset = Some(p.name);
-                            self.forgotten = None;
-                        }
+                if !self.memory.saved.is_empty() || self.forgotten.is_some() {
+                    ui.separator();
+                }
+                for p in list {
+                    let size = p.picked(self.size.dpi, self.size.orientation());
+                    let picked = self.size.unit == size.unit
+                        && self.size.w == size.w
+                        && self.size.h == size.h
+                        && clicked.is_none_or(|n| n == p.name);
+                    if preset_row(ui, p.name, size, picked, row_w, self.max_side) {
+                        self.size = size;
+                        self.preset = Some(p.name);
+                        self.forgotten = None;
                     }
                 }
             });
@@ -426,10 +472,16 @@ impl Form {
             let (d, unit) = (self.size.unit.decimals(), self.size.unit.short());
             let speed = if self.size.unit == Unit::Px { 1.0 } else { 0.1 };
             ui.label("Width");
-            ui.add(theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
+            ui.add_sized(
+                vec2(FIELD_W, theme::size::CONTROL),
+                theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")),
+            );
             ui.end_row();
             ui.label("Height");
-            ui.add(theme::drag_value(&mut self.size.h).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
+            ui.add_sized(
+                vec2(FIELD_W, theme::size::CONTROL),
+                theme::drag_value(&mut self.size.h).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")),
+            );
             ui.end_row();
 
             ui.label("Orientation");
@@ -438,16 +490,11 @@ impl Form {
 
             ui.label("Resolution");
             ui.horizontal(|ui| {
-                ui.add(theme::drag_value(&mut self.size.dpi).range(1..=4800).suffix(" px/in"))
+                ui.add_sized(vec2(FIELD_W, theme::size::CONTROL), theme::drag_value(&mut self.size.dpi).range(1..=4800).suffix(" px/in"))
                     .on_hover_text("Pixels per inch: how big the canvas prints. Sizes in mm, cm or in follow it");
-                for dpi in DPI_CHOICES {
-                    if crate::theme::kit::selectable_label(ui, self.size.dpi == dpi, dpi.to_string())
-                        .on_hover_text(format!("{dpi} pixels per inch"))
-                        .clicked()
-                    {
-                        self.size.dpi = dpi;
-                    }
-                }
+                let choices = DPI_CHOICES.map(|d| (d, d.to_string(), format!("{d} pixels per inch")));
+                let items: Vec<(u32, &str, &str)> = choices.iter().map(|(d, l, t)| (*d, l.as_str(), t.as_str())).collect();
+                theme::segmented(ui, &mut self.size.dpi, &items);
             });
             ui.end_row();
 
@@ -468,24 +515,14 @@ impl Form {
         });
 
         ui.add_space(8.0);
-        let (w, h) = self.size.px();
         let max = self.max_side;
-        if self.size.fits_within(max) {
-            let bytes = w as u64 * h as u64 * 4;
-            ui.label(
-                egui::RichText::new(format!("{w} × {h} px, {} per layer", crate::util::text::size_text(bytes)))
-                    .color(theme::TEXT_SECONDARY),
-            );
-        } else {
-            ui.label(egui::RichText::new(format!("{w} × {h} px: each side must be {MIN_SIDE} to {max} px")).color(theme::DANGER));
-        }
-
+        self.summary(ui, brush, second);
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let field = ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.save_as)
                     .hint_text("Name this size, e.g. card_front")
-                    .desired_width(RIGHT_W - 130.0),
+                    .desired_width(RIGHT_W - 122.0),
             );
             let can = !self.save_as.trim().is_empty() && self.size.fits_within(max);
             let entered = keys::takes_enter(&field);
@@ -497,6 +534,35 @@ impl Form {
                 self.save_as.clear();
                 self.remember();
             }
+        });
+    }
+
+    /// The canvas as it will come out: its shape and fill, beside the size in pixels and what a layer weighs.
+    fn summary(&self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
+        let (w, h) = self.size.px();
+        let max = self.max_side;
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW, PREVIEW), egui::Sense::hover());
+            if self.size.fits_within(max) {
+                paint_fill(ui.painter(), preview_rect(rect, w, h), self.fill);
+                ui.painter().rect_stroke(
+                    preview_rect(rect, w, h),
+                    0.0,
+                    egui::Stroke::new(1.0, theme::SEPARATOR),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            ui.vertical(|ui| {
+                if self.size.fits_within(max) {
+                    let bytes = w as u64 * h as u64 * 4;
+                    ui.label(egui::RichText::new(format!("{w} × {h} px")).color(theme::TEXT));
+                    let detail = format!("{}, {} per layer", fill_name(self.fill, brush, second), crate::util::text::size_text(bytes));
+                    ui.label(egui::RichText::new(detail).color(theme::TEXT_SECONDARY));
+                } else {
+                    let why = format!("{w} × {h} px: each side must be {MIN_SIDE} to {max} px");
+                    ui.label(egui::RichText::new(why).color(theme::DANGER));
+                }
+            });
         });
     }
 
@@ -530,29 +596,17 @@ impl Form {
     }
 
     fn fills(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
-        let choices: [(Fill, &str); 6] = [
-            (Fill::Clear, "Transparent"),
-            (Fill::Colour(PAPER), "White"),
-            (Fill::Colour([0, 0, 0]), "Black"),
-            (Fill::Colour(brush), "Brush colour"),
-            (Fill::Colour(second), "Second colour"),
-            (Fill::Noise, "Grey noise"),
-        ];
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                for (fill, name) in choices {
-                    if swatch(ui, fill, self.fill == fill).on_hover_text(name).clicked() {
-                        self.fill = fill;
-                    }
+        ui.horizontal(|ui| {
+            for (fill, name) in fill_choices(brush, second) {
+                if swatch(ui, fill, self.fill == fill).on_hover_text(name).clicked() {
+                    self.fill = fill;
                 }
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new("Other").size(theme::text::SMALL).color(theme::TEXT_MUTED));
-                if crate::ui::colour::button(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
-                    self.fill = Fill::Colour(self.custom);
-                }
-            });
-            let named = choices.iter().find(|c| c.0 == self.fill).map_or("Picked colour", |c| c.1);
-            ui.label(egui::RichText::new(named).size(theme::text::SMALL).color(theme::TEXT_MUTED));
+            }
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new("Other").size(theme::text::SMALL).color(theme::TEXT_MUTED));
+            if crate::ui::colour::button(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
+                self.fill = Fill::Colour(self.custom);
+            }
         });
     }
 
@@ -595,19 +649,42 @@ fn preset_row(ui: &mut egui::Ui, name: &str, size: Size, picked: bool, width: f3
     .inner
 }
 
+/// The fills offered as swatches, with their names.
+fn fill_choices(brush: [u8; 3], second: [u8; 3]) -> [(Fill, &'static str); 6] {
+    [
+        (Fill::Clear, "Transparent"),
+        (Fill::Colour(PAPER), "White"),
+        (Fill::Colour([0, 0, 0]), "Black"),
+        (Fill::Colour(brush), "Brush colour"),
+        (Fill::Colour(second), "Second colour"),
+        (Fill::Noise, "Grey noise"),
+    ]
+}
+
+fn fill_name(fill: Fill, brush: [u8; 3], second: [u8; 3]) -> &'static str {
+    fill_choices(brush, second).iter().find(|c| c.0 == fill).map_or("Picked colour", |c| c.1)
+}
+
+/// The largest rect of a `w` by `h` canvas in the middle of `room`, at least 2 points on each side.
+fn preview_rect(room: Rect, w: i32, h: i32) -> Rect {
+    let k = (room.width() / w.max(1) as f32).min(room.height() / h.max(1) as f32);
+    Rect::from_center_size(room.center(), vec2((w as f32 * k).max(2.0), (h as f32 * k).max(2.0)))
+}
+
+fn paint_fill(p: &egui::Painter, area: Rect, fill: Fill) {
+    match fill {
+        Fill::Clear => crate::ui::colour::swatch(p, area, Some([0; 4])),
+        Fill::Colour(c) => crate::ui::colour::swatch(p, area, Some(crate::ui::colour::opaque(c))),
+        Fill::Noise => noise_swatch(p, area),
+    };
+}
+
 fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
     let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(SWATCH, SWATCH), egui::Sense::click(), "Colour swatch");
     let p = ui.painter();
-    let inner = rect.shrink(3.0);
-    match fill {
-        Fill::Clear => crate::ui::colour::swatch(p, inner, Some([0; 4])),
-        Fill::Colour(c) => {
-            crate::ui::colour::swatch(p, inner, Some(crate::ui::colour::opaque(c)));
-        }
-        Fill::Noise => noise_swatch(p, inner),
-    }
+    paint_fill(p, rect.shrink(3.0), fill);
     let ring = if picked {
-        theme::ACCENT
+        theme::SELECTED_EDGE
     } else if r.hovered() {
         theme::TEXT_MUTED
     } else {
@@ -621,10 +698,10 @@ fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
 fn noise_swatch(p: &egui::Painter, area: Rect) {
     const CELLS: usize = 4;
     const SHADES: [u8; 16] = [96, 160, 128, 64, 192, 112, 144, 80, 136, 72, 176, 104, 88, 152, 120, 168];
-    let cell = area.width() / CELLS as f32;
+    let cell = vec2(area.width(), area.height()) / CELLS as f32;
     for (i, g) in SHADES.iter().enumerate() {
-        let at = area.min + vec2((i % CELLS) as f32 * cell, (i / CELLS) as f32 * cell);
-        p.rect_filled(Rect::from_min_size(at, vec2(cell, cell)), 0.0, Color32::from_gray(*g)); // not a role: picture (grey noise cells)
+        let at = area.min + vec2((i % CELLS) as f32 * cell.x, (i / CELLS) as f32 * cell.y);
+        p.rect_filled(Rect::from_min_size(at, cell), 0.0, Color32::from_gray(*g)); // not a role: picture (grey noise cells)
     }
 }
 
