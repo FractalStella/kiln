@@ -92,7 +92,6 @@ Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes ba
   6. Split the `Paint` struct (~145 fields) into parts, last, in small PRs (owner approved the order).
   Also: move the Paint-only `tool_pins` flag out of the shared `library::Shelf`.
 - Paint tool column (card 226): a dragged tool joins the target's group; a group of its own is a row in its right-click menu, not yet a drop in the gap between groups. A moved tool keeps its own group colour among the others.
-- Paint text tool (low priority, owner 2026-12-15): add text boxes and make it fast (currently too bare and laggy).
 - Forge engine page (design review 2026-12-11): `Tone::Gold` maps to DECORATION, not WARNING (forge_ui.rs), yet warning callouts use it; fix it in Tone, not per call. The page subtitle says "with Godot inside", against the identity test (Godot never named).
 - tools/kitcheck.sh hides "not declared in the current scope" parse errors (line 14), so an undeclared `speaker_id` in events.gd reached release and broke the beta.4 test run (2026-12-11). Narrow the filter so real undeclared names fail.
 - Forge, not built yet: 3D mesh, shader-graph and skeleton editors, AnimationTree, parts of the kits, the character creator.
@@ -116,11 +115,13 @@ Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes ba
 - Trail kind (`Trail3D`, Godot 4.8 only) was removed from the Forge catalog; add it back when Kiln moves to Godot 4.8.
 - QA-0126 follow-ups: look at the brush panel and Forge's inspector class bands on screen (both now use kit::Fold); move Pencil, Dither, Spray, Smudge, Blur, Fill and Wand rows in tool_panel.rs to BarSlider so the dock has one slider style; Mirror X and Y share one icon.
 - Paint colour (QA-0171, QA-0200 leftovers): alpha in swatches (the brush colour has no alpha yet; needs an alpha field in the brush model) and a gamut mask (QA-0200). Navigator (QA-0173) is a floating card, not a dock: it cannot be moved or saved yet.
-0. Paint follow-ups from the 2026-12-15 card run (details in docs/modules/Paint.md, "Open Paint cards"): QA-0209 next stage (16-bit/float canvas, per-canvas working space, soft proofing); text layer move/transform and the QA-0045 transparent-text regression; layer masks linked to Move/transform and PSD mask records; layer effects in PSD export and on folders; adjustment layers (QA-0195 alternative); brush sets per tool (QA-0191).
+0. Paint follow-ups from the 2026-12-15 card run (details in docs/modules/Paint.md, "Open Paint cards"): QA-0209 next stage (16-bit/float canvas, per-canvas working space, soft proofing); layer masks linked to Move/transform and PSD mask records; layer effects in PSD export and on folders; adjustment layers (QA-0195 alternative); brush sets per tool (QA-0191).
 - Fonts (PR #143, branch claude/project-thread-r7erhq): next, in order: Glyph and Spacing tabs; Edit glyph, Ligatures row, At game sizes and Used in in the Glyph dock; Font info fields (Family, Style, Author, Licence, kerning, baseline, overshoot) once the font file stores them; module bar Saved state and undo/redo. Owner decisions pending: whether the Font info fallback toggle goes (duplicate of the type-test checkbox), and checkbox versus toggle for the fallback setting.
 
 QA-0220 Paint UI, left (critique parts 5 and 8, docs/design/paint-ui): a lint baseline for the other modules. Not done on purpose: the Navigator floating card next to its dock tab (one way to do each action: ask Fractal which stays), the Shortcuts window (shared, resizable, keeps its own frame).
 
-## Later: Paint text tool (owner 2026-12-17)
-Hidden for now: no tool button (`Hidden::TextTool` in `tools::HIDDEN`: no column button, key or palette entry); the code stays (text_edit.rs, layers/text_layer.rs, text layers in saved files still load and show). Done and kept: typing lag fix (cached font and layout, `paint_rect` redraws only the changed boxes), move grip, kind chip on layer thumbnails. When it comes back: a proper text tool (editable text layers, letter spacing, bold/italic, on-canvas selection and transform handles) as asked. A transparent main colour then cuts the text out again (QA-0045; lost when text became layers, owner 2026-12-26: wait for the tool).
+## Paint text and panels: later (tools built 2026-12-29)
+- A transparent main colour cuts the text out of the picture again (QA-0045; lost when text became layers).
+- Panel layers get their own kind and icon in the Layers dock (waits for PR 428).
+- PSD files: write text layers as text, not only as pixels.
 - Paint (from card 225): pinned brushes and their keys are not listed in F1 (they are not actions). The six former tools lost their F1 rows; add the pins there.
