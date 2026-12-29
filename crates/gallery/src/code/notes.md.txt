@@ -1,0 +1,12 @@
+# Notes
+
+The **forest** comes first. Use `jump(320.0)` for the wide gap.
+
+- draw the mountains
+- a song for the cave
+
+> Keep it short.
+
+```
+speed = 220
+```

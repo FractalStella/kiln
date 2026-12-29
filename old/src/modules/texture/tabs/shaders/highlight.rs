@@ -15,47 +15,7 @@ pub enum Tok {
     Func,
 }
 
-const KW: &[&str] = &[
-    "shader_type",
-    "render_mode",
-    "uniform",
-    "varying",
-    "const",
-    "void",
-    "return",
-    "if",
-    "else",
-    "for",
-    "while",
-    "discard",
-    "in",
-    "out",
-    "inout",
-    "flat",
-    "smooth",
-    "lowp",
-    "mediump",
-    "highp",
-    "group_uniforms",
-];
-const TY: &[&str] = &[
-    "float",
-    "int",
-    "uint",
-    "bool",
-    "vec2",
-    "vec3",
-    "vec4",
-    "ivec2",
-    "ivec3",
-    "ivec4",
-    "mat2",
-    "mat3",
-    "mat4",
-    "sampler2D",
-    "sampler3D",
-    "samplerCube",
-];
+// The keywords and types are in crates/code/src/language.rs (`SHADER`).
 const BI: &[&str] = &[
     "VERTEX",
     "UV",

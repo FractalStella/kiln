@@ -41,6 +41,14 @@ pub fn select_from(ctx: &Context, id: Id, keep: usize) {
     ctx.memory_mut(|m| m.request_focus(id));
 }
 
+/// Says that `id`, a control that is no [`crate::Field`], is one the user types in: while it has the keyboard, no screen
+/// hears the keys.
+pub fn types_in(ctx: &Context, id: Id) {
+    if TextEdit::load_state(ctx, id).is_none() {
+        TextEdit::store_state(ctx, id, Default::default());
+    }
+}
+
 /// What one of Kiln's windows on the desktop has open.
 #[derive(Default)]
 struct Open {

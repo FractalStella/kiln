@@ -1,0 +1,18 @@
+[package]
+name = "kiln_code"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+kiln_base = { path = "../base" }
+kiln_controls = { path = "../controls" }
+kiln_look = { path = "../look" }
+kiln_undo = { path = "../undo" }
+regex = "1"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+egui_kittest = "0.38.1"

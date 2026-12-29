@@ -14,7 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
-| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
+| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`, `code/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
@@ -29,6 +29,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
 | rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`) |
+| regex | 1.13 | MIT or Apache-2.0 | patterns in text | find and replace in code (`code::find`) |
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`) |
 | semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`) |
@@ -42,6 +43,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | tempfile | 3.27 | MIT or Apache-2.0 | temporary files that clean up after themselves | safe saves (`base::files::save_file`), texts for git to merge (`git::merge`), the list of files for a commit in a larger repository (`git::commit`), downloads that are not whole yet (`downloads::get`), and folders for the tests of every piece, builds that are not finished (`publish::build`) |
 | time | 0.3 | MIT or Apache-2.0 | calendar dates | day numbers and dates (`base::time`) |
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
+| unicode-segmentation | 1.14 | MIT or Apache-2.0 | what people see as one letter | moving past and deleting an accent or an emoji whole (`code::letters`) |
 | ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub and making a repository (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |

@@ -30,6 +30,19 @@ pub fn at_chosen(ui: &Ui, rect: Rect, id: Id, role: Role, name: &str, chosen: bo
     resp
 }
 
+/// A place that is typed in and draws its text itself: the code editor. `text` is what a screen reader reads out of it.
+/// While it has the keyboard, no screen hears the keys.
+pub fn text_at(ui: &Ui, rect: Rect, id: Id, name: &str, can_change: bool, text: &str) -> Response {
+    let resp = ui.interact(rect, id, Sense::click_and_drag());
+    crate::keyboard::types_in(ui.ctx(), id);
+    resp.widget_info(|| {
+        let mut info = WidgetInfo::text_edit(ui.is_enabled() && can_change, text, text, "");
+        info.label = Some(name.to_owned());
+        info
+    });
+    resp
+}
+
 /// Names a control made with `ui.interact`.
 pub fn say(ui: &Ui, resp: &Response, name: &str) {
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), name));

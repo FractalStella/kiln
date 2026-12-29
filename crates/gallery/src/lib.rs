@@ -1,5 +1,5 @@
 //! Every control Kiln has on one page, in every state, to look at and try, all the panels and bars on another, and
-//! the work areas on a third: the gallery.
+//! the work areas on a third, and the code editor on a fourth: the gallery.
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
@@ -7,6 +7,7 @@
 //!   decide, not for this folder.
 //! - The tests in `tests/every_control.rs` draw this page, so what is here is also checked: names, text that is cut off,
 //!   things that move under the pointer.
+pub mod code;
 mod lists;
 mod messages;
 pub mod panels;
@@ -15,6 +16,7 @@ mod press;
 mod set;
 pub mod work;
 
+use code::CodePage;
 use egui::output::OutputEvent;
 use egui::{Id, ScrollArea, Ui, UiBuilder, vec2};
 use kiln_controls::list::view::ListMode;
@@ -54,6 +56,7 @@ pub struct Gallery {
     pub page: Page,
     pub panels: PanelsPage,
     pub work: WorkPage,
+    pub code: CodePage,
 }
 
 /// The pages of the gallery.
@@ -63,6 +66,7 @@ pub enum Page {
     Controls,
     Panels,
     Work,
+    Code,
 }
 
 /// What can float over the page.
@@ -99,6 +103,7 @@ impl Default for Gallery {
             page: Page::default(),
             panels: PanelsPage::default(),
             work: WorkPage::default(),
+            code: CodePage::default(),
         }
     }
 }
@@ -135,6 +140,7 @@ impl Gallery {
         match self.page {
             Page::Panels => return self.panels.show(ui),
             Page::Work => return self.work.show(ui),
+            Page::Code => return self.code.show(ui),
             Page::Controls => {}
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -166,7 +172,7 @@ impl Gallery {
     /// Which page shows, and what was pressed, so a button that has nothing to do shows that it works.
     fn top(&mut self, ui: &mut Ui) {
         egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| {
-            let pages = [(Page::Controls, "Controls"), (Page::Panels, "Panels"), (Page::Work, "Work areas")];
+            let pages = [(Page::Controls, "Controls"), (Page::Panels, "Panels"), (Page::Work, "Work areas"), (Page::Code, "Code")];
             choice::row(ui, &mut self.page, &pages.map(|(page, name)| choice::Choice::new(page, name)));
             if self.page != Page::Controls {
                 return;

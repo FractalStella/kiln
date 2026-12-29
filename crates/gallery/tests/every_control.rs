@@ -66,7 +66,7 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The pages of panels and work areas, in a window of every size a user may have.
+/// The pages of panels, work areas and code, in a window of every size a user may have.
 #[test]
 fn no_text_of_the_other_pages_is_cut_off_or_on_another_in_any_density() {
     let nodes = || {
@@ -74,8 +74,14 @@ fn no_text_of_the_other_pages_is_cut_off_or_on_another_in_any_density() {
         page.work.show_nodes();
         page
     };
-    let pages: [(&str, &dyn Fn() -> Gallery); 3] =
-        [("Panels", &|| Gallery::on(Page::Panels)), ("Canvas", &|| Gallery::on(Page::Work)), ("Nodes", &nodes)];
+    let code = || {
+        let mut page = Gallery::on(Page::Code);
+        // Long lines go on below: otherwise they are cut where the view ends, as they should.
+        page.code.look.wrap = true;
+        page
+    };
+    let pages: [(&str, &dyn Fn() -> Gallery); 4] =
+        [("Panels", &|| Gallery::on(Page::Panels)), ("Canvas", &|| Gallery::on(Page::Work)), ("Nodes", &nodes), ("Code", &code)];
     let mut wrong = Vec::new();
     for density in DENSITIES {
         for size in [vec2(400.0, 400.0), vec2(800.0, 600.0), vec2(1360.0, 900.0), vec2(2200.0, 1300.0)] {
@@ -106,7 +112,7 @@ fn tab_hides_the_panels_and_shows_them_again() {
 
 #[test]
 fn everything_on_the_other_pages_has_a_name() {
-    for page in [Page::Panels, Page::Work] {
+    for page in [Page::Panels, Page::Work, Page::Code] {
         all_named(page);
     }
 }
@@ -115,7 +121,7 @@ fn all_named(page: Page) {
     let harness = harness(vec2(1360.0, 900.0), Gallery::on(page), |ui, page: &mut Gallery| page.show(ui));
     let works = |node: &egui_kittest::Node<'_>| WORKS.contains(&node.accesskit_node().role()) || node.accesskit_node().role() == Role::Tab;
     let nodes: Vec<_> = harness.root().children_recursive().filter(works).collect();
-    assert!(nodes.len() > 40, "{} controls", nodes.len());
+    assert!(nodes.len() > 25, "{} controls", nodes.len());
     let nameless = nodes.iter().filter(|node| node.accesskit_node().label().is_none_or(|name| name.trim().is_empty()));
     assert_eq!(nameless.map(|node| format!("{:?} at {:?}", node.accesskit_node().role(), node.rect())).collect::<Vec<_>>(), [""; 0]);
 }

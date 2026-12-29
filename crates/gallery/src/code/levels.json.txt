@@ -1,0 +1,7 @@
+{
+    "levels": [
+        { "name": "Forest", "hearts": 3, "dark": false },
+        { "name": "Cave", "hearts": 2, "dark": true }
+    ],
+    "first": "Forest"
+}

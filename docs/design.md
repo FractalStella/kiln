@@ -180,3 +180,22 @@ They are in `crates/work`: the canvas, the nodes, the timeline and its graph, cu
 | show sound or film over time | `time::TimeView`, `time::ruler` and `time::playhead`, with lanes of its own |
 | say how one value answers another | `curve::CurveView` |
 | set colours from one to the next | `gradient::Editor`, `gradient::ready_made` |
+
+## Code
+The editor is in `crates/code`. Every module that shows code uses it, also for code that can only be read (`Editor::read_only`).
+
+- **The text keeps its own undo**, as one step for a while of typing: a pause, a click or a move of the caret ends it. How long the pause is, is a setting.
+- **Every key does the same** with one caret, several carets and a selection. A new key goes into `Text` first (`crates/code/src/typing.rs`), where it is tested without a screen.
+- **Only lines in view are laid out.** Nothing that is done for every picture may go through the whole text.
+- **Colours** come from the table of the language, and from a language server for one version of the text (`Exact`). The user picks one of three themes; their colours are the only ones that are no roles. Code that does nothing is weaker than other text may be.
+- **The left edge**, from the left: bookmark and changed lines, breakpoint (another colour when it only stops at times), mistake, number, fold. A click sets a breakpoint, on the right of the number it folds.
+- **Mistakes** are underlined, have a dot at the left, stand on the map, and say what is wrong beside their line. Not on the line that is being typed. The worst one of a line is the one shown.
+- **Suggestions** stand under the caret, the call that is being typed above it. The list takes up, down, Enter, Tab and Esc before the editor hears them (`suggest::keys`).
+- Esc closes one thing at a time: the list, the extra carets, the find bar.
+
+| To | Use |
+|---|---|
+| show or edit code | `Editor`, with a `Text` and `Marks` |
+| change a text from code | `Text::edit`, or `Text::become_text` when a formatter gives all of it |
+| find in a text without the bar | `find::Finder` |
+| say something about a word | `tips::Tip` in `Marks::tips` |

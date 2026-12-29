@@ -1,0 +1,32 @@
+class_name Player
+extends CharacterBody2D
+## The hero. Walks, jumps and loses hearts.
+
+signal died
+@export var speed := 220.0
+@export var hearts: int = 3
+
+func _physics_process(delta: float) -> void:
+	var direction := Input.get_axis("left", "right")
+	velocity.x = direction * speed
+	if is_on_floor() and Input.is_action_just_pressed("jump"):
+		jump(320.0)
+	velocity.y += 980.0 * delta
+	move_and_slide()
+
+func jump(height: float) -> void:
+	velocity.y = -heigth # up is less
+	$Sounds/Jump.play()
+
+func hurt(amount: int) -> void:
+	hearts = max(hearts - amount, 0)
+	# TODO: blink for a second
+	if hearts == 0:
+		died.emit()
+		for child in get_children():
+			if child is AnimatedSprite2D:
+				child.play("fall")
+	var unused = [1, 2, [3, 4]]
+
+func greet() -> String:
+	return "Héllo 👋"

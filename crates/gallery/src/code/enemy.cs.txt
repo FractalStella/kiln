@@ -1,0 +1,18 @@
+using Godot;
+
+/* Walks up and down
+   until it meets the player. */
+public partial class Enemy : CharacterBody2D
+{
+    [Export] public float Speed { get; set; } = 80f;
+
+    public override void _Process(double delta)
+    {
+        if (IsOnWall())
+        {
+            Speed = -Speed;
+        }
+        Velocity = new Vector2(Speed, 0);
+        MoveAndSlide();
+    }
+}

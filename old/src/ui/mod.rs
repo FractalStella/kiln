@@ -1,5 +1,5 @@
 // The controls (buttons, menus, dialogs, windows, tabs, lists, the colour picker, dates, tips) are in crates/controls.
-// The canvas, nodes, timeline, curves, gradients and the history list are in crates/work, undo is in crates/undo.
+// The canvas, nodes, timeline, curves, gradients and the history list are in crates/work, undo is in crates/undo, the code editor in crates/code.
 pub mod actions;
 pub mod background;
 pub mod canvas2d;
@@ -18,7 +18,6 @@ pub mod open_items;
 pub mod search;
 pub mod shortcuts_window;
 pub mod theme;
-pub mod tip;
 pub mod usage;
 pub mod window;
 pub mod words;
