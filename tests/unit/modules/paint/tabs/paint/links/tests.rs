@@ -176,3 +176,13 @@ fn pictures_go_round_in_no_circle_but_guides_may() {
     // The reading order has nothing to do with it.
     assert!(l.connect(End::Canvas(3), End::Canvas(1)).is_ok());
 }
+
+/// Shades held a canvas and a palette in old boards, and showed the palette's colours.
+#[test]
+fn an_old_board_keeps_the_palette_of_its_shades() {
+    let mut l = Links::default();
+    let (palette, shades) = (l.add_node(Kind::Palette, [0, 0], 100), l.add_node(Kind::Shades, [0, 0], 100));
+    l.arrows = vec![Arrow::new(End::Node(palette), End::Node(shades)), Arrow::new(End::Canvas(1), End::Node(shades))];
+    l.tidy(|_| true);
+    assert_eq!(l.inputs(shades).collect::<Vec<_>>(), [End::Node(palette)]);
+}

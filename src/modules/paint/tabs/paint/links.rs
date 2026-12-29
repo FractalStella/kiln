@@ -251,7 +251,10 @@ impl Links {
     /// Drops what a saved file names that is not there, and arrows that break the rules.
     pub fn tidy(&mut self, there: impl Fn(u32) -> bool) {
         self.roles.retain(|id, _| there(*id));
-        for a in std::mem::take(&mut self.arrows) {
+        let mut arrows = std::mem::take(&mut self.arrows);
+        // Shades once held a canvas and a palette, and used the palette. Its dot holds one wire now, the last to come.
+        arrows.sort_by_key(|a| matches!(a.from, End::Node(_)));
+        for a in arrows {
             let known = |e: End| match e {
                 End::Canvas(id) => there(id),
                 End::Node(id) => self.node(id).is_some(),
