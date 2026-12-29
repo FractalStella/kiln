@@ -269,9 +269,9 @@ impl Stack {
             .filter(|&j| self.list[j].shown && self.list[j].has_pixels() && self.list[j].flats.is_none() && !self.hidden_by_folder(j))
             .collect()
     }
-    /// The reference layer, which holds the lines when there is one, whether it is the current layer or not.
+    /// The reference layer, which holds the lines when there is one.
     fn line_reference(&self) -> Option<usize> {
-        self.list.iter().position(|l| l.reference && l.has_pixels() && l.flats.is_none())
+        self.reference().filter(|k| self.list[*k].has_pixels() && self.list[*k].flats.is_none())
     }
     /// The lines of the flats layer `k`: the reference layer, else every shown layer over it (or under it, `Flats::below`).
     /// None when there are none.

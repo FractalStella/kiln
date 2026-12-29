@@ -72,6 +72,9 @@ impl Job {
 struct Work {
     read: Option<Read>,
     slot: Option<Pending<Option<Made>>>,
+    began: Option<Instant>,
+    /// There were no lines the last time, and the user was told.
+    lineless: bool,
 }
 
 /// The work on each flats layer, by canvas and layer.
@@ -80,6 +83,16 @@ pub(super) struct Scribbles {
     works: HashMap<(u32, u32), Work>,
     /// The tool bar's Update was pressed, where the canvas is not at hand.
     pub(super) again: bool,
+    /// The canvas has flats to update, for the tool bar.
+    pub(super) there: bool,
+}
+
+impl Scribbles {
+    /// How long until the work under way has taken so long that the status bar says so; None without any.
+    pub(super) fn shows_in(&self) -> Option<Duration> {
+        let busy = self.works.values().filter(|w| w.slot.is_some());
+        busy.filter_map(|w| w.began).map(|t| background::SLOW.saturating_sub(t.elapsed())).min()
+    }
 }
 
 impl Paint {
@@ -96,7 +109,7 @@ impl Paint {
     pub(super) fn scribble_begin(&mut self, d: &mut Doc, at: P, button: u8) {
         let target = d.stack.flats_target().map(|k| &d.stack.list[k]);
         if target.is_some_and(|l| l.lock_pixels) {
-            self.status = "The flats layer's pixels are locked: unlock them in the Layers panel".into();
+            self.status = LOCKED.into();
             return;
         }
         if target.is_some_and(|l| !l.shown) {
@@ -155,7 +168,10 @@ impl Paint {
                     None => {
                         // Tried again with the next stroke, not every frame.
                         d.stack.list[k].flats_fit();
-                        self.status = "The colours could not be worked out".into();
+                        self.status = format!(
+                            "The colours of {} could not be worked out: scribble again or press Update flats",
+                            d.stack.list[k].name
+                        );
                     }
                 }
             }
@@ -164,17 +180,25 @@ impl Paint {
             }
             let Some(flats) = d.stack.list[k].flats_due().cloned() else { continue };
             match Job::new(d, k, flats, work.read.as_ref()) {
-                Some(job) => work.slot = Some(background::start(move || job.run())),
+                Some(job) => {
+                    work.slot = Some(background::start(move || job.run()));
+                    (work.began, work.lineless) = (Some(Instant::now()), false);
+                }
+                // Its lines may be hidden, or on a frame that is not shown: it waits for them.
                 None => {
-                    d.stack.list[k].flats_fit();
-                    self.status = "This flats layer has no lines to follow: show the layer they are on, or make it the reference".into();
+                    if self.tool == Tool::Flats && !std::mem::replace(&mut work.lineless, true) {
+                        self.status =
+                            "This flats layer has no lines to follow: show the layer they are on, or make it the reference".into();
+                    }
                 }
             }
         }
         // The lines as read are as big as the picture: they are kept while the tool is in hand.
         let (id, in_use) = (d.id, self.tool == Tool::Flats);
         let there = |uid: u32| d.stack.list.iter().any(|l| l.uid == uid);
-        self.scribbles.works.retain(|(doc, uid), w| w.slot.is_some() || (in_use && *doc == id && there(*uid)));
+        self.scribbles
+            .works
+            .retain(|(doc, uid), w| if *doc == id { there(*uid) && (in_use || w.slot.is_some()) } else { w.slot.is_some() });
     }
     fn scribbles_show(d: &mut Doc, work: &mut Work, uid: u32, made: Made) {
         work.read = Some(made.lines);
@@ -195,12 +219,15 @@ impl Paint {
             }
         }
     }
-    /// Reads the lines again and colours the flats layer anew, for lines that changed since the last scribble.
+    /// Reads the lines again and colours the flats layer anew, for lines that changed since the last scribble. No undo step:
+    /// the colours follow the lines and scribbles there are, and undoing those brings back what they made.
     fn scribbles_again(&mut self, d: &mut Doc) {
-        match d.stack.flats_target() {
-            Some(k) => d.stack.list[k].flats_stale(),
-            None => self.status = "Scribble a colour over some lines first".into(),
+        let Some(k) = d.stack.flats_target() else { return };
+        if d.stack.list[k].lock_pixels {
+            self.status = LOCKED.into();
+            return;
         }
+        d.stack.list[k].flats_stale();
     }
 
     /// The stroke being drawn, and the middle lines of those there are.
@@ -253,6 +280,7 @@ impl Paint {
     }
 }
 
+const LOCKED: &str = "The flats layer's pixels are locked: unlock them in the Layers panel";
 /// How wide a scribble's middle line shows, in points; its dashes when it means empty; and how strongly a stroke without a
 /// colour shows.
 const MIDDLE_W: f32 = 1.5;

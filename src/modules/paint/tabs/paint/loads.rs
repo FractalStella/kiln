@@ -29,6 +29,7 @@ impl Paint {
         colour: file_formats::ExportColour,
         times: u32,
     ) {
+        self.scribbles_settle(doc);
         let n = format!("{name}.{}", fmt.ext());
         let (label, ext) = (fmt.label(), fmt.ext());
         // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).

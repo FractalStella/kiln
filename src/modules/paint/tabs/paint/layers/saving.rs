@@ -68,6 +68,10 @@ impl Stack {
         let layer = |l: &Layer| {
             let mut saved = Meta::of(l).json(self.index_of(l.parent));
             saved["open"] = l.open.into();
+            // Its colours were still being worked out: opened again, they are.
+            if l.flats_due().is_some() {
+                saved["flats_due"] = true.into();
+            }
             saved
         };
         let layers: Vec<serde_json::Value> = self.list.iter().map(layer).collect();
@@ -133,7 +137,9 @@ impl Stack {
             stack.next += 1;
             let mut l = Layer::plain(stack.next, "");
             Meta::read(stack.next, m).put(&mut l);
-            l.flats_fit();
+            if m["flats_due"].as_bool() != Some(true) {
+                l.flats_fit();
+            }
             l.open = m["open"].as_bool().unwrap_or(true);
             let buf = read(k);
             any |= buf.is_some();

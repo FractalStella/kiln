@@ -1,4 +1,3 @@
-use super::super::layers::LayerKind;
 use super::*;
 
 /// A made-up sketch, `(w, h)` big: a figure with gaps in its lines, drawn in a few loose strokes.
@@ -92,7 +91,7 @@ fn scribbles_become_flats_through_the_real_tab() {
     let d = &mut doc;
     scribble_all(&mut paint, d);
     assert_eq!(d.stack.list.len(), 2, "every scribble goes to one flats layer");
-    assert_eq!(d.stack.list[d.stack.active].kind(), LayerKind::Flats);
+    assert_eq!(d.stack.list[d.stack.active].kind(), layers::LayerKind::Flats);
     paint.scribbles_settle(d);
     let at = |d: &Doc, x: f32, y: f32| d.buf.get((x * 400.0) as i32, (y * 500.0) as i32);
     let solid = |c: [u8; 3]| [c[0], c[1], c[2], 255];

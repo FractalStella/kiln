@@ -145,6 +145,7 @@ impl Paint {
         } else {
             (shown.as_str(), crate::theme::ACCENT, pic)
         };
+        self.scribbles.there = doc.as_ref().is_some_and(|d| d.stack.flats_target().is_some());
         self.rules.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
@@ -474,11 +475,14 @@ impl Paint {
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither: ordered, for pixel art"),
             Tool::Flats => {
-                switch(ui, &mut self.opts.show_scribbles, "eye", "Show the scribbles while this tool is in hand");
+                let rubbing = self.opts.scribble == super::scribbles::Does::Rub;
+                crate::theme::enabled_group(ui, !rubbing, "The scribbles always show while you rub them out", |ui| {
+                    switch(ui, &mut self.opts.show_scribbles, "eye", "Show the scribbles while this tool is in hand");
+                });
                 let tip = "Follow the lines again, after you changed them (a new scribble does it too)";
-                if crate::theme::icon_text_button(ui, "sync", "Update", false, tip).clicked() {
-                    self.scribbles.again = true;
-                }
+                let update = |ui: &mut egui::Ui| crate::theme::icon_text_button(ui, "sync", "Update flats", false, tip).clicked();
+                self.scribbles.again |=
+                    crate::theme::enabled_group(ui, self.scribbles.there, "Scribble a colour over some lines first", update).inner;
             }
             Tool::Move => {
                 let tip = "Auto-select layer: a press takes the topmost layer with paint under the pointer";

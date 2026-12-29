@@ -221,3 +221,24 @@ fn rasterized_flats_take_paint() {
     assert_eq!(s.why_not(Edit::Paint), None);
     assert_eq!(at(&s, 0, &live, 30, 60), solid(RED));
 }
+
+#[test]
+fn scribbles_saved_before_their_colours_get_them_when_opened() {
+    let (mut s, mut live) = canvas(false);
+    s.add_flats(&mut live, scribble(RED, 30.0));
+    let (meta, pictures) = s.save(&live).unwrap().unwrap();
+    let (back, _) = Stack::load(&meta, &pictures, &s.flat(&live), SIDE, SIDE).unwrap();
+    assert!(back.list[0].flats_due().is_some());
+}
+
+#[test]
+fn an_applied_mask_makes_flats_ordinary_pixels() {
+    let (mut s, mut live) = canvas(false);
+    s.add_flats(&mut live, scribble(RED, 30.0));
+    work(&mut s, &mut live);
+    s.add_mask(&mut live, None);
+    s.apply_mask(&mut live);
+    assert_eq!(s.list[0].kind(), LayerKind::Pixels, "made again, the colours would come back from under the mask");
+    s.undo(&mut live);
+    assert_eq!(s.list[0].kind(), LayerKind::Flats);
+}

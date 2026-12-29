@@ -326,7 +326,11 @@ impl Stack {
     /// The reference layer (Fill and the wand search its picture), when one is set and is not the current layer: its
     /// pixels are then in `list[k].buf`.
     pub fn reference_at(&self) -> Option<usize> {
-        self.list.iter().position(|l| l.reference && !l.folder).filter(|k| *k != self.active)
+        self.reference().filter(|k| *k != self.active)
+    }
+    /// The reference layer, the current layer or not.
+    fn reference(&self) -> Option<usize> {
+        self.list.iter().position(|l| l.reference && !l.folder)
     }
     pub fn simple(&self) -> bool {
         self.list.len() == 1 && self.list[0].is_plain()
