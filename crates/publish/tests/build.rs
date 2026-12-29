@@ -47,6 +47,8 @@ fn a_zip_holds_the_build_without_kilns_mark() {
     let mut read = zip::ZipArchive::new(fs::File::open(&zip).unwrap()).unwrap();
     let names: Vec<String> = (0..read.len()).map(|n| read.by_index(n).unwrap().name().unwrap().to_string()).collect();
     assert_eq!(names, ["data/a.pck", "game"]);
+    // Windows does not replace a file that is open.
+    drop(read);
     let old = fs::read(&zip).unwrap();
     fs::write(build.join("game"), "newer").unwrap();
     // The log is called while the zip is written: nothing has its name until it is whole.
