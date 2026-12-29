@@ -569,6 +569,8 @@ impl Stack {
             }
             if let Some(t) = l.text.as_mut() {
                 t.reframe([1.0; 2], [dx as f32, dy as f32]);
+                // What was off the canvas and comes into view has no pixels yet.
+                t.stale = true;
             }
         }
         self.unpark(live, parked);
