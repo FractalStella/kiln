@@ -7,6 +7,52 @@ use std::sync::Arc;
 /// The line art as last read, and the version of the picture it is of.
 pub type Read = (u64, Arc<Lines>);
 
+/// The colours that can have a dot of their own.
+pub(super) const INKS: usize = 32;
+
+/// Which colour each dot of a node stands for, so a wire stays on its colour: `old` as it was, `had` the colours of the
+/// last answer and `found` those of this one. `wired` says whether a wire leaves the dot of a place in the list.
+pub(super) fn slots(old: &[[u8; 3]], had: &[[u8; 3]], found: &[[u8; 3]], wired: impl Fn(usize) -> bool) -> Vec<[u8; 3]> {
+    let mut table = old.to_vec();
+    let mut new: Vec<[u8; 3]> = found.iter().filter(|c| !old.contains(c)).copied().collect();
+    // A colour that moved a little is the same one.
+    new.retain(|c| match table.iter_mut().find(|o| !found.contains(o) && near(o, c)) {
+        Some(o) => {
+            *o = *c;
+            false
+        }
+        None => true,
+    });
+    // One colour gone and one come at once is that colour changed.
+    let gone: Vec<usize> = (0..table.len()).filter(|&n| had.contains(&table[n]) && !found.contains(&table[n])).collect();
+    if let ([n], [c]) = (gone.as_slice(), new.as_slice()) {
+        table[*n] = *c;
+        new.clear();
+    }
+    for c in new {
+        match (0..table.len()).find(|&n| !found.contains(&table[n]) && !wired(n)) {
+            Some(n) => table[n] = c,
+            None if table.len() < INKS => table.push(c),
+            None => {}
+        }
+    }
+    while table.last().is_some_and(|c| !found.contains(c) && !wired(table.len() - 1)) {
+        table.pop();
+    }
+    table
+}
+
+/// The part of the flat colours that is `colour`, the rest clear.
+pub(super) fn only(flat: &Img, [r, g, b]: [u8; 3]) -> Img {
+    let own = [r, g, b, u8::MAX];
+    let d = flat.d.chunks_exact(4).flat_map(|p| if p == own { own } else { [0; 4] }).collect();
+    Img { w: flat.w, h: flat.h, d }
+}
+
+fn near(a: &[u8; 3], b: &[u8; 3]) -> bool {
+    (0..3).map(|k| u16::from(a[k].abs_diff(b[k]))).sum::<u16>() < NEAR
+}
+
 /// Paint thinner than this is the soft rim of a stroke.
 const SOLID: u8 = 200;
 /// A colour is one of the strokes' from so many pixels on; what is closer to another one than this counts as that.
@@ -27,7 +73,6 @@ fn strokes(hints: &Img, (w, h): (usize, usize), white_empty: bool) -> (Vec<u8>, 
     all.iter().flatten().for_each(|c| *counts.entry(*c).or_default() += 1);
     let mut counts: Vec<([u8; 3], usize)> = counts.into_iter().filter(|c| c.1 >= PIXELS).collect();
     counts.sort_by_key(|(c, n)| (usize::MAX - n, *c));
-    let near = |a: &[u8; 3], b: &[u8; 3]| (0..3).map(|k| u16::from(a[k].abs_diff(b[k]))).sum::<u16>() < NEAR;
     let clear = all.iter().filter(|c| c.is_none()).count();
     let paper = (clear as f32 <= all.len() as f32 * CLEAR).then(|| counts.first().map(|c| c.0)).flatten();
     let mut colours: Vec<[u8; 3]> = vec![];
@@ -47,8 +92,9 @@ fn strokes(hints: &Img, (w, h): (usize, usize), white_empty: bool) -> (Vec<u8>, 
     (all.iter().map(number).collect(), colours)
 }
 
-/// The flat colours under the lines, which are read again only when they are not those `read` is of.
-pub(super) fn flat(lines: &Img, rev: u64, hints: &Img, white_empty: bool, read: Option<&Read>) -> Option<(Img, Read)> {
+/// The flat colours under the lines and the colours used, the most scribbled first. The lines are read again only when
+/// they are not those `read` is of.
+pub(super) fn flat(lines: &Img, rev: u64, hints: &Img, white_empty: bool, read: Option<&Read>) -> Option<(Img, Read, Vec<[u8; 3]>)> {
     let size = (lines.w as usize, lines.h as usize);
     let read = match read.filter(|r| r.0 == rev) {
         Some(r) => r.clone(),
@@ -60,7 +106,7 @@ pub(super) fn flat(lines: &Img, rev: u64, hints: &Img, white_empty: bool, read: 
         Some([r, g, b]) => [*r, *g, *b, u8::MAX],
         None => [0; 4],
     };
-    Some((Img { w: lines.w, h: lines.h, d: numbers.iter().flat_map(colour).collect() }, read))
+    Some((Img { w: lines.w, h: lines.h, d: numbers.iter().flat_map(colour).collect() }, read, colours))
 }
 
 #[cfg(test)]

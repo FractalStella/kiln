@@ -290,7 +290,8 @@ impl Paint {
         let ready = now.is_some();
         let Some(t) = now.or_else(|| whole.and_then(|(end, out)| self.picture_out(cx, end, out))) else { return };
         let made = matches!(a.from, End::Node(_)).then(|| self.end_name(a.from, cx));
-        let name = self.layer_name(a.from, a.out).or(made).unwrap_or(t.name);
+        let ink = self.ink_of(a.from, a.out).map(crate::util::color::rgb_hex);
+        let name = self.layer_name(a.from, a.out).or(ink).or(made).unwrap_or(t.name);
         let size = (t.w as i32, t.h as i32);
         self.on_canvas(cx, doc, to, |p, d| {
             let canvas = (d.buf.w, d.buf.h);

@@ -245,7 +245,14 @@ impl Paint {
             }
         }
         let wired = links.arrows.iter().filter(|a| a.from == end).filter_map(|a| a.out.place()).map(|n| n + 1).max().unwrap_or(0);
-        dots.extend(node.gives(wired).iter().enumerate().map(|(n, g)| Spot::new(end, Way::Out, Dot::nth(n), g.what)));
+        // A colour of Flat colours that is gone keeps its dot only while a wire leaves it.
+        let inks = self.joined.nodes.inks(node.id).filter(|_| node.kind == Kind::Flats);
+        let shows = |n: usize| {
+            let gone = n.checked_sub(1).zip(inks).is_some_and(|(k, i)| node.kept.get(k).is_some_and(|c| !i.found.contains(c)));
+            !gone || links.arrows.iter().any(|a| a.from == end && a.out == Dot::nth(n))
+        };
+        let gives = node.gives(wired).iter().enumerate().filter(|(n, _)| shows(*n));
+        dots.extend(gives.map(|(n, g)| Spot::new(end, Way::Out, Dot::nth(n), g.what)));
         if node.kind == Kind::Layers {
             dots.extend(self.layer_dots(node));
         }
@@ -263,10 +270,16 @@ impl Paint {
         // The names of layers are drawn as a list (`node_body`), under the canvas they are of.
         let list = node.kind == Kind::Layers;
         let mut rows = [0, if list { node.kind.takes().len() } else { 0 }];
+        // The colours of Flat colours stand closer, as there can be many.
+        let tight = node.kind == Kind::Flats;
+        let close = (nodes_ui::INK_ROW * k).max(TIGHT_ROW);
         for spot in all {
             let n: &mut usize = &mut rows[usize::from(spot.way.goes_out())];
             let right = spot.way.goes_out() != self.view.flip_view;
-            let y = first + (*n - usize::from(spot.inside)) as f32 * row;
+            let y = match *n {
+                m if tight && spot.way.goes_out() && m > 0 => first + (row + close) * 0.5 + (m - 1) as f32 * close,
+                m => first + (m - usize::from(spot.inside)) as f32 * row,
+            };
             let at = pos2(if right { r.right() } else { r.left() }, y);
             *n += usize::from(!spot.inside);
             let room = if list && spot.way.goes_out() { 0.0 } else { room };
@@ -325,6 +338,10 @@ impl Paint {
         }
         let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(spot.dot.place()) else { return String::new() };
         if spot.way.goes_out() {
+            // A colour is shown by its swatch.
+            if kind == Kind::Flats && place > 0 {
+                return String::new();
+            }
             return kind.gives().get(place).map_or(String::new(), |g| g.name.into());
         }
         let Some(takes) = kind.takes().get(place) else { return String::new() };
@@ -347,7 +364,10 @@ impl Paint {
     pub(super) fn output_name(&self, end: End, out: Dot, cx: &TabCtx) -> String {
         let end = self.joined.links.source_of(end, out).map_or(end, |(canvas, _)| End::Canvas(canvas));
         match (self.end_name(end, cx), out.layer()) {
-            (name, None) => name,
+            (name, None) => match self.ink_of(end, out) {
+                Some(c) => format!("{name}: {}", crate::util::color::rgb_hex(c)),
+                None => name,
+            },
             (name, Some(_)) => format!("{name}: {}", self.layer_name(end, out).as_deref().unwrap_or(GONE)),
         }
     }

@@ -89,7 +89,7 @@ pub struct Node {
     pub adjust: Option<Adjust>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// The colours a Palette holds on to.
+    /// The colours a Palette holds on to, or those the dots of Flat colours stand for, in their order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<[u8; 3]>,
     /// The folders whose contents a Layers node lists, by their numbers.
@@ -155,6 +155,10 @@ impl Node {
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
         let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], ..self.clone() };
+        // The colours of Flat colours come out of the work, they do not change it.
+        if n.kind == Kind::Flats {
+            n.kept.clear();
+        }
         if let Some(a) = &mut n.adjust {
             a.params.show_as(&Params::default());
         }
@@ -241,6 +245,16 @@ pub struct Job {
     pub taken: bool,
     /// The line art Flat colours read before.
     pub read: Option<flats::Read>,
+    /// The places of the dots that wires leave from.
+    pub wired: Vec<usize>,
+    /// The colours Flat colours found the last time.
+    pub had: Vec<[u8; 3]>,
+}
+
+/// The colours of Flat colours: those its dots stand for, in order, and those in its picture now.
+pub struct Inks {
+    pub table: Vec<[u8; 3]>,
+    pub found: Vec<[u8; 3]>,
 }
 
 pub type Shares = Vec<([u8; 3], f32)>;
@@ -284,6 +298,7 @@ pub struct Worked {
     pub outs: Vec<Option<Value>>,
     pub looked: Option<Box<Looked>>,
     pub read: Option<flats::Read>,
+    pub inks: Option<Inks>,
 }
 
 /// What an answer was for.
@@ -293,6 +308,8 @@ struct Asked {
     inputs: Vec<(Dot, u64)>,
     /// What Colour match and Print check say of each picture besides how it looks.
     told: Vec<(String, u32, Role)>,
+    /// For Flat colours, which of its colours are wired: only those get a picture.
+    wired: Vec<usize>,
 }
 
 impl Job {
@@ -303,6 +320,7 @@ impl Job {
             node: self.node.settings(),
             inputs: self.inputs.iter().map(|(dot, v)| (*dot, v.rev)).collect(),
             told: self.inputs.iter().filter(|_| tells).filter_map(told).collect(),
+            wired: if self.node.kind == Kind::Flats { self.wired.clone() } else { vec![] },
         }
     }
 }
@@ -328,6 +346,7 @@ pub struct Nodes {
     working: HashMap<u32, (Asked, Option<Pending<Worked>>, Instant)>,
     /// The line art each Flat colours node read: reading it takes far longer than colouring it.
     read: HashMap<u32, flats::Read>,
+    inks: HashMap<u32, Inks>,
 }
 
 impl Nodes {
@@ -356,6 +375,14 @@ impl Nodes {
     pub fn out(&self, node: u32, place: usize) -> Option<&Passed> {
         self.shown.get(&node)?.outs.as_ref()?.get(place)?.as_ref()
     }
+    /// The colours of a Flat colours node, once it has worked.
+    pub fn inks(&self, node: u32) -> Option<&Inks> {
+        self.inks.get(&node)
+    }
+    /// The picture of the colour at `place` is still to be made.
+    pub fn owes(&self, node: u32, place: usize) -> bool {
+        place > 0 && self.inks.contains_key(&node) && self.shown.get(&node).is_some_and(|s| !s.failed && !s.asked.wired.contains(&place))
+    }
     /// The colours a node passes on.
     pub fn colours(&self, node: u32) -> Vec<[u8; 3]> {
         match self.made(node) {
@@ -376,7 +403,10 @@ impl Nodes {
             // What takes it does so in the next frame.
             ctx.request_repaint();
             let failed = worked.is_none();
-            let Worked { made, outs, looked, read } = worked.unwrap_or_default();
+            let Worked { made, outs, looked, read, inks } = worked.unwrap_or_default();
+            if let Some(inks) = inks {
+                self.inks.insert(id, inks);
+            }
             if let Some(read) = read {
                 self.read.insert(id, read);
             }
@@ -405,6 +435,7 @@ impl Nodes {
             }
         }
         job.read = self.read.get(&id).cloned();
+        job.had = self.inks.get(&id).map_or_else(Vec::new, |i| i.found.clone());
         self.working.insert(id, (asked, Some(background::start(move || job.run())), Instant::now()));
     }
     /// Lets go of what nodes that are gone showed.
@@ -412,6 +443,7 @@ impl Nodes {
         self.shown.retain(|id, _| there(*id));
         self.working.retain(|id, _| there(*id));
         self.read.retain(|id, _| there(*id));
+        self.inks.retain(|id, _| there(*id));
     }
 }
 
