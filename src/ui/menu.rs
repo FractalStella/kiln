@@ -35,9 +35,10 @@ const EDGE: f32 = 4.0;
 const FIND_W: f32 = 240.0;
 const FIND_H: f32 = 12.0 * size::MENU_ROW;
 const FIND_MOST: usize = 100;
-/// A row that says what it does: where that starts, and how wide the row is.
-const TOLD_X: f32 = 196.0;
-const TOLD_W: f32 = 440.0;
+/// A row that says what it does: where that starts, and how wide the row is. A group's rows fit beside the menu
+/// in a window 1024 wide.
+const TOLD_X: f32 = 190.0;
+const TOLD_W: f32 = 384.0;
 /// A menu is never lower than this, however little room there is.
 const LEAST_H: f32 = 80.0;
 

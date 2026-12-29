@@ -63,7 +63,8 @@ impl Node {
         }
     }
     pub fn icon(&self) -> &'static str {
-        self.adjust.as_ref().map_or(self.kind.spec().glyph, |a| a.kind.icon())
+        let own = || super::offers::icon_of_choice(self.kind, self.picked(0)).unwrap_or(self.kind.spec().glyph);
+        self.adjust.as_ref().map_or_else(own, |a| a.kind.icon())
     }
     /// Setting `n` of its kind, as it stands.
     pub fn value(&self, n: usize) -> f32 {
@@ -243,7 +244,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Tidy,
         label: "Pixel clean-up",
-        glyph: "pixels",
+        glyph: "tidy",
         used_for: NodeUse::Picture,
         tip: "Tidies pixel art after scaling or indexing",
         wants: "Join a picture",
@@ -264,7 +265,7 @@ pub static SPECS: &[Spec] = &[
     },
     Spec {
         kind: Kind::Switch,
-        label: "Switch",
+        label: "Switch pictures",
         glyph: "switch",
         used_for: NodeUse::Picture,
         tip: "Passes on one of its pictures: day or night, one costume or another",
@@ -415,7 +416,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::CutOut,
         label: "Apply mask",
-        glyph: "mask",
+        glyph: "clip",
         used_for: NodeUse::Mask,
         tip: "Only the part of a picture that the mask shows",
         wants: "Join a picture and a mask",
@@ -426,7 +427,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Sheet,
         label: "Sprite sheet",
-        glyph: "wrap_grid",
+        glyph: "grid",
         used_for: NodeUse::Sprite,
         tip: "Many sprites on one picture, with a list of where each is",
         wants: "Join sprites or frames",
@@ -464,7 +465,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Tileset,
         label: "Tileset",
-        glyph: "patterns",
+        glyph: "table",
         used_for: NodeUse::Sprite,
         tip: "The 47 tiles of ground from its middle and its upper edge",
         wants: "Join a middle and an edge",
@@ -540,7 +541,7 @@ pub static SPECS: &[Spec] = &[
             tick("1×", true),
             tick("2×", false),
             tick("4×", false),
-            tick("Each picture of the Switch", false),
+            tick("Each of the switched pictures", false),
             Set::Words { name: "File name" },
         ],
     },
@@ -641,7 +642,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Shadow,
         label: "Drop shadow",
-        glyph: "duplicate",
+        glyph: "shadow_shape",
         used_for: NodeUse::Picture,
         tip: "A soft shadow of the shape in the picture, under it",
         wants: "Join a picture with clear parts",
@@ -698,7 +699,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::JoinChannels,
         label: "Join channels",
-        glyph: "merge",
+        glyph: "layers",
         used_for: NodeUse::Mask,
         tip: "One picture from a mask for each of red, green, blue and alpha, as packed game textures are made",
         wants: "Join a mask",

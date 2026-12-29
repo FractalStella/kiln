@@ -56,7 +56,7 @@ fn every_icon_is_drawn() {
     let ctx = egui::Context::default();
     let mut unknown = vec![];
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-        let icons = all().map(|o| o.icon).chain(GROUPS.iter().map(|g| g.icon));
+        let icons = all().map(|o| o.icon()).chain(GROUPS.iter().map(|g| g.icon));
         unknown.extend(icons.filter(|i| !crate::theme::has_glyph(ui.painter(), i)));
     });
     assert!(unknown.is_empty(), "{unknown:?}");

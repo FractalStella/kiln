@@ -30,7 +30,10 @@ pub(super) fn rows(ui: &mut egui::Ui, passes: &[Carries], way: Way) -> Option<&'
     let all: Vec<&'static Offer> = GROUPS.iter().flat_map(|g| g.offers).filter(fits).collect();
     let mut picked = None;
     let mut row = |ui: &mut egui::Ui, o: &'static Offer| {
-        let resp = menu::told(ui, o.icon, o.name(), o.what).on_hover_text(o.tip());
+        let mut resp = menu::told(ui, o.icon(), o.name(), o.what);
+        if let Some(tip) = o.tip() {
+            resp = resp.on_hover_text(tip);
+        }
         if resp.clicked() {
             picked = Some(o);
         }
