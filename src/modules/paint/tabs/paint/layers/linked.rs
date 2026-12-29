@@ -41,6 +41,15 @@ impl Linked {
         let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
         Linked { from, out, size: [size.0, size.1], corners, smooth: true }
     }
+    /// No picture has come in yet (a node that has nothing to give): made 0 by 0, it lies at one point.
+    pub fn waits(&self) -> bool {
+        self.size == [0, 0]
+    }
+    /// Lays the first picture, `size` large, round the point where the wire has waited for it.
+    fn settle(&mut self, size: (i32, i32)) {
+        let [x, y] = self.corners[0].map(|v| v as i32);
+        *self = Linked { smooth: self.smooth, ..Linked::new(self.from, self.out, size, (x * 2 + size.0 % 2, y * 2 + size.1 % 2)) };
+    }
     /// Puts each corner where `to` says.
     pub fn place(&mut self, to: impl Fn((f32, f32)) -> (f32, f32)) {
         self.corners = self.corners.map(|[x, y]| to((x, y)).into());
@@ -112,6 +121,17 @@ impl Stack {
         self.list[k].correction = Some(correction.clone());
         self.resync();
         true
+    }
+    /// Gives the wire of layer `k`, which waited for a picture, the size of the one that came in. No undo step.
+    pub fn settle_linked(&mut self, k: usize, size: (i32, i32)) -> Option<Linked> {
+        self.track(true);
+        let linked = self.list[k].linked.as_mut()?;
+        if linked.waits() {
+            linked.settle(size);
+        }
+        let linked = linked.clone();
+        self.resync();
+        Some(linked)
     }
     /// Changes layer `uid`'s wire or place, as one undo step.
     pub fn relink(&mut self, uid: u32, f: impl FnOnce(&mut Option<Linked>)) {

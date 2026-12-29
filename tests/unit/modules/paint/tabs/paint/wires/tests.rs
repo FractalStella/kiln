@@ -1,3 +1,4 @@
+use super::super::dots::Carries;
 use super::super::layers::LayerKind;
 use super::super::nodes::Kind;
 use super::*;
@@ -257,6 +258,32 @@ fn a_picture_goes_through_nodes_into_a_canvas() {
     b.fill(ids[0], BLUE);
     b.until(|b| b.seen(ids[1]) == BLUE);
     assert!(b.paint.joined.links.join(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Canvas(ids[1]), End::Canvas(ids[0])) }).is_err());
+}
+
+/// Every node that gives a picture can be wired on before it has one.
+#[test]
+fn a_node_with_nothing_yet_takes_its_wire() {
+    for kind in Kind::all().filter(|k| *k != Kind::Layers) {
+        let Some(out) = kind.gives().iter().position(|g| g.what == Carries::Picture) else { continue };
+        let (mut b, ids) = Bench::new(&[WHITE]);
+        let node = b.paint.joined.links.add_node(kind, [0, 0], 100);
+        b.want(Arrow { out: Dot::nth(out), into: Dot::NEW_LAYER, ..Arrow::new(End::Node(node), End::Canvas(ids[0])) });
+        b.frames(3);
+        assert_eq!(b.paint.joined.links.arrows.len(), 1, "{}", kind.label());
+        assert!(b.kind(ids[0]) == LayerKind::Linked, "{}", kind.label());
+    }
+}
+
+#[test]
+fn the_picture_arrives_once_the_node_has_one() {
+    let (mut b, ids) = Bench::new(&[RED, WHITE, BLUE]);
+    let node = b.paint.joined.links.add_node(Kind::Recolour, [0, 0], 100);
+    b.paint.joined.links.connect(End::Canvas(ids[0]), End::Node(node)).unwrap();
+    b.want(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Node(node), End::Canvas(ids[1])) });
+    b.frames(3);
+    assert_eq!(b.seen(ids[1]), WHITE);
+    b.paint.joined.links.join(Arrow { into: Dot::nth(1), ..Arrow::new(End::Canvas(ids[2]), End::Node(node)) }).unwrap();
+    b.until(|b| b.seen(ids[1]) == BLUE);
 }
 
 #[test]
