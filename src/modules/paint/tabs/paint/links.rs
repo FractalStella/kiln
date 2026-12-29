@@ -229,9 +229,9 @@ impl Links {
             return None;
         }
         Some(if a.is_page() {
-            "The pages would go round in a circle: cut a wire of the loop first (double-click it)"
+            "The pages would loop: double-click a wire of the loop to cut it"
         } else {
-            "The pictures would go round in a circle: cut a wire of the loop first (double-click it)"
+            "The pictures would loop: double-click a wire of the loop to cut it"
         })
     }
     /// Joins two things at the first dots that fit.

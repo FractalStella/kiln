@@ -282,6 +282,13 @@ fn the_picture_arrives_once_the_node_has_one() {
     b.want(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Node(node), End::Canvas(ids[1])) });
     b.frames(3);
     assert_eq!(b.seen(ids[1]), WHITE);
+    // The canvas is opened for the first picture, also once it was closed.
+    b.paint.select_tex(ids[0]);
+    b.paint.canvases.open.retain(|id| *id != ids[1]);
+    let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
+    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
+    b.paint.canvases.kept.insert(ids[1], kept);
+    b.frames(1);
     b.paint.joined.links.join(Arrow { into: Dot::nth(1), ..Arrow::new(End::Canvas(ids[2]), End::Node(node)) }).unwrap();
     b.until(|b| b.seen(ids[1]) == BLUE);
 }

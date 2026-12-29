@@ -167,7 +167,7 @@ fn a_wire_goes_to_the_dot_it_is_let_go_on() {
     let why = to(paint, colours, End::Canvas(two), None).unwrap_err();
     assert!(why.ends_with("join this to a node instead"), "{why}");
     let why = to(paint, colours, End::Node(recolour), Some(Dot::Main)).unwrap_err();
-    assert_eq!(why, "That dot does not take a palette: drop on the node itself");
+    assert_eq!(why, "That dot does not take a palette: drop the wire on the node itself");
 }
 
 /// A page put in between moves the pages after it on, so no canvas lies on another.
