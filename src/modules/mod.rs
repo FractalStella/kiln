@@ -107,6 +107,9 @@ pub struct Shared {
     pub files: Vec<SharedFile>,
     /// Next free id in `files`; ids start at 1.
     pub next_file: u32,
+    /// This library's changes, for the modules that read it. Each `Shared` has its own: a process-wide log let a
+    /// temporary one (a re-export, a test beside another) reset what modules keep for this one.
+    events: Mutex<EvLog>,
 }
 #[derive(Default)]
 struct EvLog {
@@ -125,11 +128,10 @@ impl EvLog {
         }
     }
 }
-static EVENTS: Mutex<EvLog> = Mutex::new(EvLog { log: Vec::new(), seq: 0, shadow: Vec::new(), focus: None });
-fn evlog() -> std::sync::MutexGuard<'static, EvLog> {
-    EVENTS.lock().unwrap_or_else(|e| e.into_inner())
-}
 impl Shared {
+    fn evlog(&self) -> std::sync::MutexGuard<'_, EvLog> {
+        self.events.lock().unwrap_or_else(|e| e.into_inner())
+    }
     pub fn add_texture(&mut self, name: &str, w: u32, h: u32, rgba: Vec<u8>) -> u32 {
         self.next_id += 1;
         let id = self.next_id;
@@ -251,21 +253,21 @@ impl Shared {
     pub fn reset_textures(&mut self) {
         self.textures.clear();
         // next_id keeps counting: a new canvas with an old id picked up what modules still kept for the old one.
-        let mut l = evlog();
+        let mut l = self.evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
     }
     pub fn cursor(&self) -> u64 {
-        evlog().seq
+        self.evlog().seq
     }
     pub fn poll(&self, cursor: &mut u64) -> Vec<SharedEvent> {
-        let l = evlog();
+        let l = self.evlog();
         let v = l.log.iter().filter(|(n, _)| n > cursor).map(|(_, e)| e.clone()).collect();
         *cursor = l.seq;
         v
     }
     pub fn sync_events(&mut self) {
-        let mut l = evlog();
+        let mut l = self.evlog();
         let mut ev = vec![];
         for (id, name, rev) in &l.shadow {
             match self.textures.iter().find(|t| t.id == *id) {
@@ -300,10 +302,10 @@ impl Shared {
         }
     }
     pub fn request_focus(&mut self, id: u32) {
-        evlog().focus = Some(id);
+        self.evlog().focus = Some(id);
     }
     pub fn take_focus(&mut self) -> Option<u32> {
-        evlog().focus.take()
+        self.evlog().focus.take()
     }
     pub fn texture(&self, id: u32) -> Option<&SharedTex> {
         self.textures.iter().find(|t| t.id == id)
