@@ -33,6 +33,8 @@ pub enum Tool {
     Rotate,
     /// Cuts the canvas to a frame that is dragged, then applied (crop.rs).
     Crop,
+    /// Comic panels: cuts, moves and draws them (letters/panel_canvas.rs).
+    Panel,
 }
 /// The picture a selection by colour reads (QA-0259, Clip Studio's "Refer multiple"). A reference layer, when one
 /// is set, is read instead of any of them, as Fill does.
@@ -92,11 +94,10 @@ pub enum ToolGroup {
 /// The one switch for them: a hidden part has no button, key, palette entry or effect.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Hidden {
-    TextTool,
     HoldSnap,
 }
 
-pub const HIDDEN: &[Hidden] = &[Hidden::TextTool, Hidden::HoldSnap];
+pub const HIDDEN: &[Hidden] = &[Hidden::HoldSnap];
 
 pub const fn hidden(h: Hidden) -> bool {
     let mut n = 0;
@@ -125,8 +126,6 @@ pub struct ToolSpec {
     pub symmetry: bool,
     /// Has the Smooth switch (anti-aliased edges or hard pixels).
     pub smooth: bool,
-    /// Kept out of sight by this switch.
-    pub hidden_by: Option<Hidden>,
 }
 
 const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint: &'static str) -> ToolSpec {
@@ -141,7 +140,6 @@ const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint
         lays_colour: matches!(kind, ToolKind::Brush | ToolKind::Pixel | ToolKind::Shape | ToolKind::Fill | ToolKind::Gradient),
         symmetry: paints,
         smooth: matches!(kind, ToolKind::Shape),
-        hidden_by: None,
     }
 }
 
@@ -159,17 +157,13 @@ impl ToolSpec {
         self.smooth = true;
         self
     }
-    const fn hidden(mut self, h: Hidden) -> ToolSpec {
-        self.hidden_by = Some(h);
-        self
-    }
 }
 
 use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 16] = [
+pub const SPECS: [ToolSpec; 17] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -260,9 +254,15 @@ pub const SPECS: [ToolSpec; 16] = [
         Action::new("tool_text", "Text").keys(M::NONE, Key::T),
         ToolKind::Text,
         ToolGroup::Text,
-        "Click the canvas and type; click a text to edit it",
-    )
-    .hidden(Hidden::TextTool),
+        "Click and type, drag for a width. Click a text to move, size or edit it. Shift+click adds words to the same layer",
+    ),
+    spec(
+        Tool::Panel,
+        Action::new("tool_panel", "Panels").keys(M::SHIFT, Key::T),
+        ToolKind::Text,
+        ToolGroup::Text,
+        "Draw a line through a panel to cut it, drag an edge to move it, drag beside the panels for a new one",
+    ),
     spec(
         Tool::Pick,
         Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
@@ -318,10 +318,6 @@ impl Tool {
     pub fn snaps(self) -> bool {
         matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text | ToolKind::Crop)
             || (self.selects() && !self.spec().click)
-    }
-    /// It has a button in the column and an action: not hidden by a switch.
-    pub fn shown(self) -> bool {
-        self.spec().hidden_by.is_none_or(|h| !hidden(h))
     }
 }
 

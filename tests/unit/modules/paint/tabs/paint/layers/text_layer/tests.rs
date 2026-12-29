@@ -4,125 +4,69 @@ use super::*;
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 
 fn layer(words: &str) -> TextLayer {
-    let mut t = TextLayer::new(4, 6, 32, BLACK);
-    t.words = words.to_string();
-    t
+    let mut b = Block::new([4.0, 6.0], Look { size: 26.0, ink: BLACK, ..Look::default() });
+    b.rewrite(words);
+    Lettering::of(b)
+}
+
+/// The pixels of a `w` by `h` layer that holds `t`.
+fn paint(t: &TextLayer, w: i32, h: i32) -> Vec<u8> {
+    let all = Area { x: 0, y: 0, w, h };
+    draw::picture(t, all, all)
 }
 
 #[test]
 fn new_text_starts_readable_on_any_canvas() {
-    assert_eq!(default_size(1024, 1024), 64);
-    assert_eq!(default_size(4096, 2048), 128);
-    assert_eq!(default_size(64, 64), 12);
-    assert_eq!(default_size(100000, 100000), 512);
-}
-
-#[test]
-fn lines_sit_by_alignment() {
-    assert_eq!(line_x(100.0, 40.0, Align::Left), 0.0);
-    assert_eq!(line_x(100.0, 40.0, Align::Centre), 30.0);
-    assert_eq!(line_x(100.0, 40.0, Align::Right), 60.0);
-    assert_eq!(line_x(100.0, 120.0, Align::Right), 0.0);
-}
-
-#[test]
-fn more_lines_make_a_taller_box() {
-    let one = measure(&layer("Hi"));
-    let two = measure(&layer("Hi\nHi"));
-    let three = measure(&layer("Hi\nHi\n"));
-    assert_eq!(one.0, two.0);
-    assert!(two.1 > one.1);
-    assert!(three.1 > two.1);
-}
-
-#[test]
-fn line_spacing_stretches_the_box() {
-    let tight = layer("a\nb");
-    let mut loose = tight.clone();
-    loose.gap = 200;
-    assert!(measure(&loose).1 > measure(&tight).1);
-}
-
-#[test]
-fn a_bigger_size_makes_a_bigger_box() {
-    let mut big = layer("Hello");
-    big.size = 64;
-    let (sw, sh) = measure(&layer("Hello"));
-    let (bw, bh) = measure(&big);
-    assert!(bw > sw && bh > sh);
-}
-
-#[test]
-fn blank_words_ink_nothing() {
-    assert!(layer("").blank());
-    assert!(layer(" \n ").blank());
-    assert!(image(&layer(" \n "), true).is_none());
-    assert!(paint(&layer(""), 8, 8).iter().all(|b| *b == 0));
-}
-
-#[test]
-fn paint_puts_the_words_at_the_corner_and_clips_at_the_edge() {
-    let t = layer("Hi");
-    let px = paint(&t, 200, 100);
-    assert_eq!(px.len(), 200 * 100 * 4);
-    let inked: Vec<usize> = (0..200 * 100).filter(|i| px[i * 4 + 3] > 0).collect();
-    assert!(!inked.is_empty());
-    assert!(inked.iter().all(|i| i % 200 >= 4 && i / 200 >= 6));
-    let off = TextLayer { x: 500, ..layer("Hi") };
-    assert!(paint(&off, 200, 100).iter().all(|b| *b == 0));
-    let half = TextLayer { x: -10, ..layer("Hi") };
-    assert!(paint(&half, 200, 100).chunks(4).any(|c| c[3] > 0));
-}
-
-#[test]
-fn centred_text_moves_the_short_line_right() {
-    let mut left = layer("MMMMMM\ni");
-    left.x = 0;
-    left.y = 0;
-    let mut mid = left.clone();
-    mid.align = Align::Centre;
-    let ink_x = |t: &TextLayer| {
-        let img = image(t, true).unwrap();
-        let line = img.h / 2 + 4;
-        (0..img.w).find(|x| img.d[((line * img.w + x) * 4 + 3) as usize] > 0).unwrap()
-    };
-    assert!(ink_x(&mid) > ink_x(&left));
-}
-
-#[test]
-fn each_font_draws() {
-    for font in 0..FONTS.len() as u8 {
-        let t = TextLayer { font, ..layer("Ag") };
-        assert!(image(&t, true).is_some(), "font {font}");
-    }
+    assert_eq!(default_size(1000, 1000), 50.0);
+    assert_eq!(default_size(4000, 2000), 100.0);
+    assert_eq!(default_size(64, 64), 10.0);
 }
 
 #[test]
 fn settings_survive_saving() {
-    let t = TextLayer { words: "one\ntwo".into(), font: 3, size: 90, align: Align::Right, gap: 130, ink: [1, 2, 3, 255], x: -5, y: 7 };
-    assert_eq!(TextLayer::from_json(&t.json()), Some(t));
+    let mut t = layer("one\ntwo");
+    t.blocks[0].align = Align::Right;
+    t.sheet = Some(crate::gfx::lettering::panels::Sheet::sized(100.0, 100.0));
+    assert_eq!(from_json(&json(&t)), Some(t));
+}
+
+#[test]
+fn a_layer_of_an_older_kiln_opens_where_it_was() {
+    let v =
+        serde_json::json!({ "words": "Hi\nthere", "font": 4, "size": 32, "align": 0, "gap": 130, "ink": [1, 2, 3, 255], "x": -5, "y": 7 });
+    let t = from_json(&v).unwrap();
+    let b = &t.blocks[0];
+    assert_eq!((b.words.as_str(), b.look().font.as_str(), b.look().ink), ("Hi\nthere", "kiln/JetBrains Mono", [1, 2, 3, 255]));
+    assert_eq!((b.at, b.gap), ([-5.0, 7.0], 130.0));
+    assert!(b.size() < 32.0, "its size was the height of a line");
 }
 
 #[test]
 fn bad_saved_settings_are_refused() {
-    let mut v = layer("a").json();
-    v["font"] = serde_json::json!(99);
-    assert!(TextLayer::from_json(&v).is_none());
-    assert!(TextLayer::from_json(&serde_json::Value::Null).is_none());
+    let v = serde_json::json!({ "words": "Hi", "font": 99, "size": 32, "align": 0, "gap": 130, "ink": [1, 2, 3, 255], "x": 0, "y": 0 });
+    assert!(from_json(&v).is_none());
+    assert!(from_json(&serde_json::Value::Null).is_none());
 }
 
 #[test]
-fn the_title_is_the_first_line() {
-    assert_eq!(layer("\n  Hello\nworld").title(), "Hello");
-    assert_eq!(layer("").title(), "Text");
+fn a_picture_of_words_is_as_big_as_they_are() {
+    let b = &layer("Hi").blocks[0];
+    let img = image(b, false).unwrap();
+    assert!(img.w > 5 && img.w < 60 && img.h > 5 && img.h < 40, "{} {}", img.w, img.h);
+    assert!(img.d.chunks(4).all(|p| p[3] == 0 || p[3] == 255));
+    assert!(image(&layer(" ").blocks[0], true).is_none());
 }
 
 #[test]
-fn a_click_inside_the_box_hits() {
-    let t = layer("Hello");
-    assert!(covers(&t, 5, 7));
-    assert!(!covers(&t, 3, 7));
-    assert!(!covers(&t, 5, 5000));
+fn an_edit_keeps_only_the_tiles_it_changes() {
+    let (mut stack, mut live) = Stack::with_background(2000, 2000, vec![0; 2000 * 2000 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    let before = live.undo_len();
+    stack.retext(&mut live, layer("Ho"), true);
+    stack.retext(&mut live, layer("How are you?"), false);
+    assert_eq!(live.undo_len(), before + 1);
+    assert!(stack.undo(&mut live));
+    assert!(live.px == paint(&layer("Hi"), 2000, 2000));
 }
 
 #[test]
@@ -155,7 +99,7 @@ fn locked_pixels_keep_the_words() {
     stack.list[k].lock_pixels = true;
     let before = live.px.clone();
     stack.retext(&mut live, layer("Changed"), true);
-    assert_eq!(stack.list[k].text.as_ref().map(|t| t.words.as_str()), Some("Hi"));
+    assert_eq!(stack.list[k].text.as_ref().map(|t| t.blocks[0].words.as_str()), Some("Hi"));
     assert_eq!(live.px, before);
 }
 
@@ -167,10 +111,10 @@ fn undo_brings_back_the_text_with_its_pixels() {
     stack.retext(&mut live, layer("Hello!"), false);
     let after = live.px.clone();
     assert!(stack.undo(&mut live));
-    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.words.as_str()), Some("Hi"));
+    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.blocks[0].words.as_str()), Some("Hi"));
     assert_eq!(live.px, paint(&layer("Hi"), 64, 64));
     assert!(stack.redo(&mut live));
-    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.words.as_str()), Some("Hello!"));
+    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.blocks[0].words.as_str()), Some("Hello!"));
     assert_eq!(live.px, after);
 }
 
@@ -181,7 +125,7 @@ fn a_change_with_no_edit_of_its_own_to_join_is_a_step() {
     let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
     stack.add_text(&mut live, layer("Hi"));
     stack.retext(&mut live, layer("Hello"), false);
-    let words = |s: &Stack| s.list[s.active].text.as_ref().map(|t| t.words.clone());
+    let words = |s: &Stack| s.list[s.active].text.as_ref().map(|t| t.blocks[0].words.clone());
     assert!(stack.undo(&mut live));
     assert_eq!(words(&stack).as_deref(), Some("Hi"));
     stack.retext(&mut live, layer("Ho"), false);
@@ -208,17 +152,25 @@ fn typing_after_the_first_key_matches_a_full_redraw() {
     stack.retext(&mut live, layer("H"), true);
     stack.retext(&mut live, layer("Hello\nthere"), false);
     let want = paint(&layer("Hello\nthere"), 200, 120);
-    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.words.as_str()), Some("Hello\nthere"));
+    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.blocks[0].words.as_str()), Some("Hello\nthere"));
     assert_eq!(live.px, want);
     stack.retext(&mut live, layer("Hi"), false);
     assert_eq!(live.px, paint(&layer("Hi"), 200, 120));
 }
 
+/// A flip turns the pixels and not the settings, so the next edit leaves nothing of the flipped words behind, also after
+/// an undo.
 #[test]
-fn measuring_again_gives_the_same_box() {
-    let t = layer("Same words");
-    assert_eq!(measure(&t), measure(&t));
-    let mut bigger = t.clone();
-    bigger.size = 64;
-    assert!(measure(&bigger).0 > measure(&t).0);
+fn an_edit_after_a_flip_leaves_no_ghost() {
+    use super::super::super::ops;
+    use super::super::rulers::Remap;
+    let (mut stack, mut live) = Stack::with_background(200, 60, vec![255; 200 * 60 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    stack.reshape(&mut live, ("mirror", "Flip vertical"), Remap::flip_v(60), ops::flip_v);
+    let want = paint(&layer("Ho"), 200, 60);
+    stack.retext(&mut live, layer("Ho"), true);
+    assert_eq!(live.px, want);
+    assert!(stack.undo(&mut live));
+    stack.retext(&mut live, layer("Ho"), true);
+    assert_eq!(live.px, want);
 }

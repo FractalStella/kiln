@@ -1,6 +1,6 @@
 //! Text into pixels without the screen: exports, previews, brush tips, text layers. A letter the first font lacks comes
 //! from the fonts the screen falls back to, then from the computer's own, so a picture shows the letters its author saw.
-use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont, point};
+use ab_glyph::{Font, FontArc, FontVec, GlyphId, OutlineCurve, PxScale, ScaleFont, point};
 use eframe::egui::epaint::text::{FallbackRequest, FontProvider};
 use eframe::egui::{FontData, FontFamily};
 use std::collections::HashMap;
@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use unicode_bidi::BidiClass;
 
 /// One font: `font` draws its letters, `data` and `shaping` choose and place them.
-struct Face {
+pub struct Face {
     font: FontArc,
     data: FontData,
     shaping: harfrust::ShaperData,
@@ -28,25 +28,78 @@ impl Face {
     fn scale(&self, em: f32) -> PxScale {
         PxScale::from(em * self.font.height_unscaled() / self.font.units_per_em().unwrap_or(1000.0).max(1.0))
     }
-    /// Calls `at` with each letter of `text` and its place in ems (x to the right, y down), and gives how wide they are.
-    fn shape(&self, text: &str, rtl: bool, mut at: impl FnMut(GlyphId, f32, f32)) -> f32 {
-        let Ok(font) = harfrust::FontRef::from_index(self.data.bytes(), self.data.index) else { return 0.0 };
+    /// The letters of `text`, which this font draws, as it joins and spaces them. `column` sets them one under another
+    /// with the font's own forms for that.
+    fn shaped(&self, text: &str, rtl: bool, column: bool) -> Vec<Shaped> {
+        let Ok(font) = harfrust::FontRef::from_index(self.data.bytes(), self.data.index) else { return vec![] };
         let shaper = self.shaping.shaper(&font).build();
         let mut buffer = harfrust::UnicodeBuffer::new();
         buffer.push_str(text);
         buffer.guess_segment_properties();
-        buffer.set_direction(if rtl { harfrust::Direction::RightToLeft } else { harfrust::Direction::LeftToRight });
+        buffer.set_direction(match (column, rtl) {
+            (true, _) => harfrust::Direction::TopToBottom,
+            (_, true) => harfrust::Direction::RightToLeft,
+            _ => harfrust::Direction::LeftToRight,
+        });
         let shaped = shaper.shape(buffer, harfrust::ShapeOptions::new());
         let unit = 1.0 / shaper.units_per_em().max(1) as f32;
-        let mut x = 0;
-        for (glyph, place) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
-            if let Ok(id) = u16::try_from(glyph.glyph_id) {
-                at(GlyphId(id), (x + place.x_offset) as f32 * unit, -place.y_offset as f32 * unit);
-            }
-            x += place.x_advance;
-        }
-        x as f32 * unit
+        let letters = shaped.glyph_infos().iter().zip(shaped.glyph_positions());
+        letters
+            .filter_map(|(glyph, place)| {
+                let id = GlyphId(u16::try_from(glyph.glyph_id).ok()?);
+                let ahead = if column { -place.y_advance } else { place.x_advance };
+                Some(Shaped {
+                    from: glyph.cluster as usize,
+                    id,
+                    right: place.x_offset as f32 * unit,
+                    down: -place.y_offset as f32 * unit,
+                    ahead: ahead as f32 * unit,
+                })
+            })
+            .collect()
     }
+    /// Calls `at` with each letter of `text` and its place in ems (x to the right, y down), and gives how wide they are.
+    fn shape(&self, text: &str, rtl: bool, mut at: impl FnMut(GlyphId, f32, f32)) -> f32 {
+        let mut x = 0.0;
+        for s in self.shaped(text, rtl, false) {
+            at(s.id, x + s.right, s.down);
+            x += s.ahead;
+        }
+        x
+    }
+    /// The lines and curves of letter `id`, in ems from its start on the baseline, y down. None for a space.
+    pub fn outline(&self, id: GlyphId) -> Option<Vec<OutlineCurve>> {
+        let unit = 1.0 / self.font.units_per_em().unwrap_or(1000.0).max(1.0);
+        let put = |p: ab_glyph::Point| point(p.x * unit, -p.y * unit);
+        let curves = self.font.outline(id)?.curves.into_iter();
+        Some(
+            curves
+                .map(|c| match c {
+                    OutlineCurve::Line(a, b) => OutlineCurve::Line(put(a), put(b)),
+                    OutlineCurve::Quad(a, b, c) => OutlineCurve::Quad(put(a), put(b), put(c)),
+                    OutlineCurve::Cubic(a, b, c, d) => OutlineCurve::Cubic(put(a), put(b), put(c), put(d)),
+                })
+                .collect(),
+        )
+    }
+}
+
+/// A letter as its font shaped it, in ems.
+pub struct Shaped {
+    /// Where its characters start in the text.
+    pub from: usize,
+    pub id: GlyphId,
+    /// How far it sits from the pen, and how far the pen goes on after it (down, in a column).
+    pub right: f32,
+    pub down: f32,
+    pub ahead: f32,
+}
+
+/// Part of a text that one font draws.
+pub struct Piece {
+    pub face: Arc<Face>,
+    /// In the order they are drawn: a right-to-left piece starts with its last letter.
+    pub letters: Vec<Shaped>,
 }
 
 /// The fonts a letter comes from when none of Kiln's has it. What was found is kept: asking the system is slow.
@@ -193,6 +246,19 @@ impl Letters {
                 *piece = &text[from..at + c.len_utf8()];
             }
             spaced = c.is_whitespace();
+        }
+        out
+    }
+    /// `text`, which runs one way, as pieces to place one by one: the layout of a text with several looks, columns or
+    /// curves. It holds no control characters.
+    pub fn shaped(&self, text: &str, rtl: bool, column: bool) -> Vec<Piece> {
+        let mut start = 0;
+        let mut out = Vec::new();
+        for (face, piece) in self.pieces(text) {
+            let mut letters = face.shaped(piece, rtl, column);
+            letters.iter_mut().for_each(|l| l.from += start);
+            start += piece.len();
+            out.push(Piece { face, letters });
         }
         out
     }

@@ -10,7 +10,7 @@ pub type Column = Vec<Vec<Tool>>;
 pub fn default_column() -> Column {
     let mut out: Column = Vec::new();
     let mut last = None;
-    for s in SPECS.iter().filter(|s| s.tool.shown()) {
+    for s in &SPECS {
         if last != Some(s.group) {
             out.push(Vec::new());
             last = Some(s.group);
@@ -29,7 +29,7 @@ pub fn from_ids(saved: &[Vec<String>]) -> Column {
     if saved.is_empty() {
         return default_column();
     }
-    let tool = |id: &str| SPECS.iter().find(|s| s.action.id == id && s.tool.shown()).map(|s| s.tool);
+    let tool = |id: &str| SPECS.iter().find(|s| s.action.id == id).map(|s| s.tool);
     let mut out: Column = Vec::new();
     let mut seen = Vec::new();
     for g in saved {

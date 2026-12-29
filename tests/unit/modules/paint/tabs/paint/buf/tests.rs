@@ -186,3 +186,15 @@ fn what_a_stroke_opens_is_kept_for_undo_and_known_as_changed() {
     b.revert();
     assert!(b.px.iter().all(|v| *v == 255), "undo has every tile that was painted");
 }
+
+#[test]
+fn a_part_replaced_in_two_goes_is_one_step() {
+    let mut b = PixBuf::new(300, 300, vec![0; 300 * 300 * 4]);
+    b.replace_rect(Rect::new(10, 10, 2, 1), &[9; 8], false);
+    b.replace_rect(Rect::new(200, 250, 1, 1), &[7; 4], true);
+    assert_eq!((b.get(11, 10), b.get(200, 250), b.undo_len()), ([9; 4], [7; 4], 1));
+    assert!(b.undo());
+    assert!(b.px.iter().all(|v| *v == 0));
+    assert!(b.redo());
+    assert_eq!((b.get(10, 10), b.get(200, 250)), ([9; 4], [7; 4]));
+}

@@ -4,6 +4,7 @@
 //! brush editor (`gfx::brush::editor::panel`), which the Brushes module shows too; here stand only its header and what
 //! is Paint's own: the smooth eraser, the locks and the canvas paper.
 
+use super::letters::{PANELS, TEXT};
 use super::tool_kit::ToolKit;
 use super::tools::Opts;
 use super::{Paint, Tool, actions, docks};
@@ -22,6 +23,12 @@ pub(super) const SYMMETRY: &str = "symmetry";
 
 fn popout<'a>(host: &'a Host<'a>, panel: &'a str) -> Popout<'a> {
     Popout { host, panel, width: if panel == BRUSH { size::DROP_WIDE } else { size::DROP_NARROW } }
+}
+
+/// `add` in a list that scrolls, as tall as a drop-down gets in this window.
+fn in_room(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - size::GAP_L;
+    egui::ScrollArea::vertical().max_height(DROP_H.min(room.max(least_brush_body()))).show(ui, add);
 }
 
 /// The header's stroke sample, drawn this tall.
@@ -116,6 +123,8 @@ impl Paint {
         });
         popout(&host, GRADIENT).show(ctx, docks::default_tree, |ui| self.gradient_drop(ui));
         popout(&host, SYMMETRY).show(ctx, docks::default_tree, |ui| self.symmetry_rows(ui));
+        popout(&host, TEXT).show(ctx, docks::default_tree, |ui| in_room(ui, |ui| self.text_drop(ui)));
+        popout(&host, PANELS).show(ctx, docks::default_tree, |ui| in_room(ui, |ui| self.panel_drop(ui)));
     }
 
     /// The settings of the brush the current tool draws with (the smooth eraser has its own, `ToolKit`), filling `ui`:

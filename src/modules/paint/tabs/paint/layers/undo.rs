@@ -490,6 +490,10 @@ impl Stack {
         if let Some((scale, shift)) = place.frame() {
             self.reframe(scale, shift);
         }
+        // The next edit of a text layer makes all its pixels again: these only look like its settings.
+        for t in self.every_layer().filter_map(|l| l.text.as_mut()) {
+            t.stale = true;
+        }
         for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
             r.follow(&place, size, (live.w, live.h));
         }
@@ -522,7 +526,7 @@ impl Stack {
                 (fill.ink, fill.paper) = (one(fill.ink), one(fill.paper));
             }
             if let Some(t) = &mut l.text {
-                t.ink = one(t.ink);
+                t.each_ink(|c| *c = one(*c));
             }
             let Some(b) = l.buf.as_mut() else { continue };
             let mut out = b.crop(b.full());
@@ -564,7 +568,9 @@ impl Stack {
                 pics.push(Pic { uid, part, w, h, px });
             }
             if let Some(t) = l.text.as_mut() {
-                (t.x, t.y) = (t.x + dx, t.y + dy);
+                t.reframe([1.0; 2], [dx as f32, dy as f32]);
+                // What was off the canvas and comes into view has no pixels yet.
+                t.stale = true;
             }
         }
         self.unpark(live, parked);

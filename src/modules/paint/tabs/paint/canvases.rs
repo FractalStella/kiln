@@ -220,8 +220,7 @@ impl Paint {
         self.layer_list.layer_marks_doc = None;
         self.layer_list.layer_drag = None;
         self.layer_list.fx_drag = None;
-        self.text.text_edit = None;
-        self.text.text_synced = None;
+        self.text.drop_pick();
         self.frames = Default::default();
         self.docks.effects_for = None;
         self.game.forget();

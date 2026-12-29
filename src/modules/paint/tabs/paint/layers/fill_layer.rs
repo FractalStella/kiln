@@ -150,8 +150,7 @@ impl Stack {
                 f.cell = size(f.cell, u32::MAX);
             }
             if let Some(t) = l.text.as_mut() {
-                (t.x, t.y) = (at(t.x, scale.0, shift.0), at(t.y, scale.1, shift.1));
-                t.size = size(t.size, super::text_layer::MAX_SIZE);
+                t.reframe([scale.0, scale.1], [shift.0 as f32, shift.1 as f32]);
             }
         }
     }

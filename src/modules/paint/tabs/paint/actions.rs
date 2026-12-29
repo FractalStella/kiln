@@ -11,16 +11,12 @@ use egui::{Key, KeyboardShortcut, Modifiers as M};
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
-/// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
+/// One action per tool, in the order of `SPECS`.
 pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
     let mut out = [FIT; SPECS.len()];
     let mut n = 0;
     while n < SPECS.len() {
-        let spec = &SPECS[n];
-        out[n] = match spec.hidden_by {
-            Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
-            _ => spec.action,
-        };
+        out[n] = SPECS[n].action;
         n += 1;
     }
     out
@@ -101,6 +97,23 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
+/// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).
+const LETTERING: [Action; 13] = [
+    Action::new("text_new", "New text").mouse("Click, or drag for a text box").not_in_palette(),
+    Action::new("text_second", "New text in the second colour").mouse("Right click").not_in_palette(),
+    Action::new("text_join", "New text on the same layer").mouse("Shift+click").not_in_palette(),
+    Action::new("text_edit", "Type in the picked text").mouse("Click it again, or Enter").not_in_palette(),
+    Action::new("text_nudge", "Move the picked text a pixel, or ten").mouse("Arrows, Shift+arrows").not_in_palette(),
+    Action::new("text_straight", "Move straight, or turn in steps").mouse("Shift while dragging").not_in_palette(),
+    Action::new("text_free", "Do not snap").mouse("Ctrl while dragging").not_in_palette(),
+    Action::new("text_delete", "Delete the picked text or panel").mouse("Backspace, or the Erase key").not_in_palette(),
+    Action::new("panel_cut", "Cut a panel in two").mouse("Drag a line through it").not_in_palette(),
+    Action::new("panel_new", "New panel").mouse("Drag beside the panels").not_in_palette(),
+    Action::new("panel_join", "Join two panels").mouse("Shift+click the neighbour").not_in_palette(),
+    Action::new("panel_alone", "Move only this panel's edge").mouse("Alt while dragging the edge").not_in_palette(),
+    Action::new("panel_stop", "Give up a panel drag").mouse("Right mouse").not_in_palette(),
+];
+
 /// Every action of Paint; the shell runs them.
 pub static KEYS: KeyList = KeyList::new(
     TAB,
@@ -119,6 +132,7 @@ pub static KEYS: KeyList = KeyList::new(
         ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
         ("Frames", &[NEW_FRAME, COPY_FRAME, DELETE_FRAME, FRAME_EARLIER, FRAME_LATER, NEXT_FRAME, PREV_FRAME, PLAY_FRAMES]),
         ("Mouse", &MOUSE),
+        ("Text and panels", &LETTERING),
     ],
 );
 
@@ -248,15 +262,16 @@ impl Paint {
                 self.joined.edit().remove_node(node);
                 continue;
             }
+            // With words or a panel picked on the canvas the key takes those away.
+            if id == ERASE.id && doc.as_deref_mut().is_some_and(|d| self.lettering_key(d, Key::Backspace, false)) {
+                continue;
+            }
             self.run_action(id, doc.as_deref_mut());
         }
     }
 
     fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
         if let Some(t) = SPECS.iter().find(|s| s.action.id == id).map(|s| s.tool) {
-            if !t.shown() {
-                return;
-            }
             if t.springs() {
                 // Held, the key of a momentary tool (Picker, Rotate view) works for a moment and gives the tool back
                 // on release (input.rs).
