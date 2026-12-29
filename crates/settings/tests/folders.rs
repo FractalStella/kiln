@@ -24,15 +24,28 @@ fn a_beta_begins_like_the_normal_kiln_once() {
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("a.json"), text).unwrap();
     }
-    // An earlier try that was stopped.
+    // An earlier try that was stopped, with only the state there.
+    fs::create_dir_all(&beta.state).unwrap();
+    fs::write(beta.state.join("a.json"), "2").unwrap();
     fs::create_dir_all(beta.settings.with_extension("part")).unwrap();
-    fs::write(beta.settings.with_extension("part").join("half"), "").unwrap();
+    fs::create_dir_all(beta.settings.with_extension("part").join("favourites")).unwrap();
+    fs::write(beta.settings.with_extension("part").join("favourites/a.json"), "ha").unwrap();
     beta.begin_like(&normal).unwrap();
     let read = |file| fs::read_to_string(file).unwrap();
     assert_eq!((read(beta.settings.join("favourites/a.json")), read(beta.state.join("a.json"))), ("1".into(), "2".into()));
-    assert!(!beta.tools.exists() && !beta.settings.join("half").exists());
+    assert!(!beta.tools.exists() && !beta.settings.with_extension("part").exists());
 
     fs::write(normal.state.join("a.json"), "4").unwrap();
     beta.begin_like(&normal).unwrap();
     assert_eq!(read(beta.state.join("a.json")), "2", "later changes stay apart");
+
+    // Nothing was ever chosen, but there are projects.
+    let (normal, beta) = (Folders::inside(&at.path().join("c")), Folders::inside(&at.path().join("d")));
+    fs::create_dir_all(&normal.state).unwrap();
+    fs::write(normal.state.join("projects.json"), "1").unwrap();
+    beta.begin_like(&normal).unwrap();
+    assert_eq!(read(beta.state.join("projects.json")), "1");
+    fs::create_dir_all(&normal.settings).unwrap();
+    beta.begin_like(&normal).unwrap();
+    assert!(!beta.settings.exists());
 }

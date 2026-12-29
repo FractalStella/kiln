@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
-use kiln_base::files::{files_in, save_file, slashed};
+use kiln_base::files::{files_in, save_file, save_json, slashed};
 use kiln_settings::favourites::{Favourites, Group};
 use kiln_settings::folders::Folders;
 use zip::ZipWriter;
@@ -33,7 +33,7 @@ fn settings_go_to_another_computer_and_can_go_back() {
     let (mine, theirs) = (Folders::inside(&at.path().join("mine")), Folders::inside(&at.path().join("theirs")));
     let zip = at.path().join("my settings.zip");
     assert!(mine.export(&zip, true).is_err() && !zip.exists(), "there is nothing yet");
-    save_file(mine.settings.join("paint.json"), "{\"a\": 1}").unwrap();
+    save_json(mine.settings.join("paint.json"), &[1]).unwrap();
     save_file(mine.settings.join("paint (damaged 1).json"), "{").unwrap();
     save_file(mine.settings.join("code.json"), "{}").unwrap();
     save_file(mine.library.join("brushes/ink é.kbrush"), "ink").unwrap();
@@ -62,7 +62,7 @@ fn settings_go_to_another_computer_and_can_go_back() {
     for with_library in [false, true] {
         assert!(!theirs.can_undo_import());
         theirs.import(&zip, with_library).unwrap();
-        assert_eq!(fs::read_to_string(theirs.settings.join("paint.json")).unwrap(), "{\"a\": 1}");
+        assert_eq!(fs::read(theirs.settings.join("paint.json")).unwrap(), fs::read(mine.settings.join("paint.json")).unwrap());
         assert!(theirs.settings.join("own.json").exists() && theirs.settings.join("code.json").exists());
         assert_eq!(theirs.library.join("brushes/ink é.kbrush").exists(), with_library);
         let now = forge(&theirs);
@@ -89,13 +89,19 @@ fn a_bad_file_changes_nothing() {
     let folders = Folders::inside(&at.path().join("kiln"));
     save_file(folders.settings.join("a.json"), "{\"own\": 1}").unwrap();
     let zip = at.path().join("a.zip");
-    let bad: [&[(&str, &str)]; 6] = [
+    let bad: [&[(&str, &str)]; 11] = [
         &[("other/a.json", "{}")],
         &[("library/a", "")],
         &[("settings/a.json", "{}"), ("settings/../../b", "")],
         &[("settings/a.json", "{}"), ("/settings/b", "")],
         &[("settings/a.json", "{}"), ("settings/b.json", "{")],
         &[("settings", "")],
+        // The same file twice, for all systems or for Windows.
+        &[("settings/a.json", "{}"), ("settings/./a.json", "{}")],
+        &[("settings/a.json", "{}"), ("settings/A.json", "{}")],
+        &[("settings/a.json", "{}"), ("library/c:x", "")],
+        &[("settings/a.json", "{}"), ("library/nul", "")],
+        &[("settings/a.json", "{}"), ("settings/run.exe", "")],
     ];
     for files in bad {
         zip_of(&zip, files);
@@ -106,10 +112,68 @@ fn a_bad_file_changes_nothing() {
     fs::write(&zip, "no zip").unwrap();
     assert!(folders.look_into(&zip).is_err());
 
+    // A folder is where a file must come.
+    save_file(folders.library.join("pens/ink"), "ink").unwrap();
+    let before = all(&folders);
+    zip_of(&zip, &[("settings/a.json", "{}"), ("library/pens", "")]);
+    assert!(folders.import(&zip, true).is_err());
+    assert_eq!(all(&folders), before);
+
     // It fails halfway: a file is where a folder must come.
     save_file(folders.library.join("brushes"), "").unwrap();
     let before = all(&folders);
     zip_of(&zip, &[("settings/a.json", "{}"), ("settings/new.json", "{}"), ("library/brushes/ink", "")]);
+    assert!(folders.import(&zip, true).is_err());
+    assert_eq!(all(&folders), before);
+}
+
+#[test]
+fn an_import_that_was_stopped_is_undone_by_the_next() {
+    let at = tempfile::tempdir().unwrap();
+    let folders = Folders::inside(&at.path().join("kiln"));
+    let (zip, bad) = (at.path().join("a.zip"), at.path().join("bad.zip"));
+    save_file(folders.settings.join("a.json"), "{}").unwrap();
+    save_file(folders.settings.join("b.json"), "{}").unwrap();
+    let before = all(&folders);
+    zip_of(&zip, &[("settings/a.json", "{\"new\": 1}"), ("settings/c.json", "{}")]);
+    zip_of(&bad, &[("settings/a.json", "{")]);
+    folders.import(&zip, true).unwrap();
+    // As if it stopped before the second file came to its place.
+    let new = folders.settings.with_file_name("import").join("new/settings");
+    fs::create_dir_all(&new).unwrap();
+    fs::rename(folders.settings.join("c.json"), new.join("c.json")).unwrap();
+    assert!(folders.import(&bad, true).is_err());
+    assert_eq!(all(&folders), before);
+}
+
+#[test]
+fn only_whole_settings_are_exported() {
+    let at = tempfile::tempdir().unwrap();
+    let folders = Folders::inside(&at.path().join("kiln"));
+    let zip = folders.library.join("mine.zip");
+    save_file(folders.settings.join("a.json"), "{}").unwrap();
+    // What a crash left.
+    save_file(folders.settings.join("favourites/.x.kiln-tmp"), "{").unwrap();
+    save_file(folders.library.join(".x.kiln-tmp"), "").unwrap();
+    for _ in 0..2 {
+        folders.export(&zip, true).unwrap();
+        let names: Vec<_> = folders.look_into(&zip).unwrap().iter().map(|file| slashed(&file.path)).collect();
+        assert_eq!(names, ["settings/a.json"], "not itself either");
+    }
+    // One that Kiln did not put aside yet is said by name, and the older export stays.
+    save_file(folders.settings.join("b.json"), "{").unwrap();
+    assert!(folders.export(&zip, true).unwrap_err().to_string().contains("b.json"));
+    assert_eq!(folders.look_into(&zip).unwrap().len(), 1);
+}
+
+#[test]
+fn damaged_favourites_are_not_replaced() {
+    let at = tempfile::tempdir().unwrap();
+    let folders = Folders::inside(&at.path().join("kiln"));
+    let zip = at.path().join("a.zip");
+    zip_of(&zip, &[("settings/favourites/forge.json", "{}")]);
+    save_file(folders.settings.join("favourites/forge.json"), "{\"projects\": ").unwrap();
+    let before = all(&folders);
     assert!(folders.import(&zip, true).is_err());
     assert_eq!(all(&folders), before);
 }

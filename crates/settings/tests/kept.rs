@@ -39,6 +39,9 @@ fn choices_are_saved_and_read() {
     assert_eq!(look.get().size, 0.1);
     assert!(fs::read_to_string(&file).unwrap().contains("\"size\": 0.1,"), "a number is written as the user knows it");
     assert_eq!(load::<Look>(&file).unwrap().value, *look.get());
+    // Showing it never waits for a change that is going on.
+    look.change(|now| now.names.push(look.get().size.to_string())).unwrap();
+    assert_eq!(look.get().names, ["0.1"]);
     // Back to the default is a choice too.
     look.change(|look| look.size = 1.0).unwrap();
     assert_eq!(load::<Look>(&file).unwrap().value.size, 1.0);

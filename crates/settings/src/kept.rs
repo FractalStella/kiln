@@ -39,7 +39,8 @@ pub fn load<T: Serialize + DeserializeOwned + Default>(file: &Path) -> Result<Lo
     }
 }
 
-/// Changes a file and gives what is in it now. Nothing is written when nothing changed.
+/// Changes a file and gives what is in it now. Nothing is written when nothing changed. `change` must not change another file
+/// in the same folder: it would wait for itself.
 pub fn change<T: Serialize + DeserializeOwned + Default>(file: &Path, change: impl FnOnce(&mut T)) -> Result<Loaded<T>> {
     change_or(file, T::default, change)
 }
@@ -85,13 +86,15 @@ fn change_or<T: Serialize + DeserializeOwned + Default>(
 pub struct Kept<T> {
     file: PathBuf,
     value: Mutex<Arc<T>>,
+    /// Held during a change, so that `get` never waits for the disk.
+    changing: Mutex<()>,
 }
 
 impl<T: Clone + Serialize + DeserializeOwned + Default> Kept<T> {
     /// Reads the file. Everything has its default when there is none.
     pub fn open(file: PathBuf) -> Result<Loaded<Kept<T>>> {
         let Loaded { value, damaged } = load(&file)?;
-        Ok(Loaded { value: Kept { file, value: Mutex::new(Arc::new(value)) }, damaged })
+        Ok(Loaded { value: Kept { file, value: Mutex::new(Arc::new(value)), changing: Mutex::new(()) }, damaged })
     }
 
     /// What is chosen now. It does not read the file, so every frame can call it.
@@ -100,22 +103,25 @@ impl<T: Clone + Serialize + DeserializeOwned + Default> Kept<T> {
     }
 
     /// Changes the choices and saves them. When that fails, nothing changed. It writes to the disk, so a slider calls it when
-    /// the user lets go. `change` must not use this same file.
+    /// the user lets go. `change` must not change another file in the same folder: it would wait for itself.
     pub fn change(&self, change: impl FnOnce(&mut T)) -> Result<()> {
-        let mut value = self.value();
+        let _alone = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = self.get();
         // What was chosen is still known here, so a file that got damaged loses nothing.
-        let now = change_or(&self.file, || (**value).clone(), change)?;
-        *value = Arc::new(now.value);
+        let now = change_or(&self.file, || (*known).clone(), change)?;
+        *self.value() = Arc::new(now.value);
         Ok(())
     }
 
     /// Reads the file again, after something else wrote it, such as an import. Gives where the old file is when it was damaged.
     pub fn look_again(&self) -> Result<Option<PathBuf>> {
+        let _alone = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let now = load(&self.file)?;
         *self.value() = Arc::new(now.value);
         Ok(now.damaged)
     }
 
+    /// The value, to put a new one in its place.
     fn value(&self) -> MutexGuard<'_, Arc<T>> {
         self.value.lock().unwrap_or_else(PoisonError::into_inner)
     }

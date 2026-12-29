@@ -8,6 +8,9 @@ use std::time::{Duration, SystemTime};
 use tempfile::NamedTempFile;
 use walkdir::{DirEntry, WalkDir};
 
+/// The end of the name of a file that is still being written. A crash can leave one behind.
+pub const UNFINISHED: &str = ".kiln-tmp";
+
 /// Saves a file so that a crash never leaves it half written: the old file stays until the new one is complete. Makes the
 /// folder when there is none.
 pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> Result<()> {
@@ -29,7 +32,7 @@ pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut File) -> Result<
     if old.as_ref().is_some_and(|old| old.readonly()) {
         return Err(ErrorKind::PermissionDenied.into());
     }
-    let mut new = tempfile::Builder::new().prefix(".").suffix(".kiln-tmp").tempfile_in(folder)?;
+    let mut new = tempfile::Builder::new().prefix(".").suffix(UNFINISHED).tempfile_in(folder)?;
     fill(new.as_file_mut())?;
     if let Some(permissions) = old.or_else(new_file_permissions) {
         new.as_file().set_permissions(permissions)?;
