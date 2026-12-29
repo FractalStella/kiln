@@ -270,8 +270,8 @@ fn drawn(paint: &mut Paint, ui: &mut egui::Ui, cx: &mut TabCtx) {
 
 /// A row of nodes, `kinds` of them, large enough for their settings.
 fn shot_nodes(name: &str, kinds: &[Kind]) {
-    const WIDE: i32 = 220;
-    const STEP: i32 = 252;
+    const WIDE: i32 = 256;
+    const STEP: i32 = 290;
     const TOP: i32 = 1200;
     const ZOOM: f32 = 1.0;
     crate::test_support::shots::window(name, |gpu, rs| {
@@ -313,7 +313,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_paint_nodes() {
-    const ROW: usize = 5;
+    const ROW: usize = 4;
     let kinds: Vec<Kind> = Kind::all().collect();
     for (n, row) in kinds.chunks(ROW).enumerate() {
         shot_nodes(&format!("paint_nodes_{}", n + 1), row);

@@ -80,6 +80,9 @@ fn a_guide_is_seen_and_does_not_leave_the_canvas() {
     s.turn_guide();
     assert_eq!(s.seen(&b, 2, 2), RED);
     assert!(s.flat(&b).iter().all(|v| *v == 255));
+    s.undo(&mut b);
+    assert!(!s.has_guides(), "undo goes back over it alone");
+    s.redo(&mut b);
     s.let_go(s.active);
     assert!(s.flat(&b).iter().all(|v| *v == 255), "nor without its wire");
 }

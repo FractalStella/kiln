@@ -126,7 +126,6 @@ impl Stack {
         self.track(true);
         let l = &mut self.list[self.active];
         l.guide = !l.guide;
-        self.resync();
         self.track(true);
     }
     /// The current layer's wire settings, while its own pixels are worked on and not its mask.

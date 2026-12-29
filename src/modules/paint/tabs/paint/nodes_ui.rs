@@ -205,7 +205,9 @@ impl Paint {
         painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
         let icon = theme::size::ICON * k;
         let slow = self.joined.nodes.working_for(node.id).is_some_and(|t| {
-            ui.ctx().request_repaint_after(SLOW.saturating_sub(t));
+            if t < SLOW {
+                ui.ctx().request_repaint_after(SLOW - t);
+            }
             t >= SLOW
         });
         // What it shows is from before a change: it says so when the new one takes its time.
