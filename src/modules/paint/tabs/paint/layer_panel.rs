@@ -113,6 +113,9 @@ fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
     }
 }
 
+/// Why a correction layer that is wired to a node has no settings of its own.
+const FOLLOWS: &str = "This layer follows a node on the board: its settings are there";
+
 /// The quiet line under a layer's name, its look without a click (QA-0281): the blend mode, and the opacity below 100 %.
 /// Ruler layers have neither.
 fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
@@ -538,7 +541,7 @@ impl Paint {
     }
 
     /// The whole canvas is redrawn from the stack and the change is counted for the undo step.
-    fn touch_all(d: &mut Doc) {
+    pub(super) fn touch_all(d: &mut Doc) {
         // No version bump: the pixels did not change, and a new version made the layer's effects again (B13).
         d.buf.dirty = Some(d.buf.full());
         Self::mark_changed(d);

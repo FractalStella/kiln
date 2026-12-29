@@ -1,0 +1,322 @@
+//! What each kind of node is: its name, its dots and its settings. links.rs joins by the dots, nodes_ui.rs draws them, and
+//! `Job::run` works by the settings' order here, which saved boards count on too: new ones go at the end.
+use super::super::dots::{Carries, Gives, Takes, many, one};
+use super::{Kind, Node};
+use crate::theme::NodeUse;
+use Carries::{Colours, Mask, Picture};
+
+/// A setting, as a control in the node. Its value is a number whatever it is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Set {
+    Amount { name: &'static str, least: f32, most: f32, start: f32, unit: &'static str },
+    Choice { name: &'static str, of: &'static [&'static str], start: usize },
+    Tick { name: &'static str, start: bool },
+    Colour { name: &'static str, start: [u8; 3] },
+}
+
+impl Set {
+    fn start(&self) -> f32 {
+        match self {
+            Set::Amount { start, .. } => *start,
+            Set::Choice { start, .. } => *start as f32,
+            Set::Tick { start, .. } => f32::from(u8::from(*start)),
+            Set::Colour { start, .. } => packed(*start),
+        }
+    }
+}
+
+/// A colour as the number a setting keeps, which a float holds exactly.
+pub fn packed([r, g, b]: [u8; 3]) -> f32 {
+    u32::from_be_bytes([0, r, g, b]) as f32
+}
+
+impl Node {
+    /// Setting `n` of its kind, as it stands.
+    pub fn value(&self, n: usize) -> f32 {
+        self.values.get(n).copied().or_else(|| self.kind.spec().sets.get(n).map(Set::start)).unwrap_or(0.0)
+    }
+    pub fn set(&mut self, n: usize, v: f32) {
+        while self.values.len() <= n {
+            self.values.push(self.value(self.values.len()));
+        }
+        self.values[n] = v;
+    }
+    pub fn picked(&self, n: usize) -> usize {
+        self.value(n).max(0.0) as usize
+    }
+    pub fn ticked(&self, n: usize) -> bool {
+        self.value(n) != 0.0
+    }
+    pub fn ink(&self, n: usize) -> [u8; 3] {
+        let [_, r, g, b] = (self.value(n) as u32).to_be_bytes();
+        [r, g, b]
+    }
+}
+
+/// The groups of the menu that adds a node: icon and name.
+pub const NODE_GROUPS: [(NodeUse, &str, &str); 5] = [
+    (NodeUse::Canvas, "layers", "Canvas"),
+    (NodeUse::Picture, "image", "Pictures"),
+    (NodeUse::Colours, "swatches", "Colours"),
+    (NodeUse::Mask, "mask", "Masks"),
+    (NodeUse::Check, "eye", "Checks and notes"),
+];
+
+pub struct Spec {
+    pub kind: Kind,
+    pub label: &'static str,
+    pub glyph: &'static str,
+    pub used_for: NodeUse,
+    /// What it does, for its row in the menu.
+    pub tip: &'static str,
+    /// What to join when it has nothing to show.
+    pub wants: &'static str,
+    pub takes: &'static [Takes],
+    pub gives: &'static [Gives],
+    pub sets: &'static [Set],
+}
+
+const fn gives(name: &'static str, what: Carries) -> Gives {
+    Gives { name, what }
+}
+
+const fn amount(name: &'static str, [least, most]: [f32; 2], start: f32, unit: &'static str) -> Set {
+    Set::Amount { name, least, most, start, unit }
+}
+
+const fn choice(name: &'static str, of: &'static [&'static str]) -> Set {
+    Set::Choice { name, of, start: 0 }
+}
+
+const fn tick(name: &'static str, start: bool) -> Set {
+    Set::Tick { name, start }
+}
+
+const PICTURE_OUT: &[Gives] = &[gives("Picture", Picture)];
+const MASK_OUT: &[Gives] = &[gives("Mask", Mask)];
+const PICTURE_IN: &[Takes] = &[one("Picture", &[Picture])];
+/// How many colours a palette may show.
+pub const COUNTS: &[&str] = &["4 colours", "6 colours", "8 colours", "12 colours", "16 colours"];
+pub const COUNT: [usize; 5] = [4, 6, 8, 12, 16];
+
+/// Every kind, in menu order.
+pub static SPECS: &[Spec] = &[
+    Spec {
+        kind: Kind::Layers,
+        label: "Layers",
+        glyph: "layers",
+        used_for: NodeUse::Canvas,
+        tip: "A dot for every layer of a canvas, to wire them on one by one",
+        wants: "Join a canvas",
+        takes: &[one("Canvas", &[Picture])],
+        gives: &[],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Filter,
+        label: "Filter",
+        glyph: "filter",
+        used_for: NodeUse::Picture,
+        tip: "Any filter of Paint, kept up with the picture; a mask says where",
+        wants: "Join a picture",
+        takes: &[one("Picture", &[Picture]), one("Mask", &[Mask])],
+        gives: PICTURE_OUT,
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Switch,
+        label: "Switch",
+        glyph: "switch",
+        used_for: NodeUse::Picture,
+        tip: "Passes on one of its pictures: day or night, one costume or another",
+        wants: "Join two pictures or more",
+        takes: &[many("Picture", &[Picture])],
+        gives: PICTURE_OUT,
+        // The one shown, which `node_form` names.
+        sets: &[choice("Shows", &[])],
+    },
+    Spec {
+        kind: Kind::Correction,
+        label: "Correction",
+        glyph: "sliders",
+        used_for: NodeUse::Colours,
+        tip: "Curves, levels or hue once for many canvases, or straight on a picture",
+        wants: "Wire it to a canvas, or join a picture",
+        takes: PICTURE_IN,
+        gives: &[gives("Correction", Carries::Correction), gives("Picture", Picture)],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Recolour,
+        label: "Recolour",
+        glyph: "swap",
+        used_for: NodeUse::Colours,
+        tip: "The picture in the colours of a palette",
+        wants: "Join a picture and a palette",
+        takes: &[one("Picture", &[Picture]), one("Palette", &[Colours])],
+        gives: PICTURE_OUT,
+        sets: &[choice("Which colour a pixel takes", &["Nearest colour", "By lightness"])],
+    },
+    Spec {
+        kind: Kind::Palette,
+        label: "Palette",
+        glyph: "swatches",
+        used_for: NodeUse::Colours,
+        tip: "The main colours of the pictures joined to it",
+        wants: "Join a picture",
+        takes: &[many("Picture", &[Picture])],
+        gives: &[gives("Palette", Colours)],
+        sets: &[Set::Choice { name: "How many colours", of: COUNTS, start: 2 }],
+    },
+    Spec {
+        kind: Kind::Shades,
+        label: "Shades",
+        glyph: "opacity",
+        used_for: NodeUse::Colours,
+        tip: "Lighter and darker steps of each colour",
+        wants: "Join a palette or a picture",
+        takes: &[one("Palette", &[Colours, Picture])],
+        gives: &[gives("Palette", Colours)],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::ColourMask,
+        label: "Colour to mask",
+        glyph: "eyedropper",
+        used_for: NodeUse::Mask,
+        tip: "Where a picture has one colour",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: MASK_OUT,
+        sets: &[
+            Set::Colour { name: "Colour", start: [214, 74, 62] },
+            amount("Reach", [0.0, 100.0], 12.0, " %"),
+            amount("Soften", [0.0, 100.0], 4.0, " %"),
+        ],
+    },
+    Spec {
+        kind: Kind::LightMask,
+        label: "Light to mask",
+        glyph: "light",
+        used_for: NodeUse::Mask,
+        tip: "The dark, middle and light parts of a picture as three masks",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: &[gives("Shadows", Mask), gives("Middle", Mask), gives("Highlights", Mask)],
+        sets: &[
+            amount("Shadows to", [0.0, 100.0], 33.0, " %"),
+            amount("Highlights from", [0.0, 100.0], 66.0, " %"),
+            amount("Edge", [0.0, 100.0], 20.0, " %"),
+        ],
+    },
+    Spec {
+        kind: Kind::Grow,
+        label: "Grow or shrink",
+        glyph: "grow",
+        used_for: NodeUse::Mask,
+        tip: "A mask made wider, tighter, softer or turned inside out",
+        wants: "Join a mask",
+        takes: &[one("Mask", &[Mask])],
+        gives: MASK_OUT,
+        sets: &[amount("Grow", [-100.0, 100.0], 8.0, " px"), amount("Soften", [0.0, 100.0], 0.0, " px"), tick("Inside out", false)],
+    },
+    Spec {
+        kind: Kind::Combine,
+        label: "Combine masks",
+        glyph: "merge",
+        used_for: NodeUse::Mask,
+        tip: "Several masks as one: added, taken away, or only where they overlap",
+        wants: "Join two masks or more",
+        takes: &[many("Mask", &[Mask])],
+        gives: MASK_OUT,
+        sets: &[choice("How they come together", &["Add", "Take away from the first", "Only the overlap"])],
+    },
+    Spec {
+        kind: Kind::Fade,
+        label: "Fade between",
+        glyph: "blend",
+        used_for: NodeUse::Mask,
+        tip: "A smooth fade from one shape out to another, for soft shading",
+        wants: "Join an inner and an outer mask",
+        takes: &[one("Inner", &[Mask]), one("Outer", &[Mask])],
+        gives: MASK_OUT,
+        sets: &[choice("How it fades", &["Curve", "Straight"])],
+    },
+    Spec {
+        kind: Kind::CutOut,
+        label: "Cut out",
+        glyph: "mask",
+        used_for: NodeUse::Mask,
+        tip: "Only the part of a picture that the mask shows",
+        wants: "Join a picture and a mask",
+        takes: &[one("Picture", &[Picture]), one("Mask", &[Mask])],
+        gives: PICTURE_OUT,
+        sets: &[tick("Inside out", false)],
+    },
+    Spec {
+        kind: Kind::Check,
+        label: "Check view",
+        glyph: "eye",
+        used_for: NodeUse::Check,
+        tip: "The picture in grey, in three tones, mirrored or blurred",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: &[],
+        sets: &[choice("How the picture is shown", &["Grey", "Three tones", "Mirrored", "Blurred"])],
+    },
+    Spec {
+        kind: Kind::Match,
+        label: "Colour match",
+        glyph: "opacity",
+        used_for: NodeUse::Check,
+        tip: "How close the colours of each picture are to the first one's",
+        wants: "Join two pictures or more",
+        takes: &[many("Picture", &[Picture])],
+        gives: &[],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Print,
+        label: "Print check",
+        glyph: "measure",
+        used_for: NodeUse::Check,
+        tip: "What to put right before the booklet is printed",
+        wants: "Join a canvas",
+        takes: PICTURE_IN,
+        gives: &[],
+        sets: &[],
+    },
+    Spec {
+        kind: Kind::Note,
+        label: "Note",
+        glyph: "note",
+        used_for: NodeUse::Check,
+        tip: "Words beside a canvas",
+        wants: "Double-click to write",
+        takes: &[many("About", &[Picture])],
+        gives: &[],
+        sets: &[],
+    },
+];
+
+impl Kind {
+    pub fn all() -> impl Iterator<Item = Kind> {
+        SPECS.iter().map(|s| s.kind)
+    }
+    pub fn spec(self) -> &'static Spec {
+        // `every_kind_is_listed_once` holds the list to it.
+        SPECS.iter().find(|s| s.kind == self).unwrap_or(&SPECS[0])
+    }
+    pub fn label(self) -> &'static str {
+        self.spec().label
+    }
+    /// The dots on the side a wire comes in, from the top.
+    pub fn takes(self) -> &'static [Takes] {
+        self.spec().takes
+    }
+    /// The dots on the side a wire goes out, from the top. A Layers node has those of its canvas's layers instead
+    /// (`Paint::layer_dots`).
+    pub fn gives(self) -> &'static [Gives] {
+        self.spec().gives
+    }
+}

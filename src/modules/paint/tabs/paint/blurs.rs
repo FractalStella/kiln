@@ -2,16 +2,18 @@
 //! pixel from an alpha-weighted copy of the picture, so clear areas do not bleed black into the edges.
 use super::ops::Img;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
 /// Radial blur kind: turns round the centre, or streaks away from it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Radial {
     Spin,
     Zoom,
 }
 
 /// Lens blur settings: the shape of the opening and how much bright spots bloom.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     pub radius: f32,
     /// Blades of the iris: under 3 is a round disc.

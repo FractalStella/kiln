@@ -45,6 +45,8 @@ impl Carries {
             Carries::Page => Port::Page,
             Carries::Picture => Port::Picture,
             Carries::Colours => Port::Colour,
+            Carries::Mask => Port::Mask,
+            Carries::Correction => Port::Correction,
         }
         .colour()
     }
@@ -54,6 +56,8 @@ impl Carries {
         let shape: &[[f32; 2]] = match self {
             Carries::Page => &[[-1.0, -1.0], [0.3, -1.0], [1.4, 0.0], [0.3, 1.0], [-1.0, 1.0]],
             Carries::Colours => &[[-1.3, 0.0], [0.0, -1.3], [1.3, 0.0], [0.0, 1.3]],
+            Carries::Mask => &[[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]],
+            Carries::Correction => &[[-0.9, -1.1], [1.3, 0.0], [-0.9, 1.1]],
             Carries::Picture => &[],
         };
         shape.iter().map(|[x, y]| at + (along * *x + across * *y) * r).collect()
@@ -126,6 +130,8 @@ impl Paint {
         let mut place = |way: Way, dot: Dot, carries: Carries, (right, wide, out): (bool, f32, f32), y: f32, room: f32| {
             let into = |a: &&Arrow| way == Way::In && a.to == End::Canvas(id) && a.into == dot;
             let wire = arrows.iter().find(into).copied();
+            // A correction layer takes a correction.
+            let carries = wire.and_then(|w| self.joined.links.carries(&w)).unwrap_or(carries);
             let spot = Spot { wire, adds: dot == Dot::NEW_LAYER, ..Spot::new(End::Canvas(id), way, dot, carries) };
             let at = head.point(if right { wide + out } else { -out }, y);
             dots.push(Placed { spot, at, out: if right { along } else { -along }, room, words: text::SMALL });
@@ -168,7 +174,12 @@ impl Paint {
     fn given_layers(&self, canvas: u32) -> Vec<Dot> {
         let wired = self.wired_layers(End::Canvas(canvas));
         let rows = self.joined.fed.rows.get(&canvas).map_or(&[][..], |r| r);
-        let mut all: Vec<Dot> = rows.iter().filter(|r| r.gives || wired.contains(&Dot::Layer(r.uid))).map(|r| Dot::Layer(r.uid)).collect();
+        let mut all: Vec<Dot> = rows
+            .iter()
+            .filter(|r| !r.corrects)
+            .filter(|r| r.gives || wired.contains(&Dot::Layer(r.uid)))
+            .map(|r| Dot::Layer(r.uid))
+            .collect();
         all.extend(wired.into_iter().filter(|d| rows.iter().all(|r| Dot::Layer(r.uid) != *d)));
         all
     }
@@ -193,7 +204,7 @@ impl Paint {
         let mut dots = vec![];
         // How deep the closed folder is that the rows are in.
         let mut closed: Option<usize> = None;
-        for r in rows {
+        for r in rows.iter().filter(|r| !r.corrects) {
             let dot = Dot::Layer(r.uid);
             let joined = wired.iter().position(|w| *w == dot).map(|n| wired.remove(n)).is_some();
             let spot = Spot::new(end, Way::Out, dot, Carries::Picture);

@@ -8,8 +8,9 @@ use super::super::lasso;
 use super::super::links::End;
 use super::super::ops::Img;
 use super::super::warp::quad_at;
-use super::{Only, Stack};
+use super::{Correction, Only, Stack};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Linked {
@@ -94,6 +95,25 @@ impl Stack {
         (l.linked, l.wired) = (Some(linked), true);
         self.track(true);
     }
+    /// A new correction layer above the current one, made current, that follows the node its wire comes from.
+    pub fn add_linked_correction(&mut self, live: &mut PixBuf, linked: Linked, name: &str, correction: Arc<Correction>) {
+        self.track(true);
+        self.add_correction(live, correction);
+        let l = &mut self.list[self.active];
+        (l.linked, l.wired, l.name) = (Some(linked), true, name.to_string());
+        self.track(true);
+    }
+    /// Makes layer `k` do what the correction that came in does: no undo step, as undo goes by the node it came from.
+    /// False when it does already.
+    pub fn follow_correction(&mut self, k: usize, correction: &Arc<Correction>) -> bool {
+        if self.list[k].correction.as_ref().is_none_or(|c| c.mark() == correction.mark()) {
+            return false;
+        }
+        self.track(true);
+        self.list[k].correction = Some(correction.clone());
+        self.resync();
+        true
+    }
     /// Changes layer `uid`'s wire or place, as one undo step.
     pub fn relink(&mut self, uid: u32, f: impl FnOnce(&mut Option<Linked>)) {
         self.track(true);
@@ -105,7 +125,7 @@ impl Stack {
     /// The current layer's wire settings, while its own pixels are worked on and not its mask.
     pub fn linked_here(&self) -> Option<&Linked> {
         let l = &self.list[self.active];
-        l.linked.as_ref().filter(|_| l.wired && !self.mask_edit)
+        l.linked.as_ref().filter(|_| l.wired && l.correction.is_none() && !self.mask_edit)
     }
     /// Ends the drag or box that moved the current linked layer: its place changes, as one undo step. Its pixels stay
     /// as the drag left them until the picture is laid there again.

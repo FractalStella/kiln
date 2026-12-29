@@ -107,7 +107,7 @@ pub(super) fn form(ui: &mut egui::Ui, kind: Kind, p: &mut Params, picture: &Pict
         }
         Kind::GradientMap => {
             let view = gradient::Editor { stops: &p.gmap, preview: None, min: 2, ordered: false };
-            if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_map"), &view) {
+            if let Some(edit) = gradient::editor(ui, egui::Id::unique(("paint_gradient_map", ui.id())), &view) {
                 gradient::apply(&mut p.gmap, edit);
             }
             for s in p.gmap.iter_mut() {

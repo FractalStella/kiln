@@ -42,6 +42,44 @@ impl Bench {
             }
         }
     }
+    /// Lets the nodes work until `done`.
+    fn until(&mut self, done: impl Fn(&mut Bench) -> bool) {
+        const TRIES: usize = 400;
+        let ctx = egui::Context::default();
+        for _ in 0..TRIES {
+            let cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
+            self.paint.refresh_nodes(&ctx, &cx);
+            self.frames(1);
+            if done(self) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the nodes did not get there");
+    }
+    /// A node that inverts, with canvas `from` wired to it.
+    fn invert(&mut self, kind: Kind, from: Option<u32>) -> u32 {
+        let links = &mut self.paint.joined.links;
+        let id = links.add_node(kind, [0, 0], 100);
+        self.adjust(id, adjust::Kind::Invert);
+        if let Some(from) = from {
+            self.paint.joined.links.connect(End::Canvas(from), End::Node(id)).unwrap();
+        }
+        id
+    }
+    fn adjust(&mut self, node: u32, kind: adjust::Kind) {
+        let node = self.paint.joined.links.node_mut(node).unwrap();
+        node.adjust = Some(nodes::Adjust { kind, params: adjust::Params::default() });
+    }
+    /// Asks for a wire as the board does, which waits for the node's work.
+    fn want(&mut self, a: Arrow) {
+        self.paint.joined.wanted.push(links_ui::Want::Link(a));
+        self.until(|b| {
+            let mut cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
+            b.paint.run_links(&mut cx, &mut None);
+            b.paint.joined.wanted.is_empty()
+        });
+    }
     fn wire(&mut self, from: u32, to: u32) {
         self.wire_from(End::Canvas(from), Dot::Main, to);
     }
@@ -201,4 +239,41 @@ fn a_layer_that_goes_leaves_its_last_picture() {
     b.frames(4);
     assert_eq!([b.seen(ids[0]), b.seen(ids[1])], [WHITE, RED]);
     assert_eq!(b.paint.joined.links.arrows.len(), 1);
+}
+
+#[test]
+fn a_picture_goes_through_nodes_into_a_canvas() {
+    let (mut b, ids) = Bench::new(&[RED, WHITE]);
+    let first = b.invert(Kind::Correction, Some(ids[0]));
+    let second = b.invert(Kind::Correction, None);
+    let picture = Dot::nth(1);
+    b.paint.joined.links.join(Arrow { out: picture, ..Arrow::new(End::Node(first), End::Node(second)) }).unwrap();
+    b.want(Arrow { out: picture, into: Dot::NEW_LAYER, ..Arrow::new(End::Node(second), End::Canvas(ids[1])) });
+    b.until(|b| b.seen(ids[1]) == RED);
+    assert!(b.kind(ids[1]) == LayerKind::Linked);
+    // With the board put away too.
+    b.paint.board.board_on = false;
+    b.fill(ids[0], BLUE);
+    b.until(|b| b.seen(ids[1]) == BLUE);
+    assert!(b.paint.joined.links.join(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Canvas(ids[1]), End::Canvas(ids[0])) }).is_err());
+}
+
+#[test]
+fn one_correction_node_corrects_a_canvas_as_a_layer() {
+    let (mut b, ids) = Bench::new(&[RED]);
+    let node = b.invert(Kind::Correction, None);
+    b.want(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Node(node), End::Canvas(ids[0])) });
+    b.until(|b| b.seen(ids[0]) == [0, 255, 255, 255]);
+    assert!(b.kind(ids[0]) == LayerKind::Correction);
+    let steps = b.doc(ids[0]).stack.steps().0.len();
+    b.adjust(node, adjust::Kind::Curves);
+    b.until(|b| b.seen(ids[0]) == RED);
+    assert_eq!(b.doc(ids[0]).stack.steps().0.len(), steps, "undo goes by the node");
+    // Its layer stays as it is when the node goes.
+    b.adjust(node, adjust::Kind::Invert);
+    b.until(|b| b.seen(ids[0]) == [0, 255, 255, 255]);
+    b.paint.joined.links.remove_node(node);
+    b.frames(2);
+    assert_eq!(b.seen(ids[0]), [0, 255, 255, 255]);
+    assert!(b.paint.joined.links.arrows.is_empty());
 }

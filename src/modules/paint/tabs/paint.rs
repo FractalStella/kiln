@@ -73,6 +73,7 @@ mod locked_ui;
 mod loop_fill;
 mod navigator;
 pub(crate) mod new_texture;
+mod node_form;
 mod nodes;
 mod nodes_ui;
 mod ops;

@@ -1,6 +1,5 @@
 //! The dots of the board: what a wire carries and which dot of a canvas or node it holds on to. links.rs has the rules
 //! that join them.
-use super::nodes::Kind;
 use serde::{Deserialize, Serialize};
 
 /// What a wire brings.
@@ -10,6 +9,17 @@ pub enum Carries {
     Page,
     Picture,
     Colours,
+    /// Where something shows.
+    Mask,
+    /// A change of colours, for a correction layer.
+    Correction,
+}
+
+impl Carries {
+    /// Whether a canvas takes it, as a layer.
+    pub fn makes_layer(self) -> bool {
+        matches!(self, Carries::Picture | Carries::Correction)
+    }
 }
 
 /// A dot of a canvas or node, on the side the wire is at.
@@ -64,33 +74,10 @@ pub struct Gives {
     pub what: Carries,
 }
 
-const fn one(name: &'static str, what: &'static [Carries]) -> Takes {
+pub const fn one(name: &'static str, what: &'static [Carries]) -> Takes {
     Takes { name, what, many: false }
 }
 
-const fn many(name: &'static str, what: &'static [Carries]) -> Takes {
+pub const fn many(name: &'static str, what: &'static [Carries]) -> Takes {
     Takes { name, what, many: true }
-}
-
-impl Kind {
-    /// The dots on the side a wire comes in, from the top.
-    pub fn takes(self) -> &'static [Takes] {
-        use Carries::{Colours, Picture};
-        match self {
-            Kind::Palette | Kind::Match => const { &[many("Picture", &[Picture])] },
-            Kind::Note => const { &[many("About", &[Picture])] },
-            Kind::Layers => const { &[one("Canvas", &[Picture])] },
-            Kind::Shades => const { &[one("Palette", &[Colours, Picture])] },
-            Kind::Recolour => const { &[one("Picture", &[Picture]), one("Palette", &[Colours])] },
-            Kind::Check | Kind::Print => const { &[one("Picture", &[Picture])] },
-        }
-    }
-    /// The dots on the side a wire goes out, from the top. A Layers node has those of its canvas's layers instead
-    /// (`Paint::layer_dots`).
-    pub fn gives(self) -> &'static [Gives] {
-        match self {
-            Kind::Palette | Kind::Shades => const { &[Gives { name: "Palette", what: Carries::Colours }] },
-            _ => &[],
-        }
-    }
 }

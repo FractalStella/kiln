@@ -444,7 +444,7 @@ impl Paint {
                 self.view.pan += self.to_view(by) - by;
             }
         }
-        self.nodes_ui(ui);
+        self.nodes_ui(ui, cx);
         self.links_ui(ui, cx);
         if let Some(id) = picked {
             self.select_tex(id);

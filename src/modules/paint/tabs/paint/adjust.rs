@@ -4,8 +4,10 @@ use super::ops::{self, Img};
 use crate::gfx::colour_map::Map;
 pub use crate::gfx::colour_map::luma;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Kind {
     Levels,
     Curves,
@@ -201,7 +203,8 @@ impl Kind {
 
 /// Every adjustment's and filter's settings. A filter's are kept between uses, so the panel opens with the last values;
 /// an adjustment that `starts_neutral` goes back to doing nothing when it closes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
 pub struct Params {
     /// Levels and Curves: which channel is edited, 0 all (RGB), 1 red, 2 green, 3 blue.
     pub channel: usize,

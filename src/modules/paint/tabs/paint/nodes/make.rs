@@ -1,0 +1,147 @@
+//! What each kind of node works out from what comes in, beside the window.
+use super::super::adjust;
+use super::super::dots::Dot;
+use super::super::layers::Correction;
+use super::super::ops::Img;
+use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, recolour, together};
+use super::{Job, Kind, Looked, Made, Mask, Pic, Value, Worked, masks, specs};
+use crate::util::color::main_colours_by_share;
+use std::sync::Arc;
+
+/// The grain of a filter that adds noise: always the same, or the picture would change each time it is worked out.
+const GRAIN: u32 = 1;
+
+impl Job {
+    /// What comes in by dot `n`, the first joined first.
+    fn inputs_of(&self, n: usize) -> impl Iterator<Item = &Value> {
+        self.inputs.iter().filter(move |(dot, _)| *dot == Dot::nth(n)).map(|(_, v)| &v.value)
+    }
+    fn pictures(&self, n: usize) -> Vec<&Pic> {
+        self.inputs_of(n).filter_map(|v| if let Value::Picture(p) = v { Some(p) } else { None }).collect()
+    }
+    fn picture(&self, n: usize) -> Option<&Pic> {
+        self.pictures(n).first().copied()
+    }
+    fn masks(&self, n: usize) -> Vec<Mask> {
+        self.inputs_of(n).filter_map(|v| if let Value::Mask(m) = v { Some(m.clone()) } else { None }).collect()
+    }
+    fn mask(&self, n: usize) -> Option<Mask> {
+        self.masks(n).into_iter().next()
+    }
+    fn colours(&self, n: usize) -> Option<&Arc<Vec<[u8; 3]>>> {
+        self.inputs_of(n).find_map(|v| if let Value::Colours(c) = v { Some(c) } else { None }).filter(|c| !c.is_empty())
+    }
+
+    pub fn run(&self) -> Worked {
+        if matches!(self.node.kind, Kind::Filter | Kind::Correction) {
+            return self.adjusted().unwrap_or_default();
+        }
+        self.made().unwrap_or_default()
+    }
+
+    /// None while something it needs is missing.
+    fn made(&self) -> Option<Worked> {
+        let node = &self.node;
+        // A setting as a part of the whole.
+        let part = |n: usize| node.value(n) / 100.0;
+        Some(match node.kind {
+            Kind::Switch => {
+                let all = self.pictures(0);
+                picture((*all.get(node.picked(0)).or(all.last())?).clone())
+            }
+            Kind::Recolour => {
+                let (p, palette) = (self.picture(0)?, self.colours(1)?);
+                let mut img = p.img();
+                recolour(&mut img, palette, node.picked(0) == 1);
+                picture(p.made(img))
+            }
+            Kind::Palette => {
+                let seen: Vec<Img> = self.pictures(0).into_iter().map(Pic::small).collect();
+                let count = specs::COUNT.get(node.picked(0)).copied().unwrap_or(specs::COUNT[0]);
+                let found = together(&seen, count)?;
+                let colours = found.iter().map(|c| c.0).collect();
+                Worked { outs: vec![Some(Value::Colours(Arc::new(colours)))], ..told(Made::Colours(found)) }
+            }
+            Kind::Shades => {
+                let from = match self.colours(0) {
+                    Some(c) => c.to_vec(),
+                    None => main_colours_by_share(&self.picture(0)?.small().d, MATCHED).into_iter().map(|c| c.0).collect(),
+                };
+                let ramps: Vec<Vec<[u8; 3]>> = from.into_iter().map(ramp).collect();
+                Worked { outs: vec![Some(Value::Colours(Arc::new(ramps.concat())))], ..told(Made::Ramps(ramps)) }
+            }
+            Kind::ColourMask => mask(masks::of_colour(&self.picture(0)?.img(), node.ink(0), part(1), part(2))),
+            Kind::LightMask => {
+                let all = masks::of_light(&self.picture(0)?.img(), [part(0), part(1)], part(2));
+                // The three as three greys, as Check view has them.
+                let grey = |i: usize| all.iter().zip(TONES).map(|(m, tone)| f32::from(m.d[i]) / 255.0 * f32::from(tone)).sum::<f32>();
+                let seen = Mask { d: Arc::new((0..all[0].d.len()).map(|i| grey(i).min(255.0) as u8).collect()), ..all[0] };
+                Worked { made: shown_mask(&seen), outs: all.into_iter().map(|m| Some(Value::Mask(m))).collect(), looked: None }
+            }
+            Kind::Grow => {
+                let m = self.mask(0)?.grown(node.value(0), node.value(1));
+                mask(if node.ticked(2) { m.inside_out() } else { m })
+            }
+            Kind::Combine => {
+                let all = self.masks(0);
+                let how = masks::JOINS.get(node.picked(0)).copied().unwrap_or(masks::Join::Add);
+                mask(all.first()?.joined(&all[1..], how))
+            }
+            Kind::Fade => mask(self.mask(0)?.faded_to(&self.mask(1)?, node.picked(0) == 0)),
+            Kind::CutOut => {
+                let (p, m) = (self.picture(0)?, self.mask(1)?);
+                let m = if node.ticked(0) { m.inside_out() } else { m };
+                picture(p.made(masks::cut_out(p.img(), &m)))
+            }
+            Kind::Check => told(check(self.picture(0)?.small(), LOOKS.get(node.picked(0)).copied().unwrap_or(LOOKS[0]))),
+            Kind::Match => told(Made::Match(match_all(&self.pictures(0))?)),
+            Kind::Print => told(Made::Print(print_check(&self.pictures(0))?)),
+            // `adjusted` does the first two; the others work nothing out.
+            Kind::Filter | Kind::Correction | Kind::Layers | Kind::Note => return None,
+        })
+    }
+
+    /// The Filter and the Correction node. The correction is there without a picture too.
+    fn adjusted(&self) -> Option<Worked> {
+        let a = self.node.adjust.as_ref()?;
+        let p = self.picture(0);
+        let out = p.map(|p| {
+            let before = p.img();
+            let after = adjust::run(a.kind, &a.params, before.clone(), GRAIN, [0, 0]);
+            let mask = self.mask(1).map(|m| m.fitted(before.w, before.h));
+            p.made(match mask {
+                Some(m) => adjust::masked(&before, after, |i| m.d.get(i).copied().unwrap_or(0)),
+                None => after,
+            })
+        });
+        let looked = p.map(|p| {
+            let seen = p.small();
+            Box::new(Looked { hist: [0, 1, 2, 3].map(|c| adjust::histogram(&seen, c)), size: [p.w as f32, p.h as f32] })
+        });
+        let mut worked = Worked { looked, ..out.map(picture).unwrap_or_default() };
+        if self.node.kind == Kind::Correction {
+            worked.outs.resize_with(1, || None);
+            worked.outs.insert(0, Correction::new(a.kind, &a.params).map(Value::Correction));
+        }
+        Some(worked)
+    }
+}
+
+fn told(made: Made) -> Worked {
+    Worked { made: Some(made), ..Worked::default() }
+}
+
+fn picture(p: Pic) -> Worked {
+    Worked { outs: vec![Some(Value::Picture(p.clone()))], ..told(Made::Picture(p.small(), None)) }
+}
+
+fn mask(m: Mask) -> Worked {
+    Worked { made: shown_mask(&m), outs: vec![Some(Value::Mask(m))], looked: None }
+}
+
+fn shown_mask(m: &Mask) -> Option<Made> {
+    let side = m.w.max(m.h).max(1) as f32;
+    let small = (super::LOOKED_AT as f32 / side).min(1.0);
+    let seen = m.fitted((m.w as f32 * small).ceil() as i32, (m.h as f32 * small).ceil() as i32);
+    Some(Made::Picture(seen.seen(), None))
+}

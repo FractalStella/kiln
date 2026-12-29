@@ -233,10 +233,12 @@ fn shots_paint_story() {
         let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
         let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
         let links = &mut paint.joined.links;
-        for (n, kind) in Kind::ALL.into_iter().enumerate() {
-            let id = links.add_node(kind, [n as i32 * 236, 520], 210);
+        for (n, kind) in Kind::all().enumerate() {
+            const ACROSS: usize = 9;
+            let id = links.add_node(kind, [(n % ACROSS) as i32 * 236, 520 + (n / ACROSS) as i32 * 420], 210);
             for c in if kind.takes()[0].many { &ids[..3] } else { &ids[1..2] } {
-                links.connect(End::Canvas(*c), End::Node(id)).unwrap();
+                // The nodes that take only masks have theirs below.
+                let _ = links.connect(End::Canvas(*c), End::Node(id));
             }
         }
         let of = |links: &Links, k: Kind| links.nodes.iter().find(|n| n.kind == k).unwrap().id;
@@ -245,7 +247,19 @@ fn shots_paint_story() {
         links.connect(End::Node(palette), End::Node(shades)).unwrap();
         links.connect(End::Node(palette), End::Node(recolour)).unwrap();
         links.node_mut(note).unwrap().text = "The rain starts on page 3".into();
-        links.node_mut(check).unwrap().look = nodes::Look::Tones;
+        links.node_mut(check).unwrap().set(0, 1.0);
+        let light = of(links, Kind::LightMask);
+        let mut mask = |out: Dot, to: Kind, into: usize| {
+            let to = End::Node(of(links, to));
+            links.join(Arrow { out, into: Dot::nth(into), ..Arrow::new(End::Node(light), to) }).unwrap();
+        };
+        mask(Dot::nth(0), Kind::Filter, 1);
+        mask(Dot::nth(0), Kind::Grow, 0);
+        mask(Dot::nth(0), Kind::Combine, 0);
+        mask(Dot::nth(2), Kind::Combine, 0);
+        mask(Dot::nth(2), Kind::Fade, 0);
+        mask(Dot::nth(1), Kind::Fade, 1);
+        mask(Dot::nth(2), Kind::CutOut, 1);
         // Two of its pages in a canvas of their own, one of them only a guide.
         let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
         let poster = paint.add_tex(&mut cx, "Poster", 640, 424, vec![255; 640 * 424 * 4]);

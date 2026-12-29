@@ -2,7 +2,7 @@
 use super::super::actions::{MERGE_DOWN, keys, menu_label};
 use super::super::adjust::{CORRECTIONS, Kind};
 use super::super::{Doc, Paint, lasso, layers};
-use super::{for_picks, rename_layer, targets};
+use super::{FOLLOWS, for_picks, rename_layer, targets};
 use eframe::egui;
 
 /// What the right-click menu of a layer row asks for (QA-0151, QA-0182).
@@ -61,8 +61,8 @@ pub(super) struct RowFacts {
     masked: bool,
     mask_on: bool,
     on_mask: bool,
-    /// Its settings page has something to set.
-    settings: bool,
+    /// Why its settings page has nothing to set.
+    settings: Option<&'static str>,
     guide: bool,
 }
 
@@ -84,7 +84,11 @@ impl RowFacts {
             masked: l.masked(),
             mask_on: l.mask_on,
             on_mask,
-            settings: l.correction.as_ref().is_none_or(|c| c.kind != Kind::Invert),
+            settings: match &l.correction {
+                Some(_) if l.linked.is_some() && l.wired => Some(FOLLOWS),
+                Some(c) if c.kind == Kind::Invert => Some("Invert has nothing to set"),
+                _ => None,
+            },
             guide: l.linked.as_ref().is_some_and(|l| l.guide),
         }
     }
@@ -122,7 +126,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         });
         item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Correction {
-            item(ui, f.settings, "Invert has nothing to set", "gear", "Correction settings...", Menu::Settings);
+            item(ui, f.settings.is_none(), f.settings.unwrap_or_default(), "gear", "Correction settings...", Menu::Settings);
         }
         if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", "Fill settings...", Menu::Settings);

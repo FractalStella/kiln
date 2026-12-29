@@ -159,6 +159,10 @@ pub enum Port {
     Colour,
     /// Which page of a booklet comes next.
     Page,
+    /// Where something shows, one number a pixel.
+    Mask,
+    /// A change of colours that is not a picture yet.
+    Correction,
 }
 
 impl Port {
@@ -175,6 +179,8 @@ impl Port {
             Port::Picture => TEXT,
             Port::Colour => GROUP_3,
             Port::Page => DECORATION,
+            Port::Mask => GROUP_6,
+            Port::Correction => GROUP_1,
         }
     }
 }
@@ -184,7 +190,10 @@ impl Port {
 pub enum NodeUse {
     /// It takes a canvas apart.
     Canvas,
+    /// It makes or changes a picture.
+    Picture,
     Colours,
+    Mask,
     /// It tells something and changes nothing.
     Check,
 }
@@ -193,6 +202,8 @@ impl NodeUse {
     pub const fn colour(self) -> Color32 {
         match self {
             NodeUse::Canvas => GROUP_8,
+            NodeUse::Picture => GROUP_5,
+            NodeUse::Mask => GROUP_6,
             NodeUse::Colours => GROUP_3,
             NodeUse::Check => TEXT_MUTED,
         }

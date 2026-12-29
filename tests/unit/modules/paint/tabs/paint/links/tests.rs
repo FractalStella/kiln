@@ -186,3 +186,19 @@ fn an_old_board_keeps_the_palette_of_its_shades() {
     l.tidy(|_| true);
     assert_eq!(l.inputs(shades).collect::<Vec<_>>(), [End::Node(palette)]);
 }
+
+#[test]
+fn the_nodes_that_feed_a_canvas_are_found_through_others() {
+    let mut l = Links::default();
+    let [a, b, c] = [Kind::Filter, Kind::Filter, Kind::Check].map(|k| l.add_node(k, [0, 0], 100));
+    l.connect(End::Canvas(1), End::Node(a)).unwrap();
+    l.connect(End::Node(a), End::Node(b)).unwrap();
+    l.connect(End::Node(b), End::Node(c)).unwrap();
+    assert!(l.feeding().is_empty());
+    l.join(Arrow { into: Dot::Layer(5), ..Arrow::new(End::Node(b), End::Canvas(2)) }).unwrap();
+    assert_eq!(l.feeding(), [b, a]);
+    assert!(
+        l.join(Arrow { into: Dot::Layer(5), ..Arrow::new(End::Canvas(2), End::Canvas(1)) }).is_err(),
+        "round in a circle through nodes"
+    );
+}

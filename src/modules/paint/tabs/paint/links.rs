@@ -148,6 +148,20 @@ impl Links {
             }
         }
     }
+    /// The nodes whose work goes on into a canvas.
+    pub fn feeding(&self) -> Vec<u32> {
+        let mut found = vec![];
+        let mut open: Vec<End> = self.arrows.iter().filter(|a| matches!(a.to, End::Canvas(_))).map(|a| a.from).collect();
+        while let Some(end) = open.pop() {
+            if let End::Node(id) = end
+                && !found.contains(&id)
+            {
+                found.push(id);
+                open.extend(self.inputs(id));
+            }
+        }
+        found
+    }
     /// The canvas whose layers the Layers node `node` lists.
     pub fn listed(&self, node: u32) -> Option<u32> {
         self.inputs(node).find_map(|end| if let End::Canvas(id) = end { Some(id) } else { None })
@@ -187,7 +201,7 @@ impl Links {
         match a.to {
             End::Canvas(_) if a.is_page() => {}
             End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => return Some("A node does not change a canvas"),
-            End::Canvas(_) if what != Some(Carries::Picture) => return Some("A canvas takes only pictures"),
+            End::Canvas(_) if !what.is_some_and(Carries::makes_layer) => return Some("A canvas takes only pictures and corrections"),
             End::Canvas(_) => {}
             End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Layers) => {
                 if !matches!((a.from, a.out), (End::Canvas(_), Dot::Main)) {
@@ -199,7 +213,7 @@ impl Links {
                 if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {
                     return Some(match a.from {
                         End::Canvas(_) => "This node takes no picture",
-                        End::Node(_) => "These nodes have nothing to pass on",
+                        End::Node(_) => "These two dots do not fit",
                     });
                 }
             }

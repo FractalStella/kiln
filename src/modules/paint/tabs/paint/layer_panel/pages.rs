@@ -33,7 +33,11 @@ pub(in super::super) struct Under {
 impl Paint {
     /// The Layer settings tab of the Layers dock, for a layer made from settings.
     pub(in super::super) fn layer_settings_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        match d.stack.list[d.stack.active].correction.clone() {
+        let l = &d.stack.list[d.stack.active];
+        if l.correction.is_some() && l.linked.is_some() && l.wired {
+            return dock_hint(ui, super::FOLLOWS);
+        }
+        match l.correction.clone() {
             Some(c) => crate::ui::dock::popout::scrolled(ui, |ui| self.correction_page(ui, d, &c)),
             None => self.fill_page(ui, d),
         }

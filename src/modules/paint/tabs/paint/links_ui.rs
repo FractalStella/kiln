@@ -4,10 +4,9 @@ use super::board::{HEAD as TAB, gap};
 use super::dots::{Carries, Dot};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
-use super::nodes::{Job, Kind};
+use super::nodes::{self, Job, Kind, NODE_GROUPS};
 use super::*;
 use crate::gfx::booklet::pages::{self, Role};
-use crate::ui::background::Pending;
 use crate::ui::{menu, nodekit};
 
 /// A dot is pressed within this.
@@ -22,6 +21,9 @@ const DASH_GAP: f32 = 5.0;
 const WIRE_HIT: f32 = 6.0;
 /// A new node's width beside the canvas it was pulled from.
 const NODE_PART: f32 = 0.5;
+
+/// A menu of more kinds of node than this has them in groups.
+const FLAT_MENU: usize = 6;
 
 /// What the board joins, and what is being done with it.
 #[derive(Default)]
@@ -44,7 +46,8 @@ pub(super) struct Joined {
     pub(super) wanted: Vec<Want>,
     /// The note being written in.
     pub(super) writing: Option<u32>,
-    copies: Vec<Copying>,
+    /// How high the settings of each node were when last drawn (node_form.rs).
+    pub(super) forms: HashMap<u32, f32>,
     /// The linked layers (wires.rs).
     pub(super) fed: super::wires::Fed,
     /// The node the pointer was over when the board was last drawn: Delete is about it.
@@ -95,15 +98,22 @@ pub(super) enum Want {
         canvas: u32,
         layer: u32,
     },
-    /// The canvas in a Recolour node's colours, as a canvas of its own.
+    /// The picture of a node, as a canvas of its own.
     Copy(u32),
 }
 
-/// A canvas being made from a Recolour node.
-struct Copying {
-    from: u32,
-    size: (u32, u32),
-    pixels: Option<Pending<Vec<u8>>>,
+impl Want {
+    /// The dot of the node it needs.
+    fn out(&self) -> Dot {
+        if let Want::Link(a) = self { a.out } else { Dot::Main }
+    }
+    /// The node whose work it needs.
+    fn needs(&self) -> Option<u32> {
+        match self {
+            Want::Link(Arrow { from: End::Node(id), .. }) | Want::Copy(id) => Some(*id),
+            _ => None,
+        }
+    }
 }
 
 impl Joined {
@@ -210,7 +220,12 @@ impl Paint {
     /// What can go through a dot.
     fn passes(&self, held: Held) -> &'static [Carries] {
         match held.end {
-            End::Canvas(_) if held.way == Way::Give || matches!(held.dot, Dot::Layer(_)) => &[Carries::Picture],
+            End::Canvas(_) if held.way == Way::Give => &[Carries::Picture],
+            End::Canvas(_) if held.dot == Dot::NEW_LAYER => &[Carries::Picture, Carries::Correction],
+            End::Canvas(id) if held.dot.layer().is_some() => {
+                let corrects = held.dot.layer().and_then(|uid| self.row(id, uid)).is_some_and(|r| r.corrects);
+                if corrects { &[Carries::Correction] } else { &[Carries::Picture] }
+            }
             End::Canvas(_) => &[Carries::Page],
             End::Node(id) => {
                 if held.dot.layer().is_some() {
@@ -236,9 +251,13 @@ impl Paint {
             _ if end == held.end => return Err("A wire joins two different things"),
             End::Canvas(_) if held.way.goes_out() => match dot.filter(|d| matches!(d, Dot::Layer(_))) {
                 _ if passes.contains(&Carries::Page) => Dot::Main,
-                _ if !passes.contains(&Carries::Picture) => return Err("A canvas takes only pictures"),
+                _ if !passes.iter().any(|w| w.makes_layer()) => return Err("A canvas takes only pictures and corrections"),
+                Some(dot) if !fits(self.passes(Held { end, way: Way::In, dot })) => {
+                    return Err("Pictures go to picture layers, corrections to correction layers");
+                }
                 layer => layer.unwrap_or(Dot::NEW_LAYER),
             },
+            End::Canvas(_) if !fits(&[Carries::Page, Carries::Picture]) => return Err("A canvas gives pictures only"),
             End::Canvas(_) => dot.filter(|d| d.layer().is_some() && passes.contains(&Carries::Picture)).unwrap_or(Dot::Main),
             End::Node(id) => {
                 let Some(kind) = links.node(id).map(|n| n.kind) else { return Err("This node is gone") };
@@ -537,8 +556,7 @@ impl Paint {
                         });
                     }
                 }
-                let kinds: Vec<Kind> = Kind::ALL
-                    .into_iter()
+                let kinds: Vec<Kind> = Kind::all()
                     .filter(|k| {
                         if way.goes_out() {
                             k.takes().iter().any(|t| t.what.iter().any(|w| passes.contains(w)))
@@ -547,9 +565,18 @@ impl Paint {
                         }
                     })
                     .collect();
-                for kind in kinds {
-                    if menu::item(ui, kind.glyph(), kind.label()).on_hover_text(kind.tip()).clicked() {
+                let mut row = |ui: &mut egui::Ui, kind: Kind| {
+                    let spec = kind.spec();
+                    if menu::item(ui, spec.glyph, spec.label).on_hover_text(spec.tip).clicked() {
                         node = Some(kind);
+                    }
+                };
+                for (used_for, icon, name) in NODE_GROUPS {
+                    let of: Vec<Kind> = kinds.iter().copied().filter(|k| k.spec().used_for == used_for).collect();
+                    if kinds.len() <= FLAT_MENU || of.len() == 1 {
+                        of.into_iter().for_each(|kind| row(ui, kind));
+                    } else if !of.is_empty() {
+                        menu::sub(ui, icon, name, |ui| of.into_iter().for_each(|kind| row(ui, kind)));
                     }
                 }
             },
@@ -610,6 +637,15 @@ impl Paint {
     /// Does what the menus of this frame asked for, which takes the project's canvases.
     pub(super) fn run_links(&mut self, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         for want in std::mem::take(&mut self.joined.wanted) {
+            // What a node gives is there once it was worked out (`refresh_nodes` sees that it is wanted). A new canvas is
+            // opened, which would end a stroke under way.
+            let waits = want
+                .needs()
+                .is_some_and(|id| self.joined.links.source_of(End::Node(id), want.out()).is_none() && self.joined.nodes.waits(id));
+            if waits || (matches!(want, Want::Copy(_)) && self.drag.is_some()) {
+                self.joined.wanted.push(want);
+                continue;
+            }
             match want {
                 Want::Page { from, way, role, place } => self.add_page(cx, from, way, role, place),
                 Want::Open { id, from, place } => self.open_joined(cx, id, from, place),
@@ -619,44 +655,25 @@ impl Paint {
                 }
                 Want::Link(arrow) => self.wire_into(cx, doc, arrow),
                 Want::Unlink { canvas, layer } => self.unwire(doc, canvas, layer),
-                Want::Copy(node) => self.copy_recoloured(cx, node),
+                Want::Copy(node) => self.copy_picture(cx, node),
             }
-        }
-        // The new canvas is opened, which would end a stroke under way.
-        if self.drag.is_some() {
-            return;
-        }
-        let (mut done, mut failed) = (vec![], false);
-        self.joined.copies.retain_mut(|c| match crate::ui::background::done(&mut c.pixels) {
-            None => true,
-            Some(pixels) => {
-                failed |= pixels.is_none();
-                done.extend(pixels.map(|px| (c.from, c.size, px)));
-                false
-            }
-        });
-        if failed {
-            self.status = "The recoloured canvas could not be made".into();
-        }
-        for (from, (w, h), pixels) in done {
-            let Some((name, tags)) = cx.shared.texture(from).map(|t| (t.name.clone(), t.tags)) else { continue };
-            let name =
-                crate::util::text::numbered_name(&format!("{name} recoloured"), " ", |n| cx.shared.textures.iter().any(|t| t.name == n));
-            let id = self.add_tex(cx, &name, w as i32, h as i32, pixels);
-            cx.shared.set_texture_tags(id, tags);
         }
     }
 
-    fn copy_recoloured(&mut self, cx: &TabCtx, node: u32) {
-        let Some(job) = self.job(cx, node) else { return };
-        let Some(p) = job.pictures.first().cloned().filter(|_| !job.colours.is_empty()) else { return };
-        let pixels = crate::ui::background::start(move || {
-            let mut img = Img { w: p.w as i32, h: p.h as i32, d: p.rgba.to_vec() };
-            nodes::recolour(&mut img, &job.colours, job.node.by_light);
-            img.d
-        });
-        self.note("Making the recoloured canvas…");
-        self.joined.copies.push(Copying { from: p.id, size: (p.w, p.h), pixels: Some(pixels) });
+    /// Makes a canvas of the picture a node gives.
+    fn copy_picture(&mut self, cx: &mut TabCtx, node: u32) {
+        let Some(kind) = self.joined.links.node(node).map(|n| n.kind) else { return };
+        let Some(out) = kind.gives().iter().position(|g| g.what == Carries::Picture) else { return };
+        let Some(p) = self.picture_out(cx, End::Node(node), Dot::nth(out)) else {
+            self.status = kind.spec().wants.into();
+            return;
+        };
+        let tags = cx.shared.texture(p.id).map(|t| t.tags);
+        let name = crate::util::text::numbered_name(&format!("{} copy", p.name), " ", |n| cx.shared.textures.iter().any(|t| t.name == n));
+        let id = self.add_tex(cx, &name, p.w as i32, p.h as i32, p.rgba.to_vec());
+        if let Some(tags) = tags {
+            cx.shared.set_texture_tags(id, tags);
+        }
     }
 
     /// Where a canvas `size` large goes when it is joined to `beside`: at `place`, where its wire was let go, else next
@@ -744,33 +761,40 @@ impl Paint {
         self.join_canvas(id, size, at);
     }
 
-    /// What node `id` has to work with.
+    /// What node `id` has to work with; None while something it reads is not worked out for the first time.
     fn job(&self, cx: &TabCtx, id: u32) -> Option<Job> {
         let links = &self.joined.links;
         let node = links.node(id)?.clone();
-        let (mut pictures, mut colours) = (vec![], vec![]);
-        for a in links.arrows.iter().filter(|a| a.to == End::Node(id)) {
-            match (a.from, links.carries(a)) {
-                (End::Canvas(c), _) if node.kind == Kind::Print => {
-                    pictures = links.chain(c).into_iter().filter_map(|c| self.picture_out(cx, End::Canvas(c), Dot::Main)).collect();
-                }
-                (End::Node(n), Some(Carries::Colours)) => colours.extend(self.joined.nodes.colours(n)),
-                _ => pictures.extend(self.picture_out(cx, a.from, a.out)),
+        let at = End::Node(id);
+        let mut inputs = vec![];
+        for a in links.arrows.iter().filter(|a| a.to == at) {
+            if let (End::Canvas(c), Kind::Print) = (a.from, node.kind) {
+                inputs =
+                    links.chain(c).into_iter().filter_map(|c| Some((a.into, self.value_out(cx, End::Canvas(c), Dot::Main)?))).collect();
+                continue;
+            }
+            match (self.value_out(cx, a.from, a.out), a.from) {
+                (Some(value), _) => inputs.push((a.into, value)),
+                (None, End::Node(n)) if links.source_of(a.from, a.out).is_none() && self.joined.nodes.waits(n) => return None,
+                (None, _) => {}
             }
         }
-        Some(Job { node, pictures, colours })
+        let taken = links.arrows.iter().any(|a| a.from == at) || self.joined.wanted.iter().any(|w| w.needs() == Some(id));
+        Some(Job { node, inputs, taken })
     }
 
-    /// Keeps what the nodes show in step with their canvases.
+    /// Keeps the nodes in step with what they read. With the board put away only those that feed a canvas are.
     pub(super) fn refresh_nodes(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+        let links = &self.joined.links;
+        let mut ids: Vec<u32> = links.nodes.iter().map(|n| n.id).collect();
+        self.joined.nodes.keep(|id| ids.contains(&id));
+        self.joined.forms.retain(|id, _| ids.contains(id));
         if !self.board.board_on {
             // Put away in the middle of a drag or a note, what was done so far is the step.
             (self.joined.held, self.joined.writing) = (false, None);
-            return;
+            ids = links.feeding();
         }
-        let links = &self.joined.links;
-        self.joined.nodes.keep(|id| links.node(id).is_some());
-        for id in links.nodes.iter().map(|n| n.id).collect::<Vec<_>>() {
+        for id in ids {
             if let Some(job) = self.job(cx, id) {
                 self.joined.nodes.refresh(ctx, job);
             }

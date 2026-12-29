@@ -4,15 +4,15 @@ use super::dots::Carries;
 use super::dots_ui::Spot;
 use super::links::End;
 use super::links_ui::Want;
-use super::nodes::{COUNTS, Kind, Look, Made, Node};
+use super::nodes::{Kind, Made, Node};
 use super::*;
 use crate::theme::{self, text};
 use crate::ui::menu;
 
 /// A node's width in its own units.
-const WIDTH: f32 = 220.0;
+pub(super) const WIDTH: f32 = 220.0;
 const HEAD: f32 = 26.0;
-const PAD: f32 = 8.0;
+pub(super) const PAD: f32 = 8.0;
 const ROUND: f32 = 6.0;
 const SWATCHES_ACROSS: usize = 4;
 const SWATCH: f32 = 34.0;
@@ -75,7 +75,7 @@ fn solid([r, g, b]: [u8; 3]) -> Color32 {
 impl Paint {
     /// A node's height in its own units, for what it shows now.
     fn node_height(&self, node: &Node) -> f32 {
-        HEAD + self.node_rows(node) + PAD * 2.0 + self.body_height(node)
+        HEAD + self.node_rows(node) + self.form_height(node) + PAD * 2.0 + self.body_height(node)
     }
 
     /// The room of the rows of its dots.
@@ -125,7 +125,7 @@ impl Paint {
         self.joined.links.nodes.iter().rev().find(|n| self.node_rect(n).contains(p)).map(|n| n.id)
     }
 
-    pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         let mut held = false;
         let mut written = false;
         let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
@@ -133,11 +133,12 @@ impl Paint {
         for node in self.joined.links.nodes.clone() {
             let rect = self.node_rect(&node);
             if rect.intersects(self.view.canvas_rect) {
-                held |= self.node_ui(ui, &node, rect);
+                held |= self.node_ui(ui, cx, &node, rect);
                 written |= self.joined.writing == Some(node.id);
             }
         }
-        self.joined.held = held;
+        // A drag of a control in a node is one step too.
+        self.joined.held = held || ui.input(|i| i.pointer.any_down());
         // A note out of sight has no field to leave.
         if !written {
             self.joined.writing = None;
@@ -145,23 +146,24 @@ impl Paint {
     }
 
     /// Draws one node; true while it is dragged or sized.
-    fn node_ui(&mut self, ui: &mut egui::Ui, node: &Node, rect: ERect) -> bool {
+    fn node_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, rect: ERect) -> bool {
         let k = unit(rect);
         let clip = self.view.canvas_rect;
         let painter = ui.painter_at(clip);
-        let label = node.kind.label();
+        let spec = node.kind.spec();
+        let (label, colour) = (spec.label, spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
         let body = theme::kit::name(ui, body, &format!("{label} node"));
         painter.rect(
             rect,
             ROUND * k,
             theme::DOCK,
-            EStroke::new(1.0, theme::DOCK.lerp_to_gamma(node.kind.used_for().colour(), if body.hovered() { 1.0 } else { EDGE_TINT })),
+            EStroke::new(1.0, theme::DOCK.lerp_to_gamma(colour, if body.hovered() { 1.0 } else { EDGE_TINT })),
             egui::StrokeKind::Inside,
         );
         let head = title(rect);
         let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
-        painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(node.kind.used_for().colour(), TITLE_TINT));
+        painter.rect_filled(head, corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
         let icon = theme::size::ICON * k;
         let words = open(rect);
         if !words {
@@ -170,7 +172,7 @@ impl Paint {
             let room = head.width() - PAD * SMALL_WORDS * 2.0;
             theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, SMALL_WORDS), theme::TEXT, room, false);
         } else {
-            theme::glyph_sized(&painter, node.kind.glyph(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
+            theme::glyph_sized(&painter, spec.glyph, head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
             let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
             let room = head.right() - at.x - HEAD * k;
             theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
@@ -185,25 +187,21 @@ impl Paint {
         let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
         self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
 
-        let mut change = None;
+        let mut gone = false;
         if words {
+            let rows = HEAD + self.node_rows(node) + PAD;
+            self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k);
             let spot =
                 ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
             let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
             let more = theme::kit::name(ui, more, &format!("More for this {} node", label.to_lowercase())).on_hover_text("More");
             let shade = if more.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
             theme::glyph_sized(&painter, "dots", spot.center(), shade, icon);
-            menu::of(&more).stays_open().show(|ui| change = change.take().or(self.node_menu(ui, node)));
+            menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
         }
-        menu::right_click(&body, |ui| change = change.take().or(self.node_menu(ui, node)));
-        match change {
-            Some(Some(to)) => {
-                if let Some(n) = self.joined.edit().node_mut(node.id) {
-                    *n = to;
-                }
-            }
-            Some(None) => self.joined.edit().remove_node(node.id),
-            None => {}
+        menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
+        if gone {
+            self.joined.edit().remove_node(node.id);
         }
         if node.kind == Kind::Note && body.double_clicked() {
             self.joined.writing = Some(node.id);
@@ -339,7 +337,7 @@ impl Paint {
         let size = text::BODY * k;
         if self.joined.writing != Some(node.id) {
             let (words, ink) =
-                if node.text.is_empty() { (node.kind.wants(), theme::TEXT_MUTED) } else { (node.text.as_str(), theme::TEXT) };
+                if node.text.is_empty() { (node.kind.spec().wants, theme::TEXT_MUTED) } else { (node.text.as_str(), theme::TEXT) };
             if k >= WORDS_FROM || !node.text.is_empty() {
                 let laid = painter.layout(words.to_string(), egui::FontId::proportional(size), ink, room.width());
                 painter.with_clip_rect(room.intersect(self.view.canvas_rect)).galley(room.min, laid, ink);
@@ -404,57 +402,36 @@ impl Paint {
         }
     }
 
-    /// The rows of a node's menu. The node as they change it, or None in place of a node that is deleted.
-    fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> Option<Option<Node>> {
-        let mut to = node.clone();
-        match node.kind {
-            Kind::Palette => {
-                menu::sub(ui, "", &format!("Colours: {}", node.count), |ui| {
-                    for n in COUNTS {
-                        menu::value(ui, &mut to.count, n, &n.to_string());
-                    }
-                });
-            }
-            Kind::Check => {
-                for (look, name) in Look::ALL {
-                    menu::value(ui, &mut to.look, look, name);
-                }
-            }
-            Kind::Recolour => {
-                menu::value(ui, &mut to.by_light, false, "Nearest colour");
-                menu::value(ui, &mut to.by_light, true, "By lightness");
-                ui.separator();
-                let ready = self.joined.nodes.made(node.id).is_some();
-                let row = menu::item_if(ui, ready, "plus", "Make a recoloured canvas").on_disabled_hover_text(node.kind.wants());
-                if row.clicked() {
-                    self.joined.wanted.push(Want::Copy(node.id));
-                    ui.close();
-                }
-            }
-            Kind::Note => {
-                if menu::item(ui, "edit", "Edit note").clicked() {
-                    self.joined.writing = Some(node.id);
-                    ui.close();
-                }
-            }
-            Kind::Layers | Kind::Shades | Kind::Match | Kind::Print => {}
+    /// The rows of a node's menu; true when the node is to go.
+    fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> bool {
+        let wants = node.kind.spec().wants;
+        if node.kind == Kind::Note && menu::item(ui, "edit", "Edit note").clicked() {
+            self.joined.writing = Some(node.id);
+            ui.close();
         }
-        if node.kind.gives().iter().any(|g| g.what == Carries::Colours) {
+        let gives = |what: Carries| node.kind.gives().iter().any(|g| g.what == what);
+        if gives(Carries::Picture) {
+            let ready = matches!(self.joined.nodes.made(node.id), Some(Made::Picture(..)));
+            if menu::item_if(ui, ready, "plus", "Make a canvas of it").on_disabled_hover_text(wants).clicked() {
+                self.joined.wanted.push(Want::Copy(node.id));
+                ui.close();
+            }
+        }
+        if gives(Carries::Colours) {
             let colours = self.joined.nodes.colours(node.id);
-            let row = menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(node.kind.wants());
-            if row.clicked() {
+            if menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(wants).clicked() {
                 self.joined.wanted.push(Want::Palette(colours));
                 ui.close();
             }
         }
-        if !matches!(node.kind, Kind::Layers | Kind::Match | Kind::Print) {
+        if node.kind == Kind::Note || gives(Carries::Picture) || gives(Carries::Colours) {
             ui.separator();
         }
         if menu::item(ui, "delete", "Delete node").clicked() {
             ui.close();
-            return Some(None);
+            return true;
         }
-        (to != *node).then_some(Some(to))
+        false
     }
 }
 

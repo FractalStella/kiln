@@ -1,10 +1,11 @@
 //! What goes through the board's wires into the canvases: reads which wires go into each canvas's layers (the linked
 //! layers hold them, `layers/linked.rs`), and gives those layers the picture again when the canvas it comes from was
-//! published, which is a moment after a stroke there ends.
+//! published, which is a moment after a stroke there ends. A wire that brings a correction makes a correction layer, which
+//! follows its node in the same way.
 use super::dots::Dot;
 use super::layers::{Linked, Row};
 use super::links::{Arrow, End, Links};
-use super::nodes::{Kind, Pic};
+use super::nodes::{self, Kind, Passed, Pic, Value};
 use super::*;
 
 /// What a linked layer was last made from: whose picture, and which version of it.
@@ -12,7 +13,7 @@ use super::*;
 struct Source {
     from: End,
     out: Dot,
-    rev: u32,
+    rev: u64,
 }
 
 /// One layer's picture, for the wires that leave from it.
@@ -20,7 +21,7 @@ struct Alone {
     key: u64,
     /// The version of the canvas it was looked at in.
     seen: u32,
-    rev: u32,
+    rev: u64,
     size: (u32, u32),
     rgba: Arc<Vec<u8>>,
 }
@@ -38,8 +39,6 @@ pub(super) struct Fed {
     pub(super) rows: HashMap<u32, Vec<Row>>,
     /// The pictures of single layers that wires take, by canvas and layer.
     alone: HashMap<(u32, u32), Alone>,
-    /// How many of them were made: each gets a version no other had.
-    revs: u32,
 }
 
 /// Makes the wires into the layers of `canvas` the ones its layers name; false for each that can't be, in their order.
@@ -63,16 +62,27 @@ impl Paint {
         }
     }
 
-    /// The picture that leaves `end` by its dot `out`, as it is now.
-    pub(super) fn picture_out(&self, cx: &TabCtx, end: End, out: Dot) -> Option<Pic> {
-        let (canvas, layer) = self.joined.links.source_of(end, out)?;
+    /// What leaves `end` by its dot `out`, as it is now; None while a node has nothing there.
+    pub(super) fn value_out(&self, cx: &TabCtx, end: End, out: Dot) -> Option<Passed> {
+        let Some((canvas, layer)) = self.joined.links.source_of(end, out) else {
+            let End::Node(id) = end else { return None };
+            return self.joined.nodes.out(id, out.place()?).cloned();
+        };
         let t = cx.shared.texture(canvas)?;
         let role = self.joined.links.role(canvas);
-        let whole = Pic { id: t.id, rev: t.rev, name: t.name.clone(), w: t.w, h: t.h, dpi: t.tags.dpi, role, rgba: t.rgba.clone() };
-        let Some(uid) = layer else { return Some(whole) };
+        let whole = Pic { id: t.id, name: t.name.clone(), w: t.w, h: t.h, dpi: t.tags.dpi, role, rgba: t.rgba.clone() };
+        let Some(uid) = layer else {
+            return Some(Passed { rev: nodes::canvas_version(t.id, t.rev), value: Value::Picture(whole) });
+        };
         let made = self.joined.fed.alone.get(&(canvas, uid))?;
         let name = self.row(canvas, uid).map_or(String::new(), |r| r.name.clone());
-        Some(Pic { rev: made.rev, name, w: made.size.0, h: made.size.1, rgba: made.rgba.clone(), ..whole })
+        let pic = Pic { name, w: made.size.0, h: made.size.1, rgba: made.rgba.clone(), ..whole };
+        Some(Passed { rev: made.rev, value: Value::Picture(pic) })
+    }
+
+    /// The picture that leaves `end` by its dot `out`.
+    pub(super) fn picture_out(&self, cx: &TabCtx, end: End, out: Dot) -> Option<Pic> {
+        if let Value::Picture(p) = self.value_out(cx, end, out)?.value { Some(p) } else { None }
     }
 
     /// Layer `uid` of a canvas, as it was when the canvas was last open.
@@ -116,9 +126,8 @@ impl Paint {
                 continue;
             }
             let Some(px) = d.stack.alone(&d.buf, uid) else { continue };
-            fed.revs += 1;
             let size = (d.buf.w as u32, d.buf.h as u32);
-            fed.alone.insert((canvas, uid), Alone { key, seen: t.rev, rev: fed.revs, size, rgba: Arc::new(px) });
+            fed.alone.insert((canvas, uid), Alone { key, seen: t.rev, rev: nodes::new_version(), size, rgba: Arc::new(px) });
         }
     }
 
@@ -155,7 +164,7 @@ impl Paint {
         let wires: Vec<Arrow> = self.joined.links.arrows.iter().filter(|a| matches!(a.into, Dot::Layer(_))).copied().collect();
         for a in wires {
             let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { continue };
-            let Some(t) = self.picture_out(cx, a.from, a.out) else { continue };
+            let Some(t) = self.value_out(cx, a.from, a.out) else { continue };
             let source = Source { from: a.from, out: a.out, rev: t.rev };
             let key = (to, uid);
             let had = self.joined.fed.made.get(&key);
@@ -181,6 +190,18 @@ impl Paint {
             }
             let Some(d) = self.canvases.docs.get_mut(&to) else { continue };
             let Some(k) = d.stack.list.iter().position(|l| l.uid == uid) else { continue };
+            let t = match t.value {
+                Value::Picture(p) => p,
+                Value::Correction(c) => {
+                    // Asked every time: undo may have put an older one there.
+                    if d.stack.follow_correction(k, &c) {
+                        Self::touch_all(d);
+                    }
+                    self.joined.fed.made.insert(key, (source, None));
+                    continue;
+                }
+                Value::Mask(_) | Value::Colours(_) => continue,
+            };
             let Some(linked) = d.stack.list[k].linked.clone() else { continue };
             let canvas = (d.buf.w, d.buf.h);
             let place = Some((linked, canvas));
@@ -217,19 +238,41 @@ impl Paint {
     /// becomes the current one, so Undo takes it back.
     pub(super) fn wire_into(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, a: Arrow) {
         let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { return };
+        if let Some(Passed { value: Value::Correction(c), .. }) = self.value_out(cx, a.from, a.out) {
+            let name = self.end_name(a.from, cx);
+            self.on_canvas(doc, to, |_, d| {
+                let canvas = (d.buf.w, d.buf.h);
+                if a.into == Dot::NEW_LAYER {
+                    d.stack.add_linked_correction(&mut d.buf, Linked::new(a.from, a.out, canvas, canvas), &name, c);
+                } else {
+                    d.stack.relink(uid, |l| *l = Some(Linked::new(a.from, a.out, canvas, canvas)));
+                }
+                Self::touch_all(d);
+            });
+            if self.canvases.cur != Some(to) {
+                self.select_tex(to);
+            }
+            return;
+        }
         // A layer nothing was wired from yet has no picture until the next frame: `feed` gives it then.
         let whole = self.joined.links.source_of(a.from, a.out).map(|(canvas, _)| (End::Canvas(canvas), Dot::Main));
         let now = self.picture_out(cx, a.from, a.out);
         let ready = now.is_some();
         let Some(t) = now.or_else(|| whole.and_then(|(end, out)| self.picture_out(cx, end, out))) else { return };
-        let name = self.layer_name(a.from, a.out).unwrap_or(t.name);
+        let made = matches!(a.from, End::Node(_)).then(|| self.end_name(a.from, cx));
+        let name = self.layer_name(a.from, a.out).or(made).unwrap_or(t.name);
         let size = (t.w as i32, t.h as i32);
-        self.on_canvas(doc, to, |_, d| {
+        self.on_canvas(doc, to, |p, d| {
             let canvas = (d.buf.w, d.buf.h);
             if a.into == Dot::NEW_LAYER {
                 let linked = Linked::new(a.from, a.out, size, canvas);
                 let px = if ready { linked.picture(&t.rgba, size, canvas) } else { vec![0; d.buf.px.len()] };
                 d.stack.add_linked(&mut d.buf, linked, &name, px);
+                if !ready {
+                    // No picture has this version, so the first that comes in is laid there.
+                    let none = Source { from: a.from, out: a.out, rev: u64::MAX };
+                    p.joined.fed.made.insert((to, d.stack.list[d.stack.active].uid), (none, None));
+                }
             } else {
                 d.stack.relink(uid, |l| {
                     if let Some(l) = l {

@@ -14,16 +14,17 @@ pub struct Row {
     pub shown: bool,
     /// It has a dot of its own on its canvas.
     pub gives: bool,
+    /// It has no picture: it changes the colours of what is under it.
+    pub corrects: bool,
 }
 
 impl Stack {
-    /// Brings `rows` up to date with the layers that have a picture, top first.
+    /// Brings `rows` up to date with the layers that a wire can go to or come from, top first.
     pub fn list_rows(&self, rows: &mut Vec<Row>) {
-        let with_picture = |k: &usize| self.list[*k].rulers.is_none() && self.list[*k].correction.is_none();
-        let now = || (0..self.list.len()).rev().filter(with_picture).map(|k| (&self.list[k], self.depth(k)));
+        let now = || (0..self.list.len()).rev().filter(|k| self.list[*k].rulers.is_none()).map(|k| (&self.list[k], self.depth(k)));
         let same = |(row, (l, depth)): (&Row, (&super::Layer, usize))| {
             (row.uid, row.name.as_str(), row.depth, row.folder) == (l.uid, l.name.as_str(), depth, l.folder)
-                && (row.shown, row.gives) == (l.shown, l.gives)
+                && (row.shown, row.gives, row.corrects) == (l.shown, l.gives, l.correction.is_some())
         };
         // Asked every frame, and mostly nothing is new.
         if rows.len() == now().count() && rows.iter().zip(now()).all(same) {
@@ -36,6 +37,7 @@ impl Stack {
             folder: l.folder,
             shown: l.shown,
             gives: l.gives,
+            corrects: l.correction.is_some(),
         };
         *rows = now().map(row).collect();
     }
