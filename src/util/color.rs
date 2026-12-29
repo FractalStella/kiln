@@ -44,6 +44,15 @@ pub fn luma([r, g, b]: [f32; 3]) -> f32 {
     0.299 * r + 0.587 * g + 0.114 * b
 }
 
+/// The grey that looks as light as an sRGB colour: its value, as painters mean it. Luminance is added up in linear light
+/// (Rec. 709 weights), so this grey has the colour's CIELAB lightness. `luma` and taking the saturation away do not: they
+/// make pure red and blue far darker or lighter than they look.
+pub fn value_of([r, g, b]: [u8; 3]) -> u8 {
+    let table = decode_table();
+    let lit = 0.2126 * table[r as usize] + 0.7152 * table[g as usize] + 0.0722 * table[b as usize];
+    BlendSpace::Linear.encode(lit)
+}
+
 /// The average colour of RGBA pixels, 0 to 1, from at most a few thousand of them. White when there are none.
 pub fn average(rgba: &[u8]) -> [f32; 3] {
     const SAMPLES: usize = 4096;

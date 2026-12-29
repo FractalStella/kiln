@@ -82,6 +82,8 @@ pub enum Kind {
     Solid,
     Gradient,
     Pattern,
+    ColourBlind,
+    Info,
 }
 
 /// The filter or correction of a node, with its settings.
@@ -362,6 +364,8 @@ pub enum Made {
     /// A picture, and for three tones how much of it each tone takes, the darkest first.
     Picture(Img, Option<[f32; 3]>),
     Print(Vec<Finding>),
+    /// Lines of plain information.
+    Facts(Vec<String>),
     /// Two pictures of one size, the first above the other.
     Compare(Img),
 }
@@ -396,7 +400,7 @@ struct Asked {
 impl Job {
     fn asked(&self) -> Asked {
         let told = |i: &(Dot, Passed)| if let Value::Picture(p) = &i.1.value { Some((p.name.clone(), p.dpi, p.role)) } else { None };
-        let tells = matches!(self.node.kind, Kind::Match | Kind::Print | Kind::Booklet);
+        let tells = matches!(self.node.kind, Kind::Match | Kind::Print | Kind::Booklet | Kind::Info);
         Asked {
             node: self.node.settings(),
             inputs: self.inputs.iter().map(|(dot, v)| (*dot, v.rev)).collect(),
