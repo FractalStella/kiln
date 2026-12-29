@@ -619,7 +619,7 @@ impl Paint {
         if let Some(n) = links.node_mut(id) {
             offer.set_up(n, self.col.c1);
         }
-        // The menu offers only kinds that can be joined.
+        // The menu offers only kinds that can be joined, and those that make a picture of nothing.
         if let Ok(new) = self.wire_to(held, End::Node(id), None) {
             let _ = self.joined.edit().join(new);
         }

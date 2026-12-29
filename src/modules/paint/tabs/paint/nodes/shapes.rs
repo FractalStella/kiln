@@ -6,7 +6,7 @@ use super::super::gradient::{Ramp, Shape, param};
 use super::super::lasso;
 use super::super::layers::{BlendSpace, Effects, FILL_KINDS, Fill, FillKind, effects_under, filled, mix};
 use super::super::ops::{self, Img};
-use super::masks::{Join, Mask, of_shape};
+use super::masks::{Join, Mask, byte, of_shape};
 use super::specs::MAX_SIDE;
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -16,10 +16,6 @@ const PIECE: usize = 4096;
 /// With sharp pixels a line has those that it covers at least this much: beside a straight edge, not round a corner.
 const SHARP: u8 = 192;
 const GRADIENTS: [Shape; 3] = [Shape::Linear, Shape::Radial, Shape::Diamond];
-
-fn cover(v: f32) -> u8 {
-    (v.clamp(0.0, 1.0) * 255.0).round() as u8
-}
 
 /// `top` of each pixel laid over `under`.
 fn laid(mut under: Img, top: impl Fn(usize) -> [u8; 4] + Sync) -> Img {
@@ -55,14 +51,9 @@ pub(super) struct Moved {
 
 /// The picture moved round its middle, on a canvas of the same size.
 pub(super) fn transform(img: &Img, how: &Moved) -> Img {
-    let (w, h) = (img.w as f32, img.h as f32);
-    let (sin, cos) = how.turn.to_radians().sin_cos();
     let side = |flip: bool| if flip { -how.scale } else { how.scale };
-    let corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|(x, y)| {
-        let (x, y) = ((x - w / 2.0) * side(how.flip[0]), (y - h / 2.0) * side(how.flip[1]));
-        (x * cos - y * sin + w / 2.0 + how.by[0], x * sin + y * cos + h / 2.0 + how.by[1])
-    });
-    let (made, x, y) = lasso::warp(img, corners, how.smooth, (img.w, img.h));
+    let centre = (img.w as f32 / 2.0 + how.by[0], img.h as f32 / 2.0 + how.by[1]);
+    let (made, x, y) = lasso::transform(img, how.turn, side(how.flip[0]), side(how.flip[1]), how.smooth, centre, (img.w, img.h));
     let mut out = Img::new(img.w, img.h);
     adjust::put(&mut out, x, y, &made);
     out
@@ -74,9 +65,10 @@ pub(super) fn resize(img: &Img, scale: f32, smooth: bool) -> Img {
     if smooth { ops::resize_bicubic(img, w, h) } else { ops::resize_nearest(img, w, h) }
 }
 
-/// The part `[x, y, w, h]` of a picture with `space` clear pixels round it.
+/// The part `[x, y, w, h]` of a picture with `space` clear pixels round it, or as many as there is room for.
 pub(super) fn framed(img: &Img, [x, y, w, h]: [u32; 4], space: i32) -> Img {
     let kept = ops::crop_rect(img, Rect::new(x as i32, y as i32, w as i32, h as i32));
+    let space = space.min((MAX_SIDE as i32 - kept.w.max(kept.h)) / 2).max(0);
     ops::crop_pad(&kept, kept.w + space * 2, kept.h + space * 2, 1, 1)
 }
 
@@ -98,7 +90,8 @@ pub(super) fn outline(img: &Img, inside: bool, [r, g, b]: [u8; 3], width: f32, s
     if inside {
         return laid(img.clone(), ink);
     }
-    let under = Img { w: img.w, h: img.h, d: (0..line.d.len()).flat_map(ink).collect() };
+    let clean = |i: usize| if line.d[i] == 0 { [0; 4] } else { ink(i) };
+    let under = Img { w: img.w, h: img.h, d: (0..line.d.len()).flat_map(clean).collect() };
     laid(under, |i| pixel(img, i))
 }
 
@@ -106,7 +99,7 @@ pub(super) fn outline(img: &Img, inside: bool, [r, g, b]: [u8; 3], width: f32, s
 pub(super) fn shadow(img: &Img, [r, g, b]: [u8; 3], by: [i32; 2], blur: u32, opacity: f32, alone: bool) -> Img {
     let mut fx = Effects::default();
     fx.shadow.on = true;
-    fx.shadow.colour = [r, g, b, cover(opacity)];
+    fx.shadow.colour = [r, g, b, byte(opacity)];
     (fx.shadow.dx, fx.shadow.dy, fx.shadow.blur) = (by[0], by[1], blur);
     let under = Img { w: img.w, h: img.h, d: effects_under(&fx, &of_shape(img).d, img.w as usize, img.h as usize) };
     if alone { under } else { laid(under, |i| pixel(img, i)) }
@@ -124,7 +117,7 @@ pub(super) fn rim_light(img: &Img, [r, g, b]: [u8; 3], from: f32, [width, soft]:
     let (sin, cos) = from.to_radians().sin_cos();
     let away = [-cos * width, sin * width].map(|v| v.round() as i32);
     let edge = shape.joined(&[shifted(&shape, away)], Join::TakeAway).grown(0.0, soft).joined(&[shape], Join::Overlap);
-    laid(img.clone(), |i| [r, g, b, cover(f32::from(edge.d[i]) / 255.0 * opacity)])
+    laid(img.clone(), |i| [r, g, b, byte(f32::from(edge.d[i]) / 255.0 * opacity)])
 }
 
 /// Red, green, blue and alpha, each as a mask.

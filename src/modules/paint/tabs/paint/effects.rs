@@ -1,4 +1,4 @@
-//! Detail and stylize filters: Oil paint, Despeckle, Light rays, Star sparkles, Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Colour fringes.
+//! Detail and stylize filters: Oil paint, Despeckle, Light rays, Star sparkles, Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Chromatic aberration.
 //! Plain functions over `Img` like the rest of `adjust`; alpha is kept (or, for Pixelate and Glow, weighted).
 use super::adjust::luma;
 use super::blurs;

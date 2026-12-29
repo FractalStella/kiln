@@ -293,7 +293,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
                 let (from, out) = match takes.what[0] {
                     Carries::Page => (End::Canvas(ids[3]), Dot::Main),
                     Carries::Colours => (End::Node(palette), Dot::Main),
-                    Carries::Mask => (End::Node(light), Dot::nth(n)),
+                    Carries::Mask => (End::Node(light), Dot::nth(n % 3)),
                     Carries::Frames => (End::Node(slice), Dot::Main),
                     _ => (End::Canvas(ids[(n + 1) % 3]), Dot::Main),
                 };
@@ -333,7 +333,8 @@ fn shots_paint_node_menu() {
             ("groups", "", ""),
             ("colour", "Colour and light", ""),
             ("effects", "Effects", ""),
-            ("palettes", "Palettes", ""),
+            ("make", "Make a picture", ""),
+            ("masks", "Masks", ""),
             ("search", "", "gradient"),
         ] {
             let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());

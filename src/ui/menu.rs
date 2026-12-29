@@ -484,7 +484,9 @@ pub fn find_told(
     names: &[impl AsRef<str>],
     draw: impl FnMut(&mut Ui, Shown) -> Option<Response>,
 ) -> Option<usize> {
-    match finding(ui, (hint, ""), names, (TOLD_W, true), draw)? {
+    // The rows keep their width beside the list's scroll bar.
+    let bar = TOLD_W - crate::theme::beside_scrollbar(ui, TOLD_W, 0.0);
+    match finding(ui, (hint, ""), names, (TOLD_W + bar, true), draw)? {
         Found::Row(i) => Some(i),
         Found::Typed(_) => None,
     }

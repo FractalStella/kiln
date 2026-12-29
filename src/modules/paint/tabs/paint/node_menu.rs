@@ -15,11 +15,14 @@ fn searched(o: &Offer) -> String {
     format!("{}{}{words} {american}", o.name(), menu::ALSO)
 }
 
-/// The nodes that take what the wire `passes`, or that give it when the wire comes in: the one picked.
+/// The nodes that take what the wire `passes`, or that give it when the wire comes in: the one picked. A node that takes
+/// nothing is put there without a wire.
 pub(super) fn rows(ui: &mut egui::Ui, passes: &[Carries], way: Way) -> Option<&'static Offer> {
     let fits = |o: &&Offer| {
         if way.goes_out() {
-            o.kind().takes().iter().any(|t| t.what.iter().any(|w| passes.contains(w)))
+            // What makes a picture of nothing takes no wire, and is here too: it would be looked for in vain.
+            let alone = o.kind().takes().is_empty() && passes.contains(&Carries::Picture);
+            alone || o.kind().takes().iter().any(|t| t.what.iter().any(|w| passes.contains(w)))
         } else {
             o.kind().gives().iter().any(|g| passes.contains(&g.what))
         }

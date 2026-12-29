@@ -64,6 +64,7 @@ fn sizes_follow_and_stay_within_reason() {
     let many = repeat(&img, [2, 3]);
     assert_eq!((many.w, many.h, at(&many, 5 + SIDE, 5 + SIDE * 2)), (22, 33, RED));
     assert_eq!(repeat(&plain(RED, 4096, 1), [16, 1]).w, 8192);
+    assert_eq!(super::framed(&plain(RED, 8000, 1), [0, 0, 8000, 1], 512).w, 8192);
     let framed = framed(&img, [4, 4, 3, 3], 2);
     assert_eq!((framed.w, framed.h, at(&framed, 1, 1), at(&framed, 2, 2)), (7, 7, [0; 4], RED));
 }

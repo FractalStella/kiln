@@ -93,6 +93,7 @@ fn the_search_finds_names_of_other_programs() {
         ("multiply", "Blend two pictures"),
         ("desaturate", "Hue, saturation, brightness"),
         ("quantize", "Index colours"),
+        ("clouds", "Clouds"),
     ] {
         assert_eq!(entered(words), Some(name), "{words}");
     }
