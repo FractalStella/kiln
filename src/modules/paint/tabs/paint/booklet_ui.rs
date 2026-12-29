@@ -40,6 +40,8 @@ pub(super) struct Slot {
 
 struct Preview {
     book: Book,
+    /// The canvases it was made from and their revisions: it is made again when they change.
+    made_from: Vec<(u32, u32)>,
     faces: Vec<Face>,
     /// A page's width over its height.
     shape: f32,
@@ -104,7 +106,7 @@ fn place(faces: usize, turned: usize) -> String {
 }
 
 impl Preview {
-    fn new(gpu: &Gpu, book: Book, at: usize) -> Preview {
+    fn new(gpu: &Gpu, book: Book, made_from: Vec<(u32, u32)>, at: usize) -> Preview {
         let roles: Vec<Role> = book.sheets.iter().map(|s| s.role).collect();
         let faces = pages::faces(&roles);
         let first = book.sheets.iter().find(|s| s.role != Role::Double).or(book.sheets.first());
@@ -125,6 +127,7 @@ impl Preview {
             loading: vec![],
             faces,
             book,
+            made_from,
         }
     }
 
@@ -383,8 +386,11 @@ impl Paint {
         // Keys and Undo are about a canvas nobody sees now; only the action that opened the preview closes it.
         if self.preview.open {
             self.wanted_history = None;
-            if std::mem::take(&mut self.queued).contains(&actions::PREVIEW_BOOKLET.id) {
+            let asked = std::mem::take(&mut self.queued);
+            if asked.contains(&actions::PREVIEW_BOOKLET.id) {
                 self.preview.open = false;
+            } else if !asked.is_empty() {
+                crate::modules::notify(crate::modules::Level::Info, "Close the booklet preview to work on the canvas");
             }
         }
         if !self.preview.open || self.booklet_of_current().is_empty() {
@@ -396,10 +402,18 @@ impl Paint {
         }
         let ctx = ui.ctx().clone();
         let mut doc = self.sync(cx);
-        let mut shown = self.preview.shown.take().unwrap_or_else(|| {
-            let at = self.canvases.cur.and_then(|c| self.booklet_of_current().iter().position(|id| *id == c)).unwrap_or(0);
-            Preview::new(&self.gpu, self.book(cx, doc.as_ref(), String::new()), at)
-        });
+        let chain = self.booklet_of_current();
+        let made_from: Vec<(u32, u32)> = chain.iter().filter_map(|id| Some((*id, cx.shared.texture(*id)?.rev))).collect();
+        let mut shown = match self.preview.shown.take() {
+            Some(p) if p.made_from == made_from => p,
+            old => {
+                if let Some(mut p) = old {
+                    p.renderer.free(cx.rs);
+                }
+                let at = chain.iter().position(|id| Some(*id) == self.canvases.cur).unwrap_or(0);
+                Preview::new(&self.gpu, self.book(cx, doc.as_ref(), String::new()), made_from, at)
+            }
+        };
         let mut right_to_left = self.joined.links.right_to_left;
         shown.book.right_to_left = right_to_left;
         let mut close = shown.bar(ui, &mut right_to_left);

@@ -84,7 +84,8 @@ fn contents(page: &Page) -> String {
     c
 }
 
-pub fn write(pages: &[Page], pictures: &[Picture], reading: Reading) -> Vec<u8> {
+/// The file. The pictures are let go of one by one as they are written: a long booklet does not fit in memory twice.
+pub fn write(pages: &[Page], pictures: Vec<Picture>, reading: Reading) -> Vec<u8> {
     let (page_at, picture_at) = (|k: usize| 3 + k * 2, |k: usize| 3 + pages.len() * 2 + k);
     let mut objects: Vec<Vec<u8>> = vec![];
     let mut catalogue = "<< /Type /Catalog /Pages 2 0 R".to_string();
@@ -110,6 +111,15 @@ pub fn write(pages: &[Page], pictures: &[Picture], reading: Reading) -> Vec<u8> 
         );
         objects.push(stream("", contents(page).as_bytes()));
     }
+    let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
+    let mut places = vec![];
+    let mut put = |object: &[u8]| {
+        places.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", places.len()).as_bytes());
+        out.extend_from_slice(object);
+        out.extend_from_slice(b"\nendobj\n");
+    };
+    objects.iter().for_each(|o| put(o));
     for p in pictures {
         let packed = if p.jpeg {
             "/Filter /DCTDecode ".to_string()
@@ -118,22 +128,14 @@ pub fn write(pages: &[Page], pictures: &[Picture], reading: Reading) -> Vec<u8> 
         };
         let head =
             format!("/Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 {packed}", p.w, p.h);
-        objects.push(stream(&head, &p.data));
+        put(&stream(&head, &p.data));
     }
-    let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut places = vec![];
-    for (i, o) in objects.iter().enumerate() {
-        places.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
-        out.extend_from_slice(o);
-        out.extend_from_slice(b"\nendobj\n");
-    }
-    let table = out.len();
-    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    let (table, count) = (out.len(), places.len() + 1);
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", count).as_bytes());
     for o in places {
         out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
     }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n", objects.len() + 1).as_bytes());
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n", count).as_bytes());
     out
 }
 

@@ -78,13 +78,19 @@ impl Paint {
 
     pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui) {
         let mut held = false;
+        let mut written = false;
         for node in self.joined.links.nodes.clone() {
             let rect = self.node_rect(&node);
             if rect.intersects(self.view.canvas_rect) {
                 held |= self.node_ui(ui, &node, rect);
+                written |= self.joined.writing == Some(node.id);
             }
         }
         self.joined.held = held;
+        // A note out of sight has no field to leave.
+        if !written {
+            self.joined.writing = None;
+        }
     }
 
     /// Draws one node; true while it is dragged or sized.

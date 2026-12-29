@@ -26,6 +26,8 @@ pub struct Links {
     /// Canvases that are something else than a page.
     pub roles: BTreeMap<u32, Role>,
     pub nodes: Vec<Node>,
+    /// The number of the next node. Never one that was used: an undo step may still bring that node back.
+    next_node: u32,
     /// The booklets read from right to left, as manga does.
     pub right_to_left: bool,
 }
@@ -159,7 +161,8 @@ impl Links {
         }
     }
     pub fn add_node(&mut self, kind: Kind, at: [i32; 2], width: i32) -> u32 {
-        let id = self.nodes.iter().map(|n| n.id).max().map_or(1, |n| n + 1);
+        let id = self.nodes.iter().map(|n| n.id + 1).max().unwrap_or(1).max(self.next_node);
+        self.next_node = id + 1;
         self.nodes.push(Node::new(id, kind, at, width));
         id
     }

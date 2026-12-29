@@ -34,12 +34,12 @@ fn canvases_with_the_same_colours_match() {
 #[test]
 fn recolour_keeps_the_nearest_colour_and_clear_pixels_clear() {
     let palette = [[255, 0, 0], [0, 0, 0], [255, 255, 255]];
-    let mut px = vec![230, 20, 10, 255, 20, 20, 20, 0];
-    recolour(&mut px, &palette, false);
-    assert_eq!(px, [255, 0, 0, 255, 0, 0, 0, 0]);
-    let mut px = vec![250, 250, 250, 255, 5, 5, 5, 255];
-    recolour(&mut px, &palette, true);
-    assert_eq!(px, [255, 255, 255, 255, 0, 0, 0, 255]);
+    let mut img = Img { w: 2, h: 1, d: vec![230, 20, 10, 255, 20, 20, 20, 0] };
+    recolour(&mut img, &palette, false);
+    assert_eq!((&img.d[..4], img.d[7]), (&[255, 0, 0, 255][..], 0));
+    img.d = vec![250, 250, 250, 255, 5, 5, 5, 255];
+    recolour(&mut img, &palette, true);
+    assert_eq!(img.d, [255, 255, 255, 255, 0, 0, 0, 255]);
 }
 
 #[test]

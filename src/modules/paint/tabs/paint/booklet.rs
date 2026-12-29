@@ -88,7 +88,7 @@ impl Book {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let pages = if to_print { self.printed() } else { self.read() };
-        Ok(pdf::write(&pages, &pictures, pdf::Reading { facing: false, right_to_left: self.right_to_left }))
+        Ok(pdf::write(&pages, pictures, pdf::Reading { facing: false, right_to_left: self.right_to_left }))
     }
 
     /// A page for each canvas, as large as it is.
@@ -148,9 +148,9 @@ impl Book {
             z.start_file("ComicInfo.xml", stored)?;
             z.write_all(self.comic_info().as_bytes())?;
         }
-        for (n, picture) in pictures.iter().enumerate() {
+        for (n, picture) in pictures.into_iter().enumerate() {
             z.start_file(format!("{:03}.{ext}", n + 1), stored)?;
-            z.write_all(picture)?;
+            z.write_all(&picture)?;
         }
         Ok(z.finish().context("closing the archive")?.into_inner())
     }

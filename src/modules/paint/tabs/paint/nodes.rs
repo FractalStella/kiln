@@ -233,7 +233,7 @@ impl Job {
                 if self.colours.is_empty() {
                     return None;
                 }
-                recolour(&mut seen.d, &self.colours, self.node.by_light);
+                recolour(&mut seen, &self.colours, self.node.by_light);
                 Made::Picture(seen, None)
             }
             Kind::Check => check(self.pictures.first().map(small)?, self.node.look),
@@ -292,26 +292,16 @@ fn light([r, g, b]: [u8; 3]) -> f32 {
 
 /// Gives every pixel a colour of `palette`: the nearest, or the one at its lightness with the palette ordered from dark
 /// to light.
-pub fn recolour(rgba: &mut [u8], palette: &[[u8; 3]], by_light: bool) {
+pub fn recolour(img: &mut Img, palette: &[[u8; 3]], by_light: bool) {
     use rayon::prelude::*;
-    if palette.is_empty() {
-        return;
+    if !by_light || palette.is_empty() {
+        return ops::quantize_palette(img, palette);
     }
     let mut ordered = palette.to_vec();
     ordered.sort_by(|a, b| light(*a).total_cmp(&light(*b)));
-    // A step each: pixels next to each other are mostly the same colour, so the last answer is kept.
-    rgba.par_chunks_mut(4096).for_each(|part| {
-        let mut last: Option<([u8; 3], [u8; 3])> = None;
-        for p in part.chunks_exact_mut(4) {
-            let c = [p[0], p[1], p[2]];
-            let to = match last.filter(|l| l.0 == c) {
-                Some((_, to)) => to,
-                None if by_light => ordered[((light(c) * ordered.len() as f32) as usize).min(ordered.len() - 1)],
-                None => ordered.iter().copied().min_by(|a, b| apart(*a, c).total_cmp(&apart(*b, c))).unwrap_or(c),
-            };
-            last = Some((c, to));
-            p[..3].copy_from_slice(&to);
-        }
+    img.d.par_chunks_mut(4).with_min_len(4096).for_each(|p| {
+        let at = (light([p[0], p[1], p[2]]) * ordered.len() as f32) as usize;
+        p[..3].copy_from_slice(&ordered[at.min(ordered.len() - 1)]);
     });
 }
 

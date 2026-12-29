@@ -8,7 +8,7 @@ fn a_file_of_pictures_can_be_read() {
     let whole = Placed { picture: 1, at: [0.0, 0.0], size: [100.0, 200.0], window: None };
     let half = Placed { picture: 0, at: [-100.0, 0.0], size: [200.0, 200.0], window: Some([0.0, 0.0, 100.0, 200.0]) };
     let pages = [Page { size: [100.0, 200.0], placed: vec![whole, half] }, Page { size: [100.0, 200.0], placed: vec![] }];
-    let pdf = write(&pages, &[red, blue], Reading { facing: true, right_to_left: true });
+    let pdf = write(&pages, vec![red, blue], Reading { facing: true, right_to_left: true });
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains("/Direction /R2L") && text.contains("/TwoPageRight") && text.contains("/Count 2"));
     assert!(text.contains("/Im0 8 0 R /Im1 7 0 R") && text.contains("0 0 100 200 re W n") && text.contains("/DCTDecode"));

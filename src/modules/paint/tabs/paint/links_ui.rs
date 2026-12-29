@@ -123,7 +123,9 @@ impl Joined {
 impl Paint {
     /// Files the frame's change of the links as an undo step of the canvas in hand.
     pub(super) fn flush_links(&mut self, d: &mut Doc) {
-        if self.joined.held {
+        // A drag and a note being written are one step each. An edit that went to another canvas (a new page) is that
+        // canvas's, where Undo is pressed next.
+        if self.joined.held || self.joined.writing.is_some() || self.canvases.cur != Some(d.id) {
             return;
         }
         if let Some((before, after)) = self.joined.before.take().and_then(|b| b.change(&self.joined.links)) {
@@ -496,6 +498,10 @@ impl Paint {
         if kind == Kind::Note {
             self.joined.writing = Some(id);
         }
+        // Made from a click it may be out of sight.
+        if self.joined.links.node(id).is_some_and(|n| !self.view.canvas_rect.contains_rect(self.node_rect(n))) {
+            self.view.fit_pending = true;
+        }
     }
 
     /// Does what the menus of this frame asked for, which takes the project's canvases.
@@ -510,6 +516,10 @@ impl Paint {
                 }
                 Want::Copy(node) => self.copy_recoloured(cx, node),
             }
+        }
+        // The new canvas is opened, which would end a stroke under way.
+        if self.drag.is_some() {
+            return;
         }
         let mut done = vec![];
         self.joined.copies.retain_mut(|c| match crate::ui::background::done(&mut c.pixels) {
@@ -532,22 +542,23 @@ impl Paint {
         let Some(job) = self.job(cx, node) else { return };
         let Some(p) = job.pictures.first().cloned().filter(|_| !job.colours.is_empty()) else { return };
         let pixels = crate::ui::background::start(move || {
-            let mut px = p.rgba.to_vec();
-            nodes::recolour(&mut px, &job.colours, job.node.by_light);
-            px
+            let mut img = Img { w: p.w as i32, h: p.h as i32, d: p.rgba.to_vec() };
+            nodes::recolour(&mut img, &job.colours, job.node.by_light);
+            img.d
         });
         self.joined.copies.push(Copying { from: p.id, size: (p.w, p.h), pixels: Some(pixels) });
     }
 
     /// Where a canvas `size` large goes when it is joined to `beside`: at `place`, where its arrow was let go, else next
     /// to it, with the pages after it moved on.
-    fn place_joined(&mut self, beside: u32, way: Way, size: egui::Vec2, place: Option<Pos2>) -> [i32; 2] {
+    fn place_joined(&mut self, from: u32, beside: u32, way: Way, size: egui::Vec2, place: Option<Pos2>) -> [i32; 2] {
         let right = (way == Way::Out) != self.joined.links.right_to_left;
         if let Some(p) = place {
             let x = if right { p.x } else { p.x - size.x };
             return [x as i32, (p.y - size.y * 0.5) as i32];
         }
-        let Some(r) = self.board_rect(beside) else { return [0, 0] };
+        // The end of a booklet may be a closed canvas, which has no place on the board.
+        let Some(r) = self.board_rect(beside).or_else(|| self.board_rect(from)) else { return [0, 0] };
         let space = gap(size.x);
         let x = if right { r.right() + space } else { r.left() - space - size.x };
         let new = ERect::from_min_size(pos2(x, r.top()), size);
@@ -595,7 +606,7 @@ impl Paint {
             _ => (from, way),
         };
         let size = vec2(w as f32, h as f32);
-        let at = self.place_joined(beside, way, size, place);
+        let at = self.place_joined(from, beside, way, size, place);
         let id = cx.shared.add_texture(&name, w, h, vec![u8::MAX; w as usize * h as usize * 4]);
         cx.shared.set_texture_tags(id, tags);
         let links = self.joined.edit();
@@ -607,7 +618,7 @@ impl Paint {
     fn open_joined(&mut self, cx: &TabCtx, id: u32, from: End, way: Way, place: Option<Pos2>) {
         let Some(size) = cx.shared.texture(id).map(|t| vec2(t.w as f32, t.h as f32)) else { return };
         let at = match from {
-            End::Canvas(beside) => self.place_joined(beside, way, size, place),
+            End::Canvas(beside) => self.place_joined(beside, beside, way, size, place),
             End::Node(n) => {
                 let Some(r) = self.joined.links.node(n).map(|n| self.node_board_rect(n)) else { return };
                 let p = place.unwrap_or(pos2(r.left() - gap(size.x), r.center().y));
@@ -646,6 +657,8 @@ impl Paint {
     /// Keeps what the nodes show in step with their canvases.
     pub(super) fn refresh_nodes(&mut self, ctx: &egui::Context, cx: &TabCtx) {
         if !self.board.board_on {
+            // Put away in the middle of a drag or a note, what was done so far is the step.
+            (self.joined.held, self.joined.writing) = (false, None);
             return;
         }
         let links = &self.joined.links;

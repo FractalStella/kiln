@@ -434,7 +434,7 @@ pub fn pdf(deck: &Deck, media: &Media, w: usize) -> anyhow::Result<Vec<u8>> {
     let pictures = slides.collect::<anyhow::Result<Vec<_>>>()?;
     let page = |picture| Page { size: SIZE, placed: vec![Placed { picture, at: [0.0, 0.0], size: SIZE, window: None }] };
     let pages: Vec<Page> = (0..pictures.len()).map(page).collect();
-    Ok(write(&pages, &pictures, Reading::default()))
+    Ok(write(&pages, pictures, Reading::default()))
 }
 
 pub use crc32fast::hash as crc32;

@@ -105,6 +105,19 @@ fn undo_brings_back_a_deleted_node_with_its_arrows() {
     assert_eq!(l, was);
 }
 
+/// Undo on another canvas may bring a deleted node back: a new one must not have taken its number.
+#[test]
+fn a_node_never_gets_the_number_of_a_deleted_one() {
+    let mut l = Links::default();
+    let old = l.add_node(Kind::Palette, [0, 0], 100);
+    let was = l.clone();
+    l.remove_node(old);
+    let (undo, _) = was.change(&l).unwrap();
+    let new = l.add_node(Kind::Note, [0, 0], 100);
+    l.put(&undo, |_| true);
+    assert_eq!((l.node(old).unwrap().kind, l.node(new).unwrap().kind), (Kind::Palette, Kind::Note));
+}
+
 #[test]
 fn a_saved_board_drops_what_is_not_there() {
     let mut l = canvases(&[1, 2, 3]);

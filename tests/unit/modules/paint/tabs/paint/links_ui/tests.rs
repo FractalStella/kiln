@@ -120,6 +120,10 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     let (to, _) = paint.socket(End::Canvas(new), Way::In).unwrap();
     let (from, _) = paint.socket(End::Canvas(two), Way::Out).unwrap();
     assert!((to - from - vec2(60.0, 90.0)).length() < SOCKET_OUT * 2.0 + 2.0, "its socket is where the arrow was let go: {from:?} {to:?}");
+    // The step is on the new canvas, which is the one in front.
+    b.h.state_mut().0.wanted_history = Some(false);
+    b.h.run_steps(2);
+    assert_eq!(b.paint().joined.links.chain(two), [two]);
 }
 
 /// A page put in between moves the pages after it on, so no canvas lies on another.
@@ -162,6 +166,25 @@ fn joining_undoes_as_one_step_and_a_file_keeps_it() {
     b.h.state_mut().0.wanted_history = Some(true);
     b.h.run_steps(2);
     assert_eq!(b.paint().joined.links.chain(one), [one, two]);
+}
+
+/// Every letter of a note would else be a step, and push the canvas's strokes out of its history.
+#[test]
+fn a_note_is_one_undo_step_however_long() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [_, two] = b.ids();
+    b.h.state_mut().0.add_node(Kind::Note, End::Canvas(two), Way::Out, None);
+    b.h.run_steps(3);
+    for letter in ["r", "a", "i", "n"] {
+        b.h.event(egui::Event::Text(letter.into()));
+        b.h.step();
+    }
+    assert_eq!(b.paint().joined.links.nodes[0].text, "rain");
+    b.h.state_mut().0.joined.writing = None;
+    b.h.run_steps(2);
+    let (done, _) = b.paint().canvases.docs[&two].stack.steps();
+    assert_eq!(done.len(), 1);
 }
 
 #[test]
