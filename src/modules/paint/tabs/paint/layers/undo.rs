@@ -88,6 +88,8 @@ impl Change {
                 _ => "Place",
             };
             ("link", format!("{what} {}", a.name))
+        } else if a.gives != b.gives {
+            ("nodes", format!("{} {}", if a.gives { "Board dot for" } else { "No board dot for" }, a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {

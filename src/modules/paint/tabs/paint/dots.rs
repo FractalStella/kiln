@@ -40,6 +40,9 @@ impl Dot {
             Dot::Layer(_) => None,
         }
     }
+    pub(super) fn layer(self) -> Option<u32> {
+        if let Dot::Layer(uid) = self { Some(uid) } else { None }
+    }
     pub(super) fn is_main(&self) -> bool {
         *self == Dot::Main
     }
@@ -76,12 +79,14 @@ impl Kind {
         match self {
             Kind::Palette | Kind::Match => const { &[many("Picture", &[Picture])] },
             Kind::Note => const { &[many("About", &[Picture])] },
+            Kind::Layers => const { &[one("Canvas", &[Picture])] },
             Kind::Shades => const { &[one("Palette", &[Colours, Picture])] },
             Kind::Recolour => const { &[one("Picture", &[Picture]), one("Palette", &[Colours])] },
             Kind::Check | Kind::Print => const { &[one("Picture", &[Picture])] },
         }
     }
-    /// The dots on the side a wire goes out, from the top.
+    /// The dots on the side a wire goes out, from the top. A Layers node has those of its canvas's layers instead
+    /// (`Paint::layer_dots`).
     pub fn gives(self) -> &'static [Gives] {
         match self {
             Kind::Palette | Kind::Shades => const { &[Gives { name: "Palette", what: Carries::Colours }] },

@@ -258,7 +258,10 @@ fn shots_paint_story() {
                 l.guide = x < 0.0;
                 l.place(|(px, py)| (px + x, py));
             });
+            d.stack.list[d.stack.active].gives = true;
         }
+        let list = of(&paint.joined.links, Kind::Layers);
+        paint.joined.links.connect(End::Canvas(poster), End::Node(list)).unwrap();
         move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
     });
 }

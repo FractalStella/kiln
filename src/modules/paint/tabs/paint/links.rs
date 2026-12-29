@@ -134,8 +134,23 @@ impl Links {
         match a.from {
             End::Canvas(_) if a.is_page() => Some(Carries::Page),
             End::Canvas(_) => Some(Carries::Picture),
+            End::Node(id) if self.node(id)?.kind == Kind::Layers => a.out.layer().map(|_| Carries::Picture),
             End::Node(id) => self.node(id)?.kind.gives().get(a.out.place()?).map(|g| g.what),
         }
+    }
+    /// The canvas a picture comes from, and the layer when it is only that one. None for a picture a node makes.
+    pub fn source_of(&self, end: End, out: Dot) -> Option<(u32, Option<u32>)> {
+        match end {
+            End::Canvas(id) => Some((id, out.layer())),
+            End::Node(id) => {
+                self.node(id).filter(|n| n.kind == Kind::Layers)?;
+                self.listed(id).zip(out.layer()).map(|(canvas, uid)| (canvas, Some(uid)))
+            }
+        }
+    }
+    /// The canvas whose layers the Layers node `node` lists.
+    pub fn listed(&self, node: u32) -> Option<u32> {
+        self.inputs(node).find_map(|end| if let End::Canvas(id) = end { Some(id) } else { None })
     }
     /// `a` at the first dot that takes what it carries, when the one it names does not: boards saved before dots had
     /// names say only which node it goes to.
@@ -174,6 +189,11 @@ impl Links {
             End::Canvas(_) if !matches!(a.into, Dot::Layer(_)) => return Some("A node does not change a canvas"),
             End::Canvas(_) if what != Some(Carries::Picture) => return Some("A canvas takes only pictures"),
             End::Canvas(_) => {}
+            End::Node(id) if self.node(id).is_some_and(|n| n.kind == Kind::Layers) => {
+                if !matches!((a.from, a.out), (End::Canvas(_), Dot::Main)) {
+                    return Some("Only a whole canvas has layers to list");
+                }
+            }
             End::Node(id) => {
                 let dot = self.node(id).and_then(|n| n.kind.takes().get(a.into.place()?));
                 if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {

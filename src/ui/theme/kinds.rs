@@ -182,6 +182,8 @@ impl Port {
 /// What a node of Paint's board is for: the colour of its title.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NodeUse {
+    /// It takes a canvas apart.
+    Canvas,
     Colours,
     /// It tells something and changes nothing.
     Check,
@@ -190,6 +192,7 @@ pub enum NodeUse {
 impl NodeUse {
     pub const fn colour(self) -> Color32 {
         match self {
+            NodeUse::Canvas => GROUP_8,
             NodeUse::Colours => GROUP_3,
             NodeUse::Check => TEXT_MUTED,
         }

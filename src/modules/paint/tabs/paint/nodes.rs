@@ -14,6 +14,7 @@ use std::sync::Arc;
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    Layers,
     Palette,
     Shades,
     Match,
@@ -24,9 +25,11 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [Kind::Palette, Kind::Shades, Kind::Match, Kind::Recolour, Kind::Check, Kind::Print, Kind::Note];
+    pub const ALL: [Kind; 8] =
+        [Kind::Layers, Kind::Palette, Kind::Shades, Kind::Match, Kind::Recolour, Kind::Check, Kind::Print, Kind::Note];
     pub fn label(self) -> &'static str {
         match self {
+            Kind::Layers => "Layers",
             Kind::Palette => "Palette",
             Kind::Shades => "Shades",
             Kind::Match => "Colour match",
@@ -38,6 +41,7 @@ impl Kind {
     }
     pub fn glyph(self) -> &'static str {
         match self {
+            Kind::Layers => "layers",
             Kind::Palette => "swatches",
             Kind::Shades => "opacity",
             Kind::Match => "blend",
@@ -49,6 +53,7 @@ impl Kind {
     }
     pub fn used_for(self) -> crate::theme::NodeUse {
         match self {
+            Kind::Layers => crate::theme::NodeUse::Canvas,
             Kind::Palette | Kind::Shades | Kind::Recolour => crate::theme::NodeUse::Colours,
             Kind::Match | Kind::Check | Kind::Print | Kind::Note => crate::theme::NodeUse::Check,
         }
@@ -56,6 +61,7 @@ impl Kind {
     /// What it does, for its row in the menu.
     pub fn tip(self) -> &'static str {
         match self {
+            Kind::Layers => "A dot for every layer of a canvas, to wire them on one by one",
             Kind::Palette => "The main colours of the canvases joined to it",
             Kind::Shades => "Lighter and darker steps of each colour",
             Kind::Match => "How close the colours of each canvas are to the first one's",
@@ -72,7 +78,7 @@ impl Kind {
             Kind::Recolour => "Join a canvas and a palette",
             Kind::Shades => "Join a palette or a canvas",
             Kind::Note => "Double-click to write",
-            Kind::Palette | Kind::Check | Kind::Print => "Join a canvas",
+            Kind::Layers | Kind::Palette | Kind::Check | Kind::Print => "Join a canvas",
         }
     }
 }
@@ -113,6 +119,9 @@ pub struct Node {
     pub by_light: bool,
     #[serde(default)]
     pub text: String,
+    /// The folders whose contents a Layers node lists, by their numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open: Vec<u32>,
 }
 
 fn count() -> u8 {
@@ -121,7 +130,7 @@ fn count() -> u8 {
 
 impl Node {
     pub fn new(id: u32, kind: Kind, at: [i32; 2], width: i32) -> Node {
-        Node { id, kind, at, width, count: COUNT, look: Look::default(), by_light: false, text: String::new() }
+        Node { id, kind, at, width, count: COUNT, look: Look::default(), by_light: false, text: String::new(), open: vec![] }
     }
 }
 
@@ -231,7 +240,7 @@ impl Job {
             }
             Kind::Check => check(self.pictures.first().map(small)?, self.node.look),
             Kind::Print => Made::Print(print_check(&self.pictures)?),
-            Kind::Note => return None,
+            Kind::Layers | Kind::Note => return None,
         })
     }
 }

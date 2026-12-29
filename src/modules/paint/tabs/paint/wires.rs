@@ -2,8 +2,9 @@
 //! layers hold them, `layers/linked.rs`), and gives those layers the picture again when the canvas it comes from was
 //! published, which is a moment after a stroke there ends.
 use super::dots::Dot;
-use super::layers::Linked;
+use super::layers::{Linked, Row};
 use super::links::{Arrow, End, Links};
+use super::nodes::{Kind, Pic};
 use super::*;
 
 /// What a linked layer was last made from: whose picture, and which version of it.
@@ -14,11 +15,14 @@ struct Source {
     rev: u32,
 }
 
-/// A linked layer's name and that of what it comes from.
-#[derive(Clone, PartialEq, Debug)]
-pub(super) struct Named {
-    pub(super) layer: String,
-    pub(super) from: String,
+/// One layer's picture, for the wires that leave from it.
+struct Alone {
+    key: u64,
+    /// The version of the canvas it was looked at in.
+    seen: u32,
+    rev: u32,
+    size: (u32, u32),
+    rgba: Arc<Vec<u8>>,
 }
 
 /// Linked layers and what they were made from.
@@ -28,8 +32,14 @@ pub(super) struct Fed {
     made: HashMap<(u32, u32), (Source, Option<(Linked, (i32, i32))>)>,
     /// Canvases opened because a picture for them changed while they were closed: all their linked layers are made again.
     again: Vec<u32>,
-    /// What the linked layers are called, by canvas and layer.
-    pub(super) names: HashMap<(u32, u32), Named>,
+    /// What the linked layers come from, in words, by canvas and layer.
+    pub(super) from: HashMap<(u32, u32), String>,
+    /// The layers of each canvas that was open, top first.
+    pub(super) rows: HashMap<u32, Vec<Row>>,
+    /// The pictures of single layers that wires take, by canvas and layer.
+    alone: HashMap<(u32, u32), Alone>,
+    /// How many of them were made: each gets a version no other had.
+    revs: u32,
 }
 
 /// Makes the wires into the layers of `canvas` the ones its layers name; false for each that can't be, in their order.
@@ -48,14 +58,80 @@ impl Paint {
         self.read_wires(cx);
         // The layers stay as they are under a stroke or an open box.
         if self.drag.is_none() && self.live.is_none() && self.pick.xform.is_none() {
+            self.make_alone(cx);
             self.feed(cx);
         }
     }
 
+    /// The picture that leaves `end` by its dot `out`, as it is now.
+    pub(super) fn picture_out(&self, cx: &TabCtx, end: End, out: Dot) -> Option<Pic> {
+        let (canvas, layer) = self.joined.links.source_of(end, out)?;
+        let t = cx.shared.texture(canvas)?;
+        let role = self.joined.links.role(canvas);
+        let whole = Pic { id: t.id, rev: t.rev, name: t.name.clone(), w: t.w, h: t.h, dpi: t.tags.dpi, role, rgba: t.rgba.clone() };
+        let Some(uid) = layer else { return Some(whole) };
+        let made = self.joined.fed.alone.get(&(canvas, uid))?;
+        let name = self.row(canvas, uid).map_or(String::new(), |r| r.name.clone());
+        Some(Pic { rev: made.rev, name, w: made.size.0, h: made.size.1, rgba: made.rgba.clone(), ..whole })
+    }
+
+    /// Layer `uid` of a canvas, as it was when the canvas was last open.
+    pub(super) fn row(&self, canvas: u32, uid: u32) -> Option<&Row> {
+        self.joined.fed.rows.get(&canvas)?.iter().find(|r| r.uid == uid)
+    }
+
+    /// Makes the pictures of the single layers that wires take, again only when the layer changed.
+    fn make_alone(&mut self, cx: &TabCtx) {
+        let links = &self.joined.links;
+        let mut wanted: Vec<(u32, u32)> =
+            links.arrows.iter().filter_map(|a| links.source_of(a.from, a.out)).filter_map(|(canvas, uid)| Some((canvas, uid?))).collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        // A node shows layers of a closed canvas too; a linked layer has its picture in its own file.
+        let lists = |id: u32| links.node(id).is_some_and(|n| n.kind == Kind::Layers);
+        let needs = |a: &&Arrow| matches!(a.to, End::Node(id) if a.out.layer().is_some() || lists(id));
+        let away = links.arrows.iter().filter(needs).find_map(|a| match a.from {
+            End::Canvas(id) => Some(id).filter(|id| !self.joined.fed.rows.contains_key(id) && cx.shared.texture(*id).is_some()),
+            End::Node(_) => None,
+        });
+        if let Some(id) = away
+            && !self.canvases.docs.contains_key(&id)
+            && let Some(d) = self.load_doc(cx, id)
+        {
+            self.canvases.kept.remove(&id);
+            self.canvases.docs.insert(id, d);
+        }
+        let fed = &mut self.joined.fed;
+        fed.alone.retain(|k, _| wanted.binary_search(k).is_ok());
+        for (canvas, uid) in wanted {
+            let (Some(d), Some(t)) = (self.canvases.docs.get(&canvas), cx.shared.texture(canvas)) else { continue };
+            if let Some(had) = fed.alone.get(&(canvas, uid))
+                && (had.seen == t.rev || d.push_at.get().is_some())
+            {
+                continue;
+            }
+            let Some(key) = d.stack.alone_key(&d.buf, uid) else { continue };
+            if let Some(had) = fed.alone.get_mut(&(canvas, uid)).filter(|had| had.key == key) {
+                had.seen = t.rev;
+                continue;
+            }
+            let Some(px) = d.stack.alone(&d.buf, uid) else { continue };
+            fed.revs += 1;
+            let size = (d.buf.w as u32, d.buf.h as u32);
+            fed.alone.insert((canvas, uid), Alone { key, seen: t.rev, rev: fed.revs, size, rgba: Arc::new(px) });
+        }
+    }
+
     fn read_wires(&mut self, cx: &TabCtx) {
+        self.joined.fed.rows.retain(|id, _| cx.shared.texture(*id).is_some());
         for (id, d) in &mut self.canvases.docs {
+            d.stack.list_rows(self.joined.fed.rows.entry(*id).or_default());
             let to = End::Canvas(*id);
-            let there = |end: End| matches!(end, End::Canvas(c) if cx.shared.texture(c).is_some());
+            let links = &self.joined.links;
+            let there = |end: End| match end {
+                End::Canvas(c) => cx.shared.texture(c).is_some(),
+                End::Node(n) => links.node(n).is_some(),
+            };
             let named = d.stack.list.iter().rev().filter_map(|l| l.linked.as_ref().map(|k| (l.uid, k)));
             let wires: Vec<Arrow> = named
                 .filter(|(_, k)| there(k.from))
@@ -68,21 +144,18 @@ impl Paint {
             let held = self.joined.read_layers(|links| read_into(links, *id, &wires));
             for l in &mut d.stack.list {
                 l.wired = wires.iter().zip(&held).any(|(a, held)| *held && a.into == Dot::Layer(l.uid));
-                let Some(End::Canvas(from)) = l.linked.as_ref().filter(|_| l.wired).map(|k| k.from) else { continue };
-                let Some(t) = cx.shared.texture(from) else { continue };
-                let had = self.joined.fed.names.get(&(*id, l.uid));
-                if had.is_none_or(|n| n.layer != l.name || n.from != t.name) {
-                    self.joined.fed.names.insert((*id, l.uid), Named { layer: l.name.clone(), from: t.name.clone() });
-                }
             }
         }
+        let into =
+            |a: &Arrow| if let End::Canvas(to) = a.to { Some(((to, a.into.layer()?), self.output_name(a.from, a.out, cx))) } else { None };
+        self.joined.fed.from = self.joined.links.arrows.iter().filter_map(into).collect();
     }
 
     fn feed(&mut self, cx: &TabCtx) {
         let wires: Vec<Arrow> = self.joined.links.arrows.iter().filter(|a| matches!(a.into, Dot::Layer(_))).copied().collect();
         for a in wires {
-            let (End::Canvas(from), End::Canvas(to), Dot::Layer(uid)) = (a.from, a.to, a.into) else { continue };
-            let Some(t) = cx.shared.texture(from) else { continue };
+            let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { continue };
+            let Some(t) = self.picture_out(cx, a.from, a.out) else { continue };
             let source = Source { from: a.from, out: a.out, rev: t.rev };
             let key = (to, uid);
             let had = self.joined.fed.made.get(&key);
@@ -144,15 +217,19 @@ impl Paint {
     /// becomes the current one, so Undo takes it back.
     pub(super) fn wire_into(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, a: Arrow) {
         let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { return };
-        let End::Canvas(from) = a.from else { return };
-        let Some(t) = cx.shared.texture(from) else { return };
+        // A layer nothing was wired from yet has no picture until the next frame: `feed` gives it then.
+        let whole = self.joined.links.source_of(a.from, a.out).map(|(canvas, _)| (End::Canvas(canvas), Dot::Main));
+        let now = self.picture_out(cx, a.from, a.out);
+        let ready = now.is_some();
+        let Some(t) = now.or_else(|| whole.and_then(|(end, out)| self.picture_out(cx, end, out))) else { return };
+        let name = self.layer_name(a.from, a.out).unwrap_or(t.name);
         let size = (t.w as i32, t.h as i32);
         self.on_canvas(doc, to, |_, d| {
             let canvas = (d.buf.w, d.buf.h);
             if a.into == Dot::NEW_LAYER {
                 let linked = Linked::new(a.from, a.out, size, canvas);
-                let px = linked.picture(&t.rgba, size, canvas);
-                d.stack.add_linked(&mut d.buf, linked, &t.name, px);
+                let px = if ready { linked.picture(&t.rgba, size, canvas) } else { vec![0; d.buf.px.len()] };
+                d.stack.add_linked(&mut d.buf, linked, &name, px);
             } else {
                 d.stack.relink(uid, |l| {
                     if let Some(l) = l {

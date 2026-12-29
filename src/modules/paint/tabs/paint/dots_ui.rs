@@ -4,7 +4,7 @@
 use super::board::HEAD as TAB;
 use super::dots::{Carries, Dot};
 use super::links::{Arrow, End, Way};
-use super::nodes::Node;
+use super::nodes::{Kind, Node};
 use super::*;
 use crate::theme::{self, Port, text};
 
@@ -21,6 +21,8 @@ const TIGHT_ROW: f32 = 13.0;
 const NAMED_OUT: f32 = 104.0;
 /// What the dot that takes one more picture is called.
 const ADDS: &str = "Add a picture";
+/// The name of a layer that was deleted while a wire leaves from it.
+pub(super) const GONE: &str = "Missing layer";
 /// The same where the only name is Picture.
 const PICTURE_OUT: f32 = 64.0;
 const NAME_PAD: f32 = 10.0;
@@ -69,6 +71,14 @@ pub(super) struct Spot {
     pub(super) carries: Carries,
     /// The row that adds a wire to a dot that takes many.
     pub(super) adds: bool,
+    /// A layer in a folder that is closed in its Layers node: its wires leave from the folder's row, the one before.
+    pub(super) inside: bool,
+}
+
+impl Spot {
+    fn new(end: End, way: Way, dot: Dot, carries: Carries) -> Spot {
+        Spot { end, way, dot, wire: None, carries, adds: false, inside: false }
+    }
 }
 
 /// A dot where it is on screen.
@@ -116,7 +126,7 @@ impl Paint {
         let mut place = |way: Way, dot: Dot, carries: Carries, (right, wide, out): (bool, f32, f32), y: f32, room: f32| {
             let into = |a: &&Arrow| way == Way::In && a.to == End::Canvas(id) && a.into == dot;
             let wire = arrows.iter().find(into).copied();
-            let spot = Spot { end: End::Canvas(id), way, dot, wire, carries, adds: dot == Dot::NEW_LAYER };
+            let spot = Spot { wire, adds: dot == Dot::NEW_LAYER, ..Spot::new(End::Canvas(id), way, dot, carries) };
             let at = head.point(if right { wide + out } else { -out }, y);
             dots.push(Placed { spot, at, out: if right { along } else { -along }, room, words: text::SMALL });
         };
@@ -128,25 +138,76 @@ impl Paint {
         let in_sight = papers.iter().any(|(p, b)| *p == id && b.intersects(self.view.canvas_rect));
         let named = in_sight && (self.canvases.cur == Some(id) || head.edge.x >= NAMES_FROM);
         // Its names, and those of the canvas beside it.
-        let reach = PICTURE_OUT + NAMED_OUT;
-        let free = |right: bool| {
+        let free = |right: bool, out: f32| {
+            let reach = out + NAMED_OUT;
             let x = if right { [head.edge.x, head.edge.x + reach] } else { [-reach, 0.0] };
             let room = ERect::from_points(&[x[0], x[1]].map(|x| origin + along * x))
                 .union(ERect::from_points(&[head.point(x[0], -head.edge.y), head.point(x[1], -head.edge.y)]));
             !papers.iter().any(|(p, b)| *p != id && b.intersects(room))
         };
         let right = !flip;
-        let (out, row, room) = if named && free(right) { (PICTURE_OUT, ROW, PICTURE_OUT - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
-        place(Way::Give, Dot::Main, Carries::Picture, (right, head.edge.x, out), -row * 0.5, room);
+        // Rows of dots from the top of a side, with `out` as far as their names reach. Many of them stand closer, not
+        // below the canvas.
+        let mut rows = |way: Way, right: bool, out: f32, all: Vec<Dot>| {
+            let (out, row, room) = if named && free(right, out) { (out, ROW, out - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
+            let row = row.min(head.edge.y / all.len() as f32);
+            for (n, dot) in all.into_iter().enumerate() {
+                place(way, dot, Carries::Picture, (right, head.edge.x, out), -row * (n as f32 + 0.5), room);
+            }
+        };
+        // The whole picture, then the layers that have a dot of their own.
+        let given = self.given_layers(id);
+        let out = if given.is_empty() { PICTURE_OUT } else { NAMED_OUT };
+        rows(Way::Give, right, out, [Dot::Main].into_iter().chain(given).collect());
         // Its linked layers as the Layers panel lists them, then the dot that adds one.
         let layers = arrows.iter().filter(|a| a.to == End::Canvas(id)).map(|a| a.into).filter(|d| matches!(d, Dot::Layer(_)));
-        let layers: Vec<Dot> = layers.chain([Dot::NEW_LAYER]).collect();
-        let (out, row, room) = if named && free(!right) { (NAMED_OUT, ROW, NAMED_OUT - NAME_PAD) } else { (DOT_OUT, TIGHT_ROW, 0.0) };
-        // Many of them stand closer, not below the canvas.
-        let row = row.min(head.edge.y / layers.len() as f32);
-        for (n, dot) in layers.into_iter().enumerate() {
-            place(Way::In, dot, Carries::Picture, (!right, head.edge.x, out), -row * (n as f32 + 0.5), room);
+        rows(Way::In, !right, NAMED_OUT, layers.chain([Dot::NEW_LAYER]).collect());
+    }
+
+    /// The layers of a canvas with a dot beside it: those the Layers panel gave one, and those a wire leaves from.
+    fn given_layers(&self, canvas: u32) -> Vec<Dot> {
+        let wired = self.wired_layers(End::Canvas(canvas));
+        let rows = self.joined.fed.rows.get(&canvas).map_or(&[][..], |r| r);
+        let mut all: Vec<Dot> = rows.iter().filter(|r| r.gives || wired.contains(&Dot::Layer(r.uid))).map(|r| Dot::Layer(r.uid)).collect();
+        all.extend(wired.into_iter().filter(|d| rows.iter().all(|r| Dot::Layer(r.uid) != *d)));
+        all
+    }
+
+    /// The layer dots of `end` that wires leave from.
+    fn wired_layers(&self, end: End) -> Vec<Dot> {
+        let mut all = vec![];
+        for a in self.joined.links.arrows.iter().filter(|a| a.from == end && a.out.layer().is_some()) {
+            if !all.contains(&a.out) {
+                all.push(a.out);
+            }
         }
+        all
+    }
+
+    /// The dots of a Layers node: its canvas's layers, those in a folder once it is opened there. A layer that is gone
+    /// stays as long as its wire does.
+    fn layer_dots(&self, node: &Node) -> Vec<Spot> {
+        let end = End::Node(node.id);
+        let rows = self.joined.links.listed(node.id).and_then(|c| self.joined.fed.rows.get(&c)).map_or(&[][..], |r| r);
+        let mut wired = self.wired_layers(end);
+        let mut dots = vec![];
+        // How deep the closed folder is that the rows are in.
+        let mut closed: Option<usize> = None;
+        for r in rows {
+            let dot = Dot::Layer(r.uid);
+            let joined = wired.iter().position(|w| *w == dot).map(|n| wired.remove(n)).is_some();
+            let spot = Spot::new(end, Way::Out, dot, Carries::Picture);
+            if closed.is_some_and(|depth| r.depth > depth) {
+                if joined {
+                    dots.push(Spot { inside: true, ..spot });
+                }
+                continue;
+            }
+            closed = (r.folder && !node.open.contains(&r.uid)).then_some(r.depth);
+            dots.push(spot);
+        }
+        dots.extend(wired.into_iter().map(|dot| Spot::new(end, Way::Out, dot, Carries::Picture)));
+        dots
     }
 
     /// The dots of a node from the top, those that take wires first.
@@ -158,7 +219,7 @@ impl Paint {
             let dot = Dot::nth(n);
             let spot = |wire: Option<Arrow>, adds: bool| {
                 let carries = wire.and_then(|w| links.carries(&w)).unwrap_or(takes.what[0]);
-                Spot { end, way: Way::In, dot, wire, carries, adds }
+                Spot { wire, adds, ..Spot::new(end, Way::In, dot, carries) }
             };
             let mut wires = links.arrows.iter().filter(|a| a.to == end && a.into == dot).copied();
             if takes.many {
@@ -168,8 +229,10 @@ impl Paint {
                 dots.push(spot(wires.next(), false));
             }
         }
-        let gives = node.kind.gives().iter().enumerate();
-        dots.extend(gives.map(|(n, g)| Spot { end, way: Way::Out, dot: Dot::nth(n), wire: None, carries: g.what, adds: false }));
+        dots.extend(node.kind.gives().iter().enumerate().map(|(n, g)| Spot::new(end, Way::Out, Dot::nth(n), g.what)));
+        if node.kind == Kind::Layers {
+            dots.extend(self.layer_dots(node));
+        }
         dots
     }
 
@@ -181,12 +244,16 @@ impl Paint {
         let all = self.node_dots(node);
         let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out());
         let room = if open { r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD } else { 0.0 };
-        let mut rows = [0usize; 2];
+        // The names of layers are drawn as a list (`node_body`), under the canvas they are of.
+        let list = node.kind == Kind::Layers;
+        let mut rows = [0, if list { node.kind.takes().len() } else { 0 }];
         for spot in all {
-            let n = &mut rows[usize::from(spot.way.goes_out())];
+            let n: &mut usize = &mut rows[usize::from(spot.way.goes_out())];
             let right = spot.way.goes_out() != self.view.flip_view;
-            let at = pos2(if right { r.right() } else { r.left() }, first + *n as f32 * row);
-            *n += 1;
+            let y = first + (*n - usize::from(spot.inside)) as f32 * row;
+            let at = pos2(if right { r.right() } else { r.left() }, y);
+            *n += usize::from(!spot.inside);
+            let room = if list && spot.way.goes_out() { 0.0 } else { room };
             dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
         }
     }
@@ -201,7 +268,8 @@ impl Paint {
     /// The dot that takes the pointer at `p`. The pen paints on every paper, so a dot behind one is not there.
     pub(super) fn dot_at(&self, p: Pos2, within: f32) -> Option<Placed> {
         let near = |d: &&Placed| d.at.distance(p) <= within;
-        let found = self.joined.dots.iter().filter(near).min_by(|a, b| a.at.distance(p).total_cmp(&b.at.distance(p)))?;
+        let found =
+            self.joined.dots.iter().filter(|d| !d.inside).filter(near).min_by(|a, b| a.at.distance(p).total_cmp(&b.at.distance(p)))?;
         (self.dot_shows(found) && (matches!(found.end, End::Node(_)) || !self.on_paper(p))).then_some(*found)
     }
 
@@ -229,22 +297,40 @@ impl Paint {
                     _ if spot.carries == Carries::Page => String::new(),
                     Dot::NEW_LAYER => ADDS.into(),
                     Dot::Layer(uid) => {
-                        let name = self.joined.fed.names.get(&(id, uid)).map_or("", |n| n.layer.as_str());
+                        let name = self.row(id, uid).map_or(GONE, |r| r.name.as_str());
                         if spot.wire.is_some_and(|w| w.guide) { format!("{name}, guide") } else { name.into() }
                     }
                     _ => "Picture".into(),
                 };
             }
         };
+        if spot.dot.layer().is_some() {
+            return self.layer_name(spot.end, spot.dot).unwrap_or(GONE.into());
+        }
         let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(spot.dot.place()) else { return String::new() };
         if spot.way.goes_out() {
             return kind.gives().get(place).map_or(String::new(), |g| g.name.into());
         }
         let Some(takes) = kind.takes().get(place) else { return String::new() };
         match spot.wire.filter(|_| takes.many) {
-            Some(wire) => self.end_name(wire.from, cx),
+            Some(wire) => self.output_name(wire.from, wire.out, cx),
             None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => ADDS.into(),
             None => takes.name.into(),
+        }
+    }
+
+    /// The name of the layer whose dot this is; None for another dot, or when the layer is gone.
+    pub(super) fn layer_name(&self, end: End, out: Dot) -> Option<String> {
+        let (canvas, layer) = self.joined.links.source_of(end, out)?;
+        self.row(canvas, layer?).map(|r| r.name.clone())
+    }
+
+    /// What a wire comes from, in words.
+    pub(super) fn output_name(&self, end: End, out: Dot, cx: &TabCtx) -> String {
+        let end = self.joined.links.source_of(end, out).map_or(end, |(canvas, _)| End::Canvas(canvas));
+        match (self.end_name(end, cx), out.layer()) {
+            (name, None) => name,
+            (name, Some(_)) => format!("{name}: {}", self.layer_name(end, out).as_deref().unwrap_or(GONE)),
         }
     }
 

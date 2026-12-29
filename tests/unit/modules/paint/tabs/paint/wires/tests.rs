@@ -1,4 +1,5 @@
 use super::super::layers::LayerKind;
+use super::super::nodes::Kind;
 use super::*;
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -42,7 +43,10 @@ impl Bench {
         }
     }
     fn wire(&mut self, from: u32, to: u32) {
-        let a = Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Canvas(from), End::Canvas(to)) };
+        self.wire_from(End::Canvas(from), Dot::Main, to);
+    }
+    fn wire_from(&mut self, from: End, out: Dot, to: u32) {
+        let a = Arrow { out, into: Dot::NEW_LAYER, ..Arrow::new(from, End::Canvas(to)) };
         let cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
         self.paint.wire_into(&cx, &mut None, a);
         self.frames(3);
@@ -147,4 +151,54 @@ fn pictures_never_go_round_in_a_circle() {
     assert_eq!(b.paint.joined.links.arrows.len(), 1);
     let kinds = [b.kind(ids[0]), b.kind(ids[1])];
     assert_eq!(kinds.iter().filter(|k| **k == LayerKind::Linked).count(), 1);
+}
+
+/// Red over white in the first canvas: a wire from the red layer brings only that, straight or through a Layers node.
+#[test]
+fn a_layer_goes_on_without_the_rest_of_its_canvas() {
+    let (mut b, ids) = Bench::new(&[WHITE, BLUE, BLUE]);
+    let half = [RED.repeat((SIDE * SIDE / 2) as usize), [0; 4].repeat((SIDE * SIDE / 2) as usize)].concat();
+    let d = b.doc(ids[0]);
+    d.stack.add(&mut d.buf, Some(half), Some("Boat".into()));
+    let boat = d.stack.list[d.stack.active].uid;
+    Paint::mark_changed(d);
+    let node = b.paint.joined.links.add_node(Kind::Layers, [0, 0], 100);
+    b.paint.joined.links.connect(End::Canvas(ids[0]), End::Node(node)).unwrap();
+    b.frames(3);
+    b.wire_from(End::Canvas(ids[0]), Dot::Layer(boat), ids[1]);
+    b.wire_from(End::Node(node), Dot::Layer(boat), ids[2]);
+    for id in &ids[1..] {
+        let px = &b.shared.texture(*id).unwrap().rgba;
+        assert_eq!((&px[..4], &px[px.len() - 4..]), (&RED[..], &BLUE[..]), "the white under the boat stays behind");
+        let s = &b.paint.canvases.docs[id].stack;
+        assert_eq!(s.list[s.active].name, "Boat");
+    }
+    // Its name can change, and what is painted under it is no news; hidden, it carries nothing.
+    let d = b.doc(ids[0]);
+    d.stack.list[1].name = "Ship".into();
+    d.stack.list[1].shown = false;
+    d.stale = Some(d.buf.full());
+    Paint::mark_changed(d);
+    b.frames(4);
+    assert_eq!([b.seen(ids[1]), b.seen(ids[2])], [BLUE, BLUE]);
+    assert_eq!(b.paint.layer_name(End::Node(node), Dot::Layer(boat)).as_deref(), Some("Ship"));
+}
+
+/// A deleted layer leaves its wire, and what was made from it stays as it was.
+#[test]
+fn a_layer_that_goes_leaves_its_last_picture() {
+    let (mut b, ids) = Bench::new(&[WHITE, BLUE]);
+    let d = b.doc(ids[0]);
+    d.stack.add(&mut d.buf, Some(filled(RED)), None);
+    let uid = d.stack.list[d.stack.active].uid;
+    Paint::mark_changed(d);
+    b.frames(3);
+    b.wire_from(End::Canvas(ids[0]), Dot::Layer(uid), ids[1]);
+    let d = b.doc(ids[0]);
+    d.stack.remove(&mut d.buf);
+    d.stale = Some(d.buf.full());
+    Paint::mark_changed(d);
+    b.frames(4);
+    assert_eq!([b.seen(ids[0]), b.seen(ids[1])], [WHITE, RED]);
+    assert_eq!(b.paint.joined.links.arrows.len(), 1);
 }

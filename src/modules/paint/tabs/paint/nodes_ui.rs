@@ -1,6 +1,8 @@
 //! How the board's nodes look and what is done in them. A node is drawn in its own small units (`WIDTH` across) and grows
 //! with the zoom like the canvases; it stays upright when the view is turned, so its words can be read.
 use super::dots::Carries;
+use super::dots_ui::Spot;
+use super::links::End;
 use super::links_ui::Want;
 use super::nodes::{COUNTS, Kind, Look, Made, Node};
 use super::*;
@@ -23,6 +25,8 @@ const EMPTY: f32 = 44.0;
 /// How many characters of a note fit on a line, at least.
 const NOTE_LINE: usize = 26;
 const GRIP: f32 = 12.0;
+/// How much further in the layers of a folder stand.
+const INDENT: f32 = 12.0;
 /// The row of a dot and its name.
 pub(super) const ROW: f32 = 22.0;
 /// A node this small on screen is only its title and what it shows: its other words would not be read, and its dots,
@@ -76,7 +80,9 @@ impl Paint {
 
     /// The room of the rows of its dots.
     fn node_rows(&self, node: &Node) -> f32 {
-        self.node_dots(node).iter().filter(|d| !d.way.goes_out()).count().max(node.kind.gives().len()) as f32 * ROW
+        let (out, into): (Vec<Spot>, Vec<Spot>) = self.node_dots(node).into_iter().filter(|d| !d.inside).partition(|d| d.way.goes_out());
+        let rows = if node.kind == Kind::Layers { into.len() + out.len() } else { into.len().max(out.len()) };
+        rows as f32 * ROW
     }
 
     fn body_height(&self, node: &Node) -> f32 {
@@ -84,6 +90,13 @@ impl Paint {
             (Kind::Note, _) => {
                 let lines: usize = node.text.lines().map(|l| l.chars().count() / NOTE_LINE + 1).sum();
                 (lines as f32 * LINE).max(EMPTY)
+            }
+            (Kind::Layers, _) => {
+                if self.joined.links.listed(node.id).is_some() {
+                    0.0
+                } else {
+                    EMPTY
+                }
             }
             (_, Some(Made::Colours(c))) => c.len().div_ceil(SWATCHES_ACROSS) as f32 * SWATCH + BAR + PAD,
             (_, Some(Made::Ramps(r))) => r.len() as f32 * RAMP_ROW,
@@ -229,6 +242,9 @@ impl Paint {
         if node.kind == Kind::Note {
             return self.note_body(ui, painter, node, room, k);
         }
+        if node.kind == Kind::Layers && self.joined.links.listed(node.id).is_some() {
+            return self.layers_body(ui, painter, node, k);
+        }
         let words = k >= WORDS_FROM;
         let line = |at: Pos2, align: egui::Align2, words_: &str, ink: Color32, wide: f32| {
             if words {
@@ -348,6 +364,46 @@ impl Paint {
         }
     }
 
+    /// The layers of a Layers node as a list, each at its dot. A folder opens in place.
+    fn layers_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, k: f32) {
+        let rect = self.node_rect(node);
+        if !open(rect) {
+            return;
+        }
+        let canvas = self.joined.links.listed(node.id).unwrap_or_default();
+        let mut fold = None;
+        for dot in self.joined.dots.iter().filter(|d| d.end == End::Node(node.id) && d.way.goes_out() && !d.inside) {
+            let row = dot.dot.layer().and_then(|uid| self.row(canvas, uid));
+            let left = rect.left() + (PAD + row.map_or(0, |r| r.depth) as f32 * INDENT) * k;
+            let icon = theme::size::ICON * k;
+            if let Some(r) = row.filter(|r| r.folder) {
+                let spot = ERect::from_center_size(pos2(left + icon * 0.5, dot.at.y), egui::Vec2::splat(ROW * k));
+                let spot = spot.intersect(self.view.canvas_rect);
+                let resp = ui.interact(spot, egui::Id::unique(("paint_board_node_fold", node.id, r.uid)), Sense::click());
+                let shown = node.open.contains(&r.uid);
+                let tip = if shown { "Close this folder" } else { "Open this folder" };
+                let resp = theme::kit::name(ui, resp, tip).on_hover_text(tip);
+                let shade = if resp.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
+                theme::glyph_sized(painter, if shown { "down" } else { "right" }, spot.center(), shade, icon);
+                if resp.clicked() {
+                    fold = Some(r.uid);
+                }
+            }
+            let at = pos2(left + icon + PAD * 0.5 * k, dot.at.y);
+            // A hidden layer gives an empty picture.
+            let ink = if row.is_some_and(|r| r.shown) { theme::TEXT } else { theme::TEXT_MUTED };
+            let name = row.map_or(super::dots_ui::GONE, |r| r.name.as_str());
+            theme::text_fit(painter, at, egui::Align2::LEFT_CENTER, name, font(text::SMALL, k), ink, rect.right() - at.x - PAD * k, false);
+        }
+        // How a node lists its layers is no step to undo.
+        if let Some((uid, n)) = fold.and_then(|uid| Some((uid, self.joined.links.node_mut(node.id)?))) {
+            match n.open.iter().position(|o| *o == uid) {
+                Some(at) => _ = n.open.remove(at),
+                None => n.open.push(uid),
+            }
+        }
+    }
+
     /// The rows of a node's menu. The node as they change it, or None in place of a node that is deleted.
     fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> Option<Option<Node>> {
         let mut to = node.clone();
@@ -381,7 +437,7 @@ impl Paint {
                     ui.close();
                 }
             }
-            Kind::Shades | Kind::Match | Kind::Print => {}
+            Kind::Layers | Kind::Shades | Kind::Match | Kind::Print => {}
         }
         if node.kind.gives().iter().any(|g| g.what == Carries::Colours) {
             let colours = self.joined.nodes.colours(node.id);
@@ -391,7 +447,7 @@ impl Paint {
                 ui.close();
             }
         }
-        if !matches!(node.kind, Kind::Match | Kind::Print) {
+        if !matches!(node.kind, Kind::Layers | Kind::Match | Kind::Print) {
             ui.separator();
         }
         if menu::item(ui, "delete", "Delete node").clicked() {

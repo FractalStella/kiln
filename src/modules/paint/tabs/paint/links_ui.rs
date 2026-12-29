@@ -4,7 +4,7 @@ use super::board::{HEAD as TAB, gap};
 use super::dots::{Carries, Dot};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
-use super::nodes::{Job, Kind, Pic};
+use super::nodes::{Job, Kind};
 use super::*;
 use crate::gfx::booklet::pages::{self, Role};
 use crate::ui::background::Pending;
@@ -213,6 +213,9 @@ impl Paint {
             End::Canvas(_) if held.way == Way::Give || matches!(held.dot, Dot::Layer(_)) => &[Carries::Picture],
             End::Canvas(_) => &[Carries::Page],
             End::Node(id) => {
+                if held.dot.layer().is_some() {
+                    return &[Carries::Picture];
+                }
                 let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(held.dot.place()) else { return &[] };
                 if held.way.goes_out() {
                     kind.gives().get(place).map_or(&[][..], |g| std::slice::from_ref(&g.what))
@@ -236,7 +239,7 @@ impl Paint {
                 _ if !passes.contains(&Carries::Picture) => return Err("A canvas takes only pictures"),
                 layer => layer.unwrap_or(Dot::NEW_LAYER),
             },
-            End::Canvas(_) => Dot::Main,
+            End::Canvas(_) => dot.filter(|d| d.layer().is_some() && passes.contains(&Carries::Picture)).unwrap_or(Dot::Main),
             End::Node(id) => {
                 let Some(kind) = links.node(id).map(|n| n.kind) else { return Err("This node is gone") };
                 let named = |n: usize| dot.is_none_or(|d| d == Dot::nth(n));
@@ -248,7 +251,10 @@ impl Paint {
                 } else {
                     kind.gives().iter().enumerate().position(|(n, g)| named(n) && fits(&[g.what]))
                 };
+                // The dots of layers are named, not counted.
+                let layer = dot.filter(|d| d.layer().is_some() && !held.way.goes_out() && passes.contains(&Carries::Picture));
                 match found {
+                    _ if layer.is_some() => layer.unwrap_or_default(),
                     Some(n) => Dot::nth(n),
                     None if passes.contains(&Carries::Page) => {
                         return Err("The pin says which page is next: pull the dot below it to a node");
@@ -361,7 +367,7 @@ impl Paint {
         }
         let held = self.joined.pull.as_ref().map(|p| p.from);
         for dot in self.joined.dots.clone() {
-            if self.view.canvas_rect.contains(dot.at) && self.dot_shows(&dot) {
+            if !dot.inside && self.view.canvas_rect.contains(dot.at) && self.dot_shows(&dot) {
                 self.dot_ui(ui, &painter, cx, &dot, held);
             }
         }
@@ -389,8 +395,10 @@ impl Paint {
         let name = self.dot_name(dot, cx);
         let mut tip = if name.is_empty() || dot.adds { does.to_string() } else { format!("{name}\n{does}") };
         for a in &joined {
-            let other = if way.goes_out() { a.to } else { a.from };
-            tip.push_str(&format!("\n{} {}", if way.goes_out() { "To" } else { "From" }, self.end_name(other, cx)));
+            tip.push_str(&match way.goes_out() {
+                true => format!("\nTo {}", self.end_name(a.to, cx)),
+                false => format!("\nFrom {}", self.output_name(a.from, a.out, cx)),
+            });
         }
         if !joined.is_empty() {
             tip.push_str(if way == Way::In { "\nDrag to take the wire off, right-click to cut it" } else { "\nRight-click to cut" });
@@ -740,20 +748,17 @@ impl Paint {
     fn job(&self, cx: &TabCtx, id: u32) -> Option<Job> {
         let links = &self.joined.links;
         let node = links.node(id)?.clone();
-        let (mut canvases, mut colours) = (vec![], vec![]);
-        for end in links.inputs(id) {
-            match end {
-                End::Canvas(c) if node.kind == Kind::Print => canvases = links.chain(c),
-                End::Canvas(c) => canvases.push(c),
-                End::Node(n) => colours.extend(self.joined.nodes.colours(n)),
+        let (mut pictures, mut colours) = (vec![], vec![]);
+        for a in links.arrows.iter().filter(|a| a.to == End::Node(id)) {
+            match (a.from, links.carries(a)) {
+                (End::Canvas(c), _) if node.kind == Kind::Print => {
+                    pictures = links.chain(c).into_iter().filter_map(|c| self.picture_out(cx, End::Canvas(c), Dot::Main)).collect();
+                }
+                (End::Node(n), Some(Carries::Colours)) => colours.extend(self.joined.nodes.colours(n)),
+                _ => pictures.extend(self.picture_out(cx, a.from, a.out)),
             }
         }
-        let pic = |id: &u32| {
-            let t = cx.shared.texture(*id)?;
-            let rgba = t.rgba.clone();
-            Some(Pic { id: t.id, rev: t.rev, name: t.name.clone(), w: t.w, h: t.h, dpi: t.tags.dpi, role: links.role(t.id), rgba })
-        };
-        Some(Job { node, pictures: canvases.iter().filter_map(pic).collect(), colours })
+        Some(Job { node, pictures, colours })
     }
 
     /// Keeps what the nodes show in step with their canvases.

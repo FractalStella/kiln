@@ -1,6 +1,5 @@
 use super::actions::{MERGE_DOWN, with_keys};
 use super::adjust::{Kind, Params};
-use super::links::End;
 use super::{Doc, Paint, lasso, layers};
 use crate::theme::size;
 use eframe::egui;
@@ -224,9 +223,9 @@ impl Paint {
                 let mut row_pick = None;
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
-                let comes_from = l.linked.as_ref().filter(|_| l.wired).and_then(|k| match k.from {
-                    End::Canvas(from) => Some((from, self.joined.fed.names.get(&(d.id, uid))?.from.clone())),
-                    End::Node(_) => None,
+                let comes_from = l.linked.as_ref().filter(|_| l.wired).and_then(|k| {
+                    let (from, _) = self.joined.links.source_of(k.from, k.out)?;
+                    Some((from, self.joined.fed.from.get(&(d.id, uid))?.clone()))
                 });
                 ui.push_id(l.uid, |ui| {
                     use crate::ui::tree_list::{Part, Row};
@@ -389,6 +388,7 @@ impl Paint {
                                 (l.lock_pixels, "pixels", "Pixels locked".into(), quiet),
                                 (l.lock_pos, "anchor", "Position locked".into(), quiet),
                                 (l.reference, "onion", "Reference layer".into(), quiet),
+                                (l.gives, "nodes", "Has its own dot on the artboard".into(), quiet),
                             ];
                             // Laid out from the right end, so the last mark goes first.
                             for (_, glyph, tip, ink) in badges.into_iter().rev().filter(|b| b.0) {
@@ -580,6 +580,12 @@ impl Paint {
             use crate::theme::icon_toggle;
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
+            .changed();
+            let pictureless = matches!(l.kind(), layers::LayerKind::Correction | layers::LayerKind::Rulers);
+            *changed |= crate::theme::enabled_group(ui, !pictureless, "This layer has no picture to pass on", |ui| {
+                icon_toggle(ui, &mut l.gives, "nodes", "Dot on the artboard: wire this layer on without the rest of the canvas")
+            })
+            .inner
             .changed();
             // Greyed, not gone, where the layer has no paint to look at or to lock, so the row stays put.
             let why = paintless(l.kind()).filter(|_| l.rulers.is_none());

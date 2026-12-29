@@ -1,6 +1,7 @@
 use super::buf::{PixBuf, Rect};
 pub use crate::util::color::BlendSpace;
 
+mod alone;
 mod blend;
 mod correction;
 mod draw_plan;
@@ -19,6 +20,7 @@ mod saving;
 mod settings;
 mod text_layer;
 mod undo;
+pub use alone::Row;
 pub use blend::mix;
 use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_working};
 pub use correction::Correction;
@@ -108,6 +110,8 @@ pub struct Layer {
     pub correction: Option<std::sync::Arc<Correction>>,
     /// A linked layer's wire and place (`layers/linked.rs`).
     pub linked: Option<Linked>,
+    /// It has a dot of its own on the board, to wire it on without the rest of the canvas.
+    pub gives: bool,
     /// Its wire is there: without the canvas it came from it is a picture like any other. `wires.rs` keeps it.
     pub wired: bool,
     pub buf: Option<PixBuf>,
@@ -168,6 +172,7 @@ impl Layer {
             rulers: None,
             correction: None,
             linked: None,
+            gives: false,
             wired: false,
             buf: None,
             mask_id: 0,
@@ -207,12 +212,16 @@ impl Layer {
             && self.fill.is_none()
             && self.text.is_none()
             && self.linked.is_none()
+            && !self.gives
             && !self.keep_alpha
             && !self.lock_pixels
             && !self.lock_pos
             && !self.reference
     }
 }
+
+/// The number of a new canvas's only layer.
+const FIRST: u32 = 1;
 
 pub struct Stack {
     pub list: Vec<Layer>,
@@ -300,10 +309,10 @@ pub(super) struct Only {
 impl Default for Stack {
     fn default() -> Self {
         Stack {
-            list: vec![Layer::plain(1, "Layer 1")],
+            list: vec![Layer::plain(FIRST, "Layer 1")],
             active: 0,
             frame: 0,
-            next: 1,
+            next: FIRST,
             history: vec![],
             undone: vec![],
             last: None,
@@ -337,6 +346,8 @@ impl Stack {
     pub fn flat_keeps_all(&self) -> bool {
         self.simple()
             && self.list[0].keeps_nothing()
+            // A wire may name it by its number, and a canvas without saved layers starts with this one.
+            && self.list[0].uid == FIRST
             && self.blend == BlendSpace::default()
             && self.colours.is_none()
             && self.unread().is_empty()
