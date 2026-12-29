@@ -1,5 +1,6 @@
 //! How the board's nodes look and what is done in them. A node is drawn in its own small units (`WIDTH` across) and grows
 //! with the zoom like the canvases; it stays upright when the view is turned, so its words can be read.
+use super::actions;
 use super::board::TAG_H;
 use super::dots::Carries;
 use super::dots_ui::Spot;
@@ -103,6 +104,9 @@ impl Paint {
     }
 
     fn body_height(&self, node: &Node) -> f32 {
+        if node.folded {
+            return 0.0;
+        }
         match (node.kind, self.joined.nodes.made(node.id)) {
             (Kind::Note, _) => {
                 let lines: usize = node.text.lines().map(|l| l.chars().count() / NOTE_LINE + 1).sum();
@@ -210,7 +214,7 @@ impl Paint {
         let label = label.as_str();
         let works = open(rect);
         if !works {
-            let says = self.joined.nodes.made(node.id).is_none() && !matches!(node.kind, Kind::Note | Kind::Layers);
+            let says = self.joined.nodes.made(node.id).is_none() && node.kind.has_preview();
             let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
             body.clone().on_hover_text(tip);
         }
@@ -221,7 +225,9 @@ impl Paint {
         let size = vec2(WIDTH - PAD * 2.0, self.body_height(node)) * k;
         let inside = ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size);
         let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
-        self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
+        if !node.folded {
+            self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
+        }
 
         let mut gone = false;
         let rows = HEAD + self.node_rows(node) + PAD;
@@ -522,6 +528,23 @@ impl Paint {
         }
         let picked = &self.board.sel.nodes;
         let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
+        if node.kind.has_preview() {
+            let shown = if node.folded { "Show" } else { "Hide" };
+            let words = if many > 1 { format!("{shown} {many} previews") } else { format!("{shown} preview") };
+            let icon = if node.folded { "eye" } else { "eye_off" };
+            if menu::item(ui, icon, &words).clicked() {
+                self.take_node(node.id, false);
+                self.fold_picked(!node.folded);
+                ui.close();
+            }
+        }
+        let grouped = if many > 1 { format!("Group {many} nodes") } else { "Group node".to_string() };
+        let keys = actions::keys(&actions::GROUP_NODES);
+        if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
+            self.take_node(node.id, false);
+            self.group_picked();
+            ui.close();
+        }
         let copies = if many > 1 { format!("Duplicate {many} nodes") } else { "Duplicate node".to_string() };
         if menu::item(ui, "duplicate", &copies).clicked() {
             self.take_node(node.id, false);

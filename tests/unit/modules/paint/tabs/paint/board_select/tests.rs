@@ -75,3 +75,23 @@ fn a_box_picks_nodes_which_move_copy_and_go_together() {
     click(&mut h, rects[1].center_top() + vec2(0.0, 8.0), Modifiers::SHIFT);
     assert_eq!(h.state().0.board.sel.nodes.set.len(), 1);
 }
+
+#[test]
+fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
+    let mut links = super::super::links::Links::default();
+    let id = links.add_node(Kind::Palette, [0, 0], 240);
+    let before = links.clone();
+    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id] });
+    links.node_mut(id).unwrap().folded = true;
+    let (was, now) = before.change(&links).unwrap();
+
+    let saved = serde_json::to_string(&links).unwrap();
+    assert_eq!(serde_json::from_str::<super::super::links::Links>(&saved).unwrap(), links);
+
+    links.put(&was, |_| true);
+    assert!(links.groups.is_empty() && !links.node(id).unwrap().folded);
+    links.put(&now, |_| true);
+    assert_eq!(links.groups.len(), 1);
+    links.remove_node(id);
+    assert!(links.groups.is_empty(), "a group with no node left goes");
+}

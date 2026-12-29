@@ -9,7 +9,7 @@ use egui::{Pos2, Rect as ERect, Stroke as EStroke, Vec2, vec2};
 use super::{Paint, Tool};
 use crate::theme;
 use crate::ui::canvas2d::draw::marquee;
-use crate::ui::nodekit::Picks;
+use crate::ui::nodekit::{self, Picks};
 
 /// A press this near a canvas is a stroke that starts off the paper, not a box.
 const OFF_PAPER: f32 = 48.0;
@@ -35,7 +35,10 @@ impl Picked {
         self.nodes.set.len() + self.canvases.len()
     }
     pub(super) fn clear(&mut self) {
-        *self = Picked::default();
+        // A group's name that is being written stays open.
+        self.nodes.set.clear();
+        self.canvases.clear();
+        self.band = None;
     }
 }
 
@@ -147,6 +150,74 @@ impl Paint {
         let new = self.joined.edit().duplicate_nodes(&nodes);
         self.board.sel.clear();
         self.board.sel.nodes.set.extend(new);
+    }
+
+    /// Puts the picked nodes' previews away, or brings them back.
+    pub(super) fn fold_picked(&mut self, folded: bool) {
+        let ids = self.board.sel.nodes.set.clone();
+        for id in ids {
+            let changes = self.joined.links.node(id).is_some_and(|n| n.kind.has_preview() && n.folded != folded);
+            if changes && let Some(n) = self.joined.edit().node_mut(id) {
+                n.folded = folded;
+            }
+        }
+    }
+
+    /// A frame round the picked nodes, its name open for writing.
+    pub(super) fn group_picked(&mut self) {
+        if self.board.sel.nodes.set.is_empty() {
+            self.status = "Pick nodes on the artboards first: Shift+click them or drag a box".into();
+            return;
+        }
+        let mut groups = self.joined.links.groups.clone();
+        if let Some(k) = nodekit::group(&mut groups, &self.board.sel.nodes.set) {
+            self.board.sel.nodes.rename(k, &groups);
+            self.joined.edit().groups = groups;
+        }
+        if !self.board.sel.canvases.is_empty() {
+            self.status = "Groups hold nodes only: the canvases stay outside".into();
+        }
+    }
+
+    /// Where a node is on screen, by its number.
+    fn rect_of_node(&self, id: u32) -> Option<ERect> {
+        self.joined.links.node(id).map(|n| self.node_rect(n))
+    }
+
+    /// Whether the title of a group's frame takes the pointer at `p`.
+    pub(super) fn over_group(&self, p: Pos2) -> bool {
+        let rect_of = |id| self.rect_of_node(id);
+        self.board.board_on && self.joined.links.groups.iter().any(|g| nodekit::frame_title(g, &rect_of).is_some_and(|t| t.contains(p)))
+    }
+
+    pub(super) fn draw_groups(&self, painter: &egui::Painter) {
+        nodekit::draw_frames(painter, &self.joined.links.groups, &|id| self.rect_of_node(id));
+    }
+
+    /// The groups' titles; before the nodes, which lie on top.
+    pub(super) fn groups_ui(&mut self, ui: &mut egui::Ui) {
+        let mut groups = self.joined.links.groups.clone();
+        let mut picks = std::mem::take(&mut self.board.sel.nodes);
+        let area = self.view.canvas_rect;
+        let frames = nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|id| self.rect_of_node(id));
+        self.board.sel.nodes = picks;
+        if frames.changed {
+            self.joined.edit().groups = groups;
+        }
+        if let Some((members, by)) = frames.moves {
+            // Whole board pixels; what is left over waits for the next frame.
+            self.board.board_acc += self.from_view(by) / self.view.zoom;
+            let step = vec2(self.board.board_acc.x.trunc(), self.board.board_acc.y.trunc());
+            self.board.board_acc -= step;
+            let by = [step.x as i32, step.y as i32];
+            if by != [0, 0] {
+                for id in members {
+                    if let Some(n) = self.joined.edit().node_mut(id) {
+                        n.at = [n.at[0] + by[0], n.at[1] + by[1]];
+                    }
+                }
+            }
+        }
     }
 
     /// Follows the box being dragged and marks what is picked; after the canvases and nodes are drawn.

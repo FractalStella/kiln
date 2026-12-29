@@ -5,6 +5,7 @@
 use super::dots::{Carries, Dot};
 use super::nodes::{Kind, Node};
 use crate::gfx::booklet::pages::Role;
+use crate::ui::nodekit::{self, NodeGroup};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -41,6 +42,8 @@ pub struct Links {
     next_node: u32,
     /// The booklets read from right to left, as manga does.
     pub right_to_left: bool,
+    /// Titled frames round nodes, as the node graphs have them.
+    pub groups: Vec<NodeGroup>,
 }
 
 /// Which side of a canvas or node a dot is on.
@@ -280,6 +283,7 @@ impl Links {
     pub fn remove_node(&mut self, id: u32) {
         self.nodes.retain(|n| n.id != id);
         self.arrows.retain(|a| a.from != End::Node(id) && a.to != End::Node(id));
+        nodekit::forget_member(&mut self.groups, id);
     }
     /// Copies of the nodes, a little aside, with the wires between them and those that come into them. Wires that go
     /// out to the rest stay with the originals, as a dot takes one.
@@ -328,6 +332,10 @@ impl Links {
     /// Drops what a saved file names that is not there, and arrows that break the rules.
     pub fn tidy(&mut self, there: impl Fn(u32) -> bool) {
         self.roles.retain(|id, _| there(*id));
+        for g in &mut self.groups {
+            g.members.retain(|m| self.nodes.iter().any(|n| n.id == *m));
+        }
+        self.groups.retain(|g| !g.members.is_empty());
         let mut arrows = std::mem::take(&mut self.arrows);
         // Shades once held a canvas and a palette, and used the palette. Its dot holds one wire now, the last to come.
         // The others keep their order, which a Switch counts by.
@@ -380,6 +388,10 @@ impl Links {
             before.right_to_left = Some(self.right_to_left);
             after.right_to_left = Some(now.right_to_left);
         }
+        if self.groups != now.groups {
+            before.groups = Some(self.groups.clone());
+            after.groups = Some(now.groups.clone());
+        }
         (before != after).then_some((before, after))
     }
     /// Puts back one side of a step. What changed since on other canvases stays, unless the two can't both be.
@@ -410,6 +422,9 @@ impl Links {
         if let Some(rtl) = part.right_to_left {
             self.right_to_left = rtl;
         }
+        if let Some(groups) = &part.groups {
+            self.groups = groups.clone();
+        }
         self.tidy(there);
     }
 }
@@ -424,6 +439,7 @@ pub struct Part {
     nodes: Vec<(u32, Option<Node>)>,
     roles: Vec<(u32, Role)>,
     right_to_left: Option<bool>,
+    groups: Option<Vec<NodeGroup>>,
 }
 
 impl Part {
@@ -438,6 +454,8 @@ impl Part {
         }
         if !after.nodes.is_empty() {
             "Change node"
+        } else if after.groups.is_some() {
+            "Change groups"
         } else if !after.roles.is_empty() {
             "Page kind"
         } else {

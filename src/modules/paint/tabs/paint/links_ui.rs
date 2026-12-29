@@ -212,7 +212,7 @@ impl Paint {
             self.joined.pull = None;
             self.joined.drop = None;
         }
-        if self.board.sel.len() > 0 && crate::theme::esc(ctx) {
+        if self.board.sel.len() > 0 && !self.board.sel.nodes.renaming() && crate::theme::esc(ctx) {
             self.board.sel.clear();
         }
     }

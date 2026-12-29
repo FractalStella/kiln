@@ -25,10 +25,7 @@ pub fn link_key(from: u32, out: usize, to: u32, input: usize) -> String {
 
 impl Layout {
     pub fn forget(&mut self, id: u32) {
-        for g in &mut self.groups {
-            g.members.retain(|m| *m != id);
-        }
-        self.groups.retain(|g| !g.members.is_empty());
+        forget_member(&mut self.groups, id);
         let a = format!("{id}.");
         let b = format!(">{id}.");
         self.bends.retain(|k, _| !k.starts_with(&a) && !k.contains(&b));
@@ -37,16 +34,29 @@ impl Layout {
         self.bends.retain(|k, v| live.contains(k) && !v.is_empty());
     }
     pub fn group(&mut self, members: &BTreeSet<u32>) -> Option<usize> {
-        if members.is_empty() {
-            return None;
-        }
-        for g in &mut self.groups {
-            g.members.retain(|m| !members.contains(m));
-        }
-        self.groups.retain(|g| !g.members.is_empty());
-        self.groups.push(NodeGroup { name: format!("Group {}", self.groups.len() + 1), members: members.iter().copied().collect() });
-        Some(self.groups.len() - 1)
+        group(&mut self.groups, members)
     }
+}
+
+/// Puts `members` in a new group, taking them out of any other; the group's place in the list.
+pub fn group(groups: &mut Vec<NodeGroup>, members: &BTreeSet<u32>) -> Option<usize> {
+    if members.is_empty() {
+        return None;
+    }
+    for g in groups.iter_mut() {
+        g.members.retain(|m| !members.contains(m));
+    }
+    groups.retain(|g| !g.members.is_empty());
+    groups.push(NodeGroup { name: format!("Group {}", groups.len() + 1), members: members.iter().copied().collect() });
+    Some(groups.len() - 1)
+}
+
+/// Takes a node that is gone out of its group.
+pub fn forget_member(groups: &mut Vec<NodeGroup>, id: u32) {
+    for g in groups.iter_mut() {
+        g.members.retain(|m| *m != id);
+    }
+    groups.retain(|g| !g.members.is_empty());
 }
 
 #[derive(Default, Clone)]
@@ -90,8 +100,13 @@ impl Picks {
         self.hold = Hold::None;
         self.renaming = None;
     }
-    fn rename(&mut self, group: usize, layout: &Layout) {
-        self.renaming = Some((group, layout.groups[group].name.clone()));
+    /// Opens the name of a group for writing.
+    pub fn rename(&mut self, group: usize, groups: &[NodeGroup]) {
+        self.renaming = Some((group, groups[group].name.clone()));
+    }
+    /// A group's name is being written, so Esc is its own.
+    pub fn renaming(&self) -> bool {
+        self.renaming.is_some()
     }
 }
 
@@ -284,9 +299,14 @@ fn title_of(r: Rect) -> Rect {
     Rect::from_min_size(r.min, vec2(r.width(), 26.0))
 }
 
-fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rect>) {
-    let painter = ui.painter();
-    for g in &layout.groups {
+/// The part of a group's frame that moves and renames it, where `rect_of` says its nodes are.
+pub fn frame_title(g: &NodeGroup, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+    frame_rect(g, rect_of).map(title_of)
+}
+
+/// The frames of the groups; drawn before what stands in them.
+pub fn draw_frames(painter: &egui::Painter, groups: &[NodeGroup], rect_of: &dyn Fn(u32) -> Option<Rect>) {
+    for g in groups {
         let Some(r) = frame_rect(g, rect_of) else { continue };
         let tint = crate::theme::ACCENT;
         painter.rect_filled(r, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
@@ -330,26 +350,29 @@ struct Touch {
     ease: f32,
 }
 
-fn interact(
+/// What happened to the group frames.
+#[derive(Default)]
+pub struct Frames {
+    /// A group dragged by its title: its nodes, and how far since the last frame.
+    pub moves: Option<(Vec<u32>, Vec2)>,
+    /// A group was renamed or taken apart.
+    pub changed: bool,
+    pub over: bool,
+}
+
+/// The titles of the groups: drag to move, double-click to rename, right-click for more.
+pub fn group_frames(
     ui: &mut Ui,
     salt: impl std::hash::Hash + Copy + std::fmt::Debug,
     area: Rect,
-    pointer: Option<Pos2>,
-    layout: &mut Layout,
+    groups: &mut Vec<NodeGroup>,
     picks: &mut Picks,
-    wires: &[Wire],
-    rects: &[(u32, Rect)],
-    touch: &Touch,
-) -> Outcome {
-    let mut out = Outcome::default();
-    let mut on_title = false;
-    let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
-    let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
+    rect_of: &dyn Fn(u32) -> Option<Rect>,
+) -> Frames {
+    let mut out = Frames::default();
     let mut drop_group = None;
-    for k in 0..layout.groups.len() {
-        let Some(r) = frame_rect(&layout.groups[k], &rect_of) else { continue };
-        let t = title_of(r);
-        on_title |= pointer.is_some_and(|p| t.contains(p));
+    for k in 0..groups.len() {
+        let Some(t) = frame_title(&groups[k], rect_of) else { continue };
         let s = t.intersect(area);
         if !s.is_positive() {
             continue;
@@ -364,8 +387,8 @@ fn interact(
                 edit.request_focus();
             } else {
                 let name = name.trim().to_string();
-                if !crate::theme::esc_pressed(ui.ctx()) && !name.is_empty() && layout.groups[k].name != name {
-                    layout.groups[k].name = name;
+                if !crate::theme::esc_pressed(ui.ctx()) && !name.is_empty() && groups[k].name != name {
+                    groups[k].name = name;
                     out.changed = true;
                 }
                 picks.renaming = None;
@@ -380,21 +403,21 @@ fn interact(
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         if r.dragged() {
-            out.moves = Some((layout.groups[k].members.clone(), r.drag_delta()));
+            out.moves = Some((groups[k].members.clone(), r.drag_delta()));
         }
         if r.double_clicked() {
-            picks.renaming = Some((k, layout.groups[k].name.clone()));
+            picks.renaming = Some((k, groups[k].name.clone()));
         }
         if r.clicked() {
-            picks.set = layout.groups[k].members.iter().copied().collect();
+            picks.set = groups[k].members.iter().copied().collect();
         }
         crate::ui::menu::right_click(&r, |ui| {
             if crate::ui::menu::item(ui, "rename", "Rename").clicked() {
-                picks.renaming = Some((k, layout.groups[k].name.clone()));
+                picks.renaming = Some((k, groups[k].name.clone()));
                 ui.close();
             }
             if crate::ui::menu::item(ui, "select", "Select its nodes").clicked() {
-                picks.set = layout.groups[k].members.iter().copied().collect();
+                picks.set = groups[k].members.iter().copied().collect();
                 ui.close();
             }
             if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("The nodes stay; only the frame goes").clicked() {
@@ -404,9 +427,31 @@ fn interact(
         });
     }
     if let Some(k) = drop_group {
-        layout.groups.remove(k);
+        groups.remove(k);
         out.changed = true;
     }
+    out
+}
+
+fn interact(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + Copy + std::fmt::Debug,
+    area: Rect,
+    pointer: Option<Pos2>,
+    layout: &mut Layout,
+    picks: &mut Picks,
+    wires: &[Wire],
+    rects: &[(u32, Rect)],
+    touch: &Touch,
+) -> Outcome {
+    let mut out = Outcome::default();
+    let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
+    let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
+    let on_title = pointer.is_some_and(|p| layout.groups.iter().any(|g| frame_title(g, &rect_of).is_some_and(|t| t.contains(p))));
+    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of);
+    out.over |= frames.over;
+    out.changed |= frames.changed;
+    out.moves = frames.moves;
     let mut remove_bend = None;
     for w in wires {
         let Some(list) = layout.bends.get(&w.key).cloned() else { continue };
