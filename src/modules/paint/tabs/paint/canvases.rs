@@ -167,6 +167,11 @@ impl Paint {
                     self.rules.guides.remove(&id);
                     self.rules.old_rulers.remove(&id);
                     self.board.board_pos.remove(&id);
+                    if !self.canvases.trash.contains_key(&id) {
+                        self.canvases.used.remove(&id);
+                        self.canvases.was_at.remove(&id);
+                    }
+                    self.canvases.looked.borrow_mut().remove(&id);
                     self.joined.forget_canvas(id);
                     self.lapse.timelapse.remove(&id);
                     if self.lapse.replay.as_ref().is_some_and(|r| r.id == id) {
@@ -201,7 +206,13 @@ impl Paint {
         self.canvases.open.clear();
         self.canvases.fresh.clear();
         self.canvases.closed.clear();
-        self.canvases.taken.clear();
+        self.canvases.looked.borrow_mut().clear();
+        self.canvases.closed_tabs.clear();
+        self.canvases.was_at.clear();
+        self.canvases.used.clear();
+        self.canvases.trash.clear();
+        self.canvases.undo_delete.clear();
+        self.canvases.gallery = Default::default();
         self.canvases.main = None;
         self.canvases.linked = None;
         self.canvases.export_name = None;
@@ -240,7 +251,7 @@ impl Paint {
         self.pick.xform = None;
         self.pick.crop = None;
         self.pick.sels.clear();
-        if matches!(self.dialog, Some(Dialog::Rename { .. } | Dialog::Delete { .. } | Dialog::Blanks(_))) {
+        if matches!(self.dialog, Some(Dialog::Rename { .. } | Dialog::Delete { .. } | Dialog::Forget { .. })) {
             self.dialog = None;
         }
         self.canvases.cur = None;
@@ -359,11 +370,7 @@ impl Paint {
             if self.canvases.thumbs.get(&t.id).is_some_and(|(r, _)| *r == t.rev) {
                 continue;
             }
-            let (tw, th, px) = ops::thumb(t.w as usize, t.h as usize, &t.rgba, 56);
-            let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
-            self.canvases
-                .thumbs
-                .insert(t.id, (t.rev, ctx.load_texture(format!("paint_thumb_{}", t.id), img, egui::TextureOptions::NEAREST)));
+            self.canvases.thumbs.insert(t.id, (t.rev, thumb_of(ctx, t.id, t.w as usize, t.h as usize, &t.rgba)));
         }
     }
 
@@ -399,4 +406,16 @@ impl Paint {
         // A selection or guide changed in this frame came before the step: filed after it, one undo would only take that back.
         self.flush_aids(doc);
     }
+}
+
+/// The longest side of a canvas's small picture.
+const THUMB: usize = 84;
+
+/// The small picture of a canvas, for its tab and the list.
+pub(super) fn thumb_of(ctx: &egui::Context, id: u32, w: usize, h: usize, px: &[u8]) -> egui::TextureHandle {
+    let (tw, th, px) = ops::thumb(w, h, px, THUMB);
+    let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
+    // Pixel art stays sharp; a tab shows it smaller than it is.
+    let look = egui::TextureOptions { minification: egui::TextureFilter::Linear, ..egui::TextureOptions::NEAREST };
+    ctx.load_texture(format!("paint_thumb_{id}"), img, look)
 }

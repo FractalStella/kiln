@@ -1,12 +1,6 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
 
-/// The Canvases list's name for its saved list view.
-const GALLERY_DOCK: &str = "paint.canvases";
-/// The gap between cells and the list's tallest height.
-const GALLERY_GAP: f32 = 6.0;
-const GALLERY_MAX_H: f32 = 560.0;
-
 const TOOL_COLUMN_ID: &str = "paint_tools";
 
 /// A tool button being dragged (card 226): the tool, and whether its whole group goes (Shift held as the drag began).
@@ -243,128 +237,9 @@ impl Paint {
         });
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
-        let name = format!("canvas_{}", cx.shared.textures.len() + 1);
+        let taken = |name: &str| cx.shared.textures.iter().any(|t| t.name == name);
+        let name = crate::util::text::free_name(1, |n| format!("canvas_{n}"), taken);
         self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
-    }
-    pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        let width = crate::theme::fit_width(ui.ctx(), crate::theme::size::GALLERY_W);
-        ui.set_width(width);
-        let mut mode = crate::ui::list_view::ListMode::default();
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("Canvases")
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            );
-            ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::TEXT_MUTED));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                mode = crate::ui::list_view::mode_button(ui, GALLERY_DOCK);
-            });
-        });
-        ui.add_space(4.0);
-        let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
-        let mut act: Option<(&'static str, u32)> = None;
-        // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
-        // The shared room for the scrollbar, so the size text never runs under it.
-        let room = crate::theme::beside_scrollbar(ui, width, 0.0);
-        let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, room, GALLERY_GAP);
-        let rows = list.len().max(1).div_ceil(cols) as f32;
-        let tall = (rows * (cell.y + GALLERY_GAP)).min(GALLERY_MAX_H);
-        // Full width, so the floating bar sits in the room `room` leaves it (menus have no content margin).
-        egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
-            for chunk in list.chunks(cols) {
-                ui.horizontal(|ui| {
-                    for (id, name, w, h) in chunk {
-                        let (r, resp) = crate::theme::kit::hand_drawn(ui, cell, Sense::click(), "Canvas");
-                        crate::ui::list_view::ground(
-                            ui.painter(),
-                            mode,
-                            r,
-                            crate::theme::look::State::of(&resp, self.canvases.cur == Some(*id)),
-                        );
-                        let at = crate::ui::list_view::parts(mode, r);
-                        let p = ui.painter();
-                        if let (Some(well), Some((_, th))) = (at.preview, self.canvases.thumbs.get(id)) {
-                            crate::ui::list_view::show_preview(p, well, th);
-                        }
-                        let recording = self.recording(*id);
-                        if recording {
-                            crate::theme::corner_badge(p, at.preview.unwrap_or(r), "record", crate::theme::DANGER);
-                        }
-                        let size_text = format!("{w} × {h}");
-                        let small = egui::FontId::proportional(crate::theme::text::SMALL);
-                        let g = p.layout_no_wrap(size_text, small, crate::theme::TEXT_SECONDARY);
-                        let right = at.trailing.x + crate::theme::size::ICON / 2.0;
-                        p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_SECONDARY);
-                        // The name stops a gap before the size.
-                        let font = egui::FontId::proportional(crate::theme::text::BODY);
-                        let label =
-                            crate::theme::elide(p, name, &font, right - g.size().x - crate::theme::size::GAP_M - at.name_at.x, false);
-                        p.text(at.name_at, egui::Align2::LEFT_CENTER, label, font, crate::theme::TEXT);
-                        let note = if recording { "\nRecording a timelapse" } else { "" };
-                        let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more{note}"));
-                        if resp.double_clicked() {
-                            act = Some(("rename", *id));
-                        } else if resp.clicked() {
-                            act = Some(("pick", *id));
-                        }
-                        crate::ui::menu::right_click(&resp, |ui| {
-                            for (icon, l, a) in [
-                                ("open", "Open", "open"),
-                                ("rename", "Rename…", "rename"),
-                                ("duplicate", "Duplicate", "dup"),
-                                ("delete", "Delete…", "delete"),
-                            ] {
-                                if crate::ui::menu::item(ui, icon, l).clicked() {
-                                    act = Some((a, *id));
-                                    ui.close();
-                                }
-                            }
-                        });
-                    }
-                });
-            }
-        });
-        let Some((a, id)) = act else { return };
-        match a {
-            "open" | "pick" => self.select_tex(id),
-            "rename" => {
-                let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                self.dialog = Some(Dialog::Rename { id, name });
-            }
-            "dup" => {
-                let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
-                match doc.as_ref().filter(|d| d.id == id) {
-                    Some(d) => self.duplicate_canvas(cx, d, &name),
-                    // Another canvas keeps its layers too: from its open document, or from the layers kept for it.
-                    None => match self.canvases.docs.remove(&id) {
-                        Some(other) => {
-                            self.duplicate_canvas(cx, &other, &name);
-                            self.canvases.docs.insert(id, other);
-                        }
-                        None => {
-                            let kept = self.canvases.kept.get(&id).cloned();
-                            if let Some((w, h, px, tags)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec(), t.tags))
-                            {
-                                let copy = self.add_tex(cx, &name, w, h, px);
-                                cx.shared.set_texture_tags(copy, tags);
-                                if let Some(kept) = kept {
-                                    self.canvases.kept.insert(copy, kept);
-                                }
-                            }
-                        }
-                    },
-                }
-            }
-            "delete" => self.dialog = Some(Dialog::Delete { id }),
-            _ => {}
-        }
-        // A click on a card switches canvas and keeps the list open, so a second click can still make it a
-        // double-click (rename); the list closes on a click outside it.
-        if !matches!(a, "dup" | "pick") {
-            ui.close();
-        }
     }
     /// Undo or redo asked by the shell (Ctrl+Z, its undo buttons) since the last frame, on the canvas being drawn.
     pub(super) fn take_wanted_history(&mut self, doc: &mut Option<Doc>) {

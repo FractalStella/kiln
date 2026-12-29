@@ -49,6 +49,7 @@ pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
 pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
 pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
+pub(super) const REOPEN_CANVAS: Action = Action::new("reopen_canvas", "Reopen closed canvas").keys(M::COMMAND.plus(M::SHIFT), Key::T);
 pub(super) const RULERS: Action = Action::new("rulers", "Rulers").keys(M::COMMAND, Key::R);
 pub(super) const GUIDES: Action = Action::new("guides", "Guides").keys(M::COMMAND, Key::Semicolon);
 pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus(M::SHIFT), Key::Semicolon);
@@ -139,6 +140,7 @@ pub static KEYS: KeyList = KeyList::new(
                 COPY_CANVAS,
                 NEXT_CANVAS,
                 PREV_CANVAS,
+                REOPEN_CANVAS,
                 GROUP_NODES,
             ],
         ),
@@ -345,6 +347,7 @@ impl Paint {
             "brush_bigger" => self.step_brush_size(true),
             "next_canvas" => self.step_canvas(1),
             "prev_canvas" => self.step_canvas(-1),
+            "reopen_canvas" => self.canvases.reopen_wanted = true,
             "rulers" => self.opts.rulers = !self.opts.rulers,
             "guides" => self.opts.show_guides = !self.opts.show_guides,
             "snap" => self.opts.snap = !self.opts.snap,

@@ -192,11 +192,21 @@ impl Paint {
         }
         for id in self.canvases.open.clone() {
             let Some((w, h)) = size(id) else { continue };
-            let p = *self.board.board_pos.entry(id).or_insert_with(|| {
-                let x = right.map_or(0, |r| r + gap(w as f32) as i32);
-                right = Some(x + w);
-                [x, 0]
+            let p = self.board.board_pos.get(&id).copied().unwrap_or_else(|| {
+                let old = self.canvases.was_at.remove(&id).filter(|p| {
+                    let here = ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32));
+                    self.canvases.open.iter().all(|o| match (self.board.board_pos.get(o), size(*o)) {
+                        (Some(q), Some((ow, oh))) => {
+                            !here.intersects(ERect::from_min_size(pos2(q[0] as f32, q[1] as f32), vec2(ow as f32, oh as f32)))
+                        }
+                        _ => true,
+                    })
+                });
+                let p = old.unwrap_or_else(|| [right.map_or(0, |r| r + gap(w as f32) as i32), 0]);
+                right = Some(right.map_or(p[0] + w, |r| r.max(p[0] + w)));
+                p
             });
+            self.board.board_pos.insert(id, p);
             self.board.board_rects.push((id, ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32))));
         }
     }

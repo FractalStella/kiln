@@ -76,7 +76,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`, `with_pointer` (why a drag can't land), `left_at` (the same, left after a refused drop); text only is egui's `on_hover_text` | same |
 | Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
-| Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it | same |
+| Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it, `picture_cell` for a wide picture with a name and a line under it | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type, `under` for a small second line, `inset`); `tree_list::picture` for a layer's small picture | same |
 | An answer worked out on another thread | `auto_export`: `look_up` for what is only shown, `start` for work that must finish before Kiln closes (one at a time); `Pending` holds it, `done` takes it | Code, Model; others still have their own channels |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |

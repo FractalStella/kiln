@@ -77,19 +77,19 @@ fn mode_id(dock: &str) -> egui::Id {
     egui::Id::unique(("list_view_mode", dock))
 }
 
-/// The view `dock` shows, kept between runs.
-pub fn mode(ctx: &egui::Context, dock: &str) -> ListMode {
-    ctx.data_mut(|d| d.get_persisted::<ListMode>(mode_id(dock))).unwrap_or_default()
-}
-
 pub fn set_mode(ctx: &egui::Context, dock: &str, mode: ListMode) {
     ctx.data_mut(|d| d.insert_persisted(mode_id(dock), mode));
 }
 
-/// The view button: the current view's icon, opening a menu of the three. Returns the view in use.
+/// The view button of a list, whose choice is kept between runs: the current view's icon, opening a menu of the three. Returns the view in use.
 pub fn mode_button(ui: &mut egui::Ui, dock: &str) -> ListMode {
+    mode_button_or(ui, dock, ListMode::default())
+}
+
+/// `mode_button` for a list that starts in another view than the brushes do.
+pub fn mode_button_or(ui: &mut egui::Ui, dock: &str, start: ListMode) -> ListMode {
     let ctx = ui.ctx().clone();
-    let now = mode(&ctx, dock);
+    let now = ctx.data_mut(|d| d.get_persisted::<ListMode>(mode_id(dock))).unwrap_or(start);
     let mut pick = now;
     crate::ui::menu::icon(ui, now.glyph(), &format!("View: {}", now.label()), |ui| {
         for m in ListMode::ALL {
@@ -185,6 +185,55 @@ pub fn picture_tile(ui: &mut egui::Ui, name: &str, picture: Option<&egui::Textur
     let at = pos2(rect.center().x, rect.top() + PICTURE_H + ((under - text.size().y) / 2.0).max(0.0));
     p.galley(at, text, theme::TEXT);
     resp
+}
+
+/// How tall a cell with a picture, its name and a line of facts is in Tiles.
+pub const PICTURE_CARD_H: f32 = PICTURE_H + 2.0 * FACTS_LINE + size::GAP_S;
+const FACTS_LINE: f32 = 18.0;
+
+/// Where a picture cell's picture and name are, for a badge on the one or a field in place of the other.
+pub struct PictureCell {
+    pub picture: Rect,
+    pub name: Rect,
+}
+
+/// Draws the cell of a picture that has a name and a line of facts ("2048 × 2048 · 2 h ago"): under the picture in
+/// Tiles, at the right end of the row in the lists.
+pub fn picture_cell(
+    p: &egui::Painter,
+    mode: ListMode,
+    rect: Rect,
+    state: theme::look::State,
+    picture: Option<&egui::TextureHandle>,
+    name: &str,
+    facts: &str,
+) -> PictureCell {
+    let (body, small) = (egui::FontId::proportional(theme::text::BODY), egui::FontId::proportional(theme::text::SMALL));
+    ground(p, mode, rect, state);
+    if mode == ListMode::Tiles {
+        let well = Rect::from_min_size(rect.min, vec2(rect.width(), PICTURE_H)).shrink(size::GAP_S);
+        if let Some(picture) = picture {
+            show_preview(p, well, picture);
+        }
+        let line = |k: f32| Rect::from_min_size(pos2(well.left(), rect.top() + PICTURE_H + k * FACTS_LINE), vec2(well.width(), FACTS_LINE));
+        let (top, under) = (line(0.0), line(1.0));
+        let left = egui::Align2::LEFT_CENTER;
+        p.text(top.left_center(), left, theme::elide(p, name, &body, top.width(), false), body, theme::TEXT);
+        p.text(under.left_center(), left, theme::elide(p, facts, &small, under.width(), false), small, theme::TEXT_SECONDARY);
+        return PictureCell { picture: well, name: top };
+    }
+    let at = parts(mode, rect);
+    if let (Some(well), Some(picture)) = (at.preview, picture) {
+        show_preview(p, well, picture);
+    }
+    let facts = p.layout_no_wrap(facts.to_string(), small, theme::TEXT_SECONDARY);
+    let end = at.trailing.x + size::ICON / 2.0 - facts.size().x;
+    p.galley(pos2(end, at.name_at.y - facts.size().y / 2.0), facts, theme::TEXT_SECONDARY);
+    // The name stops a gap before the facts.
+    let room = (end - size::GAP_M - at.name_at.x).max(0.0);
+    p.text(at.name_at, egui::Align2::LEFT_CENTER, theme::elide(p, name, &body, room, false), body, theme::TEXT);
+    let line = Rect::from_min_size(pos2(at.name_at.x, rect.top()), vec2(room, rect.height())).shrink2(vec2(0.0, 1.0));
+    PictureCell { picture: at.preview.unwrap_or(rect), name: line }
 }
 
 /// `picture` shrunk to fit `well`, its shape kept; a picture smaller than the well keeps its size. Pure.

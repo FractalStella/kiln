@@ -226,11 +226,22 @@ pub(super) struct Canvases {
     pub(super) cur: Option<u32>,
     /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,
-    /// Canvases made here and never drawn on, those whose tab was just closed, and the ones removed last, which Undo on
-    /// the message brings back (blanks.rs).
+    /// Canvases made here and never drawn on, and those whose tab was just closed, with its place (blanks.rs).
     pub(super) fresh: std::collections::BTreeSet<u32>,
-    pub(super) closed: Vec<blanks::Closed>,
-    pub(super) taken: Vec<blanks::Taken>,
+    pub(super) closed: Vec<(u32, usize)>,
+    /// Whether each canvas is blank, and the state of its layers when that was looked at.
+    pub(super) looked: RefCell<HashMap<u32, (u64, bool)>>,
+    /// The tabs closed since the file opened, for Reopen closed canvas, and that it was asked for.
+    pub(super) closed_tabs: Vec<(u32, usize)>,
+    pub(super) reopen_wanted: bool,
+    /// Where each canvas that was put away lay on the board.
+    pub(super) was_at: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The Unix second each canvas was last in front.
+    pub(super) used: std::collections::BTreeMap<u32, i64>,
+    /// Deleted canvases, and those the Undo on the last message brings back (trash.rs).
+    pub(super) trash: HashMap<u32, trash::Deleted>,
+    pub(super) undo_delete: Vec<u32>,
+    pub(super) gallery: gallery::Gallery,
     /// The canvas whose picture in the game has the file's own name (`Paint::game_pictures`).
     pub(super) main: Option<u32>,
     pub(super) refs: HashMap<u32, Vec<references::Reference>>,

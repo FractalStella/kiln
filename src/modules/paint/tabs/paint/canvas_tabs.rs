@@ -1,7 +1,7 @@
 //! The strip of open canvases (QA-0121): every canvas you are working on is a tab, so several stay at hand and a click
 //! or Ctrl+PageUp / Ctrl+PageDown moves between them, like artboards in other paint programs. Closing a tab only puts
 //! the canvas away; it stays in the project and in the list the + opens. One never drawn on goes (blanks.rs). Delete
-//! canvas is in File.
+//! canvas is in File; a deleted one can be restored from that list (trash.rs).
 use super::{Dialog, Doc, Paint};
 use crate::modules::*;
 use crate::ui::open_items::{self, Item, Picture, Strip};
@@ -26,16 +26,35 @@ impl Paint {
         self.forget_places();
     }
 
-    /// A canvas that was put away is placed afresh when reopened, rather than over one laid there since.
+    /// A canvas that is put away leaves the board; `place_on_board` puts it back in its old place if that is free.
     fn forget_places(&mut self) {
-        let open = &self.canvases.open;
-        self.board.board_pos.retain(|t, _| open.contains(t));
+        let away: Vec<u32> = self.board.board_pos.keys().filter(|t| !self.canvases.open.contains(t)).copied().collect();
+        for id in away {
+            self.canvases.was_at.extend(self.board.board_pos.remove(&id).map(|place| (id, place)));
+        }
+    }
+
+    /// Opens the canvas closed last, in its old place among the tabs.
+    pub(super) fn reopen_canvas(&mut self, cx: &mut TabCtx) {
+        while let Some((id, tab)) = self.canvases.closed_tabs.pop() {
+            if self.canvases.open.contains(&id) {
+                continue;
+            }
+            // A blank one was removed as it closed.
+            if self.canvases.trash.get(&id).is_some_and(|t| t.blank) {
+                return self.restore(cx, id);
+            }
+            if cx.shared.texture(id).is_some() {
+                return self.open_at(tab, id);
+            }
+        }
+        crate::modules::notify_brief("No canvas was closed since this file opened");
     }
 
     /// The open canvases as tabs, in the first row under the top bar.
     pub(super) fn canvas_tabs(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let mut open = std::mem::take(&mut self.canvases.open);
-        let (mut new, mut blanks) = (false, false);
+        let mut listed = false;
         let before = open.clone();
         let looks: Vec<(u32, String, Option<egui::TextureHandle>, bool)> = open
             .iter()
@@ -60,22 +79,14 @@ impl Paint {
             // New canvas, or one the project has already: every canvas is a click away from its tab.
             |ui| {
                 crate::ui::menu::of(&crate::theme::icon_btn(ui, "plus", "New canvas, or open another one")).stays_open().show(|ui| {
-                    if crate::ui::menu::item(ui, "plus", "New canvas…").clicked() {
-                        new = true;
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "delete", "Delete blank canvases…").clicked() {
-                        blanks = true;
-                        ui.close();
-                    }
-                    ui.separator();
+                    listed = true;
                     self.gallery(ui, cx, doc);
                 });
             },
         );
         for (tab, id) in before.into_iter().enumerate().filter(|(_, id)| !open.contains(id)) {
-            let place = self.board.board_pos.get(&id).copied();
-            self.canvases.closed.push(super::blanks::Closed { id, tab: Some(tab), place });
+            self.canvases.closed.push((id, tab));
+            self.canvases.closed_tabs.push((id, tab));
             // The next frame looks at what was closed.
             ui.ctx().request_repaint();
         }
@@ -92,11 +103,8 @@ impl Paint {
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
             self.dialog = Some(Dialog::Rename { id, name });
         }
-        if new {
-            self.new_dialog(cx);
-        }
-        if blanks {
-            self.ask_blanks(cx, doc);
+        if !listed {
+            self.gallery_closed(cx);
         }
     }
 }

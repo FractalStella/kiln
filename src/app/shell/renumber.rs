@@ -126,7 +126,7 @@ fn scene(root: &mut Value, numbers: &Numbers) -> bool {
 fn paint_files(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
     let mut moved: Vec<(String, String)> = vec![];
     for name in all.keys() {
-        for folder in ["paint/layers/", "paint/refs/", "paint/timelapse/"] {
+        for folder in ["paint/layers/", "paint/refs/", "paint/timelapse/", "paint/trash/"] {
             let Some(rest) = name.strip_prefix(folder) else { continue };
             let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
             let Some(new) = digits.parse::<u32>().ok().and_then(|old| numbers.get(&old)) else { continue };
@@ -159,7 +159,7 @@ fn modules(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
             }
         }
         // What lies by canvas: places on the board, references, guides and rulers.
-        for part in ["board_pos", "refs", "guides", "assist"] {
+        for part in ["board_pos", "refs", "guides", "assist", "was_at", "used", "trash"] {
             changed |= v.get_mut(part).is_some_and(|by| swap_keys(by, numbers));
         }
         changed

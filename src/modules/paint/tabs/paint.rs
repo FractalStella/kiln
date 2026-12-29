@@ -57,6 +57,7 @@ mod fill;
 mod filter_brush;
 mod float;
 mod frames_ui;
+mod gallery;
 mod gpu_stack;
 pub mod gradient;
 mod guides;
@@ -105,6 +106,7 @@ mod tool_icons;
 mod tool_kit;
 mod tools;
 mod transform;
+mod trash;
 mod view;
 mod warp;
 mod wires;
@@ -179,13 +181,16 @@ impl Paint {
             kit: Some(self.kit.clone()),
             open: self.canvases.open.clone(),
             fresh: self.canvases.fresh.clone(),
+            was_at: self.canvases.was_at.clone(),
+            used: self.canvases.used.clone(),
+            trash: self.trash_list(),
             main: self.main_canvas(),
             board_on: self.board.board_on,
             board_pos: self.board.board_pos.clone(),
             links: self.joined.links.clone(),
             refs: self.reference_metas(),
             refs_shown: self.canvases.refs_shown,
-            guides: self.rules.guides.clone(),
+            guides: self.rules.guides.iter().map(|(id, g)| (*id, g.clone())).chain(self.trash_guides()).collect(),
             assist: self.rules.old_rulers.clone(),
         }
     }
@@ -321,8 +326,10 @@ enum Dialog {
     Delete {
         id: u32,
     },
-    /// The project's blank canvases, to pick which go (blanks.rs).
-    Blanks(Vec<blanks::Row>),
+    /// A deleted canvas goes for good.
+    Forget {
+        id: u32,
+    },
     Import {
         name: String,
         img: Img,
@@ -358,6 +365,10 @@ struct Saved {
     open: Vec<u32>,
     /// Canvases made here and never drawn on (blanks.rs).
     fresh: std::collections::BTreeSet<u32>,
+    /// Where those put away lay on the board, when each was last in front, and the deleted ones (trash.rs).
+    was_at: std::collections::BTreeMap<u32, [i32; 2]>,
+    used: std::collections::BTreeMap<u32, i64>,
+    trash: std::collections::BTreeMap<u32, trash::About>,
     main: Option<u32>,
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
     board_on: bool,
@@ -390,6 +401,9 @@ impl Default for Saved {
             kit: None,
             open: vec![],
             fresh: Default::default(),
+            was_at: Default::default(),
+            used: Default::default(),
+            trash: Default::default(),
             main: None,
             board_on: false,
             board_pos: Default::default(),
@@ -613,6 +627,9 @@ impl Tab for Paint {
         }
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        if let Some(id) = self.canvases.cur {
+            self.canvases.used.insert(id, crate::util::time::unix_now());
+        }
         if rename && let Some(d) = &doc {
             self.show_panel("layers");
             layer_panel::rename_layer(&ctx, d.stack.list[d.stack.active].uid);
@@ -647,6 +664,9 @@ impl Tab for Paint {
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
+        if std::mem::take(&mut self.canvases.reopen_wanted) {
+            self.reopen_canvas(cx);
+        }
         if std::mem::take(&mut self.canvases.copy_wanted)
             && let Some(d) = &doc
         {
@@ -767,7 +787,9 @@ impl Tab for Paint {
     fn revision(&self) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        serde_json::to_vec(&self.saved()).unwrap_or_default().hash(&mut h);
+        // Looking at a canvas is no change to save.
+        let saved = Saved { used: Default::default(), ..self.saved() };
+        serde_json::to_vec(&saved).unwrap_or_default().hash(&mut h);
         let mut anims: Vec<_> = self.canvases.anims.iter().collect();
         anims.sort_by_key(|(id, _)| **id);
         for (id, a) in anims {
@@ -813,13 +835,14 @@ impl Tab for Paint {
         // What another module may hold by now is not known any more once the file is opened again.
         saved.fresh.retain(|id| !cx.shared.seen_elsewhere(*id));
         let ref_files = self.reference_files();
+        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank);
         let mut anims: Vec<serde_json::Value> = self
             .canvases
             .anims
             .iter()
-            .filter_map(|(id, a)| {
-                Some(serde_json::json!({"tex": id, "name": cx.shared.texture(*id)?.name, "quick": a, "graph": a.graph_json()}))
-            })
+            .map(|(id, a)| (id, a, cx.shared.texture(*id).map(|t| t.name.clone())))
+            .chain(deleted.clone().filter_map(|(id, t)| Some((id, t.anim.as_ref()?, Some(t.about.name.clone())))))
+            .filter_map(|(id, a, name)| Some(serde_json::json!({"tex": id, "name": name?, "quick": a, "graph": a.graph_json()})))
             .collect();
         anims.sort_by_key(|v| v["tex"].as_u64());
         let mut out = vec![
@@ -828,13 +851,16 @@ impl Tab for Paint {
         ];
         out.extend(ref_files);
         out.extend(self.timelapse_files());
+        out.extend(self.trash_files());
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.canvases.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
+        all.extend(deleted.clone().filter_map(|(id, t)| Some((*id, t.kept.clone()?))));
         let mut used = std::collections::HashSet::new();
-        for (id, d) in &self.canvases.docs {
+        for (id, d) in self.canvases.docs.iter().chain(deleted.filter_map(|(id, t)| Some((id, t.doc.as_ref()?)))) {
             match Self::save_stack(&self.canvases.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
                 Ok(Some(mut made)) => {
-                    if let Some(mark) = cx.shared.texture(*id).and_then(|t| d.picture_mark(t)) {
+                    let mark = cx.shared.texture(*id).and_then(|t| d.picture_mark(t));
+                    if let Some(mark) = mark.or_else(|| self.canvases.trash.get(id)?.mark()) {
                         layers::put_mark(&mut made.0, mark);
                     }
                     all.insert(*id, made);
@@ -883,6 +909,7 @@ impl Tab for Paint {
             }
             self.canvases.kept.insert(id, (meta, pictures));
         }
+        let mut trash = Default::default();
         if let Some((s, raw)) =
             e.get("state.json").and_then(|b| Some((crate::project::parse::<Saved>(b)?, crate::project::parse::<serde_json::Value>(b)?)))
         {
@@ -900,6 +927,9 @@ impl Tab for Paint {
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.canvases.open = s.open;
             self.canvases.fresh = s.fresh;
+            self.canvases.was_at = s.was_at;
+            self.canvases.used = s.used;
+            trash = s.trash;
             self.canvases.main = s.main;
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
@@ -917,6 +947,7 @@ impl Tab for Paint {
                 }
             }
         }
+        self.load_trash(trash, e, cx);
         // What was logged before this file came is about other canvases: a reset in it would empty what was just read.
         self.ev_cursor = cx.shared.cursor();
     }
