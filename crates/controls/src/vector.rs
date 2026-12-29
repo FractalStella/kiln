@@ -61,7 +61,7 @@ impl<'a, N: Numeric> Vector<'a, N> {
         self
     }
     /// The most decimals a number shows.
-    pub fn decimals(mut self, most: usize) -> Self {
+    pub fn most_decimals(mut self, most: usize) -> Self {
         self.decimals = most;
         self
     }
@@ -89,7 +89,7 @@ impl<'a, N: Numeric> Vector<'a, N> {
                 let axis = AXES.get(i);
                 let full = axis.map_or(name.to_owned(), |(axis, _)| format!("{name} {axis}"));
                 let said = if tip.is_empty() { full.clone() } else { format!("{full}: {tip}") };
-                let mut field = Number::new(value, full).speed(speed).decimals(decimals).unit(unit).size(rect.size()).tip(said);
+                let mut field = Number::new(value, full).speed(speed).most_decimals(decimals).unit(unit).size(rect.size()).tip(said);
                 if let Some(range) = &range {
                     field = field.range(range.clone());
                 }

@@ -215,3 +215,24 @@ fn a_search_finds_names_with_every_word_in_any_order() {
     assert_eq!(after_enter(&names, "", "crane dock"), Some(Found::Row(1)));
     assert_eq!(after_enter(&names, "", "boat"), None);
 }
+
+#[test]
+fn a_menu_and_a_drop_down_open_inside_a_menu() {
+    let mut harness = harness(vec2(700.0, 500.0), ('a', 0), |ui, (letter, clicks): &mut (char, usize)| {
+        Button::new("Settings").menu_that_stays(ui, |ui| {
+            DropDown::of(ui, "Letter", letter, &[('a', "First"), ('b', "Second")]);
+            Button::new("Inner").menu(ui, |ui| *clicks += usize::from(Item::new("Leaf").show(ui).clicked()));
+        });
+    });
+    for (opener, pick, want) in [("Letter", "Second", ('b', 0)), ("Inner", "Leaf", ('b', 1))] {
+        if harness.query_by_label(opener).is_none() {
+            harness.get_by_label("Settings").click();
+            harness.run_steps(6);
+        }
+        let at = harness.get_by_label(opener).rect().center();
+        click(&mut harness, at, PointerButton::Primary);
+        let at = harness.get_all_by_label(pick).last().unwrap().rect().center();
+        click(&mut harness, at, PointerButton::Primary);
+        assert_eq!(*harness.state(), want, "{opener}");
+    }
+}

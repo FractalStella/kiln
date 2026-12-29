@@ -129,10 +129,10 @@ impl<'a> Swatches<'a> {
                 tip += self.tip;
             }
             if self.second {
-                tip += "  ·  click = primary, right-click = secondary";
+                tip += ". Right-click: second colour";
             }
             if self.removable {
-                tip += ", Shift+click = remove";
+                tip += ". Shift+click: take it out";
             }
             let resp = resp.on_hover_text(tip);
             if resp.clicked() {

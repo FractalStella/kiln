@@ -125,10 +125,46 @@ fn a_number_typed_past_its_range_stops_at_the_end() {
 }
 
 #[test]
-fn a_typed_number_may_have_a_unit_a_comma_or_a_sum() {
-    assert_eq!(read_number("12.5"), Some(12.5));
-    assert_eq!(read_number(" -3 "), Some(-3.0));
-    assert_eq!(read_number("words"), None);
+fn a_typed_number_may_have_a_comma_spaces_or_its_unit() {
+    let read = ["12.5", "12,5", " - 3 ", "\u{2212}3", "1 000", "words", "", "1e999"].map(read_number);
+    assert_eq!(read, [Some(12.5), Some(12.5), Some(-3.0), Some(-3.0), Some(1000.0), None, None, None]);
+    let (mut screen, mut value) = (Screen::new(), 5.0f32);
+    let mut width = |ui: &mut Ui| Number::new(&mut value, "Width").unit(" px").show(ui).rect.center();
+    let at = screen.settle(&mut width);
+    screen.click(at, &mut width);
+    for events in [typed("7,5 px"), press(Key::Enter), vec![], vec![]] {
+        screen.draw(events, &mut width);
+    }
+    assert_eq!(value, 7.5);
+}
+
+#[test]
+fn a_number_can_always_show_its_decimals() {
+    let mut value = 2.0f32;
+    let mut shown = |fixed: bool| {
+        let shapes = Screen::new().shapes(|ui| {
+            let number = Number::new(&mut value, "Time");
+            if fixed { number.decimals(2) } else { number.most_decimals(2) }.show(ui);
+        });
+        seen::texts(&shapes)[0].0.clone()
+    };
+    assert_eq!([shown(true), shown(false)], ["2.00", "2"]);
+}
+
+/// Two rows of On and Off stand under each other in every page of settings.
+#[test]
+fn equal_rows_of_choices_do_not_mix() {
+    let mut harness = harness(ROOM, [0, 0], |ui, rows: &mut [usize; 2]| {
+        for row in rows {
+            choice::row(ui, row, &[Choice::new(0, "On"), Choice::new(1, "Off")]);
+        }
+    });
+    let places: Vec<Pos2> = harness.get_all_by_label("Off").map(|node| node.rect().center()).collect();
+    assert_eq!(places.len(), 2);
+    drag(&mut harness, places[1], places[1], Modifiers::NONE);
+    assert_eq!(*harness.state(), [0, 1]);
+    drag(&mut harness, places[0], places[0], Modifiers::NONE);
+    assert_eq!(*harness.state(), [1, 1]);
 }
 
 #[test]

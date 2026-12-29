@@ -1,10 +1,11 @@
 //! Every control Kiln has, drawn and working in one way. A screen uses these and never egui's own controls, so how a
 //! control looks or behaves is changed here once. How each looks in each state comes from `kiln_look`.
 //!
-//! - Every control has a name, which screen readers say, and the ways to say what it does and why it is off
-//!   ([`Button::tip`], [`Button::on_if`], [`Button::why_off`]) are the same for all.
+//! - Every control has a name, which screen readers say. What it does and why it is off are said in one way
+//!   ([`Button::tip`], [`Button::on_if`], [`Button::why_off`]); a control made of several (a row of choices, a vector, a
+//!   date) is switched off with [`tip::group_on_if`], which asks for the reason too.
 //! - Nothing moves or changes size when it is hovered, pressed, chosen or renamed.
-//! - `examples/gallery.rs` shows them all: `cargo run -p kiln_controls --example gallery`.
+//! - `examples/gallery` shows them all: `cargo run -p kiln_controls --example gallery`.
 
 pub mod button;
 pub mod by_hand;

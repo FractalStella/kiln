@@ -131,7 +131,7 @@ fn choices<V: PartialEq + Copy>(ui: &mut Ui, value: &mut V, list: &[Choice<V>], 
     let count = places.last().map_or(1, |p| p.2 + 1);
     let wide = places.iter().map(|(i, x, _)| x + widths[*i]).fold(0.0f32, f32::max);
     let tall = ui.spacing().interact_size.y - 2.0 * EDGE;
-    let (rect, _) = ui.allocate_exact_size(vec2(wide + 2.0 * EDGE, count as f32 * tall + 2.0 * EDGE), Sense::hover());
+    let (rect, all) = ui.allocate_exact_size(vec2(wide + 2.0 * EDGE, count as f32 * tall + 2.0 * EDGE), Sense::hover());
     let p = ui.painter().clone();
     p.rect_filled(rect, ROUND, BAR);
     let mut changed = false;
@@ -139,7 +139,7 @@ fn choices<V: PartialEq + Copy>(ui: &mut Ui, value: &mut V, list: &[Choice<V>], 
         let at = rect.min + vec2(EDGE + x, EDGE + line as f32 * tall);
         let r = Rect::from_min_size(at, vec2(widths[i], tall));
         let on = *value == choice.value;
-        let resp = ui.interact(r, ui.scope_id().with(("choice", i, choice.name)), Sense::click());
+        let resp = ui.interact(r, all.id.with(i), Sense::click());
         resp.widget_info(|| WidgetInfo::selected(Role::RadioButton, ui.is_enabled(), on, choice.name));
         let state = State::of(&resp, on);
         states::choice(&p, r, state);

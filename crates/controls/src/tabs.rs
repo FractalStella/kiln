@@ -2,6 +2,7 @@
 //! A dock draws its panel headers with [`plate`]; a row of panels without a dock uses [`panels`], an open file, canvas,
 //! board or scene uses [`document`], both inside a [`strip`]. Views inside one panel are not tabs: they are
 //! `choice::row`.
+use crate::scroll::bars_beside;
 use crate::{by_hand, text as words};
 use egui::scroll_area::ScrollBarVisibility;
 use egui::{
@@ -58,7 +59,7 @@ pub fn plate(p: &Painter, r: Rect, open: bool, resp: &Response, joins: Joins) {
         states::choice(p, r.shrink2(vec2(0.0, gap::S)), State::Hover);
     }
     if resp.has_focus() {
-        p.rect_stroke(r, ROUND, Stroke::new(FOCUS_RING, TEXT_SECONDARY), StrokeKind::Inside);
+        p.rect_stroke(r, ROUND, Stroke::new(FOCUS_RING, TEXT), StrokeKind::Inside);
     }
 }
 
@@ -78,12 +79,13 @@ pub fn strip<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// Tabs that do not all fit scroll sideways (the wheel does it). No bar: the strip has no room for one.
 pub fn scroll<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ScrollArea::horizontal()
-        .id_salt(id)
-        .auto_shrink([true, false])
-        .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
-        .show(ui, |ui| ui.horizontal(add).inner)
-        .inner
+    let area = ScrollArea::horizontal().id_salt(id).auto_shrink([true, false]).scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden);
+    ui.scope(|ui| {
+        // Without the margin a list keeps for its bar, which would push away what comes after the tabs.
+        bars_beside(ui);
+        area.show(ui, |ui| ui.horizontal(add).inner).inner
+    })
+    .inner
 }
 
 /// One tab of a row of panels that has no dock around it.

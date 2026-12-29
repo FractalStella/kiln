@@ -199,10 +199,10 @@ impl Page {
         });
         Property::new("Copies").show(ui, |ui| Number::new(&mut self.count, "Copies").range(1..=64).show(ui));
         Property::new("Width").changed(true).show(ui, |ui| {
-            Number::new(&mut self.size, "Width").range(1.0..=4096.0).decimals(1).unit(" px").show(ui);
+            Number::new(&mut self.size, "Width").range(1.0..=4096.0).most_decimals(1).unit(" px").show(ui);
             Button::icon(Icon::Reset, "Back to 24 px").show(ui);
         });
-        Vector::new("Position", &mut self.place).unit("m").decimals(2).show(ui);
+        Vector::new("Position", &mut self.place).unit("m").most_decimals(2).show(ui);
         section::heading(ui, "Ticks");
         Tick::new(&mut self.on, "Snap to the grid").show(ui);
         Tick::new(&mut self.grid, "Some of them").some(true).show(ui);

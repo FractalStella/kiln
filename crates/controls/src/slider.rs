@@ -438,7 +438,7 @@ impl<'a> Slider<'a> {
         if self.upright {
             return;
         }
-        let ink = |colour: Color32| if ui.is_enabled() { colour } else { faded(colour, OFF_TEXT) };
+        let ink = |colour: Color32| if ui.is_enabled() { colour } else { TEXT_MUTED };
         let font = Self::font(ui);
         let mut room = bar.shrink2(vec2(TEXT_PAD, 0.0));
         if self.numbered {

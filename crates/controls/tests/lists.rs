@@ -3,7 +3,7 @@ mod common;
 
 use common::{Screen, harness};
 use egui::{Event, Id, Rect, Sense, pos2, vec2};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use kiln_controls::list::row::{PICTURE, Part, Row, picture, range_between, rename};
 use kiln_controls::list::view::{ListMode, cells, fitted, parts};
 use kiln_controls::scroll::{bars_beside, beside_bar};
@@ -237,4 +237,40 @@ fn a_place_drawn_by_hand_has_its_name() {
     let harness =
         harness(vec2(200.0, 100.0), (), |ui, _| drop(kiln_controls::by_hand::area(ui, vec2(50.0, 20.0), Sense::click(), "Curve point")));
     harness.get_by_label("Curve point");
+}
+
+/// The row can go away in the middle of a rename: a filter, a folder that closes.
+#[test]
+fn a_rename_that_was_left_starts_with_the_keyboard_again() {
+    let (mut screen, mut words) = (Screen::new(), String::from("Sky"));
+    let mut draw = |events, shown: bool| {
+        screen.draw(events, |ui| shown.then(|| rename(ui, Id::unique("rename"), &mut words, "Sky")));
+    };
+    for shown in [true, true, false, false, true, true] {
+        draw(vec![], shown);
+    }
+    draw(common::typed("Clouds"), true);
+    draw(vec![], true);
+    assert_eq!(words, "Clouds");
+}
+
+#[test]
+fn what_follows_the_tabs_stands_close_to_them() {
+    let gap = Screen::sized(vec2(600.0, 200.0)).settle(|ui| {
+        tabs::strip(ui, |ui| {
+            let doc = Document { name: "Forest", open: true, ..Default::default() };
+            let tab = tabs::scroll(ui, "tabs", |ui| tabs::document(ui, &doc, |_, _| {}).tab.rect);
+            kiln_controls::Button::icon(kiln_look::Icon::Plus, "Open").show(ui).rect.left() - tab.right()
+        })
+    });
+    assert!((0.0..=8.0).contains(&gap), "{gap}");
+}
+
+#[test]
+fn an_eye_says_whether_the_thing_is_shown() {
+    let says = |shown: bool| {
+        let harness = harness(vec2(100.0, 100.0), shown, |ui, shown: &mut bool| drop(kiln_controls::button::eye(ui, shown, "Show")));
+        harness.get_by_label("Show").accesskit_node().toggled()
+    };
+    assert_ne!(says(true), says(false));
 }

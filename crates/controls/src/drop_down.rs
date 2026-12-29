@@ -58,7 +58,7 @@ impl<'a> DropDown<'a> {
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
         let resp = self.closed(ui);
         let least = resp.rect.width();
-        let inner = menu::under(&resp).show(|ui| {
+        let inner = menu::opened_by(ui, &resp, false, |ui| {
             ui.set_min_width(least);
             add(ui)
         });

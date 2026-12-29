@@ -1,7 +1,7 @@
 //! One row for the user's own things in order: layers, bones, an outliner, collections. The row decides where the eye, fold
 //! arrow, picture, name, lock and marks sit and how a chosen row looks; the list draws what is its own into the parts.
 use crate::colour::checker;
-use crate::{Field, button, by_hand, keyboard, text as words};
+use crate::{Field, button, by_hand, keyboard, menu, text as words};
 use egui::{Align, Color32, FontId, Id, Layout, Rect, Response, Sense, Stroke, StrokeKind, TextureId, Ui, UiBuilder, Vec2, pos2, vec2};
 use kiln_look::colours::*;
 use kiln_look::sizes::{BORDER, CONTROL as HIGH, ICON, ROW_TALL, gap, text};
@@ -228,16 +228,15 @@ impl<'a> Row<'a> {
 /// The field that takes the place of a name while it is changed ([`Part::Name`]). It has the keyboard at once. Gives the
 /// name when the typing ends: Enter and a click elsewhere keep it, Esc gives back `before`.
 pub fn rename(ui: &mut Ui, id: Id, words: &mut String, before: &str) -> Option<String> {
-    let fresh = ui.data(|d| d.get_temp::<bool>(id)).is_none();
+    let ((), fresh) = menu::kept(ui, id, || ());
     let resp = Field::line(words, "Name").id(id.with("field")).width(f32::INFINITY).show(ui);
+    menu::keep(ui, id, ());
     if fresh {
-        ui.data_mut(|d| d.insert_temp(id, true));
         keyboard::select_from(ui.ctx(), resp.id, 0);
     }
     if fresh || !resp.lost_focus() {
         return None;
     }
-    ui.data_mut(|d| d.remove::<bool>(id));
     let kept = !ui.input(|i| i.key_pressed(egui::Key::Escape)) && !words.trim().is_empty();
     Some(if kept { words.trim().to_owned() } else { before.to_owned() })
 }

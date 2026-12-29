@@ -13,8 +13,8 @@ Surfaces, darkest to lightest:
 |---|---|---|
 | WINDOW_GAP | #0d0705 | the thin seam between panels; never an outline |
 | PANEL_HEADER | #130a07 | the top bar, tab strips, panel headers, the status bar |
-| DOCK | #1a0f0a | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
-| BAR | #332015 | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
+| DOCK | #1a0f0a | panels, cards, dialogs, menus. BACKGROUND, the area around a canvas, is this same colour |
+| BAR | #332015 | tool bars, tool columns, section headings, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
 | HOVER | #3c2619 | a hovered row |
 | CONTROL | #4a2e1e | a field, drop-down, slider or button at rest, and Home's tiles. FIELD is this same colour |
 | SELECTED | #5a3925 | a chosen row, tile, choice or tool, and a pressed control |
@@ -98,6 +98,8 @@ All of them are in `crates/controls`, and `cargo run -p kiln_controls --example 
 - **A name.** Every control has one, also where only an icon shows: it is in the tip and in what a screen reader says.
 - **Off.** What cannot be used now stays where it is, greyed, and its tip says why (`why_off`). It is hidden only when it never applies here.
 - **Nothing moves.** Pointing at, pressing or choosing something moves nothing. A window, a dialog and a menu keep the size they opened with; what needs more room scrolls inside. A number and a drop-down keep the width of the longest they showed.
+- **The main button** is at the right end, in a dialog and in the footer of a window.
+- **Orange** marks what is on or current: a tick, a round choice, an icon that lights up, a closed lock, today in the calendar. What is chosen among others (a row, a tile, a choice in a row) is a lighter ground with a light edge.
 - **Tips** come after half a second and go with a press. A tip has the name, the keys, and a line only when that says more than the name.
 
 Which one:
@@ -107,20 +109,23 @@ Which one:
 | do something | `Button::new`; `Button::main` for the one main action of a screen; `Button::quiet` for Cancel and what matters less; `.removes()` for what destroys |
 | do something in a dense bar | `Button::icon`; `Button::tool` in a tool column |
 | turn something on or off | `Tick`; in a bar an icon that lights up, `Button::icon(..).switches(..)` |
-| pick one of two to five | `choice::row`; `choice::tiles` when each needs a line about it |
+| pick one of two to five | `choice::row`; `Round` when the choices stand apart, each with something under it; `choice::tiles` when each needs a line about it |
 | pick one of more | `DropDown`; `menu::find` inside it when the list is long |
 | set a number | `Slider` when it has two ends, else `Number`; `Vector` for x, y and z |
+| pick a colour or a date | `colour::button`, `colour::choice` when a few colours are enough; `date::field` |
 | type | `Field::line`, `Field::lines`, `Field::search` |
 | name a value in a panel | `Property`: the name in a column at the left, the value beside it |
 | group rows | `section::heading`; `Fold` when it can close; `section::card` on a page |
+| show the user's own things | `list::row` in one column (layers, bones), `list::view` for pictures and brushes; `chip` for a state, `person` for a teammate |
+| go to another panel, file or page | `tabs::panels`, `tabs::document`, `choice::page` at the side of a window; `button::link` in a text |
 | offer more actions | `Button::menu`, `menu::right_click`. A menu is never the only way to something that is used all the time |
 | ask before going on | `Dialog`, `dialog::confirm`, `dialog::ask_text`. Only when Kiln cannot go on without the answer |
 | show something while the user works on | a panel, or `Window` |
-| say something | `message::note` in place; `message::Card` for a place that is empty, broken, offline or loading, with the button that repairs it |
+| say something | `message::note` in place; `message::Card` for a place that is empty, broken, offline or loading, with the button that repairs it, `message::empty_note` in a small place; `message::progress` and `message::loading_list` while Kiln works |
 
 Keys:
 - Tab goes from control to control, Space and Enter press, the arrows move a slider (Shift: ten steps).
-- In a dialog Enter is the main button and Esc is Cancel. Enter never presses a red button. Typing goes to the first field.
+- In a dialog Enter is the main button and Esc is Cancel. Enter alone never presses a red button: that takes a click, or Tab to it first. Typing goes to the first field.
 - Esc closes one thing at a time: first it leaves a field, then it closes a menu, then the window on top.
 - While a field has the keys, no shortcut of the screen behind hears them (`keyboard::is_taken`).
 

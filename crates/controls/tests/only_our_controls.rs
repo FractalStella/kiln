@@ -1,41 +1,7 @@
 //! Controls come from this folder, never from egui, in every folder of Kiln: so what they do changes in one place.
 use std::path::{Path, PathBuf};
 
-/// egui's own controls, as they are written in code.
-const NOT_OURS: &[&str] = &[
-    "egui::Button::",
-    "egui::Checkbox::",
-    "egui::RadioButton::",
-    "egui::Slider::",
-    "egui::DragValue::",
-    "egui::ComboBox::",
-    "egui::Hyperlink::",
-    "egui::Link::",
-    "egui::TextEdit::",
-    "egui::Window::",
-    "egui::Modal::",
-    "egui::CollapsingHeader::",
-    "ui.button(",
-    "ui.small_button(",
-    "ui.checkbox(",
-    "ui.radio(",
-    "ui.radio_value(",
-    "ui.selectable_label(",
-    "ui.selectable_value(",
-    "ui.toggle_value(",
-    "ui.text_edit_singleline(",
-    "ui.text_edit_multiline(",
-    "ui.menu_button(",
-    "ui.hyperlink(",
-    "ui.hyperlink_to(",
-    "ui.link(",
-    "ui.color_edit_button_",
-    "ui.collapsing(",
-    ".on_hover_text(",
-    ".on_disabled_hover_text(",
-];
-
-/// The names of those controls, which are ours when they come from `kiln_controls`.
+/// egui's own controls. A file may name them only when they come from `kiln_controls`.
 const NAMES: &[&str] = &[
     "Button",
     "Checkbox",
@@ -51,24 +17,58 @@ const NAMES: &[&str] = &[
     "CollapsingHeader",
 ];
 
+/// The ways egui draws one from any `ui`, whatever it is called.
+const CALLS: &[&str] = &[
+    ".button(",
+    ".small_button(",
+    ".checkbox(",
+    ".radio(",
+    ".radio_value(",
+    ".selectable_label(",
+    ".selectable_value(",
+    ".toggle_value(",
+    ".text_edit_singleline(",
+    ".text_edit_multiline(",
+    ".menu_button(",
+    ".hyperlink(",
+    ".hyperlink_to(",
+    ".color_edit_button_",
+    ".collapsing(",
+    ".on_hover_text(",
+    ".on_disabled_hover_text(",
+    "ui.link(",
+];
+
+/// The ways to make a place to click by hand.
+const BY_HAND: &[&str] = &["allocate_exact_size(", "allocate_response(", ".interact("];
+
 /// What is wrong in a file, with its line.
 fn faults(code: &str) -> Vec<(usize, String)> {
+    // Without the comments; the lines stay the same.
+    let code: String = code.lines().map(|line| line.split("//").next().unwrap_or("").to_owned() + "\n").collect();
     let mut found = Vec::new();
-    for (i, line) in code.lines().enumerate() {
-        let line = line.split("//").next().unwrap_or("");
-        found.extend(NOT_OURS.iter().filter(|control| line.contains(**control)).map(|control| (i + 1, control.to_string())));
-    }
-    for (at, _) in code.match_indices("use egui::") {
-        let list = code[at..].split(';').next().unwrap_or("");
-        for word in list.split(|c: char| !c.is_alphanumeric()).filter(|word| NAMES.contains(word)) {
-            found.push((code[..at].lines().count() + 1, format!("use egui::{word}")));
+    let mut fault = |at: usize, what: String| found.push((code[..at].matches('\n').count() + 1, what));
+    let named = |list: &str| NAMES.iter().find(|name| list.split(|c: char| !c.is_alphanumeric()).any(|word| word == **name));
+    for (at, _) in code.match_indices("egui::") {
+        let rest = &code[at + "egui::".len()..];
+        let imports =
+            code[..at].rsplit(';').next().is_some_and(|before| before.trim_start().trim_start_matches("pub ").starts_with("use "));
+        let what = if imports { rest.split(';').next() } else { rest.split(|c: char| !c.is_alphanumeric()).next() }.unwrap_or("");
+        if let Some(name) = named(what) {
+            fault(at, format!("egui's {name}"));
+        } else if imports && what.trim() == "*" && NAMES.iter().any(|name| code.contains(&format!("{name}::"))) {
+            fault(at, "everything of egui, and one of its controls".into());
         }
     }
+    for call in CALLS {
+        code.match_indices(call).for_each(|(at, _)| fault(at, call.to_string()));
+    }
     // A place to click that is made by hand says its name through `by_hand`.
-    for (i, line) in code.lines().enumerate() {
-        let by_hand = ["allocate_exact_size(", "allocate_response(", ".interact("].iter().any(|made| line.contains(made));
-        if by_hand && line.contains("click") && !line.contains("by_hand") {
-            found.push((i + 1, "a control without a name: use `by_hand::area`".into()));
+    for call in BY_HAND {
+        for (at, _) in code.match_indices(call) {
+            if code[at..].split(';').next().unwrap_or("").contains("click") {
+                fault(at, "a control without a name: use `by_hand::area`".into());
+            }
         }
     }
     found
@@ -108,6 +108,11 @@ fn the_search_finds_them() {
         ("ui.add(egui::Slider::new(&mut v, 0.0..=1.0));", 1),
         ("use egui::{\n    Align,\n    Button,\n};", 1),
         ("let (r, resp) = ui.allocate_exact_size(size, Sense::click());", 1),
+        ("child.button(\"Save\"); cols[0].checkbox(&mut on, \"Snap\");", 2),
+        ("use eframe::egui::{self, Button};", 1),
+        ("use egui::*;\nui.add(Button::new(\"Save\"));", 1),
+        ("ui.interact(\n    rect,\n    id,\n    Sense::click(),\n);", 1),
+        ("let look = egui::Color32::RED;\nlet window = Window::new(\"A\");", 0),
         ("use kiln_controls::{Button, Slider};\nuse egui::Ui;", 0),
         ("Button::new(\"Save\").show(ui); // not ui.button(", 0),
         ("let area = by_hand::area(ui, size, Sense::click(), \"Key\");", 0),

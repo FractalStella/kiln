@@ -3,11 +3,12 @@
 //! other test that opens a window checks this too.
 mod common;
 
-use common::{SCREEN, Screen, button};
+use common::{SCREEN, Screen, button, harness};
 use egui::collapsing_header::CollapsingState;
 use egui::{Event, Id, Margin, Rect, Ui, Vec2, pos2, vec2};
+use egui_kittest::kittest::Queryable;
 use kiln_controls::window::{footer, still};
-use kiln_controls::{Button, Dialog, Window};
+use kiln_controls::{Answer, Button, Dialog, Window};
 use kiln_look::Density;
 
 const FRAMES: usize = 120;
@@ -296,38 +297,59 @@ fn another_density_measures_it_again() {
 /// The main buttons are in view and can be clicked, however far the content above them grew.
 #[test]
 fn the_footer_stays_in_view() {
-    for in_dialog in [false, true] {
-        let mut screen = Screen::new();
-        let (mut place, mut clicks, mut under) = (Rect::NOTHING, 0, 0);
-        let mut last = Rect::NOTHING;
-        for frame in 0..FRAMES {
-            let rows = if frame < FRAMES / 2 { 4 } else { 60 };
-            let at = last.center();
-            let events = match frame {
-                100 => vec![Event::PointerMoved(at)],
-                102 => vec![button(at, true)],
-                104 => vec![button(at, false)],
-                _ => vec![],
+    let mut screen = Screen::new();
+    let (mut place, mut clicks, mut under) = (Rect::NOTHING, 0, 0);
+    let mut last = Rect::NOTHING;
+    for frame in 0..FRAMES {
+        let rows = if frame < FRAMES / 2 { 4 } else { 60 };
+        let at = last.center();
+        let events = match frame {
+            100 => vec![Event::PointerMoved(at)],
+            102 => vec![button(at, true)],
+            104 => vec![button(at, false)],
+            _ => vec![],
+        };
+        let rect = screen.draw(events, |ui| {
+            let add = |ui: &mut Ui| {
+                for i in 0..rows {
+                    under += usize::from(Button::new(format!("Row {i}")).show(ui).clicked());
+                }
+                let out = footer(ui, |ui| Button::main("Save").show(ui));
+                place = out.rect;
+                clicks += usize::from(out.clicked());
             };
-            let rect = screen.draw(events, |ui| {
-                let add = |ui: &mut Ui| {
-                    for i in 0..rows {
-                        under += usize::from(Button::new(format!("Row {i}")).show(ui).clicked());
-                    }
-                    let out = footer(ui, |ui| Button::main("Save").show(ui));
-                    place = out.rect;
-                    clicks += usize::from(out.clicked());
-                };
-                if in_dialog { dialog(ui, add) } else { Window::new("A").show(ui.ctx(), add).unwrap().response.rect }
-            });
-            last = place;
-            if frame > OPENING {
-                assert!(rect.contains_rect(place), "frame {frame}: the button {place:?} is outside {rect:?}");
-                assert!(rect.bottom() - place.bottom() < 20.0, "frame {frame}: {place:?} is not at the bottom of {rect:?}");
-            }
+            Window::new("A").show(ui.ctx(), add).unwrap().response.rect
+        });
+        last = place;
+        if frame > OPENING {
+            assert!(rect.contains_rect(place), "frame {frame}: the button {place:?} is outside {rect:?}");
+            assert!(rect.bottom() - place.bottom() < 20.0, "frame {frame}: {place:?} is not at the bottom of {rect:?}");
         }
-        assert_eq!((clicks, under), (1, 0), "a click on the button (dialog: {in_dialog})");
     }
+    assert_eq!((clicks, under), (1, 0), "a click on the button");
+}
+
+#[test]
+fn the_buttons_of_a_dialog_stay_in_view() {
+    let mut harness = harness(SCREEN, (4, 0, 0), |ui, (rows, under, answers): &mut (usize, usize, usize)| {
+        let answer = Dialog::new("Pick").main("Go").show(ui.ctx(), |ui, _| {
+            for i in 0..*rows {
+                *under += usize::from(Button::new(format!("Row {i}")).show(ui).clicked());
+            }
+        });
+        *answers += usize::from(answer == Answer::Main);
+    });
+    let before = harness.get_by_label("Go").rect();
+    harness.state_mut().0 = 60;
+    harness.run_steps(10);
+    assert_eq!(harness.get_by_label("Go").rect(), before);
+    harness.hover_at(before.center());
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(button(before.center(), pressed));
+        harness.step();
+    }
+    assert_eq!(*harness.state(), (60, 0, 1));
 }
 
 #[test]

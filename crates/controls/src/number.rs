@@ -58,9 +58,15 @@ impl<'a> Number<'a> {
         self
     }
     /// The most decimals it shows.
-    pub fn decimals(mut self, most: usize) -> Self {
+    pub fn most_decimals(mut self, most: usize) -> Self {
         self.decimals = Some(most);
         self.field = self.field.max_decimals(most);
+        self
+    }
+    /// Always shows this many decimals.
+    pub fn decimals(mut self, decimals: usize) -> Self {
+        self.decimals = Some(decimals);
+        self.field = self.field.fixed_decimals(decimals);
         self
     }
     /// What stands after it (" px"). Typing it too does no harm.

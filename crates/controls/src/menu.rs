@@ -61,9 +61,9 @@ impl Menu<'_> {
     }
 
     /// In an `egui::MenuBar`, moving to the next button while a menu is open opens that one.
-    pub(crate) fn in_bar(mut self, ui: &Ui) -> Self {
+    fn in_bar(mut self, ui: &Ui) -> Self {
         let root = find_menu_root(ui);
-        if is_in_menu(ui) || !root.info.tags.contains(MenuConfig::MENU_CONFIG_TAG) {
+        if !root.info.tags.contains(MenuConfig::MENU_CONFIG_TAG) {
             return self;
         }
         let key = root.unique_id.with("kiln_open_menu");
@@ -113,14 +113,20 @@ fn pressed_on_background(ctx: &Context) -> bool {
     at.and_then(|at| ctx.layer_id_at(at)).is_some_and(|layer| layer.order == Order::Background)
 }
 
-/// A small card of settings under `button` that clicks inside keep open. In a menu it opens beside it, as a submenu:
-/// egui has one menu open at a time, so another one would close the first.
+/// A small card of settings under `button` that clicks inside keep open.
 pub fn card<R>(ui: &Ui, button: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    opened_by(ui, button, true, add)
+}
+
+/// The menu a click on `button` opens; `stays` when clicks inside keep it open. In a menu it opens beside it, as a
+/// submenu: egui has one menu open at a time, so another one would close the first.
+pub(crate) fn opened_by<R>(ui: &Ui, button: &Response, stays: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     if is_in_menu(ui) {
-        let config = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside).style(place::style);
-        submenu(ui, button, SubMenu::new().config(config), add)
+        let close = if stays { PopupCloseBehavior::CloseOnClickOutside } else { PopupCloseBehavior::CloseOnClick };
+        submenu(ui, button, SubMenu::new().config(MenuConfig::new().close_behavior(close).style(place::style)), add)
     } else {
-        under(button).stays_open().show(add)
+        let menu = under(button).in_bar(ui);
+        if stays { menu.stays_open() } else { menu }.show(add)
     }
 }
 

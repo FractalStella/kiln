@@ -170,9 +170,7 @@ impl<'a> Button<'a> {
     fn opens<R>(mut self, ui: &mut Ui, stays: bool, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
         self.list = !matches!(self.job, Job::Icon | Job::Tool);
         let resp = self.show(ui);
-        let menu = menu::under(&resp).in_bar(ui);
-        let inner = if stays { menu.stays_open() } else { menu }.show(add);
-        InnerResponse::new(inner, resp)
+        InnerResponse::new(menu::opened_by(ui, &resp, stays, add), resp)
     }
 
     /// The room for it, with its name, once a click has done what it does.
@@ -296,8 +294,10 @@ pub fn eye(ui: &mut Ui, shown: &mut bool, name: &str) -> Response {
     let icon = if *shown { Icon::Eye } else { Icon::EyeOff };
     let lit = *shown;
     let draw = move |p: &Painter, at: Pos2, ink: Color32| icon.draw(p, at, if lit && ink != TEXT { TEXT_SECONDARY } else { ink });
-    let resp = Button::icon(icon, name).drawn(draw).small().chosen(false).show(ui);
-    turn(resp, shown)
+    let resp = Button::icon(icon, name).drawn(draw).small().show(ui);
+    let resp = turn(resp, shown);
+    by_hand::say_chosen(ui, &resp, name, *shown);
+    resp
 }
 
 /// The lock of a thing in a list: a locked one cannot be picked or moved. A click turns it over.

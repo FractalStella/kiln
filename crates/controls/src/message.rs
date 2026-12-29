@@ -107,7 +107,7 @@ impl<'a> Card<'a> {
     }
     /// No network. `waits` names what has to wait for it.
     pub fn offline(about: &'a str) -> Self {
-        let card = Self::new(Icon::Wireframe, TEXT_SECONDARY, "Online extras are off", about);
+        let card = Self::new(Icon::Globe, TEXT_SECONDARY, "Online extras are off", about);
         card.action("Check again").small_print("Saving and exporting are not affected")
     }
     /// A file that was used is gone. Its actions are to find it (0) or to leave its place blank (1).
