@@ -25,6 +25,48 @@ pub fn key_names(keys: &str) -> Vec<&str> {
     keys.split(['+', ' ']).filter(|k| !k.is_empty()).chain(plus).collect()
 }
 
+/// Names of keys of more than one letter, as they are written.
+const NAMED: &[&str] = &[
+    "Ctrl",
+    "Shift",
+    "Alt",
+    "Esc",
+    "Escape",
+    "Enter",
+    "Space",
+    "Tab",
+    "Del",
+    "Delete",
+    "Backspace",
+    "Home",
+    "End",
+    "Num",
+    "Numpad",
+    "Left",
+    "Right",
+    "Up",
+    "Down",
+    "PageUp",
+    "PageDown",
+    "Insert",
+];
+/// Keys of one letter that is neither a capital nor a number.
+const SIGNS: &str = "+.,/;[]-=`'\\:|?!{}";
+
+/// Whether all of `keys` are keys, so they can be drawn as caps. "Space+drag" is not: "drag" is a word.
+pub fn are_keys(keys: &str) -> bool {
+    let is_key = |word: &str| {
+        let mut letters = word.chars();
+        let one = letters.next().filter(|_| letters.next().is_none());
+        let number = word.strip_prefix('F').and_then(|number| number.parse::<u8>().ok());
+        NAMED.contains(&word) || number.is_some() || one.is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || SIGNS.contains(c))
+    };
+    keys.split(OR).all(|chord| {
+        let names = key_names(chord);
+        !names.is_empty() && names.into_iter().all(is_key)
+    })
+}
+
 /// A key, or the slash between two shortcuts, which has no outline.
 struct Cap {
     text: Arc<Galley>,

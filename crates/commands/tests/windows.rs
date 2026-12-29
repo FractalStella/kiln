@@ -1,0 +1,250 @@
+//! The search, the help and the page that changes keys, used as a user does.
+mod common;
+
+use common::*;
+use egui::{Key, Modifiers, vec2};
+use egui_kittest::{Harness, kittest::Queryable};
+use kiln_commands::Keys;
+use kiln_commands::change::ChangeKeys;
+use kiln_commands::help::{After, Chapter, Help, Topic};
+use kiln_commands::search::{Done, Entry, Search, closest, found};
+
+fn entry(name: &str, kind: &str) -> Entry {
+    Entry { name: name.into(), kind: kind.into(), ..Entry::default() }
+}
+
+fn entries() -> Vec<Entry> {
+    vec![
+        entry("Settings", "Page"),
+        Entry { favourite: Some(false), ..entry("Paint", "Module") },
+        Entry { favourite: Some(true), words: "bones puppet".into(), ..entry("Rig", "Module") },
+        Entry { far: true, ..entry("Pixel grid", "Paint") },
+    ]
+}
+
+fn names(places: &[usize]) -> Vec<String> {
+    places.iter().map(|i| entries()[*i].name.clone()).collect()
+}
+
+#[test]
+fn the_search_lists_favourites_first_and_not_what_is_far() {
+    assert_eq!(names(&found("", &entries())), ["Rig", "Settings", "Paint"]);
+    assert_eq!(names(&found("grid", &entries())), ["Pixel grid"], "but finds it");
+}
+
+#[test]
+fn the_search_finds_names_before_other_words() {
+    assert_eq!(names(&found("paint", &entries())), ["Paint", "Pixel grid"]);
+    assert_eq!(names(&found("puppet", &entries())), ["Rig"]);
+    assert_eq!(names(&found("zzz", &entries())), [""; 0]);
+}
+
+#[test]
+fn a_slip_of_the_finger_shows_the_closest() {
+    assert_eq!(names(&closest("Setings", &entries())), ["Settings"]);
+    assert!(closest("zzz", &entries()).is_empty());
+}
+
+struct Open {
+    search: Search,
+    done: Option<Done>,
+}
+
+fn search<'a>() -> Harness<'a, Open> {
+    harness(SCREEN, Open { search: Search::default(), done: None }, |ui, open| {
+        if let Some(done) = open.search.show(ui.ctx(), &entries()) {
+            open.done = Some(done);
+        }
+    })
+}
+
+#[test]
+fn typing_and_enter_pick_what_was_found() {
+    let mut test = search();
+    test.event(egui::Event::Text("pai".into()));
+    test.run_steps(3);
+    assert_eq!(test.state().search.typed, "pai");
+    test.key_press(Key::Enter);
+    test.run_steps(2);
+    assert_eq!(test.state().done, Some(Done::Picked(1)));
+}
+
+#[test]
+fn the_arrows_choose_a_row() {
+    let mut test = search();
+    test.key_press(Key::ArrowDown);
+    test.run_steps(2);
+    test.key_press(Key::Enter);
+    test.run_steps(2);
+    assert_eq!(test.state().done, Some(Done::Picked(0)));
+}
+
+#[test]
+fn a_short_list_is_all_in_sight() {
+    let test = search();
+    let (last, window) = (test.get_by_label("Paint").rect(), test.get_by_role(egui::accesskit::Role::Window).rect());
+    assert!(window.shrink(4.0).contains_rect(last), "{last:?} in {window:?}");
+}
+
+#[test]
+fn a_star_is_not_a_pick_and_a_click_beside_closes() {
+    let mut test = search();
+    test.get_by_label("Add to favourites").click();
+    test.run_steps(3);
+    assert_eq!(test.state().done, Some(Done::Starred(1)));
+    test.get_by_label("Rig").click();
+    test.run_steps(3);
+    assert_eq!(test.state().done, Some(Done::Picked(2)));
+    test.key_press(Key::Escape);
+    test.run_steps(3);
+    assert_eq!(test.state().done, Some(Done::Closed));
+}
+
+#[test]
+fn topics_are_read_from_a_file() {
+    let topics = Topic::read("# Brushes\nA brush paints.\n[[ ]] Brush size\n[Space+drag] Move the view\n\n# Layers\nThey stack.");
+    assert_eq!(topics.len(), 2);
+    assert_eq!((topics[0].title, topics[0].text), ("Brushes", "A brush paints."));
+    assert_eq!(topics[0].keys, [("Brush size", "[ ]"), ("Move the view", "Space+drag")]);
+    assert_eq!((topics[1].title, topics[1].text), ("Layers", "They stack."));
+}
+
+fn chapters() -> Vec<Chapter> {
+    let draw = Chapter {
+        id: "draw",
+        title: "Draw",
+        about: "Draws pictures.",
+        lists: vec![&DRAW],
+        topics: Topic::read("# Brushes\nA brush paints.\n[Space+drag] Move the view"),
+    };
+    vec![draw, Chapter { id: "over", title: "Layouts", about: "", lists: vec![&OVER], topics: vec![] }]
+}
+
+fn kiln() -> Chapter {
+    Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: Topic::read("# Projects\nA folder.") }
+}
+
+fn help<'a>(size: egui::Vec2, about: Option<&'static str>) -> Harness<'a, (Help, Option<After>)> {
+    harness(size, (Help::about(about), None), |ui, (help, after)| *after = help.show(ui.ctx(), &kiln(), &chapters()).or(*after))
+}
+
+#[test]
+fn the_help_shows_the_keys_of_a_module_and_its_topics() {
+    let mut test = help(SCREEN, Some("draw"));
+    for shown in ["Duplicate", "Ctrl+D", "Middle drag", "Pan"] {
+        test.get_by_label(shown);
+    }
+    assert!(test.query_by_label("Weld").is_none(), "nothing of another module");
+    test.get_by_label("Brushes").click();
+    test.run_steps(3);
+    test.get_by_label("A brush paints.");
+    test.get_by_label("Change keys…").click();
+    test.run_steps(3);
+    assert_eq!(test.state().1, Some(After::ChangeKeys(Some("draw"))));
+}
+
+#[test]
+fn the_help_search_goes_to_the_page_that_has_it() {
+    let mut test = help(SCREEN, None);
+    test.state_mut().0 = Help::about(None);
+    test.get_by_label("Find an action, a key or a topic").click();
+    test.run_steps(2);
+    test.event(egui::Event::Text("folder".into()));
+    test.run_steps(4);
+    test.get_by_label("A folder.");
+}
+
+#[test]
+fn the_help_shows_the_keys_the_user_gave() {
+    let mut test = help(SCREEN, Some("draw"));
+    in_use(&test.ctx).give("draw", DRAW.get("duplicate"), Some(keys(CTRL, Key::J))).unwrap();
+    test.run_steps(2);
+    test.get_by_label("Ctrl+J");
+    assert!(test.query_by_label("Ctrl+D").is_none());
+}
+
+#[test]
+fn the_help_fits_a_small_window() {
+    let size = vec2(560.0, 420.0);
+    let test = help(size, None);
+    let field = test.get_by_label("Find an action, a key or a topic").rect();
+    let button = test.get_by_label("Change keys…").rect();
+    for rect in [field, button] {
+        assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect), "{rect:?}");
+    }
+}
+
+fn change<'a>(width: f32) -> Harness<'a, ChangeKeys> {
+    let test = harness(vec2(width, 700.0), ChangeKeys::of(Some("draw")), |ui, page| page.show(ui, &chapters()));
+    in_use(&test.ctx);
+    test
+}
+
+/// Clicks the keys of an action and presses others.
+fn give(test: &mut Harness<ChangeKeys>, name: &str, modifiers: Modifiers, key: Key) {
+    test.get_by_label(&format!("Keys of {name}")).click();
+    test.run_steps(3);
+    test.key_press_modifiers(modifiers, key);
+    test.run_steps(3);
+}
+
+fn has(test: &Harness<ChangeKeys>, id: &str) -> String {
+    kiln_commands::keys::shown_all(&Keys::of(&test.ctx).all("draw", DRAW.get(id)))
+}
+
+#[test]
+fn an_action_gets_the_keys_that_are_pressed() {
+    let mut test = change(900.0);
+    give(&mut test, "Duplicate", CTRL, Key::J);
+    assert_eq!(has(&test, "duplicate"), "Ctrl+J");
+    give(&mut test, "Duplicate", NONE, Key::Escape);
+    assert_eq!(has(&test, "duplicate"), "Ctrl+J", "Esc changes nothing");
+    give(&mut test, "Fly forward", Modifiers::SHIFT, Key::E);
+    assert_eq!(has(&test, "fly"), "E", "a held key has no others with it");
+    assert!(test.query_by_label("Keys of Pan").is_none(), "the mouse has no keys");
+}
+
+#[test]
+fn kilns_own_keys_are_refused() {
+    let mut test = change(900.0);
+    give(&mut test, "Duplicate", CTRL, Key::S);
+    assert_eq!(has(&test, "duplicate"), "Ctrl+D");
+    test.get_by_label_contains("in all of Kiln");
+}
+
+#[test]
+fn everything_can_be_put_back() {
+    let mut test = change(500.0);
+    give(&mut test, "Duplicate", CTRL, Key::J);
+    test.get_by_label("Put back all of these keys").click();
+    test.run_steps(3);
+    assert_eq!(has(&test, "duplicate"), "Ctrl+D");
+}
+
+/// The search and the help alone on the screen, in windows of every size a user may have.
+#[test]
+fn no_text_is_cut_off_or_on_another_in_any_density() {
+    let mut wrong = Vec::new();
+    use kiln_look::Density;
+    for density in [Density::Compact, Density::Comfortable, Density::Large] {
+        for size in [vec2(400.0, 400.0), vec2(800.0, 600.0), vec2(1360.0, 900.0)] {
+            for which in ["Search", "Nothing found", "Help", "Keys"] {
+                let mut screen = Screen::sized(size);
+                density.apply(&screen.ctx);
+                let mut search = Search::with(if which == "Search" { "" } else { "Setings" });
+                let (mut help, mut keys) = (Help::about(None), ChangeKeys::default());
+                let mut draw = |ui: &mut egui::Ui| match which {
+                    "Help" => drop(help.show(ui.ctx(), &kiln(), &chapters())),
+                    "Keys" => keys.show(ui, &chapters()),
+                    _ => drop(search.show(ui.ctx(), &entries())),
+                };
+                screen.settle(&mut draw);
+                let (_, out) = screen.output(vec![], &mut draw);
+                for fault in [seen::overlaps(&out), seen::cut_off(&out), seen::small(&out, kiln_look::sizes::text::SMALL)].concat() {
+                    wrong.push(format!("{which}, {density:?}, {size:?}: {fault}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

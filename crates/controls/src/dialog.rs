@@ -241,8 +241,8 @@ impl Dialog {
 }
 
 /// Darkens the rest of Kiln behind a dialog: after the windows and under every dialog, since a layer without an area is
-/// drawn last of its order.
-fn dim(ctx: &Context, id: Id) {
+/// drawn last of its order. The search uses it too.
+pub fn dim(ctx: &Context, id: Id) {
     let dim = ctx.layer_painter(LayerId::new(Order::Middle, id.with("dim")));
     dim.rect_filled(ctx.content_rect(), 0.0, faded(SHADOW, DIM));
 }

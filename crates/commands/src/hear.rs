@@ -1,0 +1,129 @@
+//! Which actions the user asked for with the keyboard.
+//!
+//! **Space** has two jobs in every module: pressed and let go it plays, held with a drag it moves the view
+//! (`kiln_work::hand`). So what it runs waits until it is let go, and does not run when the mouse was pressed meanwhile. An
+//! action that cannot wait says so ([`Action::at_once`]).
+//!
+//! In a text field only keys with Ctrl or Alt and the F keys run something, and not those that mean something in the field.
+//! A control that was reached with Tab keeps Space, Enter and the arrows.
+use crate::action::{Action, ActionList};
+use crate::keys::{Keys, is_recording, same};
+use egui::{Context, Event, Id, Key, KeyboardShortcut, Modifiers, Popup};
+use kiln_controls::keyboard;
+
+const SPACE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Space);
+
+/// Who has the keyboard now.
+#[derive(Clone, Copy, PartialEq)]
+enum Has {
+    Nobody,
+    /// A control that Space and Enter press.
+    Control,
+    Text,
+    /// A menu, or a field that waits for new keys.
+    Menu,
+}
+
+impl Has {
+    fn now(ctx: &Context) -> Has {
+        if is_recording(ctx) || Popup::is_any_open(ctx) {
+            Has::Menu
+        } else if keyboard::is_taken(ctx) {
+            Has::Text
+        } else if ctx.memory(|m| m.focused().is_some()) {
+            Has::Control
+        } else {
+            Has::Nobody
+        }
+    }
+
+    /// Whether it leaves these keys to the actions.
+    fn leaves(self, keys: &KeyboardShortcut) -> bool {
+        let KeyboardShortcut { modifiers: m, logical_key: key } = keys;
+        let moves = matches!(
+            key,
+            Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End | Key::PageUp | Key::PageDown
+        );
+        let with_ctrl = m.ctrl || m.command;
+        match self {
+            Has::Nobody => true,
+            Has::Menu => false,
+            Has::Control => with_ctrl || m.alt || !(moves || matches!(key, Key::Space | Key::Enter)),
+            Has::Text => {
+                let types = !(with_ctrl || m.alt || is_function_key(*key));
+                let edits = moves || matches!(key, Key::Backspace | Key::Delete) || (*key == Key::A && with_ctrl);
+                !types && !edits
+            }
+        }
+    }
+}
+
+fn is_function_key(key: Key) -> bool {
+    key.name().strip_prefix('F').is_some_and(|number| number.parse::<u8>().is_ok())
+}
+
+/// The action these keys run. The first list that knows them decides, and keys the user gave to an action come before
+/// those that another one has by itself.
+fn find(keys: &Keys, lists: &[&ActionList], pressed: &KeyboardShortcut) -> Option<&'static Action> {
+    lists.iter().find_map(|list| {
+        let runs = |changed: bool| {
+            let mut actions = list.actions().filter(|action| !action.held && keys.is_changed(list.id, action) == changed);
+            actions.find(|action| keys.all(list.id, action).iter().any(|own| same(own, pressed)))
+        };
+        runs(true).or_else(|| runs(false))
+    })
+}
+
+/// The actions of `lists` that the user asked for in this frame. Their keys are taken: nothing else hears them. Call it once
+/// a frame in each window, before its module is drawn.
+pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
+    let has = Has::now(ctx);
+    let keys = Keys::of(ctx);
+    let id = Id::unique(("kiln_space_waits", ctx.viewport_id()));
+    // Whether Space went down and nothing else has happened since.
+    let mut waits = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let mut asked = Vec::new();
+    ctx.input_mut(|i| {
+        // Before this frame's own presses.
+        let presses = i.events.iter().filter(|e| matches!(e, Event::PointerButton { pressed: true, .. })).count();
+        let was_down = i.pointer.any_down() && presses == 0;
+        i.events.retain(|event| {
+            let (key, pressed, repeat, modifiers) = match event {
+                Event::Key { key, pressed, repeat, modifiers, .. } => (*key, *pressed, *repeat, *modifiers),
+                Event::PointerButton { pressed: true, .. } | Event::WindowFocused(false) => {
+                    waits = false;
+                    return true;
+                }
+                _ => return true,
+            };
+            let now = KeyboardShortcut::new(modifiers, key);
+            if !pressed {
+                if key == Key::Space && std::mem::take(&mut waits) {
+                    asked.extend(find(&keys, lists, &SPACE));
+                }
+                return true;
+            }
+            let action = if has.leaves(&now) { find(&keys, lists, &now) } else { None };
+            if same(&now, &SPACE) && !action.is_some_and(|action| action.at_once) {
+                // It stays for the view, which looks whether Space is down.
+                waits = (waits || !repeat) && action.is_some() && !was_down;
+                return true;
+            }
+            let Some(action) = action else { return true };
+            if !repeat || action.repeats {
+                asked.push(action);
+            }
+            false
+        });
+    });
+    ctx.data_mut(|d| d.insert_temp(id, waits));
+    asked
+}
+
+/// Whether the key of an action that is held ([`Action::held`]) is down now.
+pub fn is_held(ctx: &Context, list: &ActionList, id: &str) -> bool {
+    let own = Keys::of(ctx).all(list.id, list.get(id));
+    let has = Has::now(ctx);
+    own.iter()
+        .any(|keys| has.leaves(&KeyboardShortcut::new(Modifiers::NONE, keys.logical_key)) && ctx.input(|i| i.key_down(keys.logical_key)))
+}

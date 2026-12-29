@@ -1,0 +1,309 @@
+//! The one help window: a list of pages at the left (the keys, then short topics about the module on the screen and about
+//! Kiln), and the one that was picked beside it. One search covers both. Keys are only shown here; the settings change them.
+use crate::action::{Action, ActionList};
+use crate::fixed;
+use crate::keys::{Keys, shown_all};
+use egui::{Align, Align2, Context, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
+use kiln_controls::list::row::Row;
+use kiln_controls::{Button, DropDown, Field, Fold, Window, message, section};
+use kiln_look::colours::*;
+use kiln_look::sizes::{CONTROL, ROW, gap, text};
+use kiln_look::{Icon, keys};
+
+const WIDTH: f32 = 880.0;
+/// The list of pages.
+const LIST: f32 = 190.0;
+/// The keys of a topic, before what they do.
+const TOPIC_KEYS: f32 = 210.0;
+/// How high it opens, when Kiln's window has the room.
+const HEIGHT: f32 = 640.0;
+const LEAST_H: f32 = 120.0;
+const SEARCH_W: f32 = 260.0;
+
+/// Something to know beyond the keys.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Topic {
+    pub title: &'static str,
+    pub text: &'static str,
+    /// What the keys or the mouse do, and which.
+    pub keys: Vec<(&'static str, &'static str)>,
+}
+
+impl Topic {
+    /// Reads topics from a file of a module: a line `# Title`, one or two sentences on one line, and lines such as
+    /// `[Space+drag] Move the view` for what has no action.
+    pub fn read(file: &'static str) -> Vec<Topic> {
+        let mut topics: Vec<Topic> = Vec::new();
+        for line in file.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            if let Some(title) = line.strip_prefix("# ") {
+                topics.push(Topic { title, text: "", keys: Vec::new() });
+            } else if let Some(topic) = topics.last_mut() {
+                // The keys may be brackets themselves ("[[ ]] Brush size"), so the last "] " counts.
+                match line.strip_prefix('[').and_then(|line| line.rsplit_once("] ")) {
+                    Some((keys, what)) => topic.keys.push((what, keys)),
+                    None => topic.text = line,
+                }
+            }
+        }
+        topics
+    }
+}
+
+/// What there is to know about a module, or about Kiln itself.
+#[derive(Clone, Debug)]
+pub struct Chapter {
+    /// The id of the module.
+    pub id: &'static str,
+    pub title: &'static str,
+    /// One line on what it is for, or "".
+    pub about: &'static str,
+    pub lists: Vec<&'static ActionList>,
+    pub topics: Vec<Topic>,
+}
+
+/// Which page shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Page {
+    #[default]
+    Keys,
+    /// Of this chapter, the topic at this place; 0 is what it is for.
+    Topic(&'static str, usize),
+}
+
+/// The open window.
+#[derive(Clone, Debug)]
+pub struct Help {
+    /// The module it is about; None for all.
+    module: Option<&'static str>,
+    page: Page,
+    typed: String,
+}
+
+/// What the user wants after the window was drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum After {
+    Close,
+    /// Change keys in the settings: those of this module, or of all.
+    ChangeKeys(Option<&'static str>),
+}
+
+/// A topic as the list shows it.
+struct Listed<'a> {
+    page: Page,
+    chapter: &'static str,
+    title: String,
+    text: &'static str,
+    keys: &'a [(&'static str, &'static str)],
+}
+
+impl Help {
+    /// Opens it on a module, or on all of Kiln.
+    pub fn about(module: Option<&'static str>) -> Self {
+        Help { module, page: Page::Keys, typed: String::new() }
+    }
+
+    /// Draws it. `kiln` is about Kiln itself, `modules` about each module.
+    pub fn show(&mut self, ctx: &Context, kiln: &Chapter, modules: &[Chapter]) -> Option<After> {
+        let screen = ctx.content_rect().size();
+        let (mut open, mut change) = (true, false);
+        let window = Window::new("Help and shortcuts").open(&mut open).pivot(Align2::CENTER_CENTER);
+        let window = window
+            .default_pos(ctx.content_rect().center())
+            .default_width(WIDTH.min(screen.x - 2.0 * gap::XL))
+            .default_height(HEIGHT.min(screen.y - 2.0 * gap::XL));
+        window.show(ctx, |ui| {
+            change = self.bar(ui, modules);
+            ui.add_space(gap::M);
+            self.pages(ui, kiln, modules, ui.available_height().max(LEAST_H));
+        });
+        if change { Some(After::ChangeKeys(self.module)) } else { (!open).then_some(After::Close) }
+    }
+
+    /// The search, the choice of a module, and the way to where keys change. True when that was pressed.
+    fn bar(&mut self, ui: &mut Ui, modules: &[Chapter]) -> bool {
+        ui.horizontal_wrapped(|ui| {
+            Field::search(&mut self.typed, "Find an action, a key or a topic").width(SEARCH_W.min(ui.available_width())).show(ui);
+            if pick_module(ui, &mut self.module, modules) {
+                self.page = Page::Keys;
+            }
+            Button::new("Change keys…").with_icon(Icon::Keyboard).tip("Opens the settings, on Keys").show(ui).clicked()
+        })
+        .inner
+    }
+
+    /// The list of pages, and the page.
+    fn pages(&mut self, ui: &mut Ui, kiln: &Chapter, modules: &[Chapter], height: f32) {
+        let typed = self.typed.trim().to_lowercase();
+        let of: Vec<&Chapter> = modules.iter().filter(|m| self.module.is_none_or(|id| id == m.id)).collect();
+        let topics: Vec<Listed> = of.iter().copied().chain([kiln]).flat_map(listed).filter(|topic| topic.has(&typed)).collect();
+        let keys = Keys::of(ui.ctx());
+        let has_keys = typed.is_empty()
+            || everywhere(&typed).next().is_some()
+            || of.iter().any(|m| m.lists.iter().any(|list| rows(list, &keys, &typed).next().is_some()));
+        if !has_keys && topics.is_empty() {
+            message::empty_note(ui, Icon::Search, "Nothing found", "Try another word, or pick All modules.");
+            return;
+        }
+        // A search shows the first page it finds something on, when there is nothing on this one.
+        let is_there = |page: Page| if page == Page::Keys { has_keys } else { topics.iter().any(|topic| topic.page == page) };
+        if !is_there(self.page) {
+            self.page = if has_keys { Page::Keys } else { topics[0].page };
+        }
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(vec2(LIST, height), Layout::top_down(Align::Min), |ui| {
+                ScrollArea::vertical().id_salt("pages").max_height(height).auto_shrink(false).show(ui, |ui| {
+                    if has_keys {
+                        self.page_row(ui, Page::Keys, "Shortcuts");
+                    }
+                    for (i, topic) in topics.iter().enumerate() {
+                        if i == 0 || topics[i - 1].chapter != topic.chapter {
+                            section::heading(ui, topic.chapter);
+                        }
+                        self.page_row(ui, topic.page, &topic.title);
+                    }
+                });
+            });
+            ui.separator();
+            ui.vertical(|ui| {
+                // Each page keeps its own place.
+                let scroll = ScrollArea::vertical().id_salt(format!("{:?}", self.page)).max_height(height).auto_shrink(false);
+                scroll.show(ui, |ui| match topics.iter().find(|topic| topic.page == self.page) {
+                    Some(topic) => topic.show(ui),
+                    None => show_keys(ui, &of, &keys, &typed),
+                });
+            });
+        });
+    }
+
+    fn page_row(&mut self, ui: &mut Ui, page: Page, name: &str) {
+        let id = ui.scope_id().with(format!("{page:?}"));
+        if Row::new(id, name).selected(self.page == page).show(ui, |_, _| ()).row.clicked() {
+            self.page = page;
+        }
+    }
+}
+
+/// The choice of a module, or of all. True when it changed.
+pub(crate) fn pick_module(ui: &mut Ui, module: &mut Option<&'static str>, modules: &[Chapter]) -> bool {
+    let all = [(None, "All modules")].into_iter().chain(modules.iter().map(|m| (Some(m.id), m.title)));
+    DropDown::of(ui, "Module", module, &all.collect::<Vec<_>>()).changed()
+}
+
+/// The topics of a chapter.
+fn listed(chapter: &Chapter) -> Vec<Listed<'_>> {
+    let Chapter { id, title, about, topics, .. } = chapter;
+    let about = (!about.is_empty()).then(|| Listed {
+        page: Page::Topic(id, 0),
+        chapter: title,
+        title: format!("About {title}"),
+        text: about,
+        keys: &[],
+    });
+    let rest = topics.iter().enumerate().map(|(i, topic)| Listed {
+        page: Page::Topic(id, i + 1),
+        chapter: title,
+        title: topic.title.to_owned(),
+        text: topic.text,
+        keys: &topic.keys,
+    });
+    about.into_iter().chain(rest).collect()
+}
+
+impl Listed<'_> {
+    /// Whether a search finds it.
+    fn has(&self, typed: &str) -> bool {
+        let keys = self.keys.iter().flat_map(|(what, keys)| [*what, *keys]);
+        has_words(typed, &[self.chapter, &self.title, self.text].into_iter().chain(keys).collect::<Vec<_>>())
+    }
+
+    fn show(&self, ui: &mut Ui) {
+        ui.add(Label::new(RichText::new(&self.title).size(text::HEADING).color(TEXT)).wrap());
+        ui.add_space(gap::S);
+        ui.add(Label::new(RichText::new(self.text).color(TEXT_SECONDARY)).wrap());
+        ui.add_space(gap::L);
+        for (what, keys) in self.keys {
+            line(ui, keys, TOPIC_KEYS, what);
+        }
+    }
+}
+
+/// The keys of these modules, and those that are the same everywhere.
+fn show_keys(ui: &mut Ui, modules: &[&Chapter], keys: &Keys, typed: &str) {
+    let shared: Vec<_> = everywhere(typed).collect();
+    if !shared.is_empty() {
+        // Folded over the keys of one module, but not over what was searched.
+        let open = modules.len() != 1 || !typed.is_empty();
+        Fold::new("Everywhere").id(("everywhere", open)).starts_open(open).show(ui, |ui| {
+            for (name, keys) in &shared {
+                line(ui, keys, TOPIC_KEYS, name);
+            }
+        });
+    }
+    let several = modules.iter().map(|m| m.lists.len()).sum::<usize>() > 1;
+    for list in modules.iter().flat_map(|m| m.lists.iter()) {
+        groups(ui, list, several, rows(list, keys, typed), |ui, action| {
+            let own = shown_all(&keys.all(list.id, action));
+            let gesture = action.mouse.unwrap_or_default();
+            let between = if own.is_empty() || gesture.is_empty() { "" } else { OR_MOUSE };
+            line(ui, &format!("{own}{between}{gesture}"), TOPIC_KEYS, action.name);
+        });
+    }
+}
+
+/// Stands between the keys of an action and what the mouse does for it.
+const OR_MOUSE: &str = " or ";
+
+/// The actions of a list that a search finds, each with the name of its group.
+pub(crate) fn rows<'a>(list: &'a ActionList, keys: &'a Keys, typed: &'a str) -> impl Iterator<Item = (&'static str, &'static Action)> + 'a {
+    let all = list.groups.iter().flat_map(|(group, actions)| actions.iter().map(move |action| (*group, action)));
+    all.filter(move |(group, action)| {
+        has_words(typed, &[action.name, &shown_all(&keys.all(list.id, action)), action.mouse.unwrap_or_default(), group, list.title])
+    })
+}
+
+/// Draws actions under the headings of their groups. With `several` lists the headings name the list too.
+pub(crate) fn groups(
+    ui: &mut Ui,
+    list: &ActionList,
+    several: bool,
+    rows: impl Iterator<Item = (&'static str, &'static Action)>,
+    mut draw: impl FnMut(&mut Ui, &'static Action),
+) {
+    let mut last = None;
+    for (group, action) in rows {
+        if last.replace(group) != Some(group) {
+            section::heading(ui, &if several { format!("{}: {group}", list.title) } else { group.to_owned() });
+        }
+        draw(ui, action);
+    }
+}
+
+fn everywhere(typed: &str) -> impl Iterator<Item = (&'static str, String)> {
+    fixed::everywhere().filter(move |(name, keys)| has_words(typed, &[name, keys]))
+}
+
+/// Whether every word that was typed (in small letters) is in one of the texts.
+pub(crate) fn has_words(typed: &str, texts: &[&str]) -> bool {
+    typed.split_whitespace().all(|word| texts.iter().any(|text| text.to_lowercase().contains(word)))
+}
+
+/// Keys in a column `width` wide, as caps where all of them are keys and in words where not, then what they do.
+fn line(ui: &mut Ui, keys: &str, width: f32, what: &str) {
+    ui.horizontal_top(|ui| {
+        let column = ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_size(vec2(width, CONTROL));
+            if !keys::are_keys(keys) {
+                ui.add(Label::new(RichText::new(keys).color(TEXT_SECONDARY)).wrap());
+                return;
+            }
+            let (rect, resp) = ui.allocate_exact_size(vec2(keys::width(ui.painter(), keys), CONTROL), Sense::hover());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, keys));
+            keys::draw(ui.painter(), rect.right_center(), keys, TEXT_SECONDARY);
+        });
+        // Many keys may be wider than the column; what they do follows them then.
+        ui.add_space((width - column.response.rect.width()).max(0.0));
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW), Layout::left_to_right(Align::Center), |ui| {
+            ui.add(Label::new(RichText::new(what).color(TEXT)).wrap());
+        });
+    });
+}

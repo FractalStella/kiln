@@ -2077,6 +2077,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_commands"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "kiln_base",
+ "kiln_controls",
+ "kiln_look",
+ "kiln_settings",
+ "tempfile",
+]
+
+[[package]]
 name = "kiln_controls"
 version = "0.0.0"
 dependencies = [
@@ -2132,6 +2145,7 @@ dependencies = [
  "egui_kittest",
  "kiln_base",
  "kiln_code",
+ "kiln_commands",
  "kiln_controls",
  "kiln_look",
  "kiln_panels",

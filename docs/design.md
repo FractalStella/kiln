@@ -199,3 +199,15 @@ The editor is in `crates/code`. Every module that shows code uses it, also for c
 | change a text from code | `Text::edit`, or `Text::become_text` when a formatter gives all of it |
 | find in a text without the bar | `find::Finder` |
 | say something about a word | `tips::Tip` in `Marks::tips` |
+
+## Actions and keys
+What a module can do is an `Action` in an `ActionList` of `crates/commands`: its name, icon, tip and keys are written there and nowhere else. A menu takes `ActionList::as_item`, a bar `ActionList::as_button`. Every module has a list, also when it has no keys.
+
+- **The user can change** every key of a module, in the settings; the help (F1) only shows them. `Keys` knows which ones count now, so a text never names a key itself.
+- **Kiln's own keys** (`crates/commands/src/fixed.rs`) do the same everywhere. No action can take them.
+- **Space** plays when it is let go, and not when the mouse was pressed meanwhile: held with a drag it moves the view. An action that cannot wait says so (`Action::at_once`).
+- **While the user types**, only keys with Ctrl or Alt and the F keys run something, and never the arrows, Delete or Ctrl+A. A control reached with Tab keeps Space, Enter and the arrows.
+- **Two actions with the same keys** are allowed: the user sees a warning beside both. Keys that the user gave win over those an action has by itself, and the list of what is under the pointer over that of the whole module.
+- **The keys of a module** are those people know from other programs of its field. Where the field has no habit of its own: Ctrl+D duplicates, Ctrl+A picks everything, Ctrl+F finds, Delete deletes, F2 renames, Esc cancels, Shift keeps a line straight or a shape in its proportions while dragging. In 3D views W, E and R move, rotate and scale.
+- **The help** has a line on what the module is for, its keys, and short topics (`Topic::read`). What only the mouse does is an action too (`Action::gesture`), so it is found there.
+- **The search** (`search::Search`) lists what is near at hand before anything is typed, the favourites first. Actions of a module that is not on the screen are found, not listed (`Entry::far`).

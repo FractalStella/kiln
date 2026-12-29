@@ -14,7 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
-| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`, `code/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
+| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`, `code/`, `commands/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |

@@ -1,5 +1,5 @@
 //! Every control Kiln has on one page, in every state, to look at and try, all the panels and bars on another, and
-//! the work areas on a third, and the code editor on a fourth: the gallery.
+//! the work areas on a third, the code editor on a fourth, and what stands around every module on a fifth: the gallery.
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
@@ -7,6 +7,7 @@
 //!   decide, not for this folder.
 //! - The tests in `tests/every_control.rs` draw this page, so what is here is also checked: names, text that is cut off,
 //!   things that move under the pointer.
+pub mod around;
 pub mod code;
 mod lists;
 mod messages;
@@ -16,6 +17,7 @@ mod press;
 mod set;
 pub mod work;
 
+use around::WindowPage;
 use code::CodePage;
 use egui::output::OutputEvent;
 use egui::{Id, ScrollArea, Ui, UiBuilder, vec2};
@@ -57,6 +59,7 @@ pub struct Gallery {
     pub panels: PanelsPage,
     pub work: WorkPage,
     pub code: CodePage,
+    pub window: WindowPage,
 }
 
 /// The pages of the gallery.
@@ -67,6 +70,7 @@ pub enum Page {
     Panels,
     Work,
     Code,
+    Window,
 }
 
 /// What can float over the page.
@@ -104,6 +108,7 @@ impl Default for Gallery {
             panels: PanelsPage::default(),
             work: WorkPage::default(),
             code: CodePage::default(),
+            window: WindowPage::default(),
         }
     }
 }
@@ -141,6 +146,7 @@ impl Gallery {
             Page::Panels => return self.panels.show(ui),
             Page::Work => return self.work.show(ui),
             Page::Code => return self.code.show(ui),
+            Page::Window => return self.window.show(ui),
             Page::Controls => {}
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -172,7 +178,13 @@ impl Gallery {
     /// Which page shows, and what was pressed, so a button that has nothing to do shows that it works.
     fn top(&mut self, ui: &mut Ui) {
         egui::Frame::NONE.inner_margin(gap::M).show(ui, |ui| {
-            let pages = [(Page::Controls, "Controls"), (Page::Panels, "Panels"), (Page::Work, "Work areas"), (Page::Code, "Code")];
+            let pages = [
+                (Page::Controls, "Controls"),
+                (Page::Panels, "Panels"),
+                (Page::Work, "Work areas"),
+                (Page::Code, "Code"),
+                (Page::Window, "Window"),
+            ];
             choice::row(ui, &mut self.page, &pages.map(|(page, name)| choice::Choice::new(page, name)));
             if self.page != Page::Controls {
                 return;

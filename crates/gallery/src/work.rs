@@ -235,7 +235,8 @@ impl Desk {
         p.rect_filled(view.rect, 0.0, BACKGROUND);
         let sheet = view.part_to_screen(PICTURE);
         kiln_controls::colour::checker(p, sheet.intersect(view.rect), gap::M, CONTROL, DOCK);
-        p.image(id, sheet, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), egui::Color32::WHITE);
+        let as_it_is = egui::Color32::WHITE; // not a role: a picture keeps its colours
+        p.image(id, sheet, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), as_it_is);
         grid(p, view, PICTURE, vec2(20.0, 20.0), faded(TEXT, 40));
         for (n, dot) in self.paper.dots.iter().enumerate() {
             let edge = if self.picked.contains(&n) { Stroke::new(SELECTED_EDGE, ACCENT) } else { Stroke::new(BORDER, SHADOW) };

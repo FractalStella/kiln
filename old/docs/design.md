@@ -65,32 +65,6 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
 
 
-## Shortcuts
-Every 3D view uses the same keys and axes (owner, 2026-12-22): W, E, R show the move, rotate and scale gizmo, and Y is up. The keys, axis names and axis colours are in `gfx::gfx3d::gizmo` (`mode_key`, `mode_for_key`, `AXIS_NAMES`, `axis_color`): use them, never write the letters again. Q and E fly the camera only while the right button is held.
-Every module lists its actions and keys as `ui::actions::Action`s, grouped in a `ui::key_list::KeyList` that stands in the registry `modules::key_lists`. F1 (`ui/help.rs`) is the one place that shows them, for every module, beside the help topics, and changes any of them; no module has a help window or a page of keys of its own. Choices are saved Kiln-wide in shortcuts.json by `ui/keymap.rs`, whose `RESERVED` list is the fixed keys below plus the shell's. Tooltips, menu labels and F1 read keys from `ui::keymap` or the list (`tip`, `row`), never hard-code them; F1 and tooltips show every shortcut of an action ("Delete / Backspace"), menus and buttons the first; hints still written by hand in a module whose code looks for its default keys (`Runs::InTab`) are turned into the user's keys where they are drawn (`key_list::shown`).
-The defaults differ per module, like the standard apps of its field (Habits, above); the code that reads, shows and changes them is one. Only these keys mean the same in every module (plus the shell's own: Ctrl+K, Ctrl+P or F3 command palette, Ctrl+Tab and Ctrl+Shift+Tab next and previous module, Ctrl+W close, Alt+Enter fullscreen, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
-
-| Keys | Does |
-|---|---|
-| Ctrl+Z / Ctrl+Y (also Ctrl+Shift+Z) | Undo / redo |
-| Ctrl+S / Ctrl+Shift+S | Save / save as |
-| Ctrl+O | Open |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
-| F1 | Help and shortcuts, starting at this module |
-
-Defaults for a module whose field has no stronger habit (a module follows its field instead when it differs, and says so in its note):
-
-| Keys | Usual meaning | Example of a module that differs |
-|---|---|---|
-| Ctrl+N | New file | Paint: a new canvas in the open project, as painting apps do. Notes: a new note in the open file (`Tab::claims_new_key`) |
-| Ctrl+D | Duplicate | Paint: deselect, as in painting apps |
-| Ctrl+A | Select all | A 3D module may add things, as modelling apps do |
-| Ctrl+F | Find | |
-| Delete | Delete the selection | |
-| F2 | Rename | |
-| Esc | Cancel, or clear the selection | |
-| Shift while dragging | Constrain (straight lines, keep proportions) | |
-
 ## Colours
 Moved to `docs/design.md` at the root, with the text sizes, the gaps, the sizes of bars and controls, and the key caps.
 

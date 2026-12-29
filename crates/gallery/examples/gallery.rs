@@ -15,12 +15,13 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions { viewport: window, ..Default::default() };
     let start = |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {
         kiln_look::apply(&cc.egui_ctx);
-        // `-- panels`, `-- work`, `-- nodes` and `-- code` open it there.
+        // `-- panels`, `-- work`, `-- nodes`, `-- code` and `-- window` open it there.
         let word = std::env::args().nth(1).unwrap_or_default();
         let mut gallery = Gallery::on(match word.as_str() {
             "panels" => Page::Panels,
             "work" | "nodes" => Page::Work,
             "code" => Page::Code,
+            "window" => Page::Window,
             _ => Page::Controls,
         });
         if word == "nodes" {

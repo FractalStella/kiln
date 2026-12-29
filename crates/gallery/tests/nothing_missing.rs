@@ -1,15 +1,17 @@
-//! The gallery has every control, panel, bar, work area and part of the code editor: one that was added to
-//! `kiln_controls`, `kiln_panels`, `kiln_work` or `kiln_code` and not to the gallery fails here.
+//! The gallery has every control, panel, bar, work area, and part of the code editor and of the window: one that was added to
+//! `kiln_controls`, `kiln_panels`, `kiln_work`, `kiln_code` or `kiln_commands` and not to the gallery fails here.
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// What is not on the page, and why.
 const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("asks about the keyboard or moves it", &["keyboard::pressed", "keyboard::is_taken", "keyboard::select_from"]),
+    ("asks about the keys of an action", &["hear::is_held", "keys::is_recording", "keys::record"]),
+    ("the search opened by typing", &["Search::with"]),
     ("what the code editor says about itself, on the page too", &["keyboard::types_in"]),
     (
         "a rule that other controls are made with",
-        &["field::with_text_selection", "scroll::bars_beside", "tip::card", "window::still", "steady::draw_again"],
+        &["field::with_text_selection", "scroll::bars_beside", "tip::card", "window::still", "dialog::dim", "steady::draw_again"],
     ),
     ("an id, which nobody sees", &["Dialog::id", "Field::id", "Fold::id", "Menu::id", "Window::id"]),
     ("a door to egui's own", &["Field::with", "Window::order", "Window::frame"]),
@@ -143,7 +145,10 @@ fn the_gallery_has_every_control() {
     let read = |path: &PathBuf| without_comments(&fs::read_to_string(path).unwrap());
     let page: String = files(&here.join("src")).iter().map(read).collect();
     let mut all = Vec::new();
-    for path in ["../controls/src", "../panels/src", "../work/src", "../code/src"].iter().flat_map(|folder| files(&here.join(folder))) {
+    for path in ["../controls/src", "../panels/src", "../work/src", "../code/src", "../commands/src"]
+        .iter()
+        .flat_map(|folder| files(&here.join(folder)))
+    {
         all.extend(ways(&path, &read(&path)));
     }
     assert!(all.len() > 150, "only {} found", all.len());
