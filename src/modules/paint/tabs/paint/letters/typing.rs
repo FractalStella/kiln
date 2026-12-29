@@ -183,6 +183,8 @@ impl Paint {
             *at = [at[0] + x * by, at[1] + y * by];
         };
         match key {
+            // With a selection the key erases inside it.
+            Key::Backspace if self.pick.sel.is_some() => return false,
             Key::ArrowLeft => nudge(-1.0, 0.0),
             Key::ArrowRight => nudge(1.0, 0.0),
             Key::ArrowUp => nudge(0.0, -1.0),

@@ -213,10 +213,14 @@ pub struct Lettering {
     pub sheet: Option<panels::Sheet>,
     /// Words and bubbles, the lowest first. Bubbles that touch melt into one.
     pub blocks: Vec<Block>,
+    /// The layer's pixels were turned, flipped or resized since they were made from this, so the next edit makes all of them
+    /// again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
 }
 
 /// The largest index up to `i` where `s` can be cut.
-fn cut_at(s: &str, i: usize) -> usize {
+pub fn cut_at(s: &str, i: usize) -> usize {
     (0..=i.min(s.len())).rev().find(|i| s.is_char_boundary(*i)).unwrap_or(0)
 }
 
@@ -355,7 +359,7 @@ impl Block {
 
 impl Lettering {
     pub fn of(block: Block) -> Lettering {
-        Lettering { sheet: None, blocks: vec![block] }
+        Lettering { blocks: vec![block], ..Lettering::default() }
     }
     pub fn blank(&self) -> bool {
         self.sheet.is_none() && self.blocks.iter().all(|b| b.blank() && b.bubble.is_none())

@@ -123,7 +123,7 @@ fn only_what_changed_is_drawn_again() {
     a.at = [10.0, 10.0];
     let mut b = block("two");
     b.at = [10.0, 120.0];
-    let old = Lettering { sheet: None, blocks: vec![a, b] };
+    let old = Lettering { sheet: None, blocks: vec![a, b], stale: false };
     let mut new = old.clone();
     new.blocks[1].rewrite("too");
     let c = changed(&old, &new, PAGE);
@@ -134,7 +134,7 @@ fn only_what_changed_is_drawn_again() {
 #[test]
 fn panels_show_the_art_and_cover_the_rest() {
     let sheet = Page { panels: vec![Panel::rect([50.0, 50.0], [150.0, 150.0])], line: 4.0, ink: RED, ..Page::default() };
-    let px = drawn(&Lettering { sheet: Some(sheet), blocks: vec![] });
+    let px = drawn(&Lettering { sheet: Some(sheet), blocks: vec![], stale: false });
     assert_eq!(px[100 * 300 + 100][3], 0);
     assert_eq!(px[100 * 300 + 50], RED);
     assert_eq!(px[10 * 300 + 10], [255; 4]);
@@ -144,7 +144,7 @@ fn panels_show_the_art_and_cover_the_rest() {
 fn a_click_finds_the_block() {
     let mut b = block("two");
     b.at = [10.0, 120.0];
-    let t = Lettering { sheet: None, blocks: vec![block("one"), b] };
+    let t = Lettering { sheet: None, blocks: vec![block("one"), b], stale: false };
     assert_eq!(block_at(&t, [50.0, 70.0]), Some(0));
     assert_eq!(block_at(&t, [20.0, 150.0]), Some(1));
     assert_eq!(block_at(&t, [290.0, 10.0]), None);

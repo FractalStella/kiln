@@ -6,7 +6,7 @@ use super::{Doc, Paint, Tool};
 use crate::gfx::lettering::layout::laid;
 use crate::gfx::lettering::panels::Sheet;
 use crate::gfx::lettering::styles::Style;
-use crate::gfx::lettering::{Align, Block, Fit, Look, Pt, Warp, draw, fonts};
+use crate::gfx::lettering::{Align, Block, Fit, Look, Pt, Warp, cut_at, draw, fonts};
 use eframe::egui::{self, Pos2};
 
 mod bubble_rows;
@@ -120,7 +120,7 @@ impl Letters {
     }
     /// Lets go of the block. The next one starts with its look, its effects and its kind of bubble.
     fn unpick(&mut self) {
-        (self.at, self.seen, self.typing, self.grip) = (None, None, false, None);
+        (self.at, self.seen, self.typing, self.grip, self.waiting) = (None, None, false, None, false);
         let b = &mut self.block;
         let look = b.look().clone();
         *b = Block { words: String::new(), turn: 0.0, warp: Warp::None, bend: 0.0, ..std::mem::take(b) };
@@ -139,7 +139,7 @@ impl Letters {
         }
     }
     fn pick(&mut self, uid: u32, n: usize) {
-        (self.at, self.seen, self.typing, self.grip) = (Some((uid, n)), None, false, None);
+        (self.at, self.seen, self.typing, self.grip, self.waiting) = (Some((uid, n)), None, false, None, false);
         self.auto_size = false;
     }
     fn type_at(&mut self, caret: usize) {
@@ -246,7 +246,8 @@ impl Paint {
         }
         if self.text.looked != Some(now) {
             self.text.looked = Some(now);
-            let count = d.stack.list[d.stack.active].text.as_ref().map_or(0, |t| t.blocks.len());
+            let layer = &d.stack.list[d.stack.active];
+            let count = layer.text.as_ref().filter(|_| layer.shown).map_or(0, |t| t.blocks.len());
             if count > 0 && self.text.at.is_none() {
                 self.text.pick(now, count - 1);
             }
@@ -293,12 +294,15 @@ impl Paint {
         };
         if t.seen.as_ref() != Some(now) {
             (t.block, t.seen) = (now.clone(), Some(now.clone()));
-            let end = t.block.words.len();
-            (t.caret, t.anchor) = (t.caret.min(end), t.anchor.min(end));
+            (t.caret, t.anchor) = (cut_at(&t.block.words, t.caret), cut_at(&t.block.words, t.anchor));
         } else if new_colour && colour[3] > 0 {
             t.restyle(|l| l.ink = colour);
         }
         let coming = |b: &Block| b.spans.iter().any(|s| matches!(fonts::state(&s.look.font), fonts::State::Coming));
+        if layer.lock_pos && t.block.at != now.at {
+            t.block.at = now.at;
+            self.status = "This layer's position is locked: unlock it in the Layers panel to move its words".into();
+        }
         let changed = t.block != *now;
         let arrived = t.waiting && !coming(&t.block);
         if changed && layer.lock_pixels {

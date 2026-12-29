@@ -157,3 +157,20 @@ fn typing_after_the_first_key_matches_a_full_redraw() {
     stack.retext(&mut live, layer("Hi"), false);
     assert_eq!(live.px, paint(&layer("Hi"), 200, 120));
 }
+
+/// A flip turns the pixels and not the settings, so the next edit leaves nothing of the flipped words behind, also after
+/// an undo.
+#[test]
+fn an_edit_after_a_flip_leaves_no_ghost() {
+    use super::super::super::ops;
+    use super::super::rulers::Remap;
+    let (mut stack, mut live) = Stack::with_background(200, 60, vec![255; 200 * 60 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    stack.reshape(&mut live, ("mirror", "Flip vertical"), Remap::flip_v(60), ops::flip_v);
+    let want = paint(&layer("Ho"), 200, 60);
+    stack.retext(&mut live, layer("Ho"), true);
+    assert_eq!(live.px, want);
+    assert!(stack.undo(&mut live));
+    stack.retext(&mut live, layer("Ho"), true);
+    assert_eq!(live.px, want);
+}

@@ -150,7 +150,8 @@ impl Paint {
         }
         match e {
             Event::PointerButton { pos, button: button @ (PointerButton::Primary | PointerButton::Secondary), pressed: true, .. }
-                if inside =>
+                // Alt picks a colour, unless a handle is there.
+                if inside && (!mods.alt || self.letter_handle(*pos).is_some()) =>
             {
                 self.letter_press(d, *pos, *button == PointerButton::Secondary, mods.shift);
                 true

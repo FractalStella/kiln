@@ -280,13 +280,25 @@ fn make(id: &str, bold: bool, italic: bool) -> Option<Ready> {
             let bytes = shelf().made.get(name)?.bytes.clone()?;
             from_bytes(bytes.to_vec(), 0).map(drawn)
         }
-        ("file", path) => from_bytes(std::fs::read(path).ok()?, 0).map(drawn),
+        ("file", path) => from_bytes(font_file(path)?, 0).map(drawn),
         ("pc", name) => {
             let all = shelf().computer.clone()?;
             cut(all.get(name)?)
         }
         _ => None,
     }
+}
+
+/// The bytes of a font file a document names. The document may come from anyone, so nothing is read from other computers
+/// (a network share), nor from what is no ordinary file, nor more than a font can be.
+fn font_file(path: &str) -> Option<Vec<u8>> {
+    /// Fonts with every Chinese, Japanese and Korean letter are around 100 MB.
+    const MOST: u64 = 256 << 20;
+    if path.starts_with(r"\\") || path.starts_with("//") {
+        return None;
+    }
+    let about = std::fs::metadata(path).ok()?;
+    if !about.is_file() || about.len() > MOST { None } else { std::fs::read(path).ok() }
 }
 
 fn find(id: &str, bold: bool, italic: bool) -> Option<Ready> {

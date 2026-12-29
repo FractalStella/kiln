@@ -2,6 +2,7 @@
 //! two with a gutter between, and an edge that is moved takes the edges across its gutter along.
 use super::path::{Area, Cover, Path, PathBuilder, closed, stroked, wobbled};
 use super::{Ink, Pt};
+use crate::util::geom::inside_polygon;
 use serde::{Deserialize, Serialize};
 
 /// One panel, its corners in order.
@@ -125,17 +126,6 @@ fn turning(pts: &[Pt]) -> f32 {
     (0..pts.len()).map(|n| cross(pts[n], pts[(n + 1) % pts.len()])).sum()
 }
 
-fn inside(pts: &[Pt], p: Pt) -> bool {
-    let mut odd = false;
-    for n in 0..pts.len() {
-        let (a, b) = (pts[n], pts[(n + 1) % pts.len()]);
-        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
-            odd = !odd;
-        }
-    }
-    odd
-}
-
 /// How far `p` is from the line between `a` and `b`.
 fn away(p: Pt, a: Pt, b: Pt) -> f32 {
     let (d, q) = (sub(b, a), sub(p, a));
@@ -216,7 +206,7 @@ impl Panel {
         Panel::new(vec![min, [max[0], min[1]], max, [min[0], max[1]]])
     }
     pub fn holds(&self, p: Pt) -> bool {
-        inside(&self.pts, p)
+        inside_polygon(p, self.pts.iter().copied())
     }
     pub fn middle(&self) -> Pt {
         let n = self.pts.len().max(1) as f32;

@@ -27,14 +27,14 @@ pub(super) fn colour(ui: &mut Ui, ink: &mut Ink, name: &str, tip: &str) {
     kit::prop_row(ui, name, tip, |ui| crate::ui::colour::button(ui, ink).on_hover_text(tip));
 }
 
-/// A tile with a picture of `b`, named `name`: True when it was clicked.
-pub(super) fn tile(ui: &mut Ui, previews: &mut previews::Previews, b: &Block, name: &str, picked: bool) -> egui::Response {
+/// A tile with a picture of `b`, named `name` in its `group` of tiles: True when it was clicked.
+pub(super) fn tile(ui: &mut Ui, previews: &mut previews::Previews, b: &Block, (group, name): (&str, &str), picked: bool) -> egui::Response {
     /// What stands behind a preview: black and white letters both show on it.
     const PLATE: egui::Color32 = egui::Color32::from_rgb(150, 150, 154); // not a role: a neutral ground for any ink
     let (r, resp) = kit::hand_drawn_selected(ui, THUMB, Sense::click(), name, picked);
     let scale = ui.ctx().pixels_per_point();
     let px = (r.size() * scale).round();
-    let t = previews.block(ui.ctx(), name, b, (px.x as i32, px.y as i32));
+    let t = previews.block(ui.ctx(), &format!("{group}/{name}"), b, (px.x as i32, px.y as i32));
     ui.painter().rect_filled(r, size::GAP_S, PLATE);
     ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
     if picked || resp.hovered() {
@@ -139,7 +139,7 @@ impl Letters {
                 let mut b = plain.clone();
                 s.put(&mut b);
                 let own = n.checked_sub(styles::ready().len());
-                let resp = tile(ui, &mut self.previews, &b, &s.name, false);
+                let resp = tile(ui, &mut self.previews, &b, ("style", &s.name), false);
                 if resp.clicked() {
                     pick = Some(s.clone());
                 }
@@ -407,7 +407,7 @@ impl Letters {
                 if warp == Warp::Curve {
                     b.curve = curve_under(&b);
                 }
-                if tile(ui, &mut self.previews, &b, name, self.block.warp == warp).clicked() {
+                if tile(ui, &mut self.previews, &b, ("warp", name), self.block.warp == warp).clicked() {
                     pick = Some(warp);
                 }
             }

@@ -533,6 +533,7 @@ impl PixBuf {
             self.undo.push(Entry::Tiles(vec![]));
         }
         if r.is_empty() || d.len() != (r.w * r.h * 4) as usize {
+            self.trim();
             return;
         }
         let kept: std::collections::HashSet<(i32, i32)> = match self.undo.last() {
@@ -546,6 +547,7 @@ impl PixBuf {
             self.undo_bytes += new.iter().map(|t| t.2.len()).sum::<usize>();
             t.extend(new);
         }
+        self.trim();
         let px = self.in_colours(r.w, r.h, d.to_vec());
         self.write_region(r, &px);
         self.mark(r);

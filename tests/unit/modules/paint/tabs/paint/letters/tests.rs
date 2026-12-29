@@ -84,12 +84,12 @@ fn shots_paint_lettering() {
             bubble("Run for it!", [880.0, 640.0], Shape::Shout, [-20.0, 150.0]),
             bubble("I wonder", [860.0, 880.0], Shape::Cloud, [-90.0, 70.0]),
         ];
-        Lettering { sheet: None, blocks }
+        Lettering { blocks, ..Lettering::default() }
     };
     let page = {
         let mut sheet = panels::Sheet::sized(1000.0, 1000.0);
         sheet.arrange(&panels::LAYOUTS[12], 1000.0, 1000.0);
-        Lettering { sheet: Some(sheet), blocks: vec![bubble("Panels!", [300.0, 180.0], Shape::Oval, [60.0, 110.0])] }
+        Lettering { sheet: Some(sheet), blocks: vec![bubble("Panels!", [300.0, 180.0], Shape::Oval, [60.0, 110.0])], stale: false }
     };
     for (name, tool, panel, made) in [("paint_text", Tool::Text, TEXT, words), ("paint_panels", Tool::Panel, PANELS, page)] {
         crate::test_support::shots::window(name, |gpu, rs| {

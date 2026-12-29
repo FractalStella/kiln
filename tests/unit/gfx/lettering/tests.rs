@@ -58,7 +58,7 @@ fn it_reads_back_what_it_wrote() {
     let mut b = block("Bang");
     styles::ready()[6].put(&mut b);
     b.bubble = Some(bubble::Bubble::of(bubble::Shape::Shout));
-    let t = Lettering { sheet: Some(panels::Sheet::sized(800.0, 1200.0)), blocks: vec![b] };
+    let t = Lettering { sheet: Some(panels::Sheet::sized(800.0, 1200.0)), blocks: vec![b], stale: false };
     let text = serde_json::to_string(&t).unwrap();
     assert_eq!(serde_json::from_str::<Lettering>(&text).unwrap(), t);
 }

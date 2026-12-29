@@ -32,7 +32,7 @@ impl Letters {
         ui.horizontal_wrapped(|ui| {
             for (shape, name) in SHAPES {
                 let b = empty(ui, Bubble::of(shape));
-                if tile(ui, &mut self.previews, &b, name, now == Some(shape)).clicked() {
+                if tile(ui, &mut self.previews, &b, ("bubble", name), now == Some(shape)).clicked() {
                     pick = Some(shape);
                 }
             }

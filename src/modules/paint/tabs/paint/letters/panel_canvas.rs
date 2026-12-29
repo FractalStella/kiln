@@ -65,6 +65,8 @@ impl Paint {
             return false;
         }
         match key {
+            // With a selection the key erases inside it.
+            Key::Backspace if self.pick.sel.is_some() => return false,
             Key::Escape => self.text.panel = None,
             Key::Backspace => self.panel_want(d, Want::DeletePanel),
             _ => return false,
@@ -115,7 +117,7 @@ impl Paint {
             return self.panel_sync(d);
         }
         let sheet = self.text.sheet.clone();
-        d.stack.add_text(&mut d.buf, Lettering { sheet: Some(sheet.clone()), blocks: vec![] });
+        d.stack.add_text(&mut d.buf, Lettering { sheet: Some(sheet.clone()), ..Lettering::default() });
         (self.text.sheet_of, self.text.sheet_seen) = (Some(d.stack.list[d.stack.active].uid), Some(sheet));
         Self::mark_changed(d);
     }
@@ -172,10 +174,7 @@ impl Paint {
             return false;
         }
         match e {
-            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, .. } if inside => {
-                self.panel_press(d, *pos, mods.shift);
-                true
-            }
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, .. } if inside => self.panel_press(d, *pos, mods),
             Event::PointerButton { button: PointerButton::Secondary, pressed: true, .. } if self.text.hold.is_some() => {
                 // The other button gives the drag up.
                 self.text.hold = None;
@@ -197,16 +196,22 @@ impl Paint {
         }
     }
 
-    fn panel_press(&mut self, d: &mut Doc, pos: Pos2, shift: bool) {
+    /// False when the press is not the tool's: Alt picks a colour away from the borders.
+    fn panel_press(&mut self, d: &mut Doc, pos: Pos2, mods: Modifiers) -> bool {
         self.panel_sync(d);
         let (_, p) = self.snapped(d, self.to_texel(pos), self.to_texel_f(pos), None);
         let (p, near) = (Pt::from(p), GRAB / self.view.zoom);
-        let picked = self.text.panel;
+        let mut picked = self.text.panel;
         let mut hit = self.text.sheet_of.and_then(|_| self.text.sheet.hit(p, near, picked));
+        if mods.alt && !matches!(hit, Some((_, Part::Corner(_) | Part::Edge(_)))) {
+            return false;
+        }
         if hit.is_none()
             && let Some((k, h)) = topmost(d, |t| t.sheet.as_ref()?.hit(p, near, None))
         {
             d.stack.switch(&mut d.buf, k);
+            // The panel picked was another page's.
+            (self.text.panel, picked) = (None, None);
             self.panel_sync(d);
             hit = Some(h);
         }
@@ -216,18 +221,19 @@ impl Paint {
         t.hold = Some(match hit {
             Some((n, Part::Corner(k))) => Hold::Corner { n, k, was: was() },
             Some((n, Part::Edge(e))) => Hold::Edge { n, e, was: was() },
-            Some((n, Part::Inside)) => match picked.filter(|a| shift && *a != n) {
+            Some((n, Part::Inside)) => match picked.filter(|a| mods.shift && *a != n) {
                 Some(a) => {
                     // Shift+click joins the panel to the picked one.
                     t.sheet.merge(a, n);
                     t.panel = Some(if n < a { a - 1 } else { a });
                     self.panel_sync(d);
-                    return;
+                    return true;
                 }
                 None => Hold::Cut { from: p, to: p, n },
             },
             None => Hold::Draw { from: p, to: p },
         });
+        true
     }
 
     fn panel_drag(&mut self, d: &Doc, pos: Pos2, mods: Modifiers) {

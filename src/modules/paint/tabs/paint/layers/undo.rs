@@ -486,6 +486,10 @@ impl Stack {
         if let Some((scale, shift)) = place.frame() {
             self.reframe(scale, shift);
         }
+        // The next edit of a text layer makes all its pixels again: these only look like its settings.
+        for t in self.every_layer().filter_map(|l| l.text.as_mut()) {
+            t.stale = true;
+        }
         for r in self.every_layer().filter_map(|l| l.rulers.as_mut()) {
             r.follow(&place, size, (live.w, live.h));
         }

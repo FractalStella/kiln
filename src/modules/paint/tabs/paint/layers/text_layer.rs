@@ -83,7 +83,8 @@ impl Stack {
     /// for the whole edit; when that step is no longer the last one, a new one starts. Does nothing on a layer that is not
     /// a text layer, or whose pixels are locked. The settings it has already make all its pixels again, for a font that
     /// has arrived since.
-    pub fn retext(&mut self, live: &mut PixBuf, t: TextLayer, undo: bool) {
+    pub fn retext(&mut self, live: &mut PixBuf, mut t: TextLayer, undo: bool) {
+        t.stale = false;
         let here = &self.list[self.active];
         let (uid, Some(old)) = (here.uid, here.text.clone().filter(|_| !here.lock_pixels)) else { return };
         let undo = undo || !matches!(self.history.last(), Some((Step::Text(u, _), _)) if *u == uid);
@@ -95,7 +96,7 @@ impl Stack {
             self.track(true);
         }
         let all = area_of(live.full());
-        let mut area = if old == t {
+        let mut area = if old == t || old.stale {
             draw::area(&t, all).union(live.drawn_area().map(area_of).unwrap_or_default())
         } else {
             draw::changed(&old, &t, all)
