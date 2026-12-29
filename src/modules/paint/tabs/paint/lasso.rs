@@ -1,6 +1,6 @@
 use super::buf::{PixBuf, Rect};
-use super::fields;
 use super::ops::Img;
+use crate::gfx::fields;
 use rayon::prelude::*;
 use std::sync::Arc;
 

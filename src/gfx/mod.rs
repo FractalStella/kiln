@@ -3,6 +3,8 @@ pub mod box_blur;
 pub mod brush;
 pub mod colour_blend;
 pub mod colour_map;
+pub mod fields;
+pub mod flats;
 pub mod gfx3d;
 pub mod gpu;
 pub mod lettering;
