@@ -1,0 +1,188 @@
+//! Tests of `project-data/`: nothing that a document uses gets lost.
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use kiln_base::files::files_in;
+use kiln_project::data::{self, FOLDER};
+use kiln_project::document::{Document, open, save};
+use kiln_project::entries::Entries;
+use kiln_project::project::Project;
+
+/// A document with one piece of data, which is made from a number.
+fn document(seed: u32, size: usize) -> Document {
+    let mut entries = Entries::default();
+    let mut next = u64::from(seed) + 1;
+    let random = || {
+        next = next.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (next >> 56) as u8
+    };
+    entries.add("sound.wav", std::iter::repeat_with(random).take(size).collect());
+    Document { kind: "music".into(), kiln_version: "1.0.0".parse().unwrap(), entries }
+}
+
+fn project() -> (tempfile::TempDir, Project) {
+    let at = tempfile::tempdir().unwrap();
+    let project = Project::create_in(at.path(), "Game").unwrap();
+    (at, project)
+}
+
+fn packs(project: &Project) -> Vec<PathBuf> {
+    files_in(&project.folder.join(FOLDER), |_| false, |file| file.extension().is_some_and(|extension| extension == "kblob"))
+}
+
+/// What Kiln does before a commit.
+fn trim(project: &Project) {
+    data::with(project, |data| data.trim_and_seal(&HashSet::new())).unwrap();
+}
+
+fn is_whole(path: &Path, document: &Document) -> bool {
+    open(path).is_ok_and(|opened| opened.missing.is_empty() && opened.document == *document)
+}
+
+#[test]
+fn half_a_piece_after_a_crash_is_cut_off() {
+    let (_at, project) = project();
+    let [one, two] = [1, 2].map(|n| (project.folder.join(format!("{n}.kmusic")), document(n, 5000)));
+    save(&one.0, &one.1).unwrap();
+    let pack = packs(&project).remove(0);
+    let good = fs::read(&pack).unwrap();
+    for end in [vec![0; 700], good[48..1000].to_vec()] {
+        fs::write(&pack, [good.clone(), end].concat()).unwrap();
+        assert!(is_whole(&one.0, &one.1));
+        assert_eq!(fs::read(&pack).unwrap(), good);
+    }
+    save(&two.0, &two.1).unwrap();
+    assert!(is_whole(&one.0, &one.1) && is_whole(&two.0, &two.1));
+    assert_eq!(packs(&project), [pack]);
+}
+
+#[test]
+fn a_pack_that_is_gone_does_not_count_as_there() {
+    let (_at, project) = project();
+    let (path, document) = (project.folder.join("a.kmusic"), document(1, 5000));
+    save(&path, &document).unwrap();
+    // As after switching to a branch without it.
+    fs::remove_file(packs(&project).remove(0)).unwrap();
+    save(&path, &document).unwrap();
+    assert!(is_whole(&path, &document));
+}
+
+#[test]
+fn a_damaged_piece_is_noticed_and_stored_again() {
+    let (_at, project) = project();
+    let (path, document) = (project.folder.join("a.kmusic"), document(1, 5000));
+    save(&path, &document).unwrap();
+    data::with(&project, |data| data.seal()).unwrap();
+    let pack = packs(&project).remove(0);
+    let mut bytes = fs::read(&pack).unwrap();
+    bytes[2000] ^= 1;
+    fs::write(&pack, bytes).unwrap();
+    assert_eq!(open(&path).unwrap().missing.len(), 1);
+    save(&path, &document).unwrap();
+    assert!(is_whole(&path, &document));
+}
+
+#[test]
+fn a_commit_takes_only_what_is_used() {
+    let (_at, project) = project();
+    let path = |name: &str| project.folder.join(name);
+    for n in 1..=5 {
+        save(&path("a.kmusic"), &document(n, 5000)).unwrap();
+    }
+    save(&path("clash.kmusic"), &document(6, 5000)).unwrap();
+    let text = fs::read_to_string(path("clash.kmusic")).unwrap();
+    fs::write(path("clash.kmusic"), format!("<<<<<<< HEAD\n{text}=======\n{{}}\n>>>>>>> other\n")).unwrap();
+    trim(&project);
+    // The first one is in the safety copy.
+    let pack = packs(&project).remove(0);
+    let size = fs::metadata(&pack).unwrap().len();
+    assert!((15_000..15_300).contains(&size), "{size}");
+    assert!(is_whole(&path("a.kmusic"), &document(5, 5000)));
+    fs::write(path("clash.kmusic"), text).unwrap();
+    assert!(is_whole(&path("clash.kmusic"), &document(6, 5000)));
+    let copy = files_in(&project.folder.join(".kiln/backups"), |_| false, |_| true).remove(0);
+    fs::copy(copy, path("back.kmusic")).unwrap();
+    assert!(is_whole(&path("back.kmusic"), &document(1, 5000)));
+
+    let sealed = fs::read(&pack).unwrap();
+    save(&path("new.kmusic"), &document(7, 5000)).unwrap();
+    assert_eq!((fs::read(&pack).unwrap(), packs(&project).len()), (sealed, 2), "it never changes again");
+    fs::remove_file(path("new.kmusic")).unwrap();
+    trim(&project);
+    assert_eq!(packs(&project), [pack], "a pack without anything in it goes");
+}
+
+#[test]
+fn a_commit_keeps_what_git_still_needs() {
+    let (_at, project) = project();
+    let path = project.folder.join("a.kmusic");
+    save(&path, &document(1, 5000)).unwrap();
+    let stash = fs::read(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    let also = kiln_project::pieces::names_in(&stash).collect();
+    data::with(&project, |data| data.trim_and_seal(&also)).unwrap();
+    fs::write(&path, stash).unwrap();
+    assert!(is_whole(&path, &document(1, 5000)));
+}
+
+#[test]
+fn a_full_pack_is_followed_by_another() {
+    let (_at, project) = project();
+    let (path, document) = (project.folder.join("a.kmusic"), document(1, 56 << 20));
+    save(&path, &document).unwrap();
+    let sizes: Vec<_> = packs(&project).iter().map(|pack| fs::metadata(pack).unwrap().len()).collect();
+    assert!(sizes.len() == 2 && sizes.iter().all(|size| *size <= 48 << 20), "{sizes:?}");
+    assert!(is_whole(&path, &document));
+}
+
+#[test]
+fn lost_pieces_come_back_from_git() {
+    let (_at, project) = project();
+    let git = |arguments: &[&str]| {
+        let who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+        let done = Command::new("git").arg("-C").arg(&project.folder).args(who).args(arguments).output().unwrap();
+        assert!(done.status.success(), "{done:?}");
+    };
+    let (path, document) = (project.folder.join("a.kmusic"), document(1, 5000));
+    save(&path, &document).unwrap();
+    trim(&project);
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "one"]);
+    git(&["rm", "-q", "-r", FOLDER]);
+    git(&["commit", "-q", "-m", "two"]);
+    assert_eq!(packs(&project).len(), 0);
+    assert!(is_whole(&path, &document));
+    assert_eq!(packs(&project).len(), 1);
+}
+
+#[test]
+fn two_kilns_can_save_and_commit_at_once() {
+    const FOLDER_OF_OTHER: &str = "KILN_TEST_PROJECT";
+    let work = |project: &Project, first: u32| {
+        for n in 0..25 {
+            save(&project.folder.join(format!("{}.kmusic", first + n % 5)), &document(first + n, 3000)).unwrap();
+            if n % 4 == 0 {
+                trim(project);
+            }
+        }
+    };
+    // This test starts itself as the other Kiln.
+    if let Some(folder) = std::env::var_os(FOLDER_OF_OTHER) {
+        return work(&Project::open(Path::new(&folder)).unwrap(), 1000);
+    }
+    let (_at, project) = project();
+    let mut other = Command::new(std::env::current_exe().unwrap());
+    other.args(["--exact", "two_kilns_can_save_and_commit_at_once"]).env(FOLDER_OF_OTHER, &project.folder);
+    let mut other = other.spawn().unwrap();
+    work(&project, 0);
+    assert!(other.wait().unwrap().success());
+    for first in [0, 1000] {
+        for n in 0..5 {
+            assert!(is_whole(&project.folder.join(format!("{}.kmusic", first + n)), &document(first + n + 20, 3000)), "{first} {n}");
+        }
+    }
+}

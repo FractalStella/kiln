@@ -1,0 +1,47 @@
+{
+  "kiln": "paint",
+  "format": 3,
+  "version": "0.33.0-beta.9",
+  "project": "00112233445566778899aabbccddeeff",
+  "entries": {
+    "doc.json": {
+      "json": {
+        "name": "Hero",
+        "layers": [
+          {
+            "z": 1,
+            "a": 0.1
+          }
+        ]
+      }
+    },
+    "layer/1.png": {
+      "picture": {
+        "h": 40,
+        "tile": 256,
+        "tiles": [
+          [
+            0,
+            0,
+            "26ede67c0202902139f43efb21c02d36"
+          ],
+          [
+            256,
+            0,
+            "182ebc66ca4bf60ba67045b8d04c9917"
+          ]
+        ],
+        "w": 300
+      }
+    },
+    "note.txt": {
+      "text": "Hello"
+    },
+    "sound.wav": {
+      "blob": [
+        "5b4e1cf8fb4e7f0c157c3b4bd1e616a3"
+      ],
+      "size": 999
+    }
+  }
+}

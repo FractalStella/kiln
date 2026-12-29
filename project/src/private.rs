@@ -55,6 +55,17 @@ impl Project {
         Ok(copy)
     }
 
+    /// Makes a safety copy of a file, unless there is one that is younger than `time`. For a file that is saved often.
+    pub fn back_up_every(&self, time: Duration, owner: &str, path: &Path) -> Result<()> {
+        let Ok(inside) = path.strip_prefix(&self.folder) else { return Ok(()) };
+        let is_new = |folder: &Path| made_at(folder).is_some_and(|made| made.elapsed().is_ok_and(|age| age < time));
+        let mut copies = fs::read_dir(self.backups(owner)?)?.flatten().map(|entry| entry.path());
+        if path.is_file() && !copies.any(|folder| is_new(&folder) && folder.join(inside).exists()) {
+            self.back_up(owner, path)?;
+        }
+        Ok(())
+    }
+
     /// Takes a file or folder out of the project, and tells where it is now. To delete something so that it can come back.
     pub fn put_aside(&self, owner: &str, path: &Path) -> Result<PathBuf> {
         let aside = self.place_for_copy(owner, path)?;
