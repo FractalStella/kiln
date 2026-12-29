@@ -80,12 +80,14 @@ impl Repo<'_> {
         spare(self.folder, "HEAD", &onto, "rebase")?;
         spare_each(self.folder, &range, "rebase")?;
         let count = Git::at(self.folder, ["rev-list", "--count", "--no-merges", &range]).text()?;
-        self.files.before_change()?;
-        let done = self.rebase_steps(&onto);
-        if done.is_err() && in_terminal(self.folder).is_some() {
-            self.rebase_step(&["--abort"])?;
-        }
-        done.map(|()| count.trim().parse().unwrap_or(0))
+        let job = || {
+            let done = self.rebase_steps(&onto);
+            if done.is_err() && in_terminal(self.folder).is_some() {
+                self.rebase_step(&["--abort"])?;
+            }
+            done
+        };
+        self.or_as_before(job).map(|()| count.trim().parse().unwrap_or(0))
     }
 
     /// Runs a rebase to its end, and puts files together at each commit that git cannot make by itself.
@@ -96,9 +98,11 @@ impl Repo<'_> {
             if open.is_empty() || !self.combine(open)?.is_empty() {
                 return fail("The commits of both branches clash, so nothing was changed. Merge the branch instead");
             }
-            self.files.before_commit()?;
             // A commit that brings nothing any more is left out.
             let is_empty = Git::at(self.folder, ["diff", "--cached", "--quiet"]).works();
+            if !is_empty {
+                self.files.before_commit()?;
+            }
             step = self.rebase_step(&[if is_empty { "--skip" } else { "--continue" }])?;
         }
         if step.status.success() { Ok(()) } else { Err(why(&step)) }

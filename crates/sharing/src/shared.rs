@@ -68,6 +68,14 @@ impl Files for Shared<'_> {
         in_git::before_change(self.project).map_err(failed)
     }
 
+    fn put_aside(&self) -> Result<()> {
+        in_git::put_aside(self.project).map_err(failed)
+    }
+
+    fn bring_back(&self) -> Result<()> {
+        in_git::bring_back(self.project).map_err(failed)
+    }
+
     fn before_commit(&self) -> Result<()> {
         in_git::before_commit(self.project).map_err(failed)
     }

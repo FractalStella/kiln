@@ -4,8 +4,9 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io::{Error, Result};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use kiln_base::files::files_in;
 use kiln_git::history::{commit_id, has_commits};
 use kiln_git::run::Git;
 use kiln_project::project::Project;
@@ -70,6 +71,43 @@ pub fn before_change(project: &Project) -> Result<()> {
         git(project, &["checkout", "-q", "HEAD", "--"], &[pack])?;
     }
     Ok(())
+}
+
+/// Keeps a second name for the packs that git does not know, before a job that can put them into a commit and then give that
+/// commit up. Stored work can need them. Call `before_change` first.
+pub fn put_aside(project: &Project) -> Result<()> {
+    // From a Kiln that did not end well.
+    bring_back(project)?;
+    for pack in names(project, &["ls-files", "--others", "--exclude-standard", "-z"])? {
+        let (from, to) = (project.folder.join(&pack), aside(project).join(&pack));
+        fs::create_dir_all(to.parent().unwrap_or(Path::new("")))?;
+        // A link takes no time and no space. Not every disk has them.
+        if fs::hard_link(&from, &to).is_err() {
+            fs::copy(from, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts the packs of `put_aside` back that are gone.
+pub fn bring_back(project: &Project) -> Result<()> {
+    let folder = aside(project);
+    if !folder.is_dir() {
+        return Ok(());
+    }
+    for file in files_in(&folder, |_| false, |_| true) {
+        let place = project.folder.join(file.strip_prefix(&folder).unwrap_or(&file));
+        if !place.exists() {
+            fs::create_dir_all(place.parent().unwrap_or(Path::new("")))?;
+            fs::rename(file, place)?;
+        }
+    }
+    fs::remove_dir_all(folder)
+}
+
+/// Where `put_aside` keeps them.
+fn aside(project: &Project) -> PathBuf {
+    project.folder.join(".kiln/state/project/packs")
 }
 
 /// Whether commits that the server does not have use pieces that are in no commit. `git commit -a` in a terminal does that: it

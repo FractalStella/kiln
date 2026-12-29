@@ -233,3 +233,62 @@ fn a_staged_drawing_keeps_its_data() {
     ben.terminal(&["checkout", "--", "a.kpaint"]);
     ben.assert_drawn("a.kpaint", &[(1, 10)]);
 }
+
+#[test]
+fn a_job_that_gives_up_keeps_the_data_of_stored_work() {
+    let (_at, ben, _ana) = team(|ben| {
+        ben.draw("a.kpaint", &[(1, 10), (2, 20)]);
+        ben.write("a.txt", "1\n");
+    });
+    let shared = ben.shared();
+    let git = shared.git();
+    git.new_branch("side").unwrap();
+    // The first commit can be put together, and the second one clashes.
+    ben.draw("a.kpaint", &[(1, 11), (2, 20)]);
+    ben.commit("Drawing");
+    ben.write("a.txt", "side\n");
+    ben.commit("Text");
+    git.switch("main").unwrap();
+    ben.draw("a.kpaint", &[(1, 10), (2, 21)]);
+    ben.write("a.txt", "main\n");
+    ben.commit("Main");
+    git.switch("side").unwrap();
+    ben.draw("stored.kpaint", &[(7, 70)]);
+    git.store("Later").unwrap();
+    let packs = || kiln_base::files::files_in(&ben.at("project-data"), |_| false, |_| true);
+    let before = packs();
+
+    assert!(git.rebase("main").is_err());
+    assert_eq!(packs(), before);
+    ben.write("a.txt", "again\n");
+    ben.commit("Again");
+    let mut list = steps(&ben.project.folder, 3).unwrap();
+    list.swap(1, 2);
+    assert!(git.rewrite(&list).is_err());
+    assert_eq!(packs().len(), before.len());
+    // A program of the user that refuses every commit.
+    ben.write(".git/hooks/commit-msg", "#!/bin/sh\nexit 1\n");
+    #[cfg(unix)]
+    std::fs::set_permissions(ben.at(".git/hooks/commit-msg"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert!(git.revert("HEAD").is_err());
+    assert!(!ben.at(".kiln/state/project/packs").exists());
+    std::fs::remove_file(ben.at(".git/hooks/commit-msg")).unwrap();
+    // git forgets commits that nothing leads to one day.
+    ben.terminal(&["reflog", "expire", "--expire=now", "refs/heads/side", "HEAD"]);
+    ben.terminal(&["gc", "-q", "--prune=now"]);
+    let id = git.stored().unwrap()[0].id.clone();
+    git.take_back(&id).unwrap();
+    ben.assert_drawn("stored.kpaint", &[(7, 70)]);
+}
+
+#[test]
+fn data_comes_back_from_a_commit_that_nothing_leads_to() {
+    let at = tempfile::tempdir().unwrap();
+    let ben = alone(at.path());
+    ben.draw("a.kpaint", &[(1, 10)]);
+    ben.commit("Drawing");
+    ben.terminal(&["reset", "-q", "--hard", "HEAD~1"]);
+    ben.terminal(&["checkout", "HEAD@{1}", "--", "a.kpaint"]);
+    ben.commit("The drawing again");
+    ben.assert_drawn("a.kpaint", &[(1, 10)]);
+}

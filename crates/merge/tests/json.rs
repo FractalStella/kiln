@@ -65,6 +65,8 @@ fn a_position_is_merged_number_by_number() {
 fn names_that_both_added_stand_side_by_side() {
     assert_eq!(whole(json!(["a", "b"]), json!(["a", "b", "mine"]), json!(["theirs", "a"])), json!(["theirs", "a", "mine"]));
     assert_eq!(whole(json!(["a"]), json!(["a", "x"]), json!(["a", "y"])), json!(["a", "x", "y"]));
+    let links = merged(json!({"l": [1, 2]}), json!({"l": [3, 2]}), json!({"l": [1, 3]}));
+    assert_eq!(links, (json!({"l": [3, 2]}), vec!["l".into()]), "never the same one twice");
     assert_eq!(merged(json!({"l": ["a"]}), json!({"l": ["x"]}), json!({"l": ["y"]})), (json!({"l": ["x"]}), vec!["l".into()]));
 }
 
@@ -90,6 +92,16 @@ fn a_file_keeps_how_it_was_written() {
     for mine in ["{\"a\":  2}", "{\"a\":123456789012345678901234567890}", "{\r\n  \"a\": 2\r\n}", "not json", "3"] {
         assert_eq!(merge("x.json", Some(b"{\"a\":1}"), mine.as_bytes(), b"{\"a\":3}", |_| vec![]), None, "{mine}");
     }
+}
+
+#[test]
+fn other_types_of_json_and_long_lists_are_no_problem() {
+    let done = merge("a.json", Some(b"{}"), b"[1]", br#"{"kiln_version":"1.0.0"}"#, |_| vec![]).unwrap();
+    assert_eq!((done.bytes, done.clashes.len()), (b"[1]".to_vec(), 1));
+    let list = |from: u32, to: u32| Value::from((from..to).map(|id| json!({"id": id})).collect::<Vec<_>>());
+    let start = std::time::Instant::now();
+    assert_eq!(whole(list(1000, 9000), list(0, 9000), list(1000, 10_000)), list(0, 10_000));
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
 }
 
 #[test]

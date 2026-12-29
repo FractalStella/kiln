@@ -109,7 +109,6 @@ impl Repo<'_> {
     /// everything is as before.
     fn replay(&self, job: &str, id: &str, message: &str, clash: &str) -> Result<String> {
         self.author()?;
-        self.files.before_change()?;
         let job = self.as_me(&[job, "--no-commit", id])?;
         let work = || {
             let started = job.bytes();
@@ -126,12 +125,14 @@ impl Repo<'_> {
             clear_busy(self.folder)?;
             self.commit_staged(message, &[])
         };
-        let done = work();
-        if done.is_err() {
-            Git::at(self.folder, ["reset", "-q", "--hard", "HEAD"]).bytes()?;
-            clear_busy(self.folder)?;
-        }
-        done
+        self.or_as_before(|| {
+            let done = work();
+            if done.is_err() {
+                Git::at(self.folder, ["reset", "-q", "--hard", "HEAD"]).bytes()?;
+                clear_busy(self.folder)?;
+            }
+            done
+        })
     }
 
     /// Checks that a commit can be undone or copied. Gives its name, and that of what was before it.

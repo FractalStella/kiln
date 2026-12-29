@@ -22,6 +22,17 @@ pub trait Files {
         Ok(())
     }
 
+    /// Called before a job that makes commits and can still give up, such as a rebase. What git does not know in the own folders
+    /// can go into one of these commits, and would be deleted with it.
+    fn put_aside(&self) -> Result<()> {
+        Ok(())
+    }
+
+    /// Called after such a job, whether it worked or not. What `put_aside` found is there again.
+    fn bring_back(&self) -> Result<()> {
+        Ok(())
+    }
+
     /// Called before each commit that Kiln makes, to stage what the files in it need.
     fn before_commit(&self) -> Result<()> {
         Ok(())
@@ -141,6 +152,15 @@ impl Repo<'_> {
             return fail(format!("A git {name} is not finished. End it in a terminal first"));
         }
         if busy(self.folder) { fail("Finish or cancel the merge first") } else { Ok(()) }
+    }
+
+    /// Runs a job that makes commits and can still give up.
+    pub(crate) fn or_as_before<T>(&self, job: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.files.before_change()?;
+        self.files.put_aside()?;
+        let done = job();
+        let back = self.files.bring_back();
+        done.and_then(|done| back.map(|()| done))
     }
 
     /// Refuses before the first commit.

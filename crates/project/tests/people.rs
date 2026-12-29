@@ -29,6 +29,9 @@ fn adding_someone_who_is_there_fills_in_what_is_missing() {
     let rae = &people.0[0];
     assert_eq!((rae.name.as_str(), rae.email.as_str(), rae.github.as_str()), ("Rae", "rae@example.com", "@raeito"));
     assert_ne!(rae.colour, people.0[1].colour);
+    // Two people with one name.
+    people.add(person("Sam", "a@x", ""));
+    assert_eq!((people.add(person("Sam", "b@x", "")), people.add(person("sam", "", "sam"))), (3, 2));
 }
 
 #[test]

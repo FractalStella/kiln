@@ -68,14 +68,21 @@ impl Person {
 impl People {
     /// Finds someone by their name, e-mail or name on GitHub, in capitals or not. The author of a commit is one of these.
     pub fn who(&self, text: &str) -> Option<&Person> {
-        self.place(text).map(|at| &self.0[at])
+        let wanted = plain(text);
+        let is = |value: &String| plain(value) == wanted;
+        self.0.iter().find(|person| !wanted.is_empty() && [&person.github, &person.email, &person.name].into_iter().any(is))
     }
 
     /// Adds someone, or fills in what is not known yet about someone who is there. Gives their place in the list.
     pub fn add(&mut self, mut person: Person) -> usize {
-        // The name comes last: two people can share one.
-        let known = [&person.github, &person.email, &person.name].into_iter().find_map(|text| self.place(text));
-        if let Some(at) = known {
+        let is_same = |own: &str, other: &str| !plain(own).is_empty() && plain(own) == plain(other);
+        let differ = |own: &str, other: &str| !plain(own).is_empty() && !plain(other).is_empty() && plain(own) != plain(other);
+        // Two people can share a name.
+        let is_them = |own: &Person| {
+            let is_other = differ(&own.github, &person.github) || differ(&own.email, &person.email);
+            is_same(&own.github, &person.github) || is_same(&own.email, &person.email) || (is_same(&own.name, &person.name) && !is_other)
+        };
+        if let Some(at) = self.0.iter().position(is_them) {
             self.0[at].fill(person);
             return at;
         }
@@ -84,13 +91,6 @@ impl People {
         }
         self.0.push(person);
         self.0.len() - 1
-    }
-
-    /// Where someone is in the list.
-    fn place(&self, text: &str) -> Option<usize> {
-        let wanted = plain(text);
-        let is = |value: &String| plain(value) == wanted;
-        self.0.iter().position(|person| !wanted.is_empty() && [&person.github, &person.email, &person.name].into_iter().any(is))
     }
 }
 

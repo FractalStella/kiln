@@ -157,7 +157,7 @@ impl Data {
             return Ok(());
         }
         // Without an answer from git they stay missing, and the document opens with what is there.
-        let list = Git::at(&self.project, ["rev-list", "--all", "--objects", "--", FOLDER]).text().unwrap_or_default();
+        let list = Git::at(&self.project, ["rev-list", "--all", "--reflog", "--objects", "--", FOLDER]).text().unwrap_or_default();
         for (id, _) in list.lines().filter_map(|line| line.split_once(' ')).filter(|(_, path)| has_ext(Path::new(path), &[EXTENSION])) {
             if wanted.is_empty() {
                 break;

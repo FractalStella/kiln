@@ -66,16 +66,17 @@ impl Repo<'_> {
         };
         let base = self.known(&format!("{}^", oldest.id))?;
         spare_each(self.folder, &format!("{base}..HEAD"), "change")?;
-        self.files.before_change()?;
-        Git::at(self.folder, ["switch", "-q", "--detach", &base]).bytes()?;
-        let done = steps.iter().try_for_each(|step| self.make_again(step, &base));
-        if done.is_err() {
-            clear_busy(self.folder)?;
-            Git::at(self.folder, ["reset", "-q", "--hard"]).bytes()?;
-            Git::at(self.folder, ["switch", "-q", &branch]).bytes()?;
-            return done;
-        }
-        Git::at(self.folder, ["switch", "-q", "-C", &branch]).bytes().map(|_| ())
+        self.or_as_before(|| {
+            Git::at(self.folder, ["switch", "-q", "--detach", &base]).bytes()?;
+            let done = steps.iter().try_for_each(|step| self.make_again(step, &base));
+            if done.is_err() {
+                clear_busy(self.folder)?;
+                Git::at(self.folder, ["reset", "-q", "--hard"]).bytes()?;
+                Git::at(self.folder, ["switch", "-q", &branch]).bytes()?;
+                return done;
+            }
+            Git::at(self.folder, ["switch", "-q", "-C", &branch]).bytes().map(|_| ())
+        })
     }
 
     /// Makes one commit again, on top of those before it.

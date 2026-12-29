@@ -23,7 +23,7 @@ pub fn merge_file(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Mer
     }
     let mut merge = Merge::default();
     let mut whole = merge.values(base.and_then(read).as_ref(), &own, &their, "");
-    if let Some(version) = larger_version(&own["kiln_version"], &their["kiln_version"]) {
+    if let Some(version) = larger_version(&own["kiln_version"], &their["kiln_version"]).filter(|_| whole.is_object()) {
         whole["kiln_version"] = version;
         merge.clashes.retain(|place| place != "kiln_version");
     }
@@ -145,21 +145,28 @@ impl Merge {
         if let Some(key) = key_of_all([old, mine, theirs]) {
             return self.keyed(old, mine, theirs, key, place);
         }
+        // Links to other things each stay there once. Two changes that each keep to that can break it together.
+        let is_twice = |merged: &[Value]| is_set(mine) && is_set(theirs) && !is_set(merged) && merged.iter().all(|item| !item.is_f64());
         // A position or a colour: the place of each number says what it is.
         let is_row = |list: &[Value]| list.len() == mine.len() && list.iter().all(is_number);
         if base.is_some() && [old, mine, theirs].into_iter().all(is_row) {
             let mut inside = Merge::default();
             let numbers = old.iter().zip(mine.iter().zip(theirs));
-            let merged = numbers.map(|(old, (mine, theirs))| inside.values(Some(old), mine, theirs, place)).collect();
-            if !inside.clashes.is_empty() {
+            let merged: Vec<_> = numbers.map(|(old, (mine, theirs))| inside.values(Some(old), mine, theirs, place)).collect();
+            if !inside.clashes.is_empty() || is_twice(&merged) {
                 self.clash(place);
+                return if is_twice(&merged) { mine.into() } else { merged };
             }
             return merged;
         }
         // As a text with an item on each line.
         let text = |list: &[Value]| list.iter().map(|item| format!("{item}\n")).collect::<String>();
         let merged = diff::merge(&text(old), &text(mine), &text(theirs));
-        if let Some(merged) = merged.and_then(|text| text.lines().map(|line| serde_json::from_str(line).ok()).collect()) {
+        if let Some(merged) = merged.and_then(|text| text.lines().map(|line| serde_json::from_str(line).ok()).collect::<Option<Vec<_>>>()) {
+            if is_twice(&merged) {
+                self.clash(place);
+                return mine.into();
+            }
             return merged;
         }
         // Names or numbers that both added at the same end. Something that both replaced is not an addition.
@@ -191,27 +198,29 @@ impl Merge {
             let inside: Inside = &mut |merge, b, m, t, place| merge.values(b, m, t, place);
             merge.one(old.get(&id), own.get(&id), their.get(&id), &under(place, &id), inside)
         };
-        let mut whole: Vec<_> = first.iter().filter_map(|item| one(self, item)).collect();
-        let is_in = |list: &[Value], item: &Value| list.iter().any(|other| name(other, key) == name(item, key));
+        let mut whole: Vec<_> = first.iter().filter_map(|item| Some((name(item, key), one(self, item)?))).collect();
+        let ids = |list: &[Value]| -> HashSet<String> { list.iter().map(|item| name(item, key)).collect() };
+        let (in_first, in_second) = (ids(first), ids(second));
         let mut before: Option<String> = None;
         for item in second {
-            if !is_in(first, item)
+            let id = name(item, key);
+            if !in_first.contains(&id)
                 && let Some(new) = one(self, item)
             {
-                let after = before.as_ref().and_then(|before| whole.iter().position(|item| name(item, key) == *before));
+                let after = before.as_ref().and_then(|before| whole.iter().rposition(|(id, _)| id == before));
                 let mut at = match before {
                     Some(_) => after.map_or(whole.len(), |at| at + 1),
                     None => 0,
                 };
                 // What the first one added in the same place comes first.
-                while whole.get(at).is_some_and(|item| !is_in(base, item) && !is_in(second, item)) {
+                while whole.get(at).is_some_and(|(id, _)| !old.contains_key(id) && !in_second.contains(id)) {
                     at += 1;
                 }
-                whole.insert(at, new);
+                whole.insert(at, (id.clone(), new));
             }
-            before = Some(name(item, key));
+            before = Some(id);
         }
-        whole
+        whole.into_iter().map(|(_, item)| item).collect()
     }
 }
 
