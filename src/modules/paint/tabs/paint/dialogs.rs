@@ -151,6 +151,7 @@ impl Paint {
                         let (stack, live) = layers::Stack::with_background(w, h, fill);
                         self.canvases.docs.insert(id, self.doc_from(id, rev, stack, live));
                     }
+                    self.canvases.fresh.insert(id);
                     self.park(doc);
                 }
             },
@@ -234,6 +235,21 @@ impl Paint {
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Delete { id });
+                }
+            }
+            Dialog::Blanks(mut rows) => {
+                let form = dialog::Dialog::new("Delete blank canvases").main("Delete");
+                let answer = form.show(ctx, |ui, buttons| {
+                    self.blank_rows(ui, &mut rows);
+                    let n = rows.iter().filter(|r| r.goes).count();
+                    buttons.main(crate::util::text::pl(format!("Delete {n} canvas(es)")));
+                    buttons.off_when(n == 0, "Tick a canvas first");
+                });
+                if answer == Answer::Main {
+                    self.delete_blanks(cx, doc, &rows);
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::Blanks(rows));
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {

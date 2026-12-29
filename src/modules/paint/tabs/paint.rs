@@ -24,6 +24,7 @@ mod aids;
 mod anim;
 mod app_file;
 mod assist_ui;
+mod blanks;
 mod blurs;
 mod board;
 mod board_files;
@@ -175,6 +176,7 @@ impl Paint {
             wheel: self.col.wheel,
             kit: Some(self.kit.clone()),
             open: self.canvases.open.clone(),
+            fresh: self.canvases.fresh.clone(),
             main: self.main_canvas(),
             board_on: self.board.board_on,
             board_pos: self.board.board_pos.clone(),
@@ -317,6 +319,8 @@ enum Dialog {
     Delete {
         id: u32,
     },
+    /// The project's blank canvases, to pick which go (blanks.rs).
+    Blanks(Vec<blanks::Row>),
     Import {
         name: String,
         img: Img,
@@ -350,6 +354,8 @@ struct Saved {
     kit: Option<tool_kit::ToolKit>,
     /// The canvases with a tab, in order (QA-0121).
     open: Vec<u32>,
+    /// Canvases made here and never drawn on (blanks.rs).
+    fresh: std::collections::BTreeSet<u32>,
     main: Option<u32>,
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
     board_on: bool,
@@ -381,6 +387,7 @@ impl Default for Saved {
             wheel: Default::default(),
             kit: None,
             open: vec![],
+            fresh: Default::default(),
             main: None,
             board_on: false,
             board_pos: Default::default(),
@@ -596,6 +603,9 @@ impl Tab for Paint {
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
+        self.take_mail(cx);
+        self.forget_used(cx);
+        self.drop_closed_blanks(cx);
         if self.preview_tab(ui, cx) {
             return;
         }
@@ -885,6 +895,7 @@ impl Tab for Paint {
             self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.canvases.open = s.open;
+            self.canvases.fresh = s.fresh;
             self.canvases.main = s.main;
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;

@@ -122,7 +122,10 @@ impl Paint {
         self.canvases.main = self.canvases.main.filter(|id| ids.contains(id));
         if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
             // The checker of a new model or level is no canvas anyone made: Paint starts empty instead of on it.
-            self.canvases.cur = cx.shared.textures.iter().find(|t| !crate::gfx::scene3d::is_starter_texture(t)).map(|t| t.id);
+            // One with a tab first, so that a deleted canvas does not open one that was put away.
+            let mut there = cx.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)).map(|t| t.id).peekable();
+            let first = there.peek().copied();
+            self.canvases.cur = there.find(|id| self.canvases.open.contains(id)).or(first);
             self.reset_view_state();
         }
         self.tidy_tabs(&ids);
@@ -196,6 +199,9 @@ impl Paint {
         self.canvases.thumbs.clear();
         self.canvases.refs.clear();
         self.canvases.open.clear();
+        self.canvases.fresh.clear();
+        self.canvases.closed.clear();
+        self.canvases.taken.clear();
         self.canvases.main = None;
         self.canvases.linked = None;
         self.canvases.export_name = None;
@@ -234,7 +240,7 @@ impl Paint {
         self.pick.xform = None;
         self.pick.crop = None;
         self.pick.sels.clear();
-        if matches!(self.dialog, Some(Dialog::Rename { .. } | Dialog::Delete { .. })) {
+        if matches!(self.dialog, Some(Dialog::Rename { .. } | Dialog::Delete { .. } | Dialog::Blanks(_))) {
             self.dialog = None;
         }
         self.canvases.cur = None;
