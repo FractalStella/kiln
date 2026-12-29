@@ -1,6 +1,6 @@
 //! Tests of the JSON that goes into git.
 
-use kiln_project::json::to_text;
+use kiln_documents::document_text::to_text;
 use serde_json::{Value, json};
 
 #[test]

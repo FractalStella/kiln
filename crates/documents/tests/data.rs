@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use kiln_base::files::files_in;
-use kiln_project::data::{self, FOLDER};
-use kiln_project::document::{Document, open, save};
-use kiln_project::entries::Entries;
+use kiln_documents::data::{self, FOLDER};
+use kiln_documents::document::{Document, open, save};
+use kiln_documents::entries::Entries;
 use kiln_project::project::Project;
 
 /// A document with one piece of data, which is made from a number.
@@ -148,7 +148,7 @@ fn a_commit_keeps_what_git_still_needs() {
     save(&path, &document(1, 5000)).unwrap();
     let stash = fs::read(&path).unwrap();
     fs::remove_file(&path).unwrap();
-    let also = kiln_project::pieces::names_in(&stash).collect();
+    let also = kiln_documents::pieces::names_in(&stash).collect();
     data::with(&project, |data| data.trim_and_seal(&also)).unwrap();
     fs::write(&path, stash).unwrap();
     assert!(is_whole(&path, &document(1, 5000)));

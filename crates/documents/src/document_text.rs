@@ -1,4 +1,5 @@
-//! JSON for files that go into git: the same data always gives the same text, so git shows and merges only real changes.
+//! The text of a document, as JSON that git handles well: the same data always gives the same text, so git shows and merges
+//! only real changes. `serde_json` reads it; this only decides how it is laid out.
 
 use serde_json::{Map, Value};
 

@@ -5,8 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use kiln_base::files::copy_folder;
-use kiln_project::document::{Missing, open, save, save_single};
-use kiln_project::entries::Entries;
+use kiln_documents::document::{Missing, open, save, save_single};
+use kiln_documents::entries::Entries;
 
 #[test]
 fn a_missing_square_comes_back_when_it_is_found() {

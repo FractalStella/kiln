@@ -20,7 +20,7 @@ use walkdir::WalkDir;
 
 use crate::document::{HEADER, header};
 use crate::pieces::{Kind, Name, Pieces, damaged, names_in};
-use crate::project::Project;
+use kiln_project::project::Project;
 
 /// The folder in a project. It goes into git.
 pub const FOLDER: &str = "project-data";

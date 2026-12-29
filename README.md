@@ -31,7 +31,8 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `git/`: runs the `git` program and answers questions about a project: its state, its history, its server's address, texts to merge.
 - `downloads/`: downloads that are checked, several at once with the time left, and the programs Kiln downloads, each version in a folder of its own.
 - `updates/`: finds new versions of Kiln, changes to one at the next start, and goes back when it does not open. It reads one list of versions, whose form is in `crates/updates/src/list.rs`; the scripts that publish Kiln do not write that list yet.
-- `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, the list of projects on this computer, and saving and opening documents, with their pictures and sounds in `project-data/`. Working with others comes next.
+- `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, and the list of projects on this computer. Working with others comes next.
+- `documents/`: saving and opening the documents of a project, with their pictures and sounds in `project-data/`.
 - `game/`: the game of a project. Its settings, putting in it what the user saves in Kiln, scenes (reading them, merging two versions), renames that every file follows, builds, and sending those to itch.io and Steam. It has the one reader for all the engine's text files (`crates/game/src/text.rs`).
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:

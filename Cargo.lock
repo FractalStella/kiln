@@ -1392,6 +1392,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_documents"
+version = "0.0.0"
+dependencies = [
+ "crc32fast",
+ "getrandom 0.4.4",
+ "hex",
+ "image",
+ "kiln_base",
+ "kiln_git",
+ "kiln_pictures",
+ "kiln_project",
+ "rayon",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "walkdir",
+ "zip",
+]
+
+[[package]]
 name = "kiln_downloads"
 version = "0.0.0"
 dependencies = [
@@ -1449,21 +1471,13 @@ dependencies = [
 name = "kiln_project"
 version = "0.0.0"
 dependencies = [
- "crc32fast",
  "getrandom 0.4.4",
- "hex",
- "image",
  "kiln_base",
- "kiln_git",
- "kiln_pictures",
- "rayon",
  "semver",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tempfile",
  "walkdir",
- "zip",
 ]
 
 [[package]]

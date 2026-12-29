@@ -13,10 +13,10 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::data;
+use crate::document_text::to_text;
 use crate::entries::Entries;
-use crate::json::to_text;
 use crate::pieces::{Kind, Loose, Lost, Pieces, damaged, put_together, take_apart};
-use crate::project::{About, Project};
+use kiln_project::project::{About, Project};
 
 /// The first bytes of a file that is not text. They are chosen like those of a PNG, so that every program sees it is not text,
 /// and a transfer that changes line ends shows.
