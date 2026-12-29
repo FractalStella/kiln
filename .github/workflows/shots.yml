@@ -33,14 +33,16 @@ jobs:
           sudo apt-get update || echo "::warning::apt update had errors"
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers
       - uses: dtolnay/rust-toolchain@stable
+      # One cache for the jobs that build the quick tests: release saves it from the linux job of its test runs.
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: linux-quick
           save-if: ${{ github.ref == 'refs/heads/release' }}
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)
         run: cargo fetch --locked
-      # An engine-tests run's artifact, not its cache: a cache is only readable from its own branch and master. The
+      # An engine-tests run's artifact, not its cache: a cache is only readable from its own branch and the default branch. The
       # newest one from release, else the newest from any branch.
       - name: Engine for Forge
         env:

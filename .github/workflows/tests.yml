@@ -55,8 +55,10 @@ jobs:
           sudo apt-get update || echo "::warning::apt update had errors"
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers
       - uses: dtolnay/rust-toolchain@stable
+      # One cache for the jobs that build the quick tests: release saves it from the linux job of its test runs.
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: linux-quick
           save-if: ${{ github.ref == 'refs/heads/release' }}
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
@@ -79,8 +81,10 @@ jobs:
           sudo apt-get update || echo "::warning::apt update had errors"
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers
       - uses: dtolnay/rust-toolchain@stable
+      # One cache for the jobs that build the quick tests: release saves it from the linux job of its test runs.
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: linux-quick
           save-if: ${{ github.ref == 'refs/heads/release' }}
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
