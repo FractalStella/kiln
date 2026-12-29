@@ -160,7 +160,8 @@ fn correct(c: vec3<f32>, kind: u32) -> vec3<f32> {
     case 4u: {
       let k = to_hsl(c);
       // The numbers of colour_map.rs: 128 is as it was.
-      let m = round(row_at(k.x / 360.0) * 255.0) - 128.0;
+      let at = clamp(k.x / 360.0 * 255.0, 0.0, 255.0); let low = floor(at);
+      let m = mix(round(row_at(low / 255.0) * 255.0), round(row_at((low + 1.0) / 255.0) * 255.0), at - low) - 128.0;
       let l = clamp(k.z + m.z / 127.0 * 0.3 * k.y, 0.0, 1.0);
       return bytes(from_hsl(vec3<f32>(k.x + m.x * 0.5, clamp(k.y * (1.0 + m.y / 127.0), 0.0, 1.0), l)));
     }

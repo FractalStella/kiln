@@ -43,3 +43,21 @@ fn colour_by_hue_changes_one_hue_and_leaves_greys() {
     let [r, g, b] = Map::by_hue(&six).at([255, 0, 0]);
     assert!(r.abs_diff(g) < 4 && g == b, "the reds lose their colour: {r} {g} {b}");
 }
+
+/// One step of rounding under a correction must not become a jump, or the GPU and the CPU show different colours.
+#[test]
+fn colour_by_hue_keeps_neighbours_together() {
+    let six = [[30.0, 20.0, 10.0], [0.0, -50.0, 0.0], [-60.0, 0.0, 20.0], [0.0; 3], [10.0, 40.0, -30.0], [0.0, 0.0, 15.0]];
+    let map = Map::by_hue(&six);
+    let apart = |a: [u8; 3], b: [u8; 3]| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap();
+    let (mut far, mut all) = (0, 0);
+    for r in (0..=250).step_by(10) {
+        for g in (0..=250).step_by(10) {
+            for b in (0..=250).step_by(10) {
+                all += 1;
+                far += usize::from(apart(map.at([r, g, b]), map.at([r + 1, g, b])) > 2);
+            }
+        }
+    }
+    assert!(far * 50 < all, "{far} of {all} colours jump");
+}

@@ -120,7 +120,13 @@ impl Map {
             }
             Map::ByHue(t) => {
                 let [h, s, l] = to_hsl(c.map(|v| v as f32 / 255.0));
-                let [turn, vivid, light] = t[to_byte(h / 360.0 * 255.0) as usize].map(|v| v as f32 - AS_IT_WAS);
+                // Between two entries it takes some of both, or colours almost the same would come out apart.
+                let at = (h / 360.0 * 255.0).clamp(0.0, 255.0);
+                let (low, high) = (t[at as usize], t[(at as usize + 1).min(255)]);
+                let [turn, vivid, light]: [f32; 3] = std::array::from_fn(|k| {
+                    let (a, b) = (low[k] as f32, high[k] as f32);
+                    a + (b - a) * at.fract() - AS_IT_WAS
+                });
                 // Greys have no hue, so the paler a colour is the less it gets lighter.
                 let l = (l + light / 127.0 * HUE_LIGHT * s).clamp(0.0, 1.0);
                 from_hsl([h + turn * TURN_STEP, (s * (1.0 + vivid / 127.0)).clamp(0.0, 1.0), l]).map(|v| to_byte(v * 255.0))
