@@ -52,7 +52,7 @@ These never end up in Kiln itself.
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
-| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | the test window that shows every control (`crates/controls/examples/gallery`). Brings winit and glutin (Apache-2.0) and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
+| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | the window of the gallery, which shows every control (`crates/gallery/examples/gallery.rs`). Brings winit and glutin (Apache-2.0) and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
 | egui_kittest | 0.38 | MIT or Apache-2.0 | uses an interface without a window | the tests of the controls: they find a control by its name, click it and type, as a user would |
 
 ## egui with a repair

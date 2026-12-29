@@ -40,7 +40,8 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `merge/`: makes one file of two versions, when two people changed the same document, scene or JSON file. It asks about a picture that both changed, and never mixes them. A module says what it numbers in its documents and what points at it (`crates/merge/src/items.rs`).
 - `sharing/`: a project that several people work on through git. It gives `git/` what the folders above know: how files are merged, and which drawing data a commit needs. It also does the merging for git in a terminal, and puts a project on GitHub.
 - `look/`: how everything looks: colours, sizes, densities, fonts, icons, and what a row or a button looks like in each state. It holds no controls. `docs/design.md` has the rules.
-- `controls/`: everything the user works with: buttons, menus, dialogs, windows, fields, sliders, lists, tabs, tips, the colour picker and the calendar. No other folder makes a control (a test checks it). `cargo run -p kiln_controls --example gallery` opens a window with all of them.
+- `controls/`: everything the user works with: buttons, menus, dialogs, windows, fields, sliders, lists, tabs, tips, the colour picker and the calendar. No other folder makes a control (a test checks it).
+- `gallery/`: one page with every control, to look at and try. A new control goes there too (a test checks it). `cargo run -p kiln_gallery --example gallery` opens it; later Kiln opens it as well, in beta versions only.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.

@@ -93,7 +93,7 @@ Every size and gap has a name in `crates/look/src/sizes.rs`; nothing in between.
 A shortcut is drawn as small keys, one cap for each (`look::keys`): 16 high, with a corner of 3, 4 inside and 2 apart, outlined in the colour of its text. This is the one exception to one style of border: a key looks like a key.
 
 ## Controls
-All of them are in `crates/controls`, and `cargo run -p kiln_controls --example gallery` shows them. Nothing uses egui's own (a test checks it). What is drawn by hand, such as a point of a curve, gets its click and its name from `by_hand`.
+All of them are in `crates/controls`, and the gallery (`crates/gallery`) shows them all: `cargo run -p kiln_gallery --example gallery`. A new control goes in the gallery too; a test fails until it does. Nothing uses egui's own (a test checks it). What is drawn by hand, such as a point of a curve, gets its click and its name from `by_hand`.
 
 - **A name.** Every control has one, also where only an icon shows: it is in the tip and in what a screen reader says.
 - **Off.** What cannot be used now stays where it is, greyed, and its tip says why (`why_off`). It is hidden only when it never applies here.

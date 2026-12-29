@@ -1,0 +1,15 @@
+[package]
+name = "kiln_gallery"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+kiln_controls = { path = "../controls" }
+kiln_look = { path = "../look" }
+
+[dev-dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
+egui_kittest = "0.38.1"

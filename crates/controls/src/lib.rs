@@ -5,7 +5,8 @@
 //!   ([`Button::tip`], [`Button::on_if`], [`Button::why_off`]); a control made of several (a row of choices, a vector, a
 //!   date) is switched off with [`tip::group_on_if`], which asks for the reason too.
 //! - Nothing moves or changes size when it is hovered, pressed, chosen or renamed.
-//! - `examples/gallery` shows them all: `cargo run -p kiln_controls --example gallery`.
+//! - **A new control also goes in the gallery** (`crates/gallery`), the page where all of them can be tried. A test there
+//!   fails until it does. `cargo run -p kiln_gallery --example gallery` opens it.
 
 pub mod button;
 pub mod by_hand;

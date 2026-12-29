@@ -11,5 +11,4 @@ kiln_base = { path = "../base" }
 kiln_look = { path = "../look" }
 
 [dev-dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
 egui_kittest = "0.38.1"

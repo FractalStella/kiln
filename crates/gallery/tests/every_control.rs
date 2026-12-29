@@ -1,18 +1,17 @@
-//! The page of the test window (`examples/gallery`), which has every control: what holds for all of them.
+//! What holds for every control, tried on the gallery, which has them all.
+#[path = "../../controls/tests/common/mod.rs"]
 mod common;
-#[path = "../examples/gallery/page.rs"]
-mod page;
 
 use common::{Screen, harness, seen};
 use egui::accesskit::Role;
 use egui::{Event, Rect, Vec2, vec2};
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{NodeT, Queryable};
+use kiln_gallery::Gallery;
 use kiln_look::Density;
 use kiln_look::sizes::text;
-use page::Page;
 
 /// High enough to have the whole page in sight.
-const SHEET: Vec2 = vec2(1360.0, 1500.0);
+const SHEET: Vec2 = vec2(1360.0, 3600.0);
 const DENSITIES: [Density; 3] = [Density::Compact, Density::Comfortable, Density::Large];
 
 /// The search for faults finds them, or the test below says nothing.
@@ -53,8 +52,8 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
     let mut wrong = Vec::new();
     for density in DENSITIES {
         for width in [330.0, 700.0, SHEET.x] {
-            let mut screen = Screen::sized(vec2(width, 4500.0));
-            let mut page = Page { density, ..Page::default() };
+            let mut screen = Screen::sized(vec2(width, 9000.0));
+            let mut page = Gallery { density, ..Gallery::default() };
             density.apply(&screen.ctx);
             screen.settle(|ui| page.show(ui));
             let (_, out) = screen.output(vec![], |ui| page.show(ui));
@@ -69,7 +68,7 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
 
 #[test]
 fn everything_that_works_has_a_name() {
-    let harness = harness(SHEET, Page::default(), |ui, page: &mut Page| page.show(ui));
+    let harness = harness(SHEET, Gallery::default(), |ui, page: &mut Gallery| page.show(ui));
     let nodes: Vec<_> = harness.root().children_recursive().filter(|node| WORKS.contains(&node.accesskit_node().role())).collect();
     assert!(nodes.len() > 70, "{} controls", nodes.len());
     let nameless: Vec<_> = nodes
@@ -81,14 +80,14 @@ fn everything_that_works_has_a_name() {
 }
 
 /// Where every control stands.
-fn places(harness: &egui_kittest::Harness<'_, Page>) -> Vec<(String, Rect)> {
+fn places(harness: &egui_kittest::Harness<'_, Gallery>) -> Vec<(String, Rect)> {
     let works = |role| WORKS.contains(&role);
     let place = |node: egui_kittest::Node<'_>| (node.accesskit_node().label().unwrap_or_default(), node.rect());
     harness.root().children_recursive().filter(|node| works(node.accesskit_node().role())).map(place).collect()
 }
 
 /// Everything still stands where it was. More may show up, such as the lock of a row under the pointer.
-fn assert_still(harness: &egui_kittest::Harness<'_, Page>, still: &[(String, Rect)], doing: &str) {
+fn assert_still(harness: &egui_kittest::Harness<'_, Gallery>, still: &[(String, Rect)], doing: &str) {
     let now = places(harness);
     let moved: Vec<_> = still.iter().filter(|place| !now.contains(place)).collect();
     assert!(moved.is_empty(), "{doing} moved {moved:?}");
@@ -96,7 +95,7 @@ fn assert_still(harness: &egui_kittest::Harness<'_, Page>, still: &[(String, Rec
 
 #[test]
 fn nothing_moves_under_the_pointer() {
-    let mut harness = harness(SHEET, Page::default(), |ui, page: &mut Page| page.show(ui));
+    let mut harness = harness(SHEET, Gallery::default(), |ui, page: &mut Gallery| page.show(ui));
     let still = places(&harness);
     for (name, place) in &still {
         harness.hover_at(place.center());
@@ -108,14 +107,14 @@ fn nothing_moves_under_the_pointer() {
         // Let go elsewhere, so nothing is clicked.
         harness.hover_at(egui::pos2(1.0, 1.0));
         harness.event(common::button(egui::pos2(1.0, 1.0), false));
-        *harness.state_mut() = Page::default();
+        *harness.state_mut() = Gallery::default();
         harness.run_steps(3);
     }
 }
 
 #[test]
 fn tab_reaches_the_controls_and_space_works_them() {
-    let mut harness = harness(SHEET, Page::default(), |ui, page: &mut Page| page.show(ui));
+    let mut harness = harness(SHEET, Gallery::default(), |ui, page: &mut Gallery| page.show(ui));
     let mut reached = std::collections::HashSet::new();
     for _ in 0..200 {
         harness.key_press(egui::Key::Tab);
@@ -140,10 +139,37 @@ fn tab_reaches_the_controls_and_space_works_them() {
 #[test]
 fn an_event_of_every_kind_leaves_the_page_whole() {
     let mut screen = Screen::sized(SHEET);
-    let mut page = Page::default();
+    let mut page = Gallery::default();
     screen.settle(|ui| page.show(ui));
     for events in [vec![Event::PointerGone], vec![Event::WindowFocused(false)], vec![Event::Copy], vec![Event::Paste("words".into())]] {
         screen.draw(events, |ui| page.show(ui));
     }
     assert_eq!(page.name, "Forest", "nothing was pasted without the keyboard");
+}
+
+/// What the page keeps shut until it is asked for opens too.
+#[test]
+fn what_is_shut_opens_from_the_page() {
+    let openers = [
+        ("Edit", "Duplicate"),
+        ("Card", "Strength"),
+        ("At the pointer", "Duplicate"),
+        ("Ask a name", "Rename the canvas"),
+        ("Ask before deleting", "Delete a canvas"),
+        ("Ask with three answers", "Do not save"),
+        ("Open a window", "Apply"),
+    ];
+    for (opener, inside) in openers {
+        let mut harness = harness(SHEET, Gallery::default(), |ui, page: &mut Gallery| page.show(ui));
+        assert!(harness.query_all_by_label(inside).next().is_none(), "{inside} shows before {opener} is pressed");
+        let at = harness.get_by_label(opener).rect().center();
+        harness.hover_at(at);
+        harness.run_steps(1);
+        for pressed in [true, false] {
+            harness.event(common::button(at, pressed));
+            harness.run_steps(1);
+        }
+        harness.run_steps(5);
+        assert!(harness.query_all_by_label(inside).next().is_some(), "{opener} did not show {inside}");
+    }
 }
