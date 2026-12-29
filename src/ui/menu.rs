@@ -517,6 +517,7 @@ pub(super) fn style(style: &mut egui::Style) {
     style.spacing.scroll.floating_width = size::GAP_S;
     style.spacing.scroll.bar_inner_margin = 0.0;
     style.spacing.scroll.bar_outer_margin = 0.0;
+    style.spacing.scroll.content_margin = egui::Margin::ZERO;
 }
 
 /// The rows, scrolling when they are taller than `height`. Remembers their full height for `place`.
