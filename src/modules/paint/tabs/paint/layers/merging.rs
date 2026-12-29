@@ -1,7 +1,7 @@
 //! Merging layers into one, and its undo and redo: the layers that go wait in "Bring back", tied to the step by `Merge`.
 use super::super::buf::PixBuf;
 use super::settings::Meta;
-use super::{Fill, Layer, Look, Merge, Only, Stack, TextLayer};
+use super::{Layer, Look, Merge, Only, Stack};
 
 impl Stack {
     /// The layer a clipped layer `k` is clipped to: the nearest unclipped entry under it in its folder, None when every one is
