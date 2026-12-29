@@ -27,7 +27,7 @@ mod specs;
 mod sprites;
 mod telling;
 pub use masks::Mask;
-pub use offers::{GROUPS, Group, Offer};
+pub use offers::{GROUPS, Offer};
 pub use specs::{Set, packed};
 pub use sprites::{Places, SPRITE_KEYS};
 

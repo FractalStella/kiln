@@ -213,7 +213,8 @@ fn a_note_is_one_undo_step_however_long() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut b = bench(&gpu, &rs);
     let [_, two] = b.ids();
-    b.h.state_mut().0.add_node(Kind::Note, picture_of(two), None);
+    let note = nodes::GROUPS.iter().flat_map(|g| g.offers).find(|o| o.kind() == Kind::Note).unwrap();
+    b.h.state_mut().0.add_node(note, picture_of(two), None);
     b.h.run_steps(3);
     for letter in ["r", "a", "i", "n"] {
         b.h.event(egui::Event::Text(letter.into()));
