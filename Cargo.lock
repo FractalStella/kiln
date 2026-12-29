@@ -2149,11 +2149,14 @@ dependencies = [
  "kiln_code",
  "kiln_commands",
  "kiln_controls",
+ "kiln_documents",
  "kiln_look",
  "kiln_panels",
  "kiln_project",
  "kiln_saving",
+ "kiln_settings",
  "kiln_undo",
+ "kiln_window",
  "kiln_work",
  "tempfile",
 ]
@@ -2337,6 +2340,26 @@ dependencies = [
  "tempfile",
  "ureq",
  "zip",
+]
+
+[[package]]
+name = "kiln_window"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "kiln_base",
+ "kiln_commands",
+ "kiln_controls",
+ "kiln_documents",
+ "kiln_look",
+ "kiln_project",
+ "kiln_saving",
+ "kiln_settings",
+ "kiln_system",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

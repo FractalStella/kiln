@@ -133,7 +133,7 @@ impl Gallery {
         tabs::strip(ui, |ui| {
             tabs::scroll(ui, "documents", |ui| {
                 for (i, name) in ["Forest.png", "Castle.png"].into_iter().enumerate().filter(|(i, _)| *i != was) {
-                    let doc = tabs::Document { name, open: i == open, unsaved: i == 0, close: (was == 2).then_some("Close") };
+                    let doc = tabs::Document { name, open: i == open, unsaved: i == 0, close: (was == 2).then_some("Close"), window: None };
                     let out = tabs::document(ui, &doc, tabs::icon(Icon::Image));
                     if out.closed {
                         (closed, open) = (i, 1 - i);

@@ -144,8 +144,13 @@ impl<'a, K: Clone + PartialEq> Tabs<'a, K> {
                 for key in open.iter() {
                     let Some(look) = look(key) else { continue };
                     let is_open = current.as_ref() == Some(key) || beside.as_ref() == Some(key);
-                    let tab =
-                        tabs::Document { name: &look.name, open: is_open, unsaved: look.unsaved, close: several.then_some("Close tab") };
+                    let tab = tabs::Document {
+                        name: &look.name,
+                        open: is_open,
+                        unsaved: look.unsaved,
+                        close: several.then_some("Close tab"),
+                        window: None,
+                    };
                     let out = tabs::document(ui, &tab, look.picture);
                     let resp = if look.tip.is_empty() { out.tab } else { tip::titled(out.tab, &look.tip, "") };
                     let mut now = match (out.closed, resp.double_clicked(), resp.clicked()) {

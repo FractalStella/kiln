@@ -47,7 +47,8 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `code/`: the code editor: the text with its carets and its undo (which work without a screen), the words of each language (one table each, `crates/code/src/language.rs`), finding, folding, the small map, and how mistakes, tips and suggestions look. It reads no file, runs no git and knows no language server: a module gives it what to show (`crates/code/src/marks.rs`).
 - `commands/`: what a module can do, each action described once (`crates/commands/src/action.rs`): menus, buttons, tips, the search and the help read it there. It also has the keys the user gave, the keys that are the same in all of Kiln, which action a key runs, the search, the help window, and the page of the settings that changes keys.
 - `saving/`: where files go: the system's own window to choose or save a file, the question where in the project something goes, and the Export button with its card. A module says what it saves and which kinds of folder suit it (`crates/saving/src/save_into.rs`).
-- `gallery/`: every control on one page, every panel and bar on another, the work areas on a third, the code editor on a fourth, and the search, the help, the keys, saving and exporting on a fifth, to look at and try. What is new goes there too (a test checks it). `cargo run -p kiln_gallery --example gallery` opens it; later Kiln opens it as well, in beta versions only.
+- `window/`: the window of Kiln: the top bar, the tabs of modules and of files, modules in windows of their own, opening and saving files, what is not saved yet and the copies kept of it, and the messages. It knows no module: each one says what it is and does what the window asks (`Kind` and `Module` in `crates/window/src/module.rs`), and the program answers the rest (`Program` in `crates/window/src/window.rs`).
+- `gallery/`: every control on one page, every panel and bar on another, the work areas on a third, the code editor on a fourth, and the search, the help, the keys, saving and exporting on a fifth, to look at and try. It can also open the whole window, with pretended modules (`crates/gallery/src/pretend.rs`). What is new goes there too (a test checks it). `cargo run -p kiln_gallery --example gallery` opens it; later Kiln opens it as well, in beta versions only.
 
 Some helpers of `old/` have no copy here, because a crate does the job. A piece that needs one uses the crate directly, and adds it to `docs/dependencies.md` then:
 - XML: `quick-xml` to write and escape it, `roxmltree` to read it. Hex: `hex`. `*.png` patterns: `wildmatch`.
@@ -69,13 +70,14 @@ Run them in the root folder of the repository, on the `architecture` branch.
 | open its page of work areas, with the canvas or the nodes | `cargo run -p kiln_gallery --example gallery -- work`, `-- nodes` |
 | open its page with the code editor | `cargo run -p kiln_gallery --example gallery -- code` |
 | open its page with the search, the help, the keys, saving and exporting | `cargo run -p kiln_gallery --example gallery -- window` |
+| open the whole window of Kiln, with pretended modules | `cargo run -p kiln_gallery --example gallery -- kiln` |
 | run all tests | `cargo test --workspace` |
 | run the tests of one folder, here `crates/panels` | `cargo test -p kiln_panels` |
 | run one test by its name | `cargo test -p kiln_panels name_of_the_test` |
 | look for mistakes that compile | `cargo clippy --workspace --all-targets` |
 | put the code in shape | `cargo fmt --all` |
 
-Kiln itself cannot be started from this branch yet: its window has not moved.
+Kiln itself cannot be started from this branch yet: its window has moved, but the program and its modules have not.
 
 `.github/workflows/rework.yml` runs the tests on Linux and Windows for every push to `architecture`, unless its last commit says `[skip ci]`. Each folder has its own job on each system ("base / Windows"), and the run's page names the tests that failed.
 

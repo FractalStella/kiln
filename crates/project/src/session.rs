@@ -15,8 +15,10 @@ use crate::project::Project;
 pub struct Session {
     /// Each open module, by its id, with its document if it was saved once.
     pub open: Vec<(String, Option<PathBuf>)>,
-    /// The module in front. None for Home.
-    pub active: Option<String>,
+    /// Which of `open` is in front. None for Home.
+    pub active: Option<usize>,
+    /// Which of `open` have a window of their own.
+    pub away: Vec<usize>,
 }
 
 impl Session {

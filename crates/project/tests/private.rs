@@ -112,7 +112,8 @@ fn open_documents_are_found_after_the_project_moved() {
     let outside = at.path().join("notes.knotes");
     let open = |folder: &Path| Session {
         open: vec![("paint".into(), Some(folder.join("art/hero.kpaint"))), ("notes".into(), Some(outside.clone())), ("board".into(), None)],
-        active: Some("paint".into()),
+        active: Some(0),
+        away: vec![1],
     };
     project.save_session(&open(&project.folder)).unwrap();
     assert_eq!(project.session().unwrap(), open(&project.folder));

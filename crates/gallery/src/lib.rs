@@ -14,6 +14,7 @@ mod messages;
 pub mod panels;
 mod pick;
 mod press;
+pub mod pretend;
 mod set;
 pub mod work;
 

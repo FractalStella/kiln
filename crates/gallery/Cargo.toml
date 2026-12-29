@@ -11,11 +11,14 @@ kiln_base = { path = "../base" }
 kiln_code = { path = "../code" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
+kiln_documents = { path = "../documents" }
 kiln_look = { path = "../look" }
 kiln_panels = { path = "../panels" }
 kiln_project = { path = "../project" }
 kiln_saving = { path = "../saving" }
+kiln_settings = { path = "../settings" }
 kiln_undo = { path = "../undo" }
+kiln_window = { path = "../window" }
 kiln_work = { path = "../work" }
 
 [dev-dependencies]

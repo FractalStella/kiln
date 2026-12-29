@@ -161,6 +161,8 @@ pub struct Document<'a> {
     pub unsaved: bool,
     /// The tooltip of the ×; `None` for a tab that cannot be closed now.
     pub close: Option<&'a str>,
+    /// The tooltip of the button that moves it into its own window, or back; `None` for one that has no such button.
+    pub window: Option<&'a str>,
 }
 
 /// What was done to a [`document`] tab.
@@ -169,30 +171,35 @@ pub struct DocumentOut {
     pub tab: Response,
     /// The × or a middle click asked to close it.
     pub closed: bool,
+    /// The button for its own window was clicked.
+    pub window: bool,
 }
 
-/// How wide a document tab is whose name measures `name_w`. Room for the × is kept on every tab that has one, so no
-/// tab moves when the pointer or the open tab does.
-pub fn document_width(name_w: f32, unsaved: bool, closable: bool) -> f32 {
-    let dot = if unsaved { gap::S + DOT } else { 0.0 };
-    let close = if closable { gap::S + ICON } else { 0.0 };
-    gap::M + PICTURE + gap::S + name_w.min(NAME_MAX) + dot + close + gap::M
+/// How wide a document tab is. Room for its buttons is kept on every tab that has them, so no tab moves when the pointer
+/// or the open tab does.
+pub fn document_width(p: &Painter, doc: &Document) -> f32 {
+    let name = words::width(p, doc.name, font(true)).min(NAME_MAX);
+    let dot = if doc.unsaved { gap::S + DOT } else { 0.0 };
+    let buttons = [doc.window, doc.close].iter().flatten().count() as f32 * (gap::S + ICON);
+    gap::M + PICTURE + gap::S + name + dot + buttons + gap::M
 }
 
 /// One document tab; `picture` draws the icon or thumbnail at its start into the given square.
 pub fn document(ui: &mut Ui, doc: &Document, picture: impl FnOnce(&Painter, Rect)) -> DocumentOut {
     let text = words::cut_middle(ui.painter(), doc.name, &font(true), NAME_MAX);
-    let name_w = words::width(ui.painter(), &text, font(true));
-    let w = document_width(name_w, doc.unsaved, doc.close.is_some());
+    let w = document_width(ui.painter(), doc);
     let tab = by_hand::area_chosen(ui, vec2(w, HEADER), Sense::click_and_drag(), doc.name, doc.open);
     let r = tab.rect;
-    let close = doc.close.map(|tip| {
-        let at = Rect::from_center_size(pos2(r.right() - gap::M - ICON / 2.0, r.center().y), vec2(ICON, ICON));
-        // Easier to hit than the × is big.
-        let hit = at.expand(gap::S / 2.0);
-        let resp = by_hand::at(ui, hit, tab.id.with("close"), Sense::click(), tip);
-        (at, resp.on_hover_text(tip))
-    });
+    let mut right = r.right() - gap::M;
+    let mut buttons = Vec::new();
+    for (tip, icon, id) in [(doc.close, Icon::Close, "close"), (doc.window, Icon::PopOut, "window")] {
+        let Some(tip) = tip else { continue };
+        let at = Rect::from_center_size(pos2(right - ICON / 2.0, r.center().y), vec2(ICON, ICON));
+        right = at.left() - gap::S;
+        // Easier to hit than the icon is big.
+        let resp = by_hand::at(ui, at.expand(gap::S / 2.0), tab.id.with(id), Sense::click(), tip).on_hover_text(tip);
+        buttons.push((at, icon, resp));
+    }
     // A document that has just become the open one is scrolled into sight (opened from a tree or a search).
     // Remembered by name, since two can be open beside each other, with the pass that last drew it open: a tab that was
     // closed since then is a new one.
@@ -217,17 +224,38 @@ pub fn document(ui: &mut Ui, doc: &Document, picture: impl FnOnce(&Painter, Rect
     if doc.unsaved {
         p.circle_filled(pos2(name.right() + gap::S + DOT / 2.0, r.center().y), DOT / 2.0, ACCENT);
     }
-    let mut closed = doc.close.is_some() && tab.middle_clicked();
-    if let Some((at, resp)) = close {
+    let mut out = DocumentOut { closed: doc.close.is_some() && tab.middle_clicked(), window: false, tab };
+    for (at, icon, resp) in buttons {
         if doc.open || hovered || resp.has_focus() {
             if resp.hovered() {
                 states::choice(&p, at, State::Hover);
             }
-            Icon::Close.draw(&p, at.center(), ink(false, resp.hovered()));
+            icon.draw(&p, at.center(), ink(false, resp.hovered()));
         }
-        closed |= resp.clicked();
+        let pressed = if icon == Icon::Close { &mut out.closed } else { &mut out.window };
+        *pressed |= resp.clicked();
     }
-    DocumentOut { tab, closed }
+    out
+}
+
+/// Lets the user drag the tabs of a strip to another place, and draws a line where the dragged one lands. When it is let
+/// go: which one it was, and the one it goes in front of, None for the end.
+pub fn dragged<K: Clone + PartialEq>(ui: &Ui, tabs: &[(K, Response)]) -> Option<(K, Option<K>)> {
+    let (moved, resp) = tabs.iter().find(|(_, resp)| resp.dragged() || resp.drag_stopped())?;
+    let at = ui.input(|i| i.pointer.latest_pos())?.x;
+    let next = tabs.iter().find(|(_, resp)| at < resp.rect.center().x);
+    // Beside itself it stays where it is.
+    let from = tabs.iter().position(|(key, _)| key == moved)?;
+    let to = next.map_or(tabs.len(), |(next, _)| tabs.iter().position(|(key, _)| key == next).unwrap_or_default());
+    if to == from || to == from + 1 {
+        return None;
+    }
+    match (resp.drag_stopped(), next) {
+        (true, next) => return Some((moved.clone(), next.map(|(key, _)| key.clone()))),
+        (false, Some((_, next))) => states::drop_line(ui.painter(), next.rect, states::DropEdge::Left),
+        (false, None) => states::drop_line(ui.painter(), tabs.last()?.1.rect, states::DropEdge::Right),
+    }
+    None
 }
 
 /// The usual picture of a document tab: an icon, quieter than the name.

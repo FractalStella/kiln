@@ -151,10 +151,17 @@ fn a_sideways_area_keeps_its_bars_beside_the_content() {
 
 #[test]
 fn a_long_name_does_not_widen_a_tab_past_its_limit_and_marks_have_their_own_room() {
-    let width = tabs::document_width;
-    assert_eq!(width(900.0, false, true), width(5000.0, false, true));
-    assert!(width(40.0, true, false) > width(40.0, false, false));
-    assert!(width(40.0, false, true) > width(40.0, false, false));
+    Screen::sized(vec2(400.0, 300.0)).settle(|ui| {
+        let width = |doc: Document| tabs::document_width(ui.painter(), &doc);
+        let (long, longer) = ("long name ".repeat(20), "long name ".repeat(90));
+        assert_eq!(width(Document { name: &long, ..Document::default() }), width(Document { name: &longer, ..Document::default() }));
+        let plain = Document { name: "Forest", ..Document::default() };
+        assert!(width(Document { unsaved: true, ..plain }) > width(plain));
+        assert!(width(Document { close: Some("Close"), ..plain }) > width(plain));
+        assert!(
+            width(Document { close: Some("Close"), window: Some("Move it"), ..plain }) > width(Document { close: Some("Close"), ..plain })
+        );
+    });
 }
 
 #[test]
@@ -168,7 +175,7 @@ fn the_open_tab_has_the_colour_of_what_it_opens() {
 fn a_click_opens_a_tab_and_its_cross_closes_it() {
     let mut harness = harness(vec2(600.0, 200.0), (0, 0, None), |ui, (opened, closed, panel): &mut (usize, usize, Option<usize>)| {
         tabs::strip(ui, |ui| {
-            let doc = Document { name: "Forest.png", open: false, unsaved: true, close: Some("Close") };
+            let doc = Document { name: "Forest.png", open: false, unsaved: true, close: Some("Close"), window: None };
             let out = tabs::document(ui, &doc, |_, _| ());
             *opened += usize::from(out.tab.clicked());
             *closed += usize::from(out.closed);
