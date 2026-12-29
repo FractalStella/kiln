@@ -422,62 +422,19 @@ pub fn png_rgb(cv: &Canvas) -> Vec<u8> {
     crate::imgfmt::png(cv.w as u32, cv.h as u32, &cv.rgb(), image::ExtendedColorType::Rgb8).unwrap_or_default()
 }
 
-fn idat(png: &[u8]) -> Vec<u8> {
-    let mut out = vec![];
-    let mut i = 8;
-    while i + 8 <= png.len() {
-        let n = u32::from_be_bytes([png[i], png[i + 1], png[i + 2], png[i + 3]]) as usize;
-        let t = &png[i + 4..i + 8];
-        if t == b"IDAT" && i + 8 + n <= png.len() {
-            out.extend_from_slice(&png[i + 8..i + 8 + n]);
-        }
-        i += 12 + n;
-    }
-    out
-}
-pub fn pdf(deck: &Deck, media: &Media, w: usize) -> Vec<u8> {
-    let mut objs: Vec<Vec<u8>> = vec![];
-    let n = deck.slides.len();
-    let page = |k: usize| 3 + k * 3;
-    objs.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
-    let kids: String = (0..n).map(|k| format!("{} 0 R ", page(k))).collect();
-    objs.push(format!("<< /Type /Pages /Kids [{kids}] /Count {n} >>").into_bytes());
-    for k in 0..n {
+/// The deck as a PDF, a page for each slide, `w` pixels wide.
+pub fn pdf(deck: &Deck, media: &Media, w: usize) -> anyhow::Result<Vec<u8>> {
+    use crate::formats::pdf::{Page, Picture, Placed, Reading, write};
+    /// A slide's page, in points.
+    const SIZE: [f32; 2] = [960.0, 540.0];
+    let slides = (0..deck.slides.len()).map(|k| {
         let cv = render(deck, k, media, w);
-        let data = idat(&png_rgb(&cv));
-        objs.push(
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 960 540] /Resources << /XObject << /Im0 {} 0 R >> >> /Contents {} 0 R >>",
-                page(k) + 2,
-                page(k) + 1
-            )
-            .into_bytes(),
-        );
-        let c = b"q 960 0 0 540 0 0 cm /Im0 Do Q";
-        let mut o = format!("<< /Length {} >>\nstream\n", c.len()).into_bytes();
-        o.extend_from_slice(c);
-        o.extend_from_slice(b"\nendstream");
-        objs.push(o);
-        let mut o = format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns {w} >> /Length {} >>\nstream\n", data.len(), h = cv.h).into_bytes();
-        o.extend_from_slice(&data);
-        o.extend_from_slice(b"\nendstream");
-        objs.push(o);
-    }
-    let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut offs = vec![];
-    for (i, o) in objs.iter().enumerate() {
-        offs.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
-        out.extend_from_slice(o);
-        out.extend_from_slice(b"\nendobj\n");
-    }
-    let x = out.len();
-    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
-    for o in offs {
-        out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
-    }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
-    out
+        Picture::lossless(cv.w as u32, cv.h as u32, &cv.rgb())
+    });
+    let pictures = slides.collect::<anyhow::Result<Vec<_>>>()?;
+    let page = |picture| Page { size: SIZE, placed: vec![Placed { picture, at: [0.0, 0.0], size: SIZE, window: None }] };
+    let pages: Vec<Page> = (0..pictures.len()).map(page).collect();
+    Ok(write(&pages, pictures, Reading::default()))
 }
 
 pub use crc32fast::hash as crc32;

@@ -240,6 +240,8 @@ pub(super) struct Canvases {
     pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     /// The file type, JPEG quality, colours and size the Export card opens with: the ones used last.
     pub(super) export_pick: (exporting::Out, u8, file_formats::ExportColour, u32),
+    /// Whether an exported booklet keeps every pixel, at the cost of a larger file.
+    pub(super) export_lossless: bool,
     /// The name typed in the Export card, and the canvas it is for.
     pub(super) export_name: Option<(u32, String)>,
 }

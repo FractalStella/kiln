@@ -1,0 +1,369 @@
+//! How the board's nodes look and what is done in them. A node is drawn in its own small units (`WIDTH` across) and grows
+//! with the zoom like the canvases; it stays upright when the view is turned, so its words can be read.
+use super::links_ui::Want;
+use super::nodes::{COUNTS, Kind, Look, Made, Node};
+use super::*;
+use crate::theme::{self, text};
+use crate::ui::menu;
+
+/// A node's width in its own units.
+const WIDTH: f32 = 220.0;
+pub(super) const HEAD: f32 = 26.0;
+const PAD: f32 = 8.0;
+const ROUND: f32 = 6.0;
+const SWATCHES_ACROSS: usize = 4;
+const SWATCH: f32 = 34.0;
+const BAR: f32 = 12.0;
+const RAMP_ROW: f32 = 22.0;
+const MATCH_ROW: f32 = 40.0;
+const LINE: f32 = 18.0;
+/// The body of a node with nothing to show, and the least a note has.
+const EMPTY: f32 = 44.0;
+/// How many characters of a note fit on a line, at least.
+const NOTE_LINE: usize = 26;
+const GRIP: f32 = 12.0;
+/// A node this small on screen is only a picture: its words would not be read.
+const WORDS_FROM: f32 = 0.45;
+/// How narrow and how wide a node can be made, in board pixels.
+const WIDTHS: [i32; 2] = [32, 8192];
+
+/// How many points on screen one of the node's own units is.
+pub(super) fn unit(node: ERect) -> f32 {
+    node.width() / WIDTH
+}
+
+fn font(size: f32, k: f32) -> egui::FontId {
+    egui::FontId::proportional(size * k)
+}
+
+fn solid([r, g, b]: [u8; 3]) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+impl Paint {
+    /// A node's height in its own units, for what it shows now.
+    fn node_height(&self, node: &Node) -> f32 {
+        let body = match (node.kind, self.joined.nodes.made(node.id)) {
+            (Kind::Note, _) => {
+                let lines: usize = node.text.lines().map(|l| l.chars().count() / NOTE_LINE + 1).sum();
+                (lines as f32 * LINE).max(EMPTY)
+            }
+            (_, Some(Made::Colours(c))) => c.len().div_ceil(SWATCHES_ACROSS) as f32 * SWATCH + BAR + PAD,
+            (_, Some(Made::Ramps(r))) => r.len() as f32 * RAMP_ROW,
+            (_, Some(Made::Match(m))) => m.len() as f32 * MATCH_ROW,
+            (_, Some(Made::Picture(img, shares))) => {
+                (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32 + if shares.is_some() { LINE + PAD } else { 0.0 }
+            }
+            (_, Some(Made::Print(lines))) => lines.len() as f32 * LINE,
+            (_, None) => EMPTY,
+        };
+        HEAD + PAD * 2.0 + body
+    }
+
+    /// A node's place in board pixels.
+    pub(super) fn node_board_rect(&self, node: &Node) -> ERect {
+        let w = node.width as f32;
+        ERect::from_min_size(pos2(node.at[0] as f32, node.at[1] as f32), vec2(w, w * self.node_height(node) / WIDTH))
+    }
+
+    /// A node on screen: upright, its middle where the turned board has it.
+    pub(super) fn node_rect(&self, node: &Node) -> ERect {
+        let r = self.node_board_rect(node);
+        ERect::from_center_size(self.board_centre(r), r.size() * self.view.zoom)
+    }
+
+    pub(super) fn node_at(&self, p: Pos2) -> Option<u32> {
+        self.joined.links.nodes.iter().rev().find(|n| self.node_rect(n).contains(p)).map(|n| n.id)
+    }
+
+    pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui) {
+        let mut held = false;
+        let mut written = false;
+        let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
+        self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
+        for node in self.joined.links.nodes.clone() {
+            let rect = self.node_rect(&node);
+            if rect.intersects(self.view.canvas_rect) {
+                held |= self.node_ui(ui, &node, rect);
+                written |= self.joined.writing == Some(node.id);
+            }
+        }
+        self.joined.held = held;
+        // A note out of sight has no field to leave.
+        if !written {
+            self.joined.writing = None;
+        }
+    }
+
+    /// Draws one node; true while it is dragged or sized.
+    fn node_ui(&mut self, ui: &mut egui::Ui, node: &Node, rect: ERect) -> bool {
+        let k = unit(rect);
+        let clip = self.view.canvas_rect;
+        let painter = ui.painter_at(clip);
+        let label = node.kind.label();
+        let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
+        let body = theme::kit::name(ui, body, &format!("{label} node"));
+        painter.rect(
+            rect,
+            ROUND * k,
+            theme::DOCK,
+            EStroke::new(1.0, if body.hovered() { theme::CONTROL_EDGE } else { theme::SEPARATOR }),
+            egui::StrokeKind::Inside,
+        );
+        let head = ERect::from_min_size(rect.min, vec2(rect.width(), HEAD * k));
+        let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
+        painter.rect_filled(head, corners, theme::BAR);
+        let icon = theme::size::ICON * k;
+        theme::glyph_sized(&painter, node.kind.glyph(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TOOL, icon);
+        let words = k >= WORDS_FROM;
+        if !words {
+            body.clone().on_hover_text(label);
+        }
+        if words {
+            let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
+            let room = head.right() - at.x - HEAD * k;
+            theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
+        }
+        let inside = ERect::from_min_max(head.left_bottom() + vec2(PAD, PAD) * k, rect.max - vec2(PAD, PAD) * k);
+        self.node_body(ui, &painter, node, inside, k);
+
+        let mut change = None;
+        if words {
+            let spot =
+                ERect::from_center_size(head.right_center() - vec2(HEAD * k * 0.5, 0.0), egui::Vec2::splat(HEAD * k)).intersect(clip);
+            let more = ui.interact(spot, egui::Id::unique(("paint_board_node_more", node.id)), Sense::click());
+            let more = theme::kit::name(ui, more, &format!("More for this {} node", label.to_lowercase())).on_hover_text("More");
+            let shade = if more.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
+            theme::glyph_sized(&painter, "dots", spot.center(), shade, icon);
+            menu::of(&more).stays_open().show(|ui| change = change.take().or(self.node_menu(ui, node)));
+        }
+        menu::right_click(&body, |ui| change = change.take().or(self.node_menu(ui, node)));
+        match change {
+            Some(Some(to)) => {
+                if let Some(n) = self.joined.edit().node_mut(node.id) {
+                    *n = to;
+                }
+            }
+            Some(None) => self.joined.edit().remove_node(node.id),
+            None => {}
+        }
+        if node.kind == Kind::Note && body.double_clicked() {
+            self.joined.writing = Some(node.id);
+        }
+
+        let grip = ERect::from_min_max(rect.max - egui::Vec2::splat(GRIP * k.max(1.0)), rect.max).intersect(clip);
+        let size = ui.interact(grip, egui::Id::unique(("paint_board_node_size", node.id)), Sense::drag());
+        let size = theme::kit::name(ui, size, "Resize this node").on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+        if size.hovered() || size.dragged() {
+            for part in [0.4, 0.8] {
+                let d = grip.size() * part;
+                painter.line_segment([rect.max - vec2(d.x, 2.0), rect.max - vec2(2.0, d.y)], EStroke::new(1.0, theme::TEXT_SECONDARY));
+            }
+        }
+        if size.dragged()
+            && let Some(p) = size.interact_pointer_pos()
+        {
+            // The middle stays on the board when the view is turned, so the corner under the hand sets the width alone.
+            let wide = ((p.x - rect.left()) / self.view.zoom).round() as i32;
+            if let Some(n) = self.joined.edit().node_mut(node.id) {
+                n.width = wide.max(WIDTHS[0]).min(WIDTHS[1]);
+            }
+        } else if body.dragged_by(egui::PointerButton::Primary) {
+            let whole = body.total_drag_delta().unwrap_or_default();
+            let step = |v: egui::Vec2| (self.from_view(v) / self.view.zoom).round();
+            // Counted from the press, so slow drags lose no part of a pixel.
+            let by = step(whole) - step(whole - body.drag_delta());
+            if let Some(n) = self.joined.edit().node_mut(node.id) {
+                n.at = [n.at[0] + by.x as i32, n.at[1] + by.y as i32];
+            }
+        }
+        size.dragged() || body.dragged()
+    }
+
+    fn node_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, k: f32) {
+        if node.kind == Kind::Note {
+            return self.note_body(ui, painter, node, room, k);
+        }
+        let words = k >= WORDS_FROM;
+        let line = |at: Pos2, align: egui::Align2, words_: &str, ink: Color32, wide: f32| {
+            if words {
+                theme::text_fit(painter, at, align, words_, font(text::SMALL, k), ink, wide, false);
+            }
+        };
+        let mut swatches: Vec<(ERect, [u8; 3], Option<f32>)> = vec![];
+        match self.joined.nodes.made(node.id) {
+            None => line(room.center(), egui::Align2::CENTER_CENTER, self.joined.nodes.says(node), theme::TEXT_MUTED, room.width()),
+            Some(Made::Colours(colours)) => {
+                share_bar(painter, ERect::from_min_size(room.min, vec2(room.width(), BAR * k)), colours);
+                let cell = vec2(room.width() / SWATCHES_ACROSS as f32, SWATCH * k);
+                let top = room.top() + (BAR + PAD) * k;
+                for (n, (c, share)) in colours.iter().enumerate() {
+                    let at = pos2(room.left() + (n % SWATCHES_ACROSS) as f32 * cell.x, top + (n / SWATCHES_ACROSS) as f32 * cell.y);
+                    swatches.push((ERect::from_min_size(at, cell).shrink(k), *c, Some(*share)));
+                }
+            }
+            Some(Made::Ramps(ramps)) => {
+                for (row, ramp) in ramps.iter().enumerate() {
+                    let cell = vec2(room.width() / ramp.len() as f32, RAMP_ROW * k);
+                    let at = room.min + vec2(0.0, row as f32 * cell.y);
+                    let of =
+                        |(n, c): (usize, &[u8; 3])| (ERect::from_min_size(at + vec2(n as f32 * cell.x, 0.0), cell).shrink(k), *c, None);
+                    swatches.extend(ramp.iter().enumerate().map(of));
+                }
+            }
+            Some(Made::Match(all)) => {
+                for (row, m) in all.iter().enumerate() {
+                    let top = room.top() + row as f32 * MATCH_ROW * k;
+                    let middle = top + LINE * 0.5 * k;
+                    let percent = format!("{:.0}%", m.close * 100.0);
+                    let said = if row == 0 { "Reference" } else { percent.as_str() };
+                    line(pos2(room.right(), middle), egui::Align2::RIGHT_CENTER, said, theme::TEXT_SECONDARY, room.width() * 0.5);
+                    line(pos2(room.left(), middle), egui::Align2::LEFT_CENTER, &m.name, theme::TEXT, room.width() * 0.5);
+                    let bar = ERect::from_min_size(pos2(room.left(), top + LINE * k), vec2(room.width(), BAR * k));
+                    share_bar(painter, bar, &m.colours);
+                }
+            }
+            Some(Made::Picture(img, shares)) => {
+                let shown = vec2(room.width(), room.width() * img.h as f32 / img.w.max(1) as f32);
+                let at = ERect::from_min_size(room.min, shown);
+                if let Some(t) = self.joined.nodes.texture(node.id) {
+                    let whole = ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    painter.image(t.id(), at, whole, theme::NO_TINT);
+                }
+                if let Some([dark, middle, light]) = shares.map(|s| s.map(|v| (v * 100.0).round())) {
+                    let said = format!("Dark {dark}%   Middle {middle}%   Light {light}%");
+                    line(
+                        pos2(room.center().x, at.bottom() + PAD * k + LINE * 0.5 * k),
+                        egui::Align2::CENTER_CENTER,
+                        &said,
+                        theme::TEXT,
+                        room.width(),
+                    );
+                }
+            }
+            Some(Made::Print(lines)) => {
+                for (row, f) in lines.iter().enumerate() {
+                    let y = room.top() + (row as f32 + 0.5) * LINE * k;
+                    let mark = theme::size::BADGE * k;
+                    let (icon, ink) = if f.good { ("check", theme::SUCCESS) } else { ("warning", theme::WARNING) };
+                    theme::glyph_sized(painter, icon, pos2(room.left() + mark * 0.5, y), ink, mark);
+                    let left = room.left() + mark + PAD * 0.5 * k;
+                    line(pos2(left, y), egui::Align2::LEFT_CENTER, &f.text, theme::TEXT, room.right() - left);
+                }
+            }
+        }
+        for (n, (r, c, share)) in swatches.into_iter().enumerate() {
+            painter.rect_filled(r, 2.0 * k, solid(c));
+            let spot = r.intersect(self.view.canvas_rect);
+            if !spot.is_positive() {
+                continue;
+            }
+            let hex = crate::util::color::rgb_hex(c);
+            let resp = ui.interact(spot, egui::Id::unique(("paint_board_swatch", node.id, n)), Sense::click());
+            let part = share.map_or(String::new(), |s| format!(", {:.0}% of the picture", s * 100.0));
+            let resp = theme::kit::name(ui, resp, &format!("Paint with {hex}"))
+                .on_hover_text(format!("{hex}{part}\nClick to paint with it, right-click for the second colour"));
+            if resp.hovered() {
+                painter.rect_stroke(r, 2.0 * k, EStroke::new(1.5, theme::SELECTED_EDGE), egui::StrokeKind::Inside);
+            }
+            if resp.clicked() {
+                self.set_color(1, c);
+            } else if resp.secondary_clicked() {
+                self.set_color(2, c);
+            }
+        }
+    }
+
+    fn note_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, k: f32) {
+        let size = text::BODY * k;
+        if self.joined.writing != Some(node.id) {
+            let (words, ink) =
+                if node.text.is_empty() { (node.kind.wants(), theme::TEXT_MUTED) } else { (node.text.as_str(), theme::TEXT) };
+            if k >= WORDS_FROM || !node.text.is_empty() {
+                let laid = painter.layout(words.to_string(), egui::FontId::proportional(size), ink, room.width());
+                painter.with_clip_rect(room.intersect(self.view.canvas_rect)).galley(room.min, laid, ink);
+            }
+            return;
+        }
+        let mut words = node.text.clone();
+        let id = egui::Id::unique(("paint_board_note", node.id));
+        // Written no smaller than it can be read, whatever the zoom.
+        let field = theme::kit::TextEdit::multiline(&mut words).id(id).font(egui::FontId::proportional(size.max(text::BODY)));
+        let resp = ui.put(room, field);
+        let resp = theme::kit::name(ui, resp, "Note");
+        if words != node.text
+            && let Some(n) = self.joined.edit().node_mut(node.id)
+        {
+            n.text = words;
+        }
+        if resp.lost_focus() {
+            self.joined.writing = None;
+        } else if !resp.has_focus() {
+            resp.request_focus();
+        }
+    }
+
+    /// The rows of a node's menu. The node as they change it, or None in place of a node that is deleted.
+    fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> Option<Option<Node>> {
+        let mut to = node.clone();
+        match node.kind {
+            Kind::Palette => {
+                menu::sub(ui, "", &format!("Colours: {}", node.count), |ui| {
+                    for n in COUNTS {
+                        menu::value(ui, &mut to.count, n, &n.to_string());
+                    }
+                });
+            }
+            Kind::Check => {
+                for (look, name) in Look::ALL {
+                    menu::value(ui, &mut to.look, look, name);
+                }
+            }
+            Kind::Recolour => {
+                menu::value(ui, &mut to.by_light, false, "Nearest colour");
+                menu::value(ui, &mut to.by_light, true, "By lightness");
+                ui.separator();
+                let ready = self.joined.nodes.made(node.id).is_some();
+                let row = menu::item_if(ui, ready, "plus", "Make a recoloured canvas").on_disabled_hover_text(node.kind.wants());
+                if row.clicked() {
+                    self.joined.wanted.push(Want::Copy(node.id));
+                    ui.close();
+                }
+            }
+            Kind::Note => {
+                if menu::item(ui, "edit", "Edit note").clicked() {
+                    self.joined.writing = Some(node.id);
+                    ui.close();
+                }
+            }
+            Kind::Shades | Kind::Match | Kind::Print => {}
+        }
+        if node.kind.gives_colours() {
+            let colours = self.joined.nodes.colours(node.id);
+            let row = menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(node.kind.wants());
+            if row.clicked() {
+                self.joined.wanted.push(Want::Palette(colours));
+                ui.close();
+            }
+        }
+        if !matches!(node.kind, Kind::Match | Kind::Print) {
+            ui.separator();
+        }
+        if menu::item(ui, "delete", "Delete node").clicked() {
+            ui.close();
+            return Some(None);
+        }
+        (to != *node).then_some(Some(to))
+    }
+}
+
+/// Colours side by side, each as wide as its share.
+fn share_bar(painter: &egui::Painter, bar: ERect, colours: &nodes::Shares) {
+    let all: f32 = colours.iter().map(|c| c.1).sum::<f32>().max(f32::EPSILON);
+    let mut x = bar.left();
+    for (c, share) in colours {
+        let next = x + bar.width() * share / all;
+        painter.rect_filled(ERect::from_min_max(pos2(x, bar.top()), pos2(next, bar.bottom())), 0.0, solid(*c));
+        x = next;
+    }
+}

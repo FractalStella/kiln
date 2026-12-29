@@ -31,6 +31,7 @@ pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NO
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
 pub(super) const ROTATE_RESET: Action = Action::new("rotate_reset", "Turn the view upright again");
+pub(super) const PREVIEW_BOOKLET: Action = Action::new("preview_booklet", "Preview booklet");
 pub(super) const FIT: Action = Action::new("fit", "Fit in view").keys(M::COMMAND, Key::Num0);
 pub(super) const ACTUAL_SIZE: Action = Action::new("actual_size", "Actual size (100%)").keys(M::COMMAND, Key::Num1);
 pub(super) const ZOOM_IN: Action = Action::new("zoom_in", "Zoom in").keys(M::NONE, Key::Equals).repeats();
@@ -127,11 +128,37 @@ pub static KEYS: KeyList = KeyList::new(
             &[SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM, DUPLICATE_LAYER, MERGE_DOWN, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS],
         ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
-        ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE]),
+        ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE, PREVIEW_BOOKLET]),
         ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
         ("Frames", &[NEW_FRAME, COPY_FRAME, DELETE_FRAME, FRAME_EARLIER, FRAME_LATER, NEXT_FRAME, PREV_FRAME, PLAY_FRAMES]),
         ("Mouse", &MOUSE),
         ("Text and panels", &LETTERING),
+    ],
+);
+
+/// The keys of the booklet preview, which stands in place of the canvas (`booklet_ui.rs`).
+pub static BOOKLET_KEYS: KeyList = KeyList::new(
+    "paint_booklet",
+    "Booklet preview",
+    Runs::InTab,
+    &[
+        (
+            "Pages",
+            &[
+                Action::new("page_right", "The pages at the right").keys(M::NONE, Key::ArrowRight).not_in_palette(),
+                Action::new("page_left", "The pages at the left").keys(M::NONE, Key::ArrowLeft).not_in_palette(),
+                Action::new("page_first", "Front cover").keys(M::NONE, Key::Home).not_in_palette(),
+                Action::new("page_last", "Back cover").keys(M::NONE, Key::End).not_in_palette(),
+            ],
+        ),
+        (
+            "Mouse",
+            &[
+                Action::gesture("page_drag", "Turn a page", "Drag it"),
+                Action::gesture("booklet_look", "Look from another side", "Right-drag, or drag beside the booklet"),
+                Action::gesture("booklet_move", "Move the view", "Middle-drag"),
+            ],
+        ),
     ],
 );
 
@@ -210,6 +237,7 @@ impl Paint {
         let queued = std::mem::take(&mut self.queued);
         // Taken every frame: a panel that is closed or folded does not draw, so it could not say the pointer left.
         let over_layers = std::mem::take(&mut self.layer_list.under_pointer);
+        let over_node = self.joined.under_pointer.take();
         if self.dialog.is_some() {
             return;
         }
@@ -226,6 +254,12 @@ impl Paint {
             }
             if id == ERASE.id && over_layers {
                 self.layer_list.delete_wanted = true;
+                continue;
+            }
+            if id == ERASE.id
+                && let Some(node) = over_node
+            {
+                self.joined.edit().remove_node(node);
                 continue;
             }
             // With words or a panel picked on the canvas the key takes those away.
@@ -272,6 +306,7 @@ impl Paint {
                 self.opts.tile = !self.opts.tile;
                 self.view.fit_pending = true;
             }
+            "preview_booklet" => self.toggle_preview(),
             "flip_view" => self.mirror_view(),
             "rotate_left" => self.rotate_view(-super::ROTATE_STEP),
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),

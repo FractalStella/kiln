@@ -160,9 +160,31 @@ fn round(a: Pos2, b: Pos2, cards: &[Rect]) -> Vec<[f32; 2]> {
     [way(true), way(false)].into_iter().flatten().min_by(|x, y| x.0.total_cmp(&y.0)).map(|w| w.1).unwrap_or_default()
 }
 
+/// How far a wire runs straight out of a socket at least.
+const REACH: f32 = 40.0;
+
 fn cubic(a: Pos2, b: Pos2) -> [Pos2; 4] {
-    let reach = ((b.x - a.x).abs() * 0.5).max(40.0);
-    [a, a + vec2(reach, 0.0), b - vec2(reach, 0.0), b]
+    cubic_between(a, vec2(1.0, 0.0), b, vec2(-1.0, 0.0), REACH)
+}
+
+/// A wire that leaves `a` towards `out` and reaches `b` from the side `into` points to.
+fn cubic_between(a: Pos2, out: Vec2, b: Pos2, into: Vec2, least: f32) -> [Pos2; 4] {
+    let reach = ((b - a).dot(out).abs() * 0.5).max(least);
+    [a, a + out * reach, b + into * reach, b]
+}
+
+/// The way of a wire between sockets that face any way (`path` is for ones that face right and left): `out` and `into`
+/// point away from what the wire joins.
+pub fn path_between(a: Pos2, out: Vec2, b: Pos2, into: Vec2) -> Vec<Pos2> {
+    let mut points = vec![];
+    // Close sockets keep a short wire from looping.
+    sample(cubic_between(a, out, b, into, REACH.min(a.distance(b) * 0.5)), &mut points);
+    points
+}
+
+/// How far `p` is from a wire's way.
+pub fn distance(way: &[Pos2], p: Pos2) -> f32 {
+    way.windows(2).map(|s| crate::ui::egui_util::seg_dist(p, s[0], s[1])).fold(f32::MAX, f32::min)
 }
 
 fn sample(c: [Pos2; 4], out: &mut Vec<Pos2>) {
@@ -239,7 +261,7 @@ fn nearest(layout: &Layout, wires: &[Wire], p: Pos2) -> Option<(f32, usize, usiz
         for (si, pair) in stops.windows(2).enumerate() {
             let mut pts = vec![];
             sample(cubic(pair[0], pair[1]), &mut pts);
-            let d = pts.windows(2).map(|s| crate::ui::egui_util::seg_dist(p, s[0], s[1])).fold(f32::MAX, f32::min);
+            let d = distance(&pts, p);
             if best.is_none_or(|b| d < b.0) {
                 best = Some((d, wi, si));
             }
