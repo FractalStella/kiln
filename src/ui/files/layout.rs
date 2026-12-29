@@ -41,7 +41,7 @@ pub fn kind(key: &str) -> Option<&'static Kind> {
 fn source_of(module: &str) -> &'static str {
     match module {
         "story" | "scribe" | "present" | "database" | "board" | "notes" | "mind" | "playtest" | "assets" => "docs",
-        "model" | "animate" | "rooms" | "pose" => "source_models",
+        "model" | "animate" => "source_models",
         "audio" | "sfx" => "source_audio",
         "level" | "tiles" => "source_levels",
         _ => "source_art",
@@ -52,7 +52,6 @@ fn pictures(module: &str) -> &'static [&'static str] {
     match module {
         "texture" => &["textures", "materials"],
         "model" => &["textures", "sprites"],
-        "rooms" | "pose" => &["backgrounds", "sprites"],
         "particles" => &["effects", "sprites"],
         "tiles" => &["tilesets", "levels", "backgrounds"],
         "rig" | "animate" => &["animations", "sprites"],
@@ -115,7 +114,7 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
             }
             "glb" | "gltf" | "vrm" | "obj" | "fbx" => match module {
                 "level" => &["levels", "meshes"],
-                "animate" | "rig" | "pose" => &["animations", "meshes"],
+                "animate" | "rig" => &["animations", "meshes"],
                 _ => &["meshes", "animations", "levels"],
             },
             "wav" | "ogg" | "mp3" | "flac" => sounds(module, &title),
@@ -132,7 +131,6 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
             },
             "ink" | "inkjson" | "kdlg" => &["dialogue"],
             "psd" | "clip" | "hex" | "sut" | "abr" | "brush" | "brushset" | "kbrush" => &["source_art"],
-            "kchar" => &["source_models"],
             "json" => match module {
                 "story" => &["dialogue"],
                 "tiles" => &["levels"],

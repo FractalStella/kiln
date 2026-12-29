@@ -685,7 +685,7 @@ const ATTR_END: &str = "# end Kiln";
 /// rule: a single-file document is binary and must never be converted.
 pub fn ensure_attributes(root: &Path) {
     let mut exts: Vec<&str> = crate::suite::MODULES.iter().map(|m| m.ext).filter(|e| !e.is_empty()).collect();
-    exts.extend(["kbuild", "kfoley", "ksfx", "kanim", "kpose", "kroom"]);
+    exts.extend(["kbuild", "kfoley", "ksfx", "kanim"]);
     exts.sort();
     exts.dedup();
     let mut block = format!("{ATTR_START}\n");

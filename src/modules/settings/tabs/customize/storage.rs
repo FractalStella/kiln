@@ -143,7 +143,7 @@ pub(super) fn shelves(data: &Path) -> Vec<Shelf> {
         shelf("Asset library", "Parts you saved to reuse in games", &["parts"], true),
         shelf("Brushes", "Brushes you made or brought in", &["brushes"], true),
         shelf("Wallpapers", "Pictures you set as backgrounds", &["wallpaper"], true),
-        shelf("Pose figures and rigs", "Figures you imported and rigs saved as assets", &["pose", "rig_assets"], true),
+        shelf("Saved poses and rigs", "Poses for cutscenes and rigs saved as assets", &["pose", "rig_assets"], true),
         shelf("Game jams", "Jam list and banner pictures", &["jams"], false),
         shelf("Converted models", "Models turned into a format the engine reads", &["convert"], true),
         shelf("Game engine", "The downloaded engine that runs your games", &["engine", "kiln", "ffmpeg"], false),

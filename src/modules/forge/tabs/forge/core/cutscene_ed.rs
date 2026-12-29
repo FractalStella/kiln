@@ -493,10 +493,10 @@ impl CutsceneEditor {
         ui.label(RichText::new(format!("{kind} key")).color(colour(&kind)));
         ui.push_id(("cut_key", ti, ki), |ui| edit_fields(ui, key, key_fields(&kind), files));
         if kind == "pose" {
-            let (poses, _) = crate::gfx::gfx3d::humanoid::clips::load_all();
+            let poses = crate::gfx::gfx3d::humanoid::poses::saved();
             crate::theme::kit::menu_button(ui, "Use a saved pose…", |ui| {
                 if poses.is_empty() {
-                    ui.label("No saved poses yet: save some in Pose.");
+                    ui.label("No saved poses");
                 }
                 for (name, pose) in &poses {
                     if crate::ui::menu::item(ui, "", &name).clicked() {

@@ -65,8 +65,8 @@ pub const MODULES: &[Module] = &[
         group: "3d",
         title: "Model",
         tagline: "Model, rig, animate",
-        blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF. Pose figures for drawing references and render room backgrounds",
-        tabs: &["model", "pose", "rooms"],
+        blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF",
+        tabs: &["model"],
         ext: "kmodel",
         opens: &[formats::MESHES, formats::MORE_MESHES],
         kit: &[],
@@ -425,8 +425,6 @@ pub const ALL_TABS: &[&str] = &[
     "brushes",
     "ref",
     "tiles",
-    "rooms",
-    "pose",
     "foley",
     "playtest",
     "jams",
@@ -474,7 +472,7 @@ pub fn built(id: &str) -> bool {
     }
     match base_id(id) {
         "engine" => cfg!(feature = "m-engine"),
-        "foley" | "pose" | "rooms" => true,
+        "foley" => true,
         id => MODULES.iter().any(|m| m.id == id),
     }
 }
@@ -483,7 +481,7 @@ pub fn built(id: &str) -> bool {
 pub fn reachable(id: &str) -> bool {
     !hidden(id) && module(id).is_some_and(|m| built(m.id))
 }
-// A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
+// A module by its own id, or by the id of one of its tabs (foley is a tab of Audio).
 /// Built modules that open files of type `ext`, in catalogue order.
 pub fn opening(ext: &str) -> Vec<&'static Module> {
     let ext = ext.to_ascii_lowercase();
@@ -540,15 +538,19 @@ pub fn module_for(p: &Path) -> Option<&'static Module> {
     let e = match e.as_str() {
         "kbuild" => "klevel".to_string(),
         "kfoley" | "ksfx" => "kaudio".to_string(),
-        "kanim" | "kpose" | "kroom" => "kmodel".to_string(),
+        "kanim" => "kmodel".to_string(),
         _ => e,
     };
     MODULES.iter().find(|m| m.ext == e && built(m.id))
 }
+/// Tabs Kiln no longer has: the folder their work has in an old document, and their name.
+const RETIRED: &[(&str, &str)] = &[("pose/", "Pose"), ("rooms/", "Rooms")];
+/// The tabs Kiln no longer has whose work is in a document with these entries.
+pub fn retired_work<'a>(entries: impl Iterator<Item = &'a String> + Clone) -> Vec<&'static str> {
+    RETIRED.iter().filter(|(folder, _)| entries.clone().any(|name| name.starts_with(folder))).map(|(_, name)| *name).collect()
+}
 pub fn tab_for(p: &Path) -> Option<&'static str> {
     match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "kpose" => Some("pose"),
-        "kroom" => Some("rooms"),
         "kanim" | "kmodel" => Some("model"),
         _ => None,
     }

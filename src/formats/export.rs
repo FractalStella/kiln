@@ -6,7 +6,6 @@ use crate::{
 use anyhow::{Result, bail};
 use rayon::prelude::*;
 use serde_json::{Value, json};
-pub mod fbx;
 mod gltf;
 pub mod vrm;
 pub use gltf::glb_for;

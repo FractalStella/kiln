@@ -829,7 +829,7 @@ fn dogfood_planning_modules() {
             doc(&root, m, &format!("keeper_{tab}"), saved);
         }
     }
-    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rooms", "pose", "rig2d", "model"] {
+    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rig2d", "model"] {
         let i = r.idx(tab);
         let g = r.app.gpu.clone();
         {

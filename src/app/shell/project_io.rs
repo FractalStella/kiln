@@ -597,6 +597,17 @@ impl Shell {
             );
         }
         let damage = project::take_damage();
+        let retired = suite::retired_work(all.keys());
+        if !retired.is_empty() {
+            notify(
+                Level::Warn,
+                format!(
+                    "{} also holds work from {}, which Kiln no longer has. To keep that work in the original, Save will ask for a new file name",
+                    p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
+                    retired.join(" and "),
+                ),
+            );
+        }
         if !damage.is_empty() {
             // What was lost, one line each, under the short notice.
             crate::modules::notify_detail(
@@ -607,6 +618,8 @@ impl Shell {
                 ),
                 Some(damage.join("\n")),
             );
+        }
+        if !damage.is_empty() || !retired.is_empty() {
             self.project_path = None;
             if let Some(m) = self.module {
                 self.remember_file(m.id, p);
