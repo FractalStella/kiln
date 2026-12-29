@@ -46,6 +46,9 @@ pub fn step<K: Clone + PartialEq>(open: &[K], cur: Option<&K>, by: i32) -> Optio
     (open.len() > 1).then(|| open[(at as i32 + by).rem_euclid(open.len() as i32) as usize].clone())
 }
 
+/// The radius of the dot on a marked picture: small enough to leave the thumbnail readable.
+const MARK: f32 = 3.5;
+
 pub enum Picture {
     Glyph(&'static str),
     Image(egui::TextureHandle),
@@ -54,11 +57,12 @@ pub enum Picture {
 }
 
 impl Picture {
-    /// The picture with a small icon on its corner, for a state the name does not say.
-    pub fn marked(self, icon: &'static str, ink: egui::Color32) -> Picture {
+    /// The picture with a dot on its corner, for a state the name does not say.
+    pub fn marked(self, ink: egui::Color32) -> Picture {
         Picture::Drawn(Box::new(move |p, r| {
             self.draw(p, r);
-            theme::corner_badge(p, r, icon, ink);
+            let at = r.right_bottom() - egui::vec2(MARK, MARK);
+            p.circle(at, MARK, ink, egui::Stroke::new(1.0, theme::DOCK));
         }))
     }
 

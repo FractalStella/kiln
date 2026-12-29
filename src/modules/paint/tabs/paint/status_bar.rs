@@ -40,7 +40,6 @@ impl Paint {
                 if doc.is_none() {
                     return;
                 }
-                self.timelapse_status(ui);
                 // The colour you see (every layer and its opacity), not just the current layer's pixel.
                 let (at, colour) = match here {
                     Some(((x, y), p)) => {
@@ -51,6 +50,8 @@ impl Paint {
                 };
                 fact(ui, "at", at);
                 fact(ui, "colour", colour);
+                // Last, so it stands left of the two facts and its two widths move neither.
+                self.timelapse_status(ui);
             },
         );
         // The click on the right may have left a message of its own.

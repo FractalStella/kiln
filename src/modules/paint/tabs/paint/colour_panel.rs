@@ -24,19 +24,16 @@ const PALETTE_SWATCH: f32 = 24.0;
 pub(super) const PALETTE_GAP: f32 = SPACE_XS;
 /// A row of palette swatches; a swatch grows a little to fill its row.
 const PALETTE_ROW: f32 = PALETTE_SWATCH + PALETTE_GAP * 2.0;
-/// The least the dock shows under the wheel: the row of values and one row of the palette.
-const UNDER_WHEEL_LEAST: f32 = size::GAP_M + size::CONTROL + PALETTE_ROW;
-/// The colour history: its name and its one row.
-const RECENT_BLOCK: f32 = PALETTE_ROW + crate::theme::text::SMALL + PALETTE_GAP;
-/// What it can show under the wheel, the most first: the history, the second palette row and the folded Sliders section;
-/// the history and the second row; the history; the least. The wheel gives way to the most that leaves it WHEEL_MIN, so
-/// nothing is cut in half.
-const UNDER_WHEEL: [f32; 4] = [
-    UNDER_WHEEL_LEAST + RECENT_BLOCK + PALETTE_ROW + crate::theme::SECTION_ROW,
-    UNDER_WHEEL_LEAST + RECENT_BLOCK + PALETTE_ROW,
-    UNDER_WHEEL_LEAST + RECENT_BLOCK,
-    UNDER_WHEEL_LEAST,
-];
+/// The least the dock shows under the wheel: the row of values, the colour history and one row of the palette.
+const UNDER_WHEEL_LEAST: f32 = size::GAP_M + size::CONTROL + RECENT_BLOCK + PALETTE_ROW;
+/// The colour history's one row, with the gap over it.
+const RECENT_BLOCK: f32 = PALETTE_GAP + PALETTE_ROW;
+/// The history icon at the start of that row.
+const RECENT_MARK: f32 = size::ICON + size::GAP_S;
+/// What it can show under the wheel, the most first: the second palette row and the folded Sliders section, the second
+/// row alone, the least. The wheel gives way to the most that leaves it WHEEL_MIN, so nothing is cut in half.
+const UNDER_WHEEL: [f32; 3] =
+    [UNDER_WHEEL_LEAST + PALETTE_ROW + crate::theme::SECTION_ROW, UNDER_WHEEL_LEAST + PALETTE_ROW, UNDER_WHEEL_LEAST];
 /// The corner swatches sit inside their ring: the selected edge and a border of room.
 const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
@@ -221,17 +218,22 @@ impl Paint {
         self.pick_swatch(pressed);
     }
 
-    /// The colour history: the colours painted with last, newest first, as one row under its name. Always in sight above
-    /// the palette, so it is never folded away with the sliders.
+    /// The colour history: the colours painted with last, newest first, one row behind a history icon. Above the palette
+    /// and never folded away with the sliders; empty until the first stroke, so nothing moves when it comes.
     fn recent_row(&mut self, ui: &mut egui::Ui) {
-        if self.col.recent.is_empty() {
-            return;
-        }
         ui.add_space(PALETTE_GAP);
-        ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
-        let side = palette_swatch_size(ui.available_width());
-        let fit = ((ui.available_width() + PALETTE_GAP) / (side + PALETTE_GAP)).floor().max(1.0) as usize;
-        let pressed = Swatches::new(&self.col.recent[..fit.min(self.col.recent.len())], side).second().show(ui);
+        let side = palette_swatch_size(ui.available_width() - RECENT_MARK);
+        let fit = ((ui.available_width() - RECENT_MARK + PALETTE_GAP) / (side + PALETTE_GAP)).floor().max(1.0) as usize;
+        let mut pressed = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.set_min_height(side);
+            let (mark, r) = ui.allocate_exact_size(vec2(RECENT_MARK, side), egui::Sense::hover());
+            let at = egui::pos2(mark.left() + size::ICON / 2.0, mark.center().y);
+            crate::theme::glyph(ui.painter(), "history", at, crate::theme::TEXT_MUTED);
+            r.on_hover_text("Recent colours: the ones you painted with last");
+            pressed = Swatches::new(&self.col.recent[..fit.min(self.col.recent.len())], side).second().show(ui);
+        });
         self.pick_swatch(pressed);
     }
 

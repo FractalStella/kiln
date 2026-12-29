@@ -51,7 +51,7 @@ impl Paint {
                 let mut picture = thumb.clone().map_or(Picture::Glyph("image"), Picture::Image);
                 if *recording {
                     tip.push_str("\nRecording a timelapse");
-                    picture = picture.marked("record", crate::theme::DANGER);
+                    picture = picture.marked(crate::theme::DANGER);
                 }
                 Some(Item { name: name.clone(), tip, unsaved: false, picture })
             },

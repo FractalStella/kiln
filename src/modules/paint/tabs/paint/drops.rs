@@ -200,7 +200,7 @@ impl Paint {
             }
         }
         theme::section(ui, "Presets");
-        gradient::preset_row(ui, &mut o.gstops);
+        gradient::preset_row(ui, &mut o.gstops, false);
     }
 }
 

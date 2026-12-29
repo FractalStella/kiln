@@ -42,7 +42,7 @@ pub(super) fn copy_rows(ui: &mut egui::Ui) -> Option<BrushRow> {
         return Some(BrushRow::Copy);
     }
     let tip = "A copy of your own in Mine, opened in the Brushes module";
-    if crate::ui::menu::item(ui, "open", "Edit a copy in Brushes").on_hover_text(tip).clicked() {
+    if crate::ui::menu::item(ui, "edit", "Edit a copy in Brushes").on_hover_text(tip).clicked() {
         return Some(BrushRow::EditCopy);
     }
     None

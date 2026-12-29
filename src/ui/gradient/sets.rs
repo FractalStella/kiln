@@ -174,6 +174,11 @@ pub const SETS: [(&str, &[Ramp]); 12] = [
     ),
 ];
 
+/// Whether a set has see-through in it.
+pub fn see_through(ramps: &[Ramp]) -> bool {
+    ramps.iter().any(|r| r.1.iter().any(|c| c & CLEAR != 0))
+}
+
 /// The stops of one ramp.
 pub fn stops(cols: &[u32]) -> Vec<Stop> {
     let n = (cols.len() - 1).max(1) as f32;
