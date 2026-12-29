@@ -22,8 +22,6 @@ jobs:
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/release' }}
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)

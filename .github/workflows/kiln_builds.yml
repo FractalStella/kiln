@@ -129,8 +129,7 @@ jobs:
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)
         run: cargo fetch --locked
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: scons
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.scons-cache
           key: scons-windows-${{ hashFiles('godot/patches/**') }}
@@ -140,11 +139,6 @@ jobs:
           PATH="$RUNNER_TEMP/llvm-mingw/bin:$PATH" \
           SCONS_ARGS="use_mingw=yes use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" \
           GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_windows.sh
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.scons.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main')
-        with:
-          path: ~/.scons-cache
-          key: ${{ steps.scons.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engine-windows
@@ -167,7 +161,7 @@ jobs:
         with:
           persist-credentials: false
       # Built once per change of the patches or the build scripts, then reused (the steps below are skipped).
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: built
         with:
           path: dist/templates
@@ -213,11 +207,6 @@ jobs:
           KILN_TEMPLATES_PLATFORMS="$PLATFORM" tools/build_templates.sh
         env:
           PLATFORM: ${{ matrix.platform }}
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.built.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main')
-        with:
-          path: dist/templates
-          key: ${{ steps.built.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: template-${{ matrix.platform }}
