@@ -1,4 +1,4 @@
-//! What to check before `build` of `game/`, for the piece with the script languages.
+//! What to check before `build` of `publish/`, for the piece with the script languages.
 
 use std::path::Path;
 
