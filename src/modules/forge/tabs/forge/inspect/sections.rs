@@ -229,12 +229,7 @@ pub fn friendly(name: &str) -> String {
             _ => w.to_string(),
         })
         .collect();
-    capital(&words.join(" "))
-}
-
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
+    crate::util::text::capital(&words.join(" "))
 }
 
 /// The name a row shows: the part after the last "/", without its group's prefix ("offset_transform_enabled" in Offset
@@ -266,7 +261,7 @@ fn path_group(name: &str) -> Option<String> {
     let (head, _) = name.rsplit_once('/')?;
     Some(match head.strip_prefix("theme_override_") {
         Some(kind) => format!("Theme {}", kind.replace('_', " ").replace("color", "colour")),
-        None => capital(&head.replace(['_', '/'], " ")),
+        None => crate::util::text::capital(&head.replace(['_', '/'], " ")),
     })
 }
 

@@ -69,6 +69,11 @@ impl Paint {
     pub(super) fn drag_layers(&mut self, ui: &mut egui::Ui, d: &Doc, rows: &[Listed], marks: &[u32]) -> Option<Drop> {
         let uid = self.layer_list.layer_drag?;
         let ctx = ui.ctx().clone();
+        // Esc cancels: the layers stay where they are.
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.layer_list.layer_drag = None;
+            return None;
+        }
         let dragged = d.stack.outermost(&targets(marks, uid));
         let pointer = crate::ui::pointer::Pointer::of(&ctx).pos;
         let landing = pointer.and_then(|p| landing(&d.stack, rows, p)).filter(|l| !d.stack.holds(&dragged, l.to));
@@ -124,9 +129,13 @@ fn show(ui: &egui::Ui, d: &Doc, rows: &[Listed], dragged: &[u32], landing: Optio
     }
     let first = dragged.first().and_then(|uid| d.stack.list.iter().find(|l| l.uid == *uid));
     if let (Some(at), Some(first)) = (pointer, first) {
-        let text = if dragged.len() > 1 { for_picks("Move", dragged.len(), "layer") } else { first.name.clone() };
+        let (icon, text) = match (&first.correction, dragged.len()) {
+            (_, n) if n > 1 => ("layers", for_picks("Move", n, "layer")),
+            (Some(c), _) => (c.kind.icon(), first.name.clone()),
+            _ => (first.kind().icon(), first.name.clone()),
+        };
         let over = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("paint_layer_ghost")));
-        theme::drag_ghost(&over, at, first.kind().icon(), first.kind().colour(), &text);
+        theme::drag_ghost(&over, at, icon, first.kind().colour(), &text);
     }
 }
 

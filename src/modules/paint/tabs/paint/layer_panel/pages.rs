@@ -51,7 +51,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.y = crate::theme::size::GAP_M;
             form(ui, kind, &mut p, &picture);
             if kind != Kind::Invert
-                && crate::theme::btn_icon(ui, "reset", "Reset").on_hover_text("Put these settings back to doing nothing").clicked()
+                && crate::theme::btn_icon(ui, "reset", "Reset").on_hover_text("Put these settings back to how they started").clicked()
             {
                 p.reset(kind);
             }

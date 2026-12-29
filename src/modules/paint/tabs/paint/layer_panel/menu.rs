@@ -59,6 +59,8 @@ pub(super) struct RowFacts {
     masked: bool,
     mask_on: bool,
     on_mask: bool,
+    /// Its settings page has something to set.
+    settings: bool,
 }
 
 impl RowFacts {
@@ -79,6 +81,7 @@ impl RowFacts {
             masked: l.masked(),
             mask_on: l.mask_on,
             on_mask,
+            settings: l.correction.as_ref().is_none_or(|c| c.kind != Kind::Invert),
         }
     }
 }
@@ -115,7 +118,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         });
         item(ui, true, "", "measure", "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Correction {
-            item(ui, true, "", "gear", "Correction settings...", Menu::Settings);
+            item(ui, f.settings, "Invert has nothing to set", "gear", "Correction settings...", Menu::Settings);
         }
         if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", "Fill settings...", Menu::Settings);
@@ -132,13 +135,14 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         // layer has none either, but it can be clipped and masked.
         let rulers = f.kind == LayerKind::Rulers;
         let paintless = rulers || f.kind == LayerKind::Correction;
+        let why = super::paintless(f.kind).unwrap_or_default();
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
             item(ui, true, "", "clip", clip, Menu::Clip);
         }
-        if !folder && !paintless {
-            item(ui, true, "", "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
-        } else if folder {
+        if !folder {
+            item(ui, !paintless, why, "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
+        } else {
             let (text, tip) = if f.isolated {
                 ("Pass through", "Mix the contents onto what is below")
             } else {
@@ -149,15 +153,11 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
                 ui.close();
             }
         }
-        if !paintless {
-            item(ui, !folder, "A folder has no pixels of its own", "select", "Select pixels", Menu::SelectPixels);
-        }
-        if !paintless {
-            item(ui, true, "", "fxlayer", "Layer effects...", Menu::Effects);
-            // A folder's effects bake with Convert to layer.
-            if f.effects && !folder {
-                item(ui, true, "", "apply", "Apply effects", Menu::ApplyEffects);
-            }
+        item(ui, !folder && !paintless, why, "select", "Select pixels", Menu::SelectPixels);
+        item(ui, !paintless, why, "fxlayer", "Layer effects...", Menu::Effects);
+        // A folder's effects bake with Convert to layer.
+        if f.effects && !folder && !paintless {
+            item(ui, true, "", "apply", "Apply effects", Menu::ApplyEffects);
         }
         if folder {
             item(ui, true, "", "layers", "Convert to layer", Menu::Convert);
@@ -188,8 +188,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         let (down, together) = (menu_label(&MERGE_DOWN), for_picks("Merge", f.picks.max(2), what));
         let (down, together) =
             if f.picks > 1 { (MERGE_DOWN.label.to_string(), format!("{together}   {}", keys(&MERGE_DOWN))) } else { (down, together) };
-        item(ui, f.down.is_none(), f.down.unwrap_or_default(), "merge", &down, Menu::MergeDown);
-        item(ui, f.together.is_none(), f.together.unwrap_or_default(), "merge", &together, Menu::MergePicked);
+        let tip = |why: Option<&str>| why.map(crate::util::text::capital).unwrap_or_default();
+        item(ui, f.down.is_none(), &tip(f.down), "merge", &down, Menu::MergeDown);
+        item(ui, f.together.is_none(), &tip(f.together), "merge", &together, Menu::MergePicked);
         item(ui, f.layers > 1, "There is only one layer", "merge", "Merge visible", Menu::MergeVisible);
         ui.separator();
         item(ui, f.removable, "Something has to stay", "delete", &format!("{}   Del", for_picks("Delete", f.picks, what)), Menu::Delete);

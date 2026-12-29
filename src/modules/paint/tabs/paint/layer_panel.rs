@@ -18,6 +18,8 @@ const ROW_H: f32 = size::ROW_TALL;
 const PREVIEW: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
 /// The blend mode dropdown beside the opacity bar.
 const LAYER_MODE_W: f32 = 128.0;
+/// The room the count of picked layers takes in words.
+const PICKED_W: f32 = 88.0;
 /// The blend modes as indices into `layers::MODES`, like modes together: plain, darkening, lightening, contrast,
 /// comparing, and by hue, saturation and lightness.
 const MODE_GROUPS: [&[u8]; 6] =
@@ -96,16 +98,31 @@ pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
     ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));
 }
 
+/// The blend mode as the panel names it: a folder that passes its contents through has none of its own.
+fn mode_shown(l: &layers::Layer) -> &'static str {
+    if l.passes_through() { "Pass through" } else { l.mode_name() }
+}
+
+/// Why paint tools, locks and pixel selection don't apply to a layer of this kind.
+fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
+    match kind {
+        layers::LayerKind::Folder => Some("A folder has no pixels of its own"),
+        layers::LayerKind::Correction => Some("A correction layer has no pixels of its own"),
+        layers::LayerKind::Rulers => Some("A ruler layer has no pixels"),
+        _ => None,
+    }
+}
+
 /// The quiet line under a layer's name, its look without a click (QA-0281): the blend mode, and the opacity below 100 %.
 /// Ruler layers have neither.
 fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
     if l.kind() == layers::LayerKind::Rulers {
         return (String::new(), crate::theme::TEXT_MUTED);
     }
-    let mode = if l.passes_through() { "Pass through" } else { l.mode_name() };
+    let mode = mode_shown(l);
     let pct = (l.opacity * 100.0).round();
     let text = if pct < 100.0 { format!("{mode} · {pct} %") } else { mode.to_string() };
-    (text, if l.mode == 0 { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
+    (text, if l.mode == 0 || !l.shown { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
 }
 
 impl Paint {
@@ -377,7 +394,9 @@ impl Paint {
                         changed = true;
                     }
                     let grab = crate::theme::steady_tip(shown_row.row, |ui| {
-                        ui.label(PICK_TIP);
+                        // Whole here, as a narrow dock cuts the row's two lines.
+                        ui.label(if look.is_empty() { l.name.clone() } else { format!("{}: {look}", l.name) });
+                        ui.label(egui::RichText::new(PICK_TIP).color(crate::theme::TEXT_MUTED));
                     });
                     row_menu(&grab, &facts, &mut row_pick);
                     if grab.drag_started() {
@@ -432,8 +451,9 @@ impl Paint {
                     menu = Some((m, k));
                 }
             }
-            moved = self.drag_layers(ui, d, &rows, &marks);
+            // Under the drag's marks, which fade the dragged rows and say where they land.
             clip::lines(ui, &d.stack, &rows);
+            moved = self.drag_layers(ui, d, &rows, &marks);
         });
         self.layer_footer(ui, d, &mut act);
         ui.add_space(size::GAP_S);
@@ -513,7 +533,7 @@ impl Paint {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             ui.spacing_mut().combo_width = LAYER_MODE_W;
-            crate::ui::menu::drop_down(ui, l.mode_name(), |ui| {
+            crate::ui::menu::drop_down(ui, mode_shown(l), |ui| {
                 for (n, group) in MODE_GROUPS.iter().enumerate() {
                     if n > 0 {
                         ui.separator();
@@ -543,29 +563,34 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
             .changed();
-            // A correction layer has no paint to look at or to lock.
-            if !l.folder && l.correction.is_none() {
-                let was = l.reference;
-                if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
-                .changed()
-                {
-                    *changed = true;
-                    *new_reference = (!was).then_some(active);
-                }
-                ui.add_space(size::GAP_M);
-                *changed |=
-                    icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
-                        .changed();
-                *changed |=
-                    icon_toggle(ui, &mut l.lock_pixels, "pixels", "Lock pixels: no paint tool or fill changes this layer")
-                        .changed();
-                *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
-                .changed();
+            // Greyed, not gone, where the layer has no paint to look at or to lock, so the row stays put.
+            let why = paintless(l.kind()).filter(|_| l.rulers.is_none());
+            let icon_toggle = |ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str| match why {
+                Some(why) => crate::theme::icon_btn_if(ui, false, icon, why),
+                None => icon_toggle(ui, on, icon, tip),
+            };
+            let was = l.reference;
+            if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
+            .changed()
+            {
+                *changed = true;
+                *new_reference = (!was).then_some(active);
             }
-            if l.correction.is_none() {
-                ui.add_space(size::GAP_M);
-                *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
-            }
+            ui.add_space(size::GAP_M);
+            *changed |=
+                icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
+                    .changed();
+            *changed |=
+                icon_toggle(ui, &mut l.lock_pixels, "pixels", "Lock pixels: no paint tool or fill changes this layer")
+                    .changed();
+            *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
+            .changed();
+            ui.add_space(size::GAP_M);
+            let no_tint = why.filter(|_| l.correction.is_some());
+            let tint = crate::theme::enabled_group(ui, no_tint.is_none(), no_tint.unwrap_or_default(), |ui| {
+                tint_toggle(ui, &mut l.tint_on, l.tint)
+            });
+            *changed |= tint.inner.changed();
             if l.tint_on && l.correction.is_none() {
                 if crate::ui::colour::button(ui, &mut l.tint).on_hover_text("This layer's colour").changed() {
                     *changed = true;
@@ -574,7 +599,10 @@ impl Paint {
             let n = self.layer_list.layer_marks.len();
             if n > 0 {
                 ui.add_space(size::GAP_M);
-                let clear = crate::theme::icon_text_button(ui, "close", &format!("{n} picked"), false, "Clear the picks");
+                // The number alone where the words would wrap and push the list down.
+                let room = ui.available_size_before_wrap().x;
+                let text = if room < PICKED_W { n.to_string() } else { format!("{n} picked") };
+                let clear = crate::theme::icon_text_button(ui, "close", &text, false, "Picked layers: click to clear the picks");
                 if clear.clicked() {
                     self.layer_list.layer_marks.clear();
                 }
@@ -645,7 +673,9 @@ impl Paint {
         if self.selected_shape().is_some() {
             self.add_mask_from_selection(d);
         }
-        self.show_panel("fill");
+        if kind != Kind::Invert {
+            self.show_panel("fill");
+        }
     }
 
     /// A mask for the current layer from the selection, which then goes;

@@ -222,6 +222,7 @@ impl Paint {
     /// The colour history: the colours painted with last, newest first, one row behind a history icon. Above the palette
     /// and never folded away with the sliders; empty until the first stroke, so nothing moves when it comes.
     fn recent_row(&mut self, ui: &mut egui::Ui) {
+        let end = ui.cursor().top() + RECENT_BLOCK;
         ui.add_space(PALETTE_GAP);
         let side = palette_swatch_size(ui.available_width() - RECENT_MARK);
         let fit = ((ui.available_width() - RECENT_MARK + PALETTE_GAP) / (side + PALETTE_GAP)).floor().max(1.0) as usize;
@@ -235,6 +236,8 @@ impl Paint {
             r.on_hover_text("Recent colours: the ones you painted with last");
             pressed = Swatches::new(&self.col.recent[..fit.min(self.col.recent.len())], side).second().show(ui);
         });
+        // The whole block `wheel_size` counts, or the top of a row of swatches looks out under the dock's last whole one.
+        ui.add_space((end - ui.cursor().top()).max(0.0));
         self.pick_swatch(pressed);
     }
 
