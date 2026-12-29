@@ -41,13 +41,16 @@ jobs:
         with:
           persist-credentials: false
       # Built once per change of the patches or the build scripts, then reused (the steps below are skipped).
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # This file is not in the key, so editing it rebuilds nothing: after changing how the engine is built here,
+      # raise the v1. Only release and main save caches: a branch's copy is read by that branch alone, and they filled
+      # GitHub's 10 GB until it dropped release's engine.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: built
         with:
           path: |
             dist/kiln-engine-linux-x86_64.tar.gz
             dist/templates
-          key: built-engine-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_engine_linux.sh', 'tools/build_templates.sh', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg', '.github/workflows/engine_tests.yml') }}
+          key: built-engine-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_engine_linux.sh', 'tools/build_templates.sh', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg') }}
       - name: System libraries
         if: steps.built.outputs.cache-hit != 'true'
         run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
@@ -65,7 +68,8 @@ jobs:
       - name: Every crate (build/credits.rs runs cargo metadata offline)
         if: steps.built.outputs.cache-hit != 'true'
         run: cargo fetch --locked
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: scons
         if: steps.built.outputs.cache-hit != 'true'
         with:
           path: ~/.scons-cache
@@ -81,6 +85,18 @@ jobs:
         run: |
           KILN_ENGINE_SRC="$RUNNER_TEMP/godot" KILN_SCONS=scons KILN_TEMPLATES_PLATFORMS=linux KILN_TEMPLATES_TARGETS=template_debug \
           KILN_TEMPLATES_SLIM=0 KILN_TEMPLATES_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=4" tools/build_templates.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.built.outputs.cache-hit != 'true' && steps.scons.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main')
+        with:
+          path: ~/.scons-cache
+          key: ${{ steps.scons.outputs.cache-primary-key }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.built.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main')
+        with:
+          path: |
+            dist/kiln-engine-linux-x86_64.tar.gz
+            dist/templates
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engine-linux
@@ -102,11 +118,11 @@ jobs:
         with:
           persist-credentials: false
       # Built once per change of the patches, the build scripts or the .NET SDK, then reused.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: built
         with:
           path: dist/kiln-csharp-linux-x86_64.tar.gz
-          key: built-csharp-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_csharp.sh', 'tools/package_csharp.sh', 'src/services/csharp/install.rs', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg', '.github/workflows/engine_tests.yml') }}
+          key: built-csharp-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_csharp.sh', 'tools/package_csharp.sh', 'src/services/csharp/install.rs', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg') }}
       - name: System libraries
         if: steps.built.outputs.cache-hit != 'true'
         run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
@@ -137,7 +153,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dotnet" && tar -xzf "$RUNNER_TEMP/dotnet.tar.gz" -C "$RUNNER_TEMP/dotnet"
           echo "$RUNNER_TEMP/dotnet" >> "$GITHUB_PATH"
           echo "DOTNET_ROOT=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: scons
         if: steps.built.outputs.cache-hit != 'true'
         with:
           path: ~/.scons-cache
@@ -148,6 +165,16 @@ jobs:
         run: |
           KILN_CSHARP_TESTS=yes KILN_CSHARP_SRC="$RUNNER_TEMP/godot" KILN_SCONS=scons \
           SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=4" tools/build_csharp.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.built.outputs.cache-hit != 'true' && steps.scons.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main')
+        with:
+          path: ~/.scons-cache
+          key: ${{ steps.scons.outputs.cache-primary-key }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.built.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main')
+        with:
+          path: dist/kiln-csharp-linux-x86_64.tar.gz
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: csharp-linux
