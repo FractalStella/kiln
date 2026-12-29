@@ -75,6 +75,8 @@ pub struct Module {
     pub kept: Option<&'static str>,
     /// Whether the menu of panels is in the bar.
     pub menu: bool,
+    /// Whether another module is shown.
+    pub away: bool,
 }
 
 impl Module {
@@ -82,10 +84,13 @@ impl Module {
         Self::with(Panels::new(LIST, start()))
     }
     pub fn with(panels: Panels) -> Self {
-        Module { panels, drawn: Drawn::default(), buttons: vec![], kept: None, menu: false }
+        Module { panels, drawn: Drawn::default(), buttons: vec![], kept: None, menu: false, away: false }
     }
     fn show(&mut self, ui: &mut Ui) {
         self.drawn.panels.clear();
+        if self.away {
+            return;
+        }
         if !self.buttons.is_empty() || self.menu {
             ui.horizontal(|ui| {
                 for panel in &self.buttons {

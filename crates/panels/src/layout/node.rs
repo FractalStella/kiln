@@ -96,23 +96,32 @@ impl Node {
         self.docks().into_iter().flat_map(|dock| dock.tabs.iter().cloned()).collect()
     }
 
+    /// The part `i` of the split at `path`.
+    pub(crate) fn part(&self, path: &[usize], i: usize) -> Option<&Node> {
+        let Node::Split { parts, .. } = self else { return None };
+        match path {
+            [] => parts.get(i).map(|part| &part.node),
+            [first, rest @ ..] => parts.get(*first)?.node.part(rest, i),
+        }
+    }
+
     /// Whether `panel` is here.
     pub fn has(&self, panel: &str) -> bool {
         self.docks().iter().any(|dock| dock.tabs.iter().any(|tab| tab == panel))
     }
 
     /// Whether every panel of `set` is here, and `set` names one.
-    pub fn has_all(&self, set: &[String]) -> bool {
+    pub(crate) fn has_all(&self, set: &[String]) -> bool {
         !set.is_empty() && set.iter().all(|panel| self.has(panel))
     }
 
     /// Whether every dock here is folded.
-    pub fn is_folded(&self) -> bool {
+    pub(crate) fn is_folded(&self) -> bool {
         self.docks().iter().all(|dock| dock.folded)
     }
 
     /// How many columns (at the left or right edge) or rows (at the top or bottom) this is.
-    pub fn across(&self, side: Side) -> usize {
+    pub(crate) fn across(&self, side: Side) -> usize {
         match self {
             Node::Split { axis, parts } if (*axis == Axis::Row) == side.is_upright() => parts.len().max(1),
             _ => 1,

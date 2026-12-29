@@ -5,7 +5,7 @@ use super::strip::Strip;
 use egui::{Color32, Key, Painter, Pos2, Rect, RichText, Sense, Ui, vec2};
 use kiln_controls::{Button, keyboard, tabs};
 use kiln_look::Icon;
-use kiln_look::colours::TEXT;
+use kiln_look::colours::{ACCENT, TEXT};
 use kiln_look::sizes::{BAR, CONTROL, ICON, gap};
 
 /// What to do with a change that waits.
@@ -19,12 +19,11 @@ type Draw<'a> = Option<Box<dyn FnOnce(&mut Ui) + 'a>>;
 type Picture<'a> = Box<dyn FnOnce(&Painter, Pos2, Color32) + 'a>;
 
 /// ```ignore
-/// let asked = Tool::new(Icon::Crop, "Crop", CROP).values(|ui| sizes(ui)).pending(changed).show(ui, "paint");
+/// let asked = Tool::new(Icon::Crop, "Crop").values(|ui| sizes(ui)).pending(changed).show(ui, "paint");
 /// ```
 #[must_use = "call `show`"]
 pub struct Tool<'a> {
     name: &'a str,
-    colour: Color32,
     picture: Picture<'a>,
     values: Draw<'a>,
     switches: Draw<'a>,
@@ -34,13 +33,13 @@ pub struct Tool<'a> {
 
 impl<'a> Tool<'a> {
     /// The bar of a tool with this icon and name.
-    pub fn new(icon: Icon, name: &'a str, colour: Color32) -> Self {
-        Self::drawn(name, colour, move |p, at, ink| icon.draw(p, at, ink))
+    pub fn new(icon: Icon, name: &'a str) -> Self {
+        Self::drawn(name, move |p, at, ink| icon.draw(p, at, ink))
     }
 
     /// One whose module draws the icon itself, around a point in a colour.
-    pub fn drawn(name: &'a str, colour: Color32, picture: impl FnOnce(&Painter, Pos2, Color32) + 'a) -> Self {
-        Tool { name, colour, picture: Box::new(picture), values: None, switches: None, view: None, pending: false }
+    pub fn drawn(name: &'a str, picture: impl FnOnce(&Painter, Pos2, Color32) + 'a) -> Self {
+        Tool { name, picture: Box::new(picture), values: None, switches: None, view: None, pending: false }
     }
 
     /// Its main values.
@@ -74,7 +73,7 @@ impl<'a> Tool<'a> {
         let pending = self.pending;
         let left = |ui: &mut Ui| {
             let room = ui.allocate_exact_size(vec2(ICON, CONTROL), Sense::hover()).0;
-            (self.picture)(ui.painter(), room.center(), self.colour);
+            (self.picture)(ui.painter(), room.center(), ACCENT);
             ui.label(RichText::new(self.name).font(tabs::font(true)).color(TEXT));
             for add in [self.values, self.switches].into_iter().flatten() {
                 ui.add_space(gap::M);

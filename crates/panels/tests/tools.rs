@@ -9,7 +9,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use kiln_controls::Button;
 use kiln_look::Icon;
-use kiln_look::colours::TEXT;
 use kiln_panels::tools::{Tool, Tools};
 
 #[derive(Default)]
@@ -19,6 +18,7 @@ struct Module {
     chosen: Option<usize>,
     picked: Vec<usize>,
     work: f32,
+    dragged: bool,
 }
 
 const SHAPES: [&str; 3] = ["Rectangle", "Ellipse", "Polygon"];
@@ -31,8 +31,10 @@ fn column(height: f32, count: usize) -> Harness<'static, Module> {
             }
             column.gap();
             let shapes = SHAPES.map(|name| Tool::new(Icon::Rect, name).keys("U").tip("Draws one"));
-            let (picked, _) = column.group("shapes", TEXT, &shapes, module.chosen);
+            column.drags("Drag it to another place");
+            let (picked, group) = column.group("shapes", &shapes, module.chosen);
             module.picked.extend(picked);
+            module.dragged |= group.drag_started();
         });
         module.work = ui.available_rect_before_wrap().left();
     })
@@ -135,4 +137,25 @@ fn a_right_click_shows_the_group_and_the_tool_in_use_is_on_the_button() {
     }
     test.run_steps(2);
     assert!(SHAPES.iter().all(|name| test.query_all_by_label(name).next().is_some()));
+}
+
+#[test]
+fn a_tool_can_be_dragged_and_is_not_picked_then() {
+    let mut test = column(600.0, 2);
+    let at = place(&test, "Rectangle").center();
+    pointer(&mut test, Event::PointerMoved(at));
+    pointer(&mut test, button(at, true));
+    pointer(&mut test, Event::PointerMoved(at + vec2(0.0, -40.0)));
+    pointer(&mut test, button(at + vec2(0.0, -40.0), false));
+    assert!(test.state().dragged);
+    assert!(test.state().picked.is_empty());
+}
+
+#[test]
+fn the_tools_go_with_the_panels() {
+    let mut test = column(600.0, 2);
+    kiln_panels::hide(&test.ctx, true);
+    test.run_steps(2);
+    assert_eq!(test.query_all_by_role_and_label(Role::Button, "Tool 0").count(), 0);
+    assert!(test.state().work < 10.0, "the work has the room");
 }

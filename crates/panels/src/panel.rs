@@ -1,4 +1,5 @@
 //! What a module says about its panels, and what it draws in them.
+use crate::room::CARD;
 use egui::{Color32, Ui, Vec2, vec2};
 use kiln_look::Icon;
 use kiln_look::colours::TEXT_SECONDARY;
@@ -21,7 +22,7 @@ pub struct Panel {
 impl Panel {
     /// A panel; `id` is its name in saved layouts.
     pub const fn new(id: &'static str, name: &'static str, icon: Icon) -> Self {
-        Panel { id, name, icon, colour: TEXT_SECONDARY, tip: "", least: HEADER * 2.0, tight: None, card: vec2(280.0, 420.0) }
+        Panel { id, name, icon, colour: TEXT_SECONDARY, tip: "", least: HEADER * 2.0, tight: None, card: CARD }
     }
 
     /// The colour of its icon, when it stands for a kind of thing.
@@ -50,7 +51,7 @@ impl Panel {
         self
     }
 
-    /// Its size as a card and when it begins to float.
+    /// Its size as a card and when it begins to float. It does not follow what is in it: that scrolls, as in a dock.
     pub const fn card(mut self, width: f32, height: f32) -> Self {
         self.card = vec2(width, height);
         self

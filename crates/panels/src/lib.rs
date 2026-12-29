@@ -24,11 +24,13 @@ pub mod layout;
 mod panel;
 mod panels;
 mod room;
+mod tab_key;
 pub mod tools;
 mod workspace;
 
 pub use layout::{Layout, Node, Place, Side};
 pub use panel::{Content, Panel};
 pub use panels::Panels;
-pub use room::{Fit, Room, are_hidden, hide};
+pub use room::{Fit, Room};
+pub use tab_key::{are_hidden, hide};
 pub use workspace::{Workspace, Workspaces};

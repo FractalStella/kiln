@@ -6,6 +6,9 @@ use kiln_controls::{Button, Field, keyboard, section};
 use kiln_look::Icon;
 use serde::{Deserialize, Serialize};
 
+/// The width of the field for the name of a new workspace.
+const NAME: f32 = 160.0;
+
 /// The longest name, in letters.
 const NAME_MAX: usize = 32;
 /// The name of the layout a module starts with, when it does not come with workspaces.
@@ -93,7 +96,7 @@ pub(crate) fn rows(ui: &mut Ui, spaces: &mut Workspaces, own: &[Workspace], draf
         }
     }
     ui.horizontal(|ui| {
-        let field = Field::line(draft, "Name of a new workspace").hint("New workspace").width(160.0).show(ui);
+        let field = Field::line(draft, "Name of a new workspace").hint("New workspace").width(NAME).show(ui);
         let entered = keyboard::submitted_here(&field);
         let save = Button::new("Save").on_if(clean(draft).is_some()).why_off("Type a name first");
         if (save.tip("Keeps the panels as they are now under this name").show(ui).clicked() || entered) && spaces.save(draft, now) {
@@ -101,7 +104,7 @@ pub(crate) fn rows(ui: &mut Ui, spaces: &mut Workspaces, own: &[Workspace], draf
         }
     });
     let is_own = own.iter().any(|workspace| same(&workspace.name, &current));
-    let reset = Item::new(format!("Reset {current}")).icon(Icon::Reset);
+    let reset = Item::new(format!("Reset \"{current}\"")).icon(Icon::Reset);
     if reset
         .tip(if is_own { "Puts every panel back where it started" } else { "Puts every panel back where you saved it" })
         .show(ui)

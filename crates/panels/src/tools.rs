@@ -1,4 +1,5 @@
 //! The column of tools at the left of a module, and tools that share a button.
+use crate::are_hidden;
 use egui::containers::scroll_area::ScrollArea;
 use egui::{
     Color32, CursorIcon, Frame, Painter, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, Sense, SetOpenCommand, Shape, Stroke,
@@ -45,6 +46,7 @@ pub struct Tool<'a> {
 type Picture<'a> = Box<dyn Fn(&Painter, Pos2, Color32) + 'a>;
 
 impl<'a> Tool<'a> {
+    /// A tool with this icon and name.
     pub fn new(icon: Icon, name: &'a str) -> Self {
         Self::drawn(name, move |p, at, ink| icon.draw(p, at, ink))
     }
@@ -77,13 +79,18 @@ pub struct Column<'a> {
     across: usize,
     /// How high it would be in one column.
     height: f32,
+    /// What dragging a tool does.
+    drag: Option<&'a str>,
 }
 
 impl Tools {
     /// Draws the column at the left of what is left in `ui`. When it is too short for one column of tools it has two, and
     /// when that is not enough it scrolls. Its right edge can be dragged to one, two or three columns; a double-click there
-    /// makes it follow the window again.
+    /// makes it follow the window again. Not while the Tab key hides the panels.
     pub fn show(&mut self, ui: &mut Ui, id: &str, add: impl FnOnce(&mut Column)) {
+        if are_hidden(ui.ctx()) {
+            return;
+        }
         let room = ui.available_height();
         let columns = self.columns.unwrap_or(if self.height > room { 2 } else { 1 }).clamp(1, MOST);
         let width = columns as f32 * STEP.x + gap::S + SEAM;
@@ -96,7 +103,7 @@ impl Tools {
             ui.spacing_mut().scroll.bar_width = gap::S;
             ScrollArea::vertical().id_salt("tools").auto_shrink([false, false]).show(ui, |ui| {
                 let corner = ui.cursor().min + Vec2::splat(gap::S);
-                let mut column = Column { ui, last: &mut self.last, columns, corner, across: 0, height: gap::S };
+                let mut column = Column { ui, last: &mut self.last, columns, corner, across: 0, height: gap::S, drag: None };
                 add(&mut column);
                 self.height = column.finish();
             });
@@ -122,7 +129,13 @@ impl Tools {
     }
 }
 
-impl Column<'_> {
+impl<'a> Column<'a> {
+    /// Lets the user drag the groups added after this; the module does it with their answer. `about` says in their tooltip
+    /// what it is for: "Drag it to another place".
+    pub fn drags(&mut self, about: &'a str) {
+        self.drag = Some(about);
+    }
+
     /// Adds a tool: `draw` gets a `Ui` of its size, for a [`kiln_controls::Button::tool`].
     pub fn add<R>(&mut self, draw: impl FnOnce(&mut Ui) -> R) -> R {
         if self.across == self.columns {
@@ -159,10 +172,11 @@ impl Column<'_> {
     /// Adds tools that share a button. It shows the one in use, else the one used last. Holding it, or a right click, opens
     /// all of them. `id` is the name of the group in what is saved; `chosen` is the tool of it that is in use. The answer is
     /// the tool that was picked, and the button.
-    pub fn group(&mut self, id: &str, colour: Color32, tools: &[Tool], chosen: Option<usize>) -> (Option<usize>, Response) {
+    pub fn group(&mut self, id: &str, tools: &[Tool], chosen: Option<usize>) -> (Option<usize>, Response) {
+        let drag = self.drag;
         let before = self.last.get(id).and_then(|last| tools.iter().position(|tool| tool.name == last));
         let shown = chosen.or(before).filter(|i| *i < tools.len()).unwrap_or(0);
-        let (picked, resp) = self.add(|ui| group(ui, colour, tools, shown, chosen));
+        let (picked, resp) = self.add(|ui| group(ui, tools, shown, chosen, drag));
         if let Some(i) = picked.or(chosen).filter(|i| *i < tools.len()) {
             self.last.insert(id.to_string(), tools[i].name.to_string());
         }
@@ -171,17 +185,18 @@ impl Column<'_> {
 }
 
 /// Draws the button of a group and, while it is open, all its tools.
-fn group(ui: &mut Ui, colour: Color32, tools: &[Tool], shown: usize, chosen: Option<usize>) -> (Option<usize>, Response) {
+fn group(ui: &mut Ui, tools: &[Tool], shown: usize, chosen: Option<usize>, drag: Option<&str>) -> (Option<usize>, Response) {
     let tool = &tools[shown];
     let several = tools.len() > 1;
-    let resp = by_hand::area_chosen(ui, vec2(TOOL, TOOL_HEIGHT), Sense::click(), tool.name, chosen.is_some());
+    let sense = if drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
+    let resp = by_hand::area_chosen(ui, vec2(TOOL, TOOL_HEIGHT), sense, tool.name, chosen.is_some());
     let popup = Popup::default_response_id(&resp);
     let is_open = Popup::is_id_open(ui.ctx(), popup);
-    let held = several && !is_open && hold(ui, &resp);
+    let held = several && !is_open && !resp.dragged() && hold(ui, &resp);
     let p = ui.painter();
     let state = if is_open { State::Hover } else { State::of(&resp, chosen.is_some()) };
     states::choice(p, resp.rect, state);
-    (tool.picture)(p, resp.rect.center(), if chosen.is_some() { ACCENT } else { colour });
+    (tool.picture)(p, resp.rect.center(), if chosen.is_some() { ACCENT } else { TEXT_SECONDARY });
     if several {
         let corner = resp.rect.max - Vec2::splat(gap::XS);
         let mark = vec![corner, corner - vec2(gap::S, 0.0), corner - vec2(0.0, gap::S)];
@@ -206,7 +221,7 @@ fn group(ui: &mut Ui, colour: Color32, tools: &[Tool], shown: usize, chosen: Opt
     let menu = Popup::menu(&resp).open_memory(open).align(RectAlign::RIGHT_START).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
     menu.show(|ui| {
         for (i, tool) in tools.iter().enumerate() {
-            let ink = if chosen == Some(i) { ACCENT } else { colour };
+            let ink = if chosen == Some(i) { ACCENT } else { TEXT_SECONDARY };
             let row = Item::new(tool.name).drawn(|p, rect| (tool.picture)(p, rect.center(), ink)).keys(tool.keys).tip(tool.tip);
             if row.show(ui).clicked() {
                 picked = Some(i);
@@ -215,10 +230,9 @@ fn group(ui: &mut Ui, colour: Color32, tools: &[Tool], shown: usize, chosen: Opt
         }
     });
     let resp = resp.on_hover_ui(|ui| {
-        tip::card(ui, tool.name, tool.keys, tool.tip, "");
-        if several {
-            ui.label(egui::RichText::new("Hold it to see the other tools").small());
-        }
+        let others = if several { "Hold it, or right-click, to see the other tools" } else { "" };
+        let lines: Vec<&str> = [tool.tip, others, drag.unwrap_or_default()].into_iter().filter(|line| !line.is_empty()).collect();
+        tip::card(ui, tool.name, tool.keys, &lines.join("\n"), "");
     });
     (picked, resp)
 }

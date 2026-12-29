@@ -124,7 +124,7 @@ Which one:
 | say something | `message::note` in place; `message::Card` for a place that is empty, broken, offline or loading, with the button that repairs it, `message::empty_note` in a small place; `message::progress` and `message::loading_list` while Kiln works |
 
 Keys:
-- Tab goes from control to control, Space and Enter press, the arrows move a slider (Shift: ten steps).
+- Tab goes from control to control (where there are panels and nothing has the keyboard it hides them, and Shift+Tab begins), Space and Enter press, the arrows move a slider (Shift: ten steps).
 - In a dialog Enter is the main button and Esc is Cancel. Enter alone never presses a red button: that takes a click, or Tab to it first. Typing goes to the first field.
 - Esc closes one thing at a time: first it leaves a field, then it closes a menu, then the window on top.
 - While a field has the keys, no shortcut of the screen behind hears them (`keyboard::is_taken`).
@@ -138,10 +138,10 @@ They are in `crates/panels`. The work gets the room; what is around it takes lit
 - **No cracks.** Panels touch each other and the edges of the window; a thin line parts them, never a frame. Only what floats has an edge and a shadow. What is in a panel keeps 8 from its edges.
 - **Small windows.** The room decides, not the size of the window. The work keeps 60% of the width and of the height (a module may ask for another share). To give it that, the docks at the sides get narrower, then the left side becomes a strip of icons, then the right one. In a column that is too short, the docks used longest ago fold. The rows at the top and bottom get lower, then fold. What the user made comes back as soon as there is room.
 - A click on an icon of a strip opens its panel as a card over the work. It goes with a click elsewhere, or stays when it is pinned.
-- Tab hides the panels of every module, and shows them again. What a change that waits needs stays (`Panels::keep_in_sight`).
+- Tab hides the panels and the tools of every module, and shows them again. Once a control has the keyboard, Tab goes on to the next one; Shift+Tab begins with the controls. A module that needs Tab for its work says so (`Panels::keeps_tab`). What a change that waits needs stays (`Panels::keep_in_sight`).
 - The right side starts 344 wide in every module (`Room::RIGHT`). The other widths are in `crates/panels/src/room.rs`; a module takes one of those.
 - A module says where its panels start (`Layout`), and may bring workspaces. The user saves their own, and gets back to the first layout with Reset.
-- A panel that has nothing to show now (`Content::shows`) is left out, and comes back to its place.
+- A panel that has nothing to show now (`Content::shows`) is left out of the tabs of its dock, and comes back to its place.
 
 ## Bars
 From top to bottom: the tabs of open documents, the module's bar, the bar of the tool in use, the work, the line of facts. They go from edge to edge, stay where they are and never float over the work.
@@ -158,4 +158,4 @@ From top to bottom: the tabs of open documents, the module's bar, the bar of the
 | add to or delete from a list in a panel | `bar::Strip::bottom(..).bare()` |
 | put anything else on a strip | `bar::Strip` |
 
-A bar that is too narrow for what is on it goes on to a second line; it never cuts a control.
+The bars of the module and of the tool go on to a second line when they are too narrow; they never cut a control.

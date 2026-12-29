@@ -116,7 +116,7 @@ struct Change {
 
 fn tool_bar() -> egui_kittest::Harness<'static, Change> {
     harness(vec2(700.0, 300.0), Change { pending: true, ..Default::default() }, |ui, change| {
-        let tool = bar::Tool::new(Icon::Crop, "Crop", TEXT).pending(change.pending).view(|ui| buttons(ui, &["100 %"]));
+        let tool = bar::Tool::new(Icon::Crop, "Crop").pending(change.pending).view(|ui| buttons(ui, &["100 %"]));
         let names: &[&str] = if change.two_lines { &["Many values here"; 6] } else { &["Ratio"] };
         let asked = tool.values(|ui| buttons(ui, names)).switches(|ui| buttons(ui, &["Grid"])).show(ui, "tool");
         change.asked.extend(asked);

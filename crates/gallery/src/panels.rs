@@ -3,7 +3,7 @@
 use egui::{Align2, Ui};
 use kiln_controls::list::row::Row;
 use kiln_controls::menu::Item;
-use kiln_controls::{Button, DropDown, Number, Property, Slider, Tick, choice, keyboard};
+use kiln_controls::{Button, DropDown, Number, Property, Slider, Tick, choice, message};
 use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::gap;
@@ -13,13 +13,13 @@ use kiln_panels::tools::{self, Tools};
 use kiln_panels::{Content, Fit, Layout, Node, Panel, Panels, Place, Room, Side};
 
 const LIST: [Panel; 8] = [
-    Panel::new("brushes", "Brushes", Icon::Brush).tip("Every brush").colour(GROUP_6),
+    Panel::new("brushes", "Brushes", Icon::Brush).tip("Every brush").colour(GROUP_8),
     Panel::new("sizes", "Sizes", Icon::Sliders).tip("The size of the brush and what changes it"),
     Panel::new("colour", "Colour", Icon::Eyedropper).tip("The colour to paint with").least(150.0).tight(100.0),
     Panel::new("swatches", "Swatches", Icon::Grid).tip("Colours to keep"),
     Panel::new("layers", "Layers", Icon::Layers).tip("What the canvas is made of").least(110.0),
     Panel::new("history", "History", Icon::History).tip("What was done"),
-    Panel::new("frames", "Frames", Icon::Frames).tip("The pictures of an animation"),
+    Panel::new("frames", "Frames", Icon::Frames).tip("The pictures of an animation").least(100.0),
     Panel::new("filter", "Filter", Icon::Filter).tip("What shows in the list of layers").card(260.0, 180.0),
 ];
 
@@ -86,9 +86,6 @@ const SHAPES: [(Icon, &str); 3] = [(Icon::Rect, "Rectangle"), (Icon::Ellipse, "E
 
 impl PanelsPage {
     pub fn show(&mut self, ui: &mut Ui) {
-        if keyboard::pressed(ui.ctx(), egui::Key::Tab) {
-            kiln_panels::hide(ui.ctx(), !kiln_panels::are_hidden(ui.ctx()));
-        }
         ui.spacing_mut().item_spacing.y = 0.0;
         let gap = ui.spacing().item_spacing.x;
         self.documents(ui);
@@ -109,7 +106,7 @@ impl PanelsPage {
         let tabs = Tabs::new("canvases", "canvas", &mut self.open, Some(self.current)).beside(None).renames();
         let look = |name: &&'static str| match *name {
             "River" => Some(Look::drawn(*name, |p, rect| {
-                p.rect_filled(rect, 2.0, GROUP_6);
+                p.rect_filled(rect, 2.0, GROUP_8);
             })),
             _ => Some(Look::new(Icon::Image, *name).unsaved(*name == "Forest").tip(format!("{name}, 1920 × 1080"))),
         };
@@ -143,7 +140,7 @@ impl PanelsPage {
         let mut filter = None;
         let left = |ui: &mut Ui| {
             Button::quiet("Panels").with_icon(Icon::Docks).menu_that_stays(ui, |ui| panels.menu(ui));
-            Button::quiet("Module").with_icon(Icon::Play).menu_that_stays(ui, |ui| module_acts(ui, panels, no_left, tall));
+            Button::quiet("Module").with_icon(Icon::Build).menu_that_stays(ui, |ui| module_acts(ui, panels, no_left, tall));
             filter = Some(Button::quiet("Filter").with_icon(Icon::Filter).chosen(panels.is_lit("filter")).show(ui));
         };
         let middle = |ui: &mut Ui| {
@@ -172,9 +169,9 @@ impl PanelsPage {
         let content = &mut self.content;
         let (size, ratio) = (&mut content.size, &mut content.ratio);
         let icon = SHAPES.iter().find(|(_, name)| *name == content.tool).map_or(Icon::Brush, |(icon, _)| *icon);
-        let asked = bar::Tool::new(icon, content.tool, GROUP_6)
+        let asked = bar::Tool::new(icon, content.tool)
             .values(|ui| {
-                Slider::new(size, 1.0..=200.0, "Brush size").show(ui);
+                Slider::new(size, 1.0..=200.0, "Brush size").unit(" px").show(ui);
             })
             .switches(|ui| {
                 Button::icon(Icon::Ratio, "Keep the ratio").switches(ratio).show(ui);
@@ -197,7 +194,7 @@ impl PanelsPage {
             ui,
             "status",
             |ui| {
-                bar::fact(ui, "size", &format!("Size {:.0}", content.size));
+                bar::fact(ui, "size", &format!("Size {:.0} px", content.size));
                 bar::fact_in(ui, "problems", "1 warning", WARNING);
                 if content.waits {
                     bar::hint(ui, "Press Enter to apply the change, or Esc to cancel it");
@@ -222,13 +219,13 @@ impl PanelsPage {
             column.gap();
             let shapes = SHAPES.map(|(icon, name)| tools::Tool::new(icon, name).keys("U").tip("Draws a shape"));
             let chosen = SHAPES.iter().position(|(_, name)| *name == content.tool);
-            if let (Some(picked), _) = column.group("shapes", GROUP_6, &shapes, chosen) {
+            if let (Some(picked), _) = column.group("shapes", &shapes, chosen) {
                 content.tool = SHAPES[picked].1;
             }
             let drawn = tools::Tool::drawn("Stamp", |p, at, ink| {
                 p.circle_filled(at, 5.0, ink);
             });
-            column.group("stamp", GROUP_6, &[drawn], None);
+            column.group("stamp", &[drawn], None);
         });
     }
 }
@@ -244,10 +241,10 @@ fn module_acts(ui: &mut Ui, panels: &mut Panels, no_left: &mut bool, tall: &mut 
     if Item::new("Show or hide Layers, as its key does").show(ui).clicked() {
         panels.flip("layers");
     }
-    if Tick::new(no_left, "Nothing on the left").show(ui).changed() {
+    if Item::tick(no_left, "Nothing on the left").show(ui).changed() {
         panels.show_side(Side::Left, !*no_left);
     }
-    if Tick::new(tall, "More height at the bottom for a while").show(ui).changed() {
+    if Item::tick(tall, "More height at the bottom for a while").show(ui).changed() {
         panels.lend(Side::Bottom, tall.then_some(300.0));
     }
 }
@@ -288,8 +285,8 @@ impl Content for Module {
             }
             "sizes" => {
                 Property::new("Opacity")
-                    .show(ui, |ui| Slider::new(&mut self.opacity, 0.0..=1.0, "Opacity of the brush").percent().show(ui));
-                Property::new("Width").show(ui, |ui| Number::new(&mut self.size, "Width of the brush").show(ui));
+                    .show(ui, |ui| Slider::new(&mut self.opacity, 0.0..=1.0, "Opacity of the brush").percent().bare().show(ui));
+                Property::new("Width").show(ui, |ui| Number::new(&mut self.size, "Width of the brush").unit(" px").show(ui));
             }
             "history" => {
                 Strip::top("history").of_panel().padded().show(ui, |ui| ui.label("The last thing is at the top."));
@@ -298,7 +295,7 @@ impl Content for Module {
             "filter" => {
                 choice::row(ui, &mut self.layer, &[choice::Choice::new(0, "All"), choice::Choice::new(1, "Visible")]);
             }
-            _ => drop(ui.label("Nothing here: this panel is only to be moved.")),
+            _ => message::empty_note(ui, Icon::Docks, "Nothing here", "This panel is only to be moved."),
         }
     }
 

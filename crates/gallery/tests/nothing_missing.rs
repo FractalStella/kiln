@@ -12,6 +12,7 @@ const NOT_SHOWN: &[(&str, &[&str])] = &[
     ),
     ("an id, which nobody sees", &["Dialog::id", "Field::id", "Fold::id", "Menu::id", "Window::id"]),
     ("a door to egui's own", &["Field::with", "Window::order", "Window::frame"]),
+    ("what the Tab key does by itself, on the page too", &["tab_key::are_hidden", "tab_key::hide"]),
     ("only a size", &["place::area", "window::fit_width", "Dialog::height", "Dialog::room", "Number::size", "Row::height", "Window::room"]),
     ("only a size", &["Window::fixed_size", "Window::min_width", "Window::min_height", "Window::max_width", "Window::max_height"]),
     ("only a size", &["Window::default_width", "Window::default_height"]),
@@ -24,7 +25,7 @@ const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("takes something away from a window", &["Window::collapsible", "Window::esc_closes", "Window::resizable", "Window::title_bar"]),
     (
         "what a module asks or tells its panels, in its own code",
-        &["Panels::layout", "Panels::workspaces_changed", "Panels::in_sight", "Panels::place", "Panels::dragged"],
+        &["Panels::layout", "Panels::workspaces_changed", "Panels::in_sight", "Panels::place", "Panels::dragged", "Panels::keeps_tab"],
     ),
 ];
 

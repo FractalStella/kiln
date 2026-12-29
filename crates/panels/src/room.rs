@@ -1,7 +1,8 @@
 //! What shows when there is little room. The room decides, not the size of the window: the docks at the sides get narrower
 //! first, then the left one becomes a strip of icons, then the right one; in a column that is too short, the docks used
 //! longest ago fold. The layout the user made is not changed by any of this.
-use egui::{Context, Id};
+use crate::layout::Side;
+use egui::{Context, Id, Vec2, vec2};
 use kiln_look::sizes::{SEAM, TOOL, TOOL_HEIGHT, gap};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,28 @@ impl Room {
     pub const ROW: Room = Room { start: 120.0, least: 60.0, most: 300.0 };
 }
 
+/// The sizes docks may have in a module.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rooms {
+    pub left: Room,
+    /// At the top and bottom.
+    pub row: Room,
+}
+
+impl Rooms {
+    /// Those at `side`.
+    pub fn at(self, side: Side) -> Room {
+        match side {
+            Side::Left => self.left,
+            Side::Right => Room::RIGHT,
+            Side::Top | Side::Bottom => self.row,
+        }
+    }
+}
+
+/// The size of a panel that floats or opens as a card, when its module says no other.
+pub(crate) const CARD: Vec2 = vec2(280.0, 420.0);
+
 /// How the docks of all of Kiln follow the size of the window. It is chosen in the settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,10 +60,6 @@ pub enum Fit {
     Docks,
     Strips,
 }
-
-/// Marks what is kept in egui's memory.
-#[derive(Clone, Copy, Default)]
-struct Hidden(bool);
 
 impl Fit {
     pub const ALL: [Fit; 3] = [Fit::Window, Fit::Docks, Fit::Strips];
@@ -72,16 +91,6 @@ impl Fit {
     pub fn apply(self, ctx: &Context) {
         ctx.data_mut(|data| data.insert_temp(Id::NULL, self));
     }
-}
-
-/// Whether the Tab key hid the panels, in every module.
-pub fn are_hidden(ctx: &Context) -> bool {
-    ctx.data(|data| data.get_temp::<Hidden>(Id::NULL)).unwrap_or_default().0
-}
-
-/// Hides the panels of every module, or shows them again.
-pub fn hide(ctx: &Context, hidden: bool) {
-    ctx.data_mut(|data| data.insert_temp(Id::NULL, Hidden(hidden)));
 }
 
 /// What one side of the work shows.

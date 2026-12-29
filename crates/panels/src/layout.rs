@@ -24,7 +24,7 @@ impl Side {
     pub const ALL: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
 
     /// Whether docks at this edge stand in a column (left, right) and not in a row.
-    pub fn is_upright(self) -> bool {
+    pub(crate) fn is_upright(self) -> bool {
         matches!(self, Side::Left | Side::Right)
     }
 
@@ -121,7 +121,7 @@ impl Layout {
     }
 
     /// Every panel among the docks, floating ones last.
-    pub fn docked(&self) -> Vec<String> {
+    pub(crate) fn docked(&self) -> Vec<String> {
         self.nodes().flat_map(Node::panels).collect()
     }
 
@@ -186,7 +186,7 @@ impl Layout {
     }
 
     /// Moves several panels to `to` as the tabs of one dock.
-    pub fn move_together(&mut self, panels: &[String], to: Place) {
+    pub(crate) fn move_together(&mut self, panels: &[String], to: Place) {
         let Some((first, rest)) = panels.split_first() else { return };
         self.move_to(first, to);
         for panel in rest {
@@ -235,7 +235,7 @@ impl Layout {
 
     /// The places that would put `panel` back where it is once it is taken out, the closest first. For one that is
     /// hidden or in a window, where it came from.
-    pub fn places_of(&self, panel: &str) -> Vec<Place> {
+    pub(crate) fn places_of(&self, panel: &str) -> Vec<Place> {
         if let Some(away) = self.windows.iter().chain(&self.hidden).find(|away| away.panel == panel) {
             return away.back.clone();
         }
@@ -248,7 +248,7 @@ impl Layout {
     }
 
     /// Whether the docks that `to` names are still there.
-    pub fn has_place(&self, to: &Place) -> bool {
+    pub(crate) fn has_place(&self, to: &Place) -> bool {
         let here = |set: &[String]| self.nodes().any(|node| node.has_all(set));
         match to {
             Place::Edge(..) | Place::Floating(_) => true,
@@ -271,7 +271,7 @@ impl Layout {
     }
 
     /// Notes that `panel` is the one used last.
-    pub fn use_now(&mut self, panel: &str) {
+    pub(crate) fn use_now(&mut self, panel: &str) {
         if self.used.first().is_none_or(|last| last != panel) {
             self.used.retain(|other| other != panel);
             self.used.insert(0, panel.into());
@@ -292,8 +292,7 @@ impl Layout {
     }
 
     /// Makes a saved layout fit the panels a module has now, given the one it starts with: a panel that is gone is
-    /// forgotten, one that is new or missing gets its first place behind the tab that is in front there, and one that is
-    /// there twice is kept once.
+    /// forgotten, one that is new, missing or there twice gets its first place behind the tab that is in front there.
     pub fn settle(&mut self, start: &Layout) {
         let known = start.panels();
         let mut seen: Vec<String> = Vec::new();

@@ -2,30 +2,18 @@
 //! the same function works out a copy of the layout with the panel already moved: that is the preview, so a panel lands
 //! exactly where it showed.
 use crate::layout::{Axis, Dock, Edge, Layout, Node, Part, Place, Side};
-use crate::room::{self, Fit, Room, RowWish, Shown, Slot, Wish};
+use crate::room::{self, Fit, Rooms, RowWish, Shown, Slot, Wish};
 use egui::{Rect, Vec2, pos2, vec2};
 use kiln_look::sizes::{HEADER, SEAM, TOOL, TOOL_HEIGHT, gap};
 
 /// What decides the arrangement besides the layout.
 pub(crate) struct Rules<'a> {
     pub fit: Fit,
-    pub left: Room,
-    pub row: Room,
+    pub rooms: Rooms,
     /// The part of the module that the work keeps.
     pub work_share: f32,
     /// The least height of a panel's content, and a little less for a column that is too short.
     pub least: &'a dyn Fn(&str) -> [f32; 2],
-}
-
-impl Rules<'_> {
-    /// The sizes docks at `side` may have.
-    pub fn room(&self, side: Side) -> Room {
-        match side {
-            Side::Left => self.left,
-            Side::Right => Room::RIGHT,
-            Side::Top | Side::Bottom => self.row,
-        }
-    }
 }
 
 /// A dock and where it is.
@@ -58,8 +46,9 @@ impl Root {
 pub(crate) enum Resize {
     /// The size of an edge, now drawn `shown` wide.
     Edge { side: Side, shown: f32, least: f32, most: f32 },
-    /// The room of two parts of the split at `path`: their numbers, lengths and least lengths.
-    Parts { root: Root, path: Vec<usize>, parts: [usize; 2], lengths: [f32; 2], least: [f32; 2] },
+    /// The room of two parts of the split at `path`: their numbers, which line of the split it is, their lengths and least
+    /// lengths.
+    Parts { root: Root, path: Vec<usize>, parts: [usize; 2], line: usize, lengths: [f32; 2], least: [f32; 2] },
 }
 
 /// The line between two docks, or between docks and the work.
@@ -214,6 +203,7 @@ impl Arranged {
     }
 }
 
+/// The two the other way round.
 fn swap((a, b): (Rect, Rect)) -> (Rect, Rect) {
     (b, a)
 }
@@ -286,7 +276,7 @@ impl Work<'_> {
     /// The least size of a node along `axis`, as a part of a split.
     fn least(&self, node: &Node, axis: Axis) -> [f32; 2] {
         match (axis, node) {
-            (Axis::Row, _) => [least_width(node, self.rules.left.least); 2],
+            (Axis::Row, _) => [least_width(node, self.rules.rooms.left.least); 2],
             (Axis::Column, Node::Dock(dock)) => [self.dock_height(dock, false), self.dock_height(dock, true)],
             // A split inside a column folds docks of its own.
             (Axis::Column, _) => [self.shortest(node); 2],
@@ -315,14 +305,14 @@ impl Work<'_> {
     /// The least and the most width of docks at the left or right. Docks beside each other inside a column need more
     /// than one column does.
     fn widths(&self, side: Side, edge: &Edge) -> [f32; 2] {
-        let (room, columns) = (self.rules.room(side), edge.node.across(side) as f32);
+        let (room, columns) = (self.rules.rooms.at(side), edge.node.across(side) as f32);
         let most = room.most * columns;
-        [(room.least * columns).max(least_width(&edge.node, self.rules.left.least) + SEAM).min(most), most]
+        [(room.least * columns).max(least_width(&edge.node, self.rules.rooms.left.least) + SEAM).min(most), most]
     }
 
     /// The least and the most height of docks at the top or bottom that are not folded.
     fn heights(&self, side: Side, edge: &Edge) -> [f32; 2] {
-        let (room, rows) = (self.rules.row, edge.node.across(side) as f32);
+        let (room, rows) = (self.rules.rooms.row, edge.node.across(side) as f32);
         let most = room.most * rows;
         [(room.least * rows).max(self.height(&edge.node) + SEAM).min(most), most]
     }
@@ -356,8 +346,8 @@ impl Work<'_> {
         for (i, float) in self.layout.floating.iter().enumerate() {
             let [x, y, width, height] = float.rect.map(|n| if n.is_finite() { n } else { 0.0 });
             let folded = matches!(&float.node, Node::Dock(dock) if dock.folded);
-            let least = vec2(least_width(&float.node, self.rules.left.least), self.height(&float.node));
-            let want = if folded { vec2(width.min(self.rules.left.least), HEADER) } else { vec2(width, height).max(least) };
+            let least = vec2(least_width(&float.node, self.rules.rooms.left.least), self.height(&float.node));
+            let want = if folded { vec2(width.min(self.rules.rooms.left.least), HEADER) } else { vec2(width, height).max(least) };
             let size = want.min(arranged.area.size());
             let min = pos2(x, y).min(arranged.area.max - size).max(arranged.area.min);
             let rect = Rect::from_min_size(min, size);
@@ -409,6 +399,7 @@ impl Work<'_> {
                 root,
                 path: path.clone(),
                 parts: [a, b],
+                line: i,
                 lengths: [lengths[a], lengths[b]],
                 least: [slots[a].least, slots[b].least],
             });

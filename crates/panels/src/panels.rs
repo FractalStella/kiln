@@ -4,16 +4,17 @@ use crate::arrange::{Arranged, DockAt, Resize, Root, Rules, Strip, arrange};
 use crate::frame::{Did, Frame, Go, Grab, Kind};
 use crate::layout::{Axis, Layout, Place, Side};
 use crate::panel::{Content, Panel};
-use crate::room::{self, Fit, Room};
+use crate::room::{Fit, Room, Rooms};
+use crate::tab_key;
 use crate::workspace::{self, STANDARD, Workspace, Workspaces};
 use egui::{
-    Align2, Area, Color32, Context, CursorIcon, FocusDirection, Id, Key, LayerId, Modifiers, Order, Painter, Popup, Pos2, Rect, Response,
-    Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand, ViewportId, pos2, vec2,
+    Align2, Area, Color32, Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, Painter, Popup, Pos2, Rect, Response, Role, Sense,
+    Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand, ViewportId, pos2, vec2,
 };
 use kiln_controls::menu::Item;
 use kiln_controls::{by_hand, keyboard, tabs, text, tip};
 use kiln_look::colours::*;
-use kiln_look::sizes::{BORDER, HEADER, ICON, ROUND, SELECTED_EDGE, TAB_LINE, gap};
+use kiln_look::sizes::{BORDER, HEADER, ICON, ROUND, TAB_LINE, gap};
 use kiln_look::{State, card_shadow, see_through, states};
 use std::collections::HashMap;
 
@@ -22,14 +23,17 @@ const SEAM_REACH: f32 = gap::XS;
 /// The corner that resizes a floating window.
 const CORNER: f32 = gap::L;
 
+/// The least width a window of a panel opens with.
+const OWN_WINDOW: f32 = 560.0;
+
 /// The panels of a module. The module keeps this from frame to frame.
 pub struct Panels {
     list: Vec<Panel>,
     /// What the module starts with, then its other workspaces.
     own: Vec<Workspace>,
-    left: Room,
-    row: Room,
+    rooms: Rooms,
     work_share: f32,
+    keeps_tab: bool,
     away: Vec<Side>,
     layout: Layout,
     spaces: Workspaces,
@@ -46,6 +50,10 @@ pub struct Panels {
     /// The pass each panel was last drawn in.
     drawn: HashMap<String, u64>,
     pass: u64,
+    /// The pass all of it was last drawn in.
+    shown: u64,
+    /// A line or a corner is being dragged.
+    resizing: bool,
     /// Whether a panel was in sight when its button was pressed.
     at_press: bool,
     arranged: Option<Arranged>,
@@ -106,9 +114,9 @@ impl Panels {
     pub fn new(list: impl IntoIterator<Item = Panel>, start: Layout) -> Self {
         let list: Vec<Panel> = list.into_iter().collect();
         let mut panels = Panels {
-            left: Room::MEDIUM,
-            row: Room::ROW,
+            rooms: Rooms { left: Room::MEDIUM, row: Room::ROW },
             work_share: 0.6,
+            keeps_tab: false,
             away: vec![],
             layout: Layout::default(),
             spaces: Workspaces::default(),
@@ -120,6 +128,8 @@ impl Panels {
             wanted: None,
             drawn: HashMap::new(),
             pass: 0,
+            shown: 0,
+            resizing: false,
             at_press: false,
             arranged: None,
             own: vec![Workspace { name: STANDARD.into(), layout: complete(&list, start) }],
@@ -131,13 +141,13 @@ impl Panels {
 
     /// How wide the docks at the left start and may go. Those at the right are the same in every module.
     pub fn left(mut self, room: Room) -> Self {
-        self.left = room;
+        self.rooms.left = room;
         self
     }
 
     /// How high the docks at the top and bottom start and may go.
     pub fn row(mut self, room: Room) -> Self {
-        self.row = room;
+        self.rooms.row = room;
         self
     }
 
@@ -145,6 +155,12 @@ impl Panels {
     /// panels are a place of work too.
     pub fn work_share(mut self, share: f32) -> Self {
         self.work_share = share;
+        self
+    }
+
+    /// For a module that does something else with the Tab key: it does not hide the panels there.
+    pub fn keeps_tab(mut self) -> Self {
+        self.keeps_tab = true;
         self
     }
 
@@ -173,9 +189,10 @@ impl Panels {
         &self.layout
     }
 
-    /// The layout when the user changed it since the last time this was asked: save it. Not while a panel is dragged.
+    /// The layout when the user changed it since the last time this was asked: save it. Not while a panel or
+    /// a line is dragged.
     pub fn changed(&mut self) -> Option<&Layout> {
-        if self.drag.is_some() || self.told.0 == self.layout {
+        if self.drag.is_some() || self.resizing || self.told.0 == self.layout {
             return None;
         }
         self.told.0 = self.layout.clone();
@@ -264,7 +281,7 @@ impl Panels {
         let starts_hidden = !self.own[0].layout.is_open(panel);
         if is_open {
             self.card = None;
-        } else if !self.layout.is_open(panel) || room::are_hidden(ctx) {
+        } else if !self.layout.is_open(panel) || tab_key::are_hidden(ctx) {
             self.card = Some(Card { panel: panel.into(), from: button.rect, opens: under });
         } else if self.at_press && starts_hidden {
             self.put_away(panel);
@@ -300,12 +317,15 @@ impl Panels {
         }
     }
 
-    /// Draws the panels at the edges of `ui` and the work between them. The Tab key hides the panels.
+    /// Draws the panels at the edges of `ui` and the work between them.
     pub fn show(&mut self, ui: &mut Ui, content: &mut dyn Content) {
         let ctx = ui.ctx().clone();
         self.pass = ctx.cumulative_pass_nr();
-        let hidden = tab_key(&ctx);
-        if hidden {
+        let hidden = tab_key::drawn(&ctx, self.keeps_tab);
+        // A drag that went on while another module was shown is over.
+        let was_away = self.shown + 1 < self.pass;
+        self.shown = self.pass;
+        if hidden || was_away {
             self.stop_drag();
         }
         let area = ui.available_rect_before_wrap();
@@ -333,6 +353,8 @@ impl Panels {
         if !now.opened_needed {
             self.layout.opened = None;
         }
+        let resizes = acts.iter().any(|act| matches!(act, Act::Resize(..) | Act::Stretch(..)));
+        self.resizing = (self.resizing || resizes) && ctx.input(|i| i.pointer.any_down());
         for act in acts {
             self.act(&ctx, &now, act);
         }
@@ -346,17 +368,8 @@ impl Panels {
             let panel = self.panel(panel);
             [panel.least, panel.tight.unwrap_or(panel.least).min(panel.least)]
         };
-        let rules = Rules { fit, left: self.left, row: self.row, work_share: self.work_share, least: &least };
+        let rules = Rules { fit, rooms: self.rooms, work_share: self.work_share, least: &least };
         arrange(layout, area, &rules, hidden, &self.away)
-    }
-
-    /// How wide or high docks at a side may be.
-    fn room(&self, side: Side) -> Room {
-        match side {
-            Side::Left => self.left,
-            Side::Right => Room::RIGHT,
-            Side::Top | Side::Bottom => self.row,
-        }
     }
 
     /// What the module says about a panel. A layout has only panels of the list ([`Layout::settle`]).
@@ -395,7 +408,7 @@ impl Panels {
         if !at.shut && ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(at.rect) {
             acts.push(Act::Use(name.clone()));
         }
-        let floated = at.rect.min + vec2(-self.left.start - gap::L, gap::L);
+        let floated = at.rect.min + vec2(-self.rooms.left.start - gap::L, gap::L);
         self.did(did, &tabs, at, name, floated, acts);
     }
 
@@ -430,9 +443,6 @@ impl Panels {
             let resp = by_hand::at_chosen(ui, *rect, id.with(("icon", name)), Role::Button, panel.name, open);
             let p = ui.painter();
             states::choice(p, *rect, State::of(&resp, open));
-            if open {
-                p.rect_filled(rect.with_max_x(rect.left() + SELECTED_EDGE).shrink2(vec2(0.0, gap::S)), 0.0, ACCENT);
-            }
             panel.icon.draw(p, rect.center(), panel.colour);
             states::focus_ring(ui, &resp);
             if resp.clicked() {
@@ -445,14 +455,43 @@ impl Panels {
         }
     }
 
+    /// The id of a line that can be dragged, and what it does. A window that comes to the front, or a side that becomes a
+    /// strip, changes the order of the lines but not their ids: a drag goes on.
+    fn line(&self, id: Id, now: &Arranged, resize: &Resize) -> (Id, String) {
+        match resize {
+            Resize::Edge { side, .. } => {
+                let name = match side {
+                    Side::Left => "Resize the panels at the left",
+                    Side::Right => "Resize the panels at the right",
+                    Side::Top => "Resize the panels at the top",
+                    Side::Bottom => "Resize the panels at the bottom",
+                };
+                (id.with(("edge", side)), name.into())
+            }
+            Resize::Parts { root, path, parts, line, .. } => {
+                let (key, node) = match root {
+                    Root::Edge(side) => (id.with(("line", side)), self.layout.edges.get(side).map(|edge| &edge.node)),
+                    Root::Floating(i) => {
+                        let first = now.docks.iter().find(|at| at.floating == Some(*i)).map(|at| &at.dock.tabs[0]);
+                        (id.with(("line", first)), self.layout.floating.get(*i).map(|float| &float.node))
+                    }
+                };
+                let part = node.and_then(|node| node.part(path, parts[0]));
+                let name = part.and_then(|part| part.docks()[0].front().map(|panel| self.panel(panel).name)).unwrap_or_default();
+                (key.with((path, line)), format!("Resize {name}"))
+            }
+        }
+    }
+
     /// Draws the lines between docks, those of one floating window or those of the edges.
     fn seams(&self, ui: &mut Ui, id: Id, now: &Arranged, floating: Option<usize>, acts: &mut Vec<Act>) {
-        for (i, seam) in now.seams.iter().enumerate().filter(|(_, seam)| seam.floating == floating) {
+        for seam in now.seams.iter().filter(|seam| seam.floating == floating) {
             ui.painter().rect_filled(seam.rect, 0.0, see_through::fill(ui.ctx(), WINDOW_GAP));
             let Some(resize) = &seam.resize else { continue };
+            let (key, name) = self.line(id, now, resize);
             let upright = seam.rect.width() < seam.rect.height();
             let reach = if upright { vec2(SEAM_REACH, 0.0) } else { vec2(0.0, SEAM_REACH) };
-            let resp = by_hand::at(ui, seam.rect.expand2(reach), id.with(("seam", floating, i)), Sense::drag(), "Resize");
+            let resp = by_hand::at(ui, seam.rect.expand2(reach), key, Sense::drag(), &name);
             if resp.dragged() && resp.drag_delta() != Vec2::ZERO {
                 acts.push(Act::Resize(resize.clone(), resp.drag_delta()));
             }
@@ -478,8 +517,9 @@ impl Panels {
                 if docks.iter().all(|at| at.shut) {
                     return;
                 }
+                let name = docks[0].dock.front().map(|panel| self.panel(panel).name).unwrap_or_default();
                 let corner = Rect::from_min_max(rect.max - Vec2::splat(CORNER), rect.max);
-                let resp = by_hand::at(ui, corner, key.with("corner"), Sense::drag(), "Resize");
+                let resp = by_hand::at(ui, corner, key.with("corner"), Sense::drag(), &format!("Resize the window of {name}"));
                 if resp.dragged() && resp.drag_delta() != Vec2::ZERO {
                     acts.push(Act::Stretch(i, *rect, resp.drag_delta()));
                 }
@@ -495,8 +535,8 @@ impl Panels {
             let panel = self.panel(&away.panel);
             let builder = ViewportBuilder::default()
                 .with_title(format!("Kiln: {}", panel.name))
-                .with_inner_size(panel.card.max(vec2(560.0, 0.0)))
-                .with_min_inner_size([self.left.least, panel.card.y / 2.0]);
+                .with_inner_size(panel.card.max(vec2(OWN_WINDOW, 0.0)))
+                .with_min_inner_size([self.rooms.left.least, panel.card.y / 2.0]);
             let (did, closed) = ctx.show_viewport_immediate(window_id(id, panel.id), builder, |ui, _| {
                 let rect = ui.available_rect_before_wrap();
                 let frame = Frame { id: id.with(("window", panel.id)), rect, kind: Kind::Window, tabs: &[panel], front: 0, shut: false };
@@ -604,7 +644,7 @@ impl Panels {
     /// Sends a panel where its menu says.
     fn go(&mut self, panel: &str, go: Go, at: Pos2) {
         match go {
-            Go::Edge(side) => self.layout.move_to(panel, Place::Edge(side, self.room(side).start)),
+            Go::Edge(side) => self.layout.move_to(panel, Place::Edge(side, self.rooms.at(side).start)),
             Go::Float => self.layout.move_to(panel, floating(Rect::from_min_size(at, self.panel(panel).card))),
             Go::Window => self.layout.open_window(panel),
             Go::Hide => self.put_away(panel),
@@ -627,7 +667,7 @@ impl Panels {
                 let from = if (own - shown).abs() < 0.5 { shown } else { own };
                 edge.size = (from + grows).clamp(least, most);
             }
-            Resize::Parts { root, path, parts: [a, b], lengths, least } => {
+            Resize::Parts { root, path, parts: [a, b], lengths, least, .. } => {
                 let node = match root {
                     Root::Edge(side) => self.layout.edges.get_mut(&side).map(|edge| &mut edge.node),
                     Root::Floating(i) => self.layout.floating.get_mut(i).map(|float| &mut float.node),
@@ -678,11 +718,7 @@ impl Panels {
                 [float.rect[0], float.rect[1]] = corner.into();
             }
         }
-        let to = aim(now, at, moving, |side| match side {
-            Side::Left => self.left,
-            Side::Right => Room::RIGHT,
-            Side::Top | Side::Bottom => self.row,
-        });
+        let to = aim(now, at, moving, self.rooms);
         let to = match to {
             // The window is already there.
             Place::Floating(_) if drag.held_at.is_some() => None,
@@ -726,18 +762,6 @@ fn complete(list: &[Panel], mut start: Layout) -> Layout {
         start = start.hide_at(panel.id, Place::Edge(Side::Right, Room::RIGHT.start));
     }
     start
-}
-
-/// The Tab key hides the panels of every module, or shows them again, when nothing has the keyboard. The answer says
-/// whether they are hidden.
-fn tab_key(ctx: &Context) -> bool {
-    let free = ctx.memory(|memory| memory.focused().is_none()) && !keyboard::is_taken(ctx);
-    if free && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) {
-        room::hide(ctx, !room::are_hidden(ctx));
-        // egui moves to the next control with the same key.
-        ctx.memory_mut(|memory| memory.move_focus(FocusDirection::None));
-    }
-    room::are_hidden(ctx)
 }
 
 /// The window of a panel.

@@ -2,7 +2,7 @@
 //! workspaces.
 mod module;
 
-use egui::{Key, Rect, vec2};
+use egui::{Event, Key, Modifiers, Rect, vec2};
 use egui_kittest::kittest::Queryable;
 use kiln_panels::{Fit, Layout, Panels, Place, Side, hide};
 use module::*;
@@ -240,13 +240,13 @@ fn the_menu_of_panels_shows_hides_and_saves() {
     assert!(in_sight(&test, "filter"));
     test.state_mut().panels.put_away("layers");
     press(&mut test, "Panels");
-    press(&mut test, "Reset With filter");
+    press(&mut test, "Reset \"With filter\"");
     assert!(test.state().panels.layout().is_open("layers"), "as it was saved");
     press(&mut test, "Panels");
     press(&mut test, "Delete With filter");
     assert!(test.state_mut().panels.workspaces_changed().unwrap().saved.is_empty());
     press(&mut test, "Panels");
-    press(&mut test, "Reset Standard");
+    press(&mut test, "Reset \"Standard\"");
     assert_eq!(test.state().panels.layout().edges, start.edges);
 }
 
@@ -275,7 +275,7 @@ fn a_module_comes_with_workspaces_of_its_own() {
     none_lost(&test.state().panels);
     test.state_mut().panels.bring("layers");
     press(&mut test, "Panels");
-    press(&mut test, "Reset Only the work");
+    press(&mut test, "Reset \"Only the work\"");
     assert!(test.state().drawn.panels.is_empty());
 }
 
@@ -292,4 +292,42 @@ fn two_modules_side_by_side_do_not_mix() {
     test.run_steps(2);
     assert!(test.state().0.panels.in_sight("filter"));
     assert!(!test.state().1.panels.layout().is_open("filter"));
+}
+
+fn tab_key(test: &mut Test, modifiers: Modifiers) {
+    test.event(Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers });
+    test.run_steps(3);
+}
+
+#[test]
+fn tab_hides_the_panels_although_a_button_is_drawn_first() {
+    let mut test = with_buttons();
+    for shown in [false, true] {
+        tab_key(&mut test, Modifiers::NONE);
+        assert_eq!(in_sight(&test, "layers"), shown);
+        assert!(test.ctx.memory(|memory| memory.focused().is_none()), "the button did not take the key");
+    }
+}
+
+#[test]
+fn shift_tab_begins_with_the_controls_and_tab_goes_on() {
+    let mut test = with_buttons();
+    tab_key(&mut test, Modifiers::SHIFT);
+    let first = test.ctx.memory(|memory| memory.focused());
+    assert!(first.is_some());
+    tab_key(&mut test, Modifiers::NONE);
+    assert!(in_sight(&test, "layers"), "a control has the keyboard");
+    assert_ne!(test.ctx.memory(|memory| memory.focused()), first);
+}
+
+#[test]
+fn a_module_can_keep_tab_for_its_work() {
+    let mut test = screen(SCREEN, Module::with(Panels::new(LIST, start()).keeps_tab()));
+    test.event(Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    test.run_steps(3);
+    assert!(in_sight(&test, "layers"));
+    // Hidden in another module, they still show in this one.
+    kiln_panels::hide(&test.ctx, true);
+    test.run_steps(3);
+    assert!(in_sight(&test, "layers"));
 }

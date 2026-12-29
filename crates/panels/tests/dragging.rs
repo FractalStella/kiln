@@ -3,7 +3,8 @@ mod module;
 
 use egui::{Key, Pos2, Rect, Vec2, pos2, vec2};
 use egui_kittest::kittest::Queryable;
-use kiln_panels::{Fit, Side};
+use kiln_panels::layout::Floating;
+use kiln_panels::{Fit, Layout, Node, Panels, Side};
 use module::*;
 
 /// Numbers that look like chance and are the same in every run.
@@ -149,4 +150,46 @@ fn a_line_moves_room_between_docks_and_stops_at_the_least() {
     drag(&mut test, edge, edge - vec2(900.0, 0.0), "colour");
     button(&mut test, edge, false);
     assert_eq!(test.state().panels.layout().edges[&Side::Right].size, 480.0, "not wider than it may be");
+}
+
+/// Two floating windows, each with one panel over another; `sizes` and `brushes` are behind.
+fn two_windows() -> Test {
+    let column = |a, b| Node::column([Node::dock([a]), Node::dock([b])]);
+    let mut layout = Layout::new().edge(Side::Right, 344.0, Node::dock(["layers", "frames", "filter"]));
+    layout.floating = vec![
+        Floating { rect: [100.0, 100.0, 260.0, 500.0], node: column("brushes", "sizes") },
+        Floating { rect: [450.0, 100.0, 260.0, 500.0], node: column("colour", "swatches") },
+    ];
+    let mut panels = Panels::new(LIST, start());
+    panels.open(Some(layout), None);
+    screen(SCREEN, Module::with(panels))
+}
+
+#[test]
+fn a_line_in_a_window_behind_another_follows_the_first_drag() {
+    let mut test = two_windows();
+    let before = test.state().panels.place("brushes").unwrap();
+    let line = before.center_bottom() + vec2(0.0, 1.0);
+    drag(&mut test, line, line + vec2(0.0, 60.0), "brushes");
+    let now = test.state().panels.place("brushes").unwrap();
+    assert!((now.height() - before.height() - 60.0).abs() < 2.0, "{before:?} {now:?}");
+    assert!(test.state_mut().panels.changed().is_none(), "nothing to save while a line is dragged");
+    button(&mut test, line + vec2(0.0, 60.0), false);
+    test.step();
+    assert!(test.state_mut().panels.changed().is_some());
+}
+
+#[test]
+fn a_drag_is_over_when_another_module_comes() {
+    let mut test = screen(SCREEN, Module::new());
+    let from = tab(&test, "Layers").unwrap().center();
+    let before = test.state().panels.layout().edges.clone();
+    drag(&mut test, from, pos2(600.0, 300.0), "layers");
+    test.state_mut().away = true;
+    test.run_steps(2);
+    button(&mut test, pos2(600.0, 300.0), false);
+    test.state_mut().away = false;
+    test.run_steps(2);
+    assert!(test.state().panels.layout().floating.is_empty());
+    assert_eq!(test.state().panels.layout().edges, before);
 }

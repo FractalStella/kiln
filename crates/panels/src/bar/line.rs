@@ -16,6 +16,7 @@ pub struct Slots<'a> {
 }
 
 impl<'a> Slots<'a> {
+    /// A bar with nothing on it yet.
     pub fn new() -> Self {
         Self::default()
     }

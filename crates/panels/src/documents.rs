@@ -54,6 +54,7 @@ pub struct Look<'a> {
 }
 
 impl<'a> Look<'a> {
+    /// A tab with this icon and name.
     pub fn new(icon: Icon, name: impl Into<String>) -> Self {
         Self::drawn(name, tabs::icon(icon))
     }
@@ -63,6 +64,7 @@ impl<'a> Look<'a> {
         Look { name: name.into(), tip: String::new(), unsaved: false, picture: Box::new(picture) }
     }
 
+    /// What pointing at it says: the whole path.
     pub fn tip(mut self, tip: impl Into<String>) -> Self {
         self.tip = tip.into();
         self
