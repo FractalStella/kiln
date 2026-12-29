@@ -25,6 +25,7 @@ mod app_file;
 mod assist_ui;
 mod blurs;
 mod board;
+mod booklet;
 mod brush_library;
 mod brush_panel;
 mod buf;

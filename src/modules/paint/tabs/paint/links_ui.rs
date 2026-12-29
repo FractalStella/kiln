@@ -133,9 +133,7 @@ impl Paint {
 
     /// Esc drops the arrow in hand or closes the menu, before the canvas takes the key for itself.
     pub(super) fn links_esc(&mut self, ctx: &egui::Context) {
-        if (self.joined.pull.is_some() || self.joined.drop.is_some())
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
+        if (self.joined.pull.is_some() || self.joined.drop.is_some()) && crate::theme::esc(ctx) {
             self.joined.pull = None;
             self.joined.drop = None;
         }
