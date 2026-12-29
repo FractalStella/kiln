@@ -43,6 +43,19 @@ fn listed(mine: &Mine, shelf: &library::Shelf) -> Vec<Brush> {
     mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).chain(kept).cloned().collect()
 }
 
+/// `b` as a brush of the user's own, stored under `uuid` as `name`: nothing left of the pack it came from.
+fn own_brush(mut b: Brush, uuid: String, name: String) -> Brush {
+    b.uuid = uuid;
+    b.name = name;
+    b.pack.clear();
+    b.group.clear();
+    b.note.clear();
+    if b.author == "Kiln" {
+        b.author.clear();
+    }
+    b
+}
+
 pub fn load_mine() -> Mine {
     Mine { list: library::list(), rev: library::revision() }
 }
@@ -108,6 +121,11 @@ impl Paint {
             ui.close();
         }
         ui.separator();
+        if let Some(row) = super::pinned::copy_rows(ui) {
+            self.run_brush_row(uuid.clone(), row);
+            ui.close();
+        }
+        ui.separator();
         let Some((path, brush)) = mine else {
             menu::item_if(ui, false, "delete", "Delete this brush").on_disabled_hover_text("Only your own brushes (Mine) can be deleted");
             return;
@@ -170,18 +188,26 @@ impl Paint {
 
     fn save_brush(&mut self, same: Option<String>) {
         let name = self.brushes.brush_name.trim().to_string();
-        let mut b = self.kit.brush().clone();
-        b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
-        b.name = name;
-        b.pack.clear();
-        b.group.clear();
-        b.note.clear();
-        if b.author == "Kiln" {
-            b.author.clear();
-        }
-        if self.keep_brush(b) {
+        let uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
+        if self.keep_brush(own_brush(self.kit.brush().clone(), uuid, name)) {
             self.brushes.brush_name.clear();
         }
+    }
+
+    /// Saves a copy of the brush `uuid` to Mine, as it draws here, and picks the copy. None when it could not.
+    pub(super) fn copy_brush(&mut self, uuid: &str) -> Option<Brush> {
+        let b = self.kit.held(uuid).cloned().or_else(|| self.brush_original(uuid))?;
+        let mine = &self.brushes.brushes_mine.list;
+        let name = crate::util::text::numbered_name(&format!("{} copy", b.name), " ", |n| mine.iter().any(|(_, m)| m.name == n));
+        let copy = own_brush(b, crate::gfx::brush::model::new_uuid(), name);
+        if let Err(e) = library::save(&copy) {
+            notify(Level::Error, format!("Could not copy the brush: {e:#}"));
+            return None;
+        }
+        self.brushes.brushes_mine = load_mine();
+        self.pick_brush(copy.clone());
+        self.status = format!("Copied to Mine as {}", copy.name);
+        Some(copy)
     }
 
     /// Writes `b` to Mine. False when that failed: the brush in use then still counts as changed, to save again.

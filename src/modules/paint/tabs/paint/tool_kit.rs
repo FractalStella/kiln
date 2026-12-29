@@ -188,6 +188,11 @@ impl ToolKit {
         }
     }
 
+    /// The brush `uuid` with the changes made to it here, if it has any or is the current one.
+    pub fn held(&self, uuid: &str) -> Option<&Brush> {
+        if self.brush.uuid == uuid { Some(&self.brush) } else { self.tweaks.get(uuid) }
+    }
+
     /// The current brush was stored as `b` (saved over itself, or as a new brush): it is now the stored version.
     pub fn saved(&mut self, b: Brush) {
         self.tweaks.remove(&b.uuid);

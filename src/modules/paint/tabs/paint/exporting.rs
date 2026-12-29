@@ -1,7 +1,26 @@
 //! Paint's Export card: this canvas as a picture, an animation or a layered file.
 use super::file_formats::ExportFmt;
+use super::timelapse::{self, FORMATS, MIN_FRAMES};
 use super::*;
+use crate::texgen::animenc;
 use crate::ui::export_card::{self, ExportCard, Format};
+
+/// What the card saves: the canvas as a file, or the recording of it being painted (`timelapse.rs`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Out {
+    File(ExportFmt),
+    Timelapse(animenc::Format),
+}
+
+impl Out {
+    /// Rows the card keeps free for the longest choice (`ExportFmt::rows_to_keep`); a timelapse has one, its length.
+    fn rows_to_keep(self) -> usize {
+        match self {
+            Out::File(f) => f.rows_to_keep(),
+            Out::Timelapse(_) => ExportFmt::Png.rows().saturating_sub(1),
+        }
+    }
+}
 
 /// Sizes for pixel art that must stay crisp where it is shown bigger.
 const TIMES: [(u32, &str, &str); 4] = [
@@ -21,7 +40,9 @@ impl Paint {
 
     fn export_card(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
         let (mut picked, mut quality, mut colour, mut times) = self.canvases.export_pick;
-        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation or a layered file")
+        let recorded = doc.as_ref().and_then(|d| self.lapse.timelapse.get(&d.id)).map_or(0, |r| r.frames.len());
+        let mut short = self.lapse.timelapse_short;
+        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file or a timelapse")
             .keep_rows(picked.rows_to_keep())
             .nothing_when(doc.is_none(), "Make or open a canvas first");
         // The name typed for this canvas; another canvas starts from its own.
@@ -29,17 +50,47 @@ impl Paint {
         let typed = self.canvases.export_name.take().filter(|(of, _)| Some(*of) == id).map(|(_, name)| name);
         let own = id.and_then(|id| cx.shared.texture(id)).map_or(String::new(), |t| t.name.clone());
         let mut name = typed.unwrap_or_else(|| own.clone());
-        let mut fmt = picked;
+        let mut out = picked;
         let pressed = card.show(ui, |ui, end| {
             let Some(d) = doc.as_ref() else { return };
             // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
             let linear = cx.shared.texture(d.id).is_some_and(|t| t.tags.linear);
             let frames = d.stack.frames().len();
             export_card::name_row(ui, &mut name, "my_picture");
-            let list = ExportFmt::ALL.map(|f| {
-                Format::new(f, f.label(), f.tip()).off_when(f.has_frames() && frames < 2, "This canvas has one frame: add more first")
+            // Why each timelapse file cannot be saved, when it cannot.
+            let why = FORMATS.map(|f| {
+                if recorded < MIN_FRAMES {
+                    Some("Nothing recorded on this canvas yet: start it in the Timelapse panel, then paint".to_string())
+                } else {
+                    (!animenc::video_available(f))
+                        .then(|| format!("{} needs ffmpeg with its encoder. {}", f.label(), crate::ffmpeg::install_hint()))
+                }
             });
-            fmt = export_card::formats(ui, &mut picked, &list);
+            let names = FORMATS.map(|f| format!("Timelapse {}", f.label()));
+            let mut list: Vec<_> = ExportFmt::ALL
+                .map(|f| {
+                    Format::new(Out::File(f), f.label(), f.tip())
+                        .off_when(f.has_frames() && frames < 2, "This canvas has one frame: add more first")
+                })
+                .into();
+            for ((f, name), why) in FORMATS.into_iter().zip(&names).zip(&why) {
+                let about = "The painting being made, as recorded in the Timelapse panel";
+                let row = Format::new(Out::Timelapse(f), name, about).group("Timelapse");
+                list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
+            }
+            out = export_card::formats(ui, &mut picked, &list);
+            let fmt = match out {
+                Out::File(f) => f,
+                Out::Timelapse(f) => {
+                    let full = format!("Every frame: {:.0} s", timelapse::length_secs(recorded, false));
+                    let few = format!("Spread over the whole recording: {:.0} s", timelapse::length_secs(recorded, true));
+                    crate::theme::kit::prop_row(ui, "Length", "", |ui| {
+                        crate::theme::segmented(ui, &mut short, &[(false, "Full", &full), (true, "Short", &few)])
+                    });
+                    end.main(format!("Export {}…", f.label()));
+                    return;
+                }
+            };
             if fmt.has_quality() {
                 let mut q = f32::from(quality);
                 crate::theme::kit::prop_row(ui, "Quality", "", |ui| {
@@ -73,11 +124,16 @@ impl Paint {
             end.main(format!("Export {}…", fmt.label()));
         });
         self.canvases.export_pick = (picked, quality, colour, times);
+        self.lapse.timelapse_short = short;
         if let Some(d) = doc.as_mut() {
             if pressed {
                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                 let n = name.trim();
-                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour, times);
+                let n = if n.is_empty() { "texture" } else { n };
+                match out {
+                    Out::File(fmt) => self.export_as(d, n, fmt, quality, tags, colour, times),
+                    Out::Timelapse(f) => self.timelapse_export(d.id, n, f),
+                }
             }
             // Only a name the user typed is kept: the canvas may be renamed later.
             self.canvases.export_name = (name != own).then_some((d.id, name));

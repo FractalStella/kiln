@@ -74,7 +74,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
 | Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it | same |
-| The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type); `tree_list::picture` for a layer's small picture | same |
+| The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type, `under` for a small second line, `inset`); `tree_list::picture` for a layer's small picture | same |
 | An answer worked out on another thread | `auto_export`: `look_up` for what is only shown, `start` for work that must finish before Kiln closes (one at a time); `Pending` holds it, `done` takes it | Code, Model; others still have their own channels |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
 | Timeline: ruler, playhead, keys, play buttons | `ui::timeline`: `Timeline::show` for rows of keys; `View`, `Axis`, `ruler`, `playhead`, `key` for anything else drawn over time; `play_buttons`, `clip_fields`, `zoom_slider` for its bar (2.23). A row can carry an icon the module draws and an eye (`Row::mark`, `Row::eye`), and `free` lets keys stand between frames | same (Forge's animation and cutscenes too); Music and Studio still have their own until their tasks |

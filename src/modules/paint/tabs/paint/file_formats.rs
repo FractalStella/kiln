@@ -86,7 +86,7 @@ impl ExportFmt {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff | ExportFmt::Sheet)
     }
     /// How many rows of its own this type has in the Export card.
-    fn rows(self) -> usize {
+    pub(super) fn rows(self) -> usize {
         [self.has_quality(), self.has_times(), self.has_profile(), self.has_deep()].into_iter().filter(|has| *has).count()
     }
     /// How many rows the longest type has more than this one: the card keeps them free, as it doesn't grow while it is open.
