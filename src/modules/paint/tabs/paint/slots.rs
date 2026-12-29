@@ -5,17 +5,14 @@
 //! which the eye cannot tell apart.
 use super::dots::Dot;
 use super::links::End;
-use super::ops::Img;
+use super::ops::{Img, apart, map_colours, nearest_of};
 use crate::gfx::retro;
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// Half see-through: a machine shows a pixel at this alpha or more, and drops one under it.
 const SOLID: u8 = 128;
-/// Work is shared out in pieces of this many bytes, whole pixels.
-const PIECE: usize = 4 * 4096;
 /// A colour a stroke mixed may be this much further (squared) from the brush's own slot than from the nearest one and
 /// still be the brush's: rounding must not choose between two slots that look the same.
 const ROUNDING: i32 = 12;
@@ -41,14 +38,6 @@ pub struct Slots {
     /// The dot of the board that a canvas takes these colours from. The canvas holds its wire, as a linked layer does.
     #[serde(default)]
     pub from: Option<(End, Dot)>,
-}
-
-fn apart(a: [u8; 3], b: [u8; 3]) -> i32 {
-    a.iter().zip(b).map(|(a, b)| (i32::from(*a) - i32::from(b)).pow(2)).sum()
-}
-
-fn nearest_of(list: &[[u8; 3]], c: [u8; 3]) -> Option<usize> {
-    (0..list.len()).min_by_key(|k| apart(list[*k], c))
 }
 
 /// `c`, or the colour nearest to it that is not in `taken`.
@@ -182,15 +171,21 @@ impl Slots {
             s
         })
     }
+    /// The place here of slot `k` of `other`. The number alone does not say it: a canvas numbers the slots it keeps
+    /// beside a shared palette itself, and a node whose last change is undone gives the same number again. The colour
+    /// the slot began with tells those apart.
+    fn place_of(&self, other: &Slots, k: usize) -> Option<usize> {
+        (0..self.ids.len()).find(|n| self.ids[*n] == other.ids[k] && self.base[*n] == other.base[k])
+    }
     /// Whether every slot of these is in `other` too, so that no pixel loses its slot on the way there.
     pub fn all_in(&self, other: &Slots) -> bool {
-        self.ids.iter().all(|id| other.ids.contains(id))
+        (0..self.ids.len()).all(|k| other.place_of(self, k).is_some())
     }
 
     /// How a picture in these slots changes when they become `to`: each pixel stays in its slot, and one whose slot is
     /// gone takes the nearest that is left.
     pub fn changes(&self, to: &Slots) -> Recolour {
-        let new = |k: usize| match to.ids.iter().position(|id| *id == self.ids[k]) {
+        let new = |k: usize| match to.place_of(self, k) {
             Some(n) => Some(to.colours[n]),
             None => nearest_of(&to.colours, self.colours[k]).map(|n| to.colours[n]),
         };
@@ -210,7 +205,7 @@ impl Slots {
         }
         let mut to = Slots { from: self.from, machine: None, next: source.next.max(self.next), ..source.clone() };
         let used = used();
-        for k in (0..self.colours.len()).filter(|k| !source.ids.contains(&self.ids[*k]) && used.contains(&self.colours[*k])) {
+        for k in (0..self.colours.len()).filter(|k| source.place_of(self, *k).is_none() && used.contains(&self.colours[*k])) {
             to.push(free(self.colours[k], &to.colours), Some(self.ids[k]), Some(self.base[k]));
         }
         Some(to)
@@ -244,7 +239,7 @@ impl Slots {
             let own = inks.iter().copied().filter(|i| known.contains(i)).min_by_key(|i| apart(*i, c));
             own.filter(|i| apart(*i, c) <= apart(best, c) + ROUNDING).unwrap_or(best)
         };
-        each(&mut img.d, near);
+        map_colours(&mut img.d, near);
         if self.machine.is_some() {
             for p in img.d.chunks_exact_mut(4) {
                 p[3] = if p[3] < SOLID { 0 } else { 255 };
@@ -255,12 +250,12 @@ impl Slots {
     /// nearest to them, so they follow it when it changes.
     pub fn take_in(&self, img: &mut Img) {
         let known: HashSet<[u8; 3]> = self.colours.iter().copied().collect();
-        each(&mut img.d, |c| if known.contains(&c) { c } else { nearest_of(&self.base, c).map_or(c, |k| self.colours[k]) });
+        map_colours(&mut img.d, |c| if known.contains(&c) { c } else { nearest_of(&self.base, c).map_or(c, |k| self.colours[k]) });
     }
     /// The picture in the slots that began nearest to its colours, in the colours they have now. Unlike `take_in` it does
     /// not know pixels that are in the slots' colours already: `img` was never in them.
     pub fn index(&self, img: &mut Img) {
-        each(&mut img.d, |c| nearest_of(&self.base, c).map_or(c, |k| self.colours[k]));
+        map_colours(&mut img.d, |c| nearest_of(&self.base, c).map_or(c, |k| self.colours[k]));
     }
     /// `c` as the canvas will hold it.
     pub fn nearest(&self, c: [u8; 4]) -> [u8; 4] {
@@ -268,24 +263,6 @@ impl Slots {
         self.snap(&mut one);
         [one.d[0], one.d[1], one.d[2], one.d[3]]
     }
-}
-
-/// Gives every pixel that is not clear the colour `f` says, asking once for each colour of a piece.
-fn each(px: &mut [u8], f: impl Fn([u8; 3]) -> [u8; 3] + Sync) {
-    px.par_chunks_mut(PIECE).for_each(|piece| {
-        let mut known: HashMap<[u8; 3], [u8; 3]> = HashMap::new();
-        // Pixels beside each other are mostly the same.
-        let mut last: Option<([u8; 3], [u8; 3])> = None;
-        for p in piece.chunks_exact_mut(4).filter(|p| p[3] > 0) {
-            let c = [p[0], p[1], p[2]];
-            let to = match last {
-                Some((from, to)) if from == c => to,
-                _ => *known.entry(c).or_insert_with(|| f(c)),
-            };
-            last = Some((c, to));
-            p[..3].copy_from_slice(&to);
-        }
-    });
 }
 
 /// Which colours become which, all at once: two can change places.
@@ -304,7 +281,7 @@ impl Recolour {
     }
     pub fn run(&self, px: &mut [u8]) {
         if !self.is_none() {
-            each(px, |c| self.one(c));
+            map_colours(px, |c| self.one(c));
         }
     }
 }

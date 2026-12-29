@@ -181,11 +181,12 @@ pub struct Swatches<'a> {
     removable: bool,
     editable: bool,
     tip: &'a str,
+    more: &'a str,
 }
 
 impl<'a> Swatches<'a> {
     pub fn new(list: &'a [[u8; 3]], side: f32) -> Self {
-        Self { list, side, picked: None, second: false, removable: false, editable: false, tip: "" }
+        Self { list, side, picked: None, second: false, removable: false, editable: false, tip: "", more: "" }
     }
     /// Marks the current colour.
     pub fn picked(mut self, colour: Option<[u8; 3]>) -> Self {
@@ -210,6 +211,11 @@ impl<'a> Swatches<'a> {
     /// What a click does, when it does not pick the colour.
     pub fn tip(mut self, tip: &'a str) -> Self {
         self.tip = tip;
+        self
+    }
+    /// What the caller does with a click and a key held, as "key = what".
+    pub fn more(mut self, more: &'a str) -> Self {
+        self.more = more;
         self
     }
     pub fn show(self, ui: &mut Ui) -> Option<Press> {
@@ -241,6 +247,10 @@ impl<'a> Swatches<'a> {
             if self.editable {
                 tip += ", double-click = change, drag = move";
             }
+            if !self.more.is_empty() {
+                tip += ", ";
+                tip += self.more;
+            }
             let resp = resp.on_hover_text(tip);
             if resp.clicked() {
                 let remove = self.removable && ui.input(|i| i.modifiers.shift);
@@ -254,7 +264,9 @@ impl<'a> Swatches<'a> {
                 if change(ui, &resp, &mut now) {
                     press = Some(Press::Change(i, now));
                 }
-                if resp.dragged() || resp.drag_stopped() {
+                if drag_scrolls(ui, &resp) {
+                    ui.scroll_with_delta(Vec2::Y * resp.drag_delta().y);
+                } else if resp.dragged() || resp.drag_stopped() {
                     dragged = Some((i, resp.drag_stopped()));
                 }
             }
@@ -271,6 +283,18 @@ impl<'a> Swatches<'a> {
         }
         press
     }
+}
+
+/// Whether the drag of swatch `resp` scrolls the list it is in: one with a pen or a finger that began up or down. One that
+/// began sideways, or with the mouse, takes the swatch along.
+fn drag_scrolls(ui: &Ui, resp: &Response) -> bool {
+    let id = resp.id.with("scrolls");
+    if resp.drag_started() {
+        let way = resp.total_drag_delta().unwrap_or_default();
+        let scrolls = ui.input(|i| i.any_touches()) && way.y.abs() > way.x.abs();
+        ui.data_mut(|d| d.insert_temp(id, scrolls));
+    }
+    ui.data(|d| d.get_temp(id)).unwrap_or(false)
 }
 
 /// The picker of a swatch that a click does something else with: a double click on it opens the card. True when `colour`

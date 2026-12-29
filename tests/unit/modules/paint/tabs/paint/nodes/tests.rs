@@ -181,3 +181,14 @@ fn index_colours_follows_the_palette_it_matched() {
     let Some(Value::Picture(p)) = &done.outs[0] else { panic!("no picture") };
     assert_eq!(p.rgba[..4], [10, 10, 60, 255], "red is that slot still, though black is nearer to its colour now");
 }
+
+#[test]
+fn a_palette_saved_with_a_plain_list_still_keeps_it() {
+    let mut n = Node::new(1, Kind::Palette, [0, 0], 100);
+    n.set(KEEPS, 1.0);
+    let mut v = serde_json::to_value(&n).unwrap();
+    v["kept"] = serde_json::json!([[1, 2, 3], [4, 5, 6]]);
+    let n: Node = serde_json::from_value(v).unwrap();
+    assert!(n.holds());
+    assert_eq!(n.held.unwrap().colours, [[1, 2, 3], [4, 5, 6]]);
+}

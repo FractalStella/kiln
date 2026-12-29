@@ -93,3 +93,21 @@ fn a_file_with_only_colours_is_read() {
     assert_eq!(*s, Slots::of(&[RED, BLACK]));
     assert!(Slots::read(&serde_json::json!({ "colours": [] })).is_none());
 }
+
+#[test]
+fn a_colour_new_in_the_shared_palette_leaves_the_canvas_its_own() {
+    let list = |n: u8| (0..n).map(|k| [k * 40, 0, 0]).collect::<Vec<_>>();
+    let own = Slots::of(&list(5));
+    let node = Slots::of(&[[0, 200, 0], [0, 210, 0], [0, 220, 0], [0, 230, 0]]);
+    let used: HashSet<[u8; 3]> = own.colours.iter().copied().collect();
+    let (on, _) = own.taking(&node, &used);
+    assert_eq!(on.colours[4], [160, 0, 0], "the fifth has no place in the node's palette");
+    let more = node.added([0, 0, 255]).unwrap();
+    let next = on.following(&more, || used.clone()).unwrap();
+    assert_eq!(next.colours[4..], [[0, 0, 255], [160, 0, 0]]);
+    assert!(on.changes(&next).is_none(), "no pixel changes");
+    // The node's step is undone and another colour gets the number of the one that went.
+    let other = node.added([255, 255, 0]).unwrap();
+    let after = next.following(&other, || [[0, 0, 255]].into_iter().collect()).unwrap();
+    assert_eq!(next.changes(&after).one([0, 0, 255]), [0, 0, 255]);
+}

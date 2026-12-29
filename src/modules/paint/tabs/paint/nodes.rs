@@ -99,7 +99,7 @@ pub struct Node {
 }
 
 /// A node as files have it. Before nodes had settings of their own a Palette had `count`, a Check view `look` and a
-/// Recolour `by_light`.
+/// Recolour `by_light`; the colours a Palette kept were `kept`, a plain list.
 #[derive(Deserialize)]
 struct Saved {
     id: u32,
@@ -117,6 +117,8 @@ struct Saved {
     #[serde(default)]
     held: Option<Slots>,
     #[serde(default)]
+    kept: Vec<[u8; 3]>,
+    #[serde(default)]
     count: Option<usize>,
     #[serde(default)]
     look: Option<String>,
@@ -129,7 +131,7 @@ impl From<Saved> for Node {
         let mut node = Node {
             values: s.values,
             text: s.text,
-            held: s.held.and_then(Slots::sound),
+            held: s.held.or_else(|| Some(Slots::of(&s.kept))).and_then(Slots::sound),
             open: s.open,
             ..Node::new(s.id, s.kind, s.at, s.width)
         };
@@ -382,6 +384,14 @@ impl Nodes {
             Some(Made::Ramps(r)) => r.concat(),
             _ => vec![],
         }
+    }
+    /// The slots of a Palette, for a change of them: those it keeps, or what it makes now. None for other nodes.
+    pub fn slots(&self, node: &Node) -> Option<Slots> {
+        if node.kind != Kind::Palette {
+            return None;
+        }
+        let held = node.held.clone().filter(|_| node.holds());
+        held.or_else(|| Slots::of(&self.colours(node.id)).sound())
     }
     /// It has not worked out yet what it gives, and will.
     pub fn waits(&self, node: u32) -> bool {

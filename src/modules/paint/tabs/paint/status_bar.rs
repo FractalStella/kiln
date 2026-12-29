@@ -121,7 +121,8 @@ impl Paint {
         } else {
             // The slot the brush paints with.
             let current = Some(self.col.c1).filter(|_| indexed && !self.col.clear[0]);
-            match Swatches::new(&pal, size).picked(current).second().removable().editable().show(ui) {
+            let more = if indexed { "Ctrl+click = give it the brush colour" } else { "" };
+            match Swatches::new(&pal, size).picked(current).second().removable().editable().more(more).show(ui) {
                 Some(Press::Pick(c)) => {
                     let change = indexed && !self.col.clear[0] && ui.input(|i| i.modifiers.command);
                     match pal.iter().position(|x| *x == c).filter(|_| change) {

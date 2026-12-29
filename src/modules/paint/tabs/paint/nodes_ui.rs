@@ -400,8 +400,7 @@ impl Paint {
         if !crate::ui::colour::change(ui, swatch, &mut c) {
             return;
         }
-        let slots = held.cloned().unwrap_or_else(|| Slots::of(&self.joined.nodes.colours(node.id)));
-        if let Some(to) = slots.with_colour(n, c)
+        if let Some(to) = self.joined.nodes.slots(node).and_then(|s| s.with_colour(n, c))
             && let Some(node) = self.joined.edit().node_mut(node.id)
         {
             node.hold(to);

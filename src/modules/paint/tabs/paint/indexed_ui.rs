@@ -7,8 +7,7 @@ use super::*;
 use crate::gfx::retro;
 
 /// Says how an indexed canvas works: on the "Indexed" line, where that shows.
-const INDEXED_TIP: &str = "Everything drawn here is one of these colours: change a colour and the picture changes with it. Soft edges, \
-                           opacity, blend modes and effects can still show others";
+const INDEXED_TIP: &str = "Change a colour and the picture changes. Soft edges, opacity and effects can show other colours";
 /// What a palette file and the older programs that read one can hold.
 const MOST: usize = 256;
 
@@ -59,7 +58,7 @@ impl Paint {
         let Some(was) = d.stack.colours.clone() else { return };
         if let Some(node) = self.palette_node(d) {
             let (id, kind) = (node.id, node.kind.label());
-            let Some(held) = node.held.clone().filter(|_| node.holds()) else {
+            let Some(held) = self.joined.nodes.slots(node) else {
                 self.status = format!("These colours are made by the {kind} node: change what goes into it, or cut its wire first");
                 return;
             };
@@ -174,7 +173,10 @@ impl Paint {
     /// hardware shows.
     pub(super) fn index_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let is = d.stack.colours.clone();
-        if is.is_none() {
+        if is.is_some() {
+            crate::ui::menu::item_if(ui, false, "swatches", "Index the canvas's colours")
+                .on_disabled_hover_text("It is indexed already: Stop indexing is above the swatches");
+        } else {
             crate::ui::menu::sub(ui, "swatches", "Index the canvas's colours", |ui| {
                 let palette = crate::ui::menu::item(ui, "swatches", "With this palette");
                 if palette.on_hover_text("Every pixel takes the nearest of these colours, and changes when that colour does").clicked() {
@@ -187,7 +189,7 @@ impl Paint {
                     }
                     ui.close();
                 }
-                let own = crate::ui::menu::item(ui, "eyedropper", "With the picture's own colours");
+                let own = crate::ui::menu::item(ui, "image", "With the picture's own colours");
                 if own.on_hover_text("The picture stays as it is, and its colours become the palette").clicked() {
                     self.settle(d);
                     match Self::own_colours(d) {
