@@ -1,3 +1,5 @@
+//! What is left of projects here: the game of a project, its list of files, shared libraries and the project menu. The
+//! project itself, the list of projects and the open documents are in `project/`.
 use crate::suite;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -7,163 +9,8 @@ use std::{
     time::SystemTime,
 };
 
-pub const MARK: &str = "project.kproject";
-pub const COLOURS: [[u8; 3]; 8] =
-    [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]];
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
-#[serde(default)]
-pub struct About {
-    /// Names the project in its documents, so a document found elsewhere can say where its data lives.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub id: String,
-    pub name: String,
-    pub jam: String,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub no_auto_export: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub commit_exports: bool,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub folders: BTreeMap<String, String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub own_kinds: Vec<(String, String)>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub kiln_version: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
-#[serde(default)]
-pub struct Project {
-    #[serde(flatten)]
-    pub about: About,
-    pub folder: PathBuf,
-    pub pinned: bool,
-    pub colour: [u8; 3],
-    pub notes: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
-#[serde(default)]
-pub struct Session {
-    pub open: Vec<(String, Option<PathBuf>)>,
-    pub active: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
-#[serde(default)]
-pub struct Workspace {
-    pub save_root: Option<PathBuf>,
-    pub projects: Vec<Project>,
-    pub current: Option<PathBuf>,
-    pub sessions: BTreeMap<String, Session>,
-}
-
-fn unreadable(folder: &Path, why: &dyn std::fmt::Display) -> anyhow::Error {
-    anyhow::anyhow!("{} can't be read ({why}). Fix or delete that file, then open the project again", folder.join(MARK).display())
-}
-
-/// The project that a file manager or the command line means: its project.kproject, or its folder.
-pub fn project_at(path: &Path) -> Option<&Path> {
-    if path.file_name().is_some_and(|name| name == MARK) {
-        return path.parent();
-    }
-    path.join(MARK).is_file().then_some(path)
-}
-
-/// The user's own folder.
-pub fn home() -> PathBuf {
-    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// project.kproject in canonical JSON, saying what it is first.
-pub fn write_about(folder: &Path, about: &About) -> anyhow::Result<()> {
-    let mut about = about.clone();
-    if about.id.is_empty() {
-        about.id = super::store::random_hex()?;
-    }
-    let mut v = serde_json::to_value(&about)?;
-    v["kiln"] = serde_json::json!(KIND);
-    v["format"] = serde_json::json!(1);
-    crate::util::files::save_file(folder.join(MARK), super::canonical::to_vec(&v)).map_err(anyhow::Error::from)
-}
-
-pub const KIND: &str = "kiln/project";
-
-/// The project's id, given to it now if it has none yet.
-pub fn project_id(folder: &Path) -> Option<String> {
-    let about: About = serde_json::from_slice(&std::fs::read(folder.join(MARK)).ok()?).ok()?;
-    if !about.id.is_empty() {
-        return Some(about.id);
-    }
-    write_about(folder, &about).ok()?;
-    serde_json::from_slice::<About>(&std::fs::read(folder.join(MARK)).ok()?).ok().map(|a| a.id)
-}
-
-pub fn safe_name(name: &str) -> String {
-    let s: String = name.trim().chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') { c } else { '_' }).collect();
-    let s = s.trim().trim_matches('.').to_string();
-    if s.is_empty() { "Project".into() } else { s.chars().take(60).collect() }
-}
-
-fn session_key(folder: Option<&Path>) -> String {
-    folder.map_or_else(String::new, |f| f.display().to_string())
-}
-
+// Part 3 of Projects (its game) moves this.
 impl Workspace {
-    pub fn load(data: &Path) -> Workspace {
-        std::fs::read(data.join("workspace.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-    }
-    pub fn save(&self, data: &Path) -> anyhow::Result<()> {
-        crate::util::files::save_json(data.join("workspace.json"), self)
-    }
-    pub fn root(&self) -> PathBuf {
-        self.save_root.clone().unwrap_or_else(|| {
-            let docs = home().join("Documents");
-            if docs.is_dir() { docs.join("Kiln") } else { home().join("Kiln") }
-        })
-    }
-    pub fn active(&self) -> Option<&Project> {
-        let f = self.current.as_ref()?;
-        self.projects.iter().find(|p| &p.folder == f)
-    }
-    pub fn owner(&self, file: &Path) -> Option<&Path> {
-        self.projects.iter().map(|p| p.folder.as_path()).filter(|f| file.starts_with(f)).max_by_key(|f| f.as_os_str().len())
-    }
-    /// The project in this folder, also when the path is written another way (a link, `..`).
-    pub fn known(&self, folder: &Path) -> Option<&Project> {
-        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        let wanted = real(folder);
-        self.projects.iter().find(|p| p.folder == folder || real(&p.folder) == wanted)
-    }
-    pub fn find_mut(&mut self, folder: &Path) -> Option<&mut Project> {
-        self.projects.iter_mut().find(|p| p.folder == folder)
-    }
-    pub fn save_dir(&self, module_title: &str) -> PathBuf {
-        match self.active() {
-            Some(p) => p.folder.clone(),
-            None => self.root().join(safe_name(module_title)),
-        }
-    }
-
-    pub fn create(&mut self, name: &str, parent: &Path, git: bool) -> anyhow::Result<PathBuf> {
-        let folder = parent.join(safe_name(name));
-        if folder.join(MARK).exists() {
-            return Err(anyhow::anyhow!("{} is already a project", folder.display()));
-        }
-        std::fs::create_dir_all(&folder).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", folder.display()))?;
-        let about = About { name: name.trim().to_string(), ..Default::default() };
-        self.write_about(&folder, &about)?;
-        if git {
-            crate::platform::git::track(&folder).map_err(|e| anyhow::anyhow!("{e:#}"))?;
-            let ignore = folder.join(".gitignore");
-            if !ignore.exists() {
-                let _ = std::fs::write(ignore, "*.bak\n.godot/\n.kiln/\n");
-            }
-        }
-        let colour = self.next_colour();
-        self.remember(Project { about, folder: folder.clone(), colour, ..Default::default() });
-        Ok(folder)
-    }
     pub fn import_godot(&mut self, picked: &Path) -> anyhow::Result<PathBuf> {
         let game = godot_folder(picked)?;
         crate::project::godot::adopt_godot_game(&game)?;
@@ -180,61 +27,6 @@ impl Workspace {
             self.write_about(&folder, &about)?;
         }
         Ok(folder)
-    }
-    pub fn adopt(&mut self, folder: &Path) -> anyhow::Result<PathBuf> {
-        if !folder.is_dir() {
-            return Err(anyhow::anyhow!("{} is not a folder", folder.display()));
-        }
-        let about = match std::fs::read(folder.join(MARK)) {
-            // Never written over: it may only hold the marks of a merge.
-            Ok(bytes) => serde_json::from_slice::<About>(&bytes).map_err(|e| unreadable(folder, &e))?,
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(unreadable(folder, &e)),
-            Err(_) => {
-                let a = About {
-                    name: folder.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().to_string()),
-                    ..Default::default()
-                };
-                self.write_about(folder, &a)?;
-                a
-            }
-        };
-        let project = match self.projects.iter().find(|p| p.folder == folder) {
-            Some(known) => Project { about, ..known.clone() },
-            None => Project { about, folder: folder.to_path_buf(), colour: self.next_colour(), ..Default::default() },
-        };
-        self.remember(project);
-        Ok(folder.to_path_buf())
-    }
-    fn next_colour(&self) -> [u8; 3] {
-        COLOURS[self.projects.len() % COLOURS.len()]
-    }
-    fn remember(&mut self, project: Project) {
-        match self.find_mut(&project.folder) {
-            Some(p) => *p = project,
-            None => self.projects.push(project),
-        }
-    }
-    pub fn write_about(&self, folder: &Path, about: &About) -> anyhow::Result<()> {
-        write_about(folder, about)
-    }
-    pub fn forget(&mut self, folder: &Path) {
-        self.projects.retain(|p| p.folder != folder);
-        self.sessions.remove(&session_key(Some(folder)));
-        if self.current.as_deref() == Some(folder) {
-            self.current = None;
-        }
-    }
-    pub fn set_session(&mut self, session: Session) {
-        let key = session_key(self.current.as_deref());
-        self.sessions.insert(key, session);
-    }
-    pub fn session(&self, folder: Option<&Path>) -> Session {
-        self.sessions.get(&session_key(folder)).cloned().unwrap_or_default()
-    }
-    pub fn listed(&self) -> Vec<Project> {
-        let mut v = self.projects.clone();
-        v.sort_by_key(|p| (!p.pinned, p.about.name.to_lowercase()));
-        v
     }
 }
 
@@ -267,12 +59,6 @@ pub fn files(folder: &Path) -> Vec<(SystemTime, PathBuf, &'static suite::Module)
     out
 }
 
-static OPEN: std::sync::Mutex<(Option<PathBuf>, Vec<PathBuf>)> = std::sync::Mutex::new((None, Vec::new()));
-pub fn announce(ws: &Workspace) {
-    if let Ok(mut o) = OPEN.lock() {
-        *o = (ws.current.clone(), ws.projects.iter().map(|p| p.folder.clone()).collect());
-    }
-}
 pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
     let own = project.join("kiln").join("library").join(kind);
     if !own.exists() && shared.is_dir() {
@@ -294,13 +80,6 @@ pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
         Some(project) if !cfg!(test) && project.is_dir() => Some(library_for(&project, &shared, kind)),
         _ => Some(shared),
     }
-}
-
-pub fn current_folder() -> Option<PathBuf> {
-    OPEN.lock().ok().and_then(|o| o.0.clone())
-}
-pub fn folders() -> Vec<PathBuf> {
-    OPEN.lock().map(|o| o.1.clone()).unwrap_or_default()
 }
 
 pub enum Ask {

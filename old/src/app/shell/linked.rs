@@ -107,27 +107,3 @@ impl Shell {
         }
     }
 }
-
-// Only the engine's linked-file saving keeps copies.
-#[cfg(feature = "m-engine")]
-const COPIES_KEPT: usize = 10;
-
-#[cfg(feature = "m-engine")]
-fn keep_copy(path: &std::path::Path) -> std::io::Result<()> {
-    if !path.is_file() {
-        return Ok(());
-    }
-    let Some(game) = path.ancestors().skip(1).find(|a| a.join(crate::project::godot::GAME_FILE).is_file()) else { return Ok(()) };
-    let relative = path.strip_prefix(game).unwrap_or(path).to_string_lossy().replace(['/', '\\'], "__");
-    let folder = game.join(".kiln").join("before-edit").join(relative);
-    std::fs::create_dir_all(&folder)?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    std::fs::copy(path, folder.join(format!("{stamp}-{name}")))?;
-    let mut old: Vec<PathBuf> = std::fs::read_dir(&folder)?.flatten().map(|e| e.path()).collect();
-    old.sort();
-    for extra in old.iter().take(old.len().saturating_sub(COPIES_KEPT)) {
-        let _ = std::fs::remove_file(extra);
-    }
-    Ok(())
-}

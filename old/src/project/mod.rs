@@ -53,22 +53,8 @@ pub fn keep_backup(path: &Path) {
     let _ = std::fs::remove_file(&bak);
     let _ = std::fs::hard_link(path, &bak);
 }
-/// Copies `file` into the private `.kiln/overwritten` folder under `root`, before something replaces what it holds.
-pub fn keep_copy(root: &Path, file: &Path) -> Result<PathBuf> {
-    let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let private = root.join(".kiln");
-    let folder = private.join("overwritten");
-    std::fs::create_dir_all(&folder)?;
-    if !private.join(".gitignore").exists() {
-        let _ = std::fs::write(private.join(".gitignore"), "*\n");
-    }
-    let kept = folder.join(format!("{stamp}-{name}"));
-    std::fs::copy(file, &kept)?;
-    Ok(kept)
-}
 /// Saves a JSON file of a game. An editor shows a file it cannot read (git's conflict marks, a slip made by hand) as
-/// empty, so such a file is first copied to `.kiln/overwritten`; without the copy nothing is written.
+/// empty, so such a file is first copied (`Project::back_up` in `project/`); without the copy nothing is written.
 pub fn save_game_json(path: &Path, text: &str) -> Result<()> {
     let unreadable = |old: Vec<u8>| !old.trim_ascii().is_empty() && serde_json::from_slice::<serde::de::IgnoredAny>(&old).is_err();
     if path.extension().is_some_and(|x| x == "json") && std::fs::read(path).is_ok_and(unreadable) {

@@ -5,6 +5,5 @@ pub mod history;
 pub mod ignored;
 pub mod kiln_merge;
 pub mod net;
-pub mod private_files;
 pub mod shelf;
 pub mod vcs;

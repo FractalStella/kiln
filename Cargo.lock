@@ -1405,6 +1405,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_project"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "kiln_base",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "walkdir",
+]
+
+[[package]]
 name = "kiln_system"
 version = "0.0.0"
 dependencies = [

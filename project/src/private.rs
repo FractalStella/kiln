@@ -1,0 +1,140 @@
+//! What Kiln keeps beside the files of a project, in `.kiln/`. It stays on this computer: git never sees it.
+//!
+//! ```text
+//! .kiln/
+//!   cache/      safe to delete, Kiln makes it again
+//!   backups/    safety copies, with a limit
+//!   state/      small notes, to be left alone while Kiln is open
+//! ```
+//!
+//! In each of the three, every owner has a folder: a module such as `forge`, or `project` for what all modules share.
+
+use std::fs;
+use std::io::{ErrorKind, Result};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use kiln_base::files::copy_folder;
+use walkdir::WalkDir;
+
+use crate::project::Project;
+
+/// How long a safety copy is kept.
+const KEPT: Duration = Duration::from_secs(14 * 24 * 3600);
+/// The most bytes that all safety copies of a project take together.
+const MOST: u64 = 1 << 30;
+/// A safety copy younger than this stays, however big it is.
+const NEW: Duration = Duration::from_secs(24 * 3600);
+
+impl Project {
+    /// The folder for what `owner` can make again, such as previews.
+    pub fn cache(&self, owner: &str) -> Result<PathBuf> {
+        self.private("cache", owner)
+    }
+
+    /// The folder for small notes of `owner` that must not get lost while Kiln is open.
+    pub fn state(&self, owner: &str) -> Result<PathBuf> {
+        self.private("state", owner)
+    }
+
+    /// The folder for safety copies of `owner`. The limit is only for those that `back_up` and `put_aside` make.
+    pub fn backups(&self, owner: &str) -> Result<PathBuf> {
+        self.private("backups", owner)
+    }
+
+    /// Makes a safety copy of a file or folder, before something changes it, and tells where the copy is.
+    pub fn back_up(&self, owner: &str, path: &Path) -> Result<PathBuf> {
+        let copy = self.place_for_copy(owner, path)?;
+        if path.is_dir() {
+            copy_folder(path, &copy, |_| false)?;
+        } else {
+            fs::copy(path, &copy)?;
+        }
+        Ok(copy)
+    }
+
+    /// Takes a file or folder out of the project, and tells where it is now. To delete something so that it can come back.
+    pub fn put_aside(&self, owner: &str, path: &Path) -> Result<PathBuf> {
+        let aside = self.place_for_copy(owner, path)?;
+        fs::rename(path, &aside)?;
+        Ok(aside)
+    }
+
+    /// Deletes the safety copies that are too old, and the oldest ones when all together are too big. It reads their
+    /// sizes, so it runs on a thread, when a project opens.
+    pub fn tidy_backups(&self) -> Result<()> {
+        let mut copies = vec![];
+        let mut folders = WalkDir::new(self.folder.join(".kiln/backups")).min_depth(1).into_iter();
+        while let Some(entry) = folders.next() {
+            if let Ok(folder) = entry
+                && folder.file_type().is_dir()
+                && let Some(made) = made_at(folder.path())
+            {
+                copies.push((made, folder.into_path()));
+                // What is in the copy can have a number as its name too.
+                folders.skip_current_dir();
+            }
+        }
+        copies.sort_by(|a, b| b.cmp(a));
+        let mut total = 0;
+        for (made, folder) in copies {
+            // A clock that was set back makes a copy look as if it came from the future: it counts as new.
+            let age = SystemTime::now().duration_since(made).unwrap_or_default();
+            total += size(&folder);
+            if age > KEPT || (total > MOST && age > NEW) {
+                fs::remove_dir_all(folder)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Deletes everything that Kiln can make again.
+    pub fn clear_cache(&self) -> Result<()> {
+        match fs::remove_dir_all(self.folder.join(".kiln/cache")) {
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// A folder in `.kiln/`, which is made when it is not there.
+    fn private(&self, kind: &str, owner: &str) -> Result<PathBuf> {
+        let root = self.folder.join(".kiln");
+        let folder = root.join(kind).join(owner);
+        fs::create_dir_all(&folder)?;
+        // Neither git nor the engine looks into it.
+        for (name, text) in [(".gitignore", "*\n"), (".gdignore", "")] {
+            if !root.join(name).exists() {
+                fs::write(root.join(name), text)?;
+            }
+        }
+        Ok(folder)
+    }
+
+    /// A free place for a safety copy: a folder named after the time, and in it the path that the file has in the project.
+    fn place_for_copy(&self, owner: &str, path: &Path) -> Result<PathBuf> {
+        let owned = self.backups(owner)?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+        // Two copies in the same moment get two folders.
+        let folder = (now..).map(|time| owned.join(time.to_string())).find_map(|folder| match fs::create_dir(&folder) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => None,
+            done => Some(done.map(|()| folder)),
+        });
+        let folder = folder.unwrap_or_else(|| Err(ErrorKind::AlreadyExists.into()))?;
+        let inside = path.strip_prefix(&self.folder).ok().or(path.file_name().map(Path::new)).unwrap_or(path);
+        let place = folder.join(inside);
+        fs::create_dir_all(place.parent().unwrap_or(&folder))?;
+        Ok(place)
+    }
+}
+
+/// When a safety copy was made. None for any other folder.
+fn made_at(folder: &Path) -> Option<SystemTime> {
+    let time = folder.file_name()?.to_str()?.parse().ok()?;
+    UNIX_EPOCH.checked_add(Duration::from_millis(time))
+}
+
+/// The bytes that a folder takes.
+fn size(folder: &Path) -> u64 {
+    let files = WalkDir::new(folder).into_iter().flatten().filter(|file| file.file_type().is_file());
+    files.filter_map(|file| file.metadata().ok()).map(|file| file.len()).sum()
+}
