@@ -106,6 +106,8 @@ pub struct Shared {
     pub next_id: u32,
     /// The newest texture there was when a tab of `USES_TEXTURES` was last shown.
     pub(crate) seen_to: u32,
+    /// Numbers of deleted textures that a module still keeps something of (Paint's trash).
+    pub(crate) put_by: std::collections::BTreeSet<u32>,
     pub files: Vec<SharedFile>,
     /// Next free id in `files`; ids start at 1.
     pub next_file: u32,

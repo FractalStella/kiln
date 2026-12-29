@@ -1,15 +1,16 @@
 use super::super::links_ui::tests::paint_ui;
+use super::super::trash::PUT_BACK;
 use super::super::*;
 use super::*;
 use crate::modules::{Shared, mailbox};
 use egui_kittest::kittest::Queryable as _;
 
-type Bench<'a> = egui_kittest::Harness<'a, (Paint, Shared)>;
+pub(in crate::modules::paint::tabs::paint) type Bench<'a> = egui_kittest::Harness<'a, (Paint, Shared)>;
 
 const SIDE: usize = 64;
 
 /// Paint with one canvas that has a dot on it.
-fn bench<'a>(gpu: &'a Gpu, rs: &'a egui_wgpu::RenderState) -> Bench<'a> {
+pub(in crate::modules::paint::tabs::paint) fn bench<'a>(gpu: &'a Gpu, rs: &'a egui_wgpu::RenderState) -> Bench<'a> {
     let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
     let mut px = vec![255; SIDE * SIDE * 4];
     px[0] = 0;
@@ -27,7 +28,7 @@ fn bench<'a>(gpu: &'a Gpu, rs: &'a egui_wgpu::RenderState) -> Bench<'a> {
 }
 
 /// A canvas from the New canvas window, as the user makes one.
-fn new_canvas(h: &mut Bench) -> u32 {
+pub(in crate::modules::paint::tabs::paint) fn new_canvas(h: &mut Bench) -> u32 {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::N);
     h.run_steps(3);
     h.get_by_label("Create canvas").click();
@@ -37,12 +38,12 @@ fn new_canvas(h: &mut Bench) -> u32 {
     id
 }
 
-fn close(h: &mut Bench, id: u32) {
+pub(in crate::modules::paint::tabs::paint) fn close(h: &mut Bench, id: u32) {
     let (paint, _) = h.state_mut();
     let tab = paint.canvases.open.iter().position(|o| *o == id).unwrap();
     paint.canvases.open.remove(tab);
-    let place = paint.board.board_pos.get(&id).copied();
-    paint.canvases.closed.push(Closed { id, tab: Some(tab), place });
+    paint.canvases.closed.push((id, tab));
+    paint.canvases.closed_tabs.push((id, tab));
     let other = paint.canvases.open[0];
     paint.select_tex(other);
     h.run_steps(3);
@@ -108,7 +109,7 @@ fn a_canvas_with_anything_to_lose_stays_when_closed() {
     let id = new_canvas(&mut h);
     h.state_mut().0.canvases.fresh.clear();
     close(&mut h, id);
-    assert!(there(&h, id), "it was in the project before: only the list offers it");
+    assert!(there(&h, id), "it was in the project before: the list shows it under Blank");
 }
 
 #[test]
@@ -119,7 +120,7 @@ fn several_removed_at_once_come_back_in_their_order() {
     let (a, b) = (new_canvas(&mut h), new_canvas(&mut h));
     let paint = &mut h.state_mut().0;
     paint.canvases.open = vec![drawn];
-    paint.canvases.closed = [(a, 0), (b, 1)].map(|(id, tab)| Closed { id, tab: Some(tab), place: None }).into();
+    paint.canvases.closed = vec![(a, 0), (b, 1)];
     paint.select_tex(drawn);
     h.run_steps(3);
     assert!(!there(&h, a) && !there(&h, b));
@@ -146,27 +147,6 @@ fn a_canvas_another_module_may_use_is_not_saved_as_untouched() {
 }
 
 #[test]
-fn the_list_offers_only_blank_canvases_and_deletes_the_ticked_ones() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut h = bench(&gpu, &rs);
-    let drawn = h.state().0.canvases.cur.unwrap();
-    let (keep, go) = (new_canvas(&mut h), new_canvas(&mut h));
-    h.state_mut().0.canvases.fresh.clear();
-    {
-        let (paint, shared) = h.state_mut();
-        paint.ask_blanks(&TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 }, &mut None);
-        let Some(Dialog::Blanks(rows)) = &mut paint.dialog else { panic!("no list") };
-        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [keep, go]);
-        rows[0].goes = false;
-    }
-    h.run_steps(3);
-    h.get_by_label("Delete 1 canvas").click();
-    h.run_steps(4);
-    assert!(there(&h, drawn) && there(&h, keep) && !there(&h, go));
-    assert!(h.state().0.canvases.open.contains(&h.state().0.canvases.cur.unwrap()));
-}
-
-#[test]
 fn a_blank_stack_has_at_most_one_colour_under_clear_layers() {
     let paper = || layers::Stack::with_background(8, 8, vec![200; 8 * 8 * 4]);
     let (stack, buf) = paper();
@@ -177,30 +157,4 @@ fn a_blank_stack_has_at_most_one_colour_under_clear_layers() {
     let (mut stack, buf) = paper();
     stack.list[1].opacity = 0.5;
     assert!(!stack.blank(&buf), "a layer with a setting");
-}
-
-#[test]
-#[ignore = "screenshots: set KILN_SHOTS and VK_ICD_FILENAMES (lavapipe) to run"]
-fn shots_paint_blank_canvases() {
-    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());
-    let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
-    {
-        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-        for name in ["canvas_1", "canvas_2", "canvas_4"] {
-            paint.add_tex(&mut cx, name, 256, 256, vec![255; 256 * 256 * 4]);
-        }
-        paint.ask_blanks(&cx, &mut None);
-    }
-    crate::modules::forge::tabs::forge::shots::png(
-        &rs,
-        &ctx,
-        (1600, 900),
-        &std::path::Path::new(&dir).join("paint_blank_canvases.png"),
-        |ui| {
-            paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
-        },
-    );
 }

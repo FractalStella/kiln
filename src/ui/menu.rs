@@ -221,7 +221,32 @@ fn staying() -> SubMenu {
 fn beside<R>(ui: &Ui, resp: &Response, menu: SubMenu, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     let height = beside_height(work_area(&resp.ctx), resp.rect);
     let id = SubMenu::id_from_widget_id(resp.id);
-    menu.show(ui, resp, |ui| body(ui, id, height, add)).map(|r| r.inner)
+    // It goes a frame after its row said `done`: in the same one, the menu around it takes the click for one outside.
+    let closing = id.with("done");
+    if ui.data_mut(|d| d.remove_temp::<bool>(closing)).is_some() {
+        MenuState::from_ui(ui, |state, _: &UiStack| state.open_item = None);
+        return None;
+    }
+    let out = menu.show(ui, resp, |ui| body(ui, id, height, add)).map(|r| r.inner);
+    if take_done(&resp.ctx) {
+        ui.data_mut(|d| d.insert_temp(closing, true));
+        ui.request_repaint();
+    }
+    out
+}
+
+fn done_id() -> Id {
+    Id::unique("kiln_menu_done")
+}
+
+/// Closes the menu this row is in and leaves the menu around it open, where `ui.close()` closes both.
+pub fn done(ui: &Ui) {
+    ui.data_mut(|d| d.insert_temp(done_id(), true));
+}
+
+/// Whether a row said `done`: the innermost menu asks first.
+fn take_done(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| d.remove_temp::<bool>(done_id())).is_some()
 }
 
 /// A small card of settings under `button` that clicks inside keep open. In a menu it opens beside it, as a submenu:
@@ -297,7 +322,7 @@ impl Menu<'_> {
         let out = popup.show(|ui| body(ui, id, height, add));
         // egui leaves a menu open when a click outside closes one of its submenus: it only sees a click while no
         // submenu is open (QA-0261).
-        if crate::theme::pressed_outside_windows(ctx) && Popup::is_id_open(ctx, id) {
+        if take_done(ctx) || crate::theme::pressed_outside_windows(ctx) && Popup::is_id_open(ctx, id) {
             Popup::close_id(ctx, id);
         }
         out
@@ -318,6 +343,33 @@ pub fn open_on(resp: &Response) -> bool {
 /// The menu of a right click on `resp`, at the pointer.
 pub fn right_click<R>(resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<egui::InnerResponse<R>> {
     context(resp, Popup::context_menu(resp), add)
+}
+
+/// `right_click` on a thing of a list that is in a menu itself (Paint's canvases): egui has one popup open at a time, so
+/// there it is a submenu at the pointer. It goes when the pointer moves on to something else of the list.
+pub fn right_click_in<R>(ui: &Ui, resp: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    if !is_in_menu(ui) {
+        return right_click(resp, add).map(|r| r.inner);
+    }
+    let id = right_click_id(resp);
+    if resp.secondary_clicked()
+        && let Some(at) = resp.interact_pointer_pos()
+    {
+        let menu = SubMenu::id_from_widget_id(id);
+        MenuState::mark_shown(ui.ctx(), menu);
+        MenuState::from_ui(ui, |state, _: &UiStack| state.open_item = Some(menu));
+        ui.data_mut(|d| d.insert_temp(id, at));
+    }
+    let at: egui::Pos2 = ui.data(|d| d.get_temp(id))?;
+    let mut point = resp.clone();
+    point.id = id;
+    point.rect = Rect::from_min_size(at, egui::Vec2::ZERO);
+    point.interact_rect = point.rect;
+    let out = beside(ui, &point, staying(), add);
+    if out.is_none() {
+        ui.data_mut(|d| d.remove_temp::<egui::Pos2>(id));
+    }
+    out
 }
 
 /// `right_click` for a tab: the menu opens under it, so it never covers the tab it is about.
@@ -384,10 +436,10 @@ pub fn more(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui)) {
     of(&button).stays_open().show(add);
 }
 
-/// An icon button that opens a menu.
+/// An icon button that opens a menu, beside it when it is in a menu itself.
 pub fn icon(ui: &mut Ui, id: &str, tip: &str, add: impl FnOnce(&mut Ui)) -> Response {
     let button = crate::theme::icon_btn(ui, id, tip);
-    of(&button).stays_open().show(add);
+    card(ui, &button, add);
     button
 }
 
@@ -407,7 +459,7 @@ pub fn named(ui: &mut Ui, icon: &str, text: &str, add: impl FnOnce(&mut Ui)) -> 
 pub fn pick(ui: &mut Ui, icon: &str, text: &str, selected: bool, tip: &str, add: impl FnOnce(&mut Ui)) -> Response {
     let label = if text.is_empty() { String::new() } else { format!("{text} ▾") };
     let button = crate::theme::icon_text_button(ui, icon, &label, selected, tip);
-    of(&button).stays_open().show(add);
+    card(ui, &button, add);
     button
 }
 

@@ -211,10 +211,8 @@ impl Paint {
             }
             Dialog::Rename { id, mut name } => {
                 let answer = dialog::ask_text(ctx, "Rename canvas", &mut name, "Name", "Rename");
-                if answer == Answer::Main
-                    && let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id)
-                {
-                    t.name = name.trim().to_string();
+                if answer == Answer::Main {
+                    super::gallery::rename(cx, id, &name);
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Rename { id, name });
@@ -222,34 +220,32 @@ impl Paint {
             }
             Dialog::Delete { id } => {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                let question = format!("Delete \"{nm}\"? Materials using it lose their texture.");
+                let question =
+                    format!("Delete \"{nm}\"? Materials using it lose their texture. You can restore it from the canvas list for 30 days.");
                 let answer = dialog::confirm(ctx, "Delete canvas", question, "Delete");
                 if answer == Answer::Main {
-                    cx.shared.textures.retain(|t| t.id != id);
-                    self.canvases.docs.remove(&id);
-                    self.canvases.thumbs.remove(&id);
-                    self.canvases.anims.remove(&id);
-                    if doc.as_ref().is_some_and(|d| d.id == id) {
-                        *doc = None;
-                    }
+                    let front = self.with_front(doc);
+                    let tab = self.canvases.open.iter().position(|o| *o == id);
+                    self.take_out(cx, vec![super::trash::Gone { id, tab }], false);
+                    *doc = front.and_then(|id| self.canvases.docs.remove(&id));
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Delete { id });
                 }
             }
-            Dialog::Blanks(mut rows) => {
-                let form = dialog::Dialog::new("Delete blank canvases").main("Delete").destroys();
-                let answer = form.show(ctx, |ui, buttons| {
-                    self.blank_rows(ui, &mut rows);
-                    let n = rows.iter().filter(|r| r.goes).count();
-                    buttons.main(crate::util::text::pl(format!("Delete {n} canvas(es)")));
-                    buttons.off_when(n == 0, "Tick a canvas first");
+            Dialog::Forget { id } => {
+                let Some(name) = self.canvases.trash.get(&id).map(|t| t.about.name.clone()) else { return };
+                let question = format!("Delete \"{name}\" for good? It cannot be restored.");
+                let answer = dialog::Dialog::new("Delete for good").main("Delete for good").icon("delete").destroys().show(ctx, |ui, _| {
+                    ui.label(question);
                 });
                 if answer == Answer::Main {
-                    self.delete_blanks(cx, doc, &rows);
+                    self.canvases.trash.remove(&id);
+                    self.canvases.used.remove(&id);
+                    self.canvases.was_at.remove(&id);
                 }
                 if answer.waiting() {
-                    next = Some(Dialog::Blanks(rows));
+                    next = Some(Dialog::Forget { id });
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {

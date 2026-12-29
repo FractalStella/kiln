@@ -107,7 +107,7 @@ pub mod size {
     /// A drop-down panel of one column of rows (gradient, symmetry).
     pub const DROP_NARROW: f32 = 300.0;
     /// A gallery popover (Paint's canvases).
-    pub const GALLERY_W: f32 = 472.0;
+    pub const GALLERY_W: f32 = 660.0;
     /// A small tool window (an adjustment).
     pub const WINDOW_NARROW_W: f32 = 340.0;
     /// A log or type-test strip under the work area.

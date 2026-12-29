@@ -290,13 +290,19 @@ impl Paint {
 
     /// Place and size of every reference, by canvas. Cheap: `saved()` runs every frame for the unsaved check.
     pub(super) fn reference_metas(&self) -> std::collections::BTreeMap<u32, Vec<RefMeta>> {
-        self.canvases.refs.iter().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
+        self.saved_references().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
+    }
+
+    /// Those of the deleted canvases too, which are saved to be restored.
+    fn saved_references(&self) -> impl Iterator<Item = (&u32, &Vec<Reference>)> {
+        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank && !t.refs.is_empty()).map(|(id, t)| (id, &t.refs));
+        self.canvases.refs.iter().chain(deleted)
     }
 
     /// The pictures themselves, only when the project is written.
     pub(super) fn reference_files(&self) -> Vec<(String, Vec<u8>)> {
         let mut files = vec![];
-        for (id, list) in &self.canvases.refs {
+        for (id, list) in self.saved_references() {
             for (k, r) in list.iter().enumerate() {
                 files.push((format!("refs/{id}_{k}.img"), r.bytes.to_vec()));
             }

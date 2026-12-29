@@ -448,7 +448,8 @@ impl Paint {
     /// The recordings as project files: `timelapse/<canvas>.json` and its frames `timelapse/<canvas>_<k>.png`.
     pub(super) fn timelapse_files(&self) -> Vec<(String, Vec<u8>)> {
         let mut out = Vec::new();
-        for (id, r) in &self.lapse.timelapse {
+        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank).filter_map(|(id, t)| Some((id, t.rec.as_ref()?)));
+        for (id, r) in self.lapse.timelapse.iter().chain(deleted) {
             if !r.on && r.frames.is_empty() {
                 continue;
             }
