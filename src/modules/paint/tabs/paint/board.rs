@@ -15,6 +15,9 @@ const HEAD_PAD: f32 = 6.0;
 const UPRIGHT_WITHIN: f32 = 1e-4;
 const FIRST_SLOT: usize = 2;
 
+/// The red dot on the name tab of a canvas being recorded.
+const REC_DOT: f32 = 8.0;
+
 /// A canvas's name tab: a strip `HEAD` tall standing on an edge of the canvas, turned with it.
 #[derive(Clone, Copy, Debug)]
 struct Header {
@@ -39,13 +42,18 @@ impl Header {
         let corners = [self.point(0.0, 0.0), self.point(self.width, 0.0), self.point(self.width, HEAD), self.point(0.0, HEAD)];
         ERect::from_points(&corners)
     }
-    fn draw(&self, painter: &egui::Painter, name: &str, fill: Color32, ink: Color32) {
+    fn draw(&self, painter: &egui::Painter, name: &str, fill: Color32, ink: Color32, recording: bool) {
         let strip = ERect::from_center_size(self.point(self.width * 0.5, HEAD * 0.5), vec2(self.width, HEAD));
         painter.add(egui::epaint::RectShape::filled(strip, HEAD_ROUND, fill).with_angle(self.angle));
         // Shortened as on the document tabs, not clipped: a clip is always upright.
         let font = egui::FontId::proportional(crate::theme::text::BODY);
-        let name = crate::theme::elide(painter, name, &font, self.width - HEAD_PAD * 2.0, true);
+        let mark = if recording { REC_DOT + HEAD_PAD } else { 0.0 };
+        let name = crate::theme::elide(painter, name, &font, self.width - HEAD_PAD * 2.0 - mark, true);
         let text = painter.layout_no_wrap(name, font, ink);
+        if recording {
+            let dot = self.point(HEAD_PAD + text.size().x + HEAD_PAD, HEAD * 0.5);
+            painter.circle_filled(dot, REC_DOT / 2.0, crate::theme::DANGER);
+        }
         let at = self.point(HEAD_PAD, (HEAD + text.size().y) * 0.5);
         painter.add(egui::epaint::TextShape::new(at, text, ink).with_angle(self.angle));
     }
@@ -335,7 +343,8 @@ impl Paint {
                 crate::theme::DOCK
             };
             let name = cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone());
-            head.draw(&painter, &name, fill, if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY });
+            let ink = if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
+            head.draw(&painter, &name, fill, ink, self.recording(*id));
             let Some(resp) = resp else { continue };
             let resp = resp
                 .on_hover_cursor(egui::CursorIcon::Grab)

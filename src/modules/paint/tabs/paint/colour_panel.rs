@@ -26,10 +26,17 @@ pub(super) const PALETTE_GAP: f32 = SPACE_XS;
 const PALETTE_ROW: f32 = PALETTE_SWATCH + PALETTE_GAP * 2.0;
 /// The least the dock shows under the wheel: the row of values and one row of the palette.
 const UNDER_WHEEL_LEAST: f32 = size::GAP_M + size::CONTROL + PALETTE_ROW;
-/// What it can show under the wheel, the most first: the second palette row and the folded Sliders section, the second
-/// row alone, the least. The wheel gives way to the most that leaves it WHEEL_MIN, so nothing is cut in half.
-const UNDER_WHEEL: [f32; 3] =
-    [UNDER_WHEEL_LEAST + PALETTE_ROW + crate::theme::SECTION_ROW, UNDER_WHEEL_LEAST + PALETTE_ROW, UNDER_WHEEL_LEAST];
+/// The colour history: its name and its one row.
+const RECENT_BLOCK: f32 = PALETTE_ROW + crate::theme::text::SMALL + PALETTE_GAP;
+/// What it can show under the wheel, the most first: the history, the second palette row and the folded Sliders section;
+/// the history and the second row; the history; the least. The wheel gives way to the most that leaves it WHEEL_MIN, so
+/// nothing is cut in half.
+const UNDER_WHEEL: [f32; 4] = [
+    UNDER_WHEEL_LEAST + RECENT_BLOCK + PALETTE_ROW + crate::theme::SECTION_ROW,
+    UNDER_WHEEL_LEAST + RECENT_BLOCK + PALETTE_ROW,
+    UNDER_WHEEL_LEAST + RECENT_BLOCK,
+    UNDER_WHEEL_LEAST,
+];
 /// The corner swatches sit inside their ring: the selected edge and a border of room.
 const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
 /// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
@@ -62,8 +69,8 @@ pub(super) fn palette_swatch_size(width: f32) -> f32 {
 }
 
 impl Paint {
-    /// The Colour dock: the wheel as big as the dock has room for, the row of values under it, then the palette (two rows
-    /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Only the
+    /// The Colour dock: the wheel as big as the dock has room for, the row of values under it, the colour history, then
+    /// the palette (two rows of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Only the
     /// corners beside the wheel hold buttons; a dock near its least, opened sliders or a long palette scroll.
     pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         let height = ui.available_height() - size::INSET * 2.0;
@@ -76,6 +83,7 @@ impl Paint {
             egui::Frame::NONE.inner_margin(around).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 self.colour_panel(ui, height);
+                self.recent_row(ui);
                 self.palette_rows(ui, doc);
                 self.sliders_section(ui);
             });
@@ -211,11 +219,20 @@ impl Paint {
         let harmony: Vec<[u8; 3]> = offsets.iter().map(|o| wheel::rgb_from_hsv([(hue + o).rem_euclid(1.0), sat, val])).collect();
         let pressed = Swatches::new(&harmony, size::CONTROL).second().show(ui);
         self.pick_swatch(pressed);
-        if !self.col.recent.is_empty() {
-            ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
-            let pressed = Swatches::new(&self.col.recent, size::ICON).second().show(ui);
-            self.pick_swatch(pressed);
+    }
+
+    /// The colour history: the colours painted with last, newest first, as one row under its name. Always in sight above
+    /// the palette, so it is never folded away with the sliders.
+    fn recent_row(&mut self, ui: &mut egui::Ui) {
+        if self.col.recent.is_empty() {
+            return;
         }
+        ui.add_space(PALETTE_GAP);
+        ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
+        let side = palette_swatch_size(ui.available_width());
+        let fit = ((ui.available_width() + PALETTE_GAP) / (side + PALETTE_GAP)).floor().max(1.0) as usize;
+        let pressed = Swatches::new(&self.col.recent[..fit.min(self.col.recent.len())], side).second().show(ui);
+        self.pick_swatch(pressed);
     }
 
     fn pick_swatch(&mut self, pressed: Option<Press>) {

@@ -1,6 +1,9 @@
 //! Building a Paint tab, and the colour and tool-option helpers it keeps.
 use super::*;
 
+/// Colours the history keeps: more than one row shows, so a wider dock has more to show.
+const RECENT_KEPT: usize = 32;
+
 impl Paint {
     pub(super) fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
@@ -35,7 +38,7 @@ impl Paint {
                 imports: Default::default(),
                 pngs: Mutex::new(HashMap::new()),
                 kept: HashMap::new(),
-                export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default(), 1),
+                export_pick: (exporting::Out::File(file_formats::ExportFmt::Png), 90, file_formats::ExportColour::default(), 1),
                 export_name: None,
             },
             board: parts::Board {
@@ -192,7 +195,7 @@ impl Paint {
     pub(super) fn push_recent(&mut self, c: [u8; 3]) {
         self.col.recent.retain(|x| *x != c);
         self.col.recent.insert(0, c);
-        self.col.recent.truncate(14);
+        self.col.recent.truncate(RECENT_KEPT);
     }
     pub(super) fn swap_colors(&mut self) {
         let (a, b, clear) = (self.col.c1, self.col.c2, self.col.clear);

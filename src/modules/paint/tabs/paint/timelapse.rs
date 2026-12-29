@@ -213,6 +213,26 @@ pub fn clip(frames: &[Vec<u8>], w: u32, h: u32, short: bool) -> anyhow::Result<a
 }
 
 impl Paint {
+    /// Whether the canvas `id` is being recorded: its tab, board name tab, list row and the status bar mark it.
+    pub(super) fn recording(&self, id: u32) -> bool {
+        self.lapse.timelapse.get(&id).is_some_and(|r| r.on)
+    }
+
+    /// The status bar's word on the current canvas's recording; a click opens the Timelapse panel.
+    pub(super) fn timelapse_status(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.canvases.cur else { return };
+        let (ink, text, tip) = if self.recording(id) {
+            (crate::theme::DANGER, "Timelapse on", "This canvas is being recorded. Click for the Timelapse panel")
+        } else {
+            (crate::theme::TEXT_MUTED, "Timelapse off", "This canvas is not being recorded. Click for the Timelapse panel")
+        };
+        let r = crate::theme::status_item(ui, "record", ink, text);
+        let click = ui.interact(r.rect, r.id.with("open"), Sense::click());
+        if crate::theme::kit::name(ui, click, text).on_hover_text(tip).clicked() {
+            self.show_panel("timelapse");
+        }
+    }
+
     /// Adds a frame to each recording canvas whose picture changed since its last frame.
     pub(super) fn timelapse_capture(&mut self, cx: &TabCtx) {
         for (id, rec) in &mut self.lapse.timelapse {
@@ -244,10 +264,38 @@ impl Paint {
         ui.data_mut(|m| m.insert_temp(seen, frame));
         crate::ui::dock::popout::scrolled(ui, |ui| {
             super::docks::dock_form(ui, |ui| {
+                self.timelapse_which(ui, id, cx);
                 self.timelapse_record(ui, id);
                 self.timelapse_player(ui, id);
                 self.timelapse_exports(ui, id, cx);
             });
+        });
+    }
+
+    /// The canvas the panel is about, and the others being recorded, each a click away.
+    fn timelapse_which(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
+        let name = |id: u32| cx.shared.texture(id).map(|t| t.name.clone());
+        let state = if self.recording(id) { "Recording" } else { "Not recording" };
+        ui.label(egui::RichText::new(format!("{state}: {}", name(id).unwrap_or_default())).strong());
+        let mut others: Vec<(u32, String)> = self
+            .lapse
+            .timelapse
+            .iter()
+            .filter(|(other, r)| r.on && **other != id)
+            .filter_map(|(other, _)| Some((*other, name(*other)?)))
+            .collect();
+        others.sort();
+        if others.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Also recording").color(crate::theme::TEXT_SECONDARY));
+            for (other, name) in others {
+                if crate::theme::btn_icon(ui, "record", &name).on_hover_text("Open this canvas").clicked() {
+                    self.open_tab(other);
+                    self.select_tex(other);
+                }
+            }
         });
     }
 
@@ -317,7 +365,7 @@ impl Paint {
     }
 
     /// Encodes the recording after the file is chosen, off the interface thread.
-    fn timelapse_export(&mut self, id: u32, name: &str, f: Format) {
+    pub(super) fn timelapse_export(&mut self, id: u32, name: &str, f: Format) {
         let Some(rec) = self.lapse.timelapse.get(&id) else { return };
         let (frames, w, h, short) = (rec.frames.clone(), rec.w, rec.h, self.lapse.timelapse_short);
         let file = format!("{name}_timelapse.{}", f.ext());

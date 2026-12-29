@@ -29,14 +29,32 @@ enum PinAct {
 /// The menu rows a brush has wherever it stands: on its tile and on its pinned button.
 #[derive(Clone, Copy)]
 pub(super) enum BrushRow {
+    Copy,
+    EditCopy,
     Quick,
     Pin,
     Unpin,
 }
 
+/// The two ways to copy a brush, in every brush menu and in the current brush's.
+pub(super) fn copy_rows(ui: &mut egui::Ui) -> Option<BrushRow> {
+    if crate::ui::menu::item(ui, "duplicate", "Duplicate brush").on_hover_text("A copy of your own in Mine").clicked() {
+        return Some(BrushRow::Copy);
+    }
+    let tip = "A copy of your own in Mine, opened in the Brushes module";
+    if crate::ui::menu::item(ui, "open", "Edit a copy in Brushes").on_hover_text(tip).clicked() {
+        return Some(BrushRow::EditCopy);
+    }
+    None
+}
+
 /// Draws a brush's shared menu rows and closes the menu on a pick.
 pub(super) fn brush_rows(ui: &mut egui::Ui, pinned: bool) -> Option<BrushRow> {
     let mut picked = None;
+    if let Some(row) = copy_rows(ui) {
+        picked = Some(row);
+    }
+    ui.separator();
     if crate::ui::menu::item(ui, "plus", "Add to Quick access").clicked() {
         picked = Some(BrushRow::Quick);
     }
@@ -194,6 +212,15 @@ impl Paint {
     /// Does what a brush's shared menu row says.
     pub(super) fn run_brush_row(&mut self, uuid: String, row: BrushRow) {
         match row {
+            BrushRow::Copy => {
+                self.copy_brush(&uuid);
+            }
+            BrushRow::EditCopy => {
+                if let Some(copy) = self.copy_brush(&uuid) {
+                    crate::gfx::brush::library::send_to_editor(&copy);
+                    crate::modules::request_tab("brushes");
+                }
+            }
             BrushRow::Quick => self.quick_add(super::quick::Entry::Brush(uuid)),
             BrushRow::Pin => self.pin_brush(&uuid),
             BrushRow::Unpin => self.change_shelf(|s| s.unpin(&uuid)),

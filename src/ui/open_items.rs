@@ -53,6 +53,31 @@ pub enum Picture {
     Drawn(Box<dyn Fn(&egui::Painter, egui::Rect)>),
 }
 
+impl Picture {
+    /// The picture with a small icon on its corner, for a state the name does not say.
+    pub fn marked(self, icon: &'static str, ink: egui::Color32) -> Picture {
+        Picture::Drawn(Box::new(move |p, r| {
+            self.draw(p, r);
+            theme::corner_badge(p, r, icon, ink);
+        }))
+    }
+
+    /// Draws into the square a tab gives it.
+    fn draw(&self, p: &egui::Painter, r: egui::Rect) {
+        match self {
+            Picture::Glyph(g) => tabs::icon(g)(p, r),
+            Picture::Image(t) => {
+                p.rect_filled(r, theme::SPACE_XS, theme::BACKGROUND);
+                let s = t.size_vec2();
+                let at = egui::Rect::from_center_size(r.center(), s * (r.width() / s.x.max(s.y).max(1.0)));
+                let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                p.image(t.id(), at, whole, theme::NO_TINT);
+            }
+            Picture::Drawn(draw) => draw(p, r),
+        }
+    }
+}
+
 pub struct Item {
     pub name: String,
     pub tip: String,
@@ -87,17 +112,7 @@ fn tab_row(
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 for (k, item, open) in items {
                     let tab = tabs::Document { name: &item.name, open: *open, unsaved: item.unsaved, close: closes.then_some("Close tab") };
-                    let out = tabs::document(ui, &tab, |p, r| match &item.picture {
-                        Picture::Glyph(g) => tabs::icon(g)(p, r),
-                        Picture::Image(t) => {
-                            p.rect_filled(r, theme::SPACE_XS, theme::BACKGROUND);
-                            let s = t.size_vec2();
-                            let at = egui::Rect::from_center_size(r.center(), s * (r.width() / s.x.max(s.y).max(1.0)));
-                            let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                            p.image(t.id(), at, whole, theme::NO_TINT);
-                        }
-                        Picture::Drawn(draw) => draw(p, r),
-                    });
+                    let out = tabs::document(ui, &tab, |p, r| item.picture.draw(p, r));
                     let resp = if item.tip.is_empty() { out.tab } else { out.tab.on_hover_text(&item.tip) };
                     if out.closed {
                         ask = Some(Ask::Close(*k));

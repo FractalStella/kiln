@@ -286,6 +286,10 @@ impl Paint {
                         if let (Some(well), Some((_, th))) = (at.preview, self.canvases.thumbs.get(id)) {
                             crate::ui::list_view::show_preview(p, well, th);
                         }
+                        let recording = self.recording(*id);
+                        if recording {
+                            crate::theme::corner_badge(p, at.preview.unwrap_or(r), "record", crate::theme::DANGER);
+                        }
                         let size_text = format!("{w} × {h}");
                         let small = egui::FontId::proportional(crate::theme::text::SMALL);
                         let g = p.layout_no_wrap(size_text, small, crate::theme::TEXT_SECONDARY);
@@ -296,7 +300,8 @@ impl Paint {
                         let label =
                             crate::theme::elide(p, name, &font, right - g.size().x - crate::theme::size::GAP_M - at.name_at.x, false);
                         p.text(at.name_at, egui::Align2::LEFT_CENTER, label, font, crate::theme::TEXT);
-                        let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
+                        let note = if recording { "\nRecording a timelapse" } else { "" };
+                        let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more{note}"));
                         if resp.double_clicked() {
                             act = Some(("rename", *id));
                         } else if resp.clicked() {

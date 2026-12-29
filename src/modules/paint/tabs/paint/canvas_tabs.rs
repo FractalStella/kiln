@@ -35,17 +35,24 @@ impl Paint {
     pub(super) fn canvas_tabs(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let mut open = std::mem::take(&mut self.canvases.open);
         let mut new = false;
-        let looks: Vec<(u32, String, Option<egui::TextureHandle>)> = open
+        let looks: Vec<(u32, String, Option<egui::TextureHandle>, bool)> = open
             .iter()
-            .filter_map(|id| Some((*id, cx.shared.texture(*id)?.name.clone(), self.canvases.thumbs.get(id).map(|t| t.1.clone()))))
+            .filter_map(|id| {
+                let thumb = self.canvases.thumbs.get(id).map(|t| t.1.clone());
+                Some((*id, cx.shared.texture(*id)?.name.clone(), thumb, self.recording(*id)))
+            })
             .collect();
         let strip = Strip { id: "paint_canvas_tabs", thing: "canvas", open: &mut open, cur: self.canvases.cur };
         let out = strip.show(
             ui,
             |id| {
-                let (_, name, thumb) = looks.iter().find(|l| l.0 == *id)?;
-                let tip = format!("{name}: click to open, middle-click or × to close the tab");
-                let picture = thumb.clone().map_or(Picture::Glyph("image"), Picture::Image);
+                let (_, name, thumb, recording) = looks.iter().find(|l| l.0 == *id)?;
+                let mut tip = format!("{name}: click to open, middle-click or × to close the tab");
+                let mut picture = thumb.clone().map_or(Picture::Glyph("image"), Picture::Image);
+                if *recording {
+                    tip.push_str("\nRecording a timelapse");
+                    picture = picture.marked("record", crate::theme::DANGER);
+                }
                 Some(Item { name: name.clone(), tip, unsaved: false, picture })
             },
             // New canvas, or one the project has already: every canvas is a click away from its tab.

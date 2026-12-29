@@ -31,8 +31,9 @@ fn fewer_than_two_stops_fall_back_to_the_pair() {
 
 #[test]
 fn presets_are_sorted_and_span_the_ramp() {
-    for (_, set) in presets() {
-        assert!(set.len() >= 2);
+    for &(name, cols) in sets::SETS.iter().flat_map(|(_, ramps)| ramps.iter()) {
+        let set = sets::stops(cols);
+        assert!(set.len() >= 2, "{name}");
         assert_eq!(set[0].at, 0.0);
         assert_eq!(set[set.len() - 1].at, 1.0);
         assert!(set.windows(2).all(|w| w[0].at <= w[1].at));
