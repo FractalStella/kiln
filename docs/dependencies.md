@@ -14,6 +14,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
+| egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
 | frizbee | 0.13 | MIT | search that forgives missing letters | search as you type (`base::text::search`) |
@@ -45,6 +46,21 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 | zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`), taking settings to another computer (`settings::export`) |
+
+## egui with a repair
+`vendor/egui` is egui as published on crates.io, with the small changes in `vendor/egui.patch` (marked `KILN PATCH`).
+- Why: pressing a scroll bar that is shorter than its handle closes the whole program, for example in a list that just became empty. egui 0.38.1 still has the fault. The test `pressing_the_bar_of_a_list_that_just_shrank_is_safe` (`crates/look/tests/scroll_bar.rs`) says when it is gone.
+- `tools/egui.sh update VERSION` puts a newer egui there and repairs it. `tools/egui.sh save` writes the patch again after a change by hand.
+
+## Fonts
+In `crates/look/fonts/`, with their licences. All are under the SIL Open Font License 1.1.
+
+| Font | For |
+|---|---|
+| Inter (Regular, Medium) | text |
+| Chakra Petch (Regular, SemiBold) | titles, and the word KILN |
+| JetBrains Mono | code |
+| Kiln Icons | symbols and emoji. Made by `tools/build_icon_font.py` from Noto Emoji, Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math |
 
 ## Chosen for later pieces
 The user said yes to these. They come in with the first piece that needs them, and move to the table above then.

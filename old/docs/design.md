@@ -40,15 +40,7 @@ The look of Kiln is the accepted pictures: one per module, in the project folder
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
 - Fewer boxes: inside a panel, separate areas with a margin and a slightly different shade, not outlines (the thin edge of a control is the exception: it says it can be pressed). At most one border style; never a box inside a box. Margins are inside panels; between docks there is no gap (next rule).
 - Docked panels (tool column, bars, side panels) touch the window edges and each other: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Only a thin seam (SPLIT, in WINDOW_GAP) splits them, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
-- Text sizes, one per role:
-  - Small, 11: secondary details (units, shortcut keys, hints, metadata).
-  - Body, 12: most text (buttons, labels, lists, values).
-  - Heading, 16: headings inside panels and cards, and the question on a start screen.
-  - Icon, 16: a big single character in a picture of a thing (a letter in a tile). An action never uses a font symbol: it has an icon.
-  - Title, 22: screen titles and full-page section titles.
-  - Display, 28: large headings, rare (the home page).
-  In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, `ICON`, never a written number.
-  Labels in sentence case; no small spaced-out capital letters for section titles.
+- Labels in sentence case; no small spaced-out capital letters for section titles.
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - Everything about the main action sits behind its button.
 - Module bar (`theme::module_bar`): flush, without a frame, 28 high in every module. Mode, tools and the current tool's values on the left, view controls on the right (Export is in Kiln's top bar, in every module). Tool strips are solid and fixed above the work, never floating over it. The module's menus sit in Kiln's one ☰ (`Tab::menus`), never in a second ☰.
@@ -100,77 +92,9 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 | Shift while dragging | Constrain (straight lines, keep proportions) | |
 
 ## Colours
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md).
-
-Contrast: every text role passes AA (4.5:1) on every surface it is used on, the selected row included, and the label on ACCENT_FILL too. State and group colours pass 4.5:1 as text on DOCK and BAR, and 3:1 as icons on CONTROL and SELECTED (tests/unit/ui/theme/contrast_tests.rs). Two states of one control differ by 3:1 somewhere: the light edge or outline carries it, not the fill. Exception (owner, 2026-12-25): code that is never used is faded in the code editor, so it keeps its colours and passes less.
-
-Surfaces, darkest to lightest:
-
-| Role | Colour | For |
-|---|---|---|
-| WINDOW_GAP | #0d0705 | the thin seam between panels; never an outline |
-| PANEL_HEADER | #130a07 | the top bar, tab strips, panel headers, the status bar |
-| DOCK | #1a0f0a | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
-| BAR | #332015 | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
-| HOVER | #3c2619 | a hovered row |
-| CONTROL | #4a2e1e | a field, drop-down, slider or button at rest, and Home's tiles. FIELD is this same colour |
-| SELECTED | #5a3925 | a chosen row, tile, choice or tool, and a pressed control |
-| CONTROL_HOVER | #603d28 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
-| CONTROL_EDGE | #9a6644 | the 1 px edge of what can be pressed: buttons, drop-downs, Home's tiles. Never around a field, a number, a slider or a passive card, so it always means "press" (owner, 2026-12-27: buttons did not look like buttons) |
-| SLIDER_FILL | #65412b | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
-| TEXT_SELECTION | #87573a | behind selected text in a field |
-| SELECTED_EDGE | #f2c49f | the 2 px edge of a chosen row, the outline of a chosen tile |
-| SHADOW | #080403 | only see-through: the shadow under what floats, the dimming behind words on a picture |
-
-A control at rest has CONTROL and a CONTROL_EDGE; hovered CONTROL_HOVER and a TEXT_SECONDARY edge; pressed SELECTED; chosen SELECTED and a SELECTED_EDGE; off no edge. Tool icons, quiet buttons, segmented choices, rows, tabs and the breadcrumb over Forge's scene have no edge, so dense bars stay calm.
-States are never coloured by hand: `theme::look` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error; a main or delete button that is off is a grey control with a muted label, so it does not look pressable), and `theme::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
-
-Text:
-- TEXT #fff4ea: main text
-- TEXT_SECONDARY #efd9c8: secondary text
-- TEXT_MUTED #dcbda6: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
-
-Accents:
-- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.9:1 on SELECTED)
-- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is just 4.5:1 on it)
-- DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
-
-States:
-- DANGER #ff7b76: errors
-- DANGER_FILL #b3322e: only the button that deletes for good, with TEXT_ON_ACCENT on it
-- WARNING #f0b840: warnings
-- SUCCESS #88c868: done
-- INFO #3fc4b2: information
-- PLAY #4a803e: Play
-- STOP #a63e30: Stop
-
-Groups (same brightness, so none looks more important): GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf. Used directly only for a series with no kind (chart lines, tags, branches).
-
-Kinds: one colour per kind of thing, from the one table in `src/ui/theme/kinds.rs`; files, nodes, layers, badges and the 3D view all ask it.
-- Things (`theme::Thing`): pictures GROUP_8, models GROUP_6, materials GROUP_2, lights GROUP_3, sounds GROUP_7, zones (colliders, areas, spawn points, paths) GROUP_4, effects (shaders, particles) GROUP_5, films (cameras, videos, animations) GROUP_1. Scenes, scripts, text, data and folders are neutral. Kiln's own documents take their module's colour (`suite::colour_of`).
-- Changes in git (`theme::Change`): added SUCCESS, changed DECORATION, renamed INFO, removed and conflict DANGER.
-- Wires of a node graph (`theme::Port`), by what they carry.
-- Timeline rows (`theme::Track`). The keys on them are light: their shape says how they move on (see the timeline rules).
-- Tools and actions are not things: `theme::TOOL`, ACCENT while current; `theme::icon_ink` makes only delete, stop and record red and play green.
-- WARNING and DANGER only mean a warning, an error, or something that destroys or records; never decoration (the `warning_and_danger_are_never_decoration` test checks it).
-
-3D axes (red, green, blue, as in other 3D tools):
-- AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
-
-A printed page (Scribe's paper, the vector page):
-- PAPER #fdfbf7, PAPER_TEXT #1c1816, NOTE #d8c08c (a sticky note, with PAPER_TEXT)
-
-Transparency: `theme::a(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the hearth marks) and the user-chosen code themes Calm and High contrast keep their own colours, marked `// not a role: <picture|code theme>` on the line above their `const`, or at the end of the line; nothing else may write a colour (the `every_colour_is_a_role` test checks it).
+Moved to `docs/design.md` at the root, with the text sizes, the gaps, the sizes of bars and controls, and the key caps.
 
 ## Spacing (proposal, to review)
-Every gap comes from this scale, by name; nothing in between.
-
-- SPACE_XS 2: an icon and its label
-- SPACE_S 4: items in a row (buttons in a toolbar)
-- SPACE_M 8: rows in a list, fields in a form
-- SPACE_L 16: between groups, inside panels and cards
-- SPACE_XL 24: between sections of a screen
-- BORDER_WIDTH 1: the one border width
 - Slider: one bar with its value and unit at the right, filled in SLIDER_FILL, from zero when the range crosses it, its text in TEXT or TEXT_SECONDARY. In a panel its name stands in the label column, in a tool bar inside the bar. Left and Right step the bar under the pointer, double-click types a number. A bar without its number shows a light handle where it stands.
 - Property row (`kit::prop_row`): the name at the left in a column of 36% of the panel (150 at most), the value in the column beside it, the row 480 at most; everything on one middle line. A row of x, y and z joins its fields 2 apart, each with a 2 px edge in its axis colour, and shows its unit once, after the name.
 - Section heading: a BAR band across the panel with the title semibold; one that folds has its arrow at the left. A fold inside another is a quiet row, its body set in by 16.
@@ -189,7 +113,7 @@ Every gap comes from this scale, by name; nothing in between.
 
 ## Key caps
 - A shortcut in a menu row stands at the right edge, on a button at the end of its label. In code it follows the label after two spaces ("Duplicate  Ctrl+D"); the kit (`theme::btn`, `ui::menu::item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
-- A key cap is 16 high with a 3 corner and SPACE_S inside, caps SPACE_XS apart, SPACE_L after the label; outlined in its own text colour at alpha 140 (the one exception to one border style: a key looks like a key). Keys that are not all keys ("F12  or  Ctrl+click") stay plain small text. On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.
+- Keys that are not all keys ("F12  or  Ctrl+click") stay plain small text. On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.
 
 ## Forge (the engine) must not read as Godot
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.

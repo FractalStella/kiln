@@ -1,0 +1,93 @@
+# Design
+
+How Kiln looks. This guide grows with the rework: what is not here yet is in `old/docs/design.md`, and still applies.
+
+## Colours
+Every colour in Kiln is one of these roles; code uses the role's name, never a colour of its own.
+
+Contrast: every text role passes AA (4.5:1) on every surface it is used on, the selected row included, and the label on ACCENT_FILL too. State and group colours pass 4.5:1 as text on DOCK and BAR, and 3:1 as icons on CONTROL and SELECTED (`crates/look/tests/contrast.rs`). Two states of one control differ by 3:1 somewhere: the light edge or outline carries it, not the fill. Exception (owner, 2026-12-25): code that is never used is faded in the code editor, so it keeps its colours and passes less.
+
+Surfaces, darkest to lightest:
+
+| Role | Colour | For |
+|---|---|---|
+| WINDOW_GAP | #0d0705 | the thin seam between panels; never an outline |
+| PANEL_HEADER | #130a07 | the top bar, tab strips, panel headers, the status bar |
+| DOCK | #1a0f0a | panels, cards, dialogs. BACKGROUND, the area around a canvas, is this same colour |
+| BAR | #332015 | tool bars, tool columns, section headings, menus, the search field in the top bar, the ground of a graph, list or picture inside a panel (a tile's name strip is CONTROL) |
+| HOVER | #3c2619 | a hovered row |
+| CONTROL | #4a2e1e | a field, drop-down, slider or button at rest, and Home's tiles. FIELD is this same colour |
+| SELECTED | #5a3925 | a chosen row, tile, choice or tool, and a pressed control |
+| CONTROL_HOVER | #603d28 | a hovered control. SEPARATOR, the thin lines inside a panel, is this same colour |
+| CONTROL_EDGE | #9a6644 | the 1 px edge of what can be pressed: buttons, drop-downs, Home's tiles. Never around a field, a number, a slider or a passive card, so it always means "press" (owner, 2026-12-27: buttons did not look like buttons) |
+| SLIDER_FILL | #65412b | the filled part of a slider bar (the Forge picture draws it lighter; text reads worse there) |
+| TEXT_SELECTION | #87573a | behind selected text in a field |
+| SELECTED_EDGE | #f2c49f | the 2 px edge of a chosen row, the outline of a chosen tile |
+| SHADOW | #080403 | only see-through: the shadow under what floats, the dimming behind words on a picture |
+
+A control at rest has CONTROL and a CONTROL_EDGE; hovered CONTROL_HOVER and a TEXT_SECONDARY edge; pressed SELECTED; chosen SELECTED and a SELECTED_EDGE; off no edge. Tool icons, quiet buttons, segmented choices, rows, tabs and the breadcrumb over Forge's scene have no edge, so dense bars stay calm.
+States are never coloured by hand: `look::states` draws a row, tile, choice, control or main button in its `State` (rest, hover, pressed, selected, off, error; a main or delete button that is off is a grey control with a muted label, so it does not look pressable), and `states::focus_ring` the 2 px ring of key focus. The main button keeps its colour under the pointer and gains a light outline, so its label stays readable.
+
+Text:
+- TEXT #fff4ea: main text
+- TEXT_SECONDARY #efd9c8: secondary text
+- TEXT_MUTED #dcbda6: hints, dim labels, units and keys (a touch lighter than the pictures, to stay readable on a hovered control)
+
+Accents:
+- ACCENT #ff7a2e: the ember orange, only what rule 5 lists, as lines and icons; as text only on DOCK and darker (it is 3.9:1 on SELECTED)
+- ACCENT_FILL #c24a08: the one filled main action per screen. Its label is TEXT_ON_ACCENT #fff7f0 (TEXT is just 4.5:1 on it)
+- DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
+
+States:
+- DANGER #ff7b76: errors
+- DANGER_FILL #b3322e: only the button that deletes for good, with TEXT_ON_ACCENT on it
+- WARNING #f0b840: warnings
+- SUCCESS #88c868: done
+- INFO #3fc4b2: information
+- PLAY #4a803e: Play
+- STOP #a63e30: Stop
+
+Groups (same brightness, so none looks more important): GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf. Used directly only for a series with no kind (chart lines, tags, branches).
+
+Kinds: one colour per kind of thing, from the one table in `crates/look/src/kinds.rs`; files, nodes, layers, badges and the 3D view all ask it.
+- Things (`Thing`): pictures GROUP_8, models GROUP_6, materials GROUP_2, lights GROUP_3, sounds GROUP_7, zones (colliders, areas, spawn points, paths) GROUP_4, effects (shaders, particles) GROUP_5, films (cameras, videos, animations) GROUP_1. Scenes, scripts, text, data and folders are neutral. Kiln's own documents take their module's colour (`suite::colour_of`).
+- Changes in git (`Change`): added SUCCESS, changed DECORATION, renamed INFO, removed and conflict DANGER.
+- Wires of a node graph (`Port`), by what they carry.
+- Timeline rows (`Track`). The keys on them are light: their shape says how they move on (see the timeline rules).
+- Tools and actions are not things: `TOOL`, ACCENT while current; `Icon::ink` makes only delete, stop and record red and play green.
+- WARNING and DANGER only mean a warning, an error, or something that destroys or records; never decoration (a test checks it).
+
+3D axes (red, green, blue, as in other 3D tools):
+- AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
+
+A printed page (Scribe's paper, the vector page):
+- PAPER #fdfbf7, PAPER_TEXT #1c1816, NOTE #d8c08c (a sticky note, with PAPER_TEXT)
+
+Transparency: `faded(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the hearth marks) and the user-chosen code themes Calm and High contrast keep their own colours, marked `// not a role: <picture|code theme>` on the line above their `const`, or at the end of the line; nothing else may write a colour (the `every_colour_is_a_role` test checks it).
+
+## Text
+- Small, 11: secondary details (units, shortcuts, hints).
+- Body, 12: most text (buttons, labels, lists, values).
+- Heading, 16: headings inside panels and cards, and the question on a start screen.
+- Title, 22: titles of screens and of their sections.
+- Display, 28: large headings, rare (Home).
+
+In code `sizes::text::SMALL` and so on, never a written number (a test checks it). Text is Inter, titles are Chakra Petch, code is JetBrains Mono. Every symbol and emoji comes from one font, Kiln Icons, so it looks the same everywhere; an action never uses a symbol of a font, it has an icon.
+
+## Icons
+- Every icon is drawn by code and has a name: `Icon::Save`. An action has one icon everywhere, and no two icons look the same (a test checks it). The comment beside a name says which actions it stands for.
+- The code says which icon a button has. It is never guessed from the words on the button.
+- An icon is 16 wide, 12 in the corner of a picture (`Icon::draw_badge`).
+- A tool or an action is neutral, the current tool is orange. What deletes, stops or records is red, Play is green (`Icon::ink`). A thing has the colour of its kind.
+
+## Sizes and gaps
+Every size and gap has a name in `crates/look/src/sizes.rs`; nothing in between.
+- Gaps: XS 2 (an icon and its label), S 4 (things of one group), M 8 (rows, fields, and from a panel's edge to what is in it), L 12 (between groups), XL 16 (inside cards, and how far a fold sets its body in), XXL 24 (between the sections of a screen).
+- Bars: top bar 32, header 28, bar 28, status bar 24, footer 30. The seam between two panels is 2.
+- Rows: 24, 34 with a picture, 22 in a menu.
+- Controls: 22 high in the usual density, 20 for a field in a property row. A button that is only an icon is 24 wide, a tool 30 by 28.
+- The user picks one of three densities, apart from the size of the interface: Compact, Comfortable, Large (`Density`). A control takes its height from there, so a screen gives a button a width at most, never a height.
+- One border width, 1. The ring around what has the keyboard is 2 wide.
+
+## Key caps
+A shortcut is drawn as small keys, one cap for each (`look::keys`): 16 high, with a corner of 3, 4 inside and 2 apart, outlined in the colour of its text. This is the one exception to one style of border: a key looks like a key.

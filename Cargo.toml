@@ -1,9 +1,14 @@
 # The clean folders of the architecture rework (README.md). old/ is only a source to move from and is never built.
 [workspace]
 members = ["crates/*"]
-exclude = ["old"]
+exclude = ["old", "vendor"]
 resolver = "3"
 
 # Checking a big file takes seconds without this, in every debug build and test.
 [profile.dev.package.sha2]
 opt-level = 3
+
+# egui from crates.io with vendor/egui.patch: pressing a scroll bar shorter than its handle closes the program without
+# it. tools/egui.sh puts a newer egui here (docs/dependencies.md).
+[patch.crates-io]
+egui = { path = "vendor/egui" }

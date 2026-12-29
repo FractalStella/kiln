@@ -1,3 +1,15 @@
+// The look has moved to crates/look: colours, kinds of things, states, sizes, densities, fonts, icons and key caps. A
+// module that moves writes `Icon::Save` for "save": the name is the old one in capitals, but for these:
+// rig2d = Rig, world = Sun, studio = Microphone, daw = Tracks, wikilink = NoteLink, linked = LinkedPair, dope =
+// KeyRows, onion = OnionSkin, paint3d = PaintModel, nib = PenNib, paint = PaintDots, vcolor = VertexColour,
+// fxlayer = EffectLayer, kaleido = Kaleidoscope, mirror_h = MirrorDown, poly = Polygon, obj = WireCube, loopcut =
+// LoopCut, subdiv = Subdivide, wire = Wireframe, center = Centre, camview = CameraView, align_center =
+// AlignCentre, col_exact = ColliderExact, col_convex = ColliderConvex, col_simple = ColliderSimple, col_several =
+// ColliderSeveral, col_box = ColliderBox, col_sphere = ColliderSphere, col_capsule = ColliderCapsule, col_cylinder
+// = ColliderCylinder, col_rect = ColliderRect, col_circle = ColliderCircle, col_pill = ColliderPill, col_poly =
+// ColliderPolygon, wrap_center = WrapCentre, csg_add = BlockAdd, csg_cut = BlockCut, csg_overlap = BlockOverlap,
+// subnodes = Children
+// Gaps: GAP_S and SPACE_S are gap::S, GAP, GAP_M and SPACE_M gap::M, GAP_L gap::L, SPACE_L gap::XL, SPACE_XL gap::XXL.
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle, epaint::Shadow, pos2, vec2,
 };
@@ -101,21 +113,6 @@ use textcheck::*;
 pub use textcheck::{elide, text_fit};
 #[cfg(test)]
 pub use textcheck::{long_text, run_headless, small_text, text_cropped, uncovered};
-/// Text sizes, one per role (docs/design.md). Use these, never a written number.
-pub mod text {
-    /// Secondary details: shortcut keys, hints, metadata.
-    pub const SMALL: f32 = 11.0;
-    /// Most text: buttons, labels, lists.
-    pub const BODY: f32 = 12.0;
-    /// Headings inside panels and cards, and the question on a start screen.
-    pub const HEADING: f32 = 16.0;
-    /// Screen and section titles.
-    pub const TITLE: f32 = 22.0;
-    /// Large headings, rare (the home page).
-    pub const DISPLAY: f32 = 28.0;
-    /// Symbols drawn as text that act as icons (+, −, ▶, ≡).
-    pub const ICON: f32 = 16.0;
-}
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
@@ -125,10 +122,6 @@ pub use spacing::{
     pressed_outside_windows, row, spacing_rules, submitted,
 };
 
-/// A role with transparency: `a(ACCENT, 70)`.
-pub const fn a(c: Color32, alpha: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied_const(c.r(), c.g(), c.b(), alpha)
-}
 static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn dev() -> bool {
     DEV.load(std::sync::atomic::Ordering::Relaxed)
@@ -148,31 +141,6 @@ fn empty_card(ui: &mut egui::Ui, rect: Rect, kind: StateKind, title: &str, body:
     let badge = buttons.first().map(|b| action_icon(b)).filter(|g| !g.is_empty()).unwrap_or("");
     state_card(ui, rect, kind, badge, title, body, buttons, "", "")
 }
-pub fn semibold() -> FontFamily {
-    FontFamily::Name("semibold".into())
-}
-pub fn medium() -> FontFamily {
-    FontFamily::Name("medium".into())
-}
-pub fn display() -> FontFamily {
-    FontFamily::Name("display".into())
-}
-pub fn card() -> egui::Frame {
-    egui::Frame::new()
-        .fill(DOCK)
-        .inner_margin(egui::Margin::same(10))
-        .outer_margin(egui::Margin::same(4))
-        .corner_radius(CornerRadius::same(4))
-        .stroke(Stroke::new(1.0, a(TEXT, 34)))
-        .shadow(card_shadow())
-}
-/// The shadow under a card or a floating dock.
-pub fn card_shadow() -> Shadow {
-    Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(SHADOW, 100) }
-}
-pub fn bar_card() -> egui::Frame {
-    card().fill(BAR).inner_margin(egui::Margin::symmetric(10, 6))
-}
 /// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
 /// a dark gap (half of size::SPLIT on each side), never an outline. It has no inset: the panel frame (crate::ui::dock)
 /// places its header, rows and footer itself.
@@ -183,133 +151,6 @@ pub fn flush_dock() -> egui::Frame {
 /// that nothing shows through its text.
 pub fn float_dock() -> egui::Frame {
     egui::Frame::new().fill(DOCK).stroke(Stroke::new(size::SPLIT / 2.0, WINDOW_GAP)).shadow(card_shadow())
-}
-
-pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
-    let mut out = font.to_vec();
-    let tables = out.get(4..6).map_or(0, |b| u16::from_be_bytes([b[0], b[1]]) as usize);
-    for k in 0..tables {
-        let at = 12 + k * 16;
-        if out.get(at..at + 4) == Some(b"GSUB") {
-            out[at + 3] = b'A';
-        }
-    }
-    out
-}
-static LIGATURES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-pub fn set_ligatures(ctx: &egui::Context, on: bool) {
-    if LIGATURES.swap(on, std::sync::atomic::Ordering::Relaxed) != on {
-        ctx.set_fonts(fonts(on));
-    }
-}
-pub fn fonts(ligatures: bool) -> egui::FontDefinitions {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert("jbmono".into(), egui::FontData::from_static(include_bytes!("../../assets/fonts/JetBrainsMono.ttf")).into());
-    fonts.font_data.insert("inter".into(), egui::FontData::from_static(include_bytes!("../../assets/fonts/Inter-Regular.ttf")).into());
-    fonts.font_data.insert("inter-med".into(), egui::FontData::from_static(include_bytes!("../../assets/fonts/Inter-Medium.ttf")).into());
-    fonts.font_data.insert("icons".into(), egui::FontData::from_static(include_bytes!("../../assets/fonts/KilnIcons.ttf")).into());
-    if !ligatures {
-        for (name, source) in [
-            ("inter", include_bytes!("../../assets/fonts/Inter-Regular.ttf").as_slice()),
-            ("inter-med", include_bytes!("../../assets/fonts/Inter-Medium.ttf").as_slice()),
-            ("jbmono", include_bytes!("../../assets/fonts/JetBrainsMono.ttf").as_slice()),
-        ] {
-            fonts.font_data.insert(name.into(), egui::FontData::from_owned(no_substitutions(source)).into());
-        }
-    }
-    let egui_fb: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    let mut fb: Vec<String> = vec!["jbmono".into()];
-    fb.extend(egui_fb.iter().cloned());
-    let with_fb = |first: &[&str]| -> Vec<String> {
-        let mut v: Vec<String> = vec!["icons".to_string()];
-        v.extend(first.iter().map(|s| s.to_string()));
-        for f in &fb {
-            if !v.contains(f) {
-                v.push(f.clone());
-            }
-        }
-        v
-    };
-    fonts.families.insert(FontFamily::Proportional, with_fb(&["inter"]));
-    fonts.families.insert(FontFamily::Name("medium".into()), with_fb(&["inter-med", "inter"]));
-    fonts
-        .font_data
-        .insert("petch".into(), egui::FontData::from_static(include_bytes!("../../assets/fonts/ChakraPetch-Regular.ttf")).into());
-    fonts
-        .font_data
-        .insert("petch-semi".into(), egui::FontData::from_static(include_bytes!("../../assets/fonts/ChakraPetch-SemiBold.ttf")).into());
-    fonts.families.insert(FontFamily::Name("display".into()), with_fb(&["petch", "inter"]));
-    fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "jbmono".into());
-    fonts.families.insert(semibold(), with_fb(&["inter-med", "inter"]));
-    fonts.families.insert(FontFamily::Name("logo".into()), with_fb(&["petch-semi", "petch"]));
-    {
-        let mono = fonts.families.entry(FontFamily::Monospace).or_default();
-        mono.retain(|x| x != "icons");
-        mono.insert(0, "icons".into());
-    }
-    fonts
-}
-
-pub fn apply(ctx: &egui::Context) {
-    #[cfg(any(feature = "accesskit", test))]
-    crate::a11y::install(ctx);
-    LIGATURES.store(true, std::sync::atomic::Ordering::Relaxed);
-    ctx.set_fonts(fonts(true));
-
-    let mut style = (*ctx.global_style()).clone();
-    style.text_styles = [
-        (TextStyle::Heading, FontId::new(text::BODY, semibold())),
-        (TextStyle::Body, FontId::new(text::BODY, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(text::BODY, FontFamily::Name("medium".into()))),
-        (TextStyle::Small, FontId::new(text::SMALL, FontFamily::Proportional)),
-        (TextStyle::Monospace, FontId::new(text::BODY, FontFamily::Monospace)),
-    ]
-    .into();
-    spacing_rules(&mut style);
-    hit_rules(&mut style);
-    // The number stands inside the bar, so this is all the room a slider takes.
-    style.spacing.slider_width = 160.0;
-    style.spacing.slider_rail_height = 4.0;
-    style.interaction.tooltip_delay = size::TOOLTIP_DELAY;
-    // Every slider and drag value: no "-0.00".
-    style.number_formatter = egui::style::NumberFormatter::new(|v, decimals| {
-        crate::util::text::no_minus_zero(egui::emath::format_with_decimals_in_range(v, decimals))
-    });
-    style.spacing.indent = 16.0;
-    style.spacing.scroll.bar_width = 10.0;
-    // The bar lies in a margin that is always there, so a list keeps its width when it grows past its room.
-    style.spacing.scroll.floating = true;
-    style.spacing.scroll.floating_allocated_width = 0.0;
-    style.spacing.scroll.floating_width = style.spacing.scroll.bar_width;
-    style.spacing.scroll.handle_min_length = 28.0;
-    style.spacing.scroll.bar_inner_margin = 3.0;
-    style.spacing.scroll.bar_outer_margin = 1.0;
-    style.spacing.scroll.content_margin = egui::Margin { right: scroll_bar_room(&style.spacing.scroll) as i8, ..egui::Margin::ZERO };
-    style.spacing.scroll.foreground_color = false;
-    style.spacing.scroll.dormant_background_opacity = 0.5;
-    style.spacing.scroll.active_background_opacity = 0.8;
-    style.spacing.scroll.interact_background_opacity = 1.0;
-    style.spacing.scroll.dormant_handle_opacity = 1.0;
-    style.spacing.scroll.active_handle_opacity = 1.0;
-    style.spacing.scroll.interact_handle_opacity = 1.0;
-    style.spacing.menu_margin = egui::Margin::same(6);
-    style.spacing.window_margin = egui::Margin::same(12);
-    style.animation_time = 0.15;
-
-    let v = &mut style.visuals;
-    *v = egui::Visuals::dark();
-    v.override_text_color = None;
-    look::visuals(v);
-    v.window_corner_radius = CornerRadius::same(4);
-    v.menu_corner_radius = CornerRadius::same(3);
-    v.slider_trailing_fill = true;
-    v.handle_shape = egui::style::HandleShape::Circle;
-    v.striped = false;
-    style.interaction.selectable_labels = false;
-    let style: std::sync::Arc<egui::Style> = style.into();
-    ctx.set_style_of(egui::Theme::Dark, style.clone());
-    ctx.set_style_of(egui::Theme::Light, style);
-    ctx.set_theme(egui::Theme::Dark);
 }
 
 pub fn logo_font() -> FontFamily {
