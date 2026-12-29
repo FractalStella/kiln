@@ -326,7 +326,8 @@ fn corrections_match_the_cpu() {
         let kinds = CORRECTIONS.into_iter().filter(steady).map(|k| (k, &p)).chain([(Kind::HueSat, &colorize)]);
         for (kind, params) in kinds {
             let mut live = PixBuf::new(W, H, pattern(3));
-            let mut s = Stack { blend: space, ..Stack::default() };
+            let mut s = Stack::default();
+            s.blend = space;
             s.add_correction(&mut live, Correction::new(kind, params).unwrap());
             let values: Vec<u8> = (0..W * H).map(|i| ((i % W) * 4) as u8).collect();
             s.add_mask(&mut live, Some(values));
