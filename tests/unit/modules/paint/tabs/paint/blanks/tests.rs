@@ -75,10 +75,8 @@ fn closing_a_tab_with_the_mouse_removes_a_blank_canvas() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut h = bench(&gpu, &rs);
     let id = new_canvas(&mut h);
-    let name = h.state().1.texture(id).unwrap().name.clone();
-    h.get_all_by_label(&name).next().unwrap().click_secondary();
-    h.run_steps(3);
-    h.get_by_label("Close tab").click();
+    // The × of its tab, the last one.
+    h.get_all_by_label("Close tab").last().unwrap().click();
     h.run_steps(4);
     assert!(!there(&h, id));
 }
