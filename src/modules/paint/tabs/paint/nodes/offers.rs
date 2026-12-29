@@ -264,8 +264,8 @@ pub static GROUPS: &[Group] = &[
             pick(Kind::Check, 1, "How much dark, middle and light", "rows", "values notan three tones viewer check view"),
             pick(Kind::Check, 2, "Find mistakes with fresh eyes", "mirror_h", "flip mirrored viewer check view"),
             pick(Kind::Check, 3, "Squint: does it still read?", "fog", "squint blurred viewer check view"),
-            pick(Kind::Check, 4, "Is the shape clear in black?", "bucket", "shape outline readability viewer check view"),
-            pick(Kind::Check, 5, "Where the colour is strongest", "swatches", "chroma vivid viewer check view"),
+            pick(Kind::Check, 4, "Is the shape clear in black?", "silhouette", "shape outline readability viewer check view"),
+            pick(Kind::Check, 5, "Where the colour is strongest", "saturation", "chroma vivid viewer check view"),
             node(
                 Kind::ColourBlind,
                 "See it as colour-blind people do",

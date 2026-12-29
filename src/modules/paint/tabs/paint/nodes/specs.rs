@@ -509,7 +509,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::ColourBlind,
         label: "Colour-blind check",
-        glyph: "eye",
+        glyph: "colour_blind",
         used_for: NodeUse::Check,
         tip: "How the picture looks to people who tell some colours apart badly",
         wants: "Join a picture",

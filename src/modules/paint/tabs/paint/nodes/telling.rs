@@ -118,7 +118,7 @@ pub(super) fn check(mut seen: Img, look: Look) -> Made {
         }
         Look::Silhouette => {
             if seen.d.chunks_exact(4).all(|p| p[3] == 255) {
-                return Made::Facts(vec!["Nothing here is see-through".into(), "Hide the background layer".into()]);
+                return Made::Facts(vec!["Nothing here is see-through".into(), "Join a picture with a see-through background".into()]);
             }
             // The shape in black on white paper.
             for p in seen.d.chunks_exact_mut(4) {
