@@ -49,7 +49,7 @@ fn a_comic_archive_holds_the_pages_in_order_and_says_how_it_is_read() {
     use std::io::Read as _;
     let bytes = book(&FULL, true).write(BookFmt::Cbz, None).unwrap();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-    let names: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().to_string()).collect();
+    let names: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().to_string()).collect();
     assert_eq!(names, ["ComicInfo.xml", "001.png", "002.png", "003.png", "004.png", "005.png", "006.png"]);
     let mut info = String::new();
     z.by_name("ComicInfo.xml").unwrap().read_to_string(&mut info).unwrap();
@@ -68,9 +68,4 @@ fn every_kind_of_file_is_written() {
             assert!(b.write(fmt, quality).unwrap().len() > 500, "{fmt:?} {quality:?}");
         }
     }
-}
-
-#[test]
-fn clear_pixels_are_paper() {
-    assert_eq!(on_paper(&[0, 0, 0, 0, 10, 20, 30, 255, 0, 0, 0, 128]), [255, 255, 255, 10, 20, 30, 127, 127, 127]);
 }

@@ -196,6 +196,9 @@ impl Paint {
             self.apply_layout(ui.ctx(), &l);
         }
         ui.separator();
+        if self.board.board_on {
+            self.preview_button(ui);
+        }
         let flip =
             crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
         if flip.clicked() {

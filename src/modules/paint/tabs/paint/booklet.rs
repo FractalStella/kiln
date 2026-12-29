@@ -84,7 +84,7 @@ impl Book {
             .par_iter()
             .map(|s| match quality {
                 Some(q) => pdf::Picture::jpeg(s.w, s.h, &s.rgba, q, s.tags.dpi),
-                None => pdf::Picture::lossless(s.w, s.h, &on_paper(&s.rgba)),
+                None => pdf::Picture::lossless(s.w, s.h, &crate::imgfmt::over_white(&s.rgba)),
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let pages = if to_print { self.printed() } else { self.read() };
@@ -175,12 +175,6 @@ impl Book {
             self.sheets.len(),
         )
     }
-}
-
-/// `rgba` over white paper, three bytes a pixel.
-fn on_paper(rgba: &[u8]) -> Vec<u8> {
-    let over = |c: u8, a: u8| ((u32::from(c) * u32::from(a) + 255 * (255 - u32::from(a)) + 127) / 255) as u8;
-    rgba.chunks_exact(4).flat_map(|p| [over(p[0], p[3]), over(p[1], p[3]), over(p[2], p[3])]).collect()
 }
 
 impl Paint {

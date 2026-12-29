@@ -26,6 +26,7 @@ mod assist_ui;
 mod blurs;
 mod board;
 mod booklet;
+mod booklet_ui;
 mod brush_library;
 mod brush_panel;
 mod buf;
@@ -395,6 +396,8 @@ pub struct Paint {
     board: parts::Board,
     /// What the board joins: booklets, arrows and nodes (links.rs, links_ui.rs).
     joined: links_ui::Joined,
+    /// The joined canvases as a booklet on a table, in place of the canvas (booklet_ui.rs).
+    preview: booklet_ui::Slot,
     tool: Tool,
     opts: Opts,
     /// The brush colours, recent colours, the palette and the wheel (colours, palette).
@@ -584,6 +587,9 @@ impl Tab for Paint {
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
+        if self.preview_tab(ui, cx) {
+            return;
+        }
         self.board_pick(ui);
         let mut doc = self.sync(cx);
         if rename && let Some(d) = &doc {

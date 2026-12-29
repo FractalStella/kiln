@@ -38,9 +38,9 @@ impl Kind {
     }
     pub fn glyph(self) -> &'static str {
         match self {
-            Kind::Palette => "palette",
-            Kind::Shades => "gradient",
-            Kind::Match => "compare",
+            Kind::Palette => "swatches",
+            Kind::Shades => "opacity",
+            Kind::Match => "blend",
             Kind::Recolour => "bucket",
             Kind::Check => "eye",
             Kind::Print => "check",

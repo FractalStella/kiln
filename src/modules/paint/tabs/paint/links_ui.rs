@@ -678,4 +678,4 @@ fn draw_wire(painter: &egui::Painter, way: Vec<Pos2>, colour: Color32) {
 
 #[cfg(all(test, feature = "m-engine"))]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/links_ui/tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -204,6 +204,7 @@ impl Paint {
         self.lapse.timelapse_clear_armed = None;
         self.board.board_pos.clear();
         self.joined = Default::default();
+        self.preview.open = false;
         self.board.view_set = false;
         self.rules.guides.clear();
         self.rules.old_rulers.clear();

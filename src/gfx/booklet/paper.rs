@@ -112,6 +112,10 @@ impl Booklet<'_> {
         let last = self.leaves().saturating_sub(1) as f32;
         self.width() * 0.5 * ((left - last).clamp(0.0, 1.0) - (1.0 - left.clamp(0.0, 1.0)))
     }
+    /// Where the fold lies on the table.
+    pub fn fold(&self) -> f32 {
+        if self.right_to_left { -self.shift() } else { self.shift() }
+    }
     /// The height of leaf `i` where it lies, `turn` of the way round, away from the fold.
     fn lies(&self, i: usize, turn: f32) -> f32 {
         let (right, left) = ((self.leaves() - i) as f32 - 0.5, i as f32 + 0.5);
