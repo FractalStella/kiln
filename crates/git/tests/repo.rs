@@ -1,53 +1,15 @@
 //! Tests that run git on real repositories, in folders of their own.
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
-use std::sync::Once;
 
 use kiln_git::address::Address;
 use kiln_git::run::{Error, Git};
 use kiln_git::{changes, folder, history, merge};
-use tempfile::TempDir;
 
-/// Makes a folder for a test. git reads none of the settings of the computer, goes through no proxy, and home is a folder of the tests.
-fn place() -> (TempDir, PathBuf) {
-    static SET: Once = Once::new();
-    let place = tempfile::tempdir().unwrap();
-    SET.call_once(|| {
-        let home = std::env::temp_dir().join(format!("kiln-git-home-{}", std::process::id()));
-        fs::create_dir_all(&home).unwrap();
-        let settings = home.join("settings");
-        fs::write(&settings, "[user]\nname = Ana\nemail = ana@x\n[init]\ndefaultBranch = main\n[core]\nautocrlf = false\n").unwrap();
-        // SAFETY: every test comes here first, and waits until this is done.
-        unsafe {
-            std::env::remove_var("GIT_CONFIG_COUNT");
-            std::env::set_var("no_proxy", "*");
-            std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
-            std::env::set_var("GIT_CONFIG_GLOBAL", &settings);
-            std::env::set_var("HOME", &home);
-            std::env::set_var("USERPROFILE", &home);
-        }
-    });
-    let path = place.path().canonicalize().unwrap();
-    // git does not take the `\\?\` that Windows puts before a full path.
-    let path = PathBuf::from(path.to_str().unwrap().trim_start_matches(r"\\?\"));
-    (place, path)
-}
-
-fn write(file: PathBuf, text: &str) {
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
-    fs::write(file, text).unwrap();
-}
-
-fn git(folder: &Path, args: &[&str]) -> String {
-    Git::at(folder, args).text().unwrap_or_else(|e| panic!("git {args:?}: {e}"))
-}
-
-fn commit(folder: &Path, subject: &str) {
-    git(folder, &["add", "-A"]);
-    git(folder, &["commit", "-q", "-m", subject]);
-}
+use common::{commit, git, place, write};
 
 #[test]
 fn a_command_gives_its_answer_or_the_reason_it_failed() {

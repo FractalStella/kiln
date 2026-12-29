@@ -2,7 +2,6 @@ pub mod assets;
 pub mod auto_export;
 pub mod class_cache;
 pub mod godot;
-pub mod histories;
 pub mod packages;
 pub mod refs;
 pub mod release;

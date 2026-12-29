@@ -1,8 +1,7 @@
-//! A project folder: what kind it is, its commits as a graph, its export presets, and the projects folder it is in.
+//! A project folder: what kind it is, its export presets, and the projects folder it is in.
 use crate::platform::{accounts, git};
 use rayon::prelude::*;
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
 };
 
@@ -186,109 +185,6 @@ pub fn fill_git(p: &mut Project) {
     p.remote = git::remote_url(&p.path, "origin").unwrap_or_default();
     p.dirty = status.changes.len();
     p.conflicts = status.changes.iter().filter(|c| c.conflicted).count();
-}
-
-// Only the tests use this.
-#[cfg(test)]
-pub fn commit_all(path: &Path, msg: &str) -> anyhow::Result<String> {
-    git::run(path, &["add", "-A"])?;
-    super::vcs::commit_staged(path, msg, false)
-        .map_err(|e| if e.to_string() == "Nothing staged" { anyhow::anyhow!("Nothing to commit") } else { e })
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Row {
-    pub hash: String,
-    pub refs: Vec<String>,
-    pub subject: String,
-    pub when: String,
-    pub author: String,
-    pub email: String,
-    pub col: usize,
-    pub above: Vec<usize>,
-    pub merges: Vec<usize>,
-    pub below: Vec<usize>,
-    pub parents: Vec<usize>,
-}
-
-pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
-    let mut refs: HashMap<String, Vec<String>> = HashMap::new();
-    let raw = git::run(
-        path,
-        &["for-each-ref", "--format=%(objectname) %(*objectname) %(refname) %(refname:short)", "refs/heads", "refs/remotes", "refs/tags"],
-    )
-    .unwrap_or_default();
-    for l in raw.lines() {
-        let mut f = l.splitn(4, ' ');
-        let (Some(direct), Some(peeled), Some(full), Some(short)) = (f.next(), f.next(), f.next(), f.next()) else { continue };
-        // origin/HEAD only points at another branch.
-        if full.ends_with("/HEAD") {
-            continue;
-        }
-        refs.entry(if peeled.is_empty() { direct } else { peeled }.to_string()).or_default().push(short.to_string());
-    }
-    let limit = limit.to_string();
-    let mut args = vec!["--date-order", "--branches", "--remotes", "--tags", "-n", limit.as_str()];
-    let prefix = git::prefix(path).unwrap_or_default();
-    if !prefix.is_empty() {
-        // The commits that changed the project's folder, each joined to the next one of them.
-        args.push("--parents");
-        args.extend(git::only(&prefix));
-    }
-    let commits = git::log(path, &args);
-    let mut lanes: Vec<Option<String>> = vec![];
-    let mut rows = vec![];
-    for c in commits {
-        let oid = Some(c.id.clone());
-        let above: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| l.is_some()).map(|(i, _)| i).collect();
-        let waiting: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| **l == oid).map(|(i, _)| i).collect();
-        let col = waiting.first().copied().unwrap_or_else(|| {
-            lanes.iter().position(|l| l.is_none()).unwrap_or_else(|| {
-                lanes.push(None);
-                lanes.len() - 1
-            })
-        });
-        let merges: Vec<usize> = waiting.iter().skip(1).copied().collect();
-        for &m in &merges {
-            lanes[m] = None;
-        }
-        let mut pcols = vec![];
-        if let Some(p0) = c.parents.first() {
-            lanes[col] = Some(p0.clone());
-            pcols.push(col);
-        } else {
-            lanes[col] = None;
-        }
-        for p in c.parents.iter().skip(1) {
-            let at = lanes.iter().position(|l| l.as_ref() == Some(p)).unwrap_or_else(|| {
-                let s = lanes.iter().position(|l| l.is_none()).unwrap_or_else(|| {
-                    lanes.push(None);
-                    lanes.len() - 1
-                });
-                lanes[s] = Some(p.clone());
-                s
-            });
-            pcols.push(at);
-        }
-        while lanes.last().is_some_and(|l| l.is_none()) {
-            lanes.pop();
-        }
-        let below: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| l.is_some()).map(|(i, _)| i).collect();
-        rows.push(Row {
-            hash: c.id.chars().take(7).collect(),
-            refs: refs.get(&c.id).cloned().unwrap_or_default(),
-            subject: c.subject,
-            when: crate::util::time::ago(c.when, crate::util::time::unix_now()),
-            author: c.author,
-            email: c.email,
-            col,
-            above,
-            merges,
-            below,
-            parents: pcols,
-        });
-    }
-    rows
 }
 
 /// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user

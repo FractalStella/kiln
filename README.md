@@ -28,7 +28,7 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
 - `system/`: everything that talks to the computer. For now, running other programs, the user's code editor, and the clipboard.
 - `auth/`: signing in to GitHub, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
-- `git/`: runs the `git` program and answers questions about a project: its state, its history, its server's address, texts to merge.
+- `git/`: runs the `git` program: it reads the state and the history of a project, and does every job on them (commits, undoing, branches, merging, stored changes, pulling and pushing, changing old commits). It knows nothing about the types of files: what is above it says how two versions of one become one (`crates/git/src/repo.rs`, `Files`).
 - `downloads/`: downloads that are checked, several at once with the time left, and the programs Kiln downloads, each version in a folder of its own.
 - `updates/`: finds new versions of Kiln, changes to one at the next start, and goes back when it does not open. It reads one list of versions, whose form is in `crates/updates/src/list.rs`; the scripts that publish Kiln do not write that list yet.
 - `project/`: a project of the user: its `project.kproject`, what Kiln keeps beside it in `.kiln/`, the documents that were open, and the list of projects on this computer. Working with others comes next.

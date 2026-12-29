@@ -44,6 +44,25 @@ pub fn commit_id(folder: &Path, name: &str) -> Option<String> {
     Git::at(folder, ["rev-parse", "-q", "--verify", "--end-of-options", &format!("{name}^{{commit}}")]).line()
 }
 
+/// The names of the commits that a commit was made on: none for the first one, and two for a merge.
+pub fn parents(folder: &Path, commit: &str) -> Result<Vec<String>> {
+    let line = Git::at(folder, ["rev-list", "--parents", "-n", "1", commit]).text()?;
+    Ok(line.split_whitespace().skip(1).map(String::from).collect())
+}
+
+/// The commits since the last tag, the newest first and `most` at the most, and that tag.
+pub fn since_last_tag(folder: &Path, most: usize) -> Result<(Vec<Commit>, Option<String>)> {
+    // Not the last commit's own tag: that is the version that is being described.
+    let tag = Git::at(folder, ["describe", "--tags", "--abbrev=0", "HEAD^"]).line();
+    let range = tag.as_ref().map_or("HEAD".into(), |tag| format!("refs/tags/{tag}..HEAD"));
+    Ok((log(folder, &["-n", &most.to_string(), &range])?, tag))
+}
+
+/// The version of a project by its tags, such as `v1.2` or `v1.2-3-gabc1234` for three commits later. None without a tag.
+pub fn version(folder: &Path) -> Option<String> {
+    Git::at(folder, ["describe", "--tags"]).line()
+}
+
 /// Reads a file as git keeps it: `HEAD:path` in the last commit, `:path` in the next one. None when it is not there.
 pub fn show(folder: &Path, file: &str) -> Option<Vec<u8>> {
     Git::at(folder, ["show", "--end-of-options", file]).bytes().ok()
