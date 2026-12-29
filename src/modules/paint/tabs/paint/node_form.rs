@@ -27,10 +27,20 @@ impl Paint {
     }
 
     /// The settings of a node, from `at` on screen, with `k` points to one of the node's units. Its layer lies over the
-    /// whole board, so only `free` of the screen is drawn on, where nothing lies over the node.
-    pub(super) fn node_form(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, at: Pos2, k: f32, free: ERect) {
+    /// whole board, so only `free` of the screen is drawn on, where nothing lies over the node. On a small node the
+    /// settings only show: the answer is a cover over them that takes the pointer in their place. A cover, not greyed
+    /// controls: greyed says a setting does not apply, and a greyed one still keeps the pointer from the node.
+    pub(super) fn node_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &TabCtx,
+        node: &Node,
+        at: Pos2,
+        k: f32,
+        free: ERect,
+    ) -> Option<egui::Response> {
         if self.form_height(node) == 0.0 {
-            return;
+            return None;
         }
         let ctx = ui.ctx().clone();
         let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", node.id)));
@@ -50,6 +60,11 @@ impl Paint {
             to.kept = if to.ticked(1) { self.joined.nodes.colours(node.id) } else { vec![] };
         }
         let height = form.min_rect().height();
+        let cover = (!super::nodes_ui::open(self.node_rect(node))).then(|| {
+            let id = egui::Id::unique(("paint_board_node_cover", node.id));
+            let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
+            theme::kit::name(&mut form, cover, &format!("Settings of this {} node", node.kind.spec().label.to_lowercase()))
+        });
         if self.joined.forms.insert(node.id, height) != Some(height) {
             ctx.request_repaint();
         }
@@ -58,6 +73,7 @@ impl Paint {
         {
             *n = to;
         }
+        cover
     }
 
     /// Which filter or correction it is, and that one's settings.
