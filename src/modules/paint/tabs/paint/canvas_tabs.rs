@@ -78,7 +78,10 @@ impl Paint {
             },
             // New canvas, or one the project has already: every canvas is a click away from its tab.
             |ui| {
-                crate::ui::menu::of(&crate::theme::icon_btn(ui, "plus", "New canvas, or open another one")).stays_open().show(|ui| {
+                let plus = crate::theme::icon_btn(ui, "plus", "New canvas, or open another one");
+                // Its own id: the button's changes with the number of tabs, and opening a canvas from the list closed it.
+                let list = crate::ui::menu::of(&plus).stays_open().id(egui::Id::unique("paint_canvas_list"));
+                list.show(|ui| {
                     listed = true;
                     self.gallery(ui, cx, doc);
                 });
