@@ -235,7 +235,7 @@ fn shots_paint_story() {
         let links = &mut paint.joined.links;
         let mut put = |kind: Kind, x: i32, y: i32| links.add_node(kind, [x, y], 210);
         let [filter, palette, recolour] = [put(Kind::Filter, 0, 560), put(Kind::Palette, 300, 560), put(Kind::Recolour, 600, 560)];
-        let [light, file, book] = [put(Kind::LightMask, 0, 980), put(Kind::File, 900, 560), put(Kind::Booklet, 900, 980)];
+        let [light, file, book] = [put(Kind::LightMask, 0, 1140), put(Kind::File, 900, 560), put(Kind::Booklet, 900, 1140)];
         let list = put(Kind::Layers, 1200, 560);
         for (from, to) in [(0, filter), (0, light), (1, palette), (2, palette), (2, recolour), (3, book)] {
             links.connect(End::Canvas(ids[from]), End::Node(to)).unwrap();
@@ -258,34 +258,35 @@ fn shots_paint_story() {
             d.stack.list[d.stack.active].gives = true;
         }
         paint.joined.links.connect(End::Canvas(poster), End::Node(list)).unwrap();
-        move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+        move |ui, gpu, rs| drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
     });
 }
 
-/// Every kind of node large enough for its settings, `uses` of them on one board.
-fn shot_nodes(name: &str, uses: &[crate::theme::NodeUse]) {
-    const ACROSS: usize = 7;
-    const WIDE: i32 = 480;
-    const STEP: [i32; 2] = [560, 1240];
+/// Draws Paint and gives the nodes' workers time, so the pictures show what they made.
+fn drawn(paint: &mut Paint, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    paint.ui(ui, cx);
+    std::thread::sleep(std::time::Duration::from_millis(250));
+}
+
+/// A row of nodes, `kinds` of them, large enough for their settings.
+fn shot_nodes(name: &str, kinds: &[Kind]) {
+    const WIDE: i32 = 220;
+    const STEP: i32 = 252;
+    const TOP: i32 = 1200;
+    const ZOOM: f32 = 1.0;
     crate::test_support::shots::window(name, |gpu, rs| {
         let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
         let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
         let links = &mut paint.joined.links;
-        let put = |links: &mut Links, kind: Kind, n: usize| {
-            links.add_node(kind, [(n % ACROSS) as i32 * STEP[0], 520 + (n / ACROSS) as i32 * STEP[1]], WIDE)
-        };
-        // What gives the others colours, masks and frames stands first.
+        // What gives the others colours, masks and frames stands out of the picture.
         let [palette, light, slice] = [Kind::Palette, Kind::LightMask, Kind::Slice].map(|k| {
-            let n = links.nodes.len();
-            let id = put(links, k, n);
+            let id = links.add_node(k, [links.nodes.len() as i32 * STEP, 560], WIDE);
             links.connect(End::Canvas(ids[1]), End::Node(id)).unwrap();
             id
         });
         links.node_mut(slice).unwrap().values = vec![150.0, 140.0];
-        let shown = |k: &Kind| uses.contains(&k.spec().used_for) && !matches!(k, Kind::Palette | Kind::LightMask | Kind::Slice);
-        for kind in Kind::all().filter(shown) {
-            let n = links.nodes.len();
-            let id = put(links, kind, n);
+        for (n, kind) in kinds.iter().enumerate() {
+            let id = links.add_node(*kind, [n as i32 * STEP, TOP], WIDE);
             for (n, takes) in kind.takes().iter().enumerate() {
                 let into = takes.dot(n);
                 let (from, out) = match takes.what[0] {
@@ -298,15 +299,23 @@ fn shot_nodes(name: &str, uses: &[crate::theme::NodeUse]) {
                 links.join(Arrow { from, out, to: End::Node(id), into, guide: false }).unwrap();
             }
         }
-        move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+        let first = links.nodes.iter().find(|n| n.at[1] == TOP).unwrap().clone();
+        move |ui, gpu, rs| {
+            drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            // Once it has fitted the board, the row in place of all of it.
+            paint.view.zoom = ZOOM;
+            let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+            paint.view.pan += corner - paint.node_rect(&first).min;
+        }
     });
 }
 
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_paint_nodes() {
-    use crate::theme::NodeUse;
-    shot_nodes("paint_nodes_pictures", &[NodeUse::Canvas, NodeUse::Picture]);
-    shot_nodes("paint_nodes_colours", &[NodeUse::Colours, NodeUse::Mask]);
-    shot_nodes("paint_nodes_games", &[NodeUse::Sprite, NodeUse::Check, NodeUse::Export]);
+    const ROW: usize = 5;
+    let kinds: Vec<Kind> = Kind::all().collect();
+    for (n, row) in kinds.chunks(ROW).enumerate() {
+        shot_nodes(&format!("paint_nodes_{}", n + 1), row);
+    }
 }
