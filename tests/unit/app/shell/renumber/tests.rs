@@ -102,6 +102,30 @@ fn only_the_clashing_number_moves_and_every_module_follows() {
 }
 
 #[test]
+fn a_deleted_canvas_never_shares_a_number_with_another() {
+    let trashed = |id: &str| {
+        let mut all = HashMap::new();
+        put(&mut all, "shared.json", serde_json::json!({"next_id": 2, "textures": [{"id": 2, "name": "b"}]}));
+        all.insert("shared/2.png".into(), picture(30));
+        put(&mut all, "paint/state.json", serde_json::json!({"trash": {id: {"name": "gone"}}}));
+        all.insert(format!("paint/trash/{id}.png"), picture(9));
+        all.insert(format!("paint/layers/{id}.json"), b"{}".to_vec());
+        all
+    };
+    // One the file deleted has the number of one here.
+    let mut all = trashed("1");
+    assert_eq!(renumber(&session(), &mut all), 1);
+    assert!(all.contains_key("paint/trash/3.png") && all.contains_key("paint/layers/3.json") && !all.contains_key("paint/layers/1.json"));
+    assert_eq!(get(&all, "paint/state.json")["trash"]["3"]["name"], "gone");
+    // One of the file has the number of one deleted here.
+    let mut shared = Shared::default();
+    shared.put_by.insert(2);
+    let mut all = trashed("1");
+    assert_eq!(renumber(&shared, &mut all), 1);
+    assert_eq!(get(&all, "shared.json")["textures"][0]["id"], 3);
+}
+
+#[test]
 fn a_file_without_a_clash_is_left_as_it_was() {
     let mut all = file();
     let before = all.clone();

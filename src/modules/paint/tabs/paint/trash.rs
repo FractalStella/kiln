@@ -26,6 +26,8 @@ pub(super) struct About {
     pub(super) w: u32,
     pub(super) h: u32,
     tags: PictureTags,
+    /// The page it was in a booklet.
+    role: crate::gfx::booklet::pages::Role,
     /// The Unix second it was deleted.
     pub(super) when: i64,
 }
@@ -87,7 +89,9 @@ impl Paint {
         let mut taken = vec![];
         for Gone { id, tab } in gone {
             let Some(at) = cx.shared.textures.iter().position(|t| t.id == id) else { continue };
-            let mut doc = self.canvases.docs.remove(&id);
+            // Rulers of an old file move into its layers when it is opened (`load_doc`): that is where they are kept.
+            let old_rulers = self.rules.old_rulers.get(&id).is_some_and(|r| !r.is_empty());
+            let mut doc = self.canvases.docs.remove(&id).or_else(|| old_rulers.then(|| self.load_doc(cx, id)).flatten());
             if let Some(d) = &mut doc {
                 // What is open on it finishes there, and its picture is the one deleted.
                 if self.canvases.cur == Some(id) {
@@ -100,7 +104,14 @@ impl Paint {
             }
             let t = cx.shared.textures.remove(at);
             let deleted = Deleted {
-                about: About { name: t.name, w: t.w, h: t.h, tags: t.tags, when: crate::util::time::unix_now() },
+                about: About {
+                    name: t.name,
+                    w: t.w,
+                    h: t.h,
+                    tags: t.tags,
+                    role: self.joined.links.role(id),
+                    when: crate::util::time::unix_now(),
+                },
                 blank,
                 flat: Some(t.rgba),
                 png: OnceLock::new(),
@@ -194,6 +205,7 @@ impl Paint {
         {
             self.canvases.was_at.insert(new, place);
         }
+        self.joined.links.set_role(new, t.about.role);
         if t.main {
             self.canvases.main = Some(new);
         }
@@ -220,10 +232,17 @@ impl Paint {
         for (id, about) in list {
             // No new canvas takes the number of a deleted one.
             cx.shared.next_id = cx.shared.next_id.max(id);
+            cx.shared.put_by.insert(id);
+            let png = e.get(&format!("trash/{id}.png")).cloned().unwrap_or_default();
+            let expired = now - about.when >= KEPT_DAYS * DAY;
+            let missing = png.is_empty() && !expired;
+            if missing {
+                crate::project::note_damage(format!("the deleted canvas “{}”", about.name));
+            }
             let deleted = Deleted {
                 blank: false,
                 flat: None,
-                png: e.get(&format!("trash/{id}.png")).cloned().unwrap_or_default().into(),
+                png: png.into(),
                 rev: 1,
                 thumb: None,
                 doc: None,
@@ -238,7 +257,7 @@ impl Paint {
                 main: false,
                 about,
             };
-            if now - deleted.about.when < KEPT_DAYS * DAY {
+            if !expired && !missing {
                 self.canvases.trash.insert(id, deleted);
             }
         }

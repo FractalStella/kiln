@@ -24,9 +24,10 @@ fn a_deleted_canvas_is_saved_and_comes_back_with_its_layers() {
     d.buf.dirty = Some(d.buf.full());
     Paint::mark_changed(d);
     h.state_mut().0.rules.guides.insert(id, guides::Guides { v: vec![5.0], ..Default::default() });
+    h.state_mut().0.joined.links.set_role(id, crate::gfx::booklet::pages::Role::Cover);
     delete(&mut h, &gpu, &rs);
     let (paint, shared) = h.state_mut();
-    assert!(shared.texture(id).is_none() && paint.canvases.trash.contains_key(&id));
+    assert!(shared.texture(id).is_none() && shared.put_by.contains(&id) && paint.canvases.trash.contains_key(&id));
 
     let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
     let files: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
@@ -35,6 +36,7 @@ fn a_deleted_canvas_is_saved_and_comes_back_with_its_layers() {
     assert!(!again.canvases.kept.contains_key(&id) && again.rules.guides.is_empty(), "nothing of it is among the others");
     again.restore(&mut cx, id);
     assert_eq!(again.canvases.cur, Some(id));
+    assert_eq!(again.joined.links.role(id), crate::gfx::booklet::pages::Role::Cover);
     let back = again.load_doc(&cx, id).unwrap();
     assert_eq!(back.stack.list.len(), 2, "with its layers");
     assert_eq!(back.stack.flat(&back.buf)[..4], [9, 8, 7, 255]);
@@ -64,7 +66,8 @@ fn deleted_canvases_go_for_good_after_thirty_days() {
     let old = About { when: crate::util::time::unix_now() - (KEPT_DAYS + 1) * DAY, ..Default::default() };
     let new = About { when: crate::util::time::unix_now() - DAY, ..Default::default() };
     let (paint, shared) = h.state_mut();
-    paint.load_trash([(70, old), (71, new)].into(), &HashMap::new(), &mut TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 });
+    let files = [("trash/71.png".to_string(), crate::imgfmt::png(1, 1, &[255; 4], image::ExtendedColorType::Rgba8).unwrap())].into();
+    paint.load_trash([(70, old), (71, new)].into(), &files, &mut TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 });
     assert_eq!(paint.canvases.trash.keys().copied().collect::<Vec<_>>(), [71]);
     assert!(shared.next_id >= 71, "no new canvas takes its number");
 }

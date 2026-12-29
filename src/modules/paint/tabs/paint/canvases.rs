@@ -93,6 +93,9 @@ impl Paint {
         doc.share(cx, flat);
     }
     pub(super) fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
+        if cx.shared.put_by.len() != self.canvases.trash.len() || !self.canvases.trash.keys().all(|id| cx.shared.put_by.contains(id)) {
+            cx.shared.put_by = self.canvases.trash.keys().copied().collect();
+        }
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
         let mut lost = vec![];
         for (id, d) in &self.canvases.docs {
