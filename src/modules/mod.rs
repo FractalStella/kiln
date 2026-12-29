@@ -104,6 +104,8 @@ pub struct SharedFile {
 pub struct Shared {
     pub textures: Vec<SharedTex>,
     pub next_id: u32,
+    /// The newest texture there was when a tab of `USES_TEXTURES` was last shown.
+    pub(crate) seen_to: u32,
     pub files: Vec<SharedFile>,
     /// Next free id in `files`; ids start at 1.
     pub next_file: u32,
@@ -155,6 +157,10 @@ impl Shared {
     }
     pub fn remove_texture(&mut self, id: u32) {
         self.textures.retain(|t| t.id != id);
+    }
+    /// Whether a module that can use textures was shown while this one was there: something may hold its number.
+    pub fn seen_elsewhere(&self, id: u32) -> bool {
+        id <= self.seen_to
     }
     pub fn rename_texture(&mut self, id: u32, name: &str) {
         if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
@@ -456,10 +462,17 @@ pub enum OpenAs {
     InPlace,
 }
 
+/// The tabs that can hold on to a shared texture by its number, in a material, a portrait or a node.
+const USES_TEXTURES: [&str; 11] =
+    ["model", "level", "rooms", "pose", "rig2d", "library", "dialogue", "nodes", "patterns", "shaders", "generate"];
+
 /// Draws a tab, with its keys: runs the actions whose keys were pressed this frame, so a key acts on the tab the user
 /// looks at, and hands the keys the user chose to the tab's own code (`ui::key_list`).
 pub fn show_tab(tab: &mut dyn Tab, ui: &mut egui::Ui, cx: &mut TabCtx) {
     let ctx = ui.ctx().clone();
+    if USES_TEXTURES.contains(&tab.id()) {
+        cx.shared.seen_to = cx.shared.next_id;
+    }
     run_pressed_actions(tab, &ctx, cx);
     let swapped = crate::ui::key_list::swap_in(&ctx, tab.key_lists(&ctx));
     tab.ui(ui, cx);
@@ -526,6 +539,8 @@ pub struct Notice {
     pub level: Level,
     pub msg: String,
     pub detail: Option<String>,
+    /// The toast has an Undo button, which sends this mail (`mailbox`): the tab and the kind.
+    pub undo: Option<(&'static str, &'static str)>,
 }
 static NOTES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
@@ -586,8 +601,14 @@ pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String
     }
     if let Ok(mut n) = NOTES.lock() {
         if n.len() < 64 {
-            n.push(Notice { level, msg: m, detail });
+            n.push(Notice { level, msg: m, detail, undo: None });
         }
+    }
+}
+/// Says what was done, with an Undo button that shows `tab` and sends it `mail`.
+pub fn notify_undo(msg: impl Into<String>, tab: &'static str, mail: &'static str) {
+    if let Ok(mut notes) = NOTES.lock() {
+        notes.push(Notice { level: Level::Info, msg: msg.into(), detail: None, undo: Some((tab, mail)) });
     }
 }
 static HINT: Mutex<Option<Notice>> = Mutex::new(None);
@@ -599,7 +620,7 @@ pub fn notify_brief(msg: impl Into<String>) {
         level @ (Level::Warn | Level::Error) => notify(level, msg),
         level => {
             if let Ok(mut hint) = HINT.lock() {
-                *hint = Some(Notice { level, msg, detail: None });
+                *hint = Some(Notice { level, msg, detail: None, undo: None });
             }
         }
     }

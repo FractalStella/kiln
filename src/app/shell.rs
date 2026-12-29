@@ -125,6 +125,8 @@ struct Toast {
     level: Level,
     msg: String,
     until: Instant,
+    /// `Notice::undo`.
+    undo: Option<(&'static str, &'static str)>,
 }
 struct AutosaveJob {
     rx: mpsc::Receiver<anyhow::Result<()>>,

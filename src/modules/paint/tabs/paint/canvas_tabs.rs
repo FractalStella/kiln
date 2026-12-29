@@ -1,6 +1,7 @@
 //! The strip of open canvases (QA-0121): every canvas you are working on is a tab, so several stay at hand and a click
 //! or Ctrl+PageUp / Ctrl+PageDown moves between them, like artboards in other paint programs. Closing a tab only puts
-//! the canvas away; it stays in the project and in the list the + opens. Delete canvas is in File.
+//! the canvas away; it stays in the project and in the list the + opens. One never drawn on goes (blanks.rs). Delete
+//! canvas is in File.
 use super::{Dialog, Doc, Paint};
 use crate::modules::*;
 use crate::ui::open_items::{self, Item, Picture, Strip};
@@ -34,7 +35,8 @@ impl Paint {
     /// The open canvases as tabs, in the first row under the top bar.
     pub(super) fn canvas_tabs(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let mut open = std::mem::take(&mut self.canvases.open);
-        let mut new = false;
+        let (mut new, mut blanks) = (false, false);
+        let before = open.clone();
         let looks: Vec<(u32, String, Option<egui::TextureHandle>, bool)> = open
             .iter()
             .filter_map(|id| {
@@ -62,11 +64,21 @@ impl Paint {
                         new = true;
                         ui.close();
                     }
+                    if crate::ui::menu::item(ui, "delete", "Delete blank canvases…").clicked() {
+                        blanks = true;
+                        ui.close();
+                    }
                     ui.separator();
                     self.gallery(ui, cx, doc);
                 });
             },
         );
+        for (tab, id) in before.into_iter().enumerate().filter(|(_, id)| !open.contains(id)) {
+            let place = self.board.board_pos.get(&id).copied();
+            self.canvases.closed.push(super::blanks::Closed { id, tab: Some(tab), place });
+            // The next frame looks at what was closed.
+            ui.ctx().request_repaint();
+        }
         // The gallery may have opened one meanwhile.
         let since = std::mem::replace(&mut self.canvases.open, open);
         for id in since {
@@ -82,6 +94,9 @@ impl Paint {
         }
         if new {
             self.new_dialog(cx);
+        }
+        if blanks {
+            self.ask_blanks(cx, doc);
         }
     }
 }

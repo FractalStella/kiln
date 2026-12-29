@@ -1,7 +1,7 @@
 use super::*;
 
 fn note(level: Level, msg: &str, detail: Option<&str>) -> Notice {
-    Notice { level, msg: msg.into(), detail: detail.map(String::from) }
+    Notice { level, msg: msg.into(), detail: detail.map(String::from), undo: None }
 }
 
 #[test]

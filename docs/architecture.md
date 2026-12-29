@@ -92,7 +92,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Finished Markdown | `ui::markdown`: `show`, where links to the web open in the browser; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
 | Empty, loading, error, offline screens, progress | `theme::empty_state`, `empty_note` (a list or panel), `loading_state`, `error_state`; `util::text::network_advice` for a failed download | same |
-| Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint), shown by the shell one at a time | same |
+| Message after an action, with Undo | `modules::notify` (`notify_brief` for a tool's passing hint, `notify_undo` for a message with an Undo button), shown by the shell one at a time | same |
 | Note inside a panel | `theme::note`, `theme::git_missing` | same |
 | What a module can do, its keys, rebinding | `ui::actions` in a `ui::key_list::KeyList`, listed in `modules::key_lists`; keys from `ui::keymap`; rows that change them in `ui::shortcuts_window` | same |
 | Help window (F1) and help topics | `ui::help`, `ui::help::topics` (text in `assets/help/topics`) | same |
