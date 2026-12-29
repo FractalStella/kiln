@@ -435,6 +435,9 @@ pub fn find(
     names: &[impl AsRef<str>],
     mut row: impl FnMut(&mut Ui, usize) -> Response,
 ) -> Option<Found> {
+    // Cap the width first: the menu sizes itself to its contents, and the field and rows would otherwise take
+    // whatever width the menu had last frame, so the menu grew every frame (QA, 2026-12-29).
+    ui.set_max_width(FIND_W);
     let id = ui.scope_id().with("find");
     let (mut words, fresh) = kept(ui, id, String::new);
     let search = crate::theme::kit::TextEdit::search(&mut words, hint.to_string()).id(id.with("words")).desired_width(FIND_W);
