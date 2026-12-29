@@ -440,8 +440,13 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     let columns = chosen.unwrap_or(fit.columns.max(1));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Center)));
     child.set_clip_rect(top.intersect(ui.clip_rect()));
+    // The bar fits the rail's right gap (GAP_S) with no margins of its own, so it never covers a button. The shared
+    // style's floating width (10) was left in place before, which put the bar over the buttons.
     child.spacing_mut().scroll.floating = true;
     child.spacing_mut().scroll.bar_width = size::GAP_S;
+    child.spacing_mut().scroll.floating_width = size::GAP_S;
+    child.spacing_mut().scroll.bar_inner_margin = 0.0;
+    child.spacing_mut().scroll.bar_outer_margin = 0.0;
     child.spacing_mut().scroll.content_margin = egui::Margin::ZERO;
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.add_space(size::GAP_S);
