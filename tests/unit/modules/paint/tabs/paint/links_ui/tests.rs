@@ -42,6 +42,15 @@ pub(in crate::modules::paint::tabs::paint) fn sample_book(paint: &mut Paint, cx:
     ids
 }
 
+/// Paint as Kiln draws it: the first frame only takes the fonts, which are there from the next one.
+pub(in crate::modules::paint::tabs::paint) fn paint_ui(ui: &mut egui::Ui, paint: &mut Paint, cx: &mut TabCtx) {
+    if ui.ctx().cumulative_pass_nr() == 0 {
+        crate::theme::apply(ui.ctx());
+    } else {
+        paint.ui(ui, cx);
+    }
+}
+
 struct Bench<'a> {
     h: egui_kittest::Harness<'a, (Paint, Shared)>,
 }
@@ -55,7 +64,7 @@ fn bench<'a>(gpu: &'a Gpu, rs: &'a egui_wgpu::RenderState) -> Bench<'a> {
     }
     paint.board.board_on = true;
     let h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 900.0)).build_ui_state(
-        |ui, (paint, shared): &mut (Paint, Shared)| paint.ui(ui, &mut TabCtx { gpu, rs, shared, dt: 0.016 }),
+        |ui, (paint, shared): &mut (Paint, Shared)| paint_ui(ui, paint, &mut TabCtx { gpu, rs, shared, dt: 0.016 }),
         (paint, shared),
     );
     let mut b = Bench { h };
@@ -94,7 +103,7 @@ fn an_arrow_joins_two_canvases_and_comes_off_again() {
     let middle = b.paint().board_centre(r);
     b.drag(from, middle);
     assert_eq!(b.paint().joined.links.chain(two), [one, two]);
-    assert_eq!(b.paint().page_label(two), "2");
+    assert_eq!(b.paint().page_label(two), "p. 2");
     let (into, _) = b.paint().socket(End::Canvas(two), Way::In).unwrap();
     b.drag(into, middle + vec2(0.0, r.height() * zoom * 0.5 + 60.0));
     assert_eq!(b.paint().joined.links.chain(two), [two], "let go over nothing, the arrow is gone");

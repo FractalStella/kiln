@@ -28,7 +28,7 @@ pub use states::{
 };
 /// How rest, hovered, pressed, selected, greyed, wrong and focused look.
 pub mod look;
-pub use look::{DropEdge, FOCUS_RING_WIDTH, drop_line, focus_ring};
+pub use look::{DropEdge, FOCUS_RING_WIDTH, drag_ghost, drop_line, focus_ring};
 mod buttons;
 pub mod kit;
 use buttons::split_arrow;

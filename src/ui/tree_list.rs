@@ -47,6 +47,8 @@ pub struct Row<'a> {
     name: &'a str,
     said: Option<&'a str>,
     depth: usize,
+    inset: f32,
+    under: Option<(&'a str, Color32)>,
     height: f32,
     state: look::State,
     ink: Color32,
@@ -71,6 +73,8 @@ impl<'a> Row<'a> {
             name,
             said: None,
             depth: 0,
+            inset: 0.0,
+            under: None,
             height: size::CONTROL,
             state: look::State::Rest,
             ink: theme::TEXT,
@@ -84,6 +88,18 @@ impl<'a> Row<'a> {
 
     pub fn depth(mut self, depth: usize) -> Self {
         self.depth = depth;
+        self
+    }
+
+    /// Moves the row's parts `inset` further in than its nesting does.
+    pub fn inset(mut self, inset: f32) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    /// A small second line under the name, in a `size::ROW_TALL` row; "" for none.
+    pub fn under(mut self, text: &'a str, ink: Color32) -> Self {
+        self.under = (!text.is_empty()).then_some((text, ink));
         self
     }
 
@@ -161,7 +177,7 @@ impl<'a> Row<'a> {
         let inner = UiBuilder::new().id_salt(self.id).max_rect(rect).layout(Layout::left_to_right(Align::Center));
         let ui = &mut ui.new_child(inner);
         ui.spacing_mut().item_spacing.x = size::GAP_S;
-        ui.add_space(size::GAP_S + self.depth as f32 * INDENT);
+        ui.add_space(size::GAP_S + self.depth as f32 * INDENT + self.inset);
         if !self.eye_right {
             part(ui, Part::Eye);
         }
@@ -210,12 +226,21 @@ impl<'a> Row<'a> {
             let field = &mut ui.new_child(UiBuilder::new().id_salt("name").max_rect(name).layout(Layout::left_to_right(Align::Center)));
             part(field, Part::Name);
         } else {
-            let font = egui::FontId::proportional(theme::text::BODY);
-            let mut job = egui::text::LayoutJob::simple_singleline(self.name.to_owned(), font, self.ink);
-            job.wrap = egui::text::TextWrapping::truncate_at_width(name_w);
-            let text = ui.painter().layout_job(job);
-            let at = pos2(name.left(), name.center().y - text.size().y / 2.0);
-            ui.painter().galley(at, text, self.ink);
+            let p = ui.painter();
+            let line = |text: &str, size: f32, ink: Color32| {
+                let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), egui::FontId::proportional(size), ink);
+                job.wrap = egui::text::TextWrapping::truncate_at_width(name_w);
+                p.layout_job(job)
+            };
+            let text = line(self.name, theme::text::BODY, self.ink);
+            let under = self.under.map(|(under, ink)| (line(under, theme::text::SMALL, ink), ink));
+            let tall = text.size().y + under.as_ref().map_or(0.0, |(u, _)| u.size().y);
+            let at = pos2(name.left(), name.center().y - tall / 2.0);
+            let below = at + vec2(0.0, text.size().y);
+            p.galley(at, text, self.ink);
+            if let Some((under, ink)) = under {
+                p.galley(below, under, ink);
+            }
         }
         shown
     }

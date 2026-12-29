@@ -16,7 +16,7 @@ const FULL: [Role; 6] = [Role::Cover, Role::Page, Role::Double, Role::Page, Role
 fn the_first_side_to_print_is_the_covers() {
     for (rtl, order) in [(false, [5, 0]), (true, [0, 5])] {
         let pages = book(&FULL, rtl).printed();
-        assert_eq!(pages.len(), 4, "eight faces are two sheets with two sides");
+        assert_eq!(pages.len(), 6, "with the insides of the covers, twelve faces are three sheets with two sides");
         assert_eq!(pages[0].size, [20.0, 15.0]);
         assert_eq!(pages[0].placed.iter().map(|p| p.picture).collect::<Vec<_>>(), order);
         assert_eq!(pages[0].placed[1].at, [10.0, 0.0]);

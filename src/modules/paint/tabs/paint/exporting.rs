@@ -94,9 +94,10 @@ impl Paint {
                 let row = Format::new(Out::Timelapse(f), name, about).group("Timelapse");
                 list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
             }
-            if pages > 0 {
-                list.extend(BookFmt::ALL.map(|f| Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet")));
-            }
+            list.extend(BookFmt::ALL.map(|f| {
+                let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet");
+                row.off_when(pages == 0, "Join this canvas to another one on the artboards first")
+            }));
             out = export_card::formats(ui, &mut picked, &list);
             let fmt = match out {
                 Out::File(f) => f,
@@ -112,11 +113,11 @@ impl Paint {
                 Out::Booklet(f) => {
                     if f.may_shrink() {
                         crate::theme::kit::switch(ui, &mut lossless, "Keep every pixel", "Larger files, for printing");
-                        if !lossless {
-                            quality_row(ui, &mut quality);
-                        }
+                        ui.add_enabled_ui(!lossless, |ui| quality_row(ui, &mut quality))
+                            .response
+                            .on_disabled_hover_text("Every pixel is kept, so there is no quality to choose");
                     }
-                    end.main(format!("Export {pages} canvases as {}…", f.label()));
+                    end.main(format!("Export booklet as {}…", f.label()));
                     return;
                 }
             };

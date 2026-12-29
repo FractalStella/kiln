@@ -294,3 +294,13 @@ pub fn drop_line(p: &Painter, r: Rect, edge: DropEdge) {
     };
     p.line_segment(line, Stroke::new(size::SELECTED_EDGE, TEXT));
 }
+
+/// What is being dragged (a tab, layers), as a see-through chip under the pointer: its icon and its name.
+pub fn drag_ghost(p: &Painter, at: Pos2, icon: &str, colour: Color32, name: &str) {
+    let galley = p.layout_no_wrap(name.to_string(), egui::FontId::proportional(super::text::BODY), TEXT);
+    let text_x = size::GAP_S * 3.0 + size::ICON;
+    let r = Rect::from_min_size(at + vec2(size::GAP_M, size::GAP_M), vec2(text_x + galley.size().x + size::GAP_M, size::HEADER));
+    p.rect_filled(r, size::GAP_S, super::a(super::chrome(super::PANEL_HEADER), 200));
+    super::glyph(p, icon, pos2(r.left() + size::GAP_S * 2.0 + size::ICON / 2.0, r.center().y), colour);
+    p.galley(pos2(r.left() + text_x, r.center().y - galley.size().y / 2.0), galley, TEXT);
+}

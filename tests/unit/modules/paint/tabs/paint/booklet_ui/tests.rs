@@ -61,7 +61,9 @@ fn the_preview_opens_turns_and_closes() {
     let ids = super::super::links_ui::tests::sample_book(&mut paint, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }, 4);
     paint.select_tex(ids[0]);
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1200.0, 800.0)).build_ui_state(
-        |ui, (paint, shared): &mut (Paint, Shared)| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 }),
+        |ui, (paint, shared): &mut (Paint, Shared)| {
+            super::super::links_ui::tests::paint_ui(ui, paint, &mut TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 })
+        },
         (paint, shared),
     );
     h.run_steps(3);

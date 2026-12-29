@@ -63,6 +63,7 @@ pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COM
 pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
 pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
 pub(super) const DUPLICATE_LAYER: Action = Action::new("duplicate_layer", "Duplicate layer").keys(M::COMMAND, Key::J);
+pub(super) const MERGE_DOWN: Action = Action::new("merge_down", "Merge down").keys(M::COMMAND, Key::E);
 // The frame actions belong to the Frames dock: they take keys in the F1 window but stay out of the palette.
 pub(super) const NEW_FRAME: Action = Action::new("new_frame", "New empty frame").not_in_palette();
 pub(super) const COPY_FRAME: Action = Action::new("copy_frame", "New frame, a copy of this one").not_in_palette();
@@ -109,7 +110,10 @@ pub static KEYS: KeyList = KeyList::new(
         ("Tools", &TOOL_ACTIONS),
         ("Brush and shape", &[SMALLER, BIGGER, SWAP, HARD_PIXELS, SHAPE_FORM]),
         ("Brush opacity", &OPACITY),
-        ("Select and edit", &[SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM, DUPLICATE_LAYER, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS]),
+        (
+            "Select and edit",
+            &[SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM, DUPLICATE_LAYER, MERGE_DOWN, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS],
+        ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
         ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE, PREVIEW_BOOKLET]),
         ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
@@ -219,6 +223,7 @@ impl Paint {
         let queued = std::mem::take(&mut self.queued);
         // Taken every frame: a panel that is closed or folded does not draw, so it could not say the pointer left.
         let over_layers = std::mem::take(&mut self.layer_list.under_pointer);
+        let over_node = self.joined.under_pointer.take();
         if self.dialog.is_some() {
             return;
         }
@@ -235,6 +240,12 @@ impl Paint {
             }
             if id == ERASE.id && over_layers {
                 self.layer_list.delete_wanted = true;
+                continue;
+            }
+            if id == ERASE.id
+                && let Some(node) = over_node
+            {
+                self.joined.edit().remove_node(node);
                 continue;
             }
             self.run_action(id, doc.as_deref_mut());
@@ -318,6 +329,7 @@ impl Paint {
                     "colour_balance" => self.adjust_open(doc, super::adjust::Kind::Balance),
                     // QA-0265: Ctrl+J, as the layer panel's Duplicate does.
                     "duplicate_layer" => doc.stack.duplicate(&mut doc.buf),
+                    "merge_down" => self.merge_current(doc),
                     "play_frames" => self.play_frames(doc),
                     _ if super::frames_ui::run(id, &mut doc.stack, &mut doc.buf) => {}
                     _ => {}

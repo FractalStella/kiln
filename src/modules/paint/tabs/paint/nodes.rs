@@ -41,9 +41,9 @@ impl Kind {
             Kind::Palette => "swatches",
             Kind::Shades => "opacity",
             Kind::Match => "blend",
-            Kind::Recolour => "bucket",
-            Kind::Check => "eye",
-            Kind::Print => "check",
+            Kind::Recolour => "swap",
+            Kind::Check => "filter",
+            Kind::Print => "measure",
             Kind::Note => "note",
         }
     }
@@ -378,6 +378,8 @@ struct Shown {
     key: u64,
     made: Option<Made>,
     texture: Option<egui::TextureHandle>,
+    /// The work broke off, so it has nothing to show though all it needs is there.
+    failed: bool,
 }
 
 /// What the nodes have worked out.
@@ -394,6 +396,14 @@ impl Nodes {
     pub fn texture(&self, node: u32) -> Option<&egui::TextureHandle> {
         self.shown.get(&node)?.texture.as_ref()
     }
+    /// What a node with nothing to show says.
+    pub fn says(&self, node: &Node) -> &'static str {
+        match self.shown.get(&node.id) {
+            Some(s) if s.failed => "This could not be worked out",
+            _ if self.working.contains_key(&node.id) => "Working…",
+            _ => node.kind.wants(),
+        }
+    }
     /// The colours a node passes on.
     pub fn colours(&self, node: u32) -> Vec<[u8; 3]> {
         match self.made(node) {
@@ -408,6 +418,7 @@ impl Nodes {
         let key = job.key();
         if let Some((for_key, slot)) = self.working.get_mut(&id) {
             let Some(made) = background::done(slot) else { return };
+            let failed = made.is_none();
             let made = made.flatten();
             let texture = match &made {
                 Some(Made::Picture(img, _)) => {
@@ -416,7 +427,7 @@ impl Nodes {
                 }
                 _ => None,
             };
-            self.shown.insert(id, Shown { key: *for_key, made, texture });
+            self.shown.insert(id, Shown { key: *for_key, made, texture, failed });
             self.working.remove(&id);
         }
         if self.shown.get(&id).is_none_or(|s| s.key != key) {

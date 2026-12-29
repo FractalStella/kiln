@@ -46,6 +46,8 @@ pub(super) struct Joined {
     /// The note being written in.
     pub(super) writing: Option<u32>,
     copies: Vec<Copying>,
+    /// The node the pointer was over when the board was last drawn: Delete is about it.
+    pub(super) under_pointer: Option<u32>,
 }
 
 /// An arrow on its way.
@@ -235,7 +237,13 @@ impl Paint {
         let near = painter.ctx().pointer_latest_pos().filter(|_| !self.links_busy() && self.drag.is_none()).and_then(|p| self.wire_at(p));
         for arrow in self.joined.links.arrows.iter().filter(|a| Some(**a) != taken) {
             if let Some(way) = self.wire(arrow) {
-                draw_wire(painter, way, if near == Some(*arrow) { crate::theme::SELECTED_EDGE } else { ink(arrow.from) });
+                let hot = near == Some(*arrow);
+                draw_wire(
+                    painter,
+                    way,
+                    if hot { crate::theme::SELECTED_EDGE } else { ink(arrow.from) },
+                    if hot { WIRE * 2.0 } else { WIRE },
+                );
             }
         }
     }
@@ -252,8 +260,8 @@ impl Paint {
         match (self.joined.links.role(id), at.as_slice()) {
             (Role::Cover, _) => "Cover".into(),
             (Role::BackCover, _) => "Back cover".into(),
-            (_, [one]) => one.to_string(),
-            (_, [first, .., last]) => format!("{first}–{last}"),
+            (_, [one]) => format!("p. {one}"),
+            (_, [first, .., last]) => format!("p. {first}–{last}"),
             _ => String::new(),
         }
     }
@@ -262,8 +270,13 @@ impl Paint {
     pub(super) fn page_kind_menu(&mut self, ui: &mut egui::Ui, id: u32) {
         let mut role = self.joined.links.role(id);
         let was = role;
+        let chain = self.joined.links.chain(id);
         for (this, name) in [(Role::Page, "Page"), (Role::Cover, "Cover"), (Role::Double, "Double page"), (Role::BackCover, "Back cover")] {
-            if menu::value(ui, &mut role, this, name).clicked() {
+            // As the menu of an arrow has it: one of each cover in a booklet.
+            let free =
+                this == was || !matches!(this, Role::Cover | Role::BackCover) || chain.iter().all(|c| self.joined.links.role(*c) != this);
+            let row = ui.add_enabled_ui(free, |ui| menu::value(ui, &mut role, this, name)).inner;
+            if row.on_disabled_hover_text(cover_taken(name)).clicked() {
                 ui.close();
             }
         }
@@ -311,7 +324,7 @@ impl Paint {
             (End::Canvas(_), Way::Give) => "Drag to a node, click to add one",
             (End::Canvas(_), Way::In) => "Drag to the page before, click to add one",
             (End::Node(_), Way::Out | Way::Give) => "Drag to a node that takes colours, click to add one",
-            (End::Node(_), Way::In) => "Drag to a canvas, click to open one",
+            (End::Node(_), Way::In) => "Drag to a canvas, click to add one",
         };
         let mut tip = does.to_string();
         for a in &joined {
@@ -319,7 +332,7 @@ impl Paint {
             tip.push_str(&format!("\n{} {}", if way.goes_out() { "To" } else { "From" }, self.end_name(other, cx)));
         }
         if !joined.is_empty() {
-            tip.push_str("\nRight-click to cut");
+            tip.push_str(if way == Way::In { "\nDrag to take the arrow off, right-click to cut" } else { "\nRight-click to cut" });
         }
         let resp = crate::theme::kit::name(ui, resp, does).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
         let colour =
@@ -365,10 +378,9 @@ impl Paint {
                 line.reverse();
             }
             let colour = if refused.is_some() { crate::theme::DANGER } else { ink(from) };
-            draw_wire(painter, line, colour);
+            draw_wire(painter, line, colour, WIRE);
             if let Some(why) = refused {
-                egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), egui::Id::unique("paint_pull_why"), egui::PopupAnchor::Pointer)
-                    .show(|ui| ui.label(why));
+                crate::ui::tip::with_pointer(ui, egui::Id::unique("paint_pull_why"), why);
             }
             ctx.set_cursor_icon(if refused.is_some() { egui::CursorIcon::NotAllowed } else { egui::CursorIcon::Grabbing });
             ctx.request_repaint();
@@ -414,6 +426,7 @@ impl Paint {
             match (from, way) {
                 (End::Canvas(_), Way::Out) => "Next page",
                 (End::Canvas(_), Way::In) => "Page before",
+                (End::Node(_), Way::In) => "Join to this node",
                 _ => "Add a node",
             },
             |ui| {
@@ -422,8 +435,7 @@ impl Paint {
                 {
                     let chain = links.chain(id);
                     let mut page = |ui: &mut egui::Ui, free: bool, icon: &str, name: &str, role: Role| {
-                        let row = menu::item_if(ui, free, icon, name)
-                            .on_disabled_hover_text(format!("This booklet has a {}", name.trim_start_matches("New ")));
+                        let row = menu::item_if(ui, free, icon, name).on_disabled_hover_text(cover_taken(name.trim_start_matches("New ")));
                         if row.clicked() {
                             picked = Some(Want::Page { from: id, way, role, place });
                         }
@@ -432,7 +444,7 @@ impl Paint {
                     page(ui, true, "landscape", "New double page", Role::Double);
                     let free = |role: Role| chain.iter().all(|c| links.role(*c) != role);
                     // A cover goes to the front and a back cover to the end, wherever the arrow came from.
-                    page(ui, free(Role::Cover), "image", "New cover", Role::Cover);
+                    page(ui, free(Role::Cover), "book", "New cover", Role::Cover);
                     page(ui, free(Role::BackCover), "image", "New back cover", Role::BackCover);
                 }
                 if matches!((from, way), (End::Canvas(_), Way::Out | Way::In) | (End::Node(_), Way::In)) {
@@ -443,12 +455,16 @@ impl Paint {
                         .filter(|t| !self.canvases.open.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
                         .map(|t| (t.id, t.name.clone()))
                         .collect();
-                    if !away.is_empty() {
+                    if away.is_empty() {
+                        menu::item_if(ui, false, "open", "Open a canvas")
+                            .on_disabled_hover_text("Every canvas is open: drag the arrow to one");
+                    } else {
                         menu::sub(ui, "open", "Open a canvas", |ui| {
-                            for (id, name) in &away {
-                                if menu::item(ui, "", name).clicked() {
-                                    picked = Some(Want::Open { id: *id, from, way, place });
-                                }
+                            let names: Vec<&str> = away.iter().map(|(_, name)| name.as_str()).collect();
+                            if let Some(menu::Found::Row(i)) =
+                                menu::find(ui, "Find a canvas", "", &names, |ui, i| menu::item(ui, "", names[i]))
+                            {
+                                picked = Some(Want::Open { id: away[i].0, from, way, place });
                             }
                         });
                     }
@@ -537,14 +553,18 @@ impl Paint {
         if self.drag.is_some() {
             return;
         }
-        let mut done = vec![];
+        let (mut done, mut failed) = (vec![], false);
         self.joined.copies.retain_mut(|c| match crate::ui::background::done(&mut c.pixels) {
             None => true,
             Some(pixels) => {
+                failed |= pixels.is_none();
                 done.extend(pixels.map(|px| (c.from, c.size, px)));
                 false
             }
         });
+        if failed {
+            self.status = "The recoloured canvas could not be made".into();
+        }
         for (from, (w, h), pixels) in done {
             let Some((name, tags)) = cx.shared.texture(from).map(|t| (t.name.clone(), t.tags)) else { continue };
             let name =
@@ -562,6 +582,7 @@ impl Paint {
             nodes::recolour(&mut img, &job.colours, job.node.by_light);
             img.d
         });
+        self.note("Making the recoloured canvas…");
         self.joined.copies.push(Copying { from: p.id, size: (p.w, p.h), pixels: Some(pixels) });
     }
 
@@ -687,6 +708,10 @@ impl Paint {
     }
 }
 
+fn cover_taken(name: &str) -> String {
+    format!("This booklet has a {}", name.to_lowercase())
+}
+
 /// A wire and its socket have the colour of what goes through.
 fn ink(from: End) -> Color32 {
     match from {
@@ -695,14 +720,14 @@ fn ink(from: End) -> Color32 {
     }
 }
 
-fn draw_wire(painter: &egui::Painter, way: Vec<Pos2>, colour: Color32) {
+fn draw_wire(painter: &egui::Painter, way: Vec<Pos2>, colour: Color32, wide: f32) {
     if let [.., before, end] = way.as_slice() {
         let along = (*end - *before).normalized();
         let (tip, back) = (*end - along * SOCKET_R, *end - along * (SOCKET_R + HEAD));
         let across = along.rot90() * (HEAD * 0.6);
         painter.add(egui::Shape::convex_polygon(vec![tip, back + across, back - across], colour, EStroke::NONE));
     }
-    painter.add(egui::Shape::line(way, EStroke::new(WIRE, colour)));
+    painter.add(egui::Shape::line(way, EStroke::new(wide, colour)));
 }
 
 #[cfg(all(test, feature = "m-engine"))]

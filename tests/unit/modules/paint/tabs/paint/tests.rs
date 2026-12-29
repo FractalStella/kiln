@@ -399,10 +399,7 @@ fn canvas_changes_keep_every_layer_and_one_undo_step() {
     let mut doc = paint.load_doc(&cx, id).unwrap();
     // A selection hanging off the canvas: Invert works on the part inside and the canvas keeps its size.
     paint.pick.sel = Some(Rect::new(55, -10, 20, 30));
-    paint.filter(&mut doc, false, |mut i| {
-        ops::invert(&mut i);
-        i
-    });
+    paint.filter(&mut doc, false, |i| adjust::run(adjust::Kind::Invert, &adjust::Params::default(), i, 0, [0, 0]));
     assert_eq!((doc.buf.w, doc.buf.h), (64, 32));
     assert_eq!(doc.buf.get(60, 5), [0, 255, 255, 255]);
     assert_eq!(doc.buf.get(10, 5), red);

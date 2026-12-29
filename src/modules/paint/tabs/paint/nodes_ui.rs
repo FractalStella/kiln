@@ -79,6 +79,8 @@ impl Paint {
     pub(super) fn nodes_ui(&mut self, ui: &mut egui::Ui) {
         let mut held = false;
         let mut written = false;
+        let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
+        self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
         for node in self.joined.links.nodes.clone() {
             let rect = self.node_rect(&node);
             if rect.intersects(self.view.canvas_rect) {
@@ -114,6 +116,9 @@ impl Paint {
         let icon = theme::size::ICON * k;
         theme::glyph_sized(&painter, node.kind.glyph(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TOOL, icon);
         let words = k >= WORDS_FROM;
+        if !words {
+            body.clone().on_hover_text(label);
+        }
         if words {
             let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
             let room = head.right() - at.x - HEAD * k;
@@ -187,7 +192,7 @@ impl Paint {
         };
         let mut swatches: Vec<(ERect, [u8; 3], Option<f32>)> = vec![];
         match self.joined.nodes.made(node.id) {
-            None => line(room.center(), egui::Align2::CENTER_CENTER, node.kind.wants(), theme::TEXT_MUTED, room.width()),
+            None => line(room.center(), egui::Align2::CENTER_CENTER, self.joined.nodes.says(node), theme::TEXT_MUTED, room.width()),
             Some(Made::Colours(colours)) => {
                 share_bar(painter, ERect::from_min_size(room.min, vec2(room.width(), BAR * k)), colours);
                 let cell = vec2(room.width() / SWATCHES_ACROSS as f32, SWATCH * k);
@@ -211,7 +216,7 @@ impl Paint {
                     let top = room.top() + row as f32 * MATCH_ROW * k;
                     let middle = top + LINE * 0.5 * k;
                     let percent = format!("{:.0}%", m.close * 100.0);
-                    let said = if row == 0 { "compared with" } else { percent.as_str() };
+                    let said = if row == 0 { "Reference" } else { percent.as_str() };
                     line(pos2(room.right(), middle), egui::Align2::RIGHT_CENTER, said, theme::TEXT_SECONDARY, room.width() * 0.5);
                     line(pos2(room.left(), middle), egui::Align2::LEFT_CENTER, &m.name, theme::TEXT, room.width() * 0.5);
                     let bar = ERect::from_min_size(pos2(room.left(), top + LINE * k), vec2(room.width(), BAR * k));
@@ -319,7 +324,7 @@ impl Paint {
                 menu::value(ui, &mut to.by_light, true, "By lightness");
                 ui.separator();
                 let ready = self.joined.nodes.made(node.id).is_some();
-                let row = menu::item_if(ui, ready, "plus", "Make a canvas of it").on_disabled_hover_text(node.kind.wants());
+                let row = menu::item_if(ui, ready, "plus", "Make a recoloured canvas").on_disabled_hover_text(node.kind.wants());
                 if row.clicked() {
                     self.joined.wanted.push(Want::Copy(node.id));
                     ui.close();
@@ -335,7 +340,7 @@ impl Paint {
         }
         if node.kind.gives_colours() {
             let colours = self.joined.nodes.colours(node.id);
-            let row = menu::item_if(ui, !colours.is_empty(), "apply", "Use as Paint's palette").on_disabled_hover_text(node.kind.wants());
+            let row = menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(node.kind.wants());
             if row.clicked() {
                 self.joined.wanted.push(Want::Palette(colours));
                 ui.close();

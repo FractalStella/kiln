@@ -229,7 +229,9 @@ impl Preview {
     fn pointer(&mut self, ui: &egui::Ui, resp: &egui::Response, rect: ERect) {
         let ctx = ui.ctx();
         let hover = resp.hover_pos().and_then(|p| self.on_table(p, rect, true));
+        let space = ctx.input(|i| i.key_down(egui::Key::Space));
         if resp.drag_started_by(egui::PointerButton::Primary)
+            && !space
             && let Some(x) = ctx.input(|i| i.pointer.press_origin()).and_then(|p| self.on_table(p, rect, true))
         {
             // The page under the hand comes along: the next one from the far side, the last turned one from the near side.
@@ -252,7 +254,7 @@ impl Preview {
                 self.hold = None;
             }
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if resp.dragged_by(egui::PointerButton::Middle) {
+        } else if resp.dragged_by(egui::PointerButton::Middle) || (space && resp.dragged()) {
             let d = resp.drag_delta();
             self.cam.pan(d.x, d.y, rect.height());
             self.fitted = false;
@@ -268,9 +270,13 @@ impl Preview {
             }
         }
         if resp.hovered() {
-            let wheel = crate::ui::touchpad::Scroll::of(ctx).wheel;
-            if wheel != 0.0 {
-                self.cam.zoom(wheel);
+            // As on the canvas: a wheel zooms, a touchpad's slide moves the view and its pinch zooms.
+            let scroll = crate::ui::touchpad::Scroll::of(ctx);
+            let pinch = ctx.input(|i| i.zoom_delta());
+            if scroll.wheel != 0.0 || scroll.pan != egui::Vec2::ZERO || pinch != 1.0 {
+                self.cam.zoom(scroll.wheel);
+                self.cam.dist /= pinch;
+                self.cam.pan(scroll.pan.x, scroll.pan.y, rect.height());
                 self.fitted = false;
             }
         }
@@ -305,7 +311,7 @@ impl Preview {
         let blanks = pages::blanks_added(&roles);
         let this = std::cell::RefCell::new(self);
         let left = |ui: &mut egui::Ui| {
-            if theme::btn_icon(ui, "close", "Close preview").clicked() {
+            if theme::btn_icon(ui, "close", "Close preview (Esc)").clicked() {
                 close.set(true);
             }
         };
@@ -313,7 +319,8 @@ impl Preview {
             let mut p = this.borrow_mut();
             let arrow = |ui: &mut egui::Ui, p: &mut Preview, right: bool| {
                 let tip = if right != p.book.right_to_left { "Next page" } else { "Previous page" };
-                if theme::icon_btn_if(ui, p.can_turn(right), if right { "right" } else { "left" }, tip).clicked() {
+                let tip = actions::BOOKLET_KEYS.tip(tip, if right { "page_right" } else { "page_left" });
+                if theme::icon_btn_if(ui, p.can_turn(right), if right { "right" } else { "left" }, &tip).clicked() {
                     p.turn_side(right);
                 }
             };
@@ -331,7 +338,7 @@ impl Preview {
         };
         let right = |ui: &mut egui::Ui| {
             let mut p = this.borrow_mut();
-            if theme::icon_btn(ui, "fit", "Fit in view").clicked() {
+            if theme::icon_btn(ui, "fit", &actions::tip(&actions::FIT)).clicked() {
                 p.fitted = true;
             }
             kit::switch(ui, &mut p.gloss, "Glossy", "Glossy or matt paper");
@@ -386,7 +393,14 @@ impl Paint {
         // Keys and Undo are about a canvas nobody sees now; only the action that opened the preview closes it.
         if self.preview.open {
             self.wanted_history = None;
-            let asked = std::mem::take(&mut self.queued);
+            let mut asked = std::mem::take(&mut self.queued);
+            let all = asked.len();
+            asked.retain(|id| *id != actions::FIT.id);
+            if asked.len() < all
+                && let Some(p) = &mut self.preview.shown
+            {
+                p.fitted = true;
+            }
             if asked.contains(&actions::PREVIEW_BOOKLET.id) {
                 self.preview.open = false;
             } else if !asked.is_empty() {
@@ -421,6 +435,7 @@ impl Paint {
             self.joined.edit().right_to_left = right_to_left;
         }
         close |= self.dialog.is_none() && shown.keys(&ctx);
+        self.status_bar(ui, None, None);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| shown.view(ui, cx.gpu, cx.rs));
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {

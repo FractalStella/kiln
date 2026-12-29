@@ -15,7 +15,7 @@ const SECOND_OFFSET: f32 = 14.0;
 const SECOND_SIDE: f32 = 20.0;
 /// The wheel keeps this size while the column has room for every dock; the dock is then never shorter than what shows it
 /// whole (`least_body`).
-const WHEEL_MIN: f32 = 140.0;
+const WHEEL_MIN: f32 = 128.0;
 /// In a column too short for its docks the wheel gives way down to this, so the brush list beside it stays open
 /// (`tight_body`). The buttons in its corners still fit beside it.
 const WHEEL_TIGHT: f32 = 88.0;
@@ -53,9 +53,10 @@ pub(super) const fn least_body() -> f32 {
     WHEEL_MIN + UNDER_WHEEL_LEAST + size::INSET * 2.0
 }
 
-/// `least_body` in a column too short for every dock: the wheel at its tightest.
+/// `least_body` in a column too short for every dock: the wheel at its tightest, and the palette a scroll away under
+/// the colour history.
 pub(super) const fn tight_body() -> f32 {
-    WHEEL_TIGHT + UNDER_WHEEL_LEAST + size::INSET * 2.0
+    WHEEL_TIGHT + UNDER_WHEEL_LEAST - PALETTE_ROW + size::INSET * 2.0
 }
 
 /// The palette swatches' size so whole swatches fill `width` in each row, near PALETTE_SWATCH.
@@ -221,6 +222,7 @@ impl Paint {
     /// The colour history: the colours painted with last, newest first, one row behind a history icon. Above the palette
     /// and never folded away with the sliders; empty until the first stroke, so nothing moves when it comes.
     fn recent_row(&mut self, ui: &mut egui::Ui) {
+        let end = ui.cursor().top() + RECENT_BLOCK;
         ui.add_space(PALETTE_GAP);
         let side = palette_swatch_size(ui.available_width() - RECENT_MARK);
         let fit = ((ui.available_width() - RECENT_MARK + PALETTE_GAP) / (side + PALETTE_GAP)).floor().max(1.0) as usize;
@@ -234,6 +236,8 @@ impl Paint {
             r.on_hover_text("Recent colours: the ones you painted with last");
             pressed = Swatches::new(&self.col.recent[..fit.min(self.col.recent.len())], side).second().show(ui);
         });
+        // The whole block `wheel_size` counts, or the top of a row of swatches looks out under the dock's last whole one.
+        ui.add_space((end - ui.cursor().top()).max(0.0));
         self.pick_swatch(pressed);
     }
 

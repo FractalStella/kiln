@@ -17,6 +17,7 @@ use std::{
 
 pub(crate) mod actions;
 mod adjust;
+mod adjust_form;
 mod adjust_panel;
 mod adjust_ui;
 mod aids;
@@ -602,8 +603,10 @@ impl Tab for Paint {
         self.place_on_board(cx);
         self.refresh_nodes(&ctx, cx);
         self.xform_check(doc.as_mut());
-        // Only the key itself means the layer: from the palette or Quick access the action erases, wherever the pointer is.
-        self.layer_list.under_pointer &= layer_panel::delete_pressed(&ctx);
+        // Only the key itself means the layer or the node: from the palette or Quick access the action erases, wherever the pointer is.
+        if !layer_panel::delete_pressed(&ctx) {
+            (self.layer_list.under_pointer, self.joined.under_pointer) = (false, None);
+        }
         self.run_queued(doc.as_mut());
         self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
