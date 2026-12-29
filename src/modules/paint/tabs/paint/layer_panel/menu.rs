@@ -198,7 +198,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
 
 impl Paint {
     /// The menu bar's Layer menu: the current layer's own menu (the same entries as its right-click menu).
-    pub(super) fn layer_bar_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+    pub(in super::super) fn layer_bar_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let k = d.stack.active;
         if k >= d.stack.list.len() {
             return;
