@@ -11,6 +11,8 @@ use std::time::Duration;
 pub const KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 /// The most bytes of a picture from the web.
 const MOST: u64 = 40 << 20;
+/// The longest name, in letters. Those on the web can be longer than a file's can.
+const LONGEST: usize = 60;
 
 /// What a text leads to.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,7 +40,7 @@ pub fn link(text: &str) -> Option<Link> {
     }
     // Windows copies a path with quotes around it.
     let path = Path::new(first.trim_matches('"'));
-    (path.is_absolute() && path.exists()).then(|| Link::Files(vec![path.to_owned()]))
+    (path.is_absolute() && path.is_file()).then(|| Link::Files(vec![path.to_owned()]))
 }
 
 /// The address of the first picture in a piece of a web page.
@@ -65,6 +67,7 @@ pub fn files(dropped: Dropped, folder: &Path) -> Result<Vec<PathBuf>, String> {
         return Err("What was dropped is not a picture. On a web page, drag the picture itself, not its link".into());
     };
     let name = Path::new(&name).file_stem().map(|name| name.to_string_lossy()).unwrap_or_default();
+    let name: String = name.chars().take(LONGEST).collect();
     let name = kiln_base::text::file_name(&name, "Dropped picture");
     let ending = kind.extensions_str().first().copied().unwrap_or("png");
     save(folder, &format!("{name}.{ending}"), &bytes)

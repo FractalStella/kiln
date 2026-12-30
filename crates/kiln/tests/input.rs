@@ -77,7 +77,14 @@ fn a_drop_reaches_the_window_it_was_made_on() {
     input.hear(&ctx, &windows(), vec![], vec![(PANEL, Drag::Over)]);
     assert!(give(&mut input, &ctx, ViewportId::ROOT).hovered_files.is_empty());
     assert_eq!(give(&mut input, &ctx, panel()).hovered_files.len(), 1);
-    input.hear(&ctx, &windows(), vec![], vec![(PANEL, Drag::Gone), (PANEL, Drag::Dropped(Dropped::Files(vec!["cat.png".into()])))]);
+    input.give(&ctx, &mut raw(ViewportId::ROOT, &[ViewportId::ROOT]));
+    assert!(give(&mut input, &ctx, panel()).hovered_files.is_empty(), "it was closed meanwhile");
+    input.hear(
+        &ctx,
+        &windows(),
+        vec![],
+        vec![(PANEL, Drag::Over), (PANEL, Drag::Gone), (PANEL, Drag::Dropped(Dropped::Files(vec!["cat.png".into()])))],
+    );
     assert!(files(&give(&mut input, &ctx, ViewportId::ROOT)).is_empty());
     let dropped = give(&mut input, &ctx, panel());
     assert_eq!((files(&dropped), dropped.hovered_files.len()), (vec![PathBuf::from("cat.png")], 0));
@@ -103,11 +110,21 @@ fn a_dropped_picture_is_a_file_soon_and_what_fails_is_said_once() {
 }
 
 #[test]
-fn the_plugin_does_not_keep_the_readers_alive() {
+fn a_panel_hears_its_pen_in_its_own_window_until_kiln_closes() {
     let folder = tempfile::tempdir().unwrap();
     let (input, ctx) = new(folder.path());
     let shared = Shared::new(input, &ctx);
-    ctx.run_ui(raw(panel(), &[ViewportId::ROOT, panel()]), |_| {}).textures_delta.clear();
+    let clicks = |window: ViewportId| {
+        let mut clicked = false;
+        ctx.run_ui(raw(window, &[ViewportId::ROOT, panel()]), |ui| clicked = ui.input(|input| input.pointer.any_pressed()))
+            .textures_delta
+            .clear();
+        clicked
+    };
+    shared.get().hear(&ctx, &windows(), vec![lands(PANEL)], vec![]);
+    assert!(!clicks(ViewportId::ROOT) && clicks(panel()) && !clicks(panel()));
+    let lifts = PenFrame { touches: Some(false), ..lands(PANEL) };
+    shared.get().hear(&ctx, &windows(), vec![lifts, lands(PANEL)], vec![]);
     drop(shared);
-    ctx.run_ui(raw(panel(), &[ViewportId::ROOT, panel()]), |_| {}).textures_delta.clear();
+    assert!(!clicks(panel()), "the readers must be gone by now");
 }

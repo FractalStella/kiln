@@ -62,7 +62,7 @@ pub struct Reader {
     closes: Arc<AtomicBool>,
 }
 
-/// Begins to read the drops. None when Kiln is not on Wayland. It hears them once it is called (`Reading::call`).
+/// Begins to read the drops. None when Kiln is not on Wayland. Call it (`Reading::call`) when a window opened.
 pub fn start(screen: Screen, to: Sender<(usize, Drag)>, host: Arc<dyn Host>) -> Option<Reading<Reader>> {
     let connection = connect(screen)?;
     let display = connection.display();
@@ -84,7 +84,8 @@ pub fn start(screen: Screen, to: Sender<(usize, Drag)>, host: Arc<dyn Host>) -> 
         if queue.roundtrip(reader).is_err() {
             return false;
         }
-        reader.manager.is_some() && reader.seat.is_some()
+        reader.listen_again(&handle);
+        reader.device.is_some()
     })
 }
 
@@ -96,6 +97,21 @@ impl Reader {
         }
     }
 
+    /// Makes a new `wl_data_device` in place of the last one.
+    fn listen_again(&mut self, handle: &QueueHandle<Self>) {
+        let (Some(manager), Some(seat)) = (&self.manager, &self.seat) else { return };
+        let old = self.device.replace(manager.get_data_device(seat, handle, ()));
+        // The last one hears no more of what is over a window now.
+        if let Some((window, offer)) = self.over.take() {
+            self.forget(offer);
+            self.tell(window, Drag::Gone);
+        }
+        // Older desktops cannot let go of it.
+        if let Some(old) = old.filter(|old| old.version() >= 2) {
+            old.release();
+        }
+    }
+
     fn forget(&mut self, offer: WlDataOffer) {
         self.offers.remove(&offer.id());
         offer.destroy();
@@ -104,7 +120,11 @@ impl Reader {
 
 /// The offer's data as `kind`, read to its end (the source writes it into a pipe and closes it); `None` past
 /// `MOST`.
-fn read(conn: &Connection, offer: &WlDataOffer, kind: &str) -> Option<Vec<u8>> {
+fn read(conn: &Connection, offer: &WlDataOffer, kind: &str, closes: &AtomicBool) -> Option<Vec<u8>> {
+    // The connection is gone soon.
+    if closes.load(Ordering::Relaxed) {
+        return None;
+    }
     let (from, to) = std::io::pipe().ok()?;
     offer.receive(kind.to_string(), to.as_fd());
     drop(to);
@@ -115,11 +135,11 @@ fn read(conn: &Connection, offer: &WlDataOffer, kind: &str) -> Option<Vec<u8>> {
 }
 
 /// What the drop carries: local files from a file list, else picture bytes, else a link to fetch.
-fn take(conn: &Connection, offer: &WlDataOffer, kinds: &[String]) -> Option<Dropped> {
+fn take(conn: &Connection, offer: &WlDataOffer, kinds: &[String], closes: &AtomicBool) -> Option<Dropped> {
     let has = |k: &str| kinds.iter().any(|x| x.eq_ignore_ascii_case(k));
     let mut link = None;
     if has("text/uri-list") {
-        let text = String::from_utf8_lossy(&read(conn, offer, "text/uri-list")?).into_owned();
+        let text = String::from_utf8_lossy(&read(conn, offer, "text/uri-list", closes)?).into_owned();
         let files = files_in(&text);
         if !files.is_empty() {
             return Some(Dropped::Files(files));
@@ -127,18 +147,18 @@ fn take(conn: &Connection, offer: &WlDataOffer, kinds: &[String]) -> Option<Drop
         link = Some(text);
     }
     if let Some(kind) = KINDS.iter().find(|k| k.starts_with("image/") && has(k)) {
-        let bytes = read(conn, offer, kind)?;
+        let bytes = read(conn, offer, kind, closes)?;
         return Some(Dropped::Picture { bytes, name: link.as_deref().map(name_in).unwrap_or_default() });
     }
     if let Some(l) = link {
         return Some(Dropped::Text(l));
     }
     if has("text/x-moz-url") {
-        let text = utf16(&read(conn, offer, "text/x-moz-url")?);
+        let text = utf16(&read(conn, offer, "text/x-moz-url", closes)?);
         return Some(Dropped::Text(text.lines().next().unwrap_or("").to_string()));
     }
     let kind = ["text/html", "text/plain;charset=utf-8", "text/plain"].into_iter().find(|k| has(k))?;
-    Some(Dropped::Text(String::from_utf8_lossy(&read(conn, offer, kind)?).into_owned()))
+    Some(Dropped::Text(String::from_utf8_lossy(&read(conn, offer, kind, closes)?).into_owned()))
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Reader {
@@ -164,12 +184,7 @@ impl Dispatch<WlCallback, ()> for Reader {
             }
             thread::sleep(READ_TICK);
         }
-        let (Some(manager), Some(seat)) = (&r.manager, &r.seat) else { return };
-        let old = r.device.replace(manager.get_data_device(seat, qh, ()));
-        // Older desktops cannot let go of it.
-        if let Some(old) = old.filter(|old| old.version() >= 2) {
-            old.release();
-        }
+        r.listen_again(qh);
     }
 }
 
@@ -212,9 +227,9 @@ impl Dispatch<WlDataDevice, ()> for Reader {
                 // Read on a helper thread, so a source that never closes its pipe can't freeze drops; the offer is
                 // finished and destroyed here, on the queue's thread, and never once Kiln closes.
                 let (tx, rx) = channel();
-                let (conn, offer) = (r.connection.clone(), o.clone());
+                let (conn, offer, closes) = (r.connection.clone(), o.clone(), r.closes.clone());
                 thread::spawn(move || {
-                    let _ = tx.send(take(&conn, &offer, &kinds));
+                    let _ = tx.send(take(&conn, &offer, &kinds, &closes));
                 });
                 let start = Instant::now();
                 let got = loop {

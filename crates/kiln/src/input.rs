@@ -147,6 +147,7 @@ impl Input {
         let Waiting { pen, files } = self.waiting.remove(&window).unwrap_or_default();
         // A window that opens again must not find what was for it before it closed.
         self.waiting.retain(|window, _| raw.viewports.contains_key(window));
+        self.over = self.over.filter(|window| raw.viewports.contains_key(window));
         if !pen.is_empty() {
             let newest =
                 raw.events.iter().rev().find_map(|event| if let Event::ModifiersChanged(held) = event { Some(*held) } else { None });

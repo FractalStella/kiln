@@ -23,6 +23,7 @@ fn a_picture_becomes_a_file_with_its_name() {
     let name_of = |name: &str| files(picture(name), &to).unwrap()[0].file_name().unwrap().to_owned();
     assert_eq!(name_of("my cat.jpeg"), "my cat.png", "the ending says what it is");
     assert_eq!(name_of(""), "Dropped picture.png");
+    assert_eq!(name_of(&format!("{}.png", "é".repeat(400))), format!("{}.png", "é".repeat(60)).as_str(), "too long for a file");
     let (one, two) = (files(picture("cat"), &to).unwrap(), files(picture("cat"), &to).unwrap());
     assert!(one != two && fs::read(&one[0]).unwrap() == png() && two[0].exists());
 }
@@ -59,6 +60,7 @@ fn a_path_or_a_list_of_files_gives_the_files_themselves() {
     let path = file.display().to_string();
     let list = format!("# files\r\nfile://{}{}\r\n", if cfg!(windows) { "/" } else { "" }, path.replace('\\', "/").replace(' ', "%20"));
     assert_eq!(link(&path), None, "there is no such file");
+    assert_eq!(link(&folder.path().display().to_string()), None, "a folder is no picture");
     fs::write(&file, png()).unwrap();
     for text in [path.clone(), format!("\"{path}\""), list] {
         assert_eq!(files(Dropped::Text(text.clone()), folder.path()), Ok(vec![file.clone()]), "{text}");

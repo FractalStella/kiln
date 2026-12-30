@@ -1,5 +1,5 @@
 #!/bin/sh
-# vendor/egui and vendor/eframe are those of crates.io with vendor/NAME.patch (docs/dependencies.md, "With a repair").
+# vendor/egui and vendor/eframe are those of crates.io with vendor/NAME.patch (docs/dependencies.md, "egui and eframe with a repair").
 #   tools/vendor.sh update egui 0.38.1   puts that version there, with the repair
 #   tools/vendor.sh save egui            after changing vendor/egui by hand: writes vendor/egui.patch again
 set -e

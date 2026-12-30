@@ -10,8 +10,8 @@ use x11rb::protocol::xinput::{ConnectionExt as _, DeviceClassData, EventMask, Fp
 use x11rb::protocol::xproto::{Atom, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 
-/// The number that means the pointer, whatever moves it.
-const POINTER: u16 = 1;
+/// The number that means every pointer on the screen, whatever moves it.
+const POINTERS: u16 = 1;
 /// How far most pens lean, in degrees.
 const REACH: f64 = 64.0;
 
@@ -40,7 +40,7 @@ impl Reader {
     /// Hears when the pen comes over this window and leaves it.
     pub fn watch(&self, window: usize) {
         let Ok(window) = u32::try_from(window) else { return };
-        let over = EventMask { deviceid: POINTER, mask: vec![XIEventMask::ENTER | XIEventMask::LEAVE] };
+        let over = EventMask { deviceid: POINTERS, mask: vec![XIEventMask::ENTER | XIEventMask::LEAVE] };
         // A window that closed meanwhile gives an answer that `read` passes over.
         let _ = self.connection.xinput_xi_select_events(window, &[over]).map(|asked| asked.ignore_error());
         let _ = self.connection.flush();
@@ -54,7 +54,7 @@ fn prepare(connection: &RustConnection, screen: usize) -> Result<[Atom; 4], Box<
     let names = [name("Abs Tilt X")?, name("Abs Tilt Y")?, name("Abs Wheel")?, name("Abs Rz")?];
     // The raw moves on the whole screen: while the pen touches, the interface holds the pointer, and only these still come.
     let screen = connection.setup().roots.get(screen).ok_or("no screen")?.root;
-    let moves = EventMask { deviceid: POINTER, mask: vec![XIEventMask::RAW_MOTION | XIEventMask::DEVICE_CHANGED] };
+    let moves = EventMask { deviceid: POINTERS, mask: vec![XIEventMask::RAW_MOTION | XIEventMask::DEVICE_CHANGED] };
     connection.xinput_xi_select_events(screen, &[moves])?.check()?;
     Ok(names)
 }
