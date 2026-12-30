@@ -712,7 +712,7 @@ impl Tab for Paint {
             Some(_) => crate::ui::files::pick("paint_img", || {
                 crate::ui::files::Dialog::new()
                     .add_filter("Images", &crate::imgfmt::EXTS)
-                    .add_filter("Layered images", &file_formats::LAYERED)
+                    .add_filter("Layered images", file_formats::LAYERED)
             }),
             None => {}
         }
