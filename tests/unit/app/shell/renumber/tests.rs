@@ -58,9 +58,8 @@ fn file() -> HashMap<String, Vec<u8>> {
 fn only_the_clashing_number_moves_and_every_module_follows() {
     let shared = session();
     let mut all = file();
-    assert!(textures_clash(&shared, &all));
     assert_eq!(renumber(&shared, &mut all), 1);
-    assert!(!textures_clash(&shared, &all));
+    assert_eq!(renumber(&shared, &mut all), 0, "nothing clashes any more");
     assert!(all.contains_key("shared/3.png") && !all.contains_key("shared/1.png"));
     let list = get(&all, "shared.json");
     assert_eq!(
