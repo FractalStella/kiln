@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-30 (Paint's two-dock default layout, branch claude/project-thread-13synf): the built change not seen. Try at 150 %: a fresh install shows Colour over the tabs with Layers in front; an arranged layout stays; Painting > Reset Painting gives the new one; Docks menu hide and show Brushes.
 - 2026-12-30 (hidden pointer on Windows): compiled on CI only, never seen on a Windows screen. Try over Paint's canvas with the mouse and with a pen, hovering and painting: only the brush cursor shows; over panels, menus, dialogs, the title bar and the window borders the pointer is back. The same with Paint popped out into its own window.
 - 2026-12-30 (Brushes dock search starts at the top of the list, QA-0282, branch claude/qa-0282-brush-search-scroll): unit test on CI only, not seen on screen. Try: scroll the Brushes dock down, type a search.
 - 2026-12-30 (import of PSD and .clip easier to find, branch claude/project-thread-vym2wz): not seen on screen or in a real file window. Try: ☰ > File > Import > "Image, PSD or Clip Studio as new canvas…": the row fits, and .psd and .clip show at once.
