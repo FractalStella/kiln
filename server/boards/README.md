@@ -33,7 +33,7 @@ In `.env` beside `compose.yaml` on the server, then `docker compose up -d`.
 | `BOARDS_BOARD_MB` | 5 | the most one board may hold, text (1 MB at most) and pictures together. Kiln hears it from the server: no new Kiln is needed |
 | `BOARDS_TOTAL_GB` | 10 | the most all boards may hold. Past it no new board or picture is taken; the words of the boards there keep updating |
 | `BOARDS_NEW_A_DAY` | 20 | new boards a day from one address |
-| `BOARDS_ALL_NEW_A_DAY` | 500 | new boards a day from everyone together |
+| `BOARDS_ALL_NEW_A_DAY` | 1000 | new boards a day from everyone together |
 | `BOARDS_REPORTS_A_DAY` | 10 | reports a day from one address |
 | `BOARDS_CONTACT` | none | how to reach you, shown on the About page |
 | `BOARDS_REPORT_WEBHOOK` | none | a Discord webhook that hears of each report |

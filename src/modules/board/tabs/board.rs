@@ -775,6 +775,10 @@ impl Tab for Board {
         }
         self.settle();
     }
+    /// Saved while Kiln closes, the tab is not drawn again to hear of its file.
+    fn after_save(&mut self, _cx: &mut TabCtx) {
+        self.share_file(crate::modules::project_path());
+    }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let changes = self.past.changes() + 1;
         *self = Board::fresh();

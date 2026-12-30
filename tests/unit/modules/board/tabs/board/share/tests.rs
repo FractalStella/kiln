@@ -139,6 +139,16 @@ fn a_copy_of_the_file_leaves_the_page_alone() {
 }
 
 #[test]
+fn a_page_that_is_taken_back_is_sent_again() {
+    let mut b = full();
+    public(&mut b, "page");
+    b.shares.states.insert("page".into(), State { sent: Some(b.doc.boards[0].clone()), ..State::default() });
+    b.shares.book.get_mut("page").unwrap().file = Some("/copy.kboard".into());
+    b.move_page(0);
+    assert!(b.shares.follows("page") && b.shares.state("page").is_none());
+}
+
+#[test]
 fn a_renamed_file_keeps_its_page() {
     let dir = tempfile::tempdir().unwrap();
     let mut b = full();
@@ -281,6 +291,8 @@ fn the_book_keeps_what_another_window_added() {
     assert_eq!((read(&store).unwrap().len(), shares.book.len()), (2, 2));
     #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&store).unwrap().permissions()) & 0o777, 0o600);
+    std::fs::write(&store, b"").unwrap();
+    assert!(read(&store).unwrap().is_empty(), "Kiln broke off while it made the file");
     std::fs::write(&store, b"broken").unwrap();
     assert!(write(&store, |_| {}).is_err(), "a file that cannot be read is not written over");
 }

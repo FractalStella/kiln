@@ -45,7 +45,7 @@ TEXT_BYTES = min(MB, BOARD_BYTES)
 TOTAL_BYTES = int(float(setting("BOARDS_TOTAL_GB", "10")) * 1024 * MB)
 NEW_A_DAY = int(setting("BOARDS_NEW_A_DAY", "20"))
 # Of everyone together: someone with many addresses fills the server in days, not in hours.
-ALL_NEW_A_DAY = int(setting("BOARDS_ALL_NEW_A_DAY", "500"))
+ALL_NEW_A_DAY = int(setting("BOARDS_ALL_NEW_A_DAY", "1000"))
 REPORTS_A_DAY = int(setting("BOARDS_REPORTS_A_DAY", "10"))
 CONTACT = setting("BOARDS_CONTACT", "")
 # A Discord webhook that hears of each report.
@@ -61,6 +61,7 @@ CONNECTIONS = 200
 READING = 4
 # Pictures that are taken in at once: each is in memory until it is whole.
 UPLOADS = 16
+UPLOADS_EACH = 2
 # How long one request may take to arrive, however slowly it drips.
 ARRIVES = 60
 # `boards.removed`. The row of a page that is gone stays, empty: its id is never free, or a stranger could put a page of
@@ -364,22 +365,23 @@ PARSING = threading.Semaphore(READING)
 
 
 class Uploads:
-    """The pictures that are coming in: one at a time for a board, and not too many together."""
+    """The pictures that are coming in: one at a time for a board, a few for a visitor, and not too many together."""
 
     def __init__(self):
-        self.lock, self.boards = threading.Lock(), set()
+        self.lock, self.boards = threading.Lock(), {}
 
     @contextlib.contextmanager
-    def one(self, board):
+    def one(self, board, who):
         with self.lock:
-            if board in self.boards or len(self.boards) >= UPLOADS:
+            theirs = list(self.boards.values()).count(who)
+            if board in self.boards or theirs >= UPLOADS_EACH or len(self.boards) >= UPLOADS:
                 raise Refused(503, "The server is busy. Try again later")
-            self.boards.add(board)
+            self.boards[board] = who
         try:
             yield
         finally:
             with self.lock:
-                self.boards.discard(board)
+                self.boards.pop(board, None)
 
 
 COMING = Uploads()
@@ -472,14 +474,15 @@ class Handler(BaseHTTPRequestHandler):
             _mine.db.close()
             _mine.path = None
 
-    def who(self):
-        """The visitor, for the limits. An IPv6 user can have a whole /56 of addresses, which count as one."""
+    def who(self, prefix=56):
+        """The visitor, for the limits. An IPv6 user can have a whole /56 of addresses, which count as one. A company or a
+        rented server can have a /48."""
         named = self.headers.get(VISITOR_HEADER) if VISITOR_HEADER else self.headers.get("X-Forwarded-For", "").split(",")[-1]
         try:
             at = ipaddress.ip_address((named or self.client_address[0]).strip())
         except ValueError:
             return "unknown"
-        return str(ipaddress.ip_network((at, 56), strict=False)) if at.version == 6 else str(at)
+        return str(ipaddress.ip_network((at, prefix), strict=False)) if at.version == 6 else str(at)
 
     def declared(self):
         """How long the body is that came with this request, None when that is not clear."""
@@ -613,6 +616,7 @@ class Handler(BaseHTTPRequestHandler):
         if not there:
             clean(sent)
             OFTEN.check("new", self.who(), NEW_A_DAY, DAY)
+            OFTEN.check("new nearby", self.who(48), 3 * NEW_A_DAY, DAY)
             OFTEN.check("new", "everyone", ALL_NEW_A_DAY, DAY)
         self.answer(200 if there else 201, put(board, sent, None if there else key))
 
@@ -623,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
         length, here = awaited(board, sha)
         if self.declared() != length:
             raise Refused(400, "This is not that picture")
-        with COMING.one(board):
+        with COMING.one(board, self.who()):
             data = self.body(length)
             self.answer(200, {"ok": True} if here else put_picture(board, sha, data))
 

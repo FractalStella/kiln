@@ -194,6 +194,8 @@ class Boards(unittest.TestCase):
         for n in range(boards.NEW_A_DAY):
             self.assertEqual(self.make(X_Forwarded_For=f"2001:db8::{n:x}")[1][0], 201)
         self.assertEqual(self.make(X_Forwarded_For="2001:db8::ffff")[1][0], 429, "one IPv6 user has many addresses")
+        said = [self.make(X_Forwarded_For=f"2001:db8:1:{n:x}00::1")[1][0] for n in range(3 * boards.NEW_A_DAY + 1)]
+        self.assertEqual((said[0], said[-2], said[-1]), (201, 201, 429), "nor does a rented /48 help")
 
     def test_everyone_together_has_a_limit_too(self):
         most, boards.ALL_NEW_A_DAY = boards.ALL_NEW_A_DAY, 2
@@ -215,6 +217,15 @@ class Boards(unittest.TestCase):
             line.sendall(JPEG[-1:])
             self.assertIn(b" 200 ", line.recv(100))
         self.assertEqual(self.shown(new)["there"], [SHA])
+
+    def test_one_visitor_does_not_hold_up_the_pictures_of_others(self):
+        coming = boards.Uploads()
+        with coming.one("a", "me"), coming.one("b", "me"):
+            with self.assertRaises(boards.Refused), coming.one("c", "me"):
+                pass
+            with coming.one("d", "someone else"):
+                self.assertEqual(len(coming.boards), 3)
+        self.assertEqual(coming.boards, {})
 
     def test_a_body_that_drips_is_cut_off(self):
         most, boards.ARRIVES = boards.ARRIVES, -1

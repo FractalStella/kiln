@@ -59,7 +59,7 @@ fn write(store: &Path, change: impl FnOnce(&mut Book)) -> anyhow::Result<Book> {
     #[cfg(unix)]
     if !store.exists() {
         use std::os::unix::fs::OpenOptionsExt;
-        std::io::Write::write_all(&mut std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(store)?, b"{}")?;
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(store)?;
     }
     let mut book = read(store)?;
     change(&mut book);
@@ -68,6 +68,8 @@ fn write(store: &Path, change: impl FnOnce(&mut Book)) -> anyhow::Result<Book> {
 }
 fn read(store: &Path) -> anyhow::Result<Book> {
     match std::fs::read(store) {
+        // Kiln broke off before it wrote the first page.
+        Ok(bytes) if bytes.is_empty() => Ok(Book::new()),
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::new()),
         Err(e) => Err(e.into()),
@@ -563,6 +565,8 @@ impl Board {
                 kept.file.clone_from(&file);
             }
         });
+        // The page shows what the other file sent, so nothing is known of it here.
+        self.shares.states.remove(&id);
     }
     /// The first look at a board after its file was opened: what visitors did not see stays unseen, whatever the file says.
     fn hold_back(&mut self, k: usize) {
