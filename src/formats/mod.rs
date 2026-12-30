@@ -1,3 +1,4 @@
+pub mod brushes;
 pub mod csv;
 pub mod dialogue;
 pub mod export;

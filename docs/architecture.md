@@ -158,7 +158,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `modules/` | the module screens |
 | `ui/` | the one UI kit (Shared pieces, above): look and controls in `theme/`, the bigger pieces beside it |
 | `project/` | the project file, workspace, team, automatic export; `repo/`: a project's git work (state, commits, pull and push, merging, history); `release`: its uploads; `scene_text`, `scene_merge`: Godot's scene files |
-| `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
+| `formats/` | export, import, brush files (`brushes`), PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures, old hardware palettes (`retro`), animation frames as sprite sheets and GIFs (`sprite_sheet`) |
 | `audio/` | sound synthesis |
 | `lang/` | GDScript's checks and completion, the link to the Ember compiler, language servers |

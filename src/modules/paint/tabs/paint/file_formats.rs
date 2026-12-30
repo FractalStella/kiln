@@ -1,11 +1,12 @@
-//! The picture file types Paint exports (PNG, JPEG, WebP, TIFF, layered PSD) and the layered PSD it opens. The
-//! encoders are `imgfmt` and `formats::psd`; the PSD reader is `formats::import::psd`. Here are only the choices of
+//! The picture file types Paint exports (PNG, JPEG, WebP, TIFF, layered PSD) and the layered files it opens (PSD,
+//! Clip Studio). The encoders are `imgfmt` and `formats::psd`; the readers are `formats::import`. Here are only the choices of
 //! type and the change between Paint's layer stack and the files' layer trees.
 use super::buf::PixBuf;
 use super::gpu_stack::{blend_of, mode_of};
 use super::layers::{self, Layer, Slots, Stack};
+use crate::formats::import::groupclip::is_base_of_folder;
 use crate::formats::psd::Node;
-use crate::gfx::rig2d::model::{ImpDoc, ImpNode, Mask};
+use crate::gfx::rig2d::model::{ImpDoc, ImpNode, ImportOpts, Mask};
 use crate::gfx::sprite_sheet::{Frames, upscale};
 use crate::modules::PictureTags;
 use crate::util::colour_space::Space;
@@ -375,7 +376,11 @@ fn placed(w: i32, h: i32, x: i32, y: i32, lw: u32, lh: u32, rgba: &[u8], masks: 
 /// masks are baked into the layers, a layer clipped to the one below keeps its clipping. The top layer is current.
 pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
     fn walk(nodes: &[ImpNode], parent: u32, uid: &mut u32, w: i32, h: i32, out: &mut Vec<Layer>) {
-        for n in nodes {
+        for (i, n) in nodes.iter().enumerate() {
+            // Paint clips to a folder itself.
+            if is_base_of_folder(i.checked_sub(1).map(|b| &nodes[b]), n) {
+                continue;
+            }
             match n {
                 ImpNode::Group { name, opacity, hidden, blend, children, isolated } => {
                     *uid += 1;
@@ -420,8 +425,8 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
     Stack::assembled(list, active)
 }
 
-/// The file types Paint opens as layers.
-pub const LAYERED: [&str; 2] = ["psd", "psb"];
+/// The file types Paint opens as layers: the same as Rig's, read by the same readers.
+pub use crate::formats::LAYERED;
 pub fn is_layered(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| LAYERED.iter().any(|l| l.eq_ignore_ascii_case(e)))
 }
@@ -429,7 +434,9 @@ pub fn is_layered(p: &std::path::Path) -> bool {
 /// before any layer is laid out at canvas size.
 pub fn open_layered(p: &std::path::Path) -> Result<(Stack, PixBuf), String> {
     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("The file");
-    let doc = crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).map_err(|_| format!("Could not read {name}"))?;
+    // A canvas keeps Clip Studio's paper, which a rig leaves out.
+    let opts = ImportOpts { paper: true, ..ImportOpts::default() };
+    let doc = crate::import::open(p, &opts).map_err(|_| format!("Could not read {name}"))?;
     let max = super::new_texture::MAX_SIDE;
     if doc.width > max as u32 || doc.height > max as u32 {
         return Err(format!("{name} is {} × {} px: Paint opens layered files up to {max} px a side", doc.width, doc.height));
