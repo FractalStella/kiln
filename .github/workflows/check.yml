@@ -30,6 +30,8 @@ jobs:
         run: cargo fmt --check
       - name: One UI piece per job (docs/architecture.md, Shared pieces)
         run: tools/pieces.sh
+      - name: The public boards server (server/boards)
+        run: python3 tests/server/test_boards.py
       - name: Compile (Kiln Studio, with the engine)
         run: cargo check --all-targets
       - name: Compile (Kiln, without the engine)

@@ -14,10 +14,10 @@ import collections
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import os
 import re
-import secrets
 import sqlite3
 import sys
 import threading
@@ -38,6 +38,8 @@ HOST = setting("BOARDS_LISTEN", "127.0.0.1")
 DB = setting("BOARDS_DB", "boards.db")
 # The most one board may hold, its text and pictures together. Kiln hears it with each answer, so changing it here is enough.
 BOARD_BYTES = int(float(setting("BOARDS_BOARD_MB", "5")) * MB)
+# The most its words may be of that: JSON takes many times its size while it is read.
+TEXT_BYTES = min(MB, BOARD_BYTES)
 # The most all boards may hold. Past it no new board is taken; the ones there keep updating.
 TOTAL_BYTES = int(float(setting("BOARDS_TOTAL_GB", "10")) * 1024 * MB)
 NEW_A_DAY = int(setting("BOARDS_NEW_A_DAY", "20"))
@@ -46,11 +48,17 @@ CONTACT = setting("BOARDS_CONTACT", "")
 # A Discord webhook that hears of each report.
 WEBHOOK = setting("BOARDS_REPORT_WEBHOOK", "")
 
+# The header that names a visitor. Empty: the last address of X-Forwarded-For. Only a header that the web server in front
+# vouches for (README.md), or the limits by address mean nothing.
+VISITOR_HEADER = setting("BOARDS_VISITOR_HEADER", "")
+
 CHANGES_A_MINUTE = 40
+CONNECTIONS = 200
+READING = 4
 DAY = 24 * 3600
 STATIC = Path(__file__).resolve().parent / "static"
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
-ID = r"[A-Za-z0-9]{16}"
+ID = r"[0-9a-f]{24}"
 SHA = r"[0-9a-f]{64}"
 # Nothing on a page comes from elsewhere, and no words of a board can run as code. Any site may show it in a frame.
 POLICY = (
@@ -71,7 +79,7 @@ class Refused(Exception):
 def text(value, most):
     if not isinstance(value, str):
         return ""
-    return "".join(c for c in value if c in "\n\t" or (ord(c) >= 32 and not 0xD800 <= ord(c) <= 0xDFFF))[:most]
+    return "".join(c for c in value[:most] if c in "\n\t" or (ord(c) >= 32 and not 0xD800 <= ord(c) <= 0xDFFF))
 
 
 def items(value, most):
@@ -152,21 +160,23 @@ _write = threading.Lock()
 def db():
     if getattr(_mine, "path", None) != DB:
         _mine.db = sqlite3.connect(DB, timeout=30, isolation_level=None)
-        _mine.db.execute("PRAGMA journal_mode=WAL")
         _mine.db.execute("PRAGMA foreign_keys=ON")
-        # What someone stopped sharing is wiped, not only forgotten.
+        # What someone stopped sharing is wiped, not only forgotten. That is why there is no write-ahead log: it would keep
+        # the old words in a file of its own.
         _mine.db.execute("PRAGMA secure_delete=ON")
         _mine.path = DB
     return _mine.db
 
 
 def prepare():
+    # Before the first table, or it does nothing.
     db().execute("PRAGMA auto_vacuum=FULL")
+    db().execute("PRAGMA journal_mode=DELETE")
     db().executescript(
         """
         CREATE TABLE IF NOT EXISTS boards(
-            id TEXT PRIMARY KEY, key TEXT NOT NULL, json TEXT NOT NULL, version INTEGER NOT NULL,
-            bytes INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
+            id TEXT PRIMARY KEY, key TEXT NOT NULL, json TEXT NOT NULL, name TEXT NOT NULL,
+            cards INTEGER NOT NULL, version INTEGER NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS pictures(
             board TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE, sha TEXT NOT NULL, bytes INTEGER NOT NULL,
             data BLOB, PRIMARY KEY(board, sha));
@@ -200,38 +210,53 @@ def hashed(key):
 
 
 def find(board):
-    row = db().execute("SELECT key, json, version, updated, removed FROM boards WHERE id=?", (board,)).fetchone()
+    """Its name, how many cards it shows, its version and when it changed."""
+    row = db().execute("SELECT removed, name, cards, version, updated FROM boards WHERE id=?", (board,)).fetchone()
     if row is None:
         raise Refused(404, "There is no such board. Its owner may have stopped sharing it")
-    if row[4]:
+    if row[0]:
         raise Refused(410, "This board was taken down")
-    return row
+    return row[1:]
 
 
 def owned(board, key):
+    """Whether there is such a board. Refuses a key that is not its own."""
     row = db().execute("SELECT key FROM boards WHERE id=?", (board,)).fetchone()
-    if row is None:
-        raise Refused(404, "There is no such board")
-    if not hmac.compare_digest(row[0], hashed(key)):
+    if row and not hmac.compare_digest(row[0], hashed(key)):
         raise Refused(401, "This is not the key of that board")
+    return row is not None
 
 
-def put(board, sent):
-    """Shows `sent` as `board`. Answers which pictures it still needs."""
+def used():
+    """The bytes that are really here. What a board only says it will send does not count."""
+    words = db().execute("SELECT COALESCE(SUM(LENGTH(CAST(json AS BLOB))), 0) FROM boards").fetchone()[0]
+    return words + db().execute("SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE data IS NOT NULL").fetchone()[0]
+
+
+def put(board, sent, new_key=None):
+    """Shows `sent` as `board`, which is made when there is a `new_key`. Answers which pictures it still needs."""
     kept, sizes = clean(sent)
     body = json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
     size = len(body.encode()) + sum(sizes.values())
     if size > BOARD_BYTES:
         raise Refused(413, "This board is too large to share", bytes=size, limit=BOARD_BYTES)
+    if new_key and used() >= TOTAL_BYTES:
+        raise Refused(507, "The server has no room for new boards right now")
+    now = int(time.time())
+    cards = sum(len(c["cards"]) for c in kept["columns"])
     with change() as d:
-        was = d.execute("SELECT removed FROM boards WHERE id=?", (board,)).fetchone()
+        if new_key:
+            d.execute("INSERT OR IGNORE INTO boards VALUES(?,?,'{}','',0,0,0,?,?,0)", (board, hashed(new_key), now, now))
+        was = d.execute("SELECT removed, key FROM boards WHERE id=?", (board,)).fetchone()
         if was is None:
             raise Refused(404, "There is no such board")
+        if new_key and was[1] != hashed(new_key):
+            raise Refused(401, "This is not the key of that board")
         if was[0]:
             raise Refused(410, "This board was taken down")
         d.execute(
-            "UPDATE boards SET json=?, version=version+1, bytes=?, updated=? WHERE id=?",
-            (body, size, int(time.time()), board),
+            "UPDATE boards SET json=?, name=?, cards=?, version=version+1, bytes=?, updated=? WHERE id=?",
+            (body, kept["name"], cards, size, now, board),
         )
         here = dict(d.execute("SELECT sha, bytes FROM pictures WHERE board=?", (board,)))
         for sha in here:
@@ -244,30 +269,14 @@ def put(board, sent):
     return {"missing": missing, "bytes": size, "limit": BOARD_BYTES}
 
 
-def create(sent):
-    used = db().execute("SELECT COALESCE(SUM(bytes), 0) FROM boards").fetchone()[0]
-    if used >= TOTAL_BYTES:
-        raise Refused(507, "The server has no room for new boards right now")
-    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-    board, key = "".join(secrets.choice(alphabet) for _ in range(16)), secrets.token_urlsafe(32)
-    now = int(time.time())
-    with change() as d:
-        d.execute("INSERT INTO boards VALUES(?,?,'{}',0,0,?,?,0)", (board, hashed(key), now, now))
-    try:
-        said = put(board, sent)
-    except BaseException:
-        with change() as d:
-            d.execute("DELETE FROM boards WHERE id=?", (board,))
-        raise
-    return {"id": board, "key": key, "url": f"{URL}/b/{board}", **said}
-
-
 def put_picture(board, sha, data):
     row = db().execute("SELECT bytes FROM pictures WHERE board=? AND sha=?", (board, sha)).fetchone()
     if row is None:
         raise Refused(404, "No card of this board shows that picture")
     if len(data) != row[0] or hashlib.sha256(data).hexdigest() != sha or not data.startswith(b"\xff\xd8\xff"):
         raise Refused(400, "This is not that picture")
+    if used() + len(data) > TOTAL_BYTES:
+        raise Refused(507, "The server has no room for more pictures right now")
     with change() as d:
         d.execute("UPDATE pictures SET data=? WHERE board=? AND sha=?", (data, board, sha))
         # The pages that are open fetch it again.
@@ -286,7 +295,7 @@ def take_down(board):
     with change() as d:
         d.execute("DELETE FROM pictures WHERE board=?", (board,))
         d.execute("DELETE FROM reports WHERE board=?", (board,))
-        return d.execute("UPDATE boards SET removed=1, json='{}', bytes=0 WHERE id=?", (board,)).rowcount
+        return d.execute("UPDATE boards SET removed=1, json='{}', name='', cards=0, bytes=0 WHERE id=?", (board,)).rowcount
 
 
 def report(board, why):
@@ -333,6 +342,8 @@ class Often:
 
 
 OFTEN = Often()
+# How many boards are read at once.
+PARSING = threading.Semaphore(READING)
 
 # ---------------------------------------------------------------- pages
 
@@ -362,13 +373,11 @@ def page(title, body, about="", script=False):
 
 
 def board_page(board):
-    _, body, *_ = find(board)
-    shown = json.loads(body)
-    count = sum(len(c["cards"]) for c in shown["columns"])
+    name, count, *_ = find(board)
     about = f"{count} card{'' if count == 1 else 's'} on a board made with Kiln"
     return page(
-        shown["name"],
-        f"""<header><h1 id="name">{html.escape(shown["name"])}</h1><p id="updated"></p></header>
+        name,
+        f"""<header><h1 id="name">{html.escape(name)}</h1><p id="updated"></p></header>
 <main id="columns" tabindex="0" aria-label="Columns"><noscript>This board needs JavaScript.</noscript></main>
 <footer><span>Made with Kiln</span><a href="/about" target="_blank" rel="noopener">About these pages</a>
 <a href="/b/{board}/report" target="_blank" rel="noopener">Report this board</a></footer>
@@ -425,32 +434,43 @@ class Handler(BaseHTTPRequestHandler):
             _mine.path = None
 
     def who(self):
-        # Only the web server in front can reach this port; Cloudflare in front of that names the visitor.
-        passed = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
-        return self.headers.get("CF-Connecting-IP") or passed or self.client_address[0]
+        """The visitor, for the limits. An IPv6 user has a whole /64 of addresses, which count as one."""
+        named = self.headers.get(VISITOR_HEADER) if VISITOR_HEADER else self.headers.get("X-Forwarded-For", "").split(",")[-1]
+        try:
+            at = ipaddress.ip_address((named or self.client_address[0]).strip())
+        except ValueError:
+            return "unknown"
+        return str(ipaddress.ip_network((at, 64), strict=False)) if at.version == 6 else str(at)
+
+    def declared(self):
+        """How long the body is that came with this request, None when that is not clear."""
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get("Transfer-Encoding") or len(lengths) > 1:
+            return None
+        return int(lengths[0]) if lengths and re.fullmatch(r"\d{1,12}", lengths[0].strip(), re.ASCII) else None if lengths else 0
 
     def body(self, most):
-        try:
-            length = int(self.headers["Content-Length"])
-        except (KeyError, TypeError, ValueError):
-            self.close_connection = True
-            raise Refused(411, "Say how long it is") from None
-        if not 0 <= length <= most:
-            self.close_connection = True
-            raise Refused(413, "This is too large", limit=BOARD_BYTES)
+        length = self.declared()
+        if length is None:
+            raise Refused(411, "Say how long it is")
+        if length > most:
+            raise Refused(413, "This is too large", bytes=length, limit=most)
         data = self.rfile.read(length)
         if len(data) != length:
-            self.close_connection = True
             raise Refused(400, "It broke off")
         self.taken = True
         return data
 
-    def json_body(self):
-        # A board of only text can take up to twice its size when its letters are written as codes.
+    def board_body(self):
+        data = self.body(TEXT_BYTES)
+        if not PARSING.acquire(timeout=10):
+            raise Refused(503, "The server is busy. Try again later")
         try:
-            return json.loads(self.body(2 * BOARD_BYTES + MB))
+            return json.loads(data)
         except (ValueError, RecursionError):
             raise Refused(400, "This is not JSON") from None
+        finally:
+            PARSING.release()
 
     def key(self):
         kind, _, key = self.headers.get("Authorization", "").partition(" ")
@@ -459,9 +479,7 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, status, data, kind="application/json; charset=utf-8", more=()):
         if not isinstance(data, bytes):
             data = (data if isinstance(data, str) else json.dumps(data)).encode()
-        if self.command in ("POST", "PUT", "DELETE") and not self.taken and self.headers.get("Content-Length", "0") != "0":
-            # What was not read would be taken for the next request.
-            self.close_connection = True
+        self.leave_nothing()
         self.send_response(status)
         head = {
             "Content-Type": kind,
@@ -481,6 +499,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def leave_nothing(self):
+        """A body that was not read would be taken for the next request, which can be someone else's."""
+        if not self.taken and self.declared() != 0:
+            self.close_connection = True
+
     def html(self, text, status=200):
         self.answer(status, text, "text/html; charset=utf-8")
 
@@ -488,9 +511,12 @@ class Handler(BaseHTTPRequestHandler):
         """Answers "the same as you have" when it is."""
         tag = f'"{tag}"'
         if tag in self.headers.get("If-None-Match", ""):
+            self.leave_nothing()
             self.send_response(304)
             self.send_header("ETag", tag)
             self.send_header("Cache-Control", "private, no-cache")
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.end_headers()
         else:
             self.answer(200, data(), kind, [("ETag", tag)])
@@ -525,25 +551,32 @@ class Handler(BaseHTTPRequestHandler):
 
     # Kiln
 
-    def new(self):
-        # Before the reading, which costs the most.
-        OFTEN.check("try", self.who(), 3 * NEW_A_DAY, DAY)
-        sent = self.json_body()
-        clean(sent)
-        OFTEN.check("new", self.who(), NEW_A_DAY, DAY)
-        self.answer(201, create(sent))
-
-    def update(self, board):
-        owned(board, self.key())
-        OFTEN.check("change", board, CHANGES_A_MINUTE, 60)
-        self.answer(200, put(board, self.json_body()))
+    def put_board(self, board):
+        """Kiln picks the name and the key of a new board, and writes them down before it asks for it: a page whose answer
+        got lost can still be taken down."""
+        key = self.key()
+        there = owned(board, key)
+        if there:
+            OFTEN.check("change", board, CHANGES_A_MINUTE, 60)
+        else:
+            if len(key) < 32 or self.command == "PUT":
+                raise Refused(404, "There is no such board")
+            # Before the reading, which costs the most.
+            OFTEN.check("try", self.who(), 3 * NEW_A_DAY, DAY)
+        sent = self.board_body()
+        if not there:
+            clean(sent)
+            OFTEN.check("new", self.who(), NEW_A_DAY, DAY)
+        self.answer(200 if there else 201, put(board, sent, None if there else key))
 
     def picture(self, board, sha):
-        owned(board, self.key())
+        if not owned(board, self.key()):
+            raise Refused(404, "There is no such board")
         self.answer(200, put_picture(board, sha, self.body(BOARD_BYTES)))
 
     def stop(self, board):
-        owned(board, self.key())
+        if not owned(board, self.key()):
+            raise Refused(404, "There is no such board")
         forget(board)
         self.answer(200, {"ok": True})
 
@@ -553,9 +586,15 @@ class Handler(BaseHTTPRequestHandler):
         self.html(board_page(board))
 
     def data(self, board):
-        _, body, version, updated, _ = find(board)
-        there = db().execute("SELECT sha FROM pictures WHERE board=? AND data IS NOT NULL", (board,))
-        said = lambda: json.dumps({**json.loads(body), "updated": updated, "there": [r[0] for r in there]}, ensure_ascii=False)
+        *_, version, updated = find(board)
+
+        def said():
+            row = db().execute("SELECT json FROM boards WHERE id=?", (board,)).fetchone()
+            there = db().execute("SELECT sha FROM pictures WHERE board=? AND data IS NOT NULL", (board,)).fetchall()
+            more = json.dumps({"updated": updated, "there": [r[0] for r in there]})
+            # Joined as text: reading the whole board at each visit would cost much more.
+            return (row[0] if row else "{}")[:-1].rstrip() + ("," if row and row[0] != "{}" else "") + more[1:]
+
         self.tagged(version, said, "application/json; charset=utf-8")
 
     def see_picture(self, board, sha):
@@ -592,8 +631,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 ROUTES = [
-    ("POST", r"/api/boards", Handler.new),
-    ("PUT", rf"/api/boards/({ID})", Handler.update),
+    ("POST", rf"/api/boards/({ID})", Handler.put_board),
+    ("PUT", rf"/api/boards/({ID})", Handler.put_board),
     ("DELETE", rf"/api/boards/({ID})", Handler.stop),
     ("PUT", rf"/api/boards/({ID})/pictures/({SHA})", Handler.picture),
     ("GET", rf"/b/({ID})", Handler.show),
@@ -610,6 +649,23 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128
 
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.room = threading.Semaphore(CONNECTIONS)
+
+    def process_request(self, request, address):
+        # Past this many, the web server in front answers that it is busy.
+        if self.room.acquire(blocking=False):
+            super().process_request(request, address)
+        else:
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.room.release()
+
 
 def day(at):
     return time.strftime("%Y-%m-%d %H:%M", time.gmtime(at))
@@ -622,10 +678,10 @@ def main(args):
             print(f"boards on {HOST}:{PORT}, shown at {URL}, {BOARD_BYTES / MB:g} MB each", flush=True)
             Server((HOST, PORT), Handler).serve_forever()
         case ["list"]:
-            for board, size, updated, removed, body in db().execute(
-                "SELECT id, bytes, updated, removed, json FROM boards ORDER BY bytes DESC"
+            for board, size, updated, removed, name in db().execute(
+                "SELECT id, bytes, updated, removed, name FROM boards ORDER BY bytes DESC"
             ):
-                name = "(taken down)" if removed else json.loads(body).get("name", "")
+                name = "(taken down)" if removed else name
                 print(f"{URL}/b/{board}  {size / MB:6.2f} MB  {day(updated)}  {name}")
         case ["reports"]:
             for board, at, why in db().execute("SELECT board, at, why FROM reports ORDER BY at"):

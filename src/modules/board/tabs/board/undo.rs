@@ -18,6 +18,8 @@ pub(super) struct Past {
     loose: bool,
     /// Live files that a board was taken off: older steps still name them.
     unlinked: HashSet<String>,
+    /// Cards that were hidden from the public page when they went, by the key of their board.
+    hidden: HashSet<(String, u32)>,
     /// Goes up with every change: the tab's revision.
     changes: u64,
 }
@@ -26,7 +28,15 @@ impl Past {
     /// Nothing to undo, starting from `doc`. `changes` is the revision so far, plus one.
     pub fn new(doc: &Doc, changes: u64) -> Past {
         let kept = Arc::new(doc.clone());
-        Past { steps: Steps::new(MOST_STEPS, MOST_BYTES), kept, seen: doc.clone(), loose: false, unlinked: HashSet::new(), changes }
+        Past {
+            steps: Steps::new(MOST_STEPS, MOST_BYTES),
+            kept,
+            seen: doc.clone(),
+            loose: false,
+            unlinked: HashSet::new(),
+            hidden: HashSet::new(),
+            changes,
+        }
     }
     /// Board `k` of `count` goes from the live file `old` to `link`. A board that is not in a step yet gets its link with
     /// that step.
@@ -41,6 +51,16 @@ impl Past {
     pub fn keep_share(&mut self, k: usize, share: &Share, count: usize) {
         if self.kept.boards.len() == count {
             Arc::make_mut(&mut self.kept).boards[k].share = share.clone();
+        }
+    }
+    /// These cards of board `k` are on its public page now, or off it.
+    pub fn keep_hidden(&mut self, k: usize, ids: &[u32], hide: bool, count: usize) {
+        if self.kept.boards.len() == count {
+            for c in Arc::make_mut(&mut self.kept).boards[k].columns.iter_mut().flat_map(|c| &mut c.cards) {
+                if ids.contains(&c.id) {
+                    c.hidden = hide;
+                }
+            }
         }
     }
     pub fn changes(&self) -> u64 {
@@ -118,14 +138,28 @@ impl Board {
             }
             // A public page is not a step either: undo must never show visitors more than they see now. A board that comes
             // back is not public, because its page went with it.
+            for c in old.boards.iter().flat_map(|bd| bd.cards().map(move |c| (bd, c))) {
+                let card = (c.0.key.clone(), c.1.id);
+                if c.1.hidden {
+                    self.past.hidden.insert(card)
+                } else {
+                    self.past.hidden.remove(&card)
+                };
+            }
             for bd in &mut self.doc.boards {
                 bd.share.id.clear();
+                for c in bd.columns.iter_mut().flat_map(|c| &mut c.cards) {
+                    c.hidden |= self.past.hidden.contains(&(bd.key.clone(), c.id));
+                }
             }
             for (b, bd) in old.boards.iter().enumerate() {
                 match to(b) {
                     Some(b) => {
                         self.doc.boards[b].link.clone_from(&bd.link);
                         self.doc.boards[b].share.clone_from(&bd.share);
+                        for c in self.doc.boards[b].columns.iter_mut().flat_map(|c| &mut c.cards) {
+                            c.hidden = card(bd, c.id).map_or(c.hidden, |was| was.hidden);
+                        }
                     }
                     None => self.stop_page(&bd.share.id),
                 }

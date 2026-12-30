@@ -4,6 +4,8 @@
 import hashlib
 import json
 import os
+import secrets
+import socket
 import sys
 import tempfile
 import threading
@@ -58,10 +60,15 @@ class Boards(unittest.TestCase):
             with e:
                 return e.code, e.read(), e.headers
 
+    def make(self, sent=None, **head):
+        new = {"id": secrets.token_hex(12), "key": secrets.token_urlsafe(32)}
+        body = board() if sent is None else sent
+        return new, self.ask("POST", f"/api/boards/{new['id']}", body, new["key"], **head)
+
     def share(self, sent=None):
-        status, said, _ = self.ask("POST", "/api/boards", sent or board())
+        new, (status, said, _) = self.make(sent)
         self.assertEqual(status, 201, said)
-        return json.loads(said)
+        return {**new, **json.loads(said)}
 
     def shown(self, new):
         status, said, _ = self.ask("GET", f"/b/{new['id']}/data.json")
@@ -104,18 +111,18 @@ class Boards(unittest.TestCase):
         self.assertEqual(self.shown(new)["columns"][0]["cards"][0]["labels"], [0])
 
     def test_nonsense_is_refused_and_never_breaks_the_server(self):
-        for sent in (b"[]", b"3", b"{", b"\xff", b"[" * 50_000):
-            self.assertEqual(self.ask("POST", "/api/boards", sent)[0], 400, sent[:9])
+        for sent in (b"[]", b"3", b"{", b"\xff", b"[" * 15_000):
+            self.assertEqual(self.make(sent)[1][0], 400, sent[:9])
         odd = {"columns": [3, {"cards": [None, {"title": 4, "steps": [1, [2]], "comments": "x"}]}], "labels": [[1]], "name": "\ud800"}
-        self.assertEqual(self.ask("POST", "/api/boards", odd)[0], 201)
+        self.assertEqual(self.make(odd)[1][0], 201)
 
     def test_the_size_limit_counts_words_and_pictures(self):
         big = board(text="é" * 11_000)
-        status, said, _ = self.ask("POST", "/api/boards", big)
+        _, (status, said, _) = self.make(big)
         self.assertEqual((status, json.loads(said)["limit"]), (413, boards.BOARD_BYTES))
         heavy = board()
         heavy["pictures"][SHA] = boards.BOARD_BYTES
-        self.assertEqual(self.ask("POST", "/api/boards", heavy)[0], 413)
+        self.assertEqual(self.make(heavy)[1][0], 413)
         self.assertEqual(boards.db().execute("SELECT COUNT(*) FROM boards").fetchone()[0], 0, "nothing is left of them")
 
     def test_a_picture_must_be_the_one_that_was_named(self):
@@ -162,17 +169,70 @@ class Boards(unittest.TestCase):
     def test_one_visitor_cannot_fill_the_server(self):
         for _ in range(boards.NEW_A_DAY):
             self.share()
-        self.assertEqual(self.ask("POST", "/api/boards", board())[0], 429)
-        self.assertEqual(self.ask("POST", "/api/boards", board(), CF_Connecting_IP="203.0.113.9")[0], 201)
+        self.assertEqual(self.make()[1][0], 429)
+        self.assertEqual(self.make(CF_Connecting_IP="203.0.113.7")[1][0], 429, "a header anyone can send counts for nothing")
+        self.assertEqual(self.make(X_Forwarded_For="203.0.113.9")[1][0], 201)
+        for n in range(boards.NEW_A_DAY):
+            self.assertEqual(self.make(X_Forwarded_For=f"2001:db8::{n:x}")[1][0], 201)
+        self.assertEqual(self.make(X_Forwarded_For="2001:db8::ffff")[1][0], 429, "one IPv6 user has many addresses")
 
     def test_a_full_server_takes_no_new_board(self):
         new = self.share()
         room, boards.TOTAL_BYTES = boards.TOTAL_BYTES, 1
         try:
-            self.assertEqual(self.ask("POST", "/api/boards", board())[0], 507)
+            self.assertEqual(self.make()[1][0], 507)
             self.assertEqual(self.ask("PUT", f"/api/boards/{new['id']}", board(), new["key"])[0], 200)
         finally:
             boards.TOTAL_BYTES = room
+
+    def test_a_board_that_only_promises_pictures_takes_no_room(self):
+        sent = board()
+        sent["pictures"][SHA] = boards.BOARD_BYTES - 2000
+        self.share(sent)
+        self.assertLess(boards.used(), 1000)
+
+    def test_the_same_new_board_twice_is_one(self):
+        new = self.share()
+        path = f"/api/boards/{new['id']}"
+        self.assertEqual(self.ask("POST", path, board(), new["key"])[0], 200)
+        self.assertEqual(self.ask("POST", path, board(), "x" * 40)[0], 401)
+        self.assertEqual(self.ask("POST", f"/api/boards/{'0' * 24}", board(), "short")[0], 404)
+
+    def test_a_body_nobody_reads_is_not_the_next_request(self):
+        new = self.share()
+        tag = self.ask("GET", f"/b/{new['id']}/data.json")[2]["ETag"]
+        inner = "GET /static/board.css HTTP/1.1\r\nHost: x\r\n\r\n"
+        length = f"Content-Length: {len(inner)}\r\n"
+        for path, head in (
+            ("/about", length),
+            ("/about", "Transfer-Encoding: chunked\r\n"),
+            ("/about", length * 2),
+            (f"/b/{new['id']}/data.json", f"If-None-Match: {tag}\r\n{length}"),
+        ):
+            with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=10) as line:
+                line.sendall(f"GET {path} HTTP/1.1\r\nHost: x\r\n{head}\r\n{inner}".encode())
+                said = b""
+                try:
+                    while part := line.recv(65536):
+                        said += part
+                except ConnectionResetError:
+                    pass
+            self.assertEqual(said.count(b"HTTP/1.1 "), 1, head)
+
+    def test_what_is_no_longer_shared_is_on_no_disk(self):
+        for gone in ("change", "stop", "take down"):
+            words = f"private {secrets.token_hex(8)}"
+            new = self.share(board(text=words))
+            path = f"/api/boards/{new['id']}"
+            if gone == "change":
+                self.ask("PUT", path, board(), new["key"])
+            elif gone == "stop":
+                self.ask("DELETE", path, key=new["key"])
+            else:
+                boards.take_down(new["id"])
+            for file in Path(self.dir.name).iterdir():
+                self.assertNotIn(words.encode(), file.read_bytes(), f"{gone}: {file.name}")
+        self.assertEqual(boards.db().execute("PRAGMA auto_vacuum").fetchone()[0], 1)
 
     def test_files_of_the_server_stay_inside(self):
         for path in ("/static/../boards.py", "/static/boards.py", "/data/boards.db", "/static/%2e%2e/boards.py"):

@@ -160,6 +160,8 @@ Owner, 2026-12-30: public boards for all Kiln users.
 |---|---|---|---|
 | Python 3.12 (Docker image `python:3.12-slim`), standard library only | PSF | language | runs the server |
 | Docker, Caddy (both already on that machine for Ember) | Apache-2.0 | containers, web server | keep it apart and running, HTTPS |
+| Cloudflare (already in front of that machine) | proprietary service | proxy | names the visitor, for the limits by address |
+| Discord webhook (optional, off until its address is set) | proprietary service | messages | tells the owner of a report |
 
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
 

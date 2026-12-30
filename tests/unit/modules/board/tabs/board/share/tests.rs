@@ -79,7 +79,7 @@ fn a_large_picture_is_made_smaller() {
 
 fn public(b: &mut Board, id: &str) {
     b.set_share(0, Share { id: id.into(), ..Share::default() });
-    b.shares.book.insert(id.into(), Kept { key: "k".into(), name: "Board".into(), stop: false });
+    b.shares.book.insert(id.into(), Kept { key: "k".into(), name: "Board".into(), ..Kept::default() });
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn a_board_that_goes_takes_its_page_along() {
     b.set_share(1, Share { id: "two".into(), ..Share::default() });
     b.shares.book.insert("two".into(), Kept::default());
     b.delete_board(1);
-    assert!(b.shares.book["two"].stop);
+    assert!(b.shares.book["two"].must_go());
     b.step_board(false);
     assert_eq!((b.doc.boards.len(), b.doc.boards[1].share.id.as_str()), (2, ""), "it comes back, but not public");
 }
@@ -136,8 +136,69 @@ fn a_change_is_sent_once_the_board_rests() {
     state.take(sent(&bd, Err(Refusal::Later("offline".into()))), t);
     assert!(!state.due(&bd, t + REST));
     assert!(state.due(&bd, t + TRY_AGAIN));
+    state.take(sent(&bd, Err(Refusal::TooLarge { bytes: 9, limit: 5 })), t);
+    assert!(!state.due(&bd, t + TRY_AGAIN * 10), "too large until it changes");
     state.take(sent(&bd, Err(Refusal::TakenDown)), t);
     assert!(!state.due(&bd, t + TRY_AGAIN * 10));
+}
+
+/// The server may hold what a failed try sent, a picture for example, so going back must be sent too.
+#[test]
+fn a_board_that_goes_back_after_a_failed_try_is_sent() {
+    let (mut state, first, t) = (State::default(), Bd::default(), Instant::now());
+    let sent = |bd: &Bd, said| Sent { board: bd.clone(), pics: Pics::new(), body: json!("copy"), said };
+    state.due(&first, t);
+    state.take(sent(&first, Ok(Taken::default())), t);
+    let mut open = first.clone();
+    open.share.shows.pictures = true;
+    state.due(&open, t);
+    state.take(sent(&open, Err(Refusal::Later("a picture broke off".into()))), t);
+    assert!(!state.due(&first, t + TRY_AGAIN) && state.due(&first, t + TRY_AGAIN + REST));
+    assert_eq!(state.body, Value::Null, "the same copy as before is not taken for sent");
+}
+
+#[test]
+fn undo_leaves_hidden_cards_hidden() {
+    let mut b = full();
+    b.commit_now();
+    b.doc.boards[0].columns[0].cards[0].title = "New".into();
+    b.commit_now();
+    let id = b.doc.boards[0].columns[0].cards[0].id;
+    b.hide_cards(0, &[id], true);
+    b.step_board(false);
+    let first = |b: &Board| b.doc.boards[0].columns[0].cards.first().map(|c| (c.title.clone(), c.hidden));
+    assert_eq!(first(&b), Some(("Portrait for Amy".into(), true)), "the title goes back, the card stays hidden");
+    b.step_board(false);
+    assert_eq!(first(&b), None);
+    b.step_board(true);
+    assert_eq!(first(&b), Some(("Portrait for Amy".into(), true)), "also after it was gone");
+}
+
+#[test]
+fn an_older_file_shows_visitors_no_more_than_they_saw() {
+    let mut b = full();
+    public(&mut b, "one");
+    let id = b.doc.boards[0].columns[0].cards[0].id;
+    let kept = b.shares.book.get_mut("one").unwrap();
+    (kept.shows, kept.hidden) = (Some(Shows::default()), HashSet::from([id]));
+    b.doc.boards[0].share.shows.comments = true;
+    b.hold_back(0);
+    assert!(!b.doc.boards[0].share.shows.comments && b.doc.boards[0].columns[0].cards[0].hidden);
+}
+
+#[test]
+fn an_old_sending_does_not_arrive_last() {
+    let (old, new) = (Turn::next("page"), Turn::next("page"));
+    assert_eq!(new.take(|| Ok(1)), Ok(1));
+    assert!(old.take(|| Ok(1)).is_err());
+    assert_eq!(Turn::next("other").take(|| Ok(2)), Ok(2));
+}
+
+#[test]
+fn a_page_that_is_being_made_is_not_swept() {
+    let kept = Kept { stop: true, made: seconds(), ..Kept::default() };
+    assert!(!kept.must_go());
+    assert!(Kept { made: seconds() - MAKING_MOST - 1, ..kept }.must_go());
 }
 
 #[test]
@@ -222,6 +283,10 @@ fn shots_share_window() {
         let trouble = Some(Refusal::TooLarge { bytes: 7 << 20, limit: 5 << 20 });
         let again = Some(Instant::now() + TRY_AGAIN * 10);
         b.shares.states.insert("x7Kq29aBcDeF0123".into(), State { trouble, again, ..State::default() });
+    });
+    shot("board_share_copied", |b| {
+        public(b, "x7Kq29aBcDeF0123");
+        b.shares.book.values_mut().for_each(|k| k.project = Some("/elsewhere".into()));
     });
     shot("board_share_far", |b| b.set_share(0, Share { id: "x7Kq29aBcDeF0123".into(), ..Share::default() }));
 }

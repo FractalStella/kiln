@@ -51,6 +51,9 @@ impl Board {
         if id.is_empty() {
             return None;
         }
+        if self.shares.owns(id) && self.shares.elsewhere(id) {
+            return Some(("Public page paused", theme::WARNING, "It was shared from another project. Share publicly has more".into()));
+        }
         let trouble = self.shares.state(id).and_then(|s| s.trouble.as_ref());
         Some(match trouble {
             Some(refusal) => ("Public page not up to date", theme::WARNING, why(refusal)),
@@ -71,6 +74,8 @@ impl Board {
         let id = self.doc.boards[k].share.id.clone();
         if id.is_empty() {
             self.new_page(ctx, k);
+        } else if self.shares.owns(&id) && self.shares.elsewhere(&id) {
+            self.copied_page(ctx, k, &id);
         } else if self.shares.owns(&id) {
             self.own_page(ctx, k, &id);
         } else {
@@ -155,12 +160,31 @@ impl Board {
         });
         match answer {
             Answer::Waiting => {}
-            Answer::Other(_) => {
-                let share = Share { id: String::new(), ..self.doc.boards[k].share.clone() };
-                self.set_share(k, share);
-            }
+            Answer::Other(_) => self.forget_link(k),
             _ => self.shares.window = None,
         }
+    }
+
+    /// The project is a copy of the one the page belongs to, or was moved.
+    fn copied_page(&mut self, ctx: &egui::Context, k: usize, id: &str) {
+        let form = Dialog::new("Public board").id("board_share_copied").main("Update the page from here").width(WIDTH);
+        let answer = form.show(ctx, |ui, buttons| {
+            buttons.other("Forget this link", "The page stays with the other project. This board can then get a link of its own");
+            let words = "This board was shared from another project folder. If you moved the project, update its page from here. If this is a copy, forget the link, or both boards write to one page.";
+            ui.add(egui::Label::new(words).wrap());
+            self.link_rows(ui, k, id);
+        });
+        match answer {
+            Answer::Waiting => {}
+            Answer::Main => self.move_page(k),
+            Answer::Other(_) => self.forget_link(k),
+            Answer::Cancel => self.shares.window = None,
+        }
+    }
+
+    fn forget_link(&mut self, k: usize) {
+        let share = Share { id: String::new(), ..self.doc.boards[k].share.clone() };
+        self.set_share(k, share);
     }
 
     fn ask_about(&mut self, id: &str) {

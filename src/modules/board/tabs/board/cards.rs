@@ -131,6 +131,9 @@ impl Board {
         let ids = self.picked_ids();
         let b = self.pb;
         let t = today_s();
+        if let Edit::Hide(hide) = e {
+            return self.hide_cards(b, &ids, hide);
+        }
         for id in &ids {
             let Some(c) = card_mut(&mut self.doc.boards[b], *id) else { continue };
             match &e {
@@ -143,7 +146,7 @@ impl Board {
                 Edit::Who(w) => c.who = w.clone(),
                 Edit::Due(d) => c.due = d.clone(),
                 Edit::Points(p) => c.points = *p,
-                Edit::Hide(h) => c.hidden = *h,
+                Edit::Hide(_) => {}
                 Edit::Parent(p) => {
                     if *p != c.id {
                         c.parent = *p
@@ -236,6 +239,8 @@ impl Board {
     }
     /// Adds a board and shows it. Gives its place.
     pub(super) fn add_board(&mut self, bd: Bd) -> usize {
+        // A step of its own: undo tells boards apart by their place and name.
+        self.commit_now();
         self.doc.boards.push(bd);
         let k = self.doc.boards.len() - 1;
         self.open.push(k);
@@ -264,6 +269,7 @@ impl Board {
         if self.doc.boards.len() <= 1 || k >= self.doc.boards.len() {
             return;
         }
+        self.commit_now();
         let gone = self.doc.boards.remove(k);
         self.stop_page(&gone.share.id);
         self.move_boards(|b| (b != k).then_some(if b > k { b - 1 } else { b }));

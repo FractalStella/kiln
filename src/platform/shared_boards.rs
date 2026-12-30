@@ -30,6 +30,17 @@ pub struct Page {
     pub key: String,
 }
 
+impl Page {
+    /// Picked here and not by the server, so that they can be kept before the page is there: else a page whose answer got
+    /// lost could never be taken down.
+    pub fn new() -> anyhow::Result<Page> {
+        let mut random = [0; 12 + 32];
+        getrandom::fill(&mut random).map_err(|e| anyhow::anyhow!("no random numbers: {e}"))?;
+        let (id, key) = random.split_at(12);
+        Ok(Page { id: crate::util::text::hex_bytes(id), key: crate::util::text::hex_bytes(key) })
+    }
+}
+
 /// What the server says to a board it took.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Taken {
@@ -52,13 +63,9 @@ pub fn link(id: &str) -> String {
     format!("{}/b/{id}", server())
 }
 
-/// A new page that shows `board`.
-pub fn create(board: &str) -> Result<(Page, Taken), Refusal> {
-    let said = ask("POST", "/api/boards", "", board.as_bytes())?;
-    let word = |name: &str| said[name].as_str().filter(|w| !w.is_empty()).map(String::from);
-    let page = word("id").zip(word("key")).map(|(id, key)| Page { id, key });
-    let page = page.ok_or_else(|| Refusal::Later("the server's answer makes no sense".into()))?;
-    Ok((page, taken(&said)))
+/// Makes `page`, which shows `board`.
+pub fn create(page: &Page, board: &str) -> Result<Taken, Refusal> {
+    ask("POST", &format!("/api/boards/{}", page.id), &page.key, board.as_bytes()).map(|said| taken(&said))
 }
 
 pub fn update(page: &Page, board: &str) -> Result<Taken, Refusal> {
@@ -84,11 +91,18 @@ fn taken(said: &Value) -> Taken {
 
 fn ask(method: &str, path: &str, key: &str, body: &[u8]) -> Result<Value, Refusal> {
     let (status, said) = request(method, path, key, body).map_err(|e| Refusal::Later(format!("{e:#}")))?;
+    read(status, said)
+}
+
+/// What an answer means. A web server or a hotel's sign-in page can answer in the server's place: only the server's own JSON
+/// says that a page is gone, since its key is thrown away then.
+fn read(status: u16, said: Value) -> Result<Value, Refusal> {
+    let own = said["error"].is_string();
     match status {
-        200..300 => Ok(said),
-        401 | 404 => Err(Refusal::Gone),
-        410 => Err(Refusal::TakenDown),
-        413 => Err(Refusal::TooLarge { bytes: said["bytes"].as_u64().unwrap_or(0), limit: said["limit"].as_u64().unwrap_or(0) }),
+        200..300 if said.is_object() => Ok(said),
+        404 if own => Err(Refusal::Gone),
+        410 if own => Err(Refusal::TakenDown),
+        413 if own => Err(Refusal::TooLarge { bytes: said["bytes"].as_u64().unwrap_or(0), limit: said["limit"].as_u64().unwrap_or(0) }),
         _ => Err(Refusal::Later(said["error"].as_str().map_or_else(|| format!("the server answered {status}"), String::from))),
     }
 }

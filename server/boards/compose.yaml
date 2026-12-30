@@ -16,6 +16,7 @@ services:
         required: false
     environment:
       BOARDS_URL: ${BOARDS_URL:-https://boards.fractalstella.com}
+      BOARDS_VISITOR_HEADER: CF-Connecting-IP # only right with the Caddy block of README.md
     volumes:
       - ./data:/app/data
     logging:
