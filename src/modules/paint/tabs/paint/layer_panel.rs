@@ -64,7 +64,7 @@ pub(super) fn targets(marks: &[u32], row: u32) -> Vec<u32> {
     if marks.len() > 1 && marks.contains(&row) { marks.to_vec() } else { vec![row] }
 }
 
-/// What a button of the footer under the list does.
+/// What a button of the actions row over the list does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Act {
     Add,
@@ -116,7 +116,7 @@ fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
 /// Why a correction layer that is wired to a node has no settings of its own.
 const FOLLOWS: &str = "This layer follows a node on the artboard: its settings are there";
 
-/// The quiet line under a layer's name, its look without a click (QA-0281): the blend mode, and the opacity below 100 %.
+/// The quiet line over a layer's name, its look without a click (QA-0281): the opacity, then the blend mode.
 /// Ruler layers have neither.
 fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
     if l.kind() == layers::LayerKind::Rulers {
@@ -128,7 +128,7 @@ fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
         _ => mode_shown(l).to_string(),
     };
     let pct = (l.opacity * 100.0).round();
-    let text = if pct < 100.0 { format!("{mode} · {pct} %") } else { mode };
+    let text = format!("{pct} % {mode}");
     (text, if l.mode == 0 || !l.shown { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
 }
 
@@ -192,9 +192,10 @@ impl Paint {
                 }
             }
         }
+        self.layer_actions(ui, d, &mut act);
         let marks = self.picked(d);
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
-        let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
+        let list_h = ui.available_height().max(ROW_H);
         let scroll = egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h);
         scroll.auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -247,7 +248,7 @@ impl Paint {
                     let mut row = Row::new(egui::Id::unique(("paint_layer_grab", l.uid)), &name)
                         .depth(depth)
                         .inset(inset)
-                        .under(&look, look_ink)
+                        .above(&look, look_ink)
                         .height(ROW_H)
                         .selected(k == active)
                         .marked(marked)
@@ -274,6 +275,13 @@ impl Paint {
                             }
                         }
                         Part::Picture => {
+                            // The edit marker: the brush on the layer paint goes to, a tick on the other picked ones.
+                            let (slot, _) = ui.allocate_exact_size(egui::vec2(size::ICON, PREVIEW), egui::Sense::hover());
+                            if k == active {
+                                crate::theme::glyph(ui.painter(), "brush", slot.center(), crate::theme::ACCENT);
+                            } else if marked {
+                                crate::theme::glyph(ui.painter(), "check", slot.center(), crate::theme::TEXT_MUTED);
+                            }
                             if l.folder {
                                 let tip = if l.isolated {
                                     "Isolated: the contents mix on their own first. Click to let them pass through onto what is below"
@@ -477,8 +485,6 @@ impl Paint {
         if let Some(from) = go_to {
             self.select_tex(from);
         }
-        self.layer_footer(ui, d, &mut act);
-        ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
         self.layer_list.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
         if mask_view.is_some() || switch.is_some() || act.is_some() || moved.is_some() {
@@ -579,17 +585,11 @@ impl Paint {
             }
         });
         // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock. Three groups, each in
-        // its colour with a gap between: how the layer shows (clip, reference), its locks, its colour.
+        // its colour with a line between: how the layer shows (clip, reference), its locks, its dot and colour.
         ui.horizontal_wrapped(|ui| {
             use crate::theme::icon_toggle;
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
-            .changed();
-            let pictureless = matches!(l.kind(), layers::LayerKind::Correction | layers::LayerKind::Rulers);
-            *changed |= crate::theme::enabled_group(ui, !pictureless, "This layer has no picture to pass on", |ui| {
-                icon_toggle(ui, &mut l.gives, "nodes", "Dot on the artboard: wire this layer on without the rest of the canvas")
-            })
-            .inner
             .changed();
             // Greyed, not gone, where the layer has no paint to look at or to lock, so the row stays put.
             let why = paintless(l.kind()).filter(|_| l.rulers.is_none());
@@ -604,7 +604,7 @@ impl Paint {
                 *changed = true;
                 *new_reference = (!was).then_some(active);
             }
-            ui.add_space(size::GAP_M);
+            ui.separator();
             *changed |=
                 icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
                     .changed();
@@ -613,7 +613,13 @@ impl Paint {
                     .changed();
             *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
             .changed();
-            ui.add_space(size::GAP_M);
+            ui.separator();
+            let pictureless = matches!(l.kind(), layers::LayerKind::Correction | layers::LayerKind::Rulers);
+            *changed |= crate::theme::enabled_group(ui, !pictureless, "This layer has no picture to pass on", |ui| {
+                icon_toggle(ui, &mut l.gives, "nodes", "Dot on the artboard: wire this layer on without the rest of the canvas")
+            })
+            .inner
+            .changed();
             let no_tint = why.filter(|_| l.correction.is_some());
             let tint = crate::theme::enabled_group(ui, no_tint.is_none(), no_tint.unwrap_or_default(), |ui| {
                 tint_toggle(ui, &mut l.tint_on, l.tint)
@@ -638,9 +644,11 @@ impl Paint {
         });
     }
 
-    /// The footer under the list: create actions on the left, Delete in red at the right.
-    fn layer_footer(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<Act>) {
-        crate::theme::footer(ui, |ui| {
+    /// The actions over the list, Delete in red at the right. Not the panel frame's footer: the owner picked this
+    /// arrangement (mockup A, 2026-12-30).
+    fn layer_actions(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<Act>) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP_S;
             let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
             let picks = self.layer_list.layer_marks.len();
             let merge = if picks > 1 { d.stack.merge_picks_why_not(&self.picked(d)) } else { d.stack.merge_down_why_not(d.stack.active) };
