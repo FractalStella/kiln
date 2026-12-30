@@ -60,6 +60,14 @@ fn a_hidden_panel_comes_back_beside_its_family() {
 }
 
 #[test]
+fn brushes_hidden_and_shown_are_a_tab_of_the_lower_dock_again() {
+    let mut t = default_tree();
+    t.hide("brushes");
+    bring_back(&mut t, "brushes");
+    assert!(tabs_of(&mut t, "layers").contains(&"brushes".to_string()));
+}
+
+#[test]
 fn a_hidden_family_comes_back_on_the_right() {
     let mut t = presets().into_iter().find(|w| w.name == "Review").unwrap().layout;
     bring_back(&mut t, "colour");
