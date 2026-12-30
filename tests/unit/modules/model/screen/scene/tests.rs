@@ -8,7 +8,9 @@ fn cube(size: f32) -> Mesh {
     Form::Cube { size }.mesh()
 }
 fn see<R>(work: &Work, look: Look, ask: impl FnOnce(&Seen) -> R) -> R {
-    ask(&Seen::new(work.state(), look, &Env::default(), 0))
+    let mut results = Results::default();
+    results.update(work.doc(), work.state().edited().map(|(object, _)| object));
+    ask(&Seen::new(work.state(), look, &Env::default(), &results, 0))
 }
 
 #[test]
@@ -101,5 +103,23 @@ fn chosen_faces_are_marked_with_their_edges_and_points() {
         let marks = seen.marks();
         assert_eq!((marks.points.len(), marks.edges.len(), marks.faces.len()), (4, 4, 1));
         assert!(seen.outlines(&[true]).is_empty());
+    });
+}
+
+#[test]
+fn modifiers_show_while_the_mesh_under_them_is_edited() {
+    use crate::{gfx::gfx3d::mesh::modify, modules::model::doc::steps::Step};
+    let mut doc = Doc::default();
+    let id = doc.add_mesh("Cube", cube(1.0), vec![], None, Place::default());
+    doc.object_mut(id).unwrap().steps.push(Step::new(modify::Modifier::Subdivision { levels: 1 }));
+    let mut work = Work::new(doc);
+    work.change("Edit", |state| {
+        state.selection.click(id, false);
+        state.set_mode(Mode::Edit)
+    });
+    see(&work, Look::Solid, |seen| {
+        assert_eq!(Scene::surface(seen, 0).vertices.len(), 24 * 6, "the finished mesh is drawn");
+        assert_eq!(seen.cage(0).faces, 6, "the points of the mesh under it are edited");
+        assert_ne!(seen.edited_key(0), Some(Bodies::key(seen, 0)), "so a click asks the mesh under it");
     });
 }

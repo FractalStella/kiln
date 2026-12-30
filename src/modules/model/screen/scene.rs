@@ -14,7 +14,8 @@ use crate::{
     modules::{
         SharedTex,
         model::doc::{
-            self, Id, Kind,
+            self, Id, Kind, NO_MATERIAL,
+            steps::Results,
             work::{Mode, State},
         },
     },
@@ -22,8 +23,6 @@ use crate::{
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;
 
-/// Of faces that have no material. A scene gives its own numbers from 1 on.
-const NO_MATERIAL: u32 = 0;
 /// Half the length of the lines that show an empty, in metres.
 const EMPTY: f32 = 0.25;
 const WIRE: [f32; 4] = [0.62, 0.64, 0.68, 1.0];
@@ -54,6 +53,7 @@ pub struct Seen<'a> {
     state: &'a State,
     look: Look,
     env: &'a Env,
+    results: &'a Results,
     /// Changes with what is selected.
     marks_key: u64,
     /// Changes with anything but a move.
@@ -63,11 +63,12 @@ pub struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
-    pub fn new(state: &'a State, look: Look, env: &'a Env, marks_key: u64) -> Seen<'a> {
+    pub fn new(state: &'a State, look: Look, env: &'a Env, results: &'a Results, marks_key: u64) -> Seen<'a> {
         let doc = &state.doc;
         let mut structure = look as u64 + 1;
         for o in doc.objects() {
-            let mesh = doc.mesh_of(o.id).and_then(|m| doc.body(m)).map_or(0, |b| b.key());
+            let own = doc.mesh_of(o.id).and_then(|m| doc.body(m));
+            let mesh = results.of(o.id).map(|r| &r.body).or(own).map_or(0, |b| b.key());
             for x in [o.id as u64, o.parent.map_or(0, |p| p as u64 + 1), u64::from(o.hidden), mesh] {
                 hash64(&mut structure, x);
             }
@@ -75,8 +76,9 @@ impl<'a> Seen<'a> {
         let materials = std::iter::once(drawn(&doc::Material { id: NO_MATERIAL, double_sided: true, ..Default::default() }, look))
             .chain(doc.materials.iter().map(|m| drawn(m, look)))
             .collect();
-        Seen { state, look, env, marks_key, structure, worlds: doc.worlds(), materials }
+        Seen { state, look, env, results, marks_key, structure, worlds: doc.worlds(), materials }
     }
+    /// The mesh as it is edited, without its modifiers.
     fn body(&self, i: usize) -> Option<&'a doc::Body> {
         match self.state.doc.objects()[i].kind {
             Kind::Mesh(mesh) => self.state.doc.body(mesh),
@@ -86,11 +88,15 @@ impl<'a> Seen<'a> {
     fn mesh(&self, i: usize) -> Option<&'a Mesh> {
         self.body(i).map(|b| &b.mesh)
     }
+    /// The mesh with its modifiers done.
+    fn whole(&self, i: usize) -> Option<&'a doc::Body> {
+        self.results.of(self.state.doc.objects()[i].id).map(|r| &r.body).or_else(|| self.body(i))
+    }
     fn index(&self, id: Id) -> Option<usize> {
         self.state.doc.objects().iter().position(|o| o.id == id)
     }
     fn has_faces(&self, i: usize) -> bool {
-        self.mesh(i).is_some_and(|m| m.face_count() > 0)
+        self.whole(i).is_some_and(|b| b.mesh.face_count() > 0)
     }
     fn edited_choice(&self) -> Option<(usize, &'a Mesh, &'a Choice)> {
         let (object, mesh) = self.state.edited()?;
@@ -208,10 +214,10 @@ impl Scene for Seen<'_> {
         0
     }
     fn surface_key(&self, i: usize) -> Option<u64> {
-        self.has_faces(i).then(|| self.cage_key(i))
+        self.whole(i).filter(|_| self.has_faces(i)).map(|b| b.key())
     }
     fn surface(&self, i: usize) -> Surface {
-        let Some(body) = self.body(i) else { return Surface { vertices: vec![], groups: vec![], skin: None } };
+        let Some(body) = self.whole(i) else { return Surface { vertices: vec![], groups: vec![], skin: None } };
         surface(&body.mesh, |slot| {
             let id = usize::try_from(slot).ok().and_then(|slot| body.slots.get(slot));
             id.copied().filter(|id| self.materials.iter().any(|m| m.id == *id)).unwrap_or(NO_MATERIAL)
@@ -251,7 +257,7 @@ impl Scene for Seen<'_> {
         let picked =
             self.state.doc.objects().iter().enumerate().filter(|(i, o)| shown[*i] && self.state.selection.objects().contains(&o.id));
         picked
-            .filter_map(|(i, _)| Some((i, self.mesh(i)?)))
+            .filter_map(|(i, _)| Some((i, &self.whole(i)?.mesh)))
             .map(|(i, m)| (i, lines_of(m).map(|l| l.map(|p| p.to_array())).collect()))
             .collect()
     }
@@ -270,7 +276,9 @@ impl Scene for Seen<'_> {
                 }
             }
             // Edges without a surface would not show at all. The mesh that is edited shows its own.
-            let Some(mesh) = self.mesh(i).filter(|m| edited != Some(i) && (self.look == Look::Wire || m.face_count() == 0)) else {
+            let Some(mesh) =
+                self.whole(i).map(|b| &b.mesh).filter(|m| edited != Some(i) && (self.look == Look::Wire || m.face_count() == 0))
+            else {
                 continue;
             };
             for [a, b] in lines_of(mesh) {
@@ -307,23 +315,30 @@ impl Bodies for Seen<'_> {
         self.worlds[i]
     }
     fn shape(&self, i: usize) -> Shape {
-        match self.mesh(i) {
+        match self.whole(i).map(|b| &b.mesh) {
             Some(mesh) if mesh.face_count() > 0 => Shape::Surface,
             Some(_) => Shape::Wires,
             None => Shape::Marker,
         }
     }
     fn key(&self, i: usize) -> u64 {
-        self.cage_key(i)
+        self.whole(i).map_or(0, |b| b.key())
     }
     fn bounds(&self, i: usize) -> Option<(Vec3, Vec3)> {
-        self.mesh(i).map_or(Some((Vec3::splat(-EMPTY), Vec3::splat(EMPTY))), Mesh::bounds)
+        self.whole(i).map_or(Some((Vec3::splat(-EMPTY), Vec3::splat(EMPTY))), |b| b.mesh.bounds())
     }
     fn surface(&self, i: usize) -> MeshBvh {
-        self.mesh(i).map(Mesh::pick_surface).unwrap_or_else(|| MeshBvh::new(vec![], vec![]))
+        self.whole(i).map_or_else(|| MeshBvh::new(vec![], vec![]), |b| b.mesh.pick_surface())
     }
     fn wires(&self, i: usize) -> Vec<(Vec3, Vec3)> {
-        self.mesh(i).map_or(vec![], |m| lines_of(m).map(|[a, b]| (a, b)).collect())
+        self.whole(i).map_or(vec![], |b| lines_of(&b.mesh).map(|[a, b]| (a, b)).collect())
+    }
+    fn edited_key(&self, i: usize) -> Option<u64> {
+        self.results.of(self.state.doc.objects()[i].id)?;
+        Some(self.cage_key(i))
+    }
+    fn edited_surface(&self, i: usize) -> MeshBvh {
+        self.mesh(i).map_or_else(|| MeshBvh::new(vec![], vec![]), Mesh::pick_surface)
     }
 }
 

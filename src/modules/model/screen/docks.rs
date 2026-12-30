@@ -143,7 +143,7 @@ impl Modelling {
         }
     }
     /// Changes the scene as part of one step, that lasts as long as the drag or the typing.
-    fn change_field(&mut self, name: &'static str, change: impl FnOnce(&mut State)) {
+    pub(super) fn change_field(&mut self, name: &'static str, change: impl FnOnce(&mut State)) {
         if self.list.field != Some(name) {
             self.give_up();
         }
@@ -370,6 +370,9 @@ impl Modelling {
             if o.kind == Kind::Folder {
                 return;
             }
+            if matches!(o.kind, Kind::Mesh(_)) {
+                self.steps_part(ui, &o);
+            }
             kit::Fold::new("Transform").default_open(true).show(ui, |ui| {
                 let mut place = o.place;
                 let mut changed = VecRow::new("Position", &mut place.at).unit("m").show(ui).changed;
@@ -390,10 +393,10 @@ impl Modelling {
     }
 }
 
-fn note(ui: &mut egui::Ui, text: &str) {
+pub(super) fn note(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).size(theme::text::SMALL).color(theme::TEXT_MUTED));
 }
-fn setting(ui: &mut egui::Ui, setting: &mut Setting) {
+pub(super) fn setting(ui: &mut egui::Ui, setting: &mut Setting) {
     let number = |ui: &mut egui::Ui, label: &str, unit: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>| {
         PropRow::new(label).unit(unit).show(ui, |ui| {
             ui.add(theme::drag_value(value).speed(FINE_DRAG).range(range).max_decimals(3));

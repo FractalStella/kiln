@@ -32,6 +32,7 @@ pub mod keys;
 mod run;
 mod scene;
 mod select;
+mod steps;
 mod view;
 
 /// What a click or a drag in the view does.
@@ -181,12 +182,22 @@ impl Tab for Modelling {
 
 /// A crate with a barrel beside it, for tests and pictures.
 fn example() -> Doc {
-    use crate::{gfx::gfx3d::mesh::shapes::Shape, modules::model::doc::Place};
+    use crate::{
+        gfx::gfx3d::mesh::{modify::BevelOn, shapes::Shape},
+        modules::model::doc::{
+            Place,
+            steps::{Modifier, Step},
+        },
+    };
     let mut doc = Doc::default();
     let place = |x: f32, y: f32| Place { at: [x, y, 0.0], ..Default::default() };
     doc.add_mesh("Crate", Shape::Cube { size: 1.0 }.mesh(), vec![], None, place(-0.8, 0.5));
     let barrel = Shape::Cylinder { radius: 0.4, height: 1.1, sides: 24, filled: true };
-    doc.add_mesh("Barrel", barrel.mesh(), vec![], None, place(0.6, 0.55));
+    let barrel = doc.add_mesh("Barrel", barrel.mesh(), vec![], None, place(0.6, 0.55));
+    let round = Modifier::Bevel { width: 0.03, segments: 2, shape: 0.5, clamp: true, on: BevelOn::Angle(0.6) };
+    if let Some(o) = doc.object_mut(barrel) {
+        o.steps = vec![Step::new(round)];
+    }
     doc
 }
 

@@ -167,6 +167,7 @@ impl Modelling {
         let state = self.work.state();
         let same = |(revision, selection, _): &Counted| *revision == state.revision() && *selection == state.selection;
         if !self.work.is_going_on() && !self.counted.as_ref().is_some_and(same) {
+            self.view.finish(state);
             self.counted = Some((state.revision(), state.selection.clone(), self.counts()));
         }
         let (chosen, triangles) = self.counted.as_ref().map(|(.., words)| words.clone()).unwrap_or_default();
@@ -207,7 +208,10 @@ impl Modelling {
             let chosen = format!("Vertices {}   Edges {}   Faces {}", of(Element::Point), of(Element::Edge), of(Element::Face));
             return (chosen, pl(format!("{} triangle(s)", triangles(mesh))));
         }
-        let all = doc.objects().iter().filter(|o| doc.is_shown(o.id)).filter_map(|o| doc.body(doc.mesh_of(o.id)?));
+        let all = doc.objects().iter().filter(|o| doc.is_shown(o.id)).filter_map(|o| {
+            let own = doc.body(doc.mesh_of(o.id)?);
+            self.view.results.of(o.id).map(|r| &r.body).or(own)
+        });
         let total: usize = all.map(|b| triangles(&b.mesh)).sum();
         (pl(format!("{} of {} object(s)", selection.objects().len(), doc.objects().len())), pl(format!("{total} triangle(s)")))
     }

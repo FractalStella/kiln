@@ -21,6 +21,7 @@ use crate::{
     modules::{
         model::doc::{
             Id, Kind,
+            steps::Results,
             work::{Selection, State},
         },
         notify_brief,
@@ -57,6 +58,8 @@ pub struct View {
     env: Env,
     /// The piece under the mouse.
     pub hover: Hover,
+    /// The meshes with their modifiers done, as of the last picture.
+    pub results: Results,
     /// What was selected at the last picture, and a number that changes with it.
     marked: (Selection, u64),
     pub rect: Rect,
@@ -76,6 +79,7 @@ impl View {
             look: Look::default(),
             env,
             hover: Hover::default(),
+            results: Results::default(),
             marked: Default::default(),
             rect: Rect::from_min_size(Pos2::ZERO, vec2(1.0, 1.0)),
             px_per_point: 1.0,
@@ -96,6 +100,10 @@ impl View {
         (size.x as u32, size.y as u32)
     }
 
+    /// Does the modifiers of what has changed since the last time.
+    pub fn finish(&mut self, state: &State) {
+        self.results.update(&state.doc, state.edited().map(|(object, _)| object));
+    }
     /// Draws the scene over `rect`, with `tool` for the lines of the tool in use.
     pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, state: &State, tool: &HelperGeo) {
         (self.rect, self.px_per_point) = (rect, ui.ctx().pixels_per_point());
@@ -103,8 +111,9 @@ impl View {
             self.marked = (state.selection.clone(), self.marked.1 + 1);
         }
         self.options.game = self.look == Look::Lit;
+        self.finish(state);
         let px = self.px();
-        let scene = Seen::new(state, self.look, &self.env, self.marked.1);
+        let scene = Seen::new(state, self.look, &self.env, &self.results, self.marked.1);
         let frame = Frame { scene: &scene, cam: &self.cam, px, view: &self.options, work_y: 0.0, hover: self.hover, transient: tool };
         if let Some(picture) = self.renderer.render(&frame) {
             ui.painter_at(rect).image(picture, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
@@ -191,7 +200,7 @@ impl View {
         let objects = state.doc.objects();
         let has_mesh =
             |i: usize| state.doc.mesh_of(objects[i].id).and_then(|m| state.doc.body(m)).is_some_and(|b| b.mesh.bounds().is_some());
-        let scene = Seen::new(state, self.look, &self.env, 0);
+        let scene = Seen::new(state, self.look, &self.env, &self.results, 0);
         let mesh = |i: usize| open.contains(&objects[i].id) && has_mesh(i);
         self.picker.pick_select(&scene, ray, &mesh, &|i| objects[i].kind == Kind::Empty && open.contains(&objects[i].id))
     }
@@ -199,7 +208,7 @@ impl View {
     pub fn piece_at(&mut self, state: &State, at: Vec2, kind: Element) -> Option<u32> {
         let (object, _) = state.edited()?;
         let i = state.doc.objects().iter().position(|o| o.id == object)?;
-        let scene = Seen::new(state, self.look, &self.env, 0);
+        let scene = Seen::new(state, self.look, &self.env, &self.results, 0);
         let (kind, near) = match kind {
             Element::Point => (PickKind::Vert, NEAR_POINT),
             Element::Edge => (PickKind::Edge, NEAR_EDGE),
