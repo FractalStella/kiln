@@ -199,6 +199,14 @@ fn paint_fits_a_small_window() {
     let colour = probes.iter().rev().find(|p| p.kind == "header" && p.id == "paint:colour").expect("the Colour dock");
     let dock = colour.outer.left() - size::SPLIT;
     let canvas = dock - crate::theme::rail_width(&ctx, "paint_tools");
+    eprintln!("DEBUG dock={dock} rail={} outer={:?}", crate::theme::rail_width(&ctx, "paint_tools"), colour.outer);
+    for c in &shapes {
+        if let egui::Shape::Text(t) = &c.shape {
+            if t.pos.x >= 560.0 {
+                eprintln!("DEBUG text {:?} {:?}", t.galley.text(), t.pos);
+            }
+        }
+    }
     assert!(canvas >= screen.width() * size::WORK_SHARE - 0.5, "the canvas is {canvas} px wide");
     let find = |name: &str| {
         shapes.iter().find_map(|c| match &c.shape {
