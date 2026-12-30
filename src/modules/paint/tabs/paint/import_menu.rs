@@ -9,6 +9,8 @@ pub(super) const PICK_CANVAS: &str = "paint_img";
 const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
 
+// The menu and this file type name PSD and Clip Studio although docs/design.md keeps product names out of the UI: the
+// owner asked (2026-12-30), as people look for the format they have.
 /// Everything Paint can bring in, as one file type: PSD and Clip Studio files show without switching the list.
 pub(super) fn openable() -> Vec<&'static str> {
     crate::imgfmt::EXTS.iter().chain(super::file_formats::LAYERED).copied().collect()
