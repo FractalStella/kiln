@@ -1146,6 +1146,24 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             p.add(Shape::line(vec![pt(-6.0, -2.5), pt(-0.5, -8.0), pt(5.0, -2.5)], thin));
             p.rect_filled(Rect::from_min_max(pt(-5.0, 2.0), pt(4.2, 6.5)), 0.0, soft);
         }
+        // A head and shoulders filled in: a shape without its inside.
+        "silhouette" => {
+            p.circle_filled(pt(0.0, -3.5), 3.5, col);
+            let mut shoulders = arc(0.0, 8.0, 7.0, PI, TAU);
+            shoulders.push(pt(7.0, 8.0));
+            p.add(Shape::convex_polygon(shoulders, col, Stroke::NONE));
+        }
+        // A circle from no colour to full, for the Saturation check.
+        "saturation" => {
+            p.add(Shape::convex_polygon(arc(0.0, 0.0, 7.0, -PI * 0.5, PI * 0.5), col, Stroke::NONE));
+            p.circle_stroke(pt(0.0, 0.0), 7.0, st);
+        }
+        // Two colours that run into each other, for the Colour-blind check.
+        "colour_blind" => {
+            p.circle_filled(pt(-3.0, 0.0), 5.0, soft);
+            p.circle_stroke(pt(-3.0, 0.0), 5.0, st);
+            p.circle_stroke(pt(3.0, 0.0), 5.0, st);
+        }
         // A rough zigzag over a flat patch, for Scribble flats.
         "scribble" => {
             p.rect_filled(Rect::from_min_max(pt(-6.5, -4.5), pt(6.5, 6.5)), 2.0, soft);

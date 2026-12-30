@@ -3,7 +3,7 @@
 use super::super::ops::{self, Img};
 use super::{Finding, Made, Matched, Pic, Shares};
 use crate::gfx::booklet::pages::{self, Role};
-use crate::util::color::{apart, luma, main_colours_by_share};
+use crate::util::color::{BlendSpace, apart, luma, main_colours_by_share, srgb_to_linear, value_of};
 
 /// The colours compared between canvases.
 pub(super) const MATCHED: usize = 6;
@@ -11,8 +11,9 @@ pub(super) const MATCHED: usize = 6;
 const FAR: f32 = 0.35;
 /// How far towards white and black the outer steps of a ramp go.
 pub(super) const RAMP: [f32; 5] = [0.6, 0.3, 0.0, -0.3, -0.6];
-/// The edges between the three tones, as grey from 0 to 255.
-const TONE_EDGES: [u8; 2] = [85, 170];
+/// The edges between the three tones, as grey from 0 to 255: a third and two thirds of the way up in lightness (CIELAB
+/// L* 33 and 67), which is where the eye puts them.
+const TONE_EDGES: [u8; 2] = [79, 162];
 pub(super) const TONES: [u8; 3] = [40, 128, 225];
 /// The blur of a picture seen through half-closed eyes, as a part of its longer side.
 const BLUR: f32 = 0.02;
@@ -28,9 +29,11 @@ pub enum Look {
     Tones,
     Mirrored,
     Blurred,
+    Silhouette,
+    Saturation,
 }
 
-pub(super) const LOOKS: [Look; 4] = [Look::Grey, Look::Tones, Look::Mirrored, Look::Blurred];
+pub(super) const LOOKS: [Look; 6] = [Look::Grey, Look::Tones, Look::Mirrored, Look::Blurred, Look::Silhouette, Look::Saturation];
 
 /// How close every canvas's colours are to those of the first.
 pub(super) fn match_all(pictures: &[&Pic]) -> Option<Vec<Matched>> {
@@ -92,7 +95,7 @@ pub(super) fn check(mut seen: Img, look: Look) -> Made {
         Look::Grey | Look::Tones => {
             let mut counts = [0usize; 3];
             for p in seen.d.chunks_exact_mut(4) {
-                let mut v = (light([p[0], p[1], p[2]]) * 255.0).round() as u8;
+                let mut v = value_of([p[0], p[1], p[2]]);
                 if look == Look::Tones {
                     let tone = TONE_EDGES.iter().filter(|e| v >= **e).count();
                     counts[tone] += usize::from(p[3] > 0);
@@ -113,8 +116,85 @@ pub(super) fn check(mut seen: Img, look: Look) -> Made {
             let radius = seen.w.max(seen.h) as f32 * BLUR;
             ops::blur(&mut seen, radius);
         }
+        Look::Silhouette => {
+            if seen.d.chunks_exact(4).all(|p| p[3] == 255) {
+                return Made::Facts(vec!["Nothing here is see-through".into(), "Join a picture with a see-through background".into()]);
+            }
+            // The shape in black on white paper.
+            for p in seen.d.chunks_exact_mut(4) {
+                let v = 255 - p[3];
+                p.copy_from_slice(&[v, v, v, 255]);
+            }
+        }
+        // White is the most colourful, black is no colour at all. The spread of the channels, not HSL or HSV saturation,
+        // which call a nearly black colour as vivid as a bright one.
+        Look::Saturation => {
+            for p in seen.d.chunks_exact_mut(4) {
+                let v = p[..3].iter().max().zip(p[..3].iter().min()).map_or(0, |(hi, lo)| hi - lo);
+                p[..3].fill(v);
+            }
+        }
     }
     Made::Picture(seen, shares)
+}
+
+/// How a picture looks to someone who tells some colours apart badly: red-green (weak green, then weak red) and
+/// blue-yellow, each at full strength. The matrices are those of Machado, Oliveira and Fernandes, "A Physiologically-based
+/// Model for Simulation of Color Vision Deficiency" (2009), for linear light.
+const COLOUR_BLIND: [[[f32; 3]; 3]; 3] = [
+    [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+    [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+    [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+];
+
+pub(super) fn colour_blind(mut seen: Img, kind: usize) -> Made {
+    let m = COLOUR_BLIND[kind.min(COLOUR_BLIND.len() - 1)];
+    for p in seen.d.chunks_exact_mut(4) {
+        let lit = [p[0], p[1], p[2]].map(|v| srgb_to_linear(f32::from(v) / 255.0));
+        for (out, row) in p.iter_mut().zip(m) {
+            *out = BlendSpace::Linear.encode(row[0] * lit[0] + row[1] * lit[1] + row[2] * lit[2]);
+        }
+    }
+    Made::Picture(seen, None)
+}
+
+/// Colours are counted up to this many.
+const MOST_COLOURS: usize = 100_000;
+
+/// A picture's size, print size, colours and see-through part.
+pub(super) fn info(p: &Pic) -> Made {
+    use crate::util::text::pl;
+    let (w, h) = (p.w, p.h);
+    let centimetres = |pixels: u32| pixels as f32 / p.dpi.max(1) as f32 * 2.54;
+    let mut colours = std::collections::HashSet::new();
+    let mut clear = 0usize;
+    for q in p.rgba.as_chunks::<4>().0 {
+        if q[3] < 255 {
+            clear += 1;
+        }
+        if q[3] > 0 && colours.len() <= MOST_COLOURS {
+            colours.insert([q[0], q[1], q[2]]);
+        }
+    }
+    let colours = match colours.len() {
+        n if n > MOST_COLOURS => format!("Over {MOST_COLOURS} colours"),
+        n => pl(format!("{n} colour(s)")),
+    };
+    let part = clear as f32 / (w as f32 * h as f32).max(1.0) * 100.0;
+    let see_through = match clear {
+        0 => "Nothing see-through".to_string(),
+        _ if part < 1.0 => "Under 1% see-through".to_string(),
+        _ => format!("{part:.0}% see-through"),
+    };
+    // Old graphics cards and some texture compression want both sides to be powers of two.
+    let power = if w.is_power_of_two() && h.is_power_of_two() { "Power-of-two size" } else { "Not a power-of-two size" };
+    Made::Facts(vec![
+        format!("{w} × {h} pixels"),
+        format!("{:.1} × {:.1} cm at {} dpi", centimetres(w), centimetres(h), p.dpi),
+        colours,
+        see_through,
+        power.to_string(),
+    ])
 }
 
 fn blank(p: &Pic) -> bool {

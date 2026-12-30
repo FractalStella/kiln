@@ -869,18 +869,6 @@ impl Shell {
                     }
                     continue;
                 }
-                "animate" => {
-                    let file = std::path::PathBuf::from(&payload);
-                    if let Some(m) = suite::module("model") {
-                        self.switch_to(Some(m));
-                    }
-                    if let Some(i) = self.tabs.iter().position(|t| t.id() == "model") {
-                        self.cur = i;
-                        self.open_path(file);
-                        notify(Level::Info, "The clip is in Model as a new figure. Press Animate to edit its keys");
-                    }
-                    continue;
-                }
                 "jam" => {}
                 _ => continue,
             }

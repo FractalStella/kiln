@@ -76,7 +76,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Tooltip | `ui::tip`: `steady`, `steady_at`, `card`, `titled`, `code`, `with_pointer` (why a drag can't land), `left_at` (the same, left after a refused drop); text only is egui's `on_hover_text` | same |
 | Scrolling list | `theme::scroll_list`; `theme::bars_beside(ui)` before an area that scrolls sideways | same |
 | **Lists and work areas** | | |
-| Library to pick from (tiles, names) | `ui::list_view`; `picture_tile` for a portrait tile with its whole name under it, `picture_cell` for a wide picture with a name and a line under it | same |
+| Library to pick from (tiles, names) | `ui::list_view`; `picture_cell` for a wide picture with a name and a line under it | same |
 | The user's own things in order: layers, tree, outliner | `ui::tree_list::Row` (eye, fold, picture, name, lock, marks, `column` for a quiet word such as the type, `under` for a small second line, `inset`); `tree_list::picture` for a layer's small picture | same |
 | An answer worked out on another thread | `auto_export`: `look_up` for what is only shown, `start` for work that must finish before Kiln closes (one at a time); `Pending` holds it, `done` takes it | Code, Model; others still have their own channels |
 | Small pictures of files, made in the background | `ui::thumbs`, being built (2.22) | the module's own cache, no new one |
@@ -129,7 +129,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
   - `host/`: the GDScript half of Forge's host, answering Forge's commands in the engine process.
   - `tools/`: one-shot headless scripts (model conversion, WebP, mod signing, the GDScript checker).
   - `export/`: scripts Kiln writes into exported Godot projects; `export/web/` holds the web export pages.
-- `assets/`: art and data built into Kiln: wallpapers, fonts (KilnIcons holds every icon, rebuilt with tools/build_icon_font.py), help text, Pose's body models, the Kiln logo (the only source of every app icon), licence texts, home card pictures, the GitHub app id.
+- `assets/`: art and data built into Kiln: wallpapers, fonts (KilnIcons holds every icon, rebuilt with tools/build_icon_font.py), help text, the Kiln logo (the only source of every app icon), licence texts, home card pictures, the GitHub app id.
 - `tests/unit/`: tests, mirroring `src/`.
 - `tools/`: scripts (docs/tools.md).
 - `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, beta.yml (on request) and stable.yml (on a merge into main) build releases with kiln_builds.yml and test them with engine_tests.yml (docs/releasing.md).
@@ -288,14 +288,14 @@ GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging 
 
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
-- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
+- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`) draws and drags its own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
 - View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
-- Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
+- Then the leftovers already in docs/status/tasks.md (shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)
 - Timelines with their own time-to-x maths: `music/arrange.rs`. It moves onto `ui::timeline` (Rig, the 3D Animate mode, Cut, and Forge's animation and cutscenes are on it).
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys` (all of Rig's keys), `cut/model.rs`. One generic key track in `ui::timeline`.
-- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share the kit's property rows (Shared pieces, above).
+- Inspectors: `rig2d/inspector.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `dialogue`: share the kit's property rows (Shared pieces, above).
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
@@ -304,7 +304,7 @@ GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging 
 ## Order
 1. `util` helpers (small, proves the pattern).
 2. `Language` trait and registry, then the Code vs Forge merges, one row at a time.
-3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge, Pose, Rooms onto it.
+3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge onto it.
 4. The other modules onto `ui::timeline`, one at a time.
 5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
 Each step: compile, commit, update this note (delete finished lines).

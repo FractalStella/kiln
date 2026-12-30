@@ -132,20 +132,6 @@ pub(super) const TABS: &[TabDef] = &[
     },
     TabDef { id: "tiles", title: "Tiles", needs: None, blurb: "2D tile maps", make: |_, _| crate::modules::tiles::tabs::tiles::new() },
     TabDef {
-        id: "rooms",
-        title: "Rooms",
-        needs: None,
-        blurb: "Room backgrounds for visual novels",
-        make: |_, _| crate::modules::model::tabs::rooms::new(),
-    },
-    TabDef {
-        id: "pose",
-        title: "Pose",
-        needs: None,
-        blurb: "Posing stage with a mannequin",
-        make: |_, _| crate::modules::model::tabs::pose::new(),
-    },
-    TabDef {
         id: "foley",
         title: "Sounds",
         needs: None,

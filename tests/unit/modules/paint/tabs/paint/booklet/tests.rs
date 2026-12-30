@@ -69,3 +69,11 @@ fn every_kind_of_file_is_written() {
         }
     }
 }
+
+#[test]
+fn loose_pages_are_numbered_and_many_names_are_shortened() {
+    let names = super::page_names("book", 8);
+    assert_eq!(names.first().map(String::as_str), Some("book 001.png"));
+    assert_eq!(super::names_line(&names), "book 001.png … book 008.png (8 files)");
+    assert_eq!(super::names_line(&names[..2]), "book 001.png, book 002.png");
+}

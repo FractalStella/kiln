@@ -166,6 +166,7 @@ impl Paint {
             // Two pictures in one, the second below the first.
             (_, Some(Made::Compare(img))) => (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32 * 0.5,
             (_, Some(Made::Print(lines))) => lines.len() as f32 * LINE,
+            (_, Some(Made::Facts(lines))) => lines.len() as f32 * LINE,
             (_, None) => EMPTY,
         }
     }
@@ -401,6 +402,12 @@ impl Paint {
             Some(Made::Compare(_)) => {
                 if let Some(t) = self.joined.nodes.texture(node.id) {
                     self.compare_body(ui, painter, node, room, t.id(), k);
+                }
+            }
+            Some(Made::Facts(lines)) => {
+                for (row, said) in lines.iter().enumerate() {
+                    let y = room.top() + (row as f32 + 0.5) * LINE * k;
+                    line(pos2(room.left(), y), egui::Align2::LEFT_CENTER, said, theme::TEXT, room.width());
                 }
             }
             Some(Made::Print(lines)) => {

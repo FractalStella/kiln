@@ -172,7 +172,7 @@ pub(super) fn adjusted(rgba: &[u8], grey: bool, contrast: f32) -> std::borrow::C
         .flat_map(|c| {
             let mut rgb = [c[0] as f32, c[1] as f32, c[2] as f32];
             if grey {
-                rgb = [(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]).floor(); 3];
+                rgb = [f32::from(crate::util::color::value_of([c[0], c[1], c[2]])); 3];
             }
             [tone(rgb[0]), tone(rgb[1]), tone(rgb[2]), c[3]]
         })

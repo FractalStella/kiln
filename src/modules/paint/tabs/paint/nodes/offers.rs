@@ -257,13 +257,21 @@ pub static GROUPS: &[Group] = &[
     Group {
         name: "Check and note",
         icon: "eye",
-        what: "Greyscale, mirror, compare",
+        what: "Values, silhouette, colours, info",
         offers: &[
             node(Kind::Compare, "Two pictures with a line to drag", "compare split viewer difference"),
-            pick(Kind::Check, 0, "See only light and dark", "eye", "values black and white viewer check view"),
+            pick(Kind::Check, 0, "How light each colour looks", "eye", "values greyscale black and white luminance viewer check view"),
             pick(Kind::Check, 1, "How much dark, middle and light", "rows", "values notan three tones viewer check view"),
             pick(Kind::Check, 2, "Find mistakes with fresh eyes", "mirror_h", "flip mirrored viewer check view"),
             pick(Kind::Check, 3, "Squint: does it still read?", "fog", "squint blurred viewer check view"),
+            pick(Kind::Check, 4, "Is the shape clear in black?", "silhouette", "shape outline readability viewer check view"),
+            pick(Kind::Check, 5, "Where the colour is strongest", "saturation", "chroma vivid viewer check view"),
+            node(
+                Kind::ColourBlind,
+                "See it as colour-blind people do",
+                "colour blindness deuteranopia protanopia tritanopia accessibility",
+            ),
+            node(Kind::Info, "Size, print size and colours", "information dimensions resolution dpi count power of two"),
             node(Kind::Match, "How alike the colours of pages are", "colour match consistency"),
             node(Kind::Print, "What to fix before printing", "booklet dpi bleed"),
             node(Kind::Note, "Words beside a canvas", "comment text sticky"),

@@ -261,6 +261,8 @@ pub(super) struct Canvases {
     pub(super) export_pick: (exporting::Out, u8, file_formats::ExportColour, u32),
     /// Whether an exported booklet keeps every pixel, at the cost of a larger file.
     pub(super) export_lossless: bool,
+    /// Whether a booklet's PNG pages go into one ZIP file.
+    pub(super) export_zip: bool,
     /// The name typed in the Export card, and the canvas it is for.
     pub(super) export_name: Option<(u32, String)>,
 }
