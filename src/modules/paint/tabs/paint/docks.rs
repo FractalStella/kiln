@@ -238,7 +238,7 @@ const LEAST_LIST_ROWS: f32 = 3.0;
 const LEAST_BRUSH_ROWS: f32 = 6.0;
 /// In a column too short for every dock, few brushes in view beat a folded list.
 const TIGHT_BRUSH_ROWS: f32 = 3.0;
-/// The fixed rows above the Layers list: blend and opacity, then the switches.
+/// The fixed rows above the Layers list: blend and opacity, then the switches. The actions row is `size::FOOTER`.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The lines of the Timelapse dock that stay in view at its least.
 const TIMELAPSE_ROWS: f32 = 3.0;
