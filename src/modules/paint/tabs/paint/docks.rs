@@ -102,10 +102,18 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
     t
 }
 
-/// The mockup's layout (paint-redesign/docks/docks_after_1600.png): one right column of Colour, Brushes and Layers;
-/// the Game preview family, Quick access and Frames start hidden and come back from the Docks menu.
+/// The tabs of the lower dock in the default layout, Layers in front.
+const LOWER_TABS: [&str; 7] = ["layers", "brushes", "history", "navigator", "timelapse", "fill", "effects"];
+
+/// One right column of two docks (owner, 2026-12-30: four packed it at 150 %): Colour, and under it everything else
+/// as tabs. The Game preview, Quick access and Frames start hidden and come back from the Docks menu.
 pub(super) fn default_tree() -> Tree {
-    layout(&[], &[0, 1, 2], &[], &[3, 4, FRAMES])
+    let mut t = Tree::default();
+    let dock = column(vec![family(0), Node::tabs(&LOWER_TABS)], &[1.0, 1.0]);
+    t.set_edge(Side::Right, dock, crate::theme::size::DOCK_SIDE.default);
+    let hidden = ["preview", FAMILIES[4][0], FAMILIES[FRAMES][0]];
+    t.hidden = hidden.iter().map(|p| p.to_string()).collect();
+    t
 }
 
 fn preset(name: &str, layout: Layout) -> Workspace {
