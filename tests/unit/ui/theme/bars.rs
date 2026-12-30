@@ -282,3 +282,29 @@ fn a_dragged_rail_that_does_not_fit_draws_each_frame_once() {
         assert_eq!(out.platform_output.num_completed_passes, 1);
     }
 }
+
+/// At 150 % the two columns of a rail came out as one, in a strip two buttons wide with the last tools cut off.
+#[test]
+fn two_rail_columns_stand_side_by_side_at_every_interface_size() {
+    for zoom in [1.0, 1.25, 1.4, 1.5] {
+        let ctx = egui::Context::default();
+        ctx.set_zoom_factor(zoom);
+        ctx.data_mut(|d| d.insert_persisted(rail_chosen_id("t"), 2usize));
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 300.0));
+        let mut spots = vec![];
+        for _ in 0..3 {
+            let raw = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let width = rail_width(ui.ctx(), "t");
+                let strip = Rect::from_min_size(ui.max_rect().min, vec2(width, ui.max_rect().height()));
+                let two = |ui: &mut egui::Ui, _: usize| {
+                    let size = vec2(size::TOOL_BUTTON, size::TOOL_BUTTON);
+                    spots = (0..2).map(|_| ui.allocate_exact_size(size, egui::Sense::hover()).0.min).collect();
+                };
+                ui.scope_builder(egui::UiBuilder::new().max_rect(strip), |ui| rail(ui, "t", 0.0, two, |_| {}));
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(spots[0].y, spots[1].y, "at {zoom}: {spots:?}");
+    }
+}
