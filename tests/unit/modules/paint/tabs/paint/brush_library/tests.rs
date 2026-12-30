@@ -81,6 +81,7 @@ fn a_press_on_a_star_in_the_brushes_dock_makes_the_brush_a_favourite() {
         h.run_steps(2);
     }
     eprintln!("DBG end before={before} after={:?}", h.state().0.brushes.brush_shelf.favourites);
+    panic!("DBG show the output");
 }
 
 #[test]
@@ -104,4 +105,5 @@ fn a_press_on_a_star_of_one_tile_stars_it() {
         h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
         h.run_steps(2);
     }
+    panic!("DBG show the output");
 }
