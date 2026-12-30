@@ -28,7 +28,10 @@ pub struct Pointer {
 impl Pointer {
     /// The sample for the window being drawn.
     pub fn of(ctx: &Context) -> Pointer {
-        let sample = ctx.data(|d| d.get_temp::<Sample>(sample_id(ctx.viewport_id()))).unwrap_or_default();
+        // Asked before `data`, never inside it: both lock the context, and Kiln froze for good when the pen's thread asked
+        // for a repaint between the two.
+        let id = sample_id(ctx.viewport_id());
+        let sample = ctx.data(|d| d.get_temp::<Sample>(id)).unwrap_or_default();
         Pointer { pos: sample.exact, speed: sample.speed }
     }
 }

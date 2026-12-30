@@ -127,3 +127,60 @@ fn a_drag_starts_where_the_button_went_down_and_its_steps_add_up() {
     }
     assert_eq!((from, way), (Some(press_at), egui::vec2(80.0, 70.0)));
 }
+
+/// The drawing thread asks for the pointer while another thread keeps changing the context, as the pen's thread does
+/// when it asks for a repaint. Asking the context again inside one of its closures froze Kiln here (2026-12-30).
+#[test]
+fn asking_for_the_pointer_never_waits_on_the_pen_thread() {
+    use std::sync::{Arc, atomic, mpsc};
+    let (ctx, stop) = (Context::default(), Arc::new(atomic::AtomicBool::new(false)));
+    let (pen, pen_stop) = (ctx.clone(), stop.clone());
+    std::thread::spawn(move || {
+        while !pen_stop.load(atomic::Ordering::Relaxed) {
+            pen.data_mut(|d| d.insert_temp(Id::NULL, 0_u8));
+        }
+    });
+    let (done, finished) = mpsc::channel();
+    std::thread::spawn(move || {
+        for _ in 0..20_000 {
+            Pointer::of(&ctx);
+        }
+        let _ = done.send(());
+    });
+    let end = finished.recv_timeout(std::time::Duration::from_secs(60));
+    stop.store(true, atomic::Ordering::Relaxed);
+    assert!(end.is_ok(), "the two threads wait for each other");
+}
+
+/// Where `code` asks `ctx` or `ui` for something inside a closure that already holds the context's lock.
+fn locked_twice(code: &str) -> Vec<usize> {
+    let locks = regex::Regex::new(r"\.(data|input|memory|output|graphics|fonts|options)(_mut)?\((move )?\|[^|]*\|").unwrap();
+    // `Ui::layer_id` reads the Ui's own field, not the context.
+    let again = regex::Regex::new(r"\b(ctx|ui)(\(\))?\s*\.\s*(\w+)").unwrap();
+    locks
+        .find_iter(code)
+        .filter(|m| {
+            let mut depth = 1;
+            let end = code[m.end()..].find(|c| {
+                depth += i32::from(c == '(') - i32::from(c == ')');
+                depth == 0
+            });
+            let body = &code[m.end()..end.map_or(code.len(), |e| m.end() + e)];
+            again.captures_iter(body).any(|c| &c[3] != "layer_id")
+        })
+        .map(|m| code[..m.start()].lines().count())
+        .collect()
+}
+
+#[test]
+fn no_context_closure_asks_the_context_again() {
+    assert_eq!(locked_twice("let a = 1;\nctx.data(|d| d.get(key(ctx.viewport_id())));"), [2]);
+    assert!(locked_twice("let v = ctx.viewport_id();\nctx.data(|d| d.get(key(v))); ctx.input(|i| i.time);").is_empty());
+    let mut files = Vec::new();
+    crate::ui::theme::type_scale_tests::walk(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")), &mut files);
+    let found: Vec<String> = files
+        .iter()
+        .flat_map(|f| locked_twice(&std::fs::read_to_string(f).unwrap()).into_iter().map(move |line| format!("{}:{line}", f.display())))
+        .collect();
+    assert!(found.is_empty(), "read what you need from the context before its closure, or Kiln can freeze:\n{}", found.join("\n"));
+}
