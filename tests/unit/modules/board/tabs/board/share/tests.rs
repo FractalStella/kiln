@@ -114,11 +114,11 @@ fn a_board_that_goes_takes_its_page_along() {
 #[test]
 fn a_copy_of_a_board_is_not_public() {
     let mut b = full();
-    public(&mut b, "one");
+    public(&mut b, "its page");
     b.new_board(Some(0));
     assert_eq!(b.doc.boards[1].share, Share::default());
     let file = files::own_file(b.doc.boards[0].clone(), 0, &b.imgs);
-    assert!(!String::from_utf8_lossy(&file[0].1).contains("one\""));
+    assert!(!String::from_utf8_lossy(&file[0].1).contains("its page"));
 }
 
 #[test]
