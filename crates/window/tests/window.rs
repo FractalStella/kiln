@@ -632,4 +632,13 @@ fn a_message_is_seen_while_the_user_is_in_another_program() {
     kiln.window().say(Level::Warning, "That is no picture");
     kiln.step();
     assert!(kiln.shows("That is no picture"));
+    // One about a panel in a window of its own is seen there, and here once that window is closed.
+    let panel = egui::ViewportId::from_hash_of("panel");
+    kiln.harness.input_mut().viewports.entry(panel).or_default().focused = Some(false);
+    kiln.window().warn_in(panel, "Nor is that", None);
+    kiln.step();
+    assert!(!kiln.shows("Nor is that") && !kiln.shows("That is no picture"));
+    kiln.harness.input_mut().viewports.remove(&panel);
+    kiln.step();
+    assert!(kiln.shows("Nor is that"));
 }

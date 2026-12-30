@@ -167,6 +167,11 @@ impl KilnWindow {
         self.messages.say(Level::Error, words, Some(why.to_string()));
     }
 
+    /// Warns about something that happened in this window. `why` is what the system said, for the page Messages.
+    pub fn warn_in(&mut self, window: ViewportId, words: impl Into<String>, why: Option<String>) {
+        self.messages.say_in(window, Level::Warning, words.into(), why);
+    }
+
     /// Does something from outside a frame: the file that Kiln was started with.
     pub fn do_it(&mut self, request: Request, ctx: &Context) {
         self.run(request, ctx, None);
@@ -471,13 +476,7 @@ impl KilnWindow {
             self.show_renaming(ctx);
             self.ask_left(ctx);
         }
-        // In the window that the user is in. In the main one when that is another program, such as the one something was
-        // dragged from.
-        let is_here = ctx.input(|i| {
-            let in_kiln = i.raw.viewports.values().any(|window| window.focused == Some(true));
-            if in_kiln { i.viewport().focused == Some(true) } else { place.is_none() }
-        });
-        if !self.page_of_messages && is_here {
+        if !self.page_of_messages && self.messages.is_here(ctx) {
             match self.messages.show_note(ctx) {
                 Some(crate::messages::Pressed::OpenPage) => (self.page_of_messages, self.over) = (true, place),
                 Some(crate::messages::Pressed::Close) | None => {}

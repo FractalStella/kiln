@@ -70,9 +70,9 @@ fn a_path_or_a_list_of_files_gives_the_files_themselves() {
 #[test]
 fn what_is_no_picture_is_refused_in_words() {
     let folder = tempfile::tempdir().unwrap();
-    assert!(files(Dropped::Text("just words".into()), folder.path()).unwrap_err().contains("Drop a picture"));
+    assert!(files(Dropped::Text("just words".into()), folder.path()).unwrap_err().words.contains("Drop a picture"));
     let page = Dropped::Picture { bytes: b"<html>".to_vec(), name: String::new() };
-    assert!(files(page, folder.path()).unwrap_err().contains("not a picture"));
+    assert!(files(page, folder.path()).unwrap_err().words.contains("not a picture"));
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0, "nothing is left");
 }
 

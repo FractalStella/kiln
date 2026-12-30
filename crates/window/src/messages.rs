@@ -1,6 +1,7 @@
 //! What Kiln tells the user: a note at the bottom for some seconds, and a page with everything it said since it started.
 use egui::{
-    Align, Align2, Area, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modifiers, Order, RichText, ScrollArea, Sense, Ui, vec2,
+    Align, Align2, Area, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modifiers, Order, RichText, ScrollArea, Sense, Ui,
+    ViewportId, vec2,
 };
 use kiln_base::time::{ago, unix_now};
 use kiln_controls::{Button, button, by_hand, message};
@@ -88,6 +89,8 @@ impl Message {
 pub struct Messages {
     list: Vec<Message>,
     note: Option<(Message, Instant)>,
+    /// The window that the note is about, when it is about one.
+    about: Option<ViewportId>,
 }
 
 /// What the user did with a note or the page.
@@ -114,8 +117,29 @@ impl Messages {
         self.list.insert(0, message.clone());
         self.list.truncate(KEPT);
         if level.is_trouble() || self.note().is_none_or(|note| !note.level.is_trouble()) {
-            self.note = Some((message, Instant::now() + level.stays()));
+            (self.note, self.about) = (Some((message, Instant::now() + level.stays())), None);
         }
+    }
+
+    /// Adds one about something that happened in this window.
+    pub(crate) fn say_in(&mut self, window: ViewportId, level: Level, words: String, details: Option<String>) {
+        self.say(level, words.clone(), details);
+        if self.note().is_some_and(|note| note.words == words) {
+            self.about = Some(window);
+        }
+    }
+
+    /// Whether the note belongs in the window that is drawn: the one that the user is in. While that is another program,
+    /// such as the one something was dragged from, it is the window that the note is about, or else the main one.
+    pub(crate) fn is_here(&self, ctx: &Context) -> bool {
+        ctx.input(|i| {
+            let windows = &i.raw.viewports;
+            if windows.values().any(|window| window.focused == Some(true)) {
+                return i.viewport().focused == Some(true);
+            }
+            let about = self.about.filter(|window| windows.contains_key(window));
+            i.raw.viewport_id == about.unwrap_or(ViewportId::ROOT)
+        })
     }
 
     /// Draws the note at the bottom, over the status bar's edge. It stays while the pointer is on it.

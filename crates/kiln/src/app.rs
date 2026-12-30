@@ -81,8 +81,8 @@ impl App {
     pub fn show(&mut self, ui: &mut Ui, took: Option<f32>) {
         let ctx = ui.ctx().clone();
         let failures = self.input.as_ref().map(|input| input.get().failures());
-        for words in failures.unwrap_or_default() {
-            self.window.say(Level::Warning, words);
+        for (window, failure) in failures.unwrap_or_default() {
+            self.window.warn_in(window, failure.words, failure.why);
         }
         self.window.show(ui);
         self.timings.show(&ctx, took);

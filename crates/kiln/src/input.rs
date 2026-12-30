@@ -4,7 +4,7 @@
 use eframe::wgpu::rwh::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use eframe::{CreationContext, window_surfaces};
 use egui::{Context, DroppedFile, DroppedFileHandle, Event, HoveredFile, RawInput, ViewportId};
-use kiln_saving::brought;
+use kiln_saving::brought::{self, Failure};
 use kiln_settings::folders::Folders;
 use kiln_system::drops::{Drag, Dropped, Drops};
 use kiln_system::pen::{PenFrame, Pens};
@@ -33,12 +33,12 @@ pub struct Input {
     /// The files of what was dropped, made beside the window.
     files: (Sender<Made>, Receiver<Made>),
     folder: PathBuf,
-    failures: Vec<String>,
+    failures: Vec<(ViewportId, Failure)>,
     is_watched: bool,
 }
 
 /// The files of what was dropped on a window, or why there are none.
-type Made = (ViewportId, Result<Vec<PathBuf>, String>);
+type Made = (ViewportId, Result<Vec<PathBuf>, Failure>);
 
 /// What waits for a window.
 #[derive(Default)]
@@ -114,15 +114,16 @@ impl Input {
                 Drag::Gone => self.over = None,
                 Drag::Dropped(dropped) => self.make_files(ctx, window, dropped),
                 Drag::Unreadable => {
-                    self.failures
-                        .push("What was dropped could not be read. It is too big, or the program it came from does not answer".into());
+                    let words = "What was dropped could not be read. Save it as a file, then drop the file";
+                    let why = Some("It is too big, or the program it came from does not answer".into());
+                    self.failures.push((window, Failure { words, why }));
                 }
             }
         }
         for (window, made) in self.files.1.try_iter() {
             match made {
                 Ok(files) => self.waiting.entry(window).or_default().files.extend(files),
-                Err(why) => self.failures.push(why),
+                Err(failure) => self.failures.push((window, failure)),
             }
         }
     }
@@ -164,8 +165,8 @@ impl Input {
         absorb(ctx, raw);
     }
 
-    /// What went wrong since the last call, in words for the user.
-    pub fn failures(&mut self) -> Vec<String> {
+    /// What went wrong since the last call, and in which window.
+    pub fn failures(&mut self) -> Vec<(ViewportId, Failure)> {
         std::mem::take(&mut self.failures)
     }
 }

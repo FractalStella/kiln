@@ -14,6 +14,15 @@ const MOST: u64 = 40 << 20;
 /// The longest name, in letters. Those on the web can be longer than a file's can.
 const LONGEST: usize = 60;
 
+/// Why there is no file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    /// For the user.
+    pub words: &'static str,
+    /// What the system said.
+    pub why: Option<String>,
+}
+
 /// What a text leads to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Link {
@@ -51,8 +60,9 @@ fn picture_in(page: &str) -> Option<String> {
 }
 
 /// The files that something stands for. Pixels are saved in a new folder in `folder`, and links are downloaded there. This
-/// can take a while: do it beside the window. The error is for the user.
-pub fn files(dropped: Dropped, folder: &Path) -> Result<Vec<PathBuf>, String> {
+/// can take a while: do it beside the window.
+pub fn files(dropped: Dropped, folder: &Path) -> Result<Vec<PathBuf>, Failure> {
+    let refuse = |words| Err(Failure { words, why: None });
     let (bytes, name) = match dropped {
         Dropped::Files(files) => return Ok(files),
         Dropped::Picture { bytes, name } => (bytes, name),
@@ -60,19 +70,18 @@ pub fn files(dropped: Dropped, folder: &Path) -> Result<Vec<PathBuf>, String> {
             Some(Link::Files(files)) => return Ok(files),
             Some(Link::Picture(bytes)) => (bytes, String::new()),
             Some(Link::Web(address)) => (download(&address)?, name_in(&address)),
-            None => return Err("Kiln can't use what was dropped. Drop a picture, or a link to one".into()),
+            None => return refuse("Kiln cannot use what was dropped. Drop a picture, or a link to one"),
         },
     };
     let Ok(kind) = image::guess_format(&bytes) else {
-        return Err("What was dropped is not a picture. On a web page, drag the picture itself, not its link".into());
+        return refuse("What was dropped is not a picture. On a web page, drag the picture itself, not its link");
     };
     let name = Path::new(&name).file_stem().map(|name| name.to_string_lossy()).unwrap_or_default();
     let name: String = name.chars().take(LONGEST).collect();
     let name = kiln_base::text::file_name(&name, "Dropped picture");
     let ending = kind.extensions_str().first().copied().unwrap_or("png");
-    save(folder, &format!("{name}.{ending}"), &bytes)
-        .map(|file| vec![file])
-        .map_err(|e| format!("The dropped picture could not be saved: {e}"))
+    let words = "The dropped picture could not be saved. Save it from the browser, then drop the file";
+    save(folder, &format!("{name}.{ending}"), &bytes).map(|file| vec![file]).map_err(|e| Failure { words, why: Some(e.to_string()) })
 }
 
 /// Saves a file in a new folder, so that two of the same name never meet.
@@ -84,10 +93,9 @@ fn save(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
 }
 
 /// Gets what is at this address.
-fn download(address: &str) -> Result<Vec<u8>, String> {
-    let why = |e: &dyn ToString| {
-        format!("The dropped picture could not be downloaded. Save it from the browser, then drop the file. {}", e.to_string())
-    };
+fn download(address: &str) -> Result<Vec<u8>, Failure> {
+    let words = "The dropped picture could not be downloaded. Save it from the browser, then drop the file";
+    let why = |e: &dyn ToString| Failure { words, why: Some(e.to_string()) };
     let folder = tempfile::tempdir().map_err(|e| why(&e))?;
     let file = folder.path().join("picture");
     // Nearly every site has the safe address too, and Kiln takes no file over the other.
