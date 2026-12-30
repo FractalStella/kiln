@@ -1108,13 +1108,7 @@ impl Context {
                 output.platform_output.request_discard_reasons.clear();
             });
 
-            let taken = new_input.take();
-            for e in &taken.events {
-                if !matches!(e, crate::Event::PointerMoved(_) | crate::Event::MouseMoved(_)) {
-                    eprintln!("PRESSLOG t={:?} input {e:?}", taken.time);
-                }
-            }
-            self.begin_pass(taken);
+            self.begin_pass(new_input.take());
             run_ui(self);
             output.append(self.end_pass());
             debug_assert!(
@@ -1126,7 +1120,6 @@ impl Context {
             if !output.platform_output.requested_discard() {
                 break; // no need for another pass
             }
-            eprintln!("PRESSLOG pass thrown away: {:?}", output.platform_output.request_discard_reasons);
 
             if max_passes <= output.platform_output.num_completed_passes {
                 log::debug!(

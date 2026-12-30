@@ -109,15 +109,6 @@ impl Paint {
         let act = self.tiles(ui, &view, mode, &shown, searching);
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
-        if let Some(a) = &act {
-            let kind = match a {
-                Act::Pick(_) => "pick",
-                Act::Star(_) => "star",
-                Act::Move(..) => "move",
-                Act::Row(..) => "row menu",
-            };
-            eprintln!("PRESSLOG act {kind}");
-        }
         match act {
             Some(Act::Pick(b)) => self.pick_brush(b),
             Some(Act::Star(uuid)) => {
@@ -133,14 +124,7 @@ impl Paint {
     }
 
     pub(super) fn change_shelf(&mut self, change: impl FnOnce(&mut library::Shelf)) {
-        let saved = self.brushes.brush_shelf.change(change);
-        eprintln!(
-            "PRESSLOG save {:?} favourites={} folder={:?}",
-            saved.as_ref().map(|_| ()),
-            self.brushes.brush_shelf.favourites.len(),
-            library::dir()
-        );
-        if let Err(e) = saved {
+        if let Err(e) = self.brushes.brush_shelf.change(change) {
             notify(Level::Error, format!("Could not save the brush order: {e:#}"));
         }
     }
@@ -353,15 +337,7 @@ fn tile(
     // Only the star or the tool column keeps such a brush in the list.
     let leaves = if retired { ". It is from Kiln's earlier set and leaves this list unless it is pinned" } else { "" };
     let tip = if star { format!("Take {} out of Favourites{leaves}", b.name) } else { format!("Keep {} in Favourites", b.name) };
-    let s = s.on_hover_text(tip);
-    let edge = ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released());
-    if edge && ui.rect_contains_pointer(star_rect) || s.clicked() {
-        eprintln!(
-            "PRESSLOG star {} rect={star_rect:?} row={:?} id={:?} hovered={} down_on={} clicked={} row_clicked={} enabled={}",
-            b.name, r.rect, s.id, s.hovered(), s.is_pointer_button_down_on(), s.clicked(), r.clicked(), ui.is_enabled()
-        );
-    }
-    if s.clicked() {
+    if s.on_hover_text(tip).clicked() {
         return Some(Act::Star(b.uuid.clone()));
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
