@@ -514,7 +514,6 @@ fn hostile_files() {
     println!("HOSTILE DONE");
 }
 #[test]
-#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn opening_a_second_file_keeps_its_own_pictures() {
     let (ctx, _rs, mut app, mut frame) = setup();
     let dir = std::env::temp_dir().join(format!("kiln_clash_{}", std::process::id()));
@@ -544,8 +543,16 @@ fn opening_a_second_file_keeps_its_own_pictures() {
         assert!(app.open_project(path, true), "{name} did not open");
         let held = app.shared.textures.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("{name} lost its picture"));
         assert!(held.rgba.iter().all(|v| *v == colour), "{name} shows another file's picture");
+        assert_eq!(app.shared.textures.len(), 1, "{name} kept the previous file's canvases");
         assert_eq!(app.project_path.as_deref(), Some(path.as_path()));
     }
+    // Saving what was opened second writes its own canvas only.
+    assert!(app.open_project(&second, true));
+    app.quiet_save = true;
+    assert!(app.save_to(second.clone()));
+    let saved = crate::project::pack::load(&second).expect("the saved file").entries;
+    let list: serde_json::Value = serde_json::from_slice(&saved["shared.json"]).expect("its textures");
+    assert_eq!(list["textures"].as_array().map(Vec::len), Some(1), "the save took another file's canvases");
     app.open.push(suite::module("model").unwrap());
     assert!(app.open_project(&second, true), "the second file did not open beside another module");
     for (colour, name) in [(40u8, "grass"), (200, "stone")] {

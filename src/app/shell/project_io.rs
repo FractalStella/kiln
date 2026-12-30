@@ -581,7 +581,8 @@ impl Shell {
             crate::sfx::bank().load_entries(&all);
         }
         let alone = self.alone();
-        let replace = reset && alone && renumber::textures_clash(&self.shared, &all);
+        // Alone, the file takes the place of what was held: kept canvases would be saved into it by the next Save.
+        let replace = reset && alone;
         if !replace {
             renumber::renumber(&self.shared, &mut all);
         }
