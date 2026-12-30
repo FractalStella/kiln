@@ -69,7 +69,8 @@ pub struct Host<'a> {
     pub column: size::DockSize,
     /// A top or bottom edge row.
     pub row: size::DockSize,
-    /// Width of columns the module keeps at the edge (a tool column), for the adaptive plan.
+    /// Width of a column the module draws at the edge before its docks (a tool column). `show` gets the room beside
+    /// it; the work area's share counts it.
     pub fixed: f32,
 }
 
@@ -249,7 +250,8 @@ impl Host<'_> {
         let (left, left_min) = span(Side::Left);
         let (right, right_min) = span(Side::Right);
         let need = Need {
-            width: room.x,
+            // `room` starts beside the fixed column; the work area's share is of the window with it.
+            width: room.x + if hidden { 0.0 } else { self.fixed },
             fixed: if hidden { 0.0 } else { self.fixed },
             left,
             right,
