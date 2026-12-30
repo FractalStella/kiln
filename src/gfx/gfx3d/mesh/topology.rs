@@ -41,6 +41,12 @@ pub struct Topology {
     pub edge_corners: Rows,
 }
 impl Topology {
+    /// The memory it takes.
+    pub(super) fn bytes(&self) -> usize {
+        let rows = [&self.point_edges, &self.point_corners, &self.edge_corners];
+        let numbers = self.corner_face.len() + rows.iter().map(|r| r.start.len() + r.items.len()).sum::<usize>();
+        numbers * size_of::<u32>()
+    }
     pub(super) fn of(m: &Mesh) -> Topology {
         let corners = |of: &[u32]| (0u32..).zip(of.to_vec()).map(|(c, i)| (i, c)).collect::<Vec<_>>();
         Topology {
@@ -50,6 +56,14 @@ impl Topology {
             edge_corners: Rows::new(m.edges.len(), corners(&m.corner_edge).into_iter()),
         }
     }
+}
+
+/// The corners at a point in order. Corner `i` lies between edge `i` and the one after it.
+pub struct Fan {
+    pub edges: Vec<u32>,
+    pub corners: Vec<u32>,
+    /// Whether the last corner is next to the first. An open fan has an edge more than corners.
+    pub closed: bool,
 }
 
 impl Mesh {
@@ -77,6 +91,39 @@ impl Mesh {
     /// Whether the surface ends at this edge.
     pub fn is_border(&self, edge: u32) -> bool {
         self.topology().edge_corners.row(edge).len() == 1
+    }
+
+    /// The faces around a point, one after the other. None when they do not make one fan: the surface touches itself
+    /// there, or has nothing.
+    pub fn fan(&self, point: u32) -> Option<Fan> {
+        let t = self.topology();
+        let corners = t.point_corners.row(point);
+        let before = |c: u32| {
+            let around = self.corners(t.corner_face[c as usize]);
+            let last = around.end as u32 - 1;
+            if c as usize == around.start { last } else { c - 1 }
+        };
+        // Each corner has an edge into the point and one out of it. The next corner comes in where this one goes out.
+        let into = |c: u32| self.corner_edge(before(c));
+        let after = |c: u32| corners.iter().copied().find(|n| into(*n) == self.corner_edge(c));
+        let first = corners.iter().copied().find(|c| !corners.iter().any(|b| self.corner_edge(*b) == into(*c)));
+        let start = first.or(corners.first().copied())?;
+        let mut fan = Fan { edges: vec![into(start)], corners: vec![start], closed: false };
+        while let Some(next) = after(fan.corners[fan.corners.len() - 1]) {
+            if next == start {
+                fan.closed = true;
+                break;
+            }
+            if fan.corners.len() == corners.len() {
+                return None;
+            }
+            fan.edges.push(into(next));
+            fan.corners.push(next);
+        }
+        if !fan.closed {
+            fan.edges.push(self.corner_edge(fan.corners[fan.corners.len() - 1]));
+        }
+        (fan.corners.len() == corners.len() && fan.edges.len() == t.point_edges.row(point).len()).then_some(fan)
     }
 
     /// The edges in line with this one: straight on where four edges meet, and along the border on a border.

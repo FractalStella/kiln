@@ -1655,6 +1655,7 @@ fn paint_brush(r: &mut Rig) -> String {
 /// reported a click.
 fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
     use crate::platform::tablet::{PenFrame, PenState, pen_events};
+    use crate::ui::dock::tree::{Node, Side, Tree};
     use egui_kittest::{Harness, kittest::Queryable};
     let mut r = rig();
     r.app.switch_to(suite::module("paint"));
@@ -1670,7 +1671,13 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
         // One pass per 60 Hz frame: at kittest's default step a tap held for four passes lasts a second, past
         // egui's longest click, and becomes a drag.
         .with_step_dt(1.0 / 60.0)
-        .with_context_setup(|ctx| theme::apply(ctx))
+        .with_context_setup(|ctx| {
+            theme::apply(ctx);
+            // Layers lies in front of Brushes in Paint's own layout.
+            let mut docks = Tree::default();
+            docks.set_edge(Side::Right, Node::tabs(&["brushes"]), theme::size::DOCK_SIDE.default);
+            crate::ui::dock::host::write(ctx, "paint", &docks);
+        })
         .allow_missing_glyphs()
         .with_accessibility_check(false)
         .build_ui_state(

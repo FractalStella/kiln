@@ -6,6 +6,12 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 - Blender (owner 2026-11-30, to revisit): an optional separate program for heavy jobs (normal-map bake today), offered as a download inside Kiln and never linked into it; its scripts are the only GPL part (tools/blender, shipped as kiln-blender-scripts.zip).
+
+## The new Model (hidden until step 8, docs/status/tasks.md)
+- `src/modules/model/doc.rs`. Every change to the scene goes through `doc::work::Work`, or undo and the unsaved mark miss it.
+- Selecting is a step of undo, as in Blender, but no unsaved work.
+- Its entries in a file (`model.json`, `shape/<number>.bin`) must not have the names of the old Model's while both exist.
+
 ## Target layout
 Left tool column, top header with mode (Object/Edit) + select modes, outliner top-right, properties (N-panel) right, viewport fills.
 

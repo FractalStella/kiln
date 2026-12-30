@@ -18,6 +18,40 @@ pub(super) fn sound(m: &Mesh) {
     assert_eq!(m.faults(), Vec::<String>::new());
 }
 
+/// Every edge has two faces, which run along it in opposite directions.
+#[track_caller]
+pub(super) fn closed(m: &Mesh) {
+    sound(m);
+    for e in 0..m.edges().len() as u32 {
+        let starts: Vec<u32> = m.topology().edge_corners.row(e).iter().map(|c| m.corner_point(*c)).collect();
+        assert!(starts.len() == 2 && starts[0] != starts[1], "edge {e} {:?} has faces starting at {starts:?}", m.edges()[e as usize]);
+    }
+}
+/// What a closed mesh holds.
+pub(super) fn volume(m: &Mesh) -> f32 {
+    m.triangles().corners.iter().map(|t| t.map(|c| m.point(m.corner_point(c)))).map(|[a, b, c]| a.cross(b).dot(c) / 6.0).sum()
+}
+pub(super) fn sizes(m: &Mesh) -> (usize, usize, usize) {
+    sound(m);
+    (m.points().len(), m.edges().len(), m.face_count())
+}
+pub(super) fn set<const N: usize>(pieces: [u32; N]) -> std::collections::BTreeSet<u32> {
+    pieces.into()
+}
+/// A UV map in which every corner's UV is its place, seen from above.
+pub(super) fn with_flat_uvs(mut m: Mesh) -> Mesh {
+    let uvs: Vec<[f32; 2]> = (0..m.corner_count() as u32).map(|c| m.point(m.corner_point(c))).map(|p| [p.x, p.z]).collect();
+    m.layer_mut(UV, "UVMap").copy_from_slice(&uvs);
+    m
+}
+#[track_caller]
+pub(super) fn uvs_fit(m: &Mesh) {
+    for (c, uv) in (0u32..).zip(m.layer(UV, "UVMap").unwrap()) {
+        let p = m.point(m.corner_point(c));
+        assert!((p.x - uv[0]).abs() + (p.z - uv[1]).abs() < 1e-4, "corner {c} at {p} has {uv:?}");
+    }
+}
+
 #[test]
 fn a_mesh_knows_its_parts() {
     let m = cube();

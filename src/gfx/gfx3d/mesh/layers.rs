@@ -69,6 +69,66 @@ pub const SMOOTH: Kind<bool> = Kind { role: Role::Smooth, plain: false };
 /// The face set that sculpting works by.
 pub const FACE_SET: Kind<i32> = Kind { role: Role::FaceSet, plain: 0 };
 
+/// Does something with the kind of a role, whatever type its values have.
+macro_rules! of_kind {
+    ($role:expr, $kind:ident => $do:expr) => {
+        match $role {
+            Role::Weight => {
+                let $kind = WEIGHT;
+                $do
+            }
+            Role::Shape => {
+                let $kind = SHAPE;
+                $do
+            }
+            Role::Mask => {
+                let $kind = MASK;
+                $do
+            }
+            Role::Seam => {
+                let $kind = SEAM;
+                $do
+            }
+            Role::Sharp => {
+                let $kind = SHARP;
+                $do
+            }
+            Role::Crease => {
+                let $kind = CREASE;
+                $do
+            }
+            Role::Bevel => {
+                let $kind = BEVEL;
+                $do
+            }
+            Role::Uv => {
+                let $kind = UV;
+                $do
+            }
+            Role::Pinned => {
+                let $kind = PINNED;
+                $do
+            }
+            Role::Colour => {
+                let $kind = COLOUR;
+                $do
+            }
+            Role::Material => {
+                let $kind = MATERIAL;
+                $do
+            }
+            Role::Smooth => {
+                let $kind = SMOOTH;
+                $do
+            }
+            Role::FaceSet => {
+                let $kind = FACE_SET;
+                $do
+            }
+        }
+    };
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Values {
     Flag(Arc<Vec<bool>>),
@@ -106,22 +166,24 @@ impl Layer {
     }
     /// The same layer for a changed mesh, whose pieces come from these pieces of the old one.
     pub(super) fn follow(&self, origins: &[Origin]) -> Layer {
-        let values = match self.role {
-            Role::Weight => gather(WEIGHT, &self.values, origins),
-            Role::Shape => gather(SHAPE, &self.values, origins),
-            Role::Mask => gather(MASK, &self.values, origins),
-            Role::Seam => gather(SEAM, &self.values, origins),
-            Role::Sharp => gather(SHARP, &self.values, origins),
-            Role::Crease => gather(CREASE, &self.values, origins),
-            Role::Bevel => gather(BEVEL, &self.values, origins),
-            Role::Uv => gather(UV, &self.values, origins),
-            Role::Pinned => gather(PINNED, &self.values, origins),
-            Role::Colour => gather(COLOUR, &self.values, origins),
-            Role::Material => gather(MATERIAL, &self.values, origins),
-            Role::Smooth => gather(SMOOTH, &self.values, origins),
-            Role::FaceSet => gather(FACE_SET, &self.values, origins),
-        };
+        let values = of_kind!(self.role, kind => gather(kind, &self.values, origins));
         Layer { role: self.role, name: self.name.clone(), values }
+    }
+}
+impl Role {
+    /// The layers of several meshes behind one another. Each says how many values it has, and those if it has the layer.
+    pub(super) fn line_up(self, parts: &[(usize, Option<&Values>)]) -> Values {
+        fn all<T: Value>(kind: Kind<T>, parts: &[(usize, Option<&Values>)]) -> Values {
+            let mut out = Vec::with_capacity(parts.iter().map(|p| p.0).sum());
+            for (count, values) in parts {
+                match values.and_then(T::read) {
+                    Some(v) => out.extend_from_slice(v),
+                    None => out.extend(std::iter::repeat_n(kind.plain, *count)),
+                }
+            }
+            T::store(out)
+        }
+        of_kind!(self, kind => all(kind, parts))
     }
 }
 fn gather<T: Value>(kind: Kind<T>, old: &Values, origins: &[Origin]) -> Values {

@@ -1,5 +1,6 @@
 //! What the renderer has to know about a scene. It asks for something large only when its key has changed.
 use super::{Material, Vertex};
+pub use crate::gfx::gfx3d::mesh::choice::Element;
 use crate::{
     gfx::gfx3d::{camera::Cam, environment::Env, lines::HelperGeo, mesh::Edge, view::ViewOpts},
     modules::SharedTex,
@@ -33,12 +34,6 @@ pub struct Marks {
     pub points: HashSet<u32>,
     pub edges: HashSet<Edge>,
     pub faces: HashSet<usize>,
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Element {
-    Point,
-    Edge,
-    Face,
 }
 
 /// The triangles of a thing, those of one material together.
