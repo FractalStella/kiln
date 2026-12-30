@@ -129,6 +129,19 @@ impl Board {
         if moved {
             let old = std::mem::replace(&mut self.doc, (*doc).clone());
             let to = self.places(&old);
+            // Its page would go for good, which nobody was asked and no redo brings back.
+            let public = old.boards.iter().enumerate().find(|(b, bd)| to(*b).is_none() && self.shares.follows(&bd.share.id));
+            if let Some((_, bd)) = public {
+                notify(Level::Warn, format!("“{}” is public, and this step would delete it. Stop sharing it first", bd.name));
+                let steps = &mut self.past.steps;
+                if redo {
+                    steps.undo(&mut doc)
+                } else {
+                    steps.redo(&mut doc)
+                };
+                self.doc = old;
+                return;
+            }
             // Boards stay in the live file they are in now, or in none.
             // One that comes back has the file it had, unless that was stopped or another board has it now.
             for bd in &mut self.doc.boards {
@@ -153,15 +166,13 @@ impl Board {
                 }
             }
             for (b, bd) in old.boards.iter().enumerate() {
-                match to(b) {
-                    Some(b) => {
-                        self.doc.boards[b].link.clone_from(&bd.link);
-                        self.doc.boards[b].share.clone_from(&bd.share);
-                        for c in self.doc.boards[b].columns.iter_mut().flat_map(|c| &mut c.cards) {
-                            c.hidden = card(bd, c.id).map_or(c.hidden, |was| was.hidden);
-                        }
+                // One that goes has no page that follows it, see above.
+                if let Some(b) = to(b) {
+                    self.doc.boards[b].link.clone_from(&bd.link);
+                    self.doc.boards[b].share.clone_from(&bd.share);
+                    for c in self.doc.boards[b].columns.iter_mut().flat_map(|c| &mut c.cards) {
+                        c.hidden = card(bd, c.id).map_or(c.hidden, |was| was.hidden);
                     }
-                    None => self.stop_page(&bd.share.id),
                 }
             }
             self.past.kept = Arc::new(self.doc.clone());

@@ -9,6 +9,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -90,8 +91,20 @@ class Boards(unittest.TestCase):
         self.assertEqual(self.ask("GET", picture)[0], 404, "a picture that was taken off is gone at once")
         self.assertEqual(self.ask("DELETE", here, key=new["key"])[0], 200)
         self.assertEqual(self.ask("GET", f"/b/{new['id']}")[0], 404)
-        for table in ("boards", "pictures"):
-            self.assertEqual(boards.db().execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
+        self.assertEqual(boards.db().execute("SELECT COUNT(*) FROM pictures").fetchone()[0], 0)
+        self.assertEqual(boards.db().execute("SELECT json, name, bytes FROM boards").fetchall(), [("{}", "", 0)])
+
+    def test_a_link_that_is_gone_is_never_used_again(self):
+        for taken_down, status in ((False, 404), (True, 410)):
+            new = self.share()
+            here = f"/api/boards/{new['id']}"
+            if taken_down:
+                boards.empty(new["id"], boards.TAKEN_DOWN)
+            self.assertEqual(self.ask("DELETE", here, key=new["key"])[0], 200)
+            self.assertEqual(self.ask("POST", here, board(), "stranger" * 8)[0], 401)
+            for method in ("POST", "PUT"):
+                self.assertEqual(self.ask(method, here, board(), new["key"])[0], status)
+            self.assertEqual(self.ask("GET", f"/b/{new['id']}")[0], status)
 
     def test_only_its_key_changes_a_board(self):
         new, other = self.share(), self.share()
@@ -129,7 +142,13 @@ class Boards(unittest.TestCase):
         new = self.share()
         here = f"/api/boards/{new['id']}/pictures/"
         self.assertEqual(self.ask("PUT", here + SHA, b"x" * len(JPEG), new["key"])[0], 400)
-        self.assertEqual(self.ask("PUT", here + "0" * 64, JPEG, new["key"])[0], 404)
+        self.assertEqual(self.ask("PUT", here + "0" * 64, JPEG, new["key"])[0], 409, "the board itself is not gone")
+        self.assertEqual(self.ask("PUT", here + SHA, JPEG + b"more", new["key"])[0], 400)
+        version = lambda: boards.db().execute("SELECT version FROM boards").fetchone()[0]
+        self.assertEqual(self.ask("PUT", here + SHA, JPEG, new["key"])[0], 200)
+        was = version()
+        self.assertEqual(self.ask("PUT", here + SHA, JPEG, new["key"])[0], 200)
+        self.assertEqual(version(), was, "the same picture again changes nothing")
         page = b"<script>alert(1)</script>"
         sha = hashlib.sha256(page).hexdigest()
         sent = board(pictures=[sha])
@@ -161,7 +180,7 @@ class Boards(unittest.TestCase):
         self.assertEqual(self.ask("POST", path, b"why=")[0], 400)
         self.assertEqual(self.ask("POST", path, b"why=Not+theirs")[0], 200)
         self.assertEqual(boards.db().execute("SELECT why FROM reports").fetchall(), [("Not theirs",)])
-        self.assertEqual(boards.take_down(new["id"]), 1)
+        self.assertEqual(boards.empty(new["id"], boards.TAKEN_DOWN), 1)
         self.assertEqual(self.ask("GET", f"/b/{new['id']}")[0], 410)
         self.assertEqual(self.ask("PUT", f"/api/boards/{new['id']}", board(), new["key"])[0], 410)
         self.assertEqual(self.ask("DELETE", f"/api/boards/{new['id']}", key=new["key"])[0], 200)
@@ -175,6 +194,34 @@ class Boards(unittest.TestCase):
         for n in range(boards.NEW_A_DAY):
             self.assertEqual(self.make(X_Forwarded_For=f"2001:db8::{n:x}")[1][0], 201)
         self.assertEqual(self.make(X_Forwarded_For="2001:db8::ffff")[1][0], 429, "one IPv6 user has many addresses")
+
+    def test_everyone_together_has_a_limit_too(self):
+        most, boards.ALL_NEW_A_DAY = boards.ALL_NEW_A_DAY, 2
+        try:
+            said = [self.make(X_Forwarded_For=f"203.0.113.{n}")[1][0] for n in range(3)]
+        finally:
+            boards.ALL_NEW_A_DAY = most
+        self.assertEqual(said, [201, 201, 429])
+
+    def test_pictures_that_never_end_do_not_pile_up(self):
+        new = self.share()
+        head = f"PUT /api/boards/{new['id']}/pictures/{SHA} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {new['key']}\r\n"
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=10) as line:
+            line.sendall(f"{head}Content-Length: {len(JPEG)}\r\n\r\n".encode() + JPEG[:-1])
+            until = time.monotonic() + 5
+            while not boards.COMING.boards and time.monotonic() < until:
+                time.sleep(0.01)
+            self.assertEqual(self.ask("PUT", f"/api/boards/{new['id']}/pictures/{SHA}", JPEG, new["key"])[0], 503)
+            line.sendall(JPEG[-1:])
+            self.assertIn(b" 200 ", line.recv(100))
+        self.assertEqual(self.shown(new)["there"], [SHA])
+
+    def test_a_body_that_drips_is_cut_off(self):
+        most, boards.ARRIVES = boards.ARRIVES, -1
+        try:
+            self.assertEqual(self.make()[1][0], 408)
+        finally:
+            boards.ARRIVES = most
 
     def test_a_full_server_takes_no_new_board(self):
         new = self.share()
@@ -229,7 +276,7 @@ class Boards(unittest.TestCase):
             elif gone == "stop":
                 self.ask("DELETE", path, key=new["key"])
             else:
-                boards.take_down(new["id"])
+                boards.empty(new["id"], boards.TAKEN_DOWN)
             for file in Path(self.dir.name).iterdir():
                 self.assertNotIn(words.encode(), file.read_bytes(), f"{gone}: {file.name}")
         self.assertEqual(boards.db().execute("PRAGMA auto_vacuum").fetchone()[0], 1)

@@ -27,8 +27,9 @@ pub(super) struct Kept {
     stop: bool,
     /// When it began to be made, in seconds since 1970. No board has it yet, so `stop` holds only once that took too long.
     made: u64,
-    /// The project it was shared from. A copy of the project must not write to the page of the first one.
-    project: Option<PathBuf>,
+    /// The file it was shared from, None for one that was not saved yet. A copy of the file must not write to the page of
+    /// the first one.
+    file: Option<PathBuf>,
     /// What visitors last saw. A file from before that, from a backup or git, must not show them more.
     shows: Option<Shows>,
     hidden: HashSet<u32>,
@@ -46,10 +47,20 @@ impl Kept {
 }
 type Book = HashMap<String, Kept>;
 
-/// Writes `change` into the file of pages. Read first, since another window may have added some.
+/// Writes `change` into the file of pages. Read first, since another window or another Kiln may have added some.
 fn write(store: &Path, change: impl FnOnce(&mut Book)) -> anyhow::Result<Book> {
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(folder) = store.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    // One at a time, also among several Kilns: a page whose key is lost could never be taken down.
+    let lock = std::fs::File::create(store.with_extension("lock"))?;
+    lock.lock()?;
+    // The keys are for this user only. Saving over a file keeps who may read it.
+    #[cfg(unix)]
+    if !store.exists() {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::io::Write::write_all(&mut std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(store)?, b"{}")?;
+    }
     let mut book = read(store)?;
     change(&mut book);
     crate::util::files::save_json(store, &book)?;
@@ -226,12 +237,12 @@ impl Job {
     }
     /// Makes a page for the board. It is written down first, as one that must go until the board takes it (`claim`): so a
     /// page is never left behind that nobody can take down.
-    fn create(mut self, store: &Path, project: Option<PathBuf>) -> Result<(String, Sent), Refusal> {
+    fn create(mut self, store: &Path, file: Option<PathBuf>) -> Result<(String, Sent), Refusal> {
         let later = |e: anyhow::Error| Refusal::Later(format!("{e:#}"));
         let body = self.copy();
         let page = Page::new().map_err(later)?;
         let name = self.board.name.clone();
-        let kept = Kept { key: page.key.clone(), name, stop: true, made: seconds(), project, ..Kept::default() };
+        let kept = Kept { key: page.key.clone(), name, stop: true, made: seconds(), file, ..Kept::default() };
         write(store, |book| {
             book.insert(page.id.clone(), kept);
         })
@@ -314,16 +325,25 @@ impl State {
     }
 }
 
-/// The window, and the page it asks about stopping.
+/// The window, and what it asks first.
 pub(super) struct Open {
     pub board: usize,
-    pub stop: Option<String>,
+    pub question: Option<Question>,
+}
+pub(super) enum Question {
+    /// Stop this page.
+    Stop(String),
+    /// Forget the link of a page that stays.
+    Forget,
 }
 
 #[derive(Default)]
 pub(super) struct Shares {
     store: Option<PathBuf>,
     book: Book,
+    /// The file of these boards, None inside for one that was not saved yet. Not known until the tab is drawn: hidden, it
+    /// cannot tell its file from that of the module on screen.
+    file: Option<Option<PathBuf>>,
     states: HashMap<String, State>,
     /// A page that is being made, and the board it is for: None once that is gone.
     making: Option<Pending<Result<(String, Sent), Refusal>>>,
@@ -365,7 +385,7 @@ impl Shares {
     }
     pub fn open(&mut self, board: usize) {
         self.refused = None;
-        self.window = Some(Open { board, stop: None });
+        self.window = Some(Open { board, question: None });
     }
     pub fn move_boards(&mut self, to: impl Fn(usize) -> Option<usize>) {
         self.making_for = self.making_for.and_then(&to);
@@ -378,9 +398,32 @@ impl Shares {
     pub fn owns(&self, id: &str) -> bool {
         self.book.get(id).is_some_and(|k| !k.stop)
     }
-    /// Whether that page was shared from another project than the one that is open: this one is a copy, or was moved.
+    /// Whether that page was shared from another file than the one that is open: this one is a copy, or was moved.
     pub fn elsewhere(&self, id: &str) -> bool {
-        self.book.get(id).is_some_and(|k| k.project != crate::workspace::current_folder())
+        self.book.get(id).is_some_and(|k| self.file.as_ref() != Some(&k.file))
+    }
+    /// Whether that page follows the file that is open.
+    pub fn follows(&self, id: &str) -> bool {
+        self.owns(id) && !self.elsewhere(id)
+    }
+    /// The boards are in `file` now, with the pages `ids`. Saved for the first time or renamed, they take their pages
+    /// along. After Save as the first file is still there and keeps them.
+    fn set_file(&mut self, file: Option<PathBuf>, ids: &[String]) {
+        if self.file.as_ref() == Some(&file) {
+            return;
+        }
+        let Some(was) = self.file.replace(file.clone()) else { return };
+        if file.is_none() || was.as_ref().is_some_and(|f| f.exists()) {
+            return;
+        }
+        let goes = |id: &String, kept: &Kept| ids.contains(id) && kept.file == was;
+        if self.book.iter().any(|(id, kept)| goes(id, kept)) {
+            self.note(|book| {
+                for (_, kept) in book.iter_mut().filter(|(id, kept)| goes(id, kept)) {
+                    kept.file.clone_from(&file);
+                }
+            });
+        }
     }
     pub fn state(&self, id: &str) -> Option<&State> {
         self.states.get(id)
@@ -395,9 +438,14 @@ impl Shares {
     }
     /// Changes what is kept of the pages, here and in the file.
     fn note(&mut self, change: impl Fn(&mut Book)) {
-        change(&mut self.book);
-        if let Some(Err(e)) = self.store.as_deref().map(|s| write(s, &change)) {
-            notify(Level::Warn, format!("Couldn't keep the list of public boards: {e:#}"));
+        match self.store.as_deref().map(|s| write(s, &change)) {
+            // With what other windows wrote.
+            Some(Ok(book)) => self.book = book,
+            Some(Err(e)) => {
+                change(&mut self.book);
+                notify(Level::Warn, format!("Couldn't keep the list of public boards: {e:#}"));
+            }
+            None => change(&mut self.book),
         }
     }
     fn page(&self, id: &str) -> Option<Page> {
@@ -425,14 +473,14 @@ impl Board {
             self.shares.refused = Some(Refusal::Later("Kiln has no folder for its settings".into()));
             return;
         };
-        let (job, project) = (self.sending(k, Pics::new()), crate::workspace::current_folder());
+        let (job, file) = (self.sending(k, Pics::new()), self.shares.file.clone().flatten());
         // A page that was made must be written down before Kiln closes.
         let saving = background::saving();
         self.shares.refused = None;
         self.shares.making_for = Some(k);
         self.shares.making = Some(background::start(move || {
             let _saving = saving;
-            job.create(&store, project)
+            job.create(&store, file)
         }));
     }
     /// The board takes the page that was made for it.
@@ -447,9 +495,12 @@ impl Board {
         };
         match made {
             Ok((id, sent)) => {
+                // It may have been saved for the first time meanwhile.
+                let file = self.shares.file.clone().flatten();
                 self.shares.note(|book| {
                     if let Some(kept) = book.get_mut(&id) {
                         (kept.stop, kept.made) = (false, 0);
+                        kept.file.clone_from(&file);
                     }
                 });
                 let share = Share { id: id.clone(), ..self.doc.boards[k].share.clone() };
@@ -484,6 +535,17 @@ impl Board {
         });
         (self.shares.stop_again, self.shares.told) = (None, false);
     }
+    /// A board goes. Its page goes too, but not the one of another file or computer.
+    pub(super) fn leave_page(&mut self, id: &str) {
+        if self.shares.follows(id) {
+            self.stop_page(id);
+        }
+    }
+    /// Which file the boards are in; call it when the tab is drawn.
+    pub(super) fn share_file(&mut self, file: Option<PathBuf>) {
+        let ids: Vec<String> = self.doc.boards.iter().map(|b| b.share.id.clone()).collect();
+        self.shares.set_file(file, &ids);
+    }
     /// Puts cards on the public page or takes them off. Not a step of undo either.
     pub(super) fn hide_cards(&mut self, b: usize, ids: &[u32], hide: bool) {
         self.past.keep_hidden(b, ids, hide, self.doc.boards.len());
@@ -493,12 +555,12 @@ impl Board {
             }
         }
     }
-    /// The page of board `k` goes on from this project.
+    /// The page of board `k` goes on from this file.
     pub(super) fn move_page(&mut self, k: usize) {
-        let (id, project) = (self.doc.boards[k].share.id.clone(), crate::workspace::current_folder());
+        let (id, file) = (self.doc.boards[k].share.id.clone(), self.shares.file.clone().flatten());
         self.shares.note(|book| {
             if let Some(kept) = book.get_mut(&id) {
-                kept.project.clone_from(&project);
+                kept.file.clone_from(&file);
             }
         });
     }
@@ -559,13 +621,19 @@ impl Board {
     }
     fn follow(&mut self, k: usize, now: Instant) {
         let id = self.doc.boards[k].share.id.clone();
-        if !self.shares.owns(&id) || self.shares.elsewhere(&id) {
+        if !self.shares.follows(&id) {
             return;
         }
         if !self.shares.states.contains_key(&id) {
+            self.shares.look();
             self.hold_back(k);
         }
         if !self.shares.states.entry(id.clone()).or_default().due(&self.doc.boards[k], now) {
+            return;
+        }
+        // Another window may have stopped it, or a copy of the file may have taken it over.
+        self.shares.look();
+        if !self.shares.follows(&id) {
             return;
         }
         self.note_shown(k);
@@ -600,13 +668,22 @@ impl Board {
         if self.shares.stopping.is_some() || self.shares.stop_again.is_some_and(|t| now < t) {
             return;
         }
+        if !self.shares.book.values().any(Kept::must_go) {
+            return;
+        }
+        // Another window may have been making it, and its board has it by now.
+        self.shares.look();
         let must_go = self.shares.book.iter().filter(|(_, k)| k.must_go());
         let pages: Vec<Page> = must_go.filter_map(|(id, _)| self.shares.page(id)).collect();
         if pages.is_empty() {
             return;
         }
-        let work = move || pages.iter().map(|page| (page.id.clone(), server::stop(page).is_ok())).collect();
-        self.shares.stopping = Some(background::start(work));
+        // Else a page stays up when Kiln is closed right after Stop sharing.
+        let saving = background::saving();
+        self.shares.stopping = Some(background::start(move || {
+            let _saving = saving;
+            pages.iter().map(|page| (page.id.clone(), server::stop(page).is_ok())).collect()
+        }));
     }
 }
 

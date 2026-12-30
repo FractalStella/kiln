@@ -59,6 +59,8 @@
     if (said.length) box.append(make("span", "facts", said.join(" · ")));
     if (more(c)) {
       box.type = "button";
+      // On a phone nothing else tells a card that opens from one that does not.
+      box.append(make("span", "opens", "Details"));
       box.dataset.at = at;
       box.addEventListener("click", () => show(at));
     }
@@ -150,18 +152,23 @@
     board = null;
     tag = "";
   };
+  const waiting = (words) => {
+    if (!board) byId("updated").textContent = words;
+  };
   const look = async () => {
     try {
       const got = await fetch(`${here}/data.json`, { cache: "no-store", headers: tag ? { "If-None-Match": tag } : {} });
       if (got.status === 404 || got.status === 410) return gone("This board is no longer shared");
-      if (!got.ok) return;
+      if (!got.ok) return waiting("Couldn't load this board. Trying again…");
       board = await got.json();
       tag = got.headers.get("ETag") || "";
       draw();
     } catch {
       // Offline, or the server is starting again: what is shown stays, and the next look tries again.
+      waiting("Couldn't load this board. Trying again…");
     }
   };
+  waiting("Loading…");
   look();
   setInterval(() => document.hidden || look(), EVERY);
   document.addEventListener("visibilitychange", () => document.hidden || look());

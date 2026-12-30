@@ -133,12 +133,13 @@ impl Board {
     /// Adds the boards of another file. Gives how many there were.
     pub(super) fn import(&mut self, came: Came) -> usize {
         let n = came.boards.len();
+        self.commit_now();
         for mut bd in came.boards {
             // The live file and the public page of a board stay with the project that board is in.
             bd.link.clear();
             bd.share = Share::default();
             self.adopt_pictures(&mut bd, &came.pictures);
-            self.add_board(bd);
+            self.push_board(bd);
         }
         n
     }

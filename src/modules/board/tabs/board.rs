@@ -586,6 +586,7 @@ impl Tab for Board {
                 self.step_board(true);
             }
         }
+        self.share_file(crate::modules::project_path());
         self.take_mail();
         self.take_files();
         let ids: Vec<u32> = self.imgs.keys().copied().collect();

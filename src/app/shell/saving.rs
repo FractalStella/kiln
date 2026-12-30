@@ -309,6 +309,7 @@ impl Shell {
                     self.tabs[i].started_new(&mut cx);
                 }
                 self.project_path = None;
+                crate::modules::set_project_path(None);
                 if let Some(m) = self.module {
                     self.forget_last_file(m.id);
                 }

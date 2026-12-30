@@ -241,6 +241,10 @@ impl Board {
     pub(super) fn add_board(&mut self, bd: Bd) -> usize {
         // A step of its own: undo tells boards apart by their place and name.
         self.commit_now();
+        self.push_board(bd)
+    }
+    /// `add_board` for one of several that come in one step.
+    pub(super) fn push_board(&mut self, bd: Bd) -> usize {
         self.doc.boards.push(bd);
         let k = self.doc.boards.len() - 1;
         self.open.push(k);
@@ -271,7 +275,7 @@ impl Board {
         }
         self.commit_now();
         let gone = self.doc.boards.remove(k);
-        self.stop_page(&gone.share.id);
+        self.leave_page(&gone.share.id);
         self.move_boards(|b| (b != k).then_some(if b > k { b - 1 } else { b }));
     }
     /// The boards have other places now: `to` gives the new one, None for a board that is gone. Everything that is kept for a

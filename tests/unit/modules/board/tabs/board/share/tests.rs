@@ -3,6 +3,7 @@ use super::*;
 /// A board with one of everything a card can hold.
 fn full() -> Board {
     let mut b = Board::fresh();
+    b.share_file(None);
     let id = b.new_card(0, 0, "Portrait for Amy", 0, None);
     b.add_image_to((0, id), 2, 2, vec![200; 16]);
     let c = card_mut(&mut b.doc.boards[0], id).unwrap();
@@ -105,10 +106,74 @@ fn a_board_that_goes_takes_its_page_along() {
     b.commit_now();
     b.set_share(1, Share { id: "two".into(), ..Share::default() });
     b.shares.book.insert("two".into(), Kept::default());
+    b.step_board(false);
+    assert!(b.doc.boards.len() == 2 && !b.shares.book["two"].must_go(), "undo does not take a public board away");
     b.delete_board(1);
     assert!(b.shares.book["two"].must_go());
     b.step_board(false);
     assert_eq!((b.doc.boards.len(), b.doc.boards[1].share.id.as_str()), (2, ""), "it comes back, but not public");
+}
+
+/// Save as, or a copied folder: two files with the same page.
+#[test]
+fn a_copy_of_the_file_leaves_the_page_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, copy) = (dir.path().join("first.kboard"), dir.path().join("copy.kboard"));
+    let mut b = full();
+    b.new_board(None);
+    b.commit_now();
+    b.set_share(1, Share { id: "page".into(), ..Share::default() });
+    b.shares.book.insert("page".into(), Kept::default());
+    std::fs::write(&first, "").unwrap();
+    b.share_file(Some(first.clone()));
+    assert!(b.shares.follows("page"), "saved for the first time, it takes its page along");
+    b.share_file(Some(copy.clone()));
+    assert!(b.shares.owns("page") && b.shares.elsewhere("page"));
+    b.delete_board(1);
+    assert!(!b.shares.book["page"].must_go(), "the first file still has it");
+    b.share_file(Some(first.clone()));
+    assert!(b.shares.follows("page"));
+    std::fs::rename(&first, dir.path().join("renamed.kboard")).unwrap();
+    b.share_file(Some(dir.path().join("renamed.kboard")));
+    assert!(!b.shares.follows("page"), "no board here has that page any more");
+}
+
+#[test]
+fn a_renamed_file_keeps_its_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = full();
+    public(&mut b, "page");
+    b.share_file(Some(dir.path().join("old.kboard")));
+    b.share_file(Some(dir.path().join("new.kboard")));
+    assert!(b.shares.follows("page"));
+}
+
+#[test]
+fn a_file_with_several_boards_comes_in_one_step() {
+    let mut b = full();
+    b.commit_now();
+    let boards = ["One", "Two"].map(|name| Bd { name: name.into(), ..Bd::default() }).into();
+    b.import(files::Came { boards, pictures: HashMap::new() });
+    b.commit_now();
+    assert_eq!(b.doc.boards.len(), 3);
+    b.step_board(false);
+    assert_eq!(b.doc.boards.len(), 1);
+}
+
+#[test]
+fn a_page_another_window_claimed_is_not_swept() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("board_pages.json");
+    let mut b = full();
+    b.shares = Shares::at(Some(store.clone()));
+    // Seen while the other window was making it, long ago.
+    b.shares.book.insert("page".into(), Kept { stop: true, ..Kept::default() });
+    write(&store, |book| {
+        book.insert("page".into(), Kept::default());
+    })
+    .unwrap();
+    b.sweep(&egui::Context::default(), Instant::now());
+    assert!(b.shares.stopping.is_none() && b.shares.owns("page"));
 }
 
 #[test]
@@ -213,7 +278,9 @@ fn the_book_keeps_what_another_window_added() {
     shares.note(|b| {
         b.insert("mine".into(), Kept { name: "Mine".into(), ..Kept::default() });
     });
-    assert_eq!(read(&store).unwrap().len(), 2);
+    assert_eq!((read(&store).unwrap().len(), shares.book.len()), (2, 2));
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&store).unwrap().permissions()) & 0o777, 0o600);
     std::fs::write(&store, b"broken").unwrap();
     assert!(write(&store, |_| {}).is_err(), "a file that cannot be read is not written over");
 }
@@ -226,6 +293,7 @@ fn a_board_goes_to_a_real_server_and_away() {
     let ctx = egui::Context::default();
     let mut b = full();
     b.shares = Shares::at(Some(dir.path().join("board_pages.json")));
+    b.share_file(None);
     b.doc.boards[0].share.shows.pictures = true;
     let until = |b: &mut Board, done: &dyn Fn(&Board) -> bool| {
         let from = Instant::now();
@@ -286,7 +354,13 @@ fn shots_share_window() {
     });
     shot("board_share_copied", |b| {
         public(b, "x7Kq29aBcDeF0123");
-        b.shares.book.values_mut().for_each(|k| k.project = Some("/elsewhere".into()));
+        b.shares.book.values_mut().for_each(|k| k.file = Some("/elsewhere/Commissions.kboard".into()));
+    });
+    shot("board_share_offline", |b| {
+        public(b, "x7Kq29aBcDeF0123");
+        let trouble = Some(Refusal::Later("reaching the server: io: failed to lookup address information".into()));
+        let again = Some(Instant::now() + TRY_AGAIN * 10);
+        b.shares.states.insert("x7Kq29aBcDeF0123".into(), State { trouble, again, ..State::default() });
     });
     shot("board_share_far", |b| b.set_share(0, Share { id: "x7Kq29aBcDeF0123".into(), ..Share::default() }));
 }

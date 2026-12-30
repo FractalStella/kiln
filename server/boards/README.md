@@ -31,8 +31,9 @@ In `.env` beside `compose.yaml` on the server, then `docker compose up -d`.
 | Name | Usual | What |
 | --- | --- | --- |
 | `BOARDS_BOARD_MB` | 5 | the most one board may hold, text (1 MB at most) and pictures together. Kiln hears it from the server: no new Kiln is needed |
-| `BOARDS_TOTAL_GB` | 10 | the most all boards may hold. Past it no new board is taken |
+| `BOARDS_TOTAL_GB` | 10 | the most all boards may hold. Past it no new board or picture is taken; the words of the boards there keep updating |
 | `BOARDS_NEW_A_DAY` | 20 | new boards a day from one address |
+| `BOARDS_ALL_NEW_A_DAY` | 500 | new boards a day from everyone together |
 | `BOARDS_REPORTS_A_DAY` | 10 | reports a day from one address |
 | `BOARDS_CONTACT` | none | how to reach you, shown on the About page |
 | `BOARDS_REPORT_WEBHOOK` | none | a Discord webhook that hears of each report |
@@ -53,7 +54,7 @@ A board that was taken down cannot be updated any more, and Kiln tells its owner
 
 - `POST /api/boards/<id>` makes a board under an id and key that Kiln picked; only a hash of the key is kept.
   `PUT` with the key replaces the board. Both answer which pictures are missing; each is sent on its own, named by its
-  SHA-256. `DELETE` wipes it.
+  SHA-256. `DELETE` wipes it; the empty row stays, so nobody can take that link over.
 - What Kiln sends is checked again: unknown fields are dropped, pictures must be JPEG, and nothing on a page can run.
 - Addresses of visitors are only counted in memory, for the limits above.
 

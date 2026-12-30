@@ -52,6 +52,7 @@ button.card:hover { background: var(--card); }
 :focus-visible { outline: 2px solid var(--edge); outline-offset: 0; }
 .card img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 4px; }
 .facts { color: var(--muted); font-size: 12px; }
+.opens { color: var(--second); font-size: 12px; text-decoration: underline; }
 .labels { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .labels li { background: var(--card); color: var(--second); border-radius: 4px; padding: 1px 7px; font-size: 12px; display: flex; align-items: center; gap: 5px; }
 .card .labels li { background: var(--ground); }

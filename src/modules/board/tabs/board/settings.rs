@@ -12,7 +12,11 @@ impl Board {
         // Asked in the settings' place, so there is never one question over another.
         if self.confirm_del == Some(k) {
             let board = &self.doc.boards[k];
-            let page = if board.share.id.is_empty() { "" } else { " Its public page goes too, and its link stops working." };
+            let page = match board.share.id.as_str() {
+                "" => "",
+                id if self.shares.follows(id) => " Its public page goes too, and its link stops working.",
+                _ => " Its public page stays: it was shared from another file or computer.",
+            };
             let question = format!("Delete the board “{}” and its cards?{page}", board.name);
             match dialog::confirm(ctx, "Delete board", question, "Delete") {
                 Answer::Waiting => {}

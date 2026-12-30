@@ -110,7 +110,7 @@ fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<
     if s.talk && !c.comments.is_empty() {
         out.push(Count::new("dialogue", c.comments.len(), "Comments"));
     }
-    if c.hidden && !bd.share.id.is_empty() {
+    if c.hidden {
         out.push(Count::new("eye_off", "", "Not on the public page"));
     }
     out

@@ -19,7 +19,7 @@ pub enum Refusal {
     },
     /// The one who runs the server took the page down.
     TakenDown,
-    /// There is no such page, or the key is not its own.
+    /// There is no such page.
     Gone,
 }
 

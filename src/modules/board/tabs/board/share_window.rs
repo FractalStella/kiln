@@ -6,7 +6,7 @@ use crate::util::text::{pl, size_text};
 
 const WIDTH: f32 = 440.0;
 /// The room for what went wrong, above the buttons.
-const ROOM: f32 = 40.0;
+const ROOM: f32 = 56.0;
 
 /// What a visitor can be shown: its name, and what is there without it.
 fn switches(shows: &mut Shows) -> [(&mut bool, &'static str, &'static str); 8] {
@@ -44,6 +44,11 @@ fn quiet(ui: &mut egui::Ui, words: impl Into<String>) {
     ui.add(egui::Label::new(egui::RichText::new(words).small().color(theme::TEXT_MUTED)).wrap());
 }
 
+/// A public board of another file, to stop it from here: its own file may be gone.
+fn other_page(buttons: &mut dialog::Buttons, id: &str, name: &str) {
+    buttons.more(format!("Stop sharing “{name}”…"), format!("Shared from another file: {}", server::link(id)), None);
+}
+
 impl Board {
     /// The page of `board` in the status bar: its words, their colour and the tooltip.
     pub(super) fn page_state(&self, board: &Bd) -> Option<(&'static str, Color32, String)> {
@@ -52,7 +57,11 @@ impl Board {
             return None;
         }
         if self.shares.owns(id) && self.shares.elsewhere(id) {
-            return Some(("Public page paused", theme::WARNING, "It was shared from another project. Share publicly has more".into()));
+            return Some(("Public page paused", theme::WARNING, "Shared from another file. Click to choose what to do".into()));
+        }
+        if !self.shares.owns(id) {
+            let tip = format!("Shared from another computer. Changes made here do not reach it: {}", server::link(id));
+            return Some(("Public link from elsewhere", theme::TEXT_SECONDARY, tip));
         }
         let trouble = self.shares.state(id).and_then(|s| s.trouble.as_ref());
         Some(match trouble {
@@ -68,8 +77,10 @@ impl Board {
             self.shares.window = None;
             return;
         }
-        if let Some(id) = open.stop.clone() {
-            return self.ask_stop(ctx, k, id);
+        match &open.question {
+            Some(share::Question::Stop(id)) => return self.ask_stop(ctx, k, id.clone()),
+            Some(share::Question::Forget) => return self.ask_forget(ctx, k),
+            None => {}
         }
         let id = self.doc.boards[k].share.id.clone();
         if id.is_empty() {
@@ -98,15 +109,29 @@ impl Board {
         }
     }
 
+    fn ask_forget(&mut self, ctx: &egui::Context, k: usize) {
+        let name = &self.doc.boards[k].name;
+        let question = format!("Forget the public link of “{name}”? The page stays as it is, but this board no longer has its link.");
+        match dialog::confirm(ctx, "Forget link", question, "Forget link") {
+            Answer::Waiting => {}
+            Answer::Main => {
+                let share = Share { id: String::new(), ..self.doc.boards[k].share.clone() };
+                self.set_share(k, share);
+                self.shares.open(k);
+            }
+            _ => self.shares.open(k),
+        }
+    }
+
     fn new_page(&mut self, ctx: &egui::Context, k: usize) {
-        let making = self.shares.making();
+        let (making, others) = (self.shares.making(), self.shares.others(&self.doc.boards));
         let form = Dialog::new("Share publicly").id("board_share_new").main("Create public link").icon("globe").width(WIDTH).room(ROOM);
         let answer = form.show(ctx, |ui, buttons| {
-            let words = "Anyone with the link can look at this board on the web, but not change it. The page follows your changes while Board is open.";
+            let words = "Anyone with the link can look, but not change it. The page follows your changes while Board is open.";
             ui.add(egui::Label::new(words).wrap());
             theme::enabled_group(ui, !making, "The page is being made", |ui| self.visitors_see(ui, k));
             quiet(ui, format!("The public copy is kept on {}.", server::server_name()));
-            self.other_pages(ui);
+            others.iter().for_each(|(id, name)| other_page(buttons, id, name));
             buttons.off_when(making, "The page is being made");
             if making {
                 quiet(ui, "Making the page…");
@@ -118,11 +143,13 @@ impl Board {
         match answer {
             Answer::Waiting => {}
             Answer::Main => self.make_page(k),
+            Answer::Other(n) => self.ask_first(share::Question::Stop(others[n].0.clone())),
             _ => self.shares.window = None,
         }
     }
 
     fn own_page(&mut self, ctx: &egui::Context, k: usize, id: &str) {
+        let others = self.shares.others(&self.doc.boards);
         let form = Dialog::new("Public board").id("board_share_own").cancel("Done").width(WIDTH).room(ROOM);
         let answer = form.show(ctx, |ui, buttons| {
             buttons.other("Stop sharing…", "Wipe the page from the server");
@@ -132,19 +159,23 @@ impl Board {
             let size = state.map(|s| &s.taken).filter(|t| t.limit > 0);
             let size = size.map(|t| format!(" · {} of {}", size_text(t.bytes), size_text(t.limit))).unwrap_or_default();
             let words = match state {
-                Some(s) if s.trouble.is_some() => "Not up to date",
+                Some(s) if matches!(s.trouble, Some(Refusal::Later(_))) => {
+                    "Not up to date, Kiln tries again by itself. Until then visitors see the version before, also cards you hid since"
+                }
+                Some(s) if s.trouble.is_some() => "Not up to date. Visitors may see the version before, also cards you hid since",
                 Some(s) if !s.busy() && s.shows(&self.doc.boards[k]) => "Up to date",
                 _ => "Sending the changes…",
             };
             quiet(ui, format!("{words}{size}"));
-            self.other_pages(ui);
+            others.iter().for_each(|(id, name)| other_page(buttons, id, name));
             if let Some(refusal) = self.shares.state(id).and_then(|s| s.trouble.as_ref()) {
                 buttons.error(why(refusal));
             }
         });
         match answer {
             Answer::Waiting => {}
-            Answer::Other(_) => self.ask_about(id),
+            Answer::Other(0) => self.ask_first(share::Question::Stop(id.to_string())),
+            Answer::Other(n) => self.ask_first(share::Question::Stop(others[n - 1].0.clone())),
             _ => self.shares.window = None,
         }
     }
@@ -153,43 +184,38 @@ impl Board {
     fn far_page(&mut self, ctx: &egui::Context, k: usize, id: &str) {
         let form = Dialog::new("Public board").id("board_share_far").cancel("Done").width(WIDTH);
         let answer = form.show(ctx, |ui, buttons| {
-            buttons.other("Forget this link", "The page stays as it is. The board can then get a link from this computer");
-            let words = "This board was shared from another computer, or its page was stopped in another project. Changes made here do not reach the page.";
+            buttons.other("Forget this link…", "The page stays as it is. The board can then get a link from this computer");
+            let words = "This board was shared from another computer, or its page was stopped in another file. Changes made here do not reach the page.";
             ui.add(egui::Label::new(words).wrap());
             self.link_rows(ui, k, id);
         });
         match answer {
             Answer::Waiting => {}
-            Answer::Other(_) => self.forget_link(k),
+            Answer::Other(_) => self.ask_first(share::Question::Forget),
             _ => self.shares.window = None,
         }
     }
 
-    /// The project is a copy of the one the page belongs to, or was moved.
+    /// The file is a copy of the one the page belongs to, or was moved.
     fn copied_page(&mut self, ctx: &egui::Context, k: usize, id: &str) {
-        let form = Dialog::new("Public board").id("board_share_copied").main("Update the page from here").width(WIDTH);
+        let form = Dialog::new("Public board").id("board_share_copied").main("Update from here").width(WIDTH);
         let answer = form.show(ctx, |ui, buttons| {
-            buttons.other("Forget this link", "The page stays with the other project. This board can then get a link of its own");
-            let words = "This board was shared from another project folder. If you moved the project, update its page from here. If this is a copy, forget the link, or both boards write to one page.";
+            buttons.other("Forget this link…", "The page stays with the other file. This board can then get a link of its own");
+            let words = "This board was shared from another file, so its page is paused here. If you moved the file, update the page from here. If this is a copy, forget the link.";
             ui.add(egui::Label::new(words).wrap());
             self.link_rows(ui, k, id);
         });
         match answer {
             Answer::Waiting => {}
             Answer::Main => self.move_page(k),
-            Answer::Other(_) => self.forget_link(k),
+            Answer::Other(_) => self.ask_first(share::Question::Forget),
             Answer::Cancel => self.shares.window = None,
         }
     }
 
-    fn forget_link(&mut self, k: usize) {
-        let share = Share { id: String::new(), ..self.doc.boards[k].share.clone() };
-        self.set_share(k, share);
-    }
-
-    fn ask_about(&mut self, id: &str) {
+    fn ask_first(&mut self, question: share::Question) {
         if let Some(open) = &mut self.shares.window {
-            open.stop = Some(id.to_string());
+            open.question = Some(question);
         }
     }
 
@@ -206,7 +232,7 @@ impl Board {
                 ui.ctx().copy_text(html);
                 notify(Level::Info, "Copied");
             }
-            if theme::btn(ui, "Open the page").on_hover_text("In your browser").clicked() {
+            if theme::btn_icon(ui, "globe", "Open the page").on_hover_text("In your browser").clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
             }
         });
@@ -229,30 +255,7 @@ impl Board {
         let columns = &self.doc.boards[k].columns;
         let shown: usize = columns.iter().map(|c| share::on_page(c).count()).sum();
         let hidden = columns.iter().flat_map(|c| &c.cards).filter(|c| c.hidden && !c.archived).count();
-        let names = "Also the names of the board and its columns. Never linked files or archived cards.";
-        quiet(ui, pl(format!("{names} {shown} card(s) show, {hidden} hidden: right-click a card to hide it.")));
-    }
-
-    fn other_pages(&mut self, ui: &mut egui::Ui) {
-        let others = self.shares.others(&self.doc.boards);
-        if others.is_empty() {
-            return;
-        }
-        let mut stop = None;
-        crate::ui::menu::named(ui, "globe", "Other public boards", |ui| {
-            crate::ui::usage::as_one("Other public board", || {
-                for (id, name) in &others {
-                    if crate::ui::menu::item(ui, "stop", &format!("Stop sharing “{name}”…")).on_hover_text(server::link(id)).clicked()
-                    {
-                        stop = Some(id.clone());
-                        ui.close();
-                    }
-                }
-            });
-        })
-        .on_hover_text("Boards of other projects that this computer shared");
-        if let Some(id) = stop {
-            self.ask_about(&id);
-        }
+        quiet(ui, "The names of the board and its columns show too. Linked files and archived cards never do.");
+        quiet(ui, pl(format!("Showing {shown} card(s), {hidden} hidden. Cards can be hidden from their right-click menu.")));
     }
 }
