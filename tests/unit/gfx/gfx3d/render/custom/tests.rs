@@ -1,6 +1,6 @@
 use super::*;
 fn validate(src: &str) -> Result<(), String> {
-    let full = format!("{}\n{}", include_str!("../../../../../../src/gfx/scene3d/shaders/common.wgsl"), src);
+    let full = format!("{}\n{}", include_str!("../../../../../../src/gfx/gfx3d/shaders/common.wgsl"), src);
     let m = naga::front::wgsl::parse_str(&full).map_err(|e| e.emit_to_string(&full))?;
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
         .validate(&m)
@@ -51,11 +51,11 @@ fn animated_texture_scene_shader_validates() {
 #[test]
 fn helper_shaders_validate() {
     for (n, s) in [
-        ("outline", include_str!("../../../../../../src/gfx/scene3d/shaders/outline.wgsl")),
-        ("objpick", include_str!("../../../../../../src/gfx/scene3d/shaders/objpick.wgsl")),
+        ("outline", include_str!("../../../../../../src/gfx/gfx3d/shaders/outline.wgsl")),
+        ("objpick", include_str!("../../../../../../src/gfx/gfx3d/shaders/objpick.wgsl")),
     ] {
         validate(s).unwrap_or_else(|e| panic!("{n}: {e}"));
     }
-    let m = naga::front::wgsl::parse_str(include_str!("../../../../../../src/gfx/scene3d/shaders/paint.wgsl")).unwrap();
+    let m = naga::front::wgsl::parse_str(include_str!("../../../../../../src/gfx/gfx3d/shaders/paint.wgsl")).unwrap();
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap();
 }

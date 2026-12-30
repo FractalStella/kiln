@@ -263,7 +263,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
         {
             use super::matmore::MapKind;
             let maps = [MapKind::Roughness, MapKind::Metal, MapKind::Occlusion].map(|k| m.map(k).and_then(|t| shared.texture(t)));
-            if let Some((w, h, px)) = super::matmore::pack_maps([maps[0], maps[1], maps[2], None]) {
+            if let Some((w, h, px)) = crate::gfx::gfx3d::render::material::pack_maps([maps[0], maps[1], maps[2], None]) {
                 let opaque: Vec<u8> = px.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
                 if let Ok(bytes) = png(w, h, &opaque) {
                     let bv = bin.view(&bytes);
