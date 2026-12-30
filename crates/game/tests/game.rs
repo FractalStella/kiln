@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use kiln_game::game::{FILE, GODOT_FILE, HEADER, adopt, godot_game_in};
+use kiln_game::game::{FILE, GODOT_FILE, HEADER, adopt, godot_games_in};
 use kiln_game::{Error, Game};
 use kiln_godot_files::ids::id_text;
 use kiln_project::project::Project;
@@ -56,7 +56,7 @@ fn settings_change_and_a_damaged_file_stays() {
 fn a_godot_game_becomes_a_kiln_game() {
     let at = tempfile::tempdir().unwrap();
     write(at.path(), "game/project.godot", "; Engine configuration file.\n; It's best edited using the editor.\n\nconfig_version=5\n");
-    let folder = godot_game_in(at.path()).unwrap();
+    let folder = godot_games_in(at.path()).remove(0);
     adopt(&folder).unwrap();
     assert_eq!(fs::read_to_string(folder.join(FILE)).unwrap(), format!("{HEADER}\n\nconfig_version=5\n"));
     assert!(!folder.join(GODOT_FILE).exists());

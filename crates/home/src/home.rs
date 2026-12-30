@@ -68,6 +68,8 @@ pub struct Home {
     /// The id of the module that the user drags.
     pub(crate) dragged: Option<&'static str>,
     pub(crate) opening: Option<Opening>,
+    /// The project that was open when the user chose that folder.
+    pub(crate) opening_from: Option<PathBuf>,
     pub(crate) new_project: Option<NewProject>,
     pub(crate) clone: Option<Cloning>,
 }
@@ -97,6 +99,7 @@ impl Home {
             drawn: None,
             dragged: None,
             opening: None,
+            opening_from: None,
             new_project: None,
             clone: None,
         };

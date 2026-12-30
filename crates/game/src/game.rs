@@ -30,7 +30,7 @@ pub struct Game<'p> {
 impl<'p> Game<'p> {
     /// The game of a project: its own folder, or one in it. None when it has no game.
     pub fn of(project: &'p Project) -> Option<Game<'p>> {
-        folder_with(&project.folder, FILE).map(|folder| Game { project, folder })
+        game_in(&project.folder).map(|folder| Game { project, folder })
     }
 
     /// The settings, to read them with `get("application/config/name")`.
@@ -106,9 +106,14 @@ pub fn adopt(folder: &Path) -> Result<()> {
     fs::remove_file(&old).map_err(Error::about(&old))
 }
 
-/// The folder of a game made in stock Godot: this one, or one in it. For `adopt`.
-pub fn godot_game_in(folder: &Path) -> Option<PathBuf> {
-    folder_with(folder, GODOT_FILE)
+/// The folder of the Kiln game in a folder: this one, or one in it.
+pub fn game_in(folder: &Path) -> Option<PathBuf> {
+    folders_with(folder, FILE).into_iter().next()
+}
+
+/// The folders of the games made in stock Godot in a folder: this one, or else those that are the least deep in it. For `adopt`.
+pub fn godot_games_in(folder: &Path) -> Vec<PathBuf> {
+    folders_with(folder, GODOT_FILE)
 }
 
 /// The text of a settings file with Kiln's first line, in place of the comment that stock Godot writes on top.
@@ -127,14 +132,15 @@ pub fn read(file: &Path) -> Result<Text> {
     Text::read(&text).map_err(|why| Error::Damaged(file.into(), why.to_string()))
 }
 
-/// The nearest folder with this file: the folder itself, or one that is not too deep in it.
-fn folder_with(folder: &Path, file: &str) -> Option<PathBuf> {
+/// The nearest folders with this file, by name: the folder itself, or those in it that are the least deep, and not too deep.
+fn folders_with(folder: &Path, file: &str) -> Vec<PathBuf> {
     let name = |entry: &DirEntry| entry.file_name().to_string_lossy().into_owned();
     let is_wanted = |name: &str, depth| !is_not_source(name, depth == 1);
     let folders = WalkDir::new(folder).max_depth(DEPTH).sort_by_file_name().into_iter();
     let folders = folders.filter_entry(|entry| entry.depth() == 0 || entry.file_type().is_dir() && is_wanted(&name(entry), entry.depth()));
-    let games = folders.flatten().filter(|entry| entry.path().join(file).is_file());
-    games.min_by_key(DirEntry::depth).map(DirEntry::into_path)
+    let games: Vec<_> = folders.flatten().filter(|entry| entry.path().join(file).is_file()).collect();
+    let nearest = games.iter().map(DirEntry::depth).min();
+    games.into_iter().filter(|entry| Some(entry.depth()) == nearest).map(DirEntry::into_path).collect()
 }
 
 /// A path inside a folder. None when it leads out of it.

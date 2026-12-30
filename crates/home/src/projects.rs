@@ -38,14 +38,16 @@ impl Home {
             ("Clone from Git…", "Downloads a repository and opens it as a project")
         };
         let clone = Button::new(name).with_icon(Icon::Import).width(width).tip(about);
-        if clone.on_if(why_busy.is_empty()).why_off(why_busy).show(ui).clicked() {
+        if clone.on_if(why_busy.is_empty() || self.is_cloning()).why_off(why_busy).show(ui).clicked() {
             self.ask_clone();
         }
         ui.add_space(gap::S);
-        let add = Button::new("Open a folder…").with_icon(Icon::Folder).width(width);
-        let add = add.tip("Opens a project, or makes one of a folder with your work or a Godot game. Kiln adds one small file to it");
+        let add = Button::new(if self.is_opening() { "Opening…" } else { "Open a folder…" }).with_icon(Icon::Folder).width(width);
+        let add = add.tip(
+            "Opens a project, or makes one of a folder with your work: Kiln adds one small file to it. Asks first when it has a Godot game",
+        );
         if add.on_if(why_busy.is_empty()).why_off(why_busy).show(ui).clicked() {
-            self.ask_folder(ui.ctx());
+            self.ask_folder(ui.ctx(), kiln);
         }
     }
 

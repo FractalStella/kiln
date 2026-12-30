@@ -5,7 +5,7 @@ use egui::{Context, Label, RichText, Ui};
 use kiln_base::files::slashed;
 use kiln_controls::choice::{self, Choice};
 use kiln_controls::dialog::{Answer, Dialog};
-use kiln_game::game::{FILE, adopt, godot_game_in, name_in};
+use kiln_game::game::{adopt, game_in, godot_games_in, name_in};
 use kiln_git::nested::{self, ASIDE, histories, settle};
 use kiln_look::colours::TEXT_SECONDARY;
 use kiln_look::sizes::gap;
@@ -24,9 +24,9 @@ pub(crate) enum Opening {
     /// The user picks the folder.
     Choosing(Option<Asked>),
     /// Kiln looks what is in it.
-    Looking(Option<Job<Found>>),
-    /// The user says what to do with its Godot game.
-    Asking(PathBuf, GodotGame),
+    Looking(Option<Job<Result<Found, String>>>),
+    /// The user says what to do with its game. The question waits while another one is open.
+    Asking { folder: PathBuf, game: Game, is_shown: bool },
     /// Kiln makes the project.
     Making(Option<Job<project::Result<Opened>>>),
 }
@@ -35,13 +35,15 @@ pub(crate) enum Opening {
 pub(crate) struct Found {
     /// The folder of the project: this one, or one around it.
     folder: PathBuf,
-    /// Its game, when that was made in Godot and is not Kiln's yet.
-    game: Option<GodotGame>,
+    /// Its game, when there is something to ask about it.
+    game: Option<Game>,
 }
 
-pub(crate) struct GodotGame {
+pub(crate) struct Game {
     folder: PathBuf,
     name: String,
+    /// It was made in Godot, and is not Kiln's yet.
+    is_godot: bool,
     /// Folders in the game with a git history of their own.
     histories: Vec<PathBuf>,
     /// What to do with these.
@@ -57,7 +59,8 @@ pub(crate) struct Opened {
 
 impl Home {
     /// Asks for the folder.
-    pub(crate) fn ask_folder(&mut self, ctx: &Context) {
+    pub(crate) fn ask_folder(&mut self, ctx: &Context, kiln: &Requests) {
+        self.opening_from = open_now(kiln);
         self.opening = Some(Opening::Choosing(Some(Choose::folder("A folder to use as a project").ask(ctx))));
     }
 
@@ -70,8 +73,14 @@ impl Home {
         }
     }
 
+    /// Whether Kiln looks at the folder that was chosen, or makes a project of it.
+    pub(crate) fn is_opening(&self) -> bool {
+        matches!(self.opening, Some(Opening::Looking(_) | Opening::Making(_)))
+    }
+
     /// Goes on with the folder, whatever the user looks at.
     pub(crate) fn open_folder(&mut self, ctx: &Context, kiln: &mut Requests) {
+        let has_dialog = ctx.memory(|m| m.top_modal_layer().is_some());
         let Some(now) = self.opening.take() else { return };
         self.opening = match now {
             Opening::Choosing(mut asked) => match Asked::answer(&mut asked) {
@@ -80,19 +89,32 @@ impl Home {
             },
             Opening::Looking(mut job) => match background::take(&mut job) {
                 None => Some(Opening::Looking(job)),
+                Some(Some(Ok(Found { folder, game: Some(game) }))) => Some(Opening::Asking { folder, game, is_shown: false }),
+                Some(Some(Ok(Found { folder, game: None }))) => Some(Opening::Making(on_thread(ctx, move || open(&folder, None, false)))),
+                Some(Some(Err(why))) => {
+                    kiln.say(Level::Error, why);
+                    None
+                }
                 Some(None) => {
                     kiln.say(Level::Error, FAILED);
                     None
                 }
-                Some(Some(Found { folder, game: Some(game) })) => Some(Opening::Asking(folder, game)),
-                Some(Some(Found { folder, game: None })) => Some(Opening::Making(on_thread(ctx, move || open(&folder, None)))),
             },
-            Opening::Asking(folder, mut game) => match ask(ctx, &folder, &mut game) {
-                Answer::Waiting => Some(Opening::Asking(folder, game)),
-                Answer::Cancel => None,
-                Answer::Main => Some(Opening::Making(on_thread(ctx, move || open(&folder, Some(&game))))),
-                Answer::Other(_) => Some(Opening::Making(on_thread(ctx, move || open(&folder, None)))),
-            },
+            Opening::Asking { folder, game, is_shown: false } if has_dialog => Some(Opening::Asking { folder, game, is_shown: false }),
+            Opening::Asking { folder, mut game, .. } => {
+                let answer = ask(ctx, &folder, &mut game);
+                self.opening_from = open_now(kiln);
+                match answer {
+                    Answer::Waiting => Some(Opening::Asking { folder, game, is_shown: true }),
+                    Answer::Cancel => None,
+                    Answer::Main | Answer::Other(_) => {
+                        let becomes_kilns = game.is_godot && answer == Answer::Main;
+                        Some(Opening::Making(on_thread(ctx, move || open(&folder, Some(&game), becomes_kilns))))
+                    }
+                }
+            }
+            // The project cannot open while something else is asked.
+            Opening::Making(job) if has_dialog => Some(Opening::Making(job)),
             Opening::Making(mut job) => match background::take(&mut job) {
                 None => Some(Opening::Making(job)),
                 Some(done) => {
@@ -111,7 +133,12 @@ impl Home {
                     kiln.say_more(Level::Warning, words, why);
                 }
                 self.change_projects(kiln, |list| list.add(&project));
-                kiln.ask(Request::Project(Some(project.folder)));
+                if self.opening_from == open_now(kiln) {
+                    kiln.ask(Request::Project(Some(project.folder)));
+                } else {
+                    // The user chose another one meanwhile.
+                    kiln.say(Level::Done, format!("{} is in your projects now", project.about.name));
+                }
             }
             Some(Err(e)) => kiln.say_more(Level::Error, FAILED, e.to_string()),
             None => kiln.say(Level::Error, FAILED),
@@ -131,39 +158,59 @@ fn on_thread<T: Send + 'static>(ctx: &Context, work: impl FnOnce() -> T + Send +
     ))
 }
 
-/// Looks for the project of a folder, and for a game made in Godot in it.
-fn look(folder: &Path) -> Found {
+/// The folder of the open project.
+fn open_now(kiln: &Requests) -> Option<PathBuf> {
+    kiln.project.map(|project| project.folder.clone())
+}
+
+/// Looks for the project of a folder and for the game in it. An error is for the user to read.
+fn look(folder: &Path) -> Result<Found, String> {
+    let is_new = Project::folder_of(folder).is_none();
     let folder = Project::folder_of(folder).unwrap_or(folder).to_path_buf();
-    // Godot can have opened a game of Kiln and left its own file there.
-    let game = godot_game_in(&folder).filter(|game| !game.join(FILE).is_file()).map(|game| GodotGame {
+    // A project has one game. One of Kiln's counts before others there, such as a demo.
+    let own = game_in(&folder);
+    let is_godot = own.is_none();
+    let mut games = own.map_or_else(|| godot_games_in(&folder), |game| vec![game]);
+    if games.len() > 1 {
+        let place = folder.display();
+        return Err(format!("{place} has {} games made in Godot. Choose the folder of the one you want", games.len()));
+    }
+    let game = games.pop().map(|game| Game {
         name: name_in(&game).unwrap_or_else(|| name_of(&game)),
+        is_godot,
         histories: histories(&game, &folder),
         choice: nested::Choice::Keep,
         folder: game,
     });
-    Found { folder, game }
+    // A game of Kiln's is asked about once, when its folder becomes a project.
+    let game = game.filter(|game| game.is_godot || is_new && !game.histories.is_empty());
+    Ok(Found { folder, game })
 }
 
-/// Asks whether to make a Kiln game of it.
-fn ask(ctx: &Context, folder: &Path, game: &mut GodotGame) -> Answer {
+/// Asks whether to make a Kiln game of it, and what to do with git histories in it.
+fn ask(ctx: &Context, folder: &Path, game: &mut Game) -> Answer {
+    if !game.is_godot {
+        let dialog = Dialog::new("Keep the old git history?").main("Open the project");
+        return dialog.show(ctx, |ui, _| history(ui, game));
+    }
     let dialog = Dialog::new(format!("Make {} a Kiln game?", game.name)).id("kiln_godot_game").main("Make it a Kiln game");
-    let dialog = dialog.other("Open as it is", "The folder becomes a project, and Godot can still open the game. Forge cannot");
+    let dialog = dialog.other("Open as it is", "The folder becomes a project. Godot can still open the game, but Forge cannot open it");
     dialog.show(ctx, |ui, _| {
         let inside = game.folder.strip_prefix(folder).map(slashed).unwrap_or_default();
         let place = if inside.is_empty() { "This folder has a game".into() } else { format!("The folder {inside} has a game") };
         ui.add(
-            Label::new(format!("{place} made in Godot. Its files stay where they are. Afterwards it opens in Forge, not in plain Godot."))
+            Label::new(format!("{place} made in Godot. Its files stay where they are, and its settings file becomes one of Kiln. Afterwards it opens in Forge, not in plain Godot."))
                 .wrap(),
         );
         if !game.histories.is_empty() {
+            ui.add_space(gap::M);
             history(ui, game);
         }
     })
 }
 
 /// Asks what to do with git histories inside the game.
-fn history(ui: &mut Ui, game: &mut GodotGame) {
-    ui.add_space(gap::M);
+fn history(ui: &mut Ui, game: &mut Game) {
     let names: Vec<_> = game.histories.iter().map(|folder| name_of(folder)).collect();
     let words = format!("With a git history of its own: {}. Git cannot follow one inside another.", names.join(", "));
     ui.add(Label::new(RichText::new(words).color(TEXT_SECONDARY)).wrap());
@@ -173,15 +220,19 @@ fn history(ui: &mut Ui, game: &mut GodotGame) {
         Choice::new(nested::Choice::Fresh, "Start fresh history").tip(&fresh),
     ];
     choice::row(ui, &mut game.choice, &choices);
+    ui.add_space(gap::M);
 }
 
-/// Opens the project in a folder, or makes one there. `game`: the one to make a Kiln game first.
-fn open(folder: &Path, game: Option<&GodotGame>) -> project::Result<Opened> {
-    let Some(game) = game else { return Ok(Opened { project: project_of(folder)?, trouble: None }) };
-    adopt(&game.folder).map_err(|e| project::Error::Failed(e.to_string()))?;
+/// Opens the project in a folder, or makes one there. `game`: the one that was asked about. `becomes_kilns`: it is made one of Kiln.
+fn open(folder: &Path, game: Option<&Game>, becomes_kilns: bool) -> project::Result<Opened> {
+    // First, so that a game stays as it is when there can be no project.
     let project = project_of(folder)?;
+    let Some(game) = game else { return Ok(Opened { project, trouble: None }) };
+    if becomes_kilns && let Err(e) = adopt(&game.folder) {
+        return Ok(Opened { project, trouble: Some(("The project is open, but its game could not become a Kiln game", e.to_string())) });
+    }
     let settled = if game.histories.is_empty() { Ok(()) } else { settle(&game.folder, folder, game.choice) };
-    let trouble = settled.err().map(|e| ("The old git history in the game is as it was", e.to_string()));
+    let trouble = settled.err().map(|e| ("The project is open, but the old git history in its game is as it was", e.to_string()));
     Ok(Opened { project, trouble })
 }
 

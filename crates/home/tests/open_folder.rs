@@ -3,11 +3,11 @@ mod common;
 
 use common::window::Kiln;
 use common::{SIZE, click, start, wait};
-use egui::{Key, Modifiers};
-use kiln_project::project::Project;
+use egui::{Event, Key, Modifiers, PointerButton};
 use kiln_window::Request;
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 /// A game made in Godot.
 fn godot_game(folder: &Path) {
@@ -22,6 +22,18 @@ fn chosen(at: &Path, folder: &Path) -> Kiln {
     kiln.files.lock().unwrap().push(folder.into());
     click(&mut kiln, "Open a folder…");
     kiln
+}
+
+/// Draws until Kiln said this.
+fn said(kiln: &mut Kiln, words: &str) {
+    for _ in 0..2000 {
+        kiln.step();
+        if kiln.said().contains(words) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("never said: {words}");
 }
 
 #[test]
@@ -58,7 +70,7 @@ fn it_can_stay_a_godot_game_and_is_asked_about_again() {
     click(&mut kiln, "Make it a Kiln game");
     for _ in 0..400 {
         kiln.step();
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(5));
         if folder.join("game.kgame").is_file() {
             return;
         }
@@ -116,24 +128,77 @@ fn a_game_of_kiln_is_not_asked_about() {
 }
 
 #[test]
-fn the_question_comes_also_in_a_module_and_mistakes_are_said() {
+fn a_history_in_a_game_of_kiln_is_asked_about_once() {
+    let at = tempfile::tempdir().unwrap();
+    let folder = at.path().join("all");
+    let game = folder.join("game");
+    fs::create_dir_all(game.join(".git")).unwrap();
+    fs::write(game.join("game.kgame"), "").unwrap();
+    // A demo beside it is not the game of the project.
+    godot_game(&folder.join("demo"));
+    let mut kiln = chosen(at.path(), &folder);
+    wait(&mut kiln, "Keep the old git history?");
+    click(&mut kiln, "Open the project");
+    kiln.until("the project", |kiln| kiln.project().is_some());
+    assert!(fs::read_to_string(folder.join(".gitignore")).unwrap().contains("/game/"));
+    assert!(folder.join("demo/project.godot").is_file());
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Project(None), &ctx);
+    kiln.files.lock().unwrap().push(folder);
+    click(&mut kiln, "Open a folder…");
+    kiln.until("the project", |kiln| kiln.project().is_some());
+}
+
+#[test]
+fn a_folder_with_several_godot_games_is_refused() {
+    let at = tempfile::tempdir().unwrap();
+    let folder = at.path().join("all");
+    ["one", "two"].iter().for_each(|name| godot_game(&folder.join(name)));
+    let mut kiln = chosen(at.path(), &folder);
+    said(&mut kiln, "has 2 games made in Godot");
+    assert!(kiln.window().project().is_none() && !folder.join("project.kproject").exists());
+}
+
+#[test]
+fn the_question_waits_for_another_one() {
     let at = tempfile::tempdir().unwrap();
     let folder = at.path().join("game");
     godot_game(&folder);
-    let mut kiln = chosen(at.path(), &folder);
+    let mut kiln = start(&at.path().join("kiln"), SIZE);
     let ctx = kiln.harness.ctx.clone();
-    kiln.window().do_it(Request::Show("team"), &ctx);
-    wait(&mut kiln, "Make Moss a Kiln game?");
-    // The file of the project is damaged.
-    fs::write(folder.join("project.kproject"), "{ broken").unwrap();
-    click(&mut kiln, "Open as it is");
-    for _ in 0..400 {
+    kiln.window().do_it(Request::Show("draw"), &ctx);
+    kiln.step();
+    kiln.click("Add one");
+    kiln.key(Modifiers::ALT, Key::Home);
+    kiln.files.lock().unwrap().push(folder);
+    // The button is let go in the frame in which the window is to close.
+    let pos = common::place(&kiln, "Open a folder…").center();
+    common::button(&mut kiln, pos, PointerButton::Primary, true);
+    kiln.harness.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    kiln.ask_to_close();
+    wait(&mut kiln, "before Kiln closes");
+    for _ in 0..40 {
         kiln.step();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        if kiln.said().contains("could not be opened as a project") {
-            assert!(kiln.window().project().is_none() && Project::open(&folder).is_err());
-            return;
-        }
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(!kiln.shows_part("a Kiln game?"));
     }
-    panic!("nothing was said");
+    kiln.key(Modifiers::NONE, Key::Escape);
+    wait(&mut kiln, "Make Moss a Kiln game?");
+}
+
+#[test]
+fn a_question_in_a_module_and_a_damaged_project_leaves_its_game_alone() {
+    for answer in ["Open as it is", "Make it a Kiln game"] {
+        let at = tempfile::tempdir().unwrap();
+        let folder = at.path().join("game");
+        godot_game(&folder);
+        let mut kiln = chosen(at.path(), &folder);
+        let ctx = kiln.harness.ctx.clone();
+        kiln.window().do_it(Request::Show("team"), &ctx);
+        wait(&mut kiln, "Make Moss a Kiln game?");
+        fs::write(folder.join("project.kproject"), "{ broken").unwrap();
+        click(&mut kiln, answer);
+        said(&mut kiln, "could not be opened as a project");
+        assert!(kiln.window().project().is_none() && folder.join("project.godot").is_file());
+    }
 }
