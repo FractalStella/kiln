@@ -353,8 +353,8 @@ unsafe extern "system" fn on_pen(
 ) -> windows_sys::Win32::Foundation::LRESULT {
     use windows_sys::Win32::UI::Input::Pointer::{GetPointerPenInfo, POINTER_PEN_INFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetCursor, HTCLIENT, PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, WM_MOUSEMOVE, WM_POINTERDOWN,
-        WM_POINTERLEAVE, WM_POINTERUPDATE, WM_SETCURSOR,
+        HTCLIENT, PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, SetCursor, WM_MOUSEMOVE, WM_POINTERDOWN, WM_POINTERLEAVE,
+        WM_POINTERUPDATE, WM_SETCURSOR,
     };
     let hidden = POINTER_HIDDEN.load(Ordering::Relaxed);
     // The low word of lparam is the hit test: the title bar and the borders keep their pointer.
