@@ -4,6 +4,7 @@ use crate::gfx::brush::editor::panel;
 use crate::gfx::brush::samples::Previews;
 use crate::modules::{Level, Tab, TabCtx, UndoNext, notify};
 use crate::theme;
+use crate::ui::background::{self, Pending};
 use crate::ui::dialog::{self, Answer};
 use crate::ui::files;
 use crate::ui::history::{self, Recorder};
@@ -81,6 +82,29 @@ pub struct Brushes {
     unread: Vec<Vec<u8>>,
     asker: files::Asker,
     shelf: Option<crate::gfx::brush::library::Shelf>,
+    /// Brush files being read, in the order they were picked, and since when.
+    coming: std::collections::VecDeque<(std::time::Instant, Option<Pending<Vec<ReadFile>>>)>,
+    /// The set on its way to My brushes: how many were new, and what went wrong.
+    keeping: Option<Pending<(usize, Vec<String>)>>,
+}
+/// A brush file's name and what was in it.
+type ReadFile = (String, std::io::Result<crate::formats::brushes::Import>);
+
+fn read_files(paths: &[std::path::PathBuf]) -> Vec<ReadFile> {
+    let name = |p: &std::path::Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    paths.iter().map(|p| (name(p), std::fs::read(p).map(|b| crate::formats::brushes::read(&b)))).collect()
+}
+
+/// The brush every new set starts with, as it came.
+fn is_starter(b: &Brush) -> bool {
+    let fresh = model::preset("Inking pen");
+    b.name == fresh.name && b.author == fresh.author && b.vals == fresh.vals && b.pics == fresh.pics
+}
+
+/// The brushes of the set that "Save all" adds: not the untouched starting brush, and none My brushes has already (Paint
+/// may have changed it there since).
+fn new_ones(set: &[Brush], kept: &[(std::path::PathBuf, Brush)]) -> Vec<Brush> {
+    set.iter().filter(|b| !is_starter(b) && !kept.iter().any(|(_, k)| k.uuid == b.uuid)).cloned().collect()
 }
 /// How many steps undo keeps, and how much memory they may take.
 const STEPS: usize = 100;
@@ -156,28 +180,63 @@ impl Brushes {
         }
     }
 
-    /// Adds the brushes in these files to the set and goes to the first of them.
-    fn add_files(&mut self, paths: &[std::path::PathBuf]) {
-        let first = self.set.len();
-        for p in paths {
-            let name = p.file_name().unwrap_or_default().to_string_lossy();
-            let bytes = match std::fs::read(p) {
-                Ok(b) => b,
+    /// Reads these files beside the window: a pack of a hundred brushes takes seconds. `take_files` adds them.
+    fn add_files(&mut self, paths: Vec<std::path::PathBuf>) {
+        self.coming.push_back((std::time::Instant::now(), Some(background::start(move || read_files(&paths)))));
+    }
+
+    /// Takes what the work beside the window has ready.
+    fn take_ready(&mut self) {
+        while let Some(found) = self.coming.front_mut().and_then(|(_, f)| background::done(f)) {
+            self.coming.pop_front();
+            match found {
+                Some(files) => self.take_files(files),
+                None => notify(Level::Error, "The brush files could not be read"),
+            }
+        }
+        if let Some((kept, failed)) = background::done(&mut self.keeping).flatten() {
+            self.saved = None;
+            if let Some(e) = failed.first() {
+                notify(Level::Error, crate::util::text::pl(format!("{} brush(es) could not be saved: {e}", failed.len())));
+            } else if kept == 0 {
+                notify(Level::Info, "My brushes has all of them already");
+            }
+            if kept > 0 {
+                notify(Level::Success, crate::util::text::pl(format!("Saved {kept} brush(es) to My brushes")));
+            }
+        }
+    }
+
+    /// Adds the brushes of these files to the set and goes to the first of them.
+    fn take_files(&mut self, files: Vec<ReadFile>) {
+        let mut first = None;
+        for (name, found) in files {
+            let found = match found {
+                Ok(f) => f,
                 Err(e) => {
                     notify(Level::Error, format!("{name} could not be read: {e}"));
                     continue;
                 }
             };
-            let found = crate::formats::brushes::read(&bytes);
             if found.unread > 0 {
                 notify(Level::Warn, crate::util::text::pl(format!("{} brush(es) in {name} could not be read", found.unread)));
             } else if found.brushes.is_empty() {
                 notify(Level::Warn, format!("{name} is not a brush file"));
             }
-            self.set.extend(found.brushes);
+            for mut b in found.brushes {
+                // The same file again shows the brush it gave before.
+                let at = self.set.iter().position(|x| *x == b).unwrap_or_else(|| {
+                    if self.set.iter().any(|x| x.uuid == b.uuid) {
+                        b.uuid = model::new_uuid();
+                    }
+                    self.set.push(b);
+                    self.set.len() - 1
+                });
+                first.get_or_insert(at);
+            }
         }
-        if self.set.len() > first {
-            self.info.cur = first;
+        if let Some(at) = first {
+            self.info.cur = at;
         }
     }
 
@@ -208,6 +267,8 @@ impl Brushes {
             unread: vec![],
             asker: files::Asker::default(),
             shelf: None,
+            coming: Default::default(),
+            keeping: None,
         }
     }
     fn cur(&mut self) -> &mut Brush {
@@ -244,16 +305,15 @@ impl Brushes {
                 }
                 Err(e) => notify(Level::Error, format!("{e:#}")),
             },
-            "save_all" => {
-                let failed = self.set.iter().filter_map(|b| crate::gfx::brush::library::save(b).err()).collect::<Vec<_>>();
-                self.saved = None;
-                let kept = self.set.len() - failed.len();
-                if let Some(e) = failed.first() {
-                    notify(Level::Error, crate::util::text::pl(format!("{} brush(es) could not be saved: {e:#}", failed.len())));
-                }
-                if kept > 0 {
-                    notify(Level::Success, crate::util::text::pl(format!("Saved {kept} brush(es) to My brushes")));
-                }
+            "save_all" if self.keeping.is_none() => {
+                let (set, open) = (self.set.clone(), background::saving());
+                self.keeping = Some(background::start(move || {
+                    let _open = open;
+                    let new = new_ones(&set, &crate::gfx::brush::library::list());
+                    let failed: Vec<String> =
+                        new.iter().filter_map(|b| crate::gfx::brush::library::save(b).err()).map(|e| format!("{e:#}")).collect();
+                    (new.len() - failed.len(), failed)
+                }));
             }
             "new" => {
                 self.set.push(Brush::default());
@@ -335,7 +395,7 @@ impl Tab for Brushes {
             ui.close();
         }
         if crate::ui::menu::item_if(ui, self.set.len() > 1, "save", "Save all to My brushes")
-            .on_hover_text("Every brush of this set, so Paint has them")
+            .on_hover_text("Adds the brushes of this set to My brushes, for Paint. Those already there stay as they are")
             .on_disabled_hover_text("The set has one brush: Save keeps it")
             .clicked()
         {
@@ -381,7 +441,12 @@ impl Tab for Brushes {
         }
         self.info.cur = self.info.cur.min(self.set.len() - 1);
         if let Some(paths) = files::take_many(&self.asker.key("brush_kb")) {
-            self.add_files(&paths);
+            self.add_files(paths);
+        }
+        self.take_ready();
+        if !self.coming.is_empty() {
+            // For the status line to say so once it takes long.
+            ui.ctx().request_repaint_after(background::SLOW);
         }
 
         self.brush_tabs(ui);
@@ -432,6 +497,11 @@ impl Tab for Brushes {
                 theme::fact(ui, "place", format!("Brush {} of {} in this set", self.info.cur + 1, self.set.len()));
             },
             |ui| {
+                if self.keeping.is_some() {
+                    theme::fact(ui, "busy", "Saving to My brushes…".to_string());
+                } else if self.coming.front().is_some_and(|(since, _)| since.elapsed() > background::SLOW) {
+                    theme::fact(ui, "busy", "Reading brush files…".to_string());
+                }
                 theme::fact(ui, "kept", format!("{kept} in My brushes"));
             },
         );
@@ -501,11 +571,11 @@ impl Tab for Brushes {
         Some(self.rev)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        let before = self.set.len();
-        if crate::util::files::has_ext(p, crate::formats::brushes::ENDINGS) {
-            self.add_files(&[p.to_path_buf()]);
+        let ours = crate::util::files::has_ext(p, crate::formats::brushes::ENDINGS);
+        if ours {
+            self.add_files(vec![p.to_path_buf()]);
         }
-        self.set.len() > before
+        ours
     }
     fn commands(&self) -> Vec<(String, String)> {
         [("Export brush (.kbrush)", "export_kbrush"), ("Save to My brushes", "save_lib"), ("New brush", "new")]
@@ -518,12 +588,7 @@ impl Tab for Brushes {
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
         for b in &self.set {
-            let fresh = model::preset("Inking pen");
-            crate::project::assets::mark_starter(
-                "brushes",
-                &b.name,
-                b.name == fresh.name && b.author == fresh.author && b.vals == fresh.vals && b.pics == fresh.pics,
-            );
+            crate::project::assets::mark_starter("brushes", &b.name, is_starter(b));
         }
         self.set
             .iter()

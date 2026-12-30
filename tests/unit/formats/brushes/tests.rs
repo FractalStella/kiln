@@ -292,7 +292,24 @@ fn a_procreate_set_keeps_its_order_and_counts_what_it_cannot_read() {
     assert_eq!((names, got.unread), (vec!["First", "Second"], 1));
     // Without its picture a brush gets a round tip and says so.
     assert_eq!(got.brushes[0].vals.pick(key::TIP_KIND), 1);
-    assert!(got.brushes[0].note.contains("round tip"));
+    assert!(got.brushes[0].note.contains("the tip is round"));
+}
+
+#[test]
+fn a_file_read_twice_gives_the_same_ids_and_other_brushes_others() {
+    let one = |spacing| read(&zipped(&[("Brush.archive", archive("A", &[("plotSpacing", spacing)]))])).brushes.remove(0).uuid;
+    assert_eq!(one(0.5), one(0.5));
+    assert_ne!(one(0.5), one(0.6));
+}
+
+#[test]
+fn a_very_long_tip_stays_small_and_one_beyond_reason_is_left_out() {
+    let tip = |w: usize| {
+        let files = [("Brush.archive", archive("A", &[])), ("Shape.png", grey(w, 1, &vec![255; w]))];
+        read(&zipped(&files)).brushes.remove(0)
+    };
+    assert_eq!(tip(9000).mask(0).w, TIP_MAX);
+    assert_eq!(tip(200_000).vals.pick(key::TIP_KIND), 1);
 }
 
 #[test]

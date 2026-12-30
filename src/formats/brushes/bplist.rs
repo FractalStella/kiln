@@ -30,6 +30,10 @@ pub struct Plist<'a> {
 }
 
 const TRAILER: usize = 32;
+/// The longest text and list that are read. A brush has a few hundred short ones; a hostile file could point at one huge
+/// one thousands of times.
+const TEXT_MAX: usize = 1024;
+const LIST_MAX: usize = 20_000;
 
 /// A big-endian number of up to 8 bytes.
 fn number(b: &[u8]) -> Option<usize> {
@@ -83,22 +87,22 @@ impl<'a> Plist<'a> {
             2 if low == 2 => Item::Number(f64::from(f32::from_be_bytes(self.bytes(body, 4)?.try_into().ok()?))),
             2 if low == 3 => Item::Number(f64::from_be_bytes(self.bytes(body, 8)?.try_into().ok()?)),
             5 | 7 => {
-                let (n, at) = sized()?;
+                let (n, at) = sized().filter(|s| s.0 <= TEXT_MAX)?;
                 Item::Text(String::from_utf8_lossy(self.bytes(at, n)?).into_owned())
             }
             6 => {
-                let (n, at) = sized()?;
+                let (n, at) = sized().filter(|s| s.0 <= TEXT_MAX)?;
                 let units: Vec<u16> =
                     self.bytes(at, n.checked_mul(2)?)?.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
                 Item::Text(String::from_utf16_lossy(&units))
             }
             8 => Item::Uid(number(self.bytes(body, low + 1)?)?),
             10 => {
-                let (n, at) = sized()?;
+                let (n, at) = sized().filter(|s| s.0 <= LIST_MAX)?;
                 Item::List(numbers(at, n)?)
             }
             13 => {
-                let (n, at) = sized()?;
+                let (n, at) = sized().filter(|s| s.0 <= LIST_MAX)?;
                 let keys = numbers(at, n)?;
                 let values = numbers(at + n * self.number_size, n)?;
                 Item::Dict(keys.into_iter().zip(values).collect())
@@ -118,7 +122,8 @@ impl<'a> Plist<'a> {
 pub struct Keyed<'a> {
     list: Plist<'a>,
     objects: Vec<usize>,
-    root: HashMap<String, Item>,
+    /// The object number of each field: read when asked for.
+    root: HashMap<String, usize>,
 }
 impl<'a> Keyed<'a> {
     pub fn open(file: &'a [u8]) -> Option<Keyed<'a>> {
@@ -128,26 +133,26 @@ impl<'a> Keyed<'a> {
         let top = list.item(list.under(&all, "$top")?)?;
         let Item::Uid(root) = list.item(list.under(&top, "root")?)? else { return None };
         let Item::Dict(pairs) = list.item(*objects.get(root)?)? else { return None };
-        let root = pairs
-            .into_iter()
-            .filter_map(|(k, v)| if let Item::Text(k) = list.item(k)? { Some((k, list.item(v)?)) } else { None })
-            .collect();
+        let root = pairs.into_iter().filter_map(|(k, v)| if let Item::Text(k) = list.item(k)? { Some((k, v)) } else { None }).collect();
         Some(Keyed { list, objects, root })
     }
     /// What `item` points at, or itself if it does not point.
     fn follow(&self, item: Item) -> Option<Item> {
         if let Item::Uid(u) = item { self.list.item(*self.objects.get(u)?) } else { Some(item) }
     }
+    fn field(&self, name: &str) -> Option<Item> {
+        self.follow(self.list.item(*self.root.get(name)?)?)
+    }
     pub fn number(&self, name: &str) -> Option<f64> {
-        match self.root.get(name)? {
-            Item::Number(n) if n.is_finite() => Some(*n),
-            Item::Bool(b) => Some(f64::from(u8::from(*b))),
+        match self.field(name)? {
+            Item::Number(n) if n.is_finite() => Some(n),
+            Item::Bool(b) => Some(f64::from(u8::from(b))),
             _ => None,
         }
     }
     pub fn text(&self, name: &str) -> Option<String> {
         // The first object of every archive is the text "$null", which stands for nothing.
-        match self.follow(self.root.get(name)?.clone())? {
+        match self.field(name)? {
             Item::Text(t) if t != "$null" => Some(t),
             _ => None,
         }
@@ -155,14 +160,15 @@ impl<'a> Keyed<'a> {
     /// The points of the curve under `name`: an object whose `points` is a list of texts such as "{0.5, 0.25}".
     pub fn curve(&self, name: &str) -> Option<Vec<(f64, f64)>> {
         let field = |of: &Item, name: &str| self.follow(self.list.item(self.list.under(of, name)?)?);
-        let curve = self.follow(self.root.get(name)?.clone())?;
+        let curve = self.field(name)?;
         let Item::List(points) = field(&field(&curve, "points")?, "NS.objects")? else { return None };
         points
             .into_iter()
             .map(|p| {
                 let Item::Text(t) = self.follow(self.list.item(p)?)? else { return None };
                 let (x, y) = t.trim_matches(['{', '}']).split_once(',')?;
-                Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+                let part = |t: &str| t.trim().parse().ok().filter(|v: &f64| v.is_finite());
+                Some((part(x)?, part(y)?))
             })
             .collect()
     }

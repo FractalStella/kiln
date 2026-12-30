@@ -10,7 +10,8 @@ use crate::gfx::brush::kpp;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{Dyn, Key, PRESS, RAND, key};
 use crate::gfx::brush::tipfiles;
-use crate::gfx::brush::tips::{Mask, Pic};
+use crate::gfx::brush::tips::{Mask, Pic, TIP_MAX};
+use rayon::prelude::*;
 
 /// The file endings `read` knows, for the file picker.
 pub const ENDINGS: &[&str] = &["kbrush", "brush", "brushset", "abr", "kpp", "bundle"];
@@ -36,7 +37,29 @@ pub fn read(file: &[u8]) -> Import {
     if let Some(b) = Brush::from_zip(file) {
         return Import { brushes: vec![b], unread: 0 };
     }
-    procreate::read(file).or_else(|| abr::read(file)).unwrap_or_else(|| Import { brushes: kpp::import(file), unread: 0 })
+    let mut found = procreate::read(file).or_else(|| abr::read(file)).unwrap_or_else(|| Import { brushes: kpp::import(file), unread: 0 });
+    found.brushes.par_iter_mut().for_each(name_by_content);
+    found
+}
+
+/// The same brush read twice gets the same id, so the library never keeps two of it.
+fn name_by_content(b: &mut Brush) {
+    b.uuid.clear();
+    let mut all = serde_json::to_vec(b).unwrap_or_default();
+    // Its JSON leaves the pictures out.
+    b.pics.iter().flat_map(|p| std::iter::once(&p.png).chain(&p.frames)).for_each(|p| all.extend(p));
+    b.uuid = format!("imported-{}", crate::util::text::sha256_hex(&all));
+}
+
+/// The most brushes read from one file.
+const MOST: usize = 2000;
+
+/// Whether a picture of this size is read. Real tips and grains are at most about 5000 px a side; a small packed file
+/// can say anything.
+fn fits(w: usize, h: usize) -> bool {
+    const SIDE_MAX: usize = 10_000;
+    const PIXELS_MAX: usize = 25_000_000;
+    (1..=SIDE_MAX).contains(&w) && (1..=SIDE_MAX).contains(&h) && w * h <= PIXELS_MAX
 }
 
 /// An imported brush before its settings. A dynamic Kiln turns on by itself (size by pressure) is off: the file says.
@@ -71,11 +94,12 @@ fn round_tip(b: &mut Brush, hardness: f64) {
 }
 
 /// The mask in the middle of a square: a tip is drawn into the square of the brush's size, so a long one would be
-/// stretched.
+/// stretched. Shrunk first to the size tips are kept at, so a very long one does not make a huge square.
 fn squared(m: &Mask) -> Mask {
+    let m = m.shrunk(TIP_MAX);
     let n = m.w.max(m.h);
     if m.w == m.h {
-        return m.clone();
+        return m;
     }
     let (left, top) = ((n - m.w) / 2, (n - m.h) / 2);
     let mut a = vec![0u8; n * n];

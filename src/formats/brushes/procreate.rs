@@ -3,8 +3,9 @@
 //! ranges of the settings are the ones Kiln's own writer of these files used (removed in UI plan 5.6); what each does
 //! is from Procreate's handbook.
 
+use super::MOST;
 use super::bplist::Keyed;
-use super::{Import, blank, grain, picture_tip, pressed, round_tip, second_tip, set, set_dyn, switch};
+use super::{Import, blank, fits, grain, picture_tip, pressed, round_tip, second_tip, set, set_dyn, switch};
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{DIR, Dyn, Key, RAND, TILT, key};
 use crate::gfx::brush::tips::Mask;
@@ -13,8 +14,7 @@ use rayon::prelude::*;
 use std::io::Cursor;
 
 const SETTINGS: &str = "Brush.archive";
-/// The most brushes of one set, bytes of one of its files, and bytes in all: a small zip can unpack to anything.
-const MOST: usize = 2000;
+/// The most bytes of one of its files, and of all of them: a small zip can unpack to anything.
 const FILE_MAX: u64 = 64 << 20;
 const TOTAL_MAX: u64 = 1 << 30;
 
@@ -50,14 +50,21 @@ pub fn read(file: &[u8]) -> Option<Import> {
 }
 
 fn in_second(folder: &str) -> bool {
-    folder.trim_end_matches('/').rsplit('/').next().is_some_and(|f| f.starts_with("Sub"))
+    folder
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .and_then(|f| f.strip_prefix("Sub"))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
 }
 
 fn load(z: &mut Zip, folder: &str, room: &mut u64) -> Parts {
     let mut one = |name: &str| {
-        let bytes = read_up_to(z.by_name(&format!("{folder}{name}")).ok()?, FILE_MAX.min(*room)).ok()?;
-        *room -= bytes.len() as u64;
-        Some(bytes)
+        let most = FILE_MAX.min(*room);
+        let bytes = read_up_to(z.by_name(&format!("{folder}{name}")).ok()?, most).ok();
+        // One that is too long was unpacked up to there too.
+        *room -= bytes.as_ref().map_or(most, |b| b.len() as u64);
+        bytes
     };
     Parts { settings: one(SETTINGS), shape: one("Shape.png"), grain: one("Grain.png") }
 }
@@ -76,6 +83,7 @@ fn order(z: &mut Zip) -> Vec<String> {
 
 /// A shape or grain as a mask: light paints, and see-through does not.
 fn mask(png: &[u8], inverted: bool) -> Option<Mask> {
+    crate::imgfmt::size_of(png).filter(|(w, h)| fits(*w as usize, *h as usize))?;
     let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
     let a = px
         .chunks_exact(4)
@@ -130,7 +138,7 @@ fn brush(parts: &Parts, second: &Parts) -> Option<Brush> {
         None => {
             const SOFT: f64 = 80.0;
             round_tip(b, SOFT);
-            b.note = "From an imported brush file. The file does not hold its tip picture, so a round tip stands in".into();
+            b.note = "Imported: the file has no tip picture, so the tip is round".into();
         }
     }
     let size = size_of(&s);

@@ -3,7 +3,7 @@
 //! Adobe describes the descriptor and pattern layouts in its PSD specification; the rest is from Kiln's own writer of
 //! these files (removed in UI plan 5.6), checked against ag-psd's reader (MIT), whose code is not used here.
 
-use super::{Import, blank, grain, picture_tip, round_tip, second_tip, set, set_dyn, switch};
+use super::{Import, MOST, blank, fits, grain, picture_tip, round_tip, second_tip, set, set_dyn, switch};
 use crate::formats::import::psd::decode_plane;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{DIR, Dyn, FADE, Key, PRESS, RAND, TILT, key};
@@ -12,8 +12,6 @@ use anyhow::{Context, Result, bail};
 use rayon::prelude::*;
 use std::collections::HashMap;
 
-/// The widest tip or texture (Photoshop's own limit is 5000 px).
-const SIDE_MAX: i32 = 10_000;
 /// How deep a descriptor may hold others, so a hostile file cannot use up the stack.
 const DEPTH_MAX: usize = 24;
 
@@ -173,8 +171,8 @@ impl Value {
 /// Top, left, bottom and right as width and height.
 fn sides(r: &mut Bytes) -> Result<(usize, usize)> {
     let [top, left, bottom, right] = [r.i32()?, r.i32()?, r.i32()?, r.i32()?];
-    let side = |from: i32, to: i32| to.checked_sub(from).filter(|n| (1..=SIDE_MAX).contains(n)).map(|n| n as usize);
-    side(left, right).zip(side(top, bottom)).context("a picture of no size, or too large")
+    let side = |from: i32, to: i32| to.checked_sub(from).and_then(|n| usize::try_from(n).ok());
+    side(left, right).zip(side(top, bottom)).filter(|(w, h)| fits(*w, *h)).context("a picture of no size, or too large")
 }
 
 /// A picture of one channel: its sides, depth, whether it is packed, and its bytes.
@@ -203,6 +201,9 @@ fn samples<'a>(mut r: Bytes<'a>, minor: u16) -> Vec<(String, Bytes<'a>)> {
     while let Ok(mut one) = r.padded() {
         // Before the picture: bounds and a number, or (minor version 2) the head of a list of channels.
         let skip = if minor == 1 { 10 } else { 264 };
+        if all.len() == MOST {
+            break;
+        }
         if let (Ok(id), Ok(_)) = (one.short_text(), one.take(skip)) {
             all.push((id, one));
         }
@@ -210,19 +211,31 @@ fn samples<'a>(mut r: Bytes<'a>, minor: u16) -> Vec<(String, Bytes<'a>)> {
     all
 }
 
-/// A texture's id and its lightness.
-fn pattern(mut r: Bytes) -> Result<(String, Mask)> {
-    const GREY: u32 = 1;
-    const INDEXED: u32 = 2;
-    const RGB: u32 = 3;
-    const CMYK: u32 = 4;
+/// A texture, still packed: its colour mode and what follows its id.
+#[derive(Clone, Copy)]
+struct Texture<'a> {
+    mode: u32,
+    rest: &'a [u8],
+}
+
+/// A texture's id and the rest of it.
+fn pattern(mut r: Bytes) -> Result<(String, Texture)> {
     if r.u32()? != 1 {
         bail!("an unknown texture version");
     }
     let mode = r.u32()?;
     r.take(4)?;
     r.text()?;
-    let id = r.short_text()?;
+    Ok((r.short_text()?, Texture { mode, rest: r.b }))
+}
+
+/// The lightness of a texture.
+fn lightness(t: Texture) -> Result<Mask> {
+    const GREY: u32 = 1;
+    const INDEXED: u32 = 2;
+    const RGB: u32 = 3;
+    const CMYK: u32 = 4;
+    let (mode, mut r) = (t.mode, Bytes { b: t.rest });
     let light = |c: &[u8]| ((u32::from(c[0]) * 3 + u32::from(c[1]) * 6 + u32::from(c[2])) / 10) as u8;
     let mut palette = vec![];
     if mode == INDEXED {
@@ -266,7 +279,7 @@ fn pattern(mut r: Bytes) -> Result<(String, Mask)> {
         [one, ..] => one.a.clone(),
         [] => bail!("a texture without a picture"),
     };
-    Ok((id, Mask { w, h, a }))
+    Ok(Mask { w, h, a })
 }
 
 /// None if this is no Photoshop brush file.
@@ -282,6 +295,7 @@ pub fn read(file: &[u8]) -> Option<Import> {
 fn sections(mut r: Bytes) -> Option<Import> {
     let minor = r.u16().ok().filter(|m| matches!(m, 1 | 2))?;
     let (mut tips, mut textures, mut presets, mut any) = (vec![], HashMap::new(), vec![], false);
+    let mut left_out = 0;
     while r.b.starts_with(b"8BIM") {
         r.take(4).ok()?;
         let (Ok(kind), Ok(mut body)) = (r.array::<4>(), r.padded()) else { break };
@@ -299,6 +313,8 @@ fn sections(mut r: Bytes) -> Option<Import> {
                     && let Some(Value::List(l)) = o.fields.remove("Brsh")
                 {
                     presets = l;
+                    left_out = presets.len().saturating_sub(MOST);
+                    presets.truncate(MOST);
                 }
             }
             _ => {}
@@ -314,7 +330,9 @@ fn sections(mut r: Bytes) -> Option<Import> {
     }
     let tips: HashMap<String, Bytes> = tips.into_iter().collect();
     let made = presets.par_iter().enumerate().map(|(i, p)| if let Value::Object(o) = p { preset(o, i, &tips, &textures) } else { None });
-    Some(Import::of(made.collect()))
+    let mut found = Import::of(made.collect());
+    found.unread += left_out;
+    Some(found)
 }
 
 /// A brush of which the file has only the tip (and the gap between stamps).
@@ -431,7 +449,7 @@ fn tip_picture(o: &Object, tips: &Tips) -> Option<Mask> {
 }
 
 /// One of the file's brushes; None if it has no tip Kiln can use.
-fn preset(o: &Object, index: usize, tips: &Tips, textures: &HashMap<String, Mask>) -> Option<Brush> {
+fn preset(o: &Object, index: usize, tips: &Tips, textures: &HashMap<String, Texture>) -> Option<Brush> {
     let tip = o.object("Brsh")?;
     // Photoshop's own brushes are named "$$$/where/it/is=Name".
     let name = o.text("Nm  ").unwrap_or_default();
@@ -444,7 +462,7 @@ fn preset(o: &Object, index: usize, tips: &Tips, textures: &HashMap<String, Mask
         _ => {
             // Its bristle, erodible and airbrush tips are models of a brush, not pictures.
             round_tip(b, 100.0);
-            b.note = "From an imported brush file. Kiln has no tip like its own, so a round tip stands in".into();
+            b.note = "Imported: round tip in place of the original".into();
         }
     }
     set(b, key::SIZE, tip.or("Dmtr", 24.0));
@@ -493,10 +511,10 @@ fn preset(o: &Object, index: usize, tips: &Tips, textures: &HashMap<String, Mask
         set(b, key::BRI_JIT, o.or("Brgh", 0.0));
         switch(b, key::COLOR_PER_TIP, o.or("colorDynamicsPerTip", 1.0) != 0.0);
     }
-    let texture = o.object("Txtr").and_then(|t| textures.get(t.text("Idnt")?));
-    if let (true, Some(m)) = (o.on("useTexture"), texture) {
+    let texture = o.object("Txtr").filter(|_| o.on("useTexture")).and_then(|t| lightness(*textures.get(t.text("Idnt")?)?).ok());
+    if let Some(m) = texture {
         // Light paints, as in Kiln, and the texture stays with the canvas: "each tip" only lets its depth change.
-        grain(b, m, o.or("textureScale", 100.0));
+        grain(b, &m, o.or("textureScale", 100.0));
         choose(b, key::GRAIN_BLEND, &TEXTURE_BLENDS, o.choice("textureBlendMode"));
         set(b, key::GRAIN_DEPTH, o.or("textureDepth", 100.0));
         if o.on("TxtC") {
