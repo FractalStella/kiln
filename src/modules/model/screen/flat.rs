@@ -47,10 +47,14 @@ const SQUARES: u32 = 8;
 const STEPS: Steps = Steps { place: 1.0 / 64.0, turn: 5.0 * std::f32::consts::PI / 180.0, size: 0.1 };
 /// How far the line between the two views can go, as shares of the room.
 const SHARES: [f32; 2] = [0.2, 0.8];
+/// The width that takes a drag, and that of the line itself.
 const GRIP: f32 = 6.0;
+const SEAM: f32 = 2.0;
 /// Half the side of a vertex and half the width of a line, in points.
 const DOT: f32 = 2.5;
 const LINE: f32 = 0.5;
+/// How far the mark of a pinned vertex reaches, in points.
+const PIN: f32 = 6.0;
 /// How solid faces are drawn, of 255.
 const FILL: u8 = 22;
 const CHOSEN_FILL: u8 = 70;
@@ -67,7 +71,7 @@ pub(super) enum Back {
 }
 impl Back {
     pub(super) const ALL: [(Back, &'static str, &'static str, &'static str); 3] = [
-        (Back::Squares, "grid", "Squares", "Numbered squares on the mesh: they are even where the map is"),
+        (Back::Squares, "grid", "Squares", "Squares on the mesh: they are even where the map is"),
         (Back::Stretch, "smooth", "Stretch", "Green where a face keeps its shape, red where it is pulled out of it"),
         (Back::Off, "none", "Off", "Only the lines of the map"),
     ];
@@ -220,7 +224,9 @@ impl Flat {
                 shapes.add_colored_rect(Rect::from_center_size(at[c], egui::Vec2::splat(2.0 * DOT)), ink);
             }
             if pins.is_some_and(|pins| pins[c]) {
-                shapes.add_colored_rect(Rect::from_center_size(at[c], egui::Vec2::splat(2.0 * DOT + 2.0)), theme::WARNING);
+                // Around the dot, which still shows whether the vertex is chosen.
+                let ends = [egui::vec2(0.0, -PIN), egui::vec2(PIN, 0.0), egui::vec2(0.0, PIN), egui::vec2(-PIN, 0.0)].map(|by| at[c] + by);
+                (0..4).for_each(|k| line(&mut shapes, rect, ends[k], ends[(k + 1) % 4], 2.0 * LINE, theme::TEXT));
             }
         }
         shapes
@@ -265,8 +271,8 @@ impl Modelling {
         }
         let at = rect.left() + (rect.width() * self.flat.share).round();
         let grip = Rect::from_center_size(pos2(at, rect.center().y), vec2(GRIP, rect.height()));
-        let left = Rect::from_min_max(rect.min, pos2(grip.left(), rect.bottom()));
-        let right = Rect::from_min_max(pos2(grip.right(), rect.top()), rect.max);
+        let left = Rect::from_min_max(rect.min, pos2(at - SEAM / 2.0, rect.bottom()));
+        let right = Rect::from_min_max(pos2(at + SEAM / 2.0, rect.top()), rect.max);
         self.flat_view(ui, left);
         let resp = ui.interact(grip, ui.scope_id().with("modelling_views"), Sense::drag());
         let resp = kit::name(ui, resp, "The line between the two views").on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
@@ -379,7 +385,7 @@ impl Modelling {
                 let Some(report) = self.flat.sheet().map(|s| &s.report) else { return true };
                 let pieces = if id == "outside" { report.outside.clone() } else { report.overlapping.clone() };
                 if pieces.is_empty() {
-                    self.refused = Some("There are none");
+                    self.refused = Some(if id == "outside" { "No faces lie outside the sheet" } else { "No faces overlap" });
                     return true;
                 }
                 self.set_element(Element::Face);

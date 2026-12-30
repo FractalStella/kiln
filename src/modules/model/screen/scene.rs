@@ -31,8 +31,10 @@ use rayon::prelude::*;
 /// Half the length of the lines that show an empty, in metres.
 const EMPTY: f32 = 0.25;
 const WIRE: [f32; 4] = [0.62, 0.64, 0.68, 1.0];
-/// What the game bumps into.
-const BUMP: [f32; 4] = [0.35, 1.0, 0.55, 0.95];
+/// The colour of what the game bumps into, that of a zone everywhere in Kiln.
+fn bump() -> [f32; 4] {
+    crate::theme::Thing::Zone.colour().to_array().map(|v| f32::from(v) / 255.0)
+}
 
 /// How the surfaces look, as chosen in the bar.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -311,7 +313,7 @@ impl Scene for Seen<'_> {
             }
             if o.is_unseen || self.state.selection.objects().contains(&o.id) {
                 for [a, b] in self.results.collision_of(o.id) {
-                    line(&mut out.lines, at(*a), at(*b), BUMP);
+                    line(&mut out.lines, at(*a), at(*b), bump());
                 }
             }
             // Edges without a surface would not show at all. The mesh that is edited shows its own.

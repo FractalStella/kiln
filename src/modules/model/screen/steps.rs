@@ -96,7 +96,7 @@ const OFFERS: &[&[Offer]] = &[
     &[
         Offer {
             name: "Decimate",
-            icon: "wire",
+            icon: "shrink",
             what: "Fewer triangles with nearly the same shape",
             new: || Modifier::Decimate { keep: 0.5 },
         },

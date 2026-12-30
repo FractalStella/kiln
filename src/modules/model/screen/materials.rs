@@ -69,10 +69,10 @@ impl Modelling {
                     }
                 });
                 if is_edit && !slots.is_empty() {
-                    if theme::btn(ui, "Assign").on_hover_text("Gives the chosen faces this material").clicked() {
+                    if theme::btn(ui, "Assign to faces").on_hover_text("Gives the chosen faces this material").clicked() {
                         ask = Some(Ask::Assign(picked));
                     }
-                    if theme::btn(ui, "Select").on_hover_text("Chooses the faces that have this material").clicked() {
+                    if theme::btn(ui, "Select its faces").on_hover_text("Chooses the faces that have this material").clicked() {
                         ask = Some(Ask::Select(picked));
                     }
                 }
@@ -166,10 +166,10 @@ fn slot_row(ui: &mut egui::Ui, material: &Material, i: usize, is_picked: bool, i
     let mut ask = row.row.clicked().then_some(Ask::Pick(i));
     menu::right_click(&row.row, |ui| {
         if is_edit {
-            if menu::told(ui, "check", "Assign", "Gives the chosen faces this material").clicked() {
+            if menu::told(ui, "check", "Assign to faces", "Gives the chosen faces this material").clicked() {
                 ask = Some(Ask::Assign(i));
             }
-            if menu::told(ui, "select", "Select", "Chooses the faces that have this material").clicked() {
+            if menu::told(ui, "select", "Select its faces", "Chooses the faces that have this material").clicked() {
                 ask = Some(Ask::Select(i));
             }
             ui.separator();
@@ -180,7 +180,7 @@ fn slot_row(ui: &mut egui::Ui, material: &Material, i: usize, is_picked: bool, i
         if menu::told(ui, "", "Remove from this mesh", "Its faces get the material above it").clicked() {
             ask = Some(Ask::Remove(i));
         }
-        if menu::told(ui, "delete", "Delete", "Takes it out of the scene and off every mesh").clicked() {
+        if menu::told(ui, "delete", "Delete material", "Takes it out of the scene and off every mesh").clicked() {
             ask = Some(Ask::Delete(material.id));
         }
     });
@@ -200,12 +200,12 @@ fn settings(ui: &mut egui::Ui, m: &mut Material) {
         ];
         kit::segmented_even(ui, &mut m.alpha, &ways)
     });
-    if m.alpha == AlphaMode::Cutout {
+    theme::enabled_group(ui, m.alpha == AlphaMode::Cutout, "For a surface that is cut out", |ui| {
         number(ui, "Cut below", &mut m.cutoff, SHARE);
-    }
+    });
     kit::prop_row(ui, "Glow", "The colour of its own light; black is none", |ui| colour::button(ui, &mut m.glow));
-    if m.glow != [0.0; 3] {
+    theme::enabled_group(ui, m.glow != [0.0; 3], "Pick a colour for the glow first", |ui| {
         number(ui, "Glow strength", &mut m.glow_strength, 0.0..=MOST_GLOW);
-    }
+    });
     docks::setting(ui, &mut Setting::Switch("Show both sides", &mut m.double_sided));
 }

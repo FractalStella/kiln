@@ -37,7 +37,6 @@ enum Ask {
 
 impl Modelling {
     pub(in super::super) fn flat_parts(&mut self, ui: &mut egui::Ui, mesh: Id) {
-        self.maps_part(ui, mesh);
         self.island_part(ui, mesh);
         kit::Fold::new("Pack").default_open(true).show(ui, |ui| {
             docks::setting(ui, &mut Setting::Percent("Margin", &mut self.flat.pack.margin, 0.0..=MOST_MARGIN));
@@ -46,11 +45,12 @@ impl Modelling {
             docks::note(ui, "For the next Unwrap, Auto unwrap and Pack");
         });
         if let Some((average, worst)) = self.flat.sheet().map(|sheet| sheet.stretched()) {
-            kit::Fold::new("Stretch").default_open(true).show(ui, |ui| {
+            kit::Fold::new("Stretch").show(ui, |ui| {
                 kit::prop_row(ui, "Average", "How far faces are from their shape on the mesh", |ui| ui.label(percent(average)));
                 kit::prop_row(ui, "Worst", "", |ui| ui.label(percent(worst)));
             });
         }
+        self.maps_part(ui, mesh);
     }
     fn maps_part(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(body) = self.work.doc().body(id) else { return };
@@ -70,10 +70,11 @@ impl Modelling {
                 }
                 menu::right_click(&row.row, |ui| {
                     let what = "The game draws pictures by the first map";
-                    if menu::item_if(ui, i > 0, "", "Make it the first").on_hover_text(what).clicked() {
+                    let first = menu::item_if(ui, i > 0, "", "Make it the first").on_hover_text(what);
+                    if first.on_disabled_hover_text("It is the first already").clicked() {
                         ask = Some(Ask::First(map.clone()));
                     }
-                    if menu::item(ui, "delete", "Delete").clicked() {
+                    if menu::item(ui, "delete", "Delete map").clicked() {
                         ask = Some(Ask::Remove(map.clone()));
                     }
                 });

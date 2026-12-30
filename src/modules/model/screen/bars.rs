@@ -38,8 +38,10 @@ const UV_TOOLS: &[&[Tile]] = &[
     &[Do("pack"), Do("straighten"), Menu("Align", "align_middle", keys::UV_ALIGN), Do("stitch"), Do("rip"), Do("pin")],
     &[Do("flip_x"), Do("same_scale"), Do("stack")],
 ];
-/// How far the bar folds: every label, that of the orientation alone, or none.
-const BAR_FOLDS: usize = 3;
+/// How far the bar folds: every label; at the right that of the orientation alone, then none; then none at the left.
+const BAR_FOLDS: usize = 4;
+/// From here the right end has no labels, and from the next the left end has none.
+const NO_RIGHT_LABELS: usize = 2;
 const STRIP_HEIGHT: f32 = size::TOOL_TILE_H + 2.0 * size::GAP_S;
 /// One fact of the bottom line: a name for its place, and what it says.
 pub(super) type Fact = (&'static str, String);
@@ -52,20 +54,24 @@ impl Modelling {
         let content = (mode == Mode::Edit, is_flat, pivot, self.set.orient.label());
         theme::tool_strip(ui, "modelling_bar", |ui| {
             theme::folding_bar(ui, "modelling_bar", content, size::BAR, BAR_FOLDS, |ui, end, fold| match end {
-                theme::End::Left => self.bar_left(ui, mode),
+                theme::End::Left => self.bar_left(ui, mode, fold),
                 theme::End::Right if is_flat => self.bar_flat(ui, fold),
                 theme::End::Right => self.bar_right(ui, mode, pivot, fold),
             });
         });
     }
-    fn bar_left(&mut self, ui: &mut egui::Ui, mode: Mode) {
+    fn bar_left(&mut self, ui: &mut egui::Ui, mode: Mode, fold: usize) {
+        let named = |label| if fold <= NO_RIGHT_LABELS { label } else { "" };
         let mut is_flat = self.flat.is_on;
-        let areas = [(false, "mesh", "Model", "Shape objects and their meshes"), (true, "uv", "UV", "Lay the surface flat for pictures")];
+        let areas = [
+            (false, "mesh", named("Model"), "Shape objects and their meshes"),
+            (true, "uv", named("UV"), "Lay the surface flat for pictures"),
+        ];
         if kit::segmented_icons(ui, &mut is_flat, &areas) {
             self.show_flat(is_flat);
         }
         let (glyph, name) = if mode == Mode::Object { ("cube", "Object mode") } else { ("edit", "Edit mode") };
-        menu::pick(ui, glyph, name, false, &keys::BOTH.tip("What you work on: whole objects, or the mesh of one", "mode"), |ui| {
+        menu::pick(ui, glyph, named(name), false, &keys::BOTH.tip("What you work on: whole objects, or the mesh of one", "mode"), |ui| {
             for (other, label) in [(Mode::Object, "Object mode"), (Mode::Edit, "Edit mode")] {
                 if menu::choice(ui, mode == other, label).clicked() && mode != other {
                     self.set_mode(other);
@@ -76,10 +82,10 @@ impl Modelling {
             let mut by = (self.work.selection().element(), self.flat.by_island);
             let tips = ["uv_points", "uv_edges", "uv_faces", "uv_islands"].map(|id| keys::UV.tip(keys::label(&keys::UV, id), id));
             let items = [
-                ((Element::Point, false), "vertex", "Vertex", tips[0].as_str()),
-                ((Element::Edge, false), "edge", "Edge", tips[1].as_str()),
-                ((Element::Face, false), "face", "Face", tips[2].as_str()),
-                ((Element::Face, true), "separate", "Island", tips[3].as_str()),
+                ((Element::Point, false), "vertex", named("Vertex"), tips[0].as_str()),
+                ((Element::Edge, false), "edge", named("Edge"), tips[1].as_str()),
+                ((Element::Face, false), "face", named("Face"), tips[2].as_str()),
+                ((Element::Face, true), "separate", named("Island"), tips[3].as_str()),
             ];
             if kit::segmented_icons(ui, &mut by, &items) {
                 self.give_up();
@@ -89,16 +95,16 @@ impl Modelling {
             let mut kind = self.work.selection().element();
             let tips = ["points", "edges", "faces"].map(|id| keys::EDIT.tip(keys::label(&keys::EDIT, id), id));
             let items = [
-                (Element::Point, "vertex", "Vertex", tips[0].as_str()),
-                (Element::Edge, "edge", "Edge", tips[1].as_str()),
-                (Element::Face, "face", "Face", tips[2].as_str()),
+                (Element::Point, "vertex", named("Vertex"), tips[0].as_str()),
+                (Element::Edge, "edge", named("Edge"), tips[1].as_str()),
+                (Element::Face, "face", named("Face"), tips[2].as_str()),
             ];
             if kit::segmented_icons(ui, &mut kind, &items) {
                 self.give_up();
                 self.set_element(kind);
             }
         }
-        for (name, lines) in if self.flat.is_on { keys::UV_MENUS } else { keys::menus(mode) } {
+        for (name, lines) in if self.flat.is_on && mode == Mode::Edit { keys::UV_MENUS } else { keys::menus(mode) } {
             menu::named(ui, "", name, |ui| {
                 self.lines(ui, lines);
                 if *name == "View" {
@@ -140,13 +146,13 @@ impl Modelling {
             _ = self.pivot_rows(ui);
         });
         let tip = keys::BOTH.tip("Orientation: the axes that things move along", "orientation");
-        let orient = if fold < BAR_FOLDS - 1 { self.set.orient.label() } else { "" };
+        let orient = if fold < NO_RIGHT_LABELS { self.set.orient.label() } else { "" };
         menu::pick(ui, "axes", orient, false, &tip, |ui| _ = self.orientation_rows(ui));
     }
 
     /// The right end of the bar in the UV area.
     fn bar_flat(&mut self, ui: &mut egui::Ui, fold: usize) {
-        let named = |label| if fold < BAR_FOLDS - 1 { label } else { "" };
+        let named = |label| if fold < NO_RIGHT_LABELS { label } else { "" };
         let backs = Back::ALL.map(|(back, glyph, label, tip)| (back, glyph, named(label), tip));
         kit::segmented_icons(ui, &mut self.flat.back, &backs);
         let mut is_same = !self.work.selection().flat.is_apart;

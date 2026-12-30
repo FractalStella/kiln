@@ -171,7 +171,7 @@ impl Tab for Modelling {
         self.view_ui(ui, rect);
         if self.work.doc().objects().is_empty() && self.held.is_none() {
             let key = keys::BOTH.label("add");
-            let how = if key.is_empty() { key } else { format!("Or press {key} where it should go") };
+            let how = if key.is_empty() { key } else { format!("{key} adds one where the mouse is") };
             if theme::empty_part(ui, rect, "Nothing here yet", &how, &["Add object"]).is_some() {
                 self.run_named("add");
             }

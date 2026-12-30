@@ -254,7 +254,12 @@ impl Modelling {
                 }
                 Part::Picture => {
                     let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
-                    let ink = if matches!(o.kind, Kind::Mesh(_)) { theme::Thing::Model.colour() } else { theme::TEXT_SECONDARY };
+                    let ink = match o.kind {
+                        Kind::Mesh(_) if o.is_unseen => theme::Thing::Zone.colour(),
+                        Kind::Mesh(_) => theme::Thing::Model.colour(),
+                        Kind::Picture(_) => theme::Thing::Picture.colour(),
+                        Kind::Folder | Kind::Empty => theme::TEXT_SECONDARY,
+                    };
                     theme::glyph(ui.painter(), glyph, rect.center(), if shown { ink } else { theme::TEXT_MUTED });
                 }
                 Part::Name => {
@@ -467,14 +472,16 @@ impl Modelling {
                     }
                 });
             }
-            for (what, was) in held.iter().copied().filter(|_| *has_edges) {
-                let tool = |value| MeshTool::Hold { what, value };
-                let mut value = was;
-                setting(ui, &mut Setting::Number(tool(was).label(), &mut value, 0.0..=1.0));
-                if value != was {
-                    self.change_field(tool(value).label(), |state| _ = tool(value).run(state));
+            theme::enabled_group(ui, *has_edges, "Select an edge", |ui| {
+                for (what, was) in held.iter().copied() {
+                    let tool = |value| MeshTool::Hold { what, value };
+                    let mut value = was;
+                    setting(ui, &mut Setting::Number(tool(was).label(), &mut value, 0.0..=1.0));
+                    if value != was {
+                        self.change_field(tool(value).label(), |state| _ = tool(value).run(state));
+                    }
                 }
-            }
+            });
             self.list.chosen = Some(chosen);
         });
     }

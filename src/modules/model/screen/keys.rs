@@ -145,9 +145,9 @@ pub static OBJECT: KeyList = KeyList::new(
             "Objects",
             &[
                 plain("empty", "Empty"),
-                plain("picture_front", "Front view…"),
-                plain("picture_side", "Side view…"),
-                plain("picture_top", "Top view…"),
+                plain("picture_front", "Front reference picture…"),
+                plain("picture_side", "Side reference picture…"),
+                plain("picture_top", "Top reference picture…"),
                 plain("folder", "New folder"),
                 key("duplicate", "Duplicate", SHIFT, Key::D),
                 key("link_copy", "Link copy", ALT, Key::D),
@@ -622,6 +622,7 @@ pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {
                     Do("shade_flat"),
                 ],
             ),
+            ("UV", &[Do("unwrap"), Gap, Do("seam"), Do("not_seam")]),
         ],
     }
 }

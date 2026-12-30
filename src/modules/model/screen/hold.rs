@@ -595,7 +595,9 @@ impl Modelling {
         let p = ui.painter_at(rect);
         let place = |at: Vec2| rect.min + egui::vec2(at.x, at.y);
         let eye = self.view.eye();
-        if let Some(at) = eye.place_of(self.set.cursor).map(place) {
+        // An empty scene has a button there.
+        let has_things = !self.work.doc().objects().is_empty();
+        if let Some(at) = eye.place_of(self.set.cursor).filter(|_| has_things).map(place) {
             let ring = |r: f32, ink| p.circle_stroke(at, r, Stroke::new(1.0, ink));
             ring(CURSOR_RING, theme::TEXT);
             ring(CURSOR_RING + 1.0, theme::DANGER);
