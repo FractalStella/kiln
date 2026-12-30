@@ -187,6 +187,9 @@ impl Tab for Modelling {
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         self.show(example());
         self.run_named("all");
+        // Edit mode has the most to show: its tools, and the modifier over the mesh.
+        self.set_mode(Mode::Edit);
+        self.list.opened = self.work.selection().active().map(|id| (id, 0));
     }
 }
 
