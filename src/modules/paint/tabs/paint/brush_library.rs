@@ -149,6 +149,8 @@ impl Paint {
             let list_h = ui.ctx().content_rect().height() - 2.0 * size::HEADER;
             crate::theme::kit::ComboBox::from_id_salt("paint_brush_category")
                 .width(CATEGORY_W)
+                // A long kind's name is shortened, so the drop-down never grows over the search field.
+                .wrap_mode(egui::TextWrapMode::Truncate)
                 .height(list_h)
                 .selected_text(cat.name())
                 .show_ui(ui, |ui| {

@@ -99,7 +99,8 @@ pub mod size {
     /// their buttons and text (QA-0154), and a wide drag limit for the colour wheel.
     pub const DOCK_TOOLS: DockSize = DockSize { default: 260.0, min: 256.0, max: 420.0 };
     /// The right side of every module (owner's pictures, 2026-12-22): the dock host gives it, modules do not choose.
-    pub const DOCK_SIDE: DockSize = DockSize { default: 344.0, min: 256.0, max: 480.0 };
+    // Narrower than 320 squeezed Paint's brush search to "..." and cut off the Timelapse buttons, at any interface size.
+    pub const DOCK_SIDE: DockSize = DockSize { default: 344.0, min: 320.0, max: 480.0 };
     /// A number field in a tool bar or a transform box.
     pub const NUMBER_W: f32 = 74.0;
     /// A drop-down panel with a section list beside its rows (the brush settings).
