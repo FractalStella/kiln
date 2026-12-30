@@ -48,7 +48,7 @@ pub struct Row<'a> {
     said: Option<&'a str>,
     depth: usize,
     inset: f32,
-    under: Option<(&'a str, Color32)>,
+    above: Option<(&'a str, Color32)>,
     height: f32,
     state: look::State,
     ink: Color32,
@@ -74,7 +74,7 @@ impl<'a> Row<'a> {
             said: None,
             depth: 0,
             inset: 0.0,
-            under: None,
+            above: None,
             height: size::CONTROL,
             state: look::State::Rest,
             ink: theme::TEXT,
@@ -97,9 +97,9 @@ impl<'a> Row<'a> {
         self
     }
 
-    /// A small second line under the name, in a `size::ROW_TALL` row; "" for none.
-    pub fn under(mut self, text: &'a str, ink: Color32) -> Self {
-        self.under = (!text.is_empty()).then_some((text, ink));
+    /// A small second line over the name, in a `size::ROW_TALL` row; "" for none.
+    pub fn above(mut self, text: &'a str, ink: Color32) -> Self {
+        self.above = (!text.is_empty()).then_some((text, ink));
         self
     }
 
@@ -233,14 +233,14 @@ impl<'a> Row<'a> {
                 p.layout_job(job)
             };
             let text = line(self.name, theme::text::BODY, self.ink);
-            let under = self.under.map(|(under, ink)| (line(under, theme::text::SMALL, ink), ink));
-            let tall = text.size().y + under.as_ref().map_or(0.0, |(u, _)| u.size().y);
+            let above = self.above.map(|(above, ink)| (line(above, theme::text::SMALL, ink), ink));
+            let tall = text.size().y + above.as_ref().map_or(0.0, |(u, _)| u.size().y);
             let at = pos2(name.left(), name.center().y - tall / 2.0);
-            let below = at + vec2(0.0, text.size().y);
-            p.galley(at, text, self.ink);
-            if let Some((under, ink)) = under {
-                p.galley(below, under, ink);
+            let up = above.as_ref().map_or(0.0, |(u, _)| u.size().y);
+            if let Some((above, ink)) = above {
+                p.galley(at, above, ink);
             }
+            p.galley(at + vec2(0.0, up), text, self.ink);
         }
         shown
     }
