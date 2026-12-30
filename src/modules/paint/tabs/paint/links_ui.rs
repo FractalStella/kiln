@@ -485,7 +485,7 @@ impl Paint {
         let ctx = ui.ctx().clone();
         let Some(Pull { from, was }) = &self.joined.pull else { return };
         let (from, was) = (*from, *was);
-        let (at, down) = ctx.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
+        let (at, down) = ctx.input(|i| (crate::ui::pointer::at_or_released(&i.pointer), i.pointer.primary_down()));
         let start = self.joined.dots.iter().find(|d| d.end == from.end && d.way == from.way && d.dot == from.dot).copied();
         let (Some(at), Some(start)) = (at, start) else {
             self.joined.pull = None;

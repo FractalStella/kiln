@@ -101,6 +101,22 @@ impl Bench<'_> {
         self.h.drop_at(to);
         self.h.run_steps(2);
     }
+
+    /// `drag` with a pen: it leaves the tablet's reach as it lifts, so both arrive in one frame.
+    fn pen_drag(&mut self, from: Pos2, to: Pos2) {
+        self.h.hover_at(from);
+        self.h.step();
+        self.h.drag_at(from);
+        self.h.step();
+        for k in 1..=4 {
+            self.h.hover_at(from.lerp(to, k as f32 / 4.0));
+            self.h.step();
+        }
+        let lift =
+            egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() };
+        self.h.input_mut().events.extend([lift, egui::Event::PointerGone]);
+        self.h.run_steps(2);
+    }
 }
 
 #[test]
@@ -146,6 +162,16 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
 }
 
 /// The picture dot goes to the first dot that fits and is free, or to the one it is let go on, and nowhere else.
+#[test]
+fn a_pen_lifted_over_empty_space_opens_the_menu() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, _] = b.ids();
+    let (from, out) = dot(b.paint(), End::Canvas(one), Way::Out).unwrap();
+    b.pen_drag(from, from + out * 40.0 + vec2(0.0, -120.0));
+    assert!(b.paint().joined.drop.is_some(), "the menu of what to make at the wire's end");
+}
+
 #[test]
 fn a_wire_goes_to_the_dot_it_is_let_go_on() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();

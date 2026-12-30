@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-30 (a wire let go with the pen on Paint's node board and on node canvases, branch claude/project-thread-bmlzx9): tested with made-up events only, not with a real pen. It assumes the pen's release and leave arrive in one frame. Try: drag the next-page dot with the pen, lift over empty space: the menu opens. Also a wire onto a canvas, and in Story.
 - 2026-12-30 (import of PSD and .clip easier to find, branch claude/project-thread-vym2wz): not seen on screen or in a real file window. Try: ☰ > File > Import > "Image, PSD or Clip Studio as new canvas…": the row fits, and .psd and .clip show at once.
 - 2026-12-30 (right docks no narrower than 320, the brush kind shortened, branch claude/project-thread-13synf): the width was tried on beta 43 by dragging to it at 140 %; the built change not seen. Try at 150 %: drag Paint's right docks as narrow as they go; pick Chalk and charcoal in Brushes; the Timelapse panel in a short window, where it now keeps three lines.
 - 2026-12-30 (tool columns at 140 and 150 % interface size, branch claude/project-thread-13synf): the layout maths was checked on a small egui program and a unit test; the fixed build not yet seen. Try at 150 %: Paint's and Model's tool columns show two buttons across, and the Board icon picker six.

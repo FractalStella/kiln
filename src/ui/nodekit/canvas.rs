@@ -779,7 +779,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
                 && on_card.is_none()
                 && !on_socket
                 && let Some(p) = pointer.filter(|p| area.contains(*p))
-                && let Some(screen) = ui.input(|i| i.pointer.latest_pos())
+                && let Some(screen) = ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer))
             {
                 view.ask(Adding { screen, world: p - vec2(0.0, HEAD * 0.5), from: Some((from, out)) });
             }
