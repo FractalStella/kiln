@@ -178,7 +178,7 @@ pub struct Pretended {
 
 /// Draws a Home with these modules.
 pub type DrawHome = Box<dyn FnMut(&mut Ui, &[&'static Kind], &mut Requests)>;
-pub type GoOn = Box<dyn FnMut(&mut Requests)>;
+pub type GoOn = Box<dyn FnMut(&Context, &mut Requests)>;
 
 impl Program for Pretended {
     fn kinds(&self) -> &[&'static Kind] {
@@ -201,9 +201,9 @@ impl Program for Pretended {
             });
         });
     }
-    fn go_on(&mut self, _: &Context, kiln: &mut Requests) {
+    fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         if let Some(go_on) = &mut self.go_on {
-            go_on(kiln);
+            go_on(ctx, kiln);
         }
     }
     fn places(&self) -> Vec<Place> {

@@ -27,7 +27,7 @@ pub fn start(folder: &Path, size: Vec2) -> Kiln {
         let home = Rc::new(RefCell::new(home));
         let same = home.clone();
         let draw: DrawHome = Box::new(move |ui, kinds, kiln| home.borrow_mut().show(ui, kinds, |_| {}, kiln));
-        Pretended { wallpapers, home: Some(draw), go_on: Some(Box::new(move |kiln| same.borrow_mut().go_on(kiln))) }
+        Pretended { wallpapers, home: Some(draw), go_on: Some(Box::new(move |ctx, kiln| same.borrow_mut().go_on(ctx, kiln))) }
     });
     kiln.step();
     kiln

@@ -1,6 +1,6 @@
 //! The window that downloads a project from a git address. Hidden, the download goes on, and Kiln says when it is there.
 use crate::home::Home;
-use crate::projects::project_of;
+use crate::open_folder::project_of;
 use egui::{Context, Label, RichText, Ui};
 use kiln_base::files::work_folder;
 use kiln_controls::dialog::{Answer, Dialog};

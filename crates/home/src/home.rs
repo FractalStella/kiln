@@ -2,6 +2,7 @@
 use crate::arranged::Arranged;
 use crate::clone::Cloning;
 use crate::new_project::NewProject;
+use crate::open_folder::Opening;
 use crate::tile::{Tile, grid};
 use crate::work::{self, Files, Listed, Seen};
 use egui::{Context, FontId, Label, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder, pos2, vec2};
@@ -12,7 +13,6 @@ use kiln_controls::{section, tip};
 use kiln_look::colours::{ACCENT, SEPARATOR, TEXT, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap, text};
 use kiln_look::{Icon, fonts};
-use kiln_saving::Asked;
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::{Kept, Loaded};
 use kiln_system::background::{self, Job};
@@ -67,7 +67,7 @@ pub struct Home {
     drawn: Option<u64>,
     /// The id of the module that the user drags.
     pub(crate) dragged: Option<&'static str>,
-    pub(crate) choosing: Option<Asked>,
+    pub(crate) opening: Option<Opening>,
     pub(crate) new_project: Option<NewProject>,
     pub(crate) clone: Option<Cloning>,
 }
@@ -96,7 +96,7 @@ impl Home {
             was_in_front: true,
             drawn: None,
             dragged: None,
-            choosing: None,
+            opening: None,
             new_project: None,
             clone: None,
         };

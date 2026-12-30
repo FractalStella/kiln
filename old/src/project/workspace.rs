@@ -9,27 +9,6 @@ use std::{
     time::SystemTime,
 };
 
-// Part 3 of Projects (its game) moves this.
-impl Workspace {
-    pub fn import_godot(&mut self, picked: &Path) -> anyhow::Result<PathBuf> {
-        let game = godot_folder(picked)?;
-        crate::project::godot::adopt_godot_game(&game)?;
-        let known = self.projects.iter().any(|p| p.folder == game);
-        let marked = game.join(MARK).exists();
-        let folder = self.adopt(&game)?;
-        if !known
-            && !marked
-            && let Some(name) = godot_name(&folder)
-            && let Some(p) = self.find_mut(&folder)
-        {
-            p.about.name = name;
-            let about = p.about.clone();
-            self.write_about(&folder, &about)?;
-        }
-        Ok(folder)
-    }
-}
-
 pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
     let own = project.join("kiln").join("library").join(kind);
     if !own.exists() && shared.is_dir() {
@@ -55,8 +34,6 @@ pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
 
 pub enum Ask {
     Switch(Option<PathBuf>),
-    AddFolder,
-    ImportGodot,
     Import(PathBuf),
     Settings(PathBuf),
     Pin(PathBuf),
@@ -140,10 +117,6 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     }
     ui.separator();
-    if crate::ui::menu::item(ui, "open", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
-        ask = Some(Ask::AddFolder);
-        ui.close();
-    }
     if let Some(more) = menu_more(ui, ws) {
         ask = Some(more);
     }
@@ -153,13 +126,6 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
 /// The rarer project actions: the end of the project menu, and the More menu beside Home's project list.
 pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     let mut ask = None;
-    if crate::ui::menu::item(ui, "open", "Open Godot game…")
-        .on_hover_text("Pick the game's folder: it becomes a Kiln game where it is")
-        .clicked()
-    {
-        ask = Some(Ask::ImportGodot);
-        ui.close();
-    }
     crate::theme::kit::menu_button(ui, "Godot games found", |ui| {
         let id = egui::Id::unique("kiln_found_games");
         let found: Vec<PathBuf> = ui

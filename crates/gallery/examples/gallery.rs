@@ -39,8 +39,11 @@ fn main() -> eframe::Result {
             let home = Rc::new(RefCell::new(Home::open(Folders::inside(&folder), semver::Version::new(1, 0, 0)).0));
             let same = home.clone();
             let draw: DrawHome = Box::new(move |ui, kinds, kiln| home.borrow_mut().show(ui, kinds, |_| {}, kiln));
-            let pretended =
-                Pretended { home: Some(draw), go_on: Some(Box::new(move |kiln| same.borrow_mut().go_on(kiln))), ..Pretended::default() };
+            let pretended = Pretended {
+                home: Some(draw),
+                go_on: Some(Box::new(move |ctx, kiln| same.borrow_mut().go_on(ctx, kiln))),
+                ..Pretended::default()
+            };
             return Ok(Box::new(App::Kiln(Box::new(start_kiln(&cc.egui_ctx, &folder, pretended)))));
         }
         let mut gallery = Gallery::on(match word.as_str() {

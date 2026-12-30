@@ -4,6 +4,7 @@ mod clone;
 mod home;
 mod modules;
 mod new_project;
+mod open_folder;
 mod projects;
 mod tile;
 pub mod work;

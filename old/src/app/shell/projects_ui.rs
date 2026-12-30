@@ -2,7 +2,6 @@ use super::*;
 use crate::project::histories;
 use crate::theme::kit::{self, form_row};
 use crate::ui::dialog::{Answer, Dialog};
-use crate::ui::histories::Waiting;
 use crate::workspace::{self, Ask, Session};
 
 pub const SOURCE_FOLDER: &str = "kiln";
@@ -19,10 +18,6 @@ pub(super) struct ProjectUi {
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
     pub(super) old_kiln: Option<super::pinned_version::OldKilnJob>,
     pub(super) story_ready: Option<String>,
-    /// A stock Godot game picked for import, waiting for the person's yes (its settings file gets renamed).
-    pub(super) import_ask: Option<PathBuf>,
-    /// The old git history in the game to import.
-    pub(super) import_history: Option<Waiting>,
 }
 
 impl Shell {
@@ -41,13 +36,6 @@ impl Shell {
                     self.request(Act::Project(to), ctx);
                 }
             }
-            Ask::AddFolder => crate::ui::files::pick_folder("workspace_add", || {
-                crate::ui::files::Dialog::new().outside_projects().set_title("A folder to use as a project")
-            }),
-            Ask::ImportGodot => crate::ui::files::pick_folder("workspace_godot", || {
-                crate::ui::files::Dialog::new().outside_projects().set_title("The folder of your Godot project")
-            }),
-            Ask::Import(game) => self.import_godot(&game, ctx),
             Ask::Settings(folder) => self.projects_ui.settings = Some(folder),
             Ask::Pin(folder) => {
                 if let Some(p) = self.ws.find_mut(&folder) {
@@ -61,43 +49,6 @@ impl Shell {
                     crate::ui::files::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
                 });
             }
-        }
-    }
-    /// Makes a folder a project, unless it is one, and opens it.
-    pub(super) fn adopt_folder(&mut self, folder: &std::path::Path, ctx: &egui::Context) {
-        match self.ws.adopt(folder) {
-            Ok(f) => {
-                self.save_workspace();
-                self.home.overview.welcome = Some(f.clone());
-                self.request(Act::Project(Some(f)), ctx);
-            }
-            Err(e) => notify(Level::Error, format!("{e:#}")),
-        }
-    }
-    fn import_godot(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
-        self.projects_ui.import_history = Waiting::about(picked, None);
-        // Plain Godot can no longer open the game once its file is renamed: ask once before.
-        if crate::workspace::godot_folder(picked).is_ok_and(|game| !crate::project::godot::is_game(&game)) {
-            self.projects_ui.import_ask = Some(picked.to_path_buf());
-        } else if self.projects_ui.import_history.is_none() {
-            self.import_now(picked, ctx);
-        }
-    }
-    fn import_now(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
-        let history = self.projects_ui.import_history.take();
-        let imported = self.ws.import_godot(picked);
-        if let (Ok(game), Some(history)) = (&imported, history)
-            && let Err(e) = histories::settle(game, game, history.choice)
-        {
-            notify(Level::Error, format!("{e:#}"));
-        }
-        match imported {
-            Ok(folder) => {
-                self.save_workspace();
-                self.home.overview.welcome = Some(folder.clone());
-                self.request(Act::Project(Some(folder)), ctx);
-            }
-            Err(e) => notify(Level::Error, format!("{e:#}")),
         }
     }
     pub(super) fn project_files(&mut self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
@@ -448,45 +399,7 @@ impl Shell {
             self.projects_ui.story_ready = None;
         }
     }
-    fn import_window(&mut self, ctx: &egui::Context) {
-        let Some(picked) = self.projects_ui.import_ask.clone() else { return };
-        let name = crate::workspace::godot_folder(&picked)
-            .ok()
-            .and_then(|game| crate::workspace::godot_name(&game).or_else(|| game.file_name().map(|n| n.to_string_lossy().into_owned())))
-            .unwrap_or_default();
-        let answer = Dialog::new(format!("Make {name} a Kiln game?")).main("Make it a Kiln game").show(ctx, |ui, _| {
-            ui.label("Its files stay where they are. Afterwards it opens in Forge, not in plain Godot.");
-            if let Some(history) = &mut self.projects_ui.import_history {
-                history.row(ui);
-            }
-        });
-        if !answer.waiting() {
-            self.projects_ui.import_ask = None;
-        }
-        if answer == Answer::Main {
-            self.import_now(&picked, ctx);
-        } else if answer == Answer::Cancel {
-            self.projects_ui.import_history = None;
-        }
-    }
-    /// For a game that is one of Kiln's already, so `import_window` has nothing to ask.
-    fn history_window(&mut self, ctx: &egui::Context) {
-        if self.projects_ui.import_ask.is_some() {
-            return;
-        }
-        let Some(waiting) = &mut self.projects_ui.import_history else { return };
-        match waiting.show(ctx, "Import") {
-            Answer::Waiting => {}
-            Answer::Main => {
-                let picked = waiting.picked.clone();
-                self.import_now(&picked, ctx);
-            }
-            _ => self.projects_ui.import_history = None,
-        }
-    }
     fn export_results(&mut self, ctx: &egui::Context) {
-        self.import_window(ctx);
-        self.history_window(ctx);
         self.story_ready_window(ctx);
         for done in crate::auto_export::finished() {
             match done.result {
@@ -678,15 +591,9 @@ impl Shell {
         if self.frame < 3 {
             workspace::announce(&self.ws);
         }
-        if let Some(folder) = crate::ui::files::take("workspace_add") {
-            self.adopt_folder(&folder, ctx);
-        }
         crate::github_login::window(ctx);
         self.version_window(ctx);
         self.rename_window(ctx);
-        if let Some(folder) = crate::ui::files::take("workspace_godot") {
-            self.import_godot(&folder, ctx);
-        }
         if let Some(folder) = crate::ui::files::take("workspace_root") {
             self.ws.save_root = Some(folder.clone());
             self.save_workspace();
@@ -696,19 +603,6 @@ impl Shell {
             match kind.as_str() {
                 "home" => {
                     self.switch_to(None);
-                    continue;
-                }
-                "new" => {
-                    self.switch_to(None);
-                    self.project_ask(Ask::New, ctx);
-                    continue;
-                }
-                "import" if !payload.is_empty() => {
-                    self.project_ask(Ask::Import(std::path::PathBuf::from(&payload)), ctx);
-                    continue;
-                }
-                "import" => {
-                    self.project_ask(Ask::ImportGodot, ctx);
                     continue;
                 }
                 "link" => {

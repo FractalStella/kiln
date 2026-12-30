@@ -1,21 +1,16 @@
 //! The user's projects on Home: open one, pin it, or take it off the list.
 use crate::home::{Home, heading};
 use crate::work::Listed;
-use egui::{Color32, Id, Label, RichText, ScrollArea, Ui, vec2};
+use egui::{Color32, Context, Id, Label, RichText, ScrollArea, Ui, vec2};
 use kiln_controls::list::row::{Part, Row};
 use kiln_controls::menu::{self, Item};
 use kiln_controls::scroll::beside_bar;
 use kiln_controls::{Button, message, tip};
-use kiln_game::game::name_in;
 use kiln_look::colours::{DANGER, TEXT, TEXT_MUTED, WARNING};
 use kiln_look::sizes::{ICON, ICON_BUTTON, ROW_TALL, gap};
 use kiln_look::{Icon, states};
 use kiln_project::list::Projects;
-use kiln_project::project::Project;
-use kiln_saving::Asked;
-use kiln_saving::choose::Choose;
 use kiln_window::{Level, Request, Requests};
-use std::path::{Path, PathBuf};
 
 impl Home {
     /// The list and the way to add to it. `fills`: it has the height of the window, so the list scrolls.
@@ -31,8 +26,9 @@ impl Home {
         ui.add_space(gap::M);
         // As wide as the rows, which keep their distance from the scroll bar.
         let width = if fills { beside_bar(ui, ui.available_width(), 0.0) } else { ui.available_width() };
+        let why_busy = self.why_busy();
         let new = Button::new("New project…").with_icon(Icon::Plus).width(width).tip("Makes one folder for a game and all its files");
-        if new.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
+        if new.on_if(why_busy.is_empty()).why_off(why_busy).show(ui).clicked() {
             self.ask_new_project();
         }
         ui.add_space(gap::S);
@@ -42,14 +38,14 @@ impl Home {
             ("Clone from Git…", "Downloads a repository and opens it as a project")
         };
         let clone = Button::new(name).with_icon(Icon::Import).width(width).tip(about);
-        if clone.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
+        if clone.on_if(why_busy.is_empty()).why_off(why_busy).show(ui).clicked() {
             self.ask_clone();
         }
         ui.add_space(gap::S);
         let add = Button::new("Open a folder…").with_icon(Icon::Folder).width(width);
-        let add = add.tip("Opens a project, or makes one of a folder with your work. Kiln adds one small file to it");
-        if add.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
-            self.choosing = Some(Choose::folder("A folder to use as a project").ask(ui.ctx()));
+        let add = add.tip("Opens a project, or makes one of a folder with your work or a Godot game. Kiln adds one small file to it");
+        if add.on_if(why_busy.is_empty()).why_off(why_busy).show(ui).clicked() {
+            self.ask_folder(ui.ctx());
         }
     }
 
@@ -137,34 +133,13 @@ impl Home {
         changed.is_ok()
     }
 
-    /// Opens the project that was made, or the folder that the user chose as one. The program calls it in every frame: the user can be in a module by
-    /// the time they chose one.
-    pub fn go_on(&mut self, kiln: &mut Requests) {
+    /// Goes on with projects that are being made, cloned or opened. The program calls it in every frame: the user can be in a
+    /// module meanwhile.
+    pub fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         self.made(kiln);
         self.cloned(kiln);
-        let Some(folder) = Asked::answer(&mut self.choosing).and_then(|folders| folders.into_iter().next()) else { return };
-        match adopt(&folder) {
-            Ok(folder) => kiln.ask(Request::Project(Some(folder))),
-            Err(e) => kiln.say_more(Level::Error, "This folder could not be made a project", e.to_string()),
-        }
+        self.open_folder(ctx, kiln);
     }
-}
-
-/// The project that a folder is or belongs to, or a new one there, named like the folder.
-fn adopt(folder: &Path) -> kiln_project::project::Result<PathBuf> {
-    if let Some(project) = Project::folder_of(folder) {
-        return Ok(project.into());
-    }
-    project_of(folder).map(|project| project.folder)
-}
-
-/// The project in exactly this folder, or a new one there, with the name of its game or else of the folder.
-pub(crate) fn project_of(folder: &Path) -> kiln_project::project::Result<Project> {
-    if Project::folder_of(folder) == Some(folder) {
-        return Project::open(folder);
-    }
-    let own = || folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
-    Project::create(folder, &name_in(folder).unwrap_or_else(own))
 }
 
 /// Draws the colour of a project before its name.
