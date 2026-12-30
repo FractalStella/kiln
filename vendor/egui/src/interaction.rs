@@ -160,7 +160,6 @@ pub(crate) fn interact(
             PointerEvent::Moved(_) => {}
 
             PointerEvent::Pressed { .. } => {
-                eprintln!("DBG press click={:?}\n drag={:?}\n under={:#?}", hits.click, hits.drag, hits.contains_pointer);
                 // Maybe new click?
                 if interaction.potential_click_id.is_none() {
                     interaction.potential_click_id = hits.click.map(|w| w.id);
@@ -173,7 +172,6 @@ pub(crate) fn interact(
             }
 
             PointerEvent::Released { click, button: _ } => {
-                eprintln!("DBG release click={} dragging={} potential={:?}", click.is_some(), input.pointer.is_decidedly_dragging(), interaction.potential_click_id);
                 if click.is_some()
                     && !input.pointer.is_decidedly_dragging()
                     && let Some(widget) = interaction

@@ -109,15 +109,6 @@ impl Paint {
         let act = self.tiles(ui, &view, mode, &shown, searching);
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
-        if let Some(a) = &act {
-            let kind = match a {
-                Act::Pick(_) => "pick",
-                Act::Star(_) => "star",
-                Act::Move(..) => "move",
-                Act::Row(..) => "row",
-            };
-            eprintln!("DBG act {kind}");
-        }
         match act {
             Some(Act::Pick(b)) => self.pick_brush(b),
             Some(Act::Star(uuid)) => {
@@ -133,9 +124,7 @@ impl Paint {
     }
 
     pub(super) fn change_shelf(&mut self, change: impl FnOnce(&mut library::Shelf)) {
-        let r = self.brushes.brush_shelf.change(change);
-        eprintln!("DBG changed {:?} favourites={} dir={:?}", r.as_ref().map(|_| ()), self.brushes.brush_shelf.favourites.len(), library::dir());
-        if let Err(e) = r {
+        if let Err(e) = self.brushes.brush_shelf.change(change) {
             notify(Level::Error, format!("Could not save the brush order: {e:#}"));
         }
     }
@@ -348,11 +337,7 @@ fn tile(
     // Only the star or the tool column keeps such a brush in the list.
     let leaves = if retired { ". It is from Kiln's earlier set and leaves this list unless it is pinned" } else { "" };
     let tip = if star { format!("Take {} out of Favourites{leaves}", b.name) } else { format!("Keep {} in Favourites", b.name) };
-    let s = s.on_hover_text(tip);
-    if ui.input(|i| i.pointer.any_released()) && s.contains_pointer() || s.clicked() {
-        eprintln!("DBG tile {} clicked={} hovered={} id={:?} pass={}", b.name, s.clicked(), s.hovered(), s.id, ui.ctx().current_pass_index());
-    }
-    if s.clicked() {
+    if s.on_hover_text(tip).clicked() {
         return Some(Act::Star(b.uuid.clone()));
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
