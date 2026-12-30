@@ -29,8 +29,9 @@ fn table_is_consistent() {
     assert!(!is_project(Path::new("a.png")));
     assert_eq!(module_for(Path::new("a.KRIG")).map(|m| m.id), Some("rig"));
     assert_eq!(module_for(Path::new("walk.kanim")).map(|m| m.id), Some("model"));
-    assert_eq!(module("pose").map(|m| m.id), Some("model"));
-    assert_eq!(tab_for(Path::new("a.KROOM")), Some("rooms"));
+    assert_eq!(module("foley").map(|m| m.id), Some("audio"));
+    assert_eq!(tab_for(Path::new("a.KANIM")), Some("model"));
+    assert!(!is_project(Path::new("a.kroom")) && !is_project(Path::new("a.kpose")), "Rooms and Pose are gone");
     assert_eq!(module_for(Path::new("a.kbuild")).map(|m| m.id), Some("level"));
     assert!(hidden("audio") && !built("audio"));
     assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), None, "a hidden module opens no files");
@@ -81,4 +82,13 @@ fn every_group_has_its_own_colour_and_modules_take_it() {
     assert_eq!(colour_of("paint"), colour_of("vector"), "two art modules, one colour");
     assert_ne!(colour_of("paint"), colour_of("audio"));
     assert_eq!(colour_of("no-such-module"), None);
+}
+
+#[test]
+fn work_from_a_tab_that_is_gone_is_noticed() {
+    let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    assert_eq!(retired_work(names(&["model/build.json", "rooms/room.json", "pose/mesh/0.json"]).iter()), ["Pose", "Rooms"]);
+    assert_eq!(retired_work(names(&["copy/model~2/rooms/room.json"]).iter()), ["Rooms"]);
+    assert_eq!(retired_file(Path::new("a.KPOSE")), Some("Pose"));
+    assert!(retired_work(names(&["model/pose/x.json", "shared.json"]).iter()).is_empty());
 }

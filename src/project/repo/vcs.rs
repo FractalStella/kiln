@@ -140,7 +140,7 @@ pub fn nothing_open(p: &Path) -> Result<()> {
 pub fn stage(p: &Path, file: &str) -> Result<()> {
     // -A stages a deleted file as a deletion too.
     git::run(p, &["add", "-A", "--", file])?;
-    if crate::suite::module_for(Path::new(file)).is_some() {
+    if crate::suite::is_document(Path::new(file)) {
         crate::project::store::stage_with(p);
     }
     Ok(())

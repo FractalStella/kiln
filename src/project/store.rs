@@ -543,7 +543,7 @@ pub fn referenced_in(root: &Path) -> Vec<Hash> {
     crate::util::files::files_into(
         root,
         &|name| name == DIR || name == ".kiln" || name == ".git" || name == ".godot",
-        &|p| crate::suite::module_for(p).is_some(),
+        &crate::suite::is_document,
         &mut files,
     );
     files.iter().flat_map(|f| pack::referenced(f)).collect()
@@ -557,7 +557,7 @@ pub fn referenced_for_commit(root: &Path) -> Vec<Hash> {
     if !git::is_repo(root) {
         return out;
     }
-    let is_doc = |n: &&str| crate::suite::module_for(Path::new(n)).is_some();
+    let is_doc = |n: &&str| crate::suite::is_document(Path::new(n));
     let mut add = |names: String, rev: &str| {
         for n in names.lines().filter(is_doc) {
             if let Ok(b) = git::run_bytes(root, &["show", &format!("{rev}:./{n}")]) {
@@ -684,8 +684,7 @@ const ATTR_END: &str = "# end Kiln";
 /// where it is set up (git's own merge elsewhere), packs are binary. No eol
 /// rule: a single-file document is binary and must never be converted.
 pub fn ensure_attributes(root: &Path) {
-    let mut exts: Vec<&str> = crate::suite::MODULES.iter().map(|m| m.ext).filter(|e| !e.is_empty()).collect();
-    exts.extend(["kbuild", "kfoley", "ksfx", "kanim", "kpose", "kroom"]);
+    let mut exts = crate::suite::document_types();
     exts.sort();
     exts.dedup();
     let mut block = format!("{ATTR_START}\n");

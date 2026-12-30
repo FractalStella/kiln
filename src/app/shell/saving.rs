@@ -328,8 +328,17 @@ impl Shell {
             }
             Act::Recover(p) => {
                 self.poll_autosave(true);
-                if self.recover_all(&p, ctx) {
-                    if let Some(s) = &self.session {
+                if let Some(retired) = self.recover_all(&p, ctx) {
+                    if !retired.is_empty() {
+                        // The autosave is the only copy of that work, so it stays until the person discards it.
+                        notify(
+                            Level::Warn,
+                            format!(
+                                "This autosave also holds work from {}, which Kiln no longer has. The autosave stays until you discard it",
+                                retired.join(" and ")
+                            ),
+                        );
+                    } else if let Some(s) = &self.session {
                         if std::fs::rename(&p, &s.own).is_err() {
                             let _ = std::fs::copy(&p, &s.own);
                         }

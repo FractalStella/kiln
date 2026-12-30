@@ -15,7 +15,7 @@ static LIST: KeyList = KeyList::new(
 );
 
 fn pages() -> Vec<Page> {
-    vec![Page { id: "tiles", title: "Tiles", lists: vec![&LIST], tabs: vec![Tab { id: "rooms", title: "Rooms", blurb: "Lay out rooms" }] }]
+    vec![Page { id: "tiles", title: "Tiles", lists: vec![&LIST], tabs: vec![Tab { id: "tiles", title: "Tiles", blurb: "Lay out rooms" }] }]
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn window() -> Harness<'static> {
 #[test]
 fn a_topic_opens_beside_the_list() {
     let mut h = window();
-    let first = &topics::of("rooms")[0];
+    let first = &topics::of("tiles")[0];
     assert!(h.query_by_label(first.text).is_none());
     h.get_by_label(first.title).click();
     h.run_steps(3);
@@ -75,7 +75,7 @@ fn a_search_finds_topics_of_every_page() {
     let page = pages();
     let all = entries(&[&page[0]]);
     let hits = |needle: &str| all.iter().filter(|e| found(e, needle)).count();
-    assert!(hits("5 cm") > 0, "a fact in a topic");
+    assert!(hits("erases with any tool") > 0, "a fact in a topic");
     assert!(hits("crash") > 0, "a topic about Kiln");
     assert!(hits("lay out rooms") > 0, "the tab's line");
     assert_eq!(hits("zebra"), 0);

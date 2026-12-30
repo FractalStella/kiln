@@ -465,8 +465,7 @@ pub enum OpenAs {
 }
 
 /// The tabs that can hold on to a shared texture by its number, in a material, a portrait or a node.
-const USES_TEXTURES: [&str; 11] =
-    ["model", "level", "rooms", "pose", "rig2d", "library", "dialogue", "nodes", "patterns", "shaders", "generate"];
+const USES_TEXTURES: [&str; 9] = ["model", "level", "rig2d", "library", "dialogue", "nodes", "patterns", "shaders", "generate"];
 
 /// Draws a tab, with its keys: runs the actions whose keys were pressed this frame, so a key acts on the tab the user
 /// looks at, and hands the keys the user chose to the tab's own code (`ui::key_list`).
@@ -962,7 +961,6 @@ pub fn origin_label(id: &str) -> String {
         "brushes" => "Brushes",
         "ref" => "Ref",
         "tiles" => "Tiles",
-        "rooms" => "Rooms",
         "foley" => "Audio",
         "playtest" => "Playtest",
         "jams" => "Jams",
