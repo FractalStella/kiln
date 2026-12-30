@@ -184,7 +184,9 @@ fn paint_fits_a_small_window() {
     let i = (0..crate::shell::n_tabs()).find(|i| crate::shell::make_tab(*i, &gpu, &rs).id() == "paint").expect("Paint tab");
     // Window sizes in pixels and interface sizes: 1024x700 up to 1920x1080.
     let windows = [(1024.0, 700.0), (1280.0, 720.0), (1600.0, 900.0), (1920.0, 1080.0)];
-    for (px, zoom, saved) in windows.iter().flat_map(|w| [1.0, 1.25, 1.5, 2.0].map(|z| (*w, z))).flat_map(|(w, z)| [(w, z, false), (w, z, true)]) {
+    for (px, zoom, saved) in
+        windows.iter().flat_map(|w| [1.0, 1.25, 1.5, 2.0].map(|z| (*w, z))).flat_map(|(w, z)| [(w, z, false), (w, z, true)])
+    {
         let at = format!("{}x{} at {zoom}, saved layout {saved}", px.0, px.1);
         let mut tab = crate::shell::make_tab(i, &gpu, &rs);
         let mut shared = super::Shared::default();
