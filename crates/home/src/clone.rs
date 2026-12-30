@@ -1,12 +1,13 @@
 //! The window that downloads a project from a git address. Hidden, the download goes on, and Kiln says when it is there.
 use crate::home::Home;
+use crate::projects::project_of;
 use egui::{Context, Label, RichText, Ui};
 use kiln_base::files::work_folder;
 use kiln_controls::dialog::{Answer, Dialog};
 use kiln_controls::{Field, Property, message, tip};
-use kiln_game::game::name_in;
 use kiln_git::address::Address;
-use kiln_look::colours::{TEXT_MUTED, WARNING};
+use kiln_git::run::Error;
+use kiln_look::colours::{TEXT_MUTED, TEXT_SECONDARY, WARNING};
 use kiln_look::sizes::{ROW_TALL, gap};
 use kiln_project::project::Project;
 use kiln_system::background::{self, Job};
@@ -64,7 +65,11 @@ impl Home {
         let dialog = Dialog::new("Clone from Git").main(main).tip("Downloads it into your projects folder and opens it");
         let answer = dialog.wide().room(2.0 * ROW_TALL).show(ctx, |ui, buttons| {
             clone.rows(ui);
-            buttons.off_when(!matches!(clone.target, Some(Ok(_))), "Paste a Git address first");
+            match &clone.target {
+                Some(Ok(_)) => {}
+                Some(Err(why)) => buttons.off_when(true, why),
+                None => buttons.off_when(true, "Paste a Git address first"),
+            }
             buttons.off_when(is_busy, "Wait for the download");
             if is_busy {
                 buttons.cancel("Hide");
@@ -88,9 +93,10 @@ impl Home {
         match ended.unwrap_or_else(|| Err("The download broke off".into())) {
             Ok(project) => {
                 self.clone = None;
-                self.change_projects(kiln, |list| list.add(&project));
+                let is_listed = self.change_projects(kiln, |list| list.add(&project));
                 if is_hidden {
-                    kiln.say(Level::Done, format!("{} is downloaded. Open it from your projects on Home", project.about.name));
+                    let from = if is_listed { "from your projects on Home".into() } else { format!("in {}", project.folder.display()) };
+                    kiln.say(Level::Done, format!("{} is downloaded. Open it {from}", project.about.name));
                 } else {
                     kiln.ask(Request::Project(Some(project.folder)));
                 }
@@ -118,17 +124,17 @@ impl Cloning {
                 self.target = self.target();
             }
         });
-        // One line for all of it, so that nothing moves.
+        // One line for all of it, so that nothing moves. When it is cut off its tip has the whole.
         let (words, ink) = match &self.target {
-            _ if is_busy => ("Downloading… A large project can take a few minutes".into(), TEXT_MUTED),
+            _ if is_busy => ("Downloading… a large project can take a few minutes".into(), TEXT_SECONDARY),
             Some(Ok(folder)) => (format!("Goes in {}", folder.display()), TEXT_MUTED),
             Some(Err(why)) => (why.clone(), WARNING),
             None => (" ".into(), TEXT_MUTED),
         };
-        ui.add(Label::new(RichText::new(words).color(ink)).wrap());
+        ui.add(Label::new(RichText::new(words).color(ink)).truncate());
         ui.add_space(gap::S);
         let log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
-        message::terminal(ui, "kiln_clone", &log, "What Git says shows here", LOG);
+        message::terminal(ui, "kiln_clone", &log, "What git says shows here", LOG);
     }
 
     /// Where the project would go, or why it cannot.
@@ -141,13 +147,16 @@ impl Cloning {
         };
         let Some(parent) = &self.parent else { return Some(Err("This computer has no folder for your projects".into())) };
         let folder = parent.join(address.name());
-        let has_files = fs::read_dir(&folder).is_ok_and(|mut files| files.next().is_some());
-        Some(if has_files { Err(format!("{} already has files in it", folder.display())) } else { Ok(folder) })
+        // An empty folder is not in the way.
+        let is_empty = fs::read_dir(&folder).is_ok_and(|mut files| files.next().is_none());
+        Some(if folder.exists() && !is_empty { Err(format!("{} is already there", folder.display())) } else { Ok(folder) })
     }
 
     fn start(&mut self, ctx: &Context) {
-        let (Some(address), Some(Ok(target))) = (Address::read(&self.address), self.target.clone()) else { return };
         self.trouble.clear();
+        // Something can have come there since the address was typed.
+        self.target = self.target();
+        let (Some(address), Some(Ok(target))) = (Address::read(&self.address), self.target.clone()) else { return };
         // A new list: the thread of an earlier try has the old one.
         self.log = Arc::default();
         let (log, wake, ended) = (self.log.clone(), ctx.clone(), ctx.clone());
@@ -160,21 +169,25 @@ impl Cloning {
 }
 
 /// Downloads a repository and makes it a project, unless it is one.
-fn download(address: &Address, target: &Path, say: impl FnMut(String)) -> Result<Project, String> {
+fn download(address: &Address, target: &Path, mut say: impl FnMut(String)) -> Result<Project, String> {
     let failed = |e: std::io::Error| format!("{} could not be made: {e}", target.display());
     let parent = target.parent().unwrap_or(target);
     fs::create_dir_all(parent).map_err(failed)?;
     // It gets its place when all of it is there: what is left when Kiln closes meanwhile is not in the way of the next try.
     let work = work_folder(parent).map_err(failed)?;
-    let coming = work.path().join("project");
-    address.clone_into(&coming, say).map_err(|e| format!("The project could not be cloned. {e}"))?;
-    if Project::folder_of(&coming) != Some(&coming) {
-        let folder = || target.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let name = name_in(&coming).unwrap_or_else(folder);
-        Project::create(&coming, &name).map_err(|e| format!("The download could not be made a project: {e}"))?;
-    }
+    let coming = work.path().join(target.file_name().unwrap_or_default());
+    // git names the folder it works in. The user knows the one it will be.
+    let (now, later) = (coming.display().to_string(), target.display().to_string());
+    address.clone_into(&coming, |line| say(line.replace(&now, &later))).map_err(|e| {
+        // The others say themselves what to do.
+        let advice = if matches!(e, Error::Failed(_)) { "Check the address. " } else { "" };
+        format!("The project could not be cloned. {advice}{e}")
+    })?;
+    // Before it gets its place, where one that cannot be opened would be in the way.
+    let mut project = project_of(&coming).map_err(|e| format!("The download could not be opened as a project: {e}"))?;
     // An empty folder there is in the way on Windows. One with files stays, and then the next line fails.
     let _ = fs::remove_dir(target);
     fs::rename(&coming, target).map_err(failed)?;
-    Project::open(target).map_err(|e| e.to_string())
+    project.folder = target.into();
+    Ok(project)
 }

@@ -55,8 +55,6 @@ pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
 
 pub enum Ask {
     Switch(Option<PathBuf>),
-    New,
-    FromGit,
     AddFolder,
     ImportGodot,
     Import(PathBuf),
@@ -142,16 +140,6 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     }
     ui.separator();
-    // Short labels of the same shape (QA-0002): the tooltips carry the explanation.
-    if crate::ui::menu::item(ui, "plus", "New project…").on_hover_text("Starts an empty project in the default folder").clicked() {
-        ask = Some(Ask::New);
-        ui.close();
-    }
-    if crate::ui::menu::item(ui, "import", "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked()
-    {
-        ask = Some(Ask::FromGit);
-        ui.close();
-    }
     if crate::ui::menu::item(ui, "open", "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
         ask = Some(Ask::AddFolder);
         ui.close();

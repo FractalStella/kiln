@@ -72,7 +72,7 @@ pub fn network_advice(raw: &str) -> &'static str {
 /// The last lines that a program said, the newest at the bottom, in a place that is `height` high from the start. `empty` shows
 /// before the first one. Its lines can be marked and copied.
 pub fn terminal(ui: &mut Ui, id: &str, lines: &[String], empty: &str, height: f32) {
-    Frame::NONE.fill(BACKGROUND).corner_radius(ROUND).inner_margin(gap::M).show(ui, |ui| {
+    Frame::NONE.fill(BAR).corner_radius(ROUND).inner_margin(gap::M).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ScrollArea::vertical().id_salt(id).max_height(height).min_scrolled_height(height).auto_shrink(false).stick_to_bottom(true).show(
             ui,

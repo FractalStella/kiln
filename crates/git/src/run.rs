@@ -151,7 +151,13 @@ impl Git {
             }
         })
         .map_err(not_started)?;
-        if status.success() { Ok(()) } else { Err(reason(&said.join("\n"))) }
+        if status.success() {
+            return Ok(());
+        }
+        // The rest is what it did until then.
+        let is_why = |line: &&String| ["fatal:", "error:", "remote:"].iter().any(|start| line.starts_with(start));
+        let why: Vec<_> = said.iter().filter(is_why).map(String::as_str).collect();
+        Err(reason(&if why.is_empty() { said.join("\n") } else { why.join("\n") }))
     }
 }
 

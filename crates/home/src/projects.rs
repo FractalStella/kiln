@@ -6,6 +6,7 @@ use kiln_controls::list::row::{Part, Row};
 use kiln_controls::menu::{self, Item};
 use kiln_controls::scroll::beside_bar;
 use kiln_controls::{Button, message, tip};
+use kiln_game::game::name_in;
 use kiln_look::colours::{DANGER, TEXT, TEXT_MUTED, WARNING};
 use kiln_look::sizes::{ICON, ICON_BUTTON, ROW_TALL, gap};
 use kiln_look::{Icon, states};
@@ -36,7 +37,7 @@ impl Home {
         }
         ui.add_space(gap::S);
         let (name, about) = if self.is_cloning() {
-            ("Cloning…", "A project is being downloaded. Shows how far it is")
+            ("Show the download…", "A project is being cloned from git")
         } else {
             ("Clone from Git…", "Downloads a repository and opens it as a project")
         };
@@ -154,8 +155,16 @@ fn adopt(folder: &Path) -> kiln_project::project::Result<PathBuf> {
     if let Some(project) = Project::folder_of(folder) {
         return Ok(project.into());
     }
-    let name = folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
-    Project::create(folder, &name).map(|project| project.folder)
+    project_of(folder).map(|project| project.folder)
+}
+
+/// The project in exactly this folder, or a new one there, with the name of its game or else of the folder.
+pub(crate) fn project_of(folder: &Path) -> kiln_project::project::Result<Project> {
+    if Project::folder_of(folder) == Some(folder) {
+        return Project::open(folder);
+    }
+    let own = || folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
+    Project::create(folder, &name_in(folder).unwrap_or_else(own))
 }
 
 /// Draws the colour of a project before its name.

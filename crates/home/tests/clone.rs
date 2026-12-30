@@ -65,13 +65,25 @@ fn asked(at: &Path, address: &str) -> Kiln {
     kiln
 }
 
+/// Draws until this is so.
+fn wait_until(kiln: &mut Kiln, is_so: impl Fn(&Kiln) -> bool) {
+    for _ in 0..2000 {
+        kiln.step();
+        if is_so(kiln) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("it never came");
+}
+
 #[test]
 fn a_repository_is_downloaded_and_opens_as_a_project() {
     let at = tempfile::tempdir().unwrap();
     publish("moss", &[("project.godot", "config_version=5\n\n[application]\n\nconfig/name=\"Moss garden\"\n")]);
     let mut kiln = asked(at.path(), "https://kiln.invalid/moss");
     let folder = at.path().join("games/moss");
-    assert!(kiln.shows(&format!("Goes in {}", folder.display())) && kiln.shows("What Git says shows here"));
+    assert!(kiln.shows(&format!("Goes in {}", folder.display())) && kiln.shows("What git says shows here"));
     kiln.key(Modifiers::NONE, Key::Enter);
     kiln.until("the project", |kiln| kiln.project().is_some());
     let project = kiln.window().project().unwrap().clone();
@@ -99,7 +111,7 @@ fn an_address_that_cannot_be_used_says_why() {
     for (address, why) in [
         ("http://kiln.invalid/a", "starts with https://"),
         ("moss", "starts with https://"),
-        ("https://kiln.invalid/full", "already has files"),
+        ("https://kiln.invalid/full", "is already there"),
     ] {
         let mut kiln = asked(at.path(), address);
         assert!(kiln.shows_part(why), "{address}");
@@ -115,6 +127,7 @@ fn a_failed_download_says_why_and_can_be_tried_again() {
     click(&mut kiln, "Clone");
     wait(&mut kiln, "The project could not be cloned.");
     assert_eq!(fs::read_dir(at.path().join("games")).unwrap().count(), 0);
+    assert!(!kiln.shows_part(".work-"), "the folder it works in is nobody's business");
     publish("late", &[("a.txt", "a")]);
     click(&mut kiln, "Try again");
     kiln.until("the project", |kiln| kiln.project().is_some());
@@ -134,7 +147,7 @@ fn a_hidden_download_goes_on_and_opens_nothing_by_itself() {
     kiln.step();
     assert!(!kiln.shows_part("Cloning into"));
     // The button shows it again.
-    click(&mut kiln, "Cloning…");
+    click(&mut kiln, "Show the download…");
     (0..5).for_each(|_| kiln.step());
     assert!(kiln.shows_part("Cloning into"));
     kiln.key(Modifiers::NONE, Key::Escape);
@@ -162,11 +175,37 @@ fn a_hidden_download_that_fails_is_said() {
     wait(&mut kiln, "Cloning into");
     kiln.key(Modifiers::NONE, Key::Escape);
     fs::remove_file(&gate).unwrap();
-    for _ in 0..200 {
-        kiln.step();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    wait_until(&mut kiln, |kiln| kiln.shows("Clone from Git…"));
     assert!(kiln.said().contains("could not be cloned"));
     click(&mut kiln, "Clone from Git…");
     wait(&mut kiln, "The project could not be cloned.");
+}
+
+#[test]
+fn what_came_to_its_place_meanwhile_is_not_written_over() {
+    let at = tempfile::tempdir().unwrap();
+    publish("oak", &[("a.txt", "a")]);
+    let mut kiln = asked(at.path(), "https://kiln.invalid/oak");
+    // A file, not a folder, with the same name.
+    fs::create_dir_all(at.path().join("games")).unwrap();
+    fs::write(at.path().join("games/oak"), "mine").unwrap();
+    click(&mut kiln, "Clone");
+    kiln.step();
+    assert!(kiln.shows_part("is already there") && !kiln.shows_part("Downloading"));
+    assert_eq!(fs::read_to_string(at.path().join("games/oak")).unwrap(), "mine");
+}
+
+#[test]
+fn an_empty_folder_is_not_in_the_way_and_a_damaged_project_is_not_kept() {
+    let at = tempfile::tempdir().unwrap();
+    publish("ivy", &[("project.kproject", "{ broken")]);
+    fs::create_dir_all(at.path().join("games/ivy")).unwrap();
+    let mut kiln = asked(at.path(), "https://kiln.invalid/ivy");
+    click(&mut kiln, "Clone");
+    wait(&mut kiln, "could not be opened as a project");
+    assert_eq!(fs::read_dir(at.path().join("games/ivy")).unwrap().count(), 0);
+    fs::remove_file(server().join("ivy/project.kproject")).unwrap();
+    publish("ivy", &[("a.txt", "a")]);
+    click(&mut kiln, "Try again");
+    kiln.until("the project", |kiln| kiln.project().is_some());
 }
