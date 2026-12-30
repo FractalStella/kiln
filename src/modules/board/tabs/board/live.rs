@@ -262,6 +262,10 @@ impl Board {
                 let mut board = came.boards.swap_remove(0);
                 self.adopt_pictures(&mut board, &came.pictures);
                 board.link = link.clone();
+                board.share = self.doc.boards[k].share.clone();
+                // A program that does not know the field leaves it out: that must not put a hidden card on the public page.
+                let hidden: HashSet<u32> = self.doc.boards[k].cards().filter(|c| c.hidden).map(|c| c.id).collect();
+                share::hide(&mut board, &hidden);
                 self.doc.boards[k] = board.clone();
                 let name = board.name.clone();
                 // The first time it only comes with the project.

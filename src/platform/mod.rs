@@ -12,6 +12,7 @@ pub mod open_target;
 pub mod quiet_command;
 pub mod secret;
 pub mod session_end;
+pub mod shared_boards;
 pub mod steamcmd;
 pub mod tablet;
 pub mod update;

@@ -13,7 +13,7 @@ pub use gfx::{gpu, screenfx, texgen};
 #[cfg(feature = "m-engine")]
 pub use lang::dap;
 pub use lang::{gdscript, lint_worker, lsp, lsp_engine};
-pub use platform::{ffmpeg, github_login, open_target, quiet_command, secret, update, winsetup};
+pub use platform::{ffmpeg, github_login, open_target, quiet_command, secret, shared_boards, update, winsetup};
 pub use project::{auto_export, team, workspace};
 pub use services::csharp;
 #[cfg(any(feature = "accesskit", test))]

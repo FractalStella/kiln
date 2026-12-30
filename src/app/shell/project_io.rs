@@ -628,6 +628,7 @@ impl Shell {
         }
         if !damage.is_empty() || !retired.is_empty() {
             self.project_path = None;
+            crate::modules::set_project_path(None);
             if let Some(m) = self.module {
                 self.remember_file(m.id, p);
             }
@@ -637,6 +638,8 @@ impl Shell {
             self.live_seen.insert(p.to_path_buf(), t);
         }
         self.project_path = Some(p.to_path_buf());
+        // Its tabs may be drawn before the next frame says it.
+        crate::modules::set_project_path(self.project_path.clone());
         if let Some(m) = self.module {
             self.remember_file(m.id, p);
         }
