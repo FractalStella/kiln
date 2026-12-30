@@ -166,6 +166,11 @@ fn nothing_breaks_on_an_empty_mesh() {
         Modifier::Weld { distance: 0.1 },
         Modifier::Smooth { share: 0.5, times: 3 },
         Modifier::Deform { how: Bend::Bend, axis: Axis::Z, amount: 1.0, from: 0.0, to: 1.0 },
+        Modifier::Spin { axis: Axis::Y, about: None, turn: TAU, steps: 8, rise: 0.0 },
+        Modifier::Decimate { keep: 0.5 },
+        Modifier::Displace { strength: 1.0, size: 1.0, detail: 2, seed: 1 },
+        Modifier::SmoothByAngle { least: 0.5 },
+        Modifier::WeightedNormals,
     ] {
         assert_eq!(sizes(&apply(&empty, modifier)), (0, 0, 0));
     }
@@ -262,4 +267,90 @@ fn loose_parts_of_the_cutter_are_left_behind() {
     let place = Mat4::from_translation(Vec3::splat(0.5));
     let cut = |by: &Mesh| sizes(&boolean(&block(Vec3::ONE), BoolOp::Subtract, by, place).unwrap());
     assert_eq!(cut(&with_edge), cut(&block(Vec3::ONE)));
+}
+#[test]
+fn an_outline_is_drawn_around_an_axis() {
+    // A square beside the axis makes a square ring, one that touches it a closed post.
+    let square = |x: f32| {
+        let points = [[x, 0.0], [x + 1.0, 0.0], [x + 1.0, 1.0], [x, 1.0]].map(|[x, y]| Vec3::new(x, y, 0.0));
+        Mesh::new::<&[u32]>(points.to_vec(), &[(0, 1), (1, 2), (2, 3), (3, 0)], []).0
+    };
+    let spin = |turn, rise| Modifier::Spin { axis: Axis::Y, about: None, turn, steps: 64, rise };
+    let ring = apply(&square(1.0), spin(TAU, 0.0));
+    closed(&ring);
+    assert_eq!(sizes(&ring), (256, 512, 256));
+    assert!((volume(&ring) - 3.0 * PI).abs() < 0.05, "it looks out: {}", volume(&ring));
+    let open = Mesh::new::<&[u32]>(vec![Vec3::ZERO, Vec3::X, Vec3::X + Vec3::Y, Vec3::Y], &[(0, 1), (1, 2), (2, 3)], []).0;
+    let post = apply(&open, spin(TAU, 0.0));
+    closed(&post);
+    assert_eq!(post.points().len(), 2 * 64 + 2, "one point on the axis at each end");
+    let screw = apply(&open, spin(2.0 * TAU, 3.0));
+    assert!((size(&screw).y - 4.0).abs() < 1e-4);
+}
+#[test]
+fn a_surface_that_is_drawn_part_of_the_way_is_closed_at_both_ends() {
+    let mut face = Mesh::new(vec![Vec3::X, Vec3::X * 2.0, Vec3::new(2.0, 1.0, 0.0), Vec3::new(1.0, 1.0, 0.0)], &[], [[0, 1, 2, 3]]).0;
+    face.layer_mut(MATERIAL, "").fill(2);
+    let part = apply(&face, Modifier::Spin { axis: Axis::Y, about: None, turn: PI, steps: 32, rise: 0.0 });
+    closed(&part);
+    assert!((volume(&part) - 1.5 * PI).abs() < 0.05, "{}", volume(&part));
+    assert_eq!(part.layer(MATERIAL, "").unwrap().iter().filter(|m| **m == 2).count(), 2);
+}
+#[test]
+fn fewer_triangles_keep_the_shape() {
+    let fine = apply(&cube(), Modifier::Subdivision { levels: 0 }).subdivide(&(0..12).collect(), 7).done.mesh;
+    let few = apply(&fine, Modifier::Decimate { keep: 0.02 });
+    closed(&few);
+    assert!(few.face_count() <= 16, "flat sides need no triangles: {}", few.face_count());
+    assert!((volume(&few) - 1.0).abs() < 1e-3);
+    let ball = apply(&cube(), Modifier::Subdivision { levels: 5 });
+    let few = apply(&ball, Modifier::Decimate { keep: 0.1 });
+    closed(&few);
+    assert!(few.face_count() <= 1229 && few.face_count() > 1100, "{}", few.face_count());
+    let share = volume(&few) / volume(&ball);
+    assert!((0.98..1.0).contains(&share), "its points stay on the ball: {share}");
+    assert_eq!(sizes(&apply(&ball, Modifier::Decimate { keep: 1.0 })), sizes(&ball));
+}
+#[test]
+fn fewer_triangles_keep_borders_seams_and_materials() {
+    let mut sheet = with_flat_uvs(grid(16, 16));
+    // The right half has another material, and its own place in the picture.
+    let right: Vec<usize> = (0..256).filter(|f| sheet.face_centre(*f as u32).x > 8.0).collect();
+    right.iter().for_each(|f| sheet.layer_mut(MATERIAL, "")[*f] = 1);
+    let corners: Vec<usize> = right.iter().flat_map(|f| sheet.corners(*f as u32)).collect();
+    corners.iter().for_each(|c| sheet.layer_mut(UV, "")[*c][0] += 100.0);
+    let few = apply(&sheet, Modifier::Decimate { keep: 0.05 });
+    assert!(few.face_count() <= 26);
+    let area = |slot: i32| {
+        let of = few.layer(MATERIAL, "").unwrap();
+        (0..few.face_count()).filter(|f| of[*f] == slot).map(|f| few.face_area(f as u32).length()).sum::<f32>() / 2.0
+    };
+    assert!((area(0) - 128.0).abs() < 1e-2 && (area(1) - 128.0).abs() < 1e-2, "{} {}", area(0), area(1));
+    let uv = few.layer(UV, "").unwrap();
+    assert!((0..few.face_count() as u32).all(|f| {
+        let of = few.layer(MATERIAL, "").unwrap()[f as usize];
+        few.corners(f).all(|c| (uv[c][0] >= 100.0) == (of == 1))
+    }));
+}
+#[test]
+fn bumps_are_the_same_every_time() {
+    let sheet = grid(8, 8);
+    let bumps = |seed| apply(&sheet, Modifier::Displace { strength: 0.5, size: 2.0, detail: 3, seed });
+    assert_eq!(bumps(1).points(), bumps(1).points());
+    assert_ne!(bumps(1).points(), bumps(2).points());
+    assert!((0.01..=0.5).contains(&size(&bumps(1)).y), "{}", size(&bumps(1)));
+}
+#[test]
+fn light_breaks_over_folds_and_large_faces_lead() {
+    let smooth = apply(&cube(), Modifier::SmoothByAngle { least: 0.5 });
+    assert!((0..24).all(|c| smooth.corner_normals()[c].abs().max_element() > 0.999), "a cube stays flat");
+    let round = apply(&cube(), Modifier::SmoothByAngle { least: 3.0 });
+    assert!(round.corner_normals().iter().all(|n| n.abs().max_element() < 0.6));
+    let bevelled = apply(&cube(), Modifier::Bevel { width: 0.05, segments: 1, shape: 0.5, clamp: true, on: BevelOn::Angle(0.5) });
+    let lit = |m: &Mesh| {
+        let large = (0..m.face_count() as u32).max_by(|a, b| m.face_area(*a).length().total_cmp(&m.face_area(*b).length())).unwrap();
+        m.corner_normals()[m.corners(large).start].dot(m.face_normal(large))
+    };
+    let plain = apply(&bevelled, Modifier::SmoothByAngle { least: 3.0 });
+    assert!(lit(&plain) < 0.99 && lit(&apply(&plain, Modifier::WeightedNormals)) > 0.99);
 }

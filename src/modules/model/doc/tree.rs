@@ -1,6 +1,7 @@
 //! Who is under whom, and what follows from that: places, and what is hidden and locked.
 use super::{Doc, Id, Kind, Object, Place};
 use glam::Mat4;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 
 impl Doc {
@@ -68,6 +69,10 @@ impl Doc {
         }
     }
 
+    /// These things with all that they are under and all that is under them.
+    pub fn with_kin(&self, ids: &BTreeSet<Id>) -> BTreeSet<Id> {
+        ids.iter().flat_map(|id| self.above(*id).map(|o| o.id).chain(self.branch(*id))).collect()
+    }
     /// Whether the thing shows: neither it nor anything it is under is hidden.
     pub fn is_shown(&self, id: Id) -> bool {
         self.object(id).is_some_and(|o| !o.hidden) && self.above(id).all(|o| !o.hidden)

@@ -1,31 +1,11 @@
 use super::emesh::{self, EMesh, Edge, v3};
-use glam::{DVec2, DVec3};
+use crate::gfx::gfx3d::flatten::{Sets, Surface, area, loop_normal, squarest};
+use glam::DVec2;
 use std::collections::{HashMap, HashSet};
-
-struct Sets(Vec<usize>);
-impl Sets {
-    fn new(n: usize) -> Sets {
-        Sets((0..n).collect())
-    }
-    fn root(&mut self, mut i: usize) -> usize {
-        while self.0[i] != i {
-            self.0[i] = self.0[self.0[i]];
-            i = self.0[i];
-        }
-        i
-    }
-    fn join(&mut self, a: usize, b: usize) {
-        let (a, b) = (self.root(a), self.root(b));
-        if a != b {
-            self.0[a.max(b)] = a.min(b);
-        }
-    }
-}
 
 struct Chart {
     faces: Vec<usize>,
-    loops: Vec<Vec<usize>>,
-    points: Vec<DVec3>,
+    surface: Surface,
 }
 
 pub fn seam_set(m: &EMesh) -> HashSet<Edge> {
@@ -83,13 +63,13 @@ fn split(m: &EMesh, faces: &[usize], seams: &HashSet<Edge>, group: &dyn Fn(usize
     for (k, &f) in faces.iter().enumerate() {
         let root = joined.root(k);
         let c = *of_root.entry(root).or_insert_with(|| {
-            charts.push(Chart { faces: vec![], loops: vec![], points: vec![] });
+            charts.push(Chart { faces: vec![], surface: Surface::default() });
             charts.len() - 1
         });
         let mut round = Vec::with_capacity(m.faces[f].v.len());
         for (i, &v) in m.faces[f].v.iter().enumerate() {
             let corner = welded.root(first[k] + i);
-            let points = &mut charts[c].points;
+            let points = &mut charts[c].surface.points;
             round.push(
                 point_of
                     .entry(corner)
@@ -101,27 +81,9 @@ fn split(m: &EMesh, faces: &[usize], seams: &HashSet<Edge>, group: &dyn Fn(usize
             );
         }
         charts[c].faces.push(f);
-        charts[c].loops.push(round);
+        charts[c].surface.loops.push(round);
     }
     charts
-}
-
-fn rim(chart: &Chart) -> HashMap<(usize, usize), usize> {
-    let mut count: HashMap<(usize, usize), usize> = HashMap::new();
-    for l in &chart.loops {
-        for i in 0..l.len() {
-            let (a, b) = (l[i], l[(i + 1) % l.len()]);
-            *count.entry((a.min(b), a.max(b))).or_default() += 1;
-        }
-    }
-    count
-}
-
-fn is_disk(chart: &Chart) -> bool {
-    let edges = rim(chart);
-    edges.values().all(|n| *n <= 2)
-        && edges.values().any(|n| *n == 1)
-        && chart.points.len() as i64 - edges.len() as i64 + chart.loops.len() as i64 == 1
 }
 
 fn side(m: &EMesh, f: usize) -> u8 {
@@ -137,203 +99,6 @@ fn side(m: &EMesh, f: usize) -> u8 {
     axis * 2 + u8::from(value < 0.0)
 }
 
-fn loop_normal(points: &[DVec3], l: &[usize]) -> DVec3 {
-    let mut n = DVec3::ZERO;
-    for i in 0..l.len() {
-        let (a, b) = (points[l[i]], points[l[(i + 1) % l.len()]]);
-        n += DVec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y));
-    }
-    n
-}
-
-struct Row {
-    at: [usize; 6],
-    by: [f64; 6],
-    len: usize,
-}
-impl Row {
-    fn dot(&self, x: &[f64]) -> f64 {
-        (0..self.len).map(|k| self.by[k] * x[self.at[k]]).sum()
-    }
-}
-
-fn least_squares(rows: &[Row], rhs: &[f64], x: &mut [f64]) {
-    let n = x.len();
-    if n == 0 {
-        return;
-    }
-    let mut diagonal = vec![0.0; n];
-    for r in rows {
-        for k in 0..r.len {
-            diagonal[r.at[k]] += r.by[k] * r.by[k];
-        }
-    }
-    let back = |r: &[f64], out: &mut Vec<f64>| {
-        out.iter_mut().for_each(|v| *v = 0.0);
-        for (row, value) in rows.iter().zip(r) {
-            for k in 0..row.len {
-                out[row.at[k]] += row.by[k] * value;
-            }
-        }
-    };
-    let mut r: Vec<f64> = rows.iter().zip(rhs).map(|(row, b)| b - row.dot(x)).collect();
-    let mut s = vec![0.0; n];
-    back(&r, &mut s);
-    let mut z: Vec<f64> = s.iter().zip(&diagonal).map(|(s, d)| s / d.max(1e-12)).collect();
-    let mut p = z.clone();
-    let mut gamma: f64 = s.iter().zip(&z).map(|(a, b)| a * b).sum();
-    let start = gamma;
-    for _ in 0..(8 * n + 200).min(6000) {
-        if gamma <= start * 1e-18 || gamma <= 1e-24 {
-            break;
-        }
-        let q: Vec<f64> = rows.iter().map(|row| row.dot(&p)).collect();
-        let size: f64 = q.iter().map(|v| v * v).sum();
-        if size <= 0.0 {
-            break;
-        }
-        let step = gamma / size;
-        for (x, p) in x.iter_mut().zip(&p) {
-            *x += step * p;
-        }
-        for (r, q) in r.iter_mut().zip(&q) {
-            *r -= step * q;
-        }
-        back(&r, &mut s);
-        z = s.iter().zip(&diagonal).map(|(s, d)| s / d.max(1e-12)).collect();
-        let next: f64 = s.iter().zip(&z).map(|(a, b)| a * b).sum();
-        let keep = next / gamma;
-        gamma = next;
-        for (p, z) in p.iter_mut().zip(&z) {
-            *p = z + keep * *p;
-        }
-    }
-}
-
-fn flatten(chart: &Chart) -> Vec<DVec2> {
-    flatten_held(chart, &HashMap::new())
-}
-
-fn flatten_held(chart: &Chart, held: &HashMap<usize, DVec2>) -> Vec<DVec2> {
-    let points = &chart.points;
-    let mut normal: DVec3 = chart.loops.iter().map(|l| loop_normal(points, l)).sum();
-    if normal.length() < 1e-9 {
-        normal = chart.loops.first().map_or(DVec3::Y, |l| loop_normal(points, l));
-    }
-    let normal = normal.try_normalize().unwrap_or(DVec3::Y);
-    let edges = rim(chart);
-    let mut border: Vec<usize> = edges.iter().filter(|e| *e.1 == 1).flat_map(|e| [e.0.0, e.0.1]).collect();
-    border.sort_unstable();
-    border.dedup();
-    if border.len() < 2 {
-        border = (0..points.len()).collect();
-    }
-    let farthest = |from: usize| {
-        border
-            .iter()
-            .copied()
-            .max_by(|a, b| points[*a].distance_squared(points[from]).total_cmp(&points[*b].distance_squared(points[from])))
-            .unwrap_or(from)
-    };
-    let one = farthest(border[0]);
-    let two = farthest(one);
-    let span = points[one].distance(points[two]).max(1e-9);
-    let across = {
-        let d = points[two] - points[one];
-        (d - normal * d.dot(normal)).try_normalize().unwrap_or_else(|| normal.any_orthonormal_vector())
-    };
-    let up = normal.cross(across);
-    let flat: Vec<DVec2> = points
-        .iter()
-        .map(|p| {
-            let d = *p - points[one];
-            DVec2::new(d.dot(across), d.dot(up))
-        })
-        .collect();
-    let anchored = held.len() >= 2;
-    if !anchored && (chart.loops.len() == 1 || one == two) {
-        return flat;
-    }
-
-    let pinned = |i: usize| {
-        if anchored {
-            held.get(&i).copied()
-        } else if i == one {
-            Some(DVec2::ZERO)
-        } else if i == two {
-            Some(DVec2::new(span, 0.0))
-        } else {
-            None
-        }
-    };
-    let mut slot = vec![usize::MAX; points.len()];
-    let mut free = 0;
-    for i in 0..points.len() {
-        if pinned(i).is_none() {
-            slot[i] = free;
-            free += 1;
-        }
-    }
-    let mut rows = vec![];
-    let mut rhs = vec![];
-    for l in &chart.loops {
-        let face = loop_normal(points, l).try_normalize().unwrap_or(normal);
-        for i in 1..l.len().saturating_sub(1) {
-            let ids = [l[0], l[i], l[i + 1]];
-            let origin = points[ids[0]];
-            let Some(x) = (points[ids[1]] - origin).try_normalize() else { continue };
-            let y = face.cross(x);
-            let local = ids.map(|id| {
-                let d = points[id] - origin;
-                DVec2::new(d.dot(x), d.dot(y))
-            });
-            let doubled = (local[1] - local[0]).perp_dot(local[2] - local[0]).abs();
-            if doubled < 1e-14 {
-                continue;
-            }
-            let weight: [DVec2; 3] = [local[2] - local[1], local[0] - local[2], local[1] - local[0]].map(|w| w / doubled.sqrt());
-            for imaginary in [false, true] {
-                let mut row = Row { at: [0; 6], by: [0.0; 6], len: 0 };
-                let mut right = 0.0;
-                for k in 0..3 {
-                    let (by_u, by_v) = if imaginary { (weight[k].y, weight[k].x) } else { (weight[k].x, -weight[k].y) };
-                    match pinned(ids[k]) {
-                        Some(at) => right -= by_u * at.x + by_v * at.y,
-                        None => {
-                            for (offset, by) in [(0, by_u), (1, by_v)] {
-                                row.at[row.len] = slot[ids[k]] * 2 + offset;
-                                row.by[row.len] = by;
-                                row.len += 1;
-                            }
-                        }
-                    }
-                }
-                rows.push(row);
-                rhs.push(right);
-            }
-        }
-    }
-    let scale = {
-        let reach = flat[two].length();
-        if reach > span * 0.2 { span / reach } else { 1.0 }
-    };
-    let mut x = vec![0.0; free * 2];
-    let start = if anchored { held.values().copied().sum::<DVec2>() / held.len() as f64 } else { DVec2::ZERO };
-    for i in 0..points.len() {
-        if pinned(i).is_none() {
-            let guess = if anchored { start } else { flat[i] * scale };
-            x[slot[i] * 2] = guess.x;
-            x[slot[i] * 2 + 1] = guess.y;
-        }
-    }
-    least_squares(&rows, &rhs, &mut x);
-    (0..points.len()).map(|i| pinned(i).unwrap_or_else(|| DVec2::new(x[slot[i] * 2], x[slot[i] * 2 + 1]))).collect()
-}
-
-fn area(loops: &[Vec<usize>], at: &[DVec2]) -> f64 {
-    loops.iter().map(|l| (0..l.len()).map(|i| at[l[i]].perp_dot(at[l[(i + 1) % l.len()]])).sum::<f64>() * 0.5).sum()
-}
-
 fn size_of(at: &[DVec2]) -> (DVec2, DVec2) {
     at.iter().fold((DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)), |(lo, hi), p| (lo.min(*p), hi.max(*p)))
 }
@@ -344,58 +109,15 @@ struct Island {
     size: DVec2,
 }
 
-fn hull(at: &[DVec2]) -> Vec<DVec2> {
-    let mut sorted = at.to_vec();
-    sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then_with(|| a.y.total_cmp(&b.y)));
-    if sorted.len() < 3 {
-        return sorted;
-    }
-    let half = |points: &mut dyn Iterator<Item = &DVec2>| {
-        let mut out: Vec<DVec2> = vec![];
-        for p in points {
-            while out.len() >= 2 && (out[out.len() - 1] - out[out.len() - 2]).perp_dot(*p - out[out.len() - 2]) <= 0.0 {
-                out.pop();
-            }
-            out.push(*p);
-        }
-        out.pop();
-        out
-    };
-    let mut around = half(&mut sorted.iter());
-    around.extend(half(&mut sorted.iter().rev()));
-    around
-}
-
-fn squarest(at: &[DVec2]) -> DVec2 {
-    let around = hull(at);
-    let boxed = |turn: DVec2| {
-        let (lo, hi) = around
-            .iter()
-            .map(|p| turn.rotate(*p))
-            .fold((DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)), |(lo, hi), p| (lo.min(p), hi.max(p)));
-        (hi - lo).x * (hi - lo).y
-    };
-    let mut best = (boxed(DVec2::X), DVec2::X);
-    for i in 0..around.len() {
-        let Some(along) = (around[(i + 1) % around.len()] - around[i]).try_normalize() else { continue };
-        let turn = DVec2::new(along.x, -along.y);
-        let size = boxed(turn);
-        if size < best.0 * 0.999 {
-            best = (size, turn);
-        }
-    }
-    best.1
-}
-
 fn settle(chart: Chart) -> Island {
-    let mut at = flatten(&chart);
-    if area(&chart.loops, &at) < 0.0 {
+    let mut at = chart.surface.flatten(&HashMap::new());
+    if area(&chart.surface.loops, &at) < 0.0 {
         for p in at.iter_mut() {
             p.y = -p.y;
         }
     }
-    let solid: f64 = chart.loops.iter().map(|l| loop_normal(&chart.points, l).length() * 0.5).sum();
-    let now = area(&chart.loops, &at).abs();
+    let solid: f64 = chart.surface.loops.iter().map(|l| loop_normal(&chart.surface.points, l).length() * 0.5).sum();
+    let now = area(&chart.surface.loops, &at).abs();
     if solid > 1e-12 && now > 1e-12 {
         let by = (solid / now).sqrt();
         for p in at.iter_mut() {
@@ -563,12 +285,12 @@ pub fn unwrap(m: &mut EMesh, faces: &[usize], margin: f32) -> Result<usize, &'st
     let seams = seam_set(m);
     let mut charts = vec![];
     for chart in split(m, &faces, &seams, &|_| 0) {
-        if is_disk(&chart) {
+        if chart.surface.is_disk() {
             charts.push(chart);
             continue;
         }
         for part in split(m, &chart.faces, &seams, &|f| side(m, f)) {
-            if is_disk(&part) {
+            if part.surface.is_disk() {
                 charts.push(part);
             } else {
                 for f in part.faces {
@@ -581,7 +303,7 @@ pub fn unwrap(m: &mut EMesh, faces: &[usize], margin: f32) -> Result<usize, &'st
     let mut anchored = 0;
     for chart in charts {
         let mut held: HashMap<usize, DVec2> = HashMap::new();
-        for (&f, l) in chart.faces.iter().zip(&chart.loops) {
+        for (&f, l) in chart.faces.iter().zip(&chart.surface.loops) {
             let face = &m.faces[f];
             for (j, &point) in l.iter().enumerate() {
                 if j < 16 && face.pins & (1 << j) != 0 {
@@ -596,9 +318,9 @@ pub fn unwrap(m: &mut EMesh, faces: &[usize], margin: f32) -> Result<usize, &'st
             loose.push(chart);
             continue;
         }
-        let at = flatten_held(&chart, &held);
+        let at = chart.surface.flatten(&held);
         anchored += 1;
-        for (&f, l) in chart.faces.iter().zip(&chart.loops) {
+        for (&f, l) in chart.faces.iter().zip(&chart.surface.loops) {
             let face = &mut m.faces[f];
             face.uv = l.iter().map(|&p| [at[p].x as f32, at[p].y as f32]).collect();
             face.tx = emesh::Tx { auto: false, ..Default::default() };
@@ -611,7 +333,7 @@ pub fn unwrap(m: &mut EMesh, faces: &[usize], margin: f32) -> Result<usize, &'st
     islands.sort_by(|a, b| b.size.y.total_cmp(&a.size.y).then_with(|| a.chart.faces[0].cmp(&b.chart.faces[0])));
     let (places, fit, edge) = arrange(&islands.iter().map(|i| i.size).collect::<Vec<_>>(), margin);
     for (island, place) in islands.iter().zip(&places) {
-        for (&f, l) in island.chart.faces.iter().zip(&island.chart.loops) {
+        for (&f, l) in island.chart.faces.iter().zip(&island.chart.surface.loops) {
             let face = &mut m.faces[f];
             face.uv = l
                 .iter()

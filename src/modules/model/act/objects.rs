@@ -300,7 +300,8 @@ pub fn bounds(state: &State, id: Id) -> Option<(Vec3, Vec3)> {
         return None;
     }
     let body = state.doc.finished(id, Stage::Screen).map(|done| done.body);
-    let points = body.as_ref().map_or(&[][..], |b| b.mesh.points());
+    let sheet = state.doc.picture_of(id).and_then(|p| state.doc.picture(p)).map(|p| &p.body);
+    let points = body.as_ref().or(sheet).map_or(&[][..], |b| b.mesh.points());
     let places = points.iter().map(|p| world.transform_point3(*p)).map(|p| (p, p));
     Some(places.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((at, at)))
 }

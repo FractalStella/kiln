@@ -1,10 +1,19 @@
 //! The panels beside the view: the scene as a tree, and the properties of what is selected.
 use super::Modelling;
 use crate::{
+    gfx::gfx3d::mesh::{
+        choice::Element,
+        layers::{BEVEL, CREASE},
+    },
     modules::model::{
-        act::Setting,
+        act::{
+            Setting,
+            mesh::{Hold, MeshTool},
+        },
         doc::{
             Doc, Id, Kind, Object, Place,
+            collision::Collision,
+            pictures::Picture,
             work::{Mode, State},
         },
     },
@@ -214,11 +223,13 @@ impl Modelling {
         let o = doc.object(line.id)?;
         let selection = self.work.selection();
         let (chosen, active) = (selection.objects().contains(&o.id), selection.active() == Some(o.id));
-        let shown = doc.is_shown(o.id);
+        let shown = self.work.state().is_shown(o.id);
         let glyph = match o.kind {
             Kind::Folder => "folder",
+            Kind::Mesh(_) if o.is_unseen => "collider",
             Kind::Mesh(_) => "mesh",
             Kind::Empty => "axes",
+            Kind::Picture(_) => "image",
         };
         let mut ask = None;
         let mut renaming = self.list.renaming.take();
@@ -366,6 +377,11 @@ impl Modelling {
                 }
                 settings.iter_mut().for_each(|s| setting(ui, s));
                 drop(settings);
+                if let Some(first) = self.last.as_ref().map(|last| &last.first).filter(|first| **first != *action)
+                    && theme::btn(ui, "Reset").on_hover_text("The settings it began with").clicked()
+                {
+                    action.clone_from(first);
+                }
                 if *action != was {
                     self.adjust(action.clone());
                 }
@@ -397,16 +413,64 @@ impl Modelling {
             if o.kind == Kind::Folder {
                 return;
             }
+            if let (Kind::Mesh(mesh), Mode::Edit, true) = (o.kind, self.mode(), self.flat.is_on) {
+                self.flat_parts(ui, mesh);
+            }
             let is_object_mode = self.mode() == Mode::Object;
+            if let (Kind::Mesh(mesh), false) = (o.kind, is_object_mode) {
+                self.selection_part(ui, mesh);
+            }
             if is_object_mode {
                 self.transform_part(ui, &o);
             }
-            if matches!(o.kind, Kind::Mesh(_)) {
+            if let Some(strength) = self.work.doc().picture_of(o.id).and_then(|p| self.work.doc().picture(p)).map(Picture::strength) {
+                self.picture_part(ui, &o, strength);
+            }
+            if let Kind::Mesh(mesh) = o.kind {
                 self.steps_part(ui, &o);
+                self.materials_part(ui, mesh);
+                self.game_part(ui, &o);
             }
             // In Edit mode the mesh is worked on, so where the whole object stands comes last.
             if !is_object_mode {
                 self.transform_part(ui, &o);
+            }
+        });
+    }
+    /// Where what is chosen of the mesh lies, and what its edges hold.
+    fn selection_part(&mut self, ui: &mut egui::Ui, id: Id) {
+        kit::Fold::new("Selection").id_salt("modelling_selection").default_open(true).show(ui, |ui| {
+            let state = self.work.state();
+            let (Some(body), Some(choice)) = (state.doc.body(id), state.choice(id)) else { return };
+            let points = choice.points(&body.mesh);
+            if points.is_empty() {
+                note(ui, "Nothing is selected");
+                return;
+            }
+            let middle_of = |all: &[Vec3]| points.iter().map(|p| all[*p as usize]).sum::<Vec3>() / points.len() as f32;
+            let mut middle = middle_of(body.mesh.points()).to_array();
+            let edges = if choice.kind() == Element::Point { Default::default() } else { choice.edges(&body.mesh) };
+            let held = [(Hold::Crease, CREASE), (Hold::BevelWeight, BEVEL)].map(|(what, kind)| {
+                let values = body.mesh.layer(kind, "");
+                (what, values.map_or(0.0, |v| edges.iter().map(|e| v[*e as usize]).sum::<f32>() / edges.len().max(1) as f32))
+            });
+            let row = VecRow::new("Middle", &mut middle).unit("m").help("The middle of its vertices, from the origin of the object");
+            if row.show(ui).changed {
+                self.change_field("Move", |state| {
+                    if let Some(body) = state.doc.body_mut(id) {
+                        let all = body.mesh.points_mut();
+                        let by = Vec3::from(middle) - middle_of(all);
+                        points.iter().for_each(|p| all[*p as usize] += by);
+                    }
+                });
+            }
+            for (what, was) in held.into_iter().filter(|_| !edges.is_empty()) {
+                let tool = |value| MeshTool::Hold { what, value };
+                let mut value = was;
+                setting(ui, &mut Setting::Number(tool(was).label(), &mut value, 0.0..=1.0));
+                if value != was {
+                    self.change_field(tool(value).label(), |state| _ = tool(value).run(state));
+                }
             }
         });
     }
@@ -416,8 +480,54 @@ impl Modelling {
             let mut changed = VecRow::new("Position", &mut place.at).unit("m").show(ui).changed;
             changed |= VecRow::new("Rotation", &mut place.turn).unit("°").speed(TURN_DRAG).show(ui).changed;
             changed |= VecRow::new("Scale", &mut place.scale).show(ui).changed;
+            // As the modifiers leave it: what an export would measure.
+            let bounds = self.view.results.body_of(self.work.doc(), o.id).and_then(|b| b.mesh.bounds());
+            if let Some(plain) = bounds.map(|(low, high)| high - low) {
+                let mut wide = (plain * Vec3::from(place.scale).abs()).to_array();
+                let row = VecRow::new("Size", &mut wide).unit("m").range(0.0..=f32::MAX).help("Changes the scale");
+                if row.show(ui).changed {
+                    place.scale = scale_for(place.scale, plain.to_array(), wide);
+                    changed = true;
+                }
+            }
             if changed {
                 self.change_place(o.id, place);
+            }
+        });
+    }
+    fn picture_part(&mut self, ui: &mut egui::Ui, o: &Object, was: f32) {
+        kit::Fold::new("Reference picture").default_open(true).show(ui, |ui| {
+            let mut strength = was;
+            setting(ui, &mut Setting::Number("Strength", &mut strength, 0.0..=1.0));
+            if strength != was {
+                self.change_field("Picture strength", |state| {
+                    if let Some(picture) = state.doc.picture_of(o.id).and_then(|p| state.doc.picture_mut(p)) {
+                        picture.set_strength(strength);
+                    }
+                });
+            }
+            note(ui, "To model after. The game never gets it.");
+        });
+    }
+    fn game_part(&mut self, ui: &mut egui::Ui, o: &Object) {
+        kit::Fold::new("In the game").default_open(true).show(ui, |ui| {
+            let (mut collision, mut is_unseen) = (o.collision, o.is_unseen);
+            kit::prop_row(ui, "Collision", "What the game bumps into here; green lines show it", |ui| {
+                menu::field(ui, collision.label(), |ui| {
+                    for (kind, name, what) in Collision::ALL {
+                        menu::value(ui, &mut collision, kind, name).on_hover_text(what);
+                    }
+                });
+            });
+            kit::prop_row(ui, "Only collision", "The game bumps into it but never shows it", |ui| {
+                ui.add(kit::Checkbox::without_text(&mut is_unseen));
+            });
+            if is_unseen && collision == Collision::None {
+                note(ui, "Without a collision the game does nothing with it");
+            }
+            if (collision, is_unseen) != (o.collision, o.is_unseen) {
+                self.give_up();
+                self.turn_object("Collision", o.id, |o| (o.collision, o.is_unseen) = (collision, is_unseen));
             }
         });
     }
@@ -430,6 +540,10 @@ impl Modelling {
     }
 }
 
+/// The scale that makes something `plain` large `wide`. Along an axis where it is flat the scale stays.
+fn scale_for(now: [f32; 3], plain: [f32; 3], wide: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| if plain[i] > 1e-6 { (wide[i] / plain[i]).max(1e-4).copysign(now[i]) } else { now[i] })
+}
 /// A small picture at the end of a row that says something about its object.
 fn mark(ui: &mut egui::Ui, glyph: &str, what: &str) {
     let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());

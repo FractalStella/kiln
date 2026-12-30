@@ -77,6 +77,7 @@ fn every_tool_leaves_a_sound_mesh() {
         MeshTool::Mark { what: Mark::Sharp, on: true },
         MeshTool::Hold { what: Hold::Crease, value: 0.5 },
         MeshTool::Hold { what: Hold::BevelWeight, value: 2.0 },
+        MeshTool::Material { slot: 1 },
         MeshTool::Hide { others: false },
         MeshTool::Hide { others: true },
         MeshTool::Separate,

@@ -6,18 +6,24 @@
 //! - `pieces`: cuts two solids where they meet.
 //! - `holes`: cuts a side with holes into plain faces.
 //! - `thick`: solidify.
-//! - `deform`: twist, taper and bend.
+//! - `deform`: twist, taper, bend and bumps.
+//! - `spin`: around an axis, as on a lathe.
+//! - `fewer`: decimate.
+//! - `shade`: smooth by angle, weighted normals.
 use super::{Mesh, draft::Made, edit::bevel, layers::BEVEL};
 use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 mod deform;
+mod fewer;
 mod holes;
 mod pieces;
 mod repeat;
 mod round;
+mod shade;
 mod solid;
+mod spin;
 mod thick;
 
 /// Corners that the result of a modifier may have. More would fill the memory by one slip on a slider.
@@ -124,6 +130,30 @@ pub enum Modifier<O> {
         from: f32,
         to: f32,
     },
+    /// The outline drawn around an axis, or up along it as a screw.
+    Spin {
+        axis: Axis,
+        about: Option<O>,
+        turn: f32,
+        steps: u32,
+        rise: f32,
+    },
+    /// `keep`: the share of the triangles that stays.
+    Decimate {
+        keep: f32,
+    },
+    /// Random bumps, `size` metres wide.
+    Displace {
+        strength: f32,
+        size: f32,
+        detail: u32,
+        seed: u32,
+    },
+    /// Smooth, but sharp over edges that fold by more than this angle, in radians.
+    SmoothByAngle {
+        least: f32,
+    },
+    WeightedNormals,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -151,7 +181,7 @@ impl<O: Copy> Modifier<O> {
     }
     pub fn other_mut(&mut self) -> Option<&mut O> {
         match self {
-            Modifier::Mirror { about, .. } | Modifier::Array { about, .. } => about.as_mut(),
+            Modifier::Mirror { about, .. } | Modifier::Array { about, .. } | Modifier::Spin { about, .. } => about.as_mut(),
             Modifier::Boolean { with, .. } => with.as_mut(),
             _ => None,
         }
@@ -203,6 +233,18 @@ impl<O: Copy> Modifier<O> {
                 room(6)?;
                 thick::solidify(mesh, *thickness, *side, *even, *rim)
             }
+            Modifier::Spin { axis, about, turn, steps, rise } => {
+                // An outline edge has two ends, and makes a face of four corners.
+                let made = (*steps as usize).saturating_mul(4 * mesh.edges().len());
+                if made > MOST_CORNERS {
+                    return Err(Trouble::TooBig);
+                }
+                spin::spin(mesh, spin::Spin { axis: *axis, turn: *turn, steps: *steps, rise: *rise }, middle(about)?)
+            }
+            Modifier::Decimate { keep } => fewer::decimate(mesh, *keep),
+            Modifier::Displace { strength, size, detail, seed } => moved(mesh, deform::bumps(mesh, *strength, *size, *detail, *seed)),
+            Modifier::SmoothByAngle { least } => shade::by_angle(mesh, *least),
+            Modifier::WeightedNormals => shade::weighted(mesh),
             Modifier::Triangulate => mesh.triangulate(&(0..mesh.face_count() as u32).collect()).done.mesh,
             Modifier::Weld { distance } => made(mesh.merge_near(&all_points(), *distance)),
             Modifier::Smooth { share, times } => moved(mesh, mesh.smooth(&all_points(), *share, *times)),

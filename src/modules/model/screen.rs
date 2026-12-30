@@ -26,15 +26,26 @@ use std::collections::HashMap;
 mod aim;
 mod bars;
 mod docks;
+mod flat;
 mod held;
 mod hold;
 pub mod keys;
+mod materials;
 mod run;
 mod scene;
 mod select;
+mod snap;
 mod steps;
 mod view;
 
+/// The action done last.
+struct Last {
+    action: act::Action,
+    /// As it was before the panel changed its settings.
+    first: act::Action,
+    /// The revision it left.
+    left: u64,
+}
 /// What a click or a drag in the view does.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 enum Tool {
@@ -45,16 +56,8 @@ enum Tool {
     Handles(GizmoMode),
 }
 
-/// What moving catches on.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-enum Snap {
-    #[default]
-    Steps,
-    Points,
-}
-
-/// What the bar sets for moving, turning and scaling.
-#[derive(Clone, Copy, Default)]
+/// What the bar and the wheel set for the tools.
+#[derive(Clone, Copy)]
 struct Settings {
     orient: Orient,
     pivot: Pivot,
@@ -63,6 +66,22 @@ struct Settings {
     soft: bool,
     falloff: Falloff,
     cursor: Vec3,
+    /// How far the selecting brush reaches, in points of the view.
+    brush: f32,
+}
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            orient: Default::default(),
+            pivot: Default::default(),
+            snap: false,
+            snap_to: Default::default(),
+            soft: false,
+            falloff: Default::default(),
+            cursor: Vec3::ZERO,
+            brush: 24.0,
+        }
+    }
 }
 
 /// What the bottom line says about the scene, and the scene and selection that it was counted in.
@@ -74,7 +93,7 @@ pub struct Modelling {
     tool: Tool,
     held: Option<hold::Holding>,
     /// The action done last, and the state that it left behind: only from there its settings can still be changed.
-    last: Option<(act::Action, u64)>,
+    last: Option<Last>,
     set: Settings,
     /// A menu that a key opened, and where.
     asked: Option<(run::Menu, Pos2)>,
@@ -83,6 +102,8 @@ pub struct Modelling {
     no_panels: bool,
     list: docks::List,
     counted: Option<Counted>,
+    /// The material of the mesh that the panel shows, by its place.
+    slot: usize,
     stand: std::cell::Cell<Option<hold::Stand>>,
     /// Where the mouse is, in the view.
     mouse: Vec2,
@@ -90,6 +111,9 @@ pub struct Modelling {
     spent_press: bool,
     /// The view still has to turn to the scene, once its size is known.
     to_frame: bool,
+    flat: flat::Flat,
+    /// Where the mouse is on the UV map.
+    flat_mouse: Vec2,
 }
 
 pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dyn Tab> {
@@ -105,10 +129,13 @@ pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dy
         no_panels: false,
         list: docks::List::default(),
         counted: None,
+        slot: 0,
         stand: Default::default(),
         mouse: Vec2::ZERO,
         spent_press: false,
         to_frame: true,
+        flat: Default::default(),
+        flat_mouse: Vec2::ZERO,
     })
 }
 
@@ -122,6 +149,7 @@ impl Modelling {
         self.asked = None;
         self.list = docks::List::default();
         self.counted = None;
+        self.flat.forget();
         self.stand.set(None);
         self.work = Work::new(doc);
         self.to_frame = true;
@@ -133,11 +161,13 @@ impl Tab for Modelling {
         keys::TAB
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.take_pictures();
         self.bar(ui);
         self.strip(ui);
         self.status(ui);
         self.docks(ui);
         let rect = ui.available_rect_before_wrap();
+        let rect = self.flat_ui(ui, rect);
         self.view_ui(ui, rect);
         if self.work.doc().objects().is_empty() && self.held.is_none() {
             let key = keys::BOTH.label("add");
@@ -153,7 +183,11 @@ impl Tab for Modelling {
     }
     fn key_lists(&self, _ctx: &egui::Context) -> &'static [&'static KeyList] {
         // The keys of a drag are its own: X is an axis then, and does not delete.
-        if self.held.is_some() { keys::WHILE_HELD } else { keys::lists(self.mode()) }
+        match self.mode() {
+            _ if self.held.is_some() => keys::WHILE_HELD,
+            Mode::Edit if self.flat.has_keys() => keys::IN_FLAT,
+            mode => keys::lists(mode),
+        }
     }
     fn run(&mut self, action: &actions::Action, _cx: &mut TabCtx) {
         self.run_named(action.id);

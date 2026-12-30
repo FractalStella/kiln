@@ -1,8 +1,16 @@
-//! Twist, taper and bend along an axis. The end where the axis starts stays where it is.
+//! Moving the points: twist, taper and bend along an axis, where the end that the axis starts at stays where it is, and
+//! bumps out of the surface.
 use super::{Axis, Bend, Mesh};
+use crate::gfx::gfx3d::noise::fractal_noise;
 use glam::{Quat, Vec3};
 use std::ops::Range;
 
+/// Moves every point in or out by up to half of `strength`. `size`: how wide a bump is, in metres.
+pub fn bumps(mesh: &Mesh, strength: f32, size: f32, detail: u32, seed: u32) -> Vec<Vec3> {
+    let normals = mesh.point_normals();
+    let bump = |p: Vec3| fractal_noise(p / size.max(1e-4), detail, seed) - 0.5;
+    mesh.points().iter().zip(normals).map(|(p, n)| *p + n * bump(*p) * strength).collect()
+}
 /// `part`: the piece of the length that is deformed, 0 to 1. What lies behind it goes along with its end.
 pub fn deform(mesh: &Mesh, how: Bend, axis: Axis, amount: f32, part: Range<f32>) -> Vec<Vec3> {
     let Some((low, high)) = mesh.bounds() else { return vec![] };

@@ -60,3 +60,16 @@ fn a_damaged_file_gives_what_can_be_saved() {
     assert_eq!(back.object(6).unwrap().parent, Some(4));
     assert_eq!(back.add("x", Kind::Empty, None, Place::default()), 7);
 }
+#[test]
+fn a_reference_picture_is_saved_as_the_file_it_came_from() {
+    use crate::modules::model::doc::pictures::{Shows, tests::file};
+    let mut doc = Doc::default();
+    let id = doc.add_picture("Van", file(), Shows::Front).unwrap();
+    let picture = doc.picture_of(id).unwrap();
+    doc.picture_mut(picture).unwrap().set_strength(0.25);
+    let mut entries = saved(&doc);
+    let back = Doc::load(&Loaded(&entries)).unwrap();
+    assert_eq!(back.picture(picture).map(|p| (p.strength(), (*p.file).clone())), Some((0.25, file())));
+    entries.remove(&picture_entry(picture));
+    assert!(Doc::load(&Loaded(&entries)).unwrap().objects().is_empty(), "nothing is left to show");
+}

@@ -31,9 +31,11 @@ pub mod hide;
 pub mod join;
 pub mod layers;
 pub mod modify;
+pub mod path;
 pub mod shapes;
 pub mod surface;
 pub mod topology;
+pub mod uv;
 pub mod within;
 
 use layers::{Kind, Layer, Value};
@@ -179,6 +181,18 @@ impl Mesh {
             self.layers.len() - 1
         });
         T::write(&mut self.layers[at].values).expect("a role always stores the one type its Kind names")
+    }
+    pub fn rename_layer(&mut self, role: layers::Role, from: &str, to: &str) {
+        if let Some(layer) = self.layers.iter_mut().find(|l| l.is(role, from)) {
+            layer.name = to.to_string();
+        }
+    }
+    /// Puts a layer before the others of its kind: the first one shows.
+    pub fn put_layer_first(&mut self, role: layers::Role, name: &str) {
+        if let Some(at) = self.layers.iter().position(|l| l.is(role, name)) {
+            let layer = self.layers.remove(at);
+            self.layers.insert(0, layer);
+        }
     }
     pub fn remove_layer(&mut self, role: layers::Role, name: &str) {
         self.layers.retain(|l| !l.is(role, name));

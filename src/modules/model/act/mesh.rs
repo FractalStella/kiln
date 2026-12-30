@@ -11,7 +11,7 @@ use crate::{
             lift::Together,
             weld::MergeAt,
         },
-        layers::{BEVEL, CREASE, Kind, SEAM, SHARP, SMOOTH},
+        layers::{BEVEL, CREASE, Kind, MATERIAL, SEAM, SHARP, SMOOTH},
     },
     modules::model::doc::work::State,
 };
@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 
 pub const NO_MESH: Refusal = "Select a mesh object first";
 pub const NOTHING_CHOSEN: Refusal = "Nothing is selected";
-const NO_FACES: Refusal = "Select faces first";
+pub const NO_FACES: Refusal = "Select faces first";
 const NO_EDGES: Refusal = "Select edges first";
 
 /// Where Merge puts the points.
@@ -112,6 +112,10 @@ pub enum MeshTool {
         what: Hold,
         value: f32,
     },
+    /// By its place in the list of the mesh.
+    Material {
+        slot: i32,
+    },
     Hide {
         others: bool,
     },
@@ -147,6 +151,7 @@ impl MeshTool {
             MeshTool::Smooth { .. } => "Smooth",
             MeshTool::Shade { smooth: true } => "Shade smooth",
             MeshTool::Shade { .. } => "Shade flat",
+            MeshTool::Material { .. } => "Assign a material",
             MeshTool::Mark { what: Mark::Seam, on: true } => "Mark seam",
             MeshTool::Mark { what: Mark::Seam, .. } => "Clear seam",
             MeshTool::Mark { on: true, .. } => "Mark sharp",
@@ -306,6 +311,13 @@ impl MeshTool {
                 m.points_mut().copy_from_slice(&points);
             }
             MeshTool::Shade { smooth } => set(m, SMOOTH, &chosen.faces(m), smooth),
+            MeshTool::Material { slot } => {
+                let faces = chosen.faces(m);
+                if faces.is_empty() {
+                    return Err(NO_FACES);
+                }
+                set(m, MATERIAL, &faces, slot);
+            }
             MeshTool::Mark { what, on } => {
                 let edges = edges(m)?;
                 set(m, if what == Mark::Seam { SEAM } else { SHARP }, &edges, on);

@@ -43,6 +43,12 @@ const OFFERS: &[&[Offer]] = &[
             new: || Modifier::Array { count: 3, row: IN_A_ROW, about: None, merge: None },
         },
         Offer {
+            name: "Spin",
+            icon: "rotate",
+            what: "Draws the outline around an axis, as on a lathe",
+            new: || Modifier::Spin { axis: Axis::Y, about: None, turn: TAU, steps: 24, rise: 0.0 },
+        },
+        Offer {
             name: "Boolean",
             icon: "split",
             what: "Cuts another object away, adds it, or keeps the overlap",
@@ -78,9 +84,33 @@ const OFFERS: &[&[Offer]] = &[
     &[
         Offer { name: "Twist", icon: "twist", what: "Turns one end against the other", new: || deform(Bend::Twist, TAU / 4.0) },
         Offer { name: "Taper", icon: "taper", what: "Makes one end wider or narrower", new: || deform(Bend::Taper, -0.5) },
+        Offer {
+            name: "Displace",
+            icon: "dice",
+            what: "Pushes the surface in and out at random, for rock and ground",
+            new: || Modifier::Displace { strength: 0.1, size: 0.5, detail: 3, seed: 1 },
+        },
         Offer { name: "Bend", icon: "bend", what: "Bends the mesh into an arc", new: || deform(Bend::Bend, TAU / 4.0) },
     ],
     &[
+        Offer {
+            name: "Decimate",
+            icon: "wire",
+            what: "Fewer triangles with nearly the same shape",
+            new: || Modifier::Decimate { keep: 0.5 },
+        },
+        Offer {
+            name: "Smooth by angle",
+            icon: "curve",
+            what: "Smooth light, but sharp over edges that fold enough",
+            new: || Modifier::SmoothByAngle { least: FRAC_PI_6 },
+        },
+        Offer {
+            name: "Weighted normals",
+            icon: "light",
+            what: "Keeps large faces looking flat beside a bevel",
+            new: || Modifier::WeightedNormals,
+        },
         Offer { name: "Weld", icon: "merge", what: "Joins points that lie on each other", new: || Modifier::Weld { distance: 0.001 } },
         Offer { name: "Triangulate", icon: "wire", what: "Cuts every face into triangles", new: || Modifier::Triangulate },
     ],
@@ -111,7 +141,11 @@ fn summary(doc: &Doc, of: &Modifier) -> String {
         Modifier::Deform { how: Bend::Taper, amount, .. } => format!("{:.0} %", (1.0 + amount) * 100.0),
         Modifier::Deform { amount, .. } => format!("{:.0}°", amount.to_degrees()),
         Modifier::Weld { distance } => format!("{distance:.3} m"),
-        Modifier::Triangulate => String::new(),
+        Modifier::Spin { steps, .. } => format!("{steps} steps"),
+        Modifier::Decimate { keep } => format!("{:.0} %", keep * 100.0),
+        Modifier::Displace { strength, .. } => format!("{strength:.3} m"),
+        Modifier::SmoothByAngle { least } => format!("{:.0}°", least.to_degrees()),
+        Modifier::Triangulate | Modifier::WeightedNormals => String::new(),
     }
 }
 fn words(trouble: Trouble) -> &'static str {
@@ -343,7 +377,23 @@ fn settings(ui: &mut egui::Ui, doc: &Doc, id: Id, of: &mut Modifier) {
             set(ui, Setting::Switch("Even thickness", even));
             set(ui, Setting::Switch("Close the rim", rim));
         }
-        Modifier::Triangulate => docks::note(ui, "It has no settings"),
+        Modifier::Triangulate | Modifier::WeightedNormals => docks::note(ui, "It has no settings"),
+        Modifier::Spin { axis, about, turn, steps, rise } => {
+            axis_row(ui, axis);
+            let others = doc.objects().iter().filter(|o| o.id != id);
+            other(ui, "Middle", "The object that the axis goes through", "This object", others, about);
+            set(ui, Setting::Angle("Turn", turn));
+            set(ui, Setting::Count("Steps", steps, 1..=512));
+            set(ui, Setting::Length("Rise", rise, -100.0..=100.0));
+        }
+        Modifier::Decimate { keep } => set(ui, Setting::Number("Keep", keep, FULL)),
+        Modifier::Displace { strength, size, detail, seed } => {
+            set(ui, Setting::Length("Strength", strength, -100.0..=100.0));
+            set(ui, Setting::Length("Bump size", size, 0.001..=100.0));
+            set(ui, Setting::Count("Detail", detail, 1..=8));
+            set(ui, Setting::Count("Pattern", seed, 1..=9999));
+        }
+        Modifier::SmoothByAngle { least } => set(ui, Setting::Angle("Angle", least)),
         Modifier::Weld { distance } => set(ui, Setting::Length("Distance", distance, 0.0..=10.0)),
         Modifier::Smooth { share, times } => {
             set(ui, Setting::Number("Strength", share, FULL));

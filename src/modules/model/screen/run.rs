@@ -1,6 +1,6 @@
 //! Doing what a key, a menu row or a button names (`keys`).
 use super::{
-    Modelling, Tool,
+    Last, Modelling, Tool,
     hold::Held,
     keys::{self, Line},
     select::{self, choose},
@@ -19,12 +19,15 @@ use crate::{
             objects::ObjectTool,
             transform::{Pivot, centre},
         },
-        doc::{Kind, work::Mode},
+        doc::{Kind, pictures::Shows, work::Mode},
     },
     ui::menu,
 };
 use eframe::egui;
 use glam::Vec3;
+
+/// The actions that bring in a reference picture.
+const PICTURES: [(&str, Shows); 3] = [("picture_front", Shows::Front), ("picture_side", Shows::Side), ("picture_top", Shows::Top)];
 
 /// A menu that a key opens where the mouse is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +72,12 @@ impl Modelling {
         self.give_up();
         self.refused = None;
         let mode = self.mode();
+        if self.run_flat(id) {
+            return;
+        }
+        if let Some(tool) = self.flat.tool(id) {
+            return self.act(Action::Uv(tool));
+        }
         if let Some(menu) = Menu::of(id, mode) {
             let at = self.view.rect.min + egui::vec2(self.mouse.x, self.mouse.y);
             self.asked = Some((menu, self.view.rect.clamp(at)));
@@ -90,11 +99,19 @@ impl Modelling {
             "snap" => self.set.snap ^= true,
             "soft" => self.set.soft ^= true,
             "box" => self.hold(Held::Box(None), false),
+            "brush" => self.hold(Held::Brush { from: None, taken: Default::default() }, false),
+            "isolate" => {
+                let done = self.work.change("Isolate", |state| state.turn_isolated());
+                self.refused = (!done).then_some("Select an object first");
+            }
+            _ if PICTURES.iter().any(|p| p.0 == id) => {
+                crate::ui::files::pick(id, || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS));
+            }
             "linked_here" => self.linked_here(),
             "mode" => self.turn_mode(),
-            "points" => self.set_element(Element::Point),
-            "edges" => self.set_element(Element::Edge),
-            "faces" => self.set_element(Element::Face),
+            "points" => self.flat_by(Element::Point, false),
+            "edges" => self.flat_by(Element::Edge, false),
+            "faces" => self.flat_by(Element::Face, false),
             "frame" => {
                 let bounds = self.bounds(true).or_else(|| self.bounds(false));
                 self.view.frame(bounds);
@@ -113,12 +130,12 @@ impl Modelling {
             "flat" => self.view.cam.flat ^= true,
             "xray" => self.view.options.xray ^= true,
             "panels" => self.no_panels ^= true,
-            "repeat" => match self.last.clone() {
+            "repeat" => match self.last.as_ref().map(|last| last.action.clone()) {
                 // The edge it was cut at is another one by now, so a new one is picked.
-                Some((Action::Mesh(MeshTool::LoopCut { cuts, .. }), _)) if mode == Mode::Edit => {
+                Some(Action::Mesh(MeshTool::LoopCut { cuts, .. })) if mode == Mode::Edit => {
                     self.hold(Held::LoopAim { edge: None, cuts }, false);
                 }
-                Some((action, _)) => self.act(action),
+                Some(action) => self.act(action),
                 None => self.refused = Some("Nothing to repeat yet"),
             },
             "cursor_home" => self.set.cursor = Vec3::ZERO,
@@ -152,6 +169,22 @@ impl Modelling {
         }
     }
 
+    /// Brings in the reference pictures that were chosen in a file window.
+    pub(super) fn take_pictures(&mut self) {
+        for (id, shows) in PICTURES {
+            let Some(path) = crate::ui::files::take(id) else { continue };
+            self.give_up();
+            let name = path.file_stem().map_or("Picture".into(), |s| s.to_string_lossy().into_owned());
+            let added = std::fs::read(path).ok().and_then(|file| {
+                self.work.change("Add a reference picture", |state| {
+                    let new = state.doc.add_picture(&name, file, shows)?;
+                    state.selection.set([new]);
+                    Some(new)
+                })
+            });
+            self.refused = added.is_none().then_some("Kiln cannot read that file as a picture");
+        }
+    }
     /// Does an action at once.
     pub(super) fn act(&mut self, action: Action) {
         self.give_up();
@@ -162,19 +195,26 @@ impl Modelling {
     pub(super) fn note(&mut self, done: Result<(), Refusal>, action: Action) {
         self.refused = done.err();
         if done.is_ok() {
-            self.last = Some((action, self.work.revision()));
+            if let Action::Uv(tool) = &action {
+                self.flat.remember(tool);
+            }
+            self.last = Some(Last { first: action.clone(), action, left: self.work.revision() });
         }
     }
     /// The last action, while nothing has happened since that a change to it would undo.
     pub(super) fn adjustable(&self) -> Option<&Action> {
         // Another selection is a step of undo too, but not another scene.
         let newest = |a: &Action| self.work.next_step(false) == Some(a.label());
-        let (action, left) = self.last.as_ref()?;
+        let Last { action, left, .. } = self.last.as_ref()?;
         (*left == self.work.revision() && newest(action) && !self.work.is_going_on()).then_some(action)
     }
     pub(super) fn adjust(&mut self, action: Action) {
+        let first = self.last.take().map(|last| last.first);
         let done = self.work.act_again(&action);
         self.note(done, action);
+        if let (Some(last), Some(first)) = (&mut self.last, first) {
+            last.first = first;
+        }
     }
 
     pub(super) fn set_mode(&mut self, mode: Mode) {
@@ -197,7 +237,7 @@ impl Modelling {
         self.work.change(name, |state| {
             let chosen = state.selection.objects().clone();
             // Hiding an object hides what is under it, so those above a chosen one stay.
-            let kept: Vec<_> = chosen.iter().flat_map(|id| state.doc.above(*id).map(|o| o.id).chain(state.doc.branch(*id))).collect();
+            let kept = state.doc.with_kin(&chosen);
             let gone: Vec<_> = state
                 .doc
                 .objects()
@@ -235,13 +275,13 @@ impl Modelling {
             let (world, body) = (state.doc.world(object), state.doc.body(mesh)?);
             places.extend(state.choice(mesh)?.points(&body.mesh).into_iter().map(|p| world.transform_point3(body.mesh.point(p))));
         } else {
-            for o in state.doc.objects().iter().filter(|o| state.doc.is_shown(o.id)) {
+            for o in state.doc.objects().iter().filter(|o| state.is_shown(o.id)) {
                 if selected && !state.selection.objects().contains(&o.id) {
                     continue;
                 }
                 let world = state.doc.world(o.id);
                 match o.kind {
-                    Kind::Mesh(_) => {
+                    Kind::Mesh(_) | Kind::Picture(_) => {
                         let Some((low, high)) = self.view.results.body_of(&state.doc, o.id).and_then(|b| b.mesh.bounds()) else { continue };
                         let corner = |k: u32| Vec3::select(glam::BVec3::new(k & 1 > 0, k & 2 > 0, k & 4 > 0), high, low);
                         places.extend((0..8).map(|k| world.transform_point3(corner(k))));
@@ -341,6 +381,23 @@ pub(super) fn icon(id: &str) -> &'static str {
         "knife" => "knife",
         "subdivide" => "subdiv",
         "slide" => "slide",
+        "seam" => "cut",
+        "not_seam" => "clear",
+        "unwrap" => "uv",
+        "auto" => "sparkle",
+        "uv_quads" => "grid",
+        "relax" => "wind",
+        "pack" => "tidy",
+        "straighten" => "distribute_across",
+        "stitch" => "connector",
+        "weld" => "merge",
+        "rip" => "fork",
+        "pin" => "pin",
+        "unpin" => "unpin",
+        "flip_x" => "mirror",
+        "flip_y" => "mirror_h",
+        "same_scale" => "measure",
+        "stack" => "layers",
         "bridge" => "bridge",
         "dissolve" => "dissolve",
         "crease" => "crease",

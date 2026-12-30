@@ -1,5 +1,5 @@
 //! A scene as entries of a saved file: the objects and materials as one JSON, each mesh as bytes of its own.
-use super::{Body, Doc, Id, Kind, Material, Object};
+use super::{Body, Doc, Id, Kind, Material, Object, pictures::Picture};
 use crate::{
     gfx::gfx3d::mesh::Mesh,
     project::{
@@ -13,6 +13,10 @@ use std::{collections::BTreeSet, sync::Arc};
 
 /// Not "scene.json": that is the scene of the old Model, which lives in the same kind of file until step 8 of the new one.
 const SCENE: &str = "model.json";
+/// The file of a picture as it was brought in, whatever its format.
+fn picture_entry(id: Id) -> String {
+    format!("reference/{id}")
+}
 fn mesh_entry(id: Id) -> String {
     format!("shape/{id}.bin")
 }
@@ -22,6 +26,7 @@ struct Written<'a> {
     objects: &'a [Object],
     materials: &'a [Material],
     meshes: Vec<(Id, &'a [Id])>,
+    pictures: Vec<(Id, f32)>,
     last: Id,
 }
 #[derive(Deserialize)]
@@ -32,6 +37,9 @@ struct Read {
     /// The numbers of the meshes, with the materials that each has.
     #[serde(default)]
     meshes: Vec<(Id, Vec<Id>)>,
+    /// The numbers of the reference pictures, and how strong each shows.
+    #[serde(default)]
+    pictures: Vec<(Id, f32)>,
     #[serde(default)]
     last: Id,
 }
@@ -39,10 +47,14 @@ struct Read {
 impl Doc {
     pub fn save(&self, out: &mut Entries) {
         let meshes = self.bodies.iter().map(|(id, b)| (*id, b.slots.as_slice())).collect();
-        out.json(SCENE, &Written { objects: &self.objects, materials: &self.materials, meshes, last: self.last });
+        let pictures = self.pictures().map(|(id, p)| (id, p.strength())).collect();
+        out.json(SCENE, &Written { objects: &self.objects, materials: &self.materials, meshes, pictures, last: self.last });
         let bytes: Vec<(Id, Vec<u8>)> = self.bodies.par_iter().map(|(id, b)| (*id, b.mesh.to_bytes())).collect();
         for (id, bytes) in bytes {
             out.bytes(&mesh_entry(id), bytes);
+        }
+        for (id, picture) in self.pictures() {
+            out.bytes(&picture_entry(id), (*picture.file).clone());
         }
     }
     /// None when the file holds no scene of this Model. A mesh that cannot be read is reported and comes back empty.
@@ -57,17 +69,33 @@ impl Doc {
             (id, Arc::new(Body::new(mesh, slots)))
         };
         let bodies = read.meshes.into_par_iter().map(load).collect();
-        let mut doc = Doc { objects: read.objects, bodies, materials: read.materials, last: read.last };
+        let look = |(id, strength): (Id, f32)| {
+            let name = picture_entry(id);
+            let picture = from.bytes(&name).and_then(|file| Picture::read(id, file.to_vec(), strength));
+            if picture.is_none() {
+                note_damage(name);
+            }
+            Some((id, Arc::new(picture?)))
+        };
+        let pictures = read.pictures.into_par_iter().filter_map(look).collect();
+        let mut doc = Doc { objects: read.objects, bodies, materials: read.materials, pictures, last: read.last };
         doc.mend();
         Some(doc)
     }
     fn mend(&mut self) {
         let mut seen = BTreeSet::new();
         let bodies = &self.bodies;
-        self.objects.retain(|o| seen.insert(o.id) && if let Kind::Mesh(m) = o.kind { bodies.contains_key(&m) } else { true });
+        let pictures = &self.pictures;
+        let has_all = |o: &Object| match o.kind {
+            Kind::Mesh(m) => bodies.contains_key(&m),
+            Kind::Picture(p) => pictures.contains_key(&p),
+            Kind::Folder | Kind::Empty => true,
+        };
+        self.objects.retain(|o| seen.insert(o.id) && has_all(o));
         self.mend_tree();
         self.drop_unused();
-        let numbers = seen.into_iter().chain(self.bodies.keys().copied()).chain(self.materials.iter().map(|m| m.id));
+        let numbers =
+            seen.into_iter().chain(self.bodies.keys().chain(self.pictures.keys()).copied()).chain(self.materials.iter().map(|m| m.id));
         self.last = numbers.fold(self.last, Id::max);
     }
 }

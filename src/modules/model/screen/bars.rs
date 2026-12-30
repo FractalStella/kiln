@@ -1,5 +1,5 @@
 //! The bar with the mode and the menus, the strip of tools under it, and the line at the bottom.
-use super::{Counted, Modelling, Snap, Tool, docks, hold::Held, keys, run::icon, scene::Look};
+use super::{Counted, Modelling, Snap, Tool, docks, flat::Back, hold::Held, keys, run::icon, scene::Look};
 use crate::{
     gfx::gfx3d::{
         GizmoMode,
@@ -32,6 +32,12 @@ const OBJECT_TOOLS: &[&[Tile]] = &[
     &[Do("parent"), Do("drop"), Do("delete")],
     &[Menu("Origin", "pivot", keys::ORIGIN), Menu("Align", "align_middle", keys::ALIGN)],
 ];
+const UV_TOOLS: &[&[Tile]] = &[
+    &[Do("seam"), Do("not_seam"), Do("auto")],
+    &[Do("unwrap"), Menu("Project", "camview", keys::PROJECT), Do("uv_quads"), Do("relax")],
+    &[Do("pack"), Do("straighten"), Menu("Align", "align_middle", keys::UV_ALIGN), Do("stitch"), Do("rip"), Do("pin")],
+    &[Do("flip_x"), Do("same_scale"), Do("stack")],
+];
 /// How far the bar folds: every label, that of the orientation alone, or none.
 const BAR_FOLDS: usize = 3;
 const STRIP_HEIGHT: f32 = size::TOOL_TILE_H + 2.0 * size::GAP_S;
@@ -42,15 +48,22 @@ impl Modelling {
     pub(super) fn bar(&mut self, ui: &mut egui::Ui) {
         let mode = self.mode();
         let pivot = Pivot::ALL.iter().find(|(pivot, _)| *pivot == self.set.pivot).map_or("", |(_, label)| label);
-        let content = (mode == Mode::Edit, pivot, self.set.orient.label());
+        let is_flat = self.flat.is_on;
+        let content = (mode == Mode::Edit, is_flat, pivot, self.set.orient.label());
         theme::tool_strip(ui, "modelling_bar", |ui| {
             theme::folding_bar(ui, "modelling_bar", content, size::BAR, BAR_FOLDS, |ui, end, fold| match end {
                 theme::End::Left => self.bar_left(ui, mode),
+                theme::End::Right if is_flat => self.bar_flat(ui, fold),
                 theme::End::Right => self.bar_right(ui, mode, pivot, fold),
             });
         });
     }
     fn bar_left(&mut self, ui: &mut egui::Ui, mode: Mode) {
+        let mut is_flat = self.flat.is_on;
+        let areas = [(false, "mesh", "Model", "Shape objects and their meshes"), (true, "uv", "UV", "Lay the surface flat for pictures")];
+        if kit::segmented_icons(ui, &mut is_flat, &areas) {
+            self.show_flat(is_flat);
+        }
         let (glyph, name) = if mode == Mode::Object { ("cube", "Object mode") } else { ("edit", "Edit mode") };
         menu::pick(ui, glyph, name, false, &keys::BOTH.tip("What you work on: whole objects, or the mesh of one", "mode"), |ui| {
             for (other, label) in [(Mode::Object, "Object mode"), (Mode::Edit, "Edit mode")] {
@@ -59,7 +72,20 @@ impl Modelling {
                 }
             }
         });
-        if mode == Mode::Edit {
+        if mode == Mode::Edit && self.flat.is_on {
+            let mut by = (self.work.selection().element(), self.flat.by_island);
+            let tips = ["uv_points", "uv_edges", "uv_faces", "uv_islands"].map(|id| keys::UV.tip(keys::label(&keys::UV, id), id));
+            let items = [
+                ((Element::Point, false), "vertex", "Vertex", tips[0].as_str()),
+                ((Element::Edge, false), "edge", "Edge", tips[1].as_str()),
+                ((Element::Face, false), "face", "Face", tips[2].as_str()),
+                ((Element::Face, true), "separate", "Island", tips[3].as_str()),
+            ];
+            if kit::segmented_icons(ui, &mut by, &items) {
+                self.give_up();
+                self.flat_by(by.0, by.1);
+            }
+        } else if mode == Mode::Edit {
             let mut kind = self.work.selection().element();
             let tips = ["points", "edges", "faces"].map(|id| keys::EDIT.tip(keys::label(&keys::EDIT, id), id));
             let items = [
@@ -72,7 +98,7 @@ impl Modelling {
                 self.set_element(kind);
             }
         }
-        for (name, lines) in keys::menus(mode) {
+        for (name, lines) in if self.flat.is_on { keys::UV_MENUS } else { keys::menus(mode) } {
             menu::named(ui, "", name, |ui| {
                 self.lines(ui, lines);
                 if *name == "View" {
@@ -106,8 +132,9 @@ impl Modelling {
         menu::pick(ui, "snap", named("Snap"), self.set.snap, &keys::BOTH.tip("Snapping", "snap"), |ui| {
             menu::check(ui, &mut self.set.snap, &keys::BOTH.row("Snap", "snap"));
             ui.separator();
-            menu::value(ui, &mut self.set.snap_to, Snap::Steps, "In steps: 0.1 m, 5°, 0.1");
-            menu::value(ui, &mut self.set.snap_to, Snap::Points, "To vertices");
+            for (to, label) in Snap::ALL {
+                menu::value(ui, &mut self.set.snap_to, to, label);
+            }
         });
         menu::pick(ui, "pivot", named(pivot), false, &keys::BOTH.tip("Pivot: what things turn and grow about", "pivot"), |ui| {
             _ = self.pivot_rows(ui);
@@ -117,12 +144,31 @@ impl Modelling {
         menu::pick(ui, "axes", orient, false, &tip, |ui| _ = self.orientation_rows(ui));
     }
 
+    /// The right end of the bar in the UV area.
+    fn bar_flat(&mut self, ui: &mut egui::Ui, fold: usize) {
+        let named = |label| if fold < BAR_FOLDS - 1 { label } else { "" };
+        let backs = Back::ALL.map(|(back, glyph, label, tip)| (back, glyph, named(label), tip));
+        kit::segmented_icons(ui, &mut self.flat.back, &backs);
+        let mut is_same = !self.work.selection().flat.is_apart;
+        if theme::icon_toggle(ui, &mut is_same, "linked", "Same selection on the map and in the 3D view").clicked() {
+            self.give_up();
+            self.work.change("Select", |state| state.set_uv_apart(!is_same));
+        }
+        theme::icon_toggle(ui, &mut self.set.snap, "snap", &keys::BOTH.tip("Snapping: to 1/64 of the sheet, 5° and 0.1", "snap"));
+        let tip = keys::BOTH.tip("X-ray: see and pick through the surface", "xray");
+        theme::icon_toggle(ui, &mut self.view.options.xray, "opacity", &tip);
+    }
+
     /// The tools, each with its name.
     pub(super) fn strip(&mut self, ui: &mut egui::Ui) {
         let mode = self.mode();
-        let tools = if mode == Mode::Edit { EDIT_TOOLS } else { OBJECT_TOOLS };
+        let (tools, content) = match mode {
+            Mode::Edit if self.flat.is_on => (UV_TOOLS, "uv"),
+            Mode::Edit => (EDIT_TOOLS, "edit"),
+            Mode::Object => (OBJECT_TOOLS, "object"),
+        };
         theme::tool_strip(ui, "modelling_strip", |ui| {
-            theme::folding_bar(ui, "modelling_strip", mode == Mode::Edit, STRIP_HEIGHT, tools.len() + 1, |ui, end, fold| match end {
+            theme::folding_bar(ui, "modelling_strip", content, STRIP_HEIGHT, tools.len() + 1, |ui, end, fold| match end {
                 theme::End::Left => {
                     self.mouse_tools(ui);
                     let (shown, folded) = tools.split_at(tools.len() - fold);
@@ -130,11 +176,14 @@ impl Modelling {
                         ui.separator();
                         group.iter().for_each(|tile| self.tile(ui, mode, tile));
                     }
+                    ui.separator();
+                    menu::icon(ui, "search", "All tools", |ui| self.all_tools(ui));
                     if !folded.is_empty() {
-                        ui.separator();
                         menu::icon(ui, "menu", "More tools", |ui| self.folded_tiles(ui, folded));
                     }
                 }
+                // Nothing is added to a map.
+                theme::End::Right if content == "uv" => {}
                 theme::End::Right => {
                     let (name, lines) = if mode == Mode::Object { ("Add object", keys::ADD_OBJECT) } else { ("Add shape", keys::ADD) };
                     menu::pick(ui, "plus", name, false, &keys::BOTH.tip("Goes to the 3D cursor", "add"), |ui| _ = self.lines(ui, lines));
@@ -174,6 +223,21 @@ impl Modelling {
                 let button = theme::tool_tile(ui, glyph, name, false, "", "");
                 menu::card(ui, &button, |ui| self.lines(ui, lines));
             }
+        }
+    }
+    /// Everything that can be done now, to find by its name.
+    fn all_tools(&mut self, ui: &mut egui::Ui) {
+        let is_flat = self.flat.is_on && self.mode() == Mode::Edit;
+        let lists = if is_flat { keys::IN_UV_AREA } else { keys::lists(self.mode()) };
+        let mut taken = std::collections::HashSet::new();
+        // What starts from the thing under the mouse cannot start in a menu.
+        let actions = lists.iter().flat_map(|list| list.actions().map(move |a| (*list, a)));
+        let tools: Vec<_> = actions.filter(|(_, a)| a.in_palette && taken.insert(a.id)).collect();
+        let names: Vec<&str> = tools.iter().map(|(_, a)| a.label).collect();
+        let row = |ui: &mut egui::Ui, i: usize| menu::item(ui, icon(tools[i].1.id), &tools[i].0.row(names[i], tools[i].1.id));
+        if let Some(menu::Found::Row(i)) = menu::find(ui, "Find a tool", "", &names, row) {
+            ui.close();
+            self.run_named(tools[i].1.id);
         }
     }
     /// The groups that the strip has no room for, as rows of a menu.
@@ -230,15 +294,30 @@ impl Modelling {
                 match (self.held_words(), self.refused) {
                     (Some(words), _) => theme::message(ui, &words, theme::TEXT),
                     (None, Some(why)) => theme::message(ui, why, theme::WARNING),
-                    _ => theme::hint(ui, &keys::hint(mode)),
+                    _ => theme::hint(ui, &keys::hint(mode, self.flat.is_on)),
                 };
             },
             |ui| {
+                if let Some(facts) = self.flat_facts() {
+                    facts.iter().for_each(|(name, fact)| theme::fact(ui, name, fact));
+                    return;
+                }
                 for (name, fact) in self.counted.iter().flat_map(|(.., facts)| facts) {
                     theme::fact(ui, name, fact);
                 }
             },
         );
+    }
+    /// What to know about the map, while it shows; from the end of the bottom line.
+    fn flat_facts(&self) -> Option<[Fact; 4]> {
+        let report = &self.flat.sheet().filter(|_| self.flat.is_on)?.report;
+        let or_none = |n: usize| if n == 0 { "none".to_owned() } else { pl(format!("{n} face(s)")) };
+        Some([
+            ("Outside", format!("Outside {}", or_none(report.outside.len()))),
+            ("Overlaps", format!("Overlaps {}", or_none(report.overlapping.len()))),
+            ("Used", format!("Sheet used {:.0} %", report.used * 100.0)),
+            ("Islands", format!("Islands {}", report.islands)),
+        ])
     }
     /// How many triangles there are, and how much is chosen of how much; from the end of the bottom line.
     fn counts(&self) -> Vec<Fact> {
@@ -260,7 +339,8 @@ impl Modelling {
             let all = ("Triangles", pl(format!("{} triangle(s)", triangles(mesh))));
             return vec![all, of("Faces", Element::Face), of("Edges", Element::Edge), of("Vertices", Element::Point)];
         }
-        let all = doc.objects().iter().filter(|o| doc.is_shown(o.id)).filter_map(|o| self.view.results.body_of(doc, o.id));
+        let shown = doc.objects().iter().filter(|o| state.is_shown(o.id));
+        let all = shown.filter_map(|o| self.view.results.body_of(doc, o.id));
         let total: usize = all.map(|b| triangles(&b.mesh)).sum();
         let chosen = pl(format!("{} of {} object(s)", selection.objects().len(), doc.objects().len()));
         vec![("Triangles", pl(format!("{total} triangle(s)"))), ("Objects", chosen)]
