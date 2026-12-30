@@ -581,7 +581,8 @@ impl Shell {
             crate::sfx::bank().load_entries(&all);
         }
         let alone = self.alone();
-        let replace = reset && alone && renumber::textures_clash(&self.shared, &all);
+        // Alone, the file takes the place of what was held: kept canvases would be saved into it by the next Save.
+        let replace = reset && alone;
         if !replace {
             renumber::renumber(&self.shared, &mut all);
         }
@@ -647,7 +648,8 @@ impl Shell {
     pub(super) fn load_shared(&mut self, all: &HashMap<String, Vec<u8>>, replace: bool) {
         let Some(m) = all.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { return };
         if replace {
-            self.shared.reset();
+            // Textures only: shared files stay, as with New. A file that brings its own replaces them.
+            self.shared.reset_textures();
         }
         self.shared.next_id = self.shared.next_id.max(m["next_id"].as_u64().unwrap_or(0) as u32);
         for t in m["textures"].as_array().cloned().unwrap_or_default() {

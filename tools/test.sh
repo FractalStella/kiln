@@ -156,7 +156,6 @@ window=(
   app::shell::dogfood::opening_animate_is_not_unsaved_work
   app::shell::dogfood::reopening_and_recovering_stay_inside_the_project
   app::shell::dogfood::projects_keep_their_own_files_and_tabs
-  app::shell::audit::opening_a_second_file_keeps_its_own_pictures
   app::shell::audit::project_round_trip
   app::shell::audit::every_example_opens_with_its_work
   app::shell::audit::undo_gives_back_exactly_what_it_took

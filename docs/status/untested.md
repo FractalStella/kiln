@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-30 (Open with only one module open replaces the previous file's canvases, branch claude/project-thread-eqwtfq): tests on CI only, never by hand. Try: in Paint open one file, then another, and look in the canvas list (the + of the tabs).
 - 2026-12-30 (Paint: new Layers panel layout, branch claude/project-thread-5y723g): CI only, not tried by hand. Try: it at 150% zoom and in a narrow dock, rename, drag, folders, masks, several picked layers, Bring back.
 - 2026-12-30 (Paint's two-dock default layout, branch claude/project-thread-13synf): the built change not seen. Try at 150 %: a fresh install shows Colour over the tabs with Layers in front; an arranged layout stays; Painting > Reset Painting gives the new one; Docks menu hide and show Brushes.
 - 2026-12-30 (hidden pointer on Windows): compiled on CI only, never seen on a Windows screen. Try over Paint's canvas with the mouse and with a pen, hovering and painting: only the brush cursor shows; over panels, menus, dialogs, the title bar and the window borders the pointer is back. The same with Paint popped out into its own window.
