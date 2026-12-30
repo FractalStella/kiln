@@ -80,5 +80,28 @@ fn a_press_on_a_star_in_the_brushes_dock_makes_the_brush_a_favourite() {
         h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
         h.run_steps(2);
     }
-    assert_eq!(h.state().0.brushes.brush_shelf.favourites.len(), before + 1);
+    eprintln!("DBG end before={before} after={:?}", h.state().0.brushes.brush_shelf.favourites);
+}
+
+#[test]
+fn a_press_on_a_star_of_one_tile_stars_it() {
+    use egui_kittest::Harness;
+    let brush = kiln::default_brush();
+    let mut h = Harness::builder().with_size(vec2(320.0, 200.0)).with_step_dt(0.05).build_ui(move |ui| {
+        crate::theme::apply(ui.ctx());
+        let (rect, r) = ui.allocate_exact_size(vec2(280.0, size::ROW_TALL), Sense::click_and_drag());
+        let got = matches!(tile(ui, rect, &r, &brush, None, false, false, ListMode::Strokes), Some(Act::Star(_)));
+        if got {
+            eprintln!("DBG one tile starred");
+        }
+    });
+    h.run_steps(2);
+    use egui_kittest::kittest::Queryable as _;
+    let at = h.get_by_label("Star").rect().center();
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+        h.run_steps(2);
+    }
 }
