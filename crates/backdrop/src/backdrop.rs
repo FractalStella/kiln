@@ -90,20 +90,44 @@ impl Backdrop {
     /// Reads the choices and the user's pictures again, after something else changed them. Gives where a damaged file is now.
     pub fn look_again(&self) -> Result<Option<PathBuf>> {
         *lock(&self.tried) = None;
-        self.pictures_changed();
+        *lock(&self.all) = None;
+        lock(&self.opened).forget_own(|_| false);
         self.kept.as_ref().map_or(Ok(None), Kept::look_again)
     }
 
-    fn pictures_changed(&self) {
+    /// Reads which pictures the user has, after some came or were deleted.
+    pub fn pictures_changed(&self) {
         *lock(&self.all) = None;
-        lock(&self.opened).forget_own();
+        let all = self.all();
+        lock(&self.opened).forget_own(|id| all.iter().any(|one| one.id == id));
+    }
+
+    fn all(&self) -> Arc<Vec<Wallpaper>> {
+        lock(&self.all).get_or_insert_with(|| Arc::new(pictures::all(&self.folder))).clone()
     }
 
     /// The wallpapers to choose from.
     pub fn offered(&self) -> Vec<Wallpaper> {
-        let all = lock(&self.all).get_or_insert_with(|| Arc::new(pictures::all(&self.folder))).clone();
         let choices = self.choices();
-        all.iter().filter(|one| choices.allows(&one.id)).cloned().collect()
+        self.all().iter().filter(|one| choices.allows(&one.id)).cloned().collect()
+    }
+
+    /// The choices without the pictures that are hidden or no longer there: those are as if they were not chosen.
+    fn usable(&self) -> Choices {
+        let (all, mut choices) = (self.all(), self.choices());
+        let is_adult_too = choices.adult;
+        choices.keep(|id| all.iter().any(|one| one.id == id) && (is_adult_too || !pictures::is_adult(id)));
+        choices
+    }
+
+    /// The id of the picture that is chosen for everywhere.
+    pub fn everywhere(&self) -> Option<String> {
+        self.usable().picture
+    }
+
+    /// Whether a wallpaper could not be opened. Known once its small picture was asked for.
+    pub fn is_broken(&self, id: &str) -> bool {
+        lock(&self.opened).is_broken(id)
     }
 
     /// The small picture of a wallpaper. None while it is being opened.
@@ -116,9 +140,7 @@ impl Backdrop {
     pub fn add(&self, files: &[PathBuf]) -> Result<()> {
         let mut failed = vec![];
         for file in files {
-            let added = pictures::add(&self.folder, file)
-                .and_then(|id| self.change(|choices| if choices.random { choices.pool.push(id) } else { choices.picture = Some(id) }));
-            if let Err(e) = added {
+            if let Err(e) = pictures::add(&self.folder, file).and_then(|id| self.choose_new(id)) {
                 failed.push(format!("{}: {e}", file.display()));
             }
         }
@@ -126,35 +148,53 @@ impl Backdrop {
         if failed.is_empty() { Ok(()) } else { Err(Error::other(failed.join("\n"))) }
     }
 
+    /// Chooses a picture that was just copied. When that cannot be saved the copy goes, so that nothing is half done.
+    fn choose_new(&self, id: String) -> Result<()> {
+        let chosen = self.change(|choices| {
+            // An earlier one can have had the same name. What was chosen then meant that one.
+            choices.keep(|one| one != id);
+            if choices.random { choices.pool.push(id.clone()) } else { choices.picture = Some(id.clone()) }
+        });
+        if chosen.is_err()
+            && let Some(copy) = pictures::file_of(&self.folder, &id)
+        {
+            _ = delete_whole(&copy);
+        }
+        chosen
+    }
+
     /// Deletes one of the user's pictures.
     pub fn remove(&self, id: &str) -> Result<()> {
-        delete_whole(&pictures::file_of(&self.folder, id).ok_or_else(|| Error::other("It is not one of your pictures"))?)?;
+        let file = pictures::file_of(&self.folder, id).filter(|file| file.exists());
+        let file = file.ok_or_else(|| Error::other("It is not one of your pictures"))?;
+        // First the choices: when they cannot be saved, the picture stays.
+        self.change(|choices| choices.keep(|one| one != id))?;
+        let deleted = delete_whole(&file);
         self.pictures_changed();
-        self.change(|choices| choices.forget(id))
+        deleted
     }
 
     /// The ids that chance picks from: those of the user's choice that are there.
     pub fn pool(&self) -> Vec<String> {
-        let pool = self.choices().pool;
-        self.offered().into_iter().map(|one| one.id).filter(|id| pool.contains(id)).collect()
+        self.usable().pool
     }
 
     /// What is chosen for a place.
     pub fn pick(&self, place: &str) -> Pick {
-        self.choices().at(place, self.plain.contains(&place))
+        self.usable().at(place, self.plain.contains(&place))
     }
 
     /// The id of the wallpaper of a place.
     pub fn at(&self, place: &str) -> Option<String> {
-        let choices = self.choices();
+        let choices = self.usable();
         if !choices.on {
             return None;
         }
         match choices.at(place, self.plain.contains(&place)) {
             Pick::Nothing => None,
             Pick::Picture(id) => Some(id),
-            Pick::Same if choices.random => lock(&self.drawn).at(place, &self.pool(), chance::roll()),
-            Pick::Same => choices.everywhere().map(Into::into),
+            Pick::Same if choices.random => lock(&self.drawn).at(place, &choices.pool, chance::roll()),
+            Pick::Same => choices.picture,
         }
     }
 

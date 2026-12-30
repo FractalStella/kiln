@@ -539,6 +539,8 @@ impl Panels {
                 .with_min_inner_size([self.rooms.left.least, panel.card.y / 2.0]);
             let (did, closed) = ctx.show_viewport_immediate(window_id(id, panel.id), builder, |ui, _| {
                 let rect = ui.available_rect_before_wrap();
+                // The wallpaper is only in the window of the module.
+                ui.painter().rect_filled(rect, 0.0, DOCK);
                 let frame = Frame { id: id.with(("window", panel.id)), rect, kind: Kind::Window, tabs: &[panel], front: 0, shut: false };
                 let did = frame.show(ui, content);
                 ui.advance_cursor_after_rect(rect);

@@ -1,5 +1,5 @@
 //! The wallpapers: those in Kiln, and those of the user in `library/wallpapers/`.
-use egui::{ColorImage, Context, TextureHandle, TextureOptions};
+use egui::{ColorImage, Context, TextureHandle, TextureOptions, ViewportId};
 use image::imageops::FilterType::{Lanczos3, Triangle};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use kiln_base::files::{has_ext, save_with};
@@ -134,18 +134,32 @@ enum Stage {
     Ready(Option<TextureHandle>),
 }
 
-/// The pictures that were opened, by id and whether they are the small ones.
+/// A frame counts for no more than this: egui draws nothing while nothing happens, and what is on the screen stays needed.
+const FRAME: f64 = 0.1;
+/// How many small pictures are opened at once.
+const AT_ONCE: usize = 4;
+
+/// The pictures that were opened, by id and whether they are the small ones, each with when it was needed last.
 #[derive(Default)]
 pub(crate) struct Opened {
     stages: HashMap<(String, bool), (Stage, f64)>,
-    /// The large one that showed last. It stands in for one that is still being opened, so that nothing blinks.
-    last: Option<TextureHandle>,
+    /// The large one that each window showed last. It stands in for one that is still being opened, so that nothing blinks.
+    last: HashMap<ViewportId, (TextureHandle, f64)>,
+    /// The seconds in which Kiln drew, and the time of the last frame.
+    clock: f64,
+    seen: f64,
 }
 
 impl Opened {
     /// The picture, once it is open. Ask in every frame in which it is needed.
     pub fn get(&mut self, ctx: &Context, folder: &Arc<Path>, id: &str, is_small: bool) -> Option<TextureHandle> {
-        let now = ctx.input(|i| i.time);
+        let now = self.clock;
+        let is_busy =
+            || self.stages.iter().filter(|((_, small), (stage, _))| *small && matches!(stage, Stage::Opening(_))).count() >= AT_ONCE;
+        if is_small && !self.stages.contains_key(&(id.to_owned(), true)) && is_busy() {
+            // Its turn comes in the frame after one of the others is open.
+            return None;
+        }
         let (stage, used) = self.stages.entry((id.into(), is_small)).or_insert_with(|| {
             let (wake, folder, id) = (ctx.clone(), folder.clone(), id.to_owned());
             let most = ctx.input(|i| i.max_texture_side).min(u32::MAX as usize) as u32;
@@ -166,24 +180,31 @@ impl Opened {
             *stage = Stage::Ready(done.flatten().map(upload));
         }
         let ready = match stage {
-            Stage::Opening(_) => return self.last.clone().filter(|_| !is_small),
+            Stage::Opening(_) => return self.last.get(&ctx.viewport_id()).filter(|_| !is_small).map(|(picture, _)| picture.clone()),
             Stage::Ready(picture) => picture.clone(),
         };
-        if !is_small {
-            self.last = ready.clone();
+        if !is_small && let Some(picture) = &ready {
+            self.last.insert(ctx.viewport_id(), (picture.clone(), now));
         }
         ready
     }
 
-    /// Lets go of large pictures that were not needed for a while.
-    pub fn tidy(&mut self, ctx: &Context) {
-        let now = ctx.input(|i| i.time);
-        self.stages.retain(|(_, is_small), (_, used)| *is_small || now - *used < KEPT);
+    /// Whether a picture could not be opened.
+    pub fn is_broken(&self, id: &str) -> bool {
+        matches!(self.stages.get(&(id.to_owned(), true)), Some((Stage::Ready(None), _)))
     }
 
-    /// Opens the user's own again when they are needed: the files are others now.
-    pub fn forget_own(&mut self) {
-        self.stages.retain(|(id, _), _| !id.starts_with(OWN));
-        self.last = None;
+    /// Lets go of large pictures that were not needed for a while.
+    pub fn tidy(&mut self, ctx: &Context) {
+        let time = ctx.input(|i| i.time);
+        self.clock += (time - self.seen).clamp(0.0, FRAME);
+        self.seen = time;
+        self.stages.retain(|(_, is_small), (_, used)| *is_small || self.clock - *used < KEPT);
+        self.last.retain(|_, (_, used)| self.clock - *used < KEPT);
+    }
+
+    /// Lets go of the user's own, except those to `keep`. They are opened again when they are needed.
+    pub fn forget_own(&mut self, keep: impl Fn(&str) -> bool) {
+        self.stages.retain(|(id, _), _| !id.starts_with(OWN) || keep(id));
     }
 }

@@ -37,12 +37,13 @@ pub struct Property<'a> {
     icon: Option<(Icon, Color32)>,
     ink: Color32,
     wide: bool,
+    page: bool,
     changed: bool,
 }
 
 impl<'a> Property<'a> {
     pub fn new(label: &'a str) -> Self {
-        Property { label, tip: "", about: "", unit: "", icon: None, ink: TEXT_SECONDARY, wide: false, changed: false }
+        Property { label, tip: "", about: "", unit: "", icon: None, ink: TEXT_SECONDARY, wide: false, page: false, changed: false }
     }
     /// What the setting does, for the tooltip on the name.
     pub fn tip(mut self, tip: &'a str) -> Self {
@@ -53,6 +54,11 @@ impl<'a> Property<'a> {
     /// control the other half, and a line closes the row. Both texts wrap; no icon or unit.
     pub fn about(mut self, about: &'a str) -> Self {
         self.about = about;
+        self.page_row()
+    }
+    /// A row like those with [`Property::about`], for one whose name says it all.
+    pub fn page_row(mut self) -> Self {
+        self.page = true;
         self.wide = true;
         self
     }
@@ -109,10 +115,10 @@ impl<'a> Property<'a> {
         let width = ui.available_width().min(most);
         // A page that scrolls sideways has no end.
         let width = if width.is_finite() { width } else { WIDEST };
-        let described = !self.about.is_empty();
+        let described = self.page;
         let line = ui.spacing().interact_size.y;
         // A name and its line under it.
-        let height = if described { line.max(2.0 * ui.text_style_height(&TextStyle::Body) + gap::XS) } else { line };
+        let height = if !self.about.is_empty() { line.max(2.0 * ui.text_style_height(&TextStyle::Body) + gap::XS) } else { line };
         let out = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap::M;
             let names = match (described, self.wide) {
@@ -123,7 +129,7 @@ impl<'a> Property<'a> {
             let icon = self.icon;
             let left = if icon.is_some() { ICON + gap::S } else { 0.0 };
             let name = |ui: &mut Ui| {
-                if described {
+                if !self.about.is_empty() {
                     ui.vertical(|ui| {
                         // Narrower than `names` where the changed dot takes its room.
                         ui.set_width(ui.available_width().min(names));
@@ -141,7 +147,9 @@ impl<'a> Property<'a> {
                     let (at, _) = ui.allocate_exact_size(vec2(left - gap::S, height), Sense::hover());
                     icon.draw(ui.painter(), at.center(), if ui.is_enabled() { tint } else { TEXT_MUTED });
                 }
-                let name = ui.add(Label::new(RichText::new(self.label).color(self.ink)).truncate().sense(Sense::hover()));
+                let name = ui.add(
+                    Label::new(RichText::new(self.label).color(if described { TEXT } else { self.ink })).truncate().sense(Sense::hover()),
+                );
                 if !self.tip.is_empty() {
                     name.on_hover_text(self.tip);
                 }

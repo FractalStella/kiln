@@ -142,7 +142,7 @@ impl Gallery {
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
-        ui.painter().rect_filled(ui.max_rect(), 0.0, DOCK);
+        ui.painter().rect_filled(ui.max_rect(), 0.0, kiln_look::see_through::fill(ui.ctx(), DOCK));
         self.top(ui);
         match self.page {
             Page::Panels => return self.panels.show(ui),

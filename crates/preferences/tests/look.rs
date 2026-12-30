@@ -2,8 +2,8 @@
 mod common;
 
 use common::{Settings, open_sized};
-use egui::{Event, Modifiers, PointerButton, Vec2, vec2};
-use egui_kittest::kittest::Queryable;
+use egui::{Event, Key, Modifiers, PointerButton, Vec2, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
 use kiln_backdrop::{Backdrop, Choices, HOME, Pattern, Pick};
 use kiln_preferences::Page;
 use std::path::Path;
@@ -39,13 +39,17 @@ fn a_wallpaper_is_picked_for_all_and_for_one_module() {
     assert_eq!((backdrop.at(HOME), backdrop.at("draw")), (None, Some("ember_glow".into())));
     settings.click("Show wallpapers");
     assert_eq!(backdrop.at("draw"), None);
+    settings.click("Deep slate");
+    assert_eq!(backdrop.everywhere(), None, "what changes nothing is off");
 }
 
 #[test]
 fn chance_starts_with_all_and_a_click_takes_one_out() {
     let folder = tempfile::tempdir().unwrap();
     let (mut settings, backdrop) = look(folder.path());
+    let before = settings.harness.get_by_label("Ember by Fractal").rect();
     settings.click("Pick by chance");
+    assert_eq!(settings.harness.get_by_label("Ember by Fractal").rect(), before, "no picture moves");
     assert_eq!(backdrop.pool().len(), 10);
     assert!(settings.shows("From 10"));
     settings.click("Deep slate");
@@ -86,6 +90,12 @@ fn a_picture_of_the_user_is_added_and_removed() {
     settings.click("Add pictures…");
     settings.wait("the picture", |settings| settings.harness.query_by_label("My cat").is_some());
     assert_eq!(backdrop.at(HOME), Some("own:My cat".into()), "what was just added shows");
+    // With the keyboard, then with the mouse.
+    settings.harness.get_by_label("My cat").focus();
+    settings.steps();
+    settings.key(Key::Delete);
+    assert!(settings.shows("Remove My cat?"));
+    settings.click("Cancel");
     settings.harness.get_by_label("My cat").click_secondary();
     settings.steps();
     settings.click("Remove…");
@@ -108,4 +118,17 @@ fn a_pattern_is_picked_and_all_goes_back_after_a_question() {
     assert_eq!(backdrop.choices(), changed, "it asks first");
     settings.click("Reset");
     assert_eq!(saved(folder.path()), Choices::default());
+}
+
+#[test]
+fn new_ones_by_chance_are_offered_only_where_chance_is_used() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut settings, backdrop) = look(folder.path());
+    settings.click("Pick by chance");
+    let is_off = |settings: &Settings| settings.harness.get_by_label("Pick new ones").accesskit_node().is_disabled();
+    assert!(!is_off(&settings));
+    let places = [HOME, "draw", "board"];
+    backdrop.change(|choices| choices.places.extend(places.map(|place| (place.to_owned(), Pick::Nothing)))).unwrap();
+    settings.steps();
+    assert!(is_off(&settings));
 }

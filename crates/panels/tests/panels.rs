@@ -4,6 +4,8 @@ mod module;
 
 use egui::{Event, Key, Modifiers, Rect, vec2};
 use egui_kittest::kittest::Queryable;
+use kiln_look::colours::DOCK;
+use kiln_look::see_through;
 use kiln_panels::{Fit, Layout, Panels, Place, Side, hide};
 use module::*;
 
@@ -330,4 +332,21 @@ fn a_module_can_keep_tab_for_its_work() {
     kiln_panels::hide(&test.ctx, true);
     test.run_steps(3);
     assert!(in_sight(&test, "layers"));
+}
+
+#[test]
+fn a_panel_in_its_own_window_has_a_solid_ground() {
+    let mut test = on(SCREEN);
+    see_through::set(&test.ctx, true);
+    test.run_steps(2);
+    // Solid areas as large as a panel.
+    let solid = |test: &Test| {
+        let is_ground = |shape: &&egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Rect(r) if r.fill == DOCK && r.rect.width() > 100.0 && r.rect.height() > 100.0);
+        test.output().shapes.iter().filter(is_ground).count()
+    };
+    assert_eq!(solid(&test), 0, "the wallpaper of the module shows through its panels");
+    press(&mut test, "Menu of Layers");
+    press(&mut test, "Open Layers in its own window");
+    test.run_steps(2);
+    assert_eq!(solid(&test), 1, "that window has no wallpaper");
 }

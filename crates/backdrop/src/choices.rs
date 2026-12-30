@@ -67,22 +67,16 @@ impl Choices {
     /// What was chosen for a place. `is_plain`: it has no wallpaper until the user chooses one there.
     pub fn at(&self, place: &str, is_plain: bool) -> Pick {
         match self.places.get(place) {
-            Some(Pick::Picture(id)) if !self.allows(id) => Pick::Same,
             Some(pick) => pick.clone(),
             None if is_plain => Pick::Nothing,
             None => Pick::Same,
         }
     }
 
-    /// The picture that shows everywhere, when it may.
-    pub fn everywhere(&self) -> Option<&str> {
-        self.picture.as_deref().filter(|id| self.allows(id))
-    }
-
-    /// Takes a picture that is gone out of every choice.
-    pub fn forget(&mut self, id: &str) {
-        self.pool.retain(|one| one != id);
-        self.places.retain(|_, pick| *pick != Pick::Picture(id.to_owned()));
-        self.picture.take_if(|picture| picture == id);
+    /// Takes every picture that is not `there` out of the choices.
+    pub fn keep(&mut self, there: impl Fn(&str) -> bool) {
+        self.pool.retain(|id| there(id));
+        self.places.retain(|_, pick| !matches!(pick, Pick::Picture(id) if !there(id)));
+        self.picture.take_if(|id| !there(id));
     }
 }

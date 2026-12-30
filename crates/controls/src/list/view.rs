@@ -180,10 +180,12 @@ pub fn drawn_tile(ui: &mut Ui, name: &str, size: Vec2, selected: bool, draw: imp
     let font = FontId::proportional(text::SMALL);
     let mut text = LayoutJob::simple(name.to_string(), font, TEXT, rect.width() - 2.0 * gap::S);
     text.halign = Align::Center;
+    text.wrap.max_rows = 2;
     let text = p.layout_job(text);
+    let is_cut = text.elided;
     let at = pos2(rect.center().x, above.bottom() + ((NAME_H - text.size().y) / 2.0).max(0.0));
     p.galley(at, text, TEXT);
-    resp
+    if is_cut { resp.on_hover_text(name) } else { resp }
 }
 
 /// `picture` shrunk to fit `well`, its shape kept; a picture smaller than the well keeps its size.

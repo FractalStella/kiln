@@ -117,6 +117,7 @@ impl Gallery {
             Property::new("Autosave")
                 .about("Writes the project every few minutes.")
                 .show(ui, |ui| Tick::new(self.switch("Autosave", true), "Autosave").bare().show(ui));
+            Property::new("Keep copies").page_row().show(ui, |ui| Tick::new(self.switch("Copies", true), "Keep copies").bare().show(ui));
         });
         let mut open = *self.switch("Card", true);
         section::card_that_folds(ui, &mut open, "A card that folds", "", Icon::Gear, |ui| {

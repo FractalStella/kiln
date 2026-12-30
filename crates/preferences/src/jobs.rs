@@ -84,9 +84,7 @@ impl Preferences {
             (Doing::Add, Ok(_)) => kiln.say(Level::Done, "Your pictures are in Kiln now"),
             (Doing::Delete(what), Ok(_)) => {
                 // It can have been a wallpaper.
-                if let Err(e) = Backdrop::of(ctx).look_again() {
-                    kiln.say_more(Level::Warning, "The choices for the wallpaper could not be read", e.to_string());
-                }
+                Backdrop::of(ctx).pictures_changed();
                 kiln.say(Level::Done, format!("{what} was removed"));
             }
             (Doing::Export(_), Err(e)) => kiln.say_more(Level::Error, "Your settings were not exported", e.to_string()),

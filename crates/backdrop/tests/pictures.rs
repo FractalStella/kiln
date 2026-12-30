@@ -202,3 +202,87 @@ fn a_damaged_file_is_kept_and_said() {
     assert_eq!(backdrop.choices(), Choices::default());
     assert_eq!(fs::read_to_string(trouble.unwrap().1).unwrap(), "{ broken");
 }
+
+/// One frame at a time in seconds, in a window. Gives whether a wallpaper was drawn there, and the id of its texture.
+fn at_time(ctx: &Context, backdrop: &Backdrop, time: f64, place: &str) -> bool {
+    let raw =
+        RawInput { time: Some(time), screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))), ..RawInput::default() };
+    let mut is_there = false;
+    ctx.run_ui(raw, |ui| is_there = backdrop.behind(ui.ctx(), place)).textures_delta.clear();
+    is_there
+}
+
+#[test]
+fn what_shows_is_kept_while_kiln_draws_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let (ctx, backdrop) = share(folder.path());
+    backdrop
+        .change(|choices| {
+            choices.picture = Some("deep_slate".into());
+            choices.places.insert("story".into(), Pick::Picture("ember_glow".into()));
+        })
+        .unwrap();
+    let pictures = || ctx.tex_manager().read().allocated().filter(|(_, texture)| texture.name.starts_with("wallpaper")).count();
+    for _ in 0..1000 {
+        if at_time(&ctx, &backdrop, 1.0, HOME) && at_time(&ctx, &backdrop, 1.0, "story") && pictures() == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(pictures(), 2);
+    // An hour without a frame. Two windows show them.
+    assert!(at_time(&ctx, &backdrop, 3600.0, HOME) && pictures() == 2);
+    assert!(at_time(&ctx, &backdrop, 3600.0, "story"));
+    // One of them closes, and Kiln goes on drawing.
+    (1..=150).for_each(|i| _ = at_time(&ctx, &backdrop, 3600.0 + f64::from(i) * 0.1, HOME));
+    assert_eq!(pictures(), 1, "the one that nobody needs goes");
+}
+
+#[test]
+fn a_picture_that_something_else_deleted_is_as_if_it_was_not_chosen() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, backdrop) = share(folder.path());
+    let cat = picture(folder.path().join("cat.png"), 30, 10);
+    backdrop.add(std::slice::from_ref(&cat)).unwrap();
+    let id = backdrop.at(HOME).unwrap();
+    let own = Pick::Picture(id.clone());
+    backdrop.change(|choices| choices.places.extend([("story".into(), own.clone()), ("paint".into(), own)])).unwrap();
+    fs::remove_file(folder.path().join("library/wallpapers/cat.png")).unwrap();
+    backdrop.pictures_changed();
+    assert_eq!(
+        (backdrop.everywhere(), backdrop.at(HOME), backdrop.pick("story"), backdrop.pick("paint")),
+        (None, None, Pick::Same, Pick::Nothing)
+    );
+    // Another one with the same name is not what was chosen there.
+    backdrop.add(&[cat]).unwrap();
+    assert_eq!((backdrop.at(HOME), backdrop.pick("paint")), (Some(id), Pick::Nothing));
+}
+
+#[test]
+fn when_a_choice_cannot_be_saved_no_picture_comes_or_goes() {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, backdrop) = share(folder.path());
+    let cat = picture(folder.path().join("cat.png"), 30, 10);
+    backdrop.add(std::slice::from_ref(&cat)).unwrap();
+    // A folder in the place of the file.
+    fs::remove_file(folder.path().join("settings/backdrop.json")).unwrap();
+    fs::create_dir_all(folder.path().join("settings/backdrop.json/full")).unwrap();
+    assert!(backdrop.remove("own:cat").is_err() && backdrop.add(&[cat]).is_err());
+    let own: Vec<_> = backdrop.offered().into_iter().filter(|one| one.is_own).map(|one| one.name).collect();
+    assert_eq!(own, ["cat"]);
+}
+
+#[test]
+fn a_damaged_picture_is_told_from_one_that_is_being_opened() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::create_dir_all(folder.path().join("library/wallpapers")).unwrap();
+    fs::write(folder.path().join("library/wallpapers/bad.png"), "no picture").unwrap();
+    let (ctx, backdrop) = share(folder.path());
+    let is_known = |_| {
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(backdrop.small(&ctx, "own:bad").is_none());
+        backdrop.is_broken("own:bad")
+    };
+    assert!((0..1000).any(is_known));
+    assert!(!backdrop.is_broken("deep_slate"));
+}

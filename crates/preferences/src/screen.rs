@@ -37,7 +37,7 @@ static PAGES: ActionList = ActionList {
     groups: &[(
         "Pages",
         &[
-            Action::new("look", "Wallpaper and pattern").icon(Icon::Image),
+            Action::new("look", "Look: wallpaper and pattern").icon(Icon::Image),
             Action::new("text", "Text and size settings").icon(Icon::Text),
             Action::new("panels", "Panels and layout settings").icon(Icon::Docks),
             Action::new("keys", "Change keys").icon(Icon::Keyboard),

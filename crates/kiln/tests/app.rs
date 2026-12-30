@@ -1,7 +1,9 @@
 //! The whole program, as a user meets it.
 use egui::{Key, Modifiers, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
+use kiln_backdrop::{Backdrop, Pick};
 use kiln_commands::{ActionList, fixed, keys};
+use kiln_look::see_through;
 use kiln_preferences::about::About;
 use kiln_program::app::{App, Trouble};
 use kiln_program::arguments::Arguments;
@@ -211,4 +213,28 @@ fn check(list: &'static ActionList) {
             taken.push((own, action.name));
         }
     }
+}
+
+#[test]
+fn home_and_a_module_have_the_wallpaper_that_was_chosen_for_them() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut kiln = start(folder.path(), &[]);
+    Backdrop::of(&kiln.ctx)
+        .change(|choices| {
+            choices.picture = Some("deep_slate".into());
+            choices.places.insert("settings".into(), Pick::Nothing);
+        })
+        .unwrap();
+    let shows_one = |kiln: &mut Harness<'static, Option<App>>| {
+        (0..200).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            kiln.run_steps(1);
+            see_through::is_on(&kiln.ctx)
+        })
+    };
+    assert!(shows_one(&mut kiln));
+    press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::Comma);
+    assert!(!see_through::is_on(&kiln.ctx));
+    press(&mut kiln, Modifiers::ALT, Key::Home);
+    assert!(shows_one(&mut kiln));
 }

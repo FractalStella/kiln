@@ -248,5 +248,5 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - **A wallpaper lies behind the panels**, over the whole window, dark enough that words stay easy to read at every strength. Panels, headers and the gaps between them let it through. Controls, fields, menus and windows that float are solid.
 - **Never behind what must be exact**: canvases, views, previews, colours and code. A work area calls `see_through::cover` before it draws; the canvas, the nodes and the code editor do it themselves.
 - **A module for judging colours** says so (`Kind::is_plain`): it has no wallpaper until the user chooses one for it. Paint is not one of them.
-- **The user's own pictures** are in the same list as Kiln's. Kiln keeps a copy. Adult pictures are hidden until the user asks for them, and one that was chosen goes when they are hidden again.
+- **The user's own pictures** are in the same list as Kiln's. Kiln keeps a copy. Adult pictures are hidden until the user asks for them. One that is hidden or gone is as if it was not chosen.
 - **The pattern and the sparks are on Home only**, behind the whole page. They stand still while the window is behind another.
