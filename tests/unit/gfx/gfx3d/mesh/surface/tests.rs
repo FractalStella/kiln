@@ -1,4 +1,4 @@
-use super::super::{Mesh, layers::*, tests::*};
+use super::super::{Mesh, edit::lift::Together, layers::*, tests::*};
 use glam::Vec3;
 
 fn near(a: Vec3, b: Vec3) -> bool {
@@ -66,7 +66,7 @@ fn faces_without_area_bend_no_normals() {
     let mut m = cube();
     m.layer_mut(SMOOTH, "").fill(true);
     // Nothing has moved yet: the walls have no area.
-    let done = m.extrude_faces(&[4]);
+    let done = m.extrude_faces(&set([4]), Together::Region).done;
     let side = done.faces[4].unwrap();
     let lifted = done.mesh.corners(side).start;
     assert!(near(done.mesh.corner_normals()[lifted], Vec3::X));

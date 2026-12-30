@@ -15,7 +15,7 @@ pub struct Triangles {
 
 impl Mesh {
     /// Twice the face's area, in the direction it looks. Right for bent and hollow faces too.
-    fn face_area(&self, face: u32) -> Vec3 {
+    pub(super) fn face_area(&self, face: u32) -> Vec3 {
         let f = self.face(face);
         // From the first corner, so that a small face far from the middle keeps its digits.
         let base = self.point(f[0]);
@@ -104,7 +104,8 @@ impl Mesh {
         let face = cut.iter().flat_map(|(f, t)| t.iter().map(move |_| *f)).collect();
         Triangles { corners: cut.into_iter().flat_map(|(_, t)| t).collect(), face }
     }
-    fn cut_face(&self, face: u32) -> Vec<[u32; 3]> {
+    /// A face as triangles of its corners.
+    pub(super) fn cut_face(&self, face: u32) -> Vec<[u32; 3]> {
         let points = self.face(face);
         let first = self.corners(face).start as u32;
         let corners = |t: [usize; 3]| t.map(|k| first + k as u32);

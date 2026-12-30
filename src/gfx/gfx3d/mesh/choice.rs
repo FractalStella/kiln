@@ -171,7 +171,8 @@ impl Choice {
     }
 }
 
-fn count(kind: Element, m: &Mesh) -> u32 {
+/// How many pieces of a kind a mesh has.
+pub(super) fn count(kind: Element, m: &Mesh) -> u32 {
     match kind {
         Element::Point => m.points().len() as u32,
         Element::Edge => m.edges().len() as u32,

@@ -254,20 +254,20 @@ fn icosphere(b: &mut Build, radius: f32, divisions: u32) {
     let points: Vec<Vec3> =
         std::iter::once(Vec3::NEG_Y).chain(ring(-ring_height, 0.0)).chain(ring(ring_height, 0.5)).chain([Vec3::Y]).collect();
     let (low, high) = (|k: usize| 1 + k % 5, |k: usize| 6 + k % 5);
-    let rows: [fn(usize, &dyn Fn(usize) -> usize, &dyn Fn(usize) -> usize) -> [usize; 3]; 4] = [
-        |k, low, _| [low(k + 1), low(k), 0],
-        |k, low, high| [low(k), low(k + 1), high(k)],
-        |k, low, high| [high(k + 1), high(k), low(k + 1)],
-        |k, _, high| [high(k), high(k + 1), 11],
-    ];
+    let triangle = |row: u8, k: usize| match row {
+        0 => [low(k + 1), low(k), 0],
+        1 => [low(k), low(k + 1), high(k)],
+        2 => [high(k + 1), high(k), low(k + 1)],
+        _ => [high(k), high(k + 1), 11],
+    };
     let steps = 1u32 << divisions;
     let mut known: HashMap<[i32; 3], u32> = HashMap::new();
     // Neighbours work the points between them out in another order, so they are matched by rounded places.
     let fine = 1.0 / f64::from(1 << 18);
-    for (row, triangle) in rows.iter().enumerate() {
+    for row in 0..4u8 {
         for k in 0..5 {
-            let corner = triangle(k, &low, &high).map(|i| points[i]);
-            let place = |x: f32, y: f32| Vec2::new((k as f32 + 0.05 + 0.9 * x) / 5.0, (row as f32 + 0.95 - 0.9 * y) / 4.0);
+            let corner = triangle(row, k).map(|i| points[i]);
+            let place = |x: f32, y: f32| Vec2::new((k as f32 + 0.05 + 0.9 * x) / 5.0, (f32::from(row) + 0.95 - 0.9 * y) / 4.0);
             let mut at = |i: u32, j: u32| {
                 let (x, y) = (i as f32 / steps as f32, j as f32 / steps as f32);
                 let p = (corner[0] * (1.0 - x - y) + corner[1] * x + corner[2] * y).normalize();

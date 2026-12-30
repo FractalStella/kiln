@@ -1,6 +1,11 @@
 //! A changed mesh, said in terms of the old one. A tool says which points and faces go, which come, and what the new
 //! ones come from; `finish` builds the mesh, and every layer (UVs, colours, weights, seams...) follows by itself.
-use super::{Edge, Mesh, edge, is_face, layers::Domain};
+use super::{
+    Edge, Mesh,
+    choice::{Choice, Element},
+    edge, is_face,
+    layers::Domain,
+};
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +18,10 @@ pub enum Origin {
     Mix(Vec<(u32, f32)>),
 }
 impl Origin {
+    /// The values of an old piece, for one that is not that piece: an edge between two such points is a new edge.
+    pub fn like(piece: u32) -> Origin {
+        Origin::Mix(vec![(piece, 1.0)])
+    }
     /// `share` of the way from this to the other.
     pub fn toward(&self, other: &Origin, share: f32) -> Origin {
         let mut parts: Vec<(u32, f32)> = vec![];
@@ -31,7 +40,7 @@ impl Origin {
         }
         // Next to something new there is nothing to mix with: the rest counts whole.
         let whole: f32 = parts.iter().map(|p| p.1).sum();
-        parts.retain(|p| p.1 > 0.0);
+        parts.retain(|p| p.1 != 0.0);
         match parts.as_slice() {
             [] => Origin::New,
             [(i, _)] => Origin::Same(*i),
@@ -77,6 +86,28 @@ pub struct Finished {
     pub mesh: Mesh,
     pub points: Vec<Option<u32>>,
     pub faces: Vec<Option<u32>>,
+}
+
+impl Finished {
+    /// With these faces, edges or points of the draft chosen.
+    pub fn choose_faces(self, faces: impl IntoIterator<Item = u32>) -> Made {
+        let pieces: Vec<u32> = faces.into_iter().filter_map(|f| self.faces[f as usize]).collect();
+        Made { choice: Choice::new(Element::Face, pieces), done: self }
+    }
+    pub fn choose_edges(self, edges: impl IntoIterator<Item = Edge>) -> Made {
+        let place = |e: Edge| self.mesh.edge_between(self.points[e.0 as usize]?, self.points[e.1 as usize]?);
+        let pieces: Vec<u32> = edges.into_iter().filter_map(place).collect();
+        Made { choice: Choice::new(Element::Edge, pieces), done: self }
+    }
+    pub fn choose_points(self, points: impl IntoIterator<Item = u32>) -> Made {
+        let pieces: Vec<u32> = points.into_iter().filter_map(|p| self.points[p as usize]).collect();
+        Made { choice: Choice::new(Element::Point, pieces), done: self }
+    }
+}
+/// What a tool made, and what of it is chosen to go on with.
+pub struct Made {
+    pub done: Finished,
+    pub choice: Choice,
 }
 
 impl<'a> Draft<'a> {
@@ -137,6 +168,25 @@ impl<'a> Draft<'a> {
             Face::Kept | Face::Gone => Origin::Same(f),
         };
         self.faces[f as usize] = Face::Made(corners, from);
+    }
+    /// Cuts a face in two between two of its points. The part that begins at `a` keeps the number; returns that of the
+    /// other. None when the points are not both corners, or side by side.
+    pub fn split_face(&mut self, f: u32, a: u32, b: u32) -> Option<u32> {
+        let mut corners = self.face(f);
+        let start = corners.iter().position(|c| c.point == a)?;
+        corners.rotate_left(start);
+        let end = corners.iter().position(|c| c.point == b)?;
+        if end < 2 || corners.len() - end < 2 {
+            return None;
+        }
+        let other = corners[end..].iter().chain(&corners[..1]).cloned().collect();
+        let from = match &self.faces[f as usize] {
+            Face::Made(_, from) => from.clone(),
+            Face::Kept | Face::Gone => Origin::Same(f),
+        };
+        corners.truncate(end + 1);
+        self.set_face(f, corners);
+        Some(self.add_face(other, from))
     }
     /// Takes away a face. Edges and points that had nothing else go with it.
     pub fn remove_face(&mut self, f: u32) {
