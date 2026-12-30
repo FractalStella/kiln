@@ -4,16 +4,18 @@ use kiln_commands::{Action, ActionList};
 use kiln_gallery::{Gallery, Page};
 use kiln_look::Icon;
 use kiln_look::colours::GROUP_2;
+use kiln_preferences::SETTINGS;
 use kiln_window::{Kind, Module, Now, Requests};
 
 /// Every module of this Kiln, in the order of Home.
 pub fn all(is_beta: bool) -> &'static [&'static Kind] {
-    static BETA: &[&Kind] = &[&GALLERY];
-    if is_beta { BETA } else { &[] }
+    static FINISHED: &[&Kind] = &[&SETTINGS];
+    static BETA: &[&Kind] = &[&SETTINGS, &GALLERY];
+    if is_beta { BETA } else { FINISHED }
 }
 
-/// Those that Home does not show: only the search and the help lead there.
-pub const HIDDEN: &[&str] = &["gallery"];
+/// Those that Home does not show: the top bar leads to the settings, and only the search and the help to the gallery.
+pub const HIDDEN: &[&str] = &["settings", "gallery"];
 
 /// Every control of Kiln, to try. In betas only: a finished Kiln has no way to it.
 static GALLERY: Kind = Kind {

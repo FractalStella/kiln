@@ -32,7 +32,11 @@ impl App {
     /// Starts everything that is in the window. A beta has modules that a finished Kiln does not have.
     pub fn new(ctx: &Context, folders: Folders, arguments: &Arguments, is_beta: bool) -> App {
         kiln_look::apply(ctx);
-        let mut window = KilnWindow::start(ctx, folders, Box::new(Kiln::new(is_beta)));
+        let (program, trouble) = Kiln::new(ctx, &folders, is_beta);
+        let mut window = KilnWindow::start(ctx, folders, Box::new(program));
+        if let Some((words, why)) = trouble {
+            window.fail(words, why);
+        }
         for file in &arguments.files {
             // The window can be in another folder than the terminal.
             window.do_it(Request::Open(std::path::absolute(file).unwrap_or_else(|_| file.clone())), ctx);

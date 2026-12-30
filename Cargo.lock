@@ -2117,6 +2117,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "flate2",
  "image",
  "kiln_base",
  "kiln_commands",
@@ -2124,6 +2125,7 @@ dependencies = [
  "kiln_gallery",
  "kiln_look",
  "kiln_pictures",
+ "kiln_preferences",
  "kiln_saving",
  "kiln_settings",
  "kiln_sharing",
@@ -2303,6 +2305,7 @@ name = "kiln_look"
 version = "0.0.0"
 dependencies = [
  "egui",
+ "serde",
 ]
 
 [[package]]
@@ -2340,6 +2343,32 @@ dependencies = [
  "resvg",
  "serde",
  "tempfile",
+]
+
+[[package]]
+name = "kiln_preferences"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "flate2",
+ "kiln_base",
+ "kiln_commands",
+ "kiln_controls",
+ "kiln_downloads",
+ "kiln_git",
+ "kiln_look",
+ "kiln_panels",
+ "kiln_project",
+ "kiln_saving",
+ "kiln_settings",
+ "kiln_system",
+ "kiln_window",
+ "opener",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "walkdir",
 ]
 
 [[package]]
@@ -2756,6 +2785,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "normpath"
+version = "1.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b11ce00d2594068e8a27c9146fdc5cf9f3ac38eb42c7cd34d05fea618873ac9f"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3186,6 +3224,17 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "opener"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c826edd923022c3907477383fc77708fa68807170754fe7be1fd3496c57a1f1c"
+dependencies = [
+ "normpath",
+ "url",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "option-ext"

@@ -2,9 +2,11 @@
 use egui::{Key, Modifiers, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use kiln_commands::{ActionList, fixed, keys};
+use kiln_preferences::about::About;
 use kiln_program::app::{App, Trouble};
 use kiln_program::arguments::Arguments;
 use kiln_program::place::Follow;
+use kiln_program::program::PARTS;
 use kiln_program::{home, modules};
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
@@ -90,15 +92,49 @@ fn the_timings_come_and_go_with_their_key() {
 
 #[test]
 fn a_finished_kiln_has_no_way_to_the_controls() {
-    assert!(modules::all(false).iter().all(|kind| !modules::HIDDEN.contains(&kind.id)));
+    assert!(modules::all(false).iter().all(|kind| kind.id != "gallery"));
     assert!(modules::all(true).iter().any(|kind| kind.id == "gallery"));
     let folder = tempfile::tempdir().unwrap();
     let mut kiln = start_as(folder.path(), &["--module", "gallery"], false);
     assert!(shows(&kiln, "There is no module gallery"));
-    assert_eq!(kiln.query_all_by_label("Search").count(), 1, "Home has no button for a search that finds nothing");
     press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::K);
     type_in(&mut kiln, "controls");
     assert!(!shows(&kiln, "Controls"));
+}
+
+#[test]
+fn the_gear_the_key_and_the_help_lead_to_the_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut kiln = start_as(folder.path(), &[], false);
+    let page = |kiln: &mut Harness<'static, Option<App>>, id| {
+        let opened = kiln.state_mut().as_mut().unwrap().window().open.shown()?;
+        (opened.kind.id == "settings").then(|| opened.module.now(id).on == Some(true))
+    };
+    kiln.get_by_label("Settings").click();
+    kiln.run_steps(4);
+    assert_eq!(page(&mut kiln, "text"), Some(true));
+    press(&mut kiln, Modifiers::ALT, Key::Home);
+    assert_eq!(page(&mut kiln, "text"), None);
+    press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::Comma);
+    assert_eq!(page(&mut kiln, "text"), Some(true));
+    press(&mut kiln, Modifiers::NONE, Key::F1);
+    kiln.get_by_label("Change keys…").click();
+    kiln.run_steps(6);
+    assert_eq!(page(&mut kiln, "keys"), Some(true));
+}
+
+#[test]
+fn everything_kiln_is_made_with_is_listed_with_its_licence() {
+    let parts = About { name: "", version: "", parts: PARTS }.parts().unwrap();
+    let text = |name: &str| parts.iter().find(|part| part.name.starts_with(name)).unwrap_or_else(|| panic!("{name}")).text.clone();
+    assert!(parts.iter().all(|part| !part.name.is_empty() && !part.licence.is_empty()));
+    for font in ["Inter", "Chakra Petch and JetBrains Mono", "Kiln Icons"] {
+        assert!(text(font).contains("SIL OPEN FONT LICENSE"), "{font}");
+    }
+    // The two that are repaired in vendor/ are still their authors' work.
+    assert!(text("egui 0.").contains("github.com/emilk/egui") && text("eframe 0.").contains("github.com/emilk/egui"));
+    let not_in_kiln = |name: &str| parts.iter().all(|part| !part.name.starts_with(name));
+    assert!(not_in_kiln("kiln_") && not_in_kiln("egui_kittest"), "Kiln's own crates and those of the tests");
 }
 
 #[test]

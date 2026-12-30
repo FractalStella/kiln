@@ -1,9 +1,11 @@
 //! How close together things stand. The user picks it apart from the size of the interface.
 use crate::sizes::{CONTROL, gap};
 use egui::{Context, Id, Style, Vec2, vec2};
+use serde::{Deserialize, Serialize};
 
 /// The three densities.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Density {
     /// Tighter rows, so more fits on the screen.
     Compact,

@@ -30,6 +30,7 @@ const NOT_SHOWN: &[(&str, &[&str])] = &[
         &["Canvas::view_in", "NodeCanvas::reopen", "NodeCanvas::open_add_at", "picture::most"],
     ),
     ("corrects what a pen sends, for the window", &["pointer::steady_hover"]),
+    ("what a pen sends, for the window and for what draws with it", &["pen::absorb", "pen::events"]),
     ("how fast a drag is", &["Number::speed", "Vector::speed"]),
     ("the same as one that is there", &["Fold::icon_with", "Number::written"]),
     ("takes something away from a window", &["Window::collapsible", "Window::esc_closes", "Window::resizable", "Window::title_bar"]),

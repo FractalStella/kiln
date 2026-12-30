@@ -1,0 +1,17 @@
+Everything in Kiln that is not a Rust crate, for Settings > About and licences. An entry is a line "# Name | Licence" and its
+text. build/credits.rs adds the crates, and the licence texts of the fonts.
+
+# Inter | SIL Open Font License 1.1
+The font of Kiln's text.
+
+# Chakra Petch and JetBrains Mono | SIL Open Font License 1.1
+The fonts of Kiln's headings and of code.
+
+# Kiln Icons | SIL Open Font License 1.1
+Symbols from Noto Emoji, Noto Sans Symbols 2, Noto Sans Symbols and Noto Sans Math, by Google.
+
+# MinGit 2.56.1 (Git for Windows) | GNU General Public License version 2
+On Windows Kiln downloads it on first use into its own data folder and runs it as a separate program for every git job; it is not part of Kiln's code. Source: https://github.com/git-for-windows/git (the release tag v2.56.1.windows.2). Its licence and those of the libraries it carries are inside the download (LICENSE.txt, mingw64/share/licenses).
+
+# winit's drop handler | Apache License 2.0
+Kiln's drop target on Windows (crates/system/src/drops/windows.rs) follows winit's drop_handler.rs, Apache License 2.0, (c) the winit contributors (https://github.com/rust-windowing/winit).

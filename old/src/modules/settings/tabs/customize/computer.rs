@@ -1,4 +1,4 @@
-//! Settings' "This computer" page: who you are here, which your commits, cards and files carry.
+//! What is left of Settings' page "This computer": the GitHub account. The name is in crates/preferences.
 use crate::github_login::{self, Question};
 use crate::platform::github;
 use crate::team::{self, Member};
@@ -28,19 +28,7 @@ impl Computer {
         let signed_in = github_login::who();
         let me = team::load().mine().map(|m| m.name.clone());
         let busy = self.github.busy();
-        let (mut connect, mut from_git) = (github_login::ready(CONNECT), false);
-        theme::section(ui, "You");
-        theme::kit::setting_row(ui, "Your name", "Cards, commits and files with this name count as yours", |ui| {
-            ui.horizontal_wrapped(|ui| match &me {
-                Some(name) => {
-                    ui.label(name);
-                }
-                None => {
-                    ui.label(RichText::new("Not set").color(theme::TEXT_MUTED));
-                    from_git = theme::quiet_button(ui, "Use my git name", "Uses the name and e-mail your commits already have").clicked();
-                }
-            });
-        });
+        let mut connect = github_login::ready(CONNECT);
         theme::kit::setting_row(ui, "GitHub account", "The account Kiln is signed in with", |ui| {
             theme::enabled_group(ui, !busy, "Asking GitHub…", |ui| {
                 ui.horizontal_wrapped(|ui| match &signed_in {
@@ -71,14 +59,6 @@ impl Computer {
         }
         if connect {
             self.github.ask(ui.ctx(), ("Sign in to add yourself from GitHub.", CONNECT), github::my_profile);
-        }
-        if from_git {
-            match team::from_git() {
-                Some(person) => {
-                    self.be(Ok(person));
-                }
-                None => self.error = "Git has no name set on this computer. In Team, press 'Add person', then 'This is me'".into(),
-            }
         }
     }
 }

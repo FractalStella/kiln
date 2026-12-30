@@ -1,4 +1,4 @@
-//! Kiln's logo as pixels, for the window and for kiln.exe (build.rs).
+//! Kiln's logo as pixels, for the window and for kiln.exe (build/main.rs).
 use image::RgbaImage;
 
 const SVG: &str = include_str!("../assets/kiln.svg");

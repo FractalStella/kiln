@@ -1,15 +1,6 @@
 Everything Kiln carries that is not a Rust crate, shown in Settings > About and licences. An entry is a line
 "# Name | Licence" and its text (build/credits.rs reads it and adds the crates and the fonts' licence texts).
 
-# Inter | SIL Open Font License 1.1
-The font of Kiln's text.
-
-# Chakra Petch and JetBrains Mono | SIL Open Font License 1.1
-The fonts of Kiln's headings and of code.
-
-# Kiln Icons | SIL Open Font License 1.1
-Symbols from Noto Emoji, Noto Sans Symbols 2, Noto Sans Symbols and Noto Sans Math, by Google.
-
 # Godot editor icons | Creative Commons Attribution 4.0
 The node, file and tool icons in Forge come from the Godot editor icon set, Creative Commons Attribution 4.0 (c) Godot Engine contributors, https://godotengine.org/license
 
@@ -30,12 +21,6 @@ By Blender Studio (blender.org). Used by Pose (assets/humans).
 
 # Universal Base Characters | CC0 1.0 Universal (public domain)
 By Quaternius (quaternius.com). Pose's stylised figures.
-
-# MinGit 2.56.1 (Git for Windows) | GNU General Public License version 2
-On Windows Kiln downloads it on first use into its own data folder and runs it as a separate program for every git job; it is not part of Kiln's code. Source: https://github.com/git-for-windows/git (the release tag v2.56.1.windows.2). Its licence and those of the libraries it carries are inside the download (LICENSE.txt, mingw64/share/licenses).
-
-# winit's drop handler | Apache License 2.0
-Kiln's drop target on Windows (src/platform/drops/win.rs) follows winit's drop_handler.rs, Apache License 2.0, (c) the winit contributors (https://github.com/rust-windowing/winit).
 
 # SQLite | Public domain
 A C library built into Kiln (https://sqlite.org).

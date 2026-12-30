@@ -1,0 +1,30 @@
+[package]
+name = "kiln_preferences"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+flate2 = "1"
+kiln_base = { path = "../base" }
+kiln_commands = { path = "../commands" }
+kiln_controls = { path = "../controls" }
+kiln_downloads = { path = "../downloads" }
+kiln_git = { path = "../git" }
+kiln_look = { path = "../look" }
+kiln_panels = { path = "../panels" }
+kiln_project = { path = "../project" }
+kiln_saving = { path = "../saving" }
+kiln_settings = { path = "../settings" }
+kiln_system = { path = "../system" }
+kiln_window = { path = "../window" }
+opener = { version = "0.9", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+walkdir = "3"
+
+[dev-dependencies]
+egui_kittest = "0.38.1"

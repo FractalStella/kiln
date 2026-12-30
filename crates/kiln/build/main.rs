@@ -1,20 +1,23 @@
-//! Gives kiln.exe its icon and its name. Windows shows them in folders, in the task bar and in the Task Manager.
+//! Gives kiln.exe its icon and its name, which Windows shows in folders, in the task bar and in the Task Manager. And makes the
+//! list of everything Kiln is made with, for its settings.
 use image::ExtendedColorType::Rgba8;
 use image::codecs::ico::{IcoEncoder, IcoFrame};
 use std::error::Error;
 use std::path::Path;
 
-#[path = "src/logo.rs"]
+mod credits;
+#[path = "../src/logo.rs"]
 mod logo;
 #[allow(dead_code)]
-#[path = "src/version.rs"]
+#[path = "../src/version.rs"]
 mod version;
 
 /// The sizes that Windows asks for, in pixels.
 const SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
 fn main() {
-    for file in ["build.rs", "assets/kiln.svg", "src/logo.rs", "src/version.rs"] {
+    credits::write();
+    for file in ["build", "assets", "src/logo.rs", "src/version.rs"] {
         println!("cargo::rerun-if-changed={file}");
     }
     println!("cargo::rerun-if-env-changed=KILN_VERSION");

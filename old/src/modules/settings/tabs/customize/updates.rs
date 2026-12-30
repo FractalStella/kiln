@@ -1,4 +1,4 @@
-//! Settings' "Updates" page: which versions Kiln offers, and in test builds the tools for checking Kiln itself.
+//! Not moved yet: comes with the update button. Settings' "Updates" page: which versions Kiln offers, and in test builds the tools for checking Kiln itself.
 use crate::theme::{self, kit};
 use crate::update::{self, Channel};
 use eframe::egui::{self, RichText};

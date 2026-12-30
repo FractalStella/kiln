@@ -7,6 +7,7 @@ use kiln_settings::folders::Folders;
 use kiln_settings::kept::{Kept, Loaded};
 use std::collections::BTreeMap;
 use std::io::Result;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The file in the folder of the settings.
@@ -48,6 +49,14 @@ impl Keys {
     /// The ones in use.
     pub fn of(ctx: &Context) -> Arc<Keys> {
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Keys>>(Id::NULL).clone())
+    }
+
+    /// Reads the file again, after an import. Gives where the old file is when it was damaged.
+    pub fn look_again(&self) -> Result<Option<PathBuf>> {
+        match &self.0 {
+            Place::File(kept) => kept.look_again(),
+            Place::Memory(_) => Ok(None),
+        }
     }
 
     fn choices(&self) -> Arc<Choices> {

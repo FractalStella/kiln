@@ -27,6 +27,7 @@ mod own_window;
 mod project;
 mod top_bar;
 mod window;
+pub mod zoom;
 
 pub use messages::Level;
 pub use module::{Files, Kind, Module, Now, Request, Requests, Work, Write};
