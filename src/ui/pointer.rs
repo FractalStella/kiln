@@ -113,6 +113,12 @@ impl Sample {
     }
 }
 
+/// Where the pointer is, or where it was let go. A pen lifted clear of the tablet sends its release and
+/// `PointerGone` in one pass, and `latest_pos` is empty by then: whatever acts on a release asks here.
+pub fn at_or_released(p: &egui::PointerState) -> Option<Pos2> {
+    p.latest_pos().or_else(|| p.interact_pos().filter(|_| p.any_released()))
+}
+
 /// Where the button went down for the drag that starts now. egui calls it a drag only once the pointer moved some
 /// points, or a whole frame later when frames are slow, so the pointer itself is no longer where the hand began.
 pub fn drag_start(resp: &Response) -> Option<Pos2> {

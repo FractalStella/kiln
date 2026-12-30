@@ -184,7 +184,7 @@ impl Paint {
         self.board.sel.canvases.retain(|id| open.contains(id));
         let painter = ui.painter_at(self.view.canvas_rect);
         if let Some(band) = self.board.sel.band.clone() {
-            let (down, at) = ui.input(|i| (i.pointer.primary_down(), i.pointer.latest_pos()));
+            let (down, at) = ui.input(|i| (i.pointer.primary_down(), crate::ui::pointer::at_or_released(&i.pointer)));
             if let Some(at) = at {
                 let area = ERect::from_two_pos(band.from, at);
                 let mut held = band.nodes;

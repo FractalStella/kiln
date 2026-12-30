@@ -395,7 +395,7 @@ impl Paint {
         let painter = ui.painter_at(self.view.canvas_rect);
         // What was dragged this frame has its dots with it.
         self.place_dots();
-        if let Some(at) = ui.ctx().pointer_latest_pos().filter(|_| !self.links_busy())
+        if let Some(at) = ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer)).filter(|_| !self.links_busy())
             && let Some(arrow) = self.wire_at(at)
             && self.dot_at(at, DOT_HIT).is_none()
             && self.node_at(at).is_none()
@@ -485,7 +485,7 @@ impl Paint {
         let ctx = ui.ctx().clone();
         let Some(Pull { from, was }) = &self.joined.pull else { return };
         let (from, was) = (*from, *was);
-        let (at, down) = ctx.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
+        let (at, down) = ctx.input(|i| (crate::ui::pointer::at_or_released(&i.pointer), i.pointer.primary_down()));
         let start = self.joined.dots.iter().find(|d| d.end == from.end && d.way == from.way && d.dot == from.dot).copied();
         let (Some(at), Some(start)) = (at, start) else {
             self.joined.pull = None;
