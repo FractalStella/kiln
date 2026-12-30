@@ -124,6 +124,9 @@ jobs:
   # on Bliss and need a newer glibc than GitHub's machines (engine_tests.yml, shared with beta.yml).
   engine:
     if: ${{ !inputs.shots && !inputs.speed && inputs.filter == '' }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/engine_tests.yml
     with:
       group: engine
