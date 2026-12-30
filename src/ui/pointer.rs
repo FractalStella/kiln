@@ -144,7 +144,7 @@ pub fn steady_hover(ctx: &Context, raw: &mut RawInput, pen_fed: bool) {
 /// redrawn pass is forgotten, and its release clicks nothing). egui hands a frame's input only to its first pass, so a
 /// thrown-away first pass loses its press, release, keys and scroll: with a canvas open a bar re-measured on every
 /// frame, and a Brushes tile never saw its click (QA-0254). A pass with input is shown as drawn instead; the next
-/// frame lays out from the new sizes. Every Kiln discard goes through here.
+/// frame lays out from the new sizes. Kiln's discards go through here (measured windows, `ui/window.rs`, ask egui themselves).
 pub fn discard_pass(ctx: &Context, reason: &'static str) {
     if ctx.input(|i| carries_input(&i.raw.events) || i.pointer.any_down()) {
         return;
