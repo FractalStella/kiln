@@ -41,3 +41,10 @@ fn a_simplified_line_keeps_its_corners_and_ends() {
     let square = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0], [0.0, 2.0], [0.0, 1.0]];
     assert_eq!(simplify_loop(&square, 0.1), [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]);
 }
+#[test]
+fn a_hollow_polygon_is_cut_into_triangles() {
+    let l = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [2.0, 1.0], [0.0, 4.0]].map(glam::Vec2::from);
+    let cut = triangulate(&l);
+    assert_eq!(cut.len(), 3);
+    assert!(cut.iter().all(|[a, b, c]| (l[*b] - l[*a]).perp_dot(l[*c] - l[*a]) > 0.0));
+}

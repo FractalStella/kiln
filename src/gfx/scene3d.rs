@@ -51,7 +51,6 @@ mod animating;
 pub mod atlas;
 pub mod bevel;
 mod brush;
-pub mod bvh;
 pub use crate::gfx::gfx3d::camera;
 mod checker;
 mod cliptool;
