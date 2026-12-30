@@ -618,7 +618,8 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let rename = crate::theme::rename_key(ui.ctx());
+        // Not while a pinned brush waits for keys: F2 is then one of them.
+        let rename = self.brushes.pin_recording.is_none() && crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
