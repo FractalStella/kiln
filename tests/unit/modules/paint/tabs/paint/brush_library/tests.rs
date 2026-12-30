@@ -58,3 +58,23 @@ fn a_tap_on_a_brush_tile_picks_it_even_with_its_tip_open() {
     assert!(tile_picks_after(0.0), "a quick click on a tile picks its brush");
     assert!(tile_picks_after(2.0), "a tap after resting on the tile (its tooltip open) picks its brush");
 }
+
+/// The star of a brush in the whole Brushes dock, pressed with the pointer as the user does.
+#[test]
+fn a_press_on_a_star_in_the_brushes_dock_makes_the_brush_a_favourite() {
+    use super::super::blanks::tests::bench;
+    use egui_kittest::kittest::Queryable as _;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut h = bench(&gpu, &rs);
+    h.state_mut().0.show_panel("brushes");
+    h.run_steps(4);
+    let at = h.get_all_by_label("Star").next().expect("a star in the dock").rect().center();
+    let before = h.state().0.brushes.brush_shelf.favourites.len();
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+        h.run_steps(2);
+    }
+    assert_eq!(h.state().0.brushes.brush_shelf.favourites.len(), before + 1);
+}
