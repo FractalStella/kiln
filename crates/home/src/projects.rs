@@ -20,7 +20,7 @@ impl Home {
     /// The list and the way to add to it. `fills`: it has the height of the window, so the list scrolls.
     pub(crate) fn column(&mut self, ui: &mut Ui, fills: bool, kiln: &mut Requests) {
         heading(ui, "Projects");
-        let below = ICON_BUTTON + gap::M;
+        let below = 2.0 * ICON_BUTTON + gap::S + gap::M;
         if fills {
             let most = (ui.available_height() - below).max(2.0 * ROW_TALL);
             ScrollArea::vertical().id_salt("kiln_home_projects").max_height(most).show(ui, |ui| self.rows(ui, kiln));
@@ -30,6 +30,11 @@ impl Home {
         ui.add_space(gap::M);
         // As wide as the rows, which keep their distance from the scroll bar.
         let width = if fills { beside_bar(ui, ui.available_width(), 0.0) } else { ui.available_width() };
+        let new = Button::new("New project…").with_icon(Icon::Plus).width(width).tip("Makes one folder for a game and all its files");
+        if new.show(ui).clicked() {
+            self.ask_new_project();
+        }
+        ui.add_space(gap::S);
         let add = Button::new("Open a folder…").with_icon(Icon::Folder).width(width);
         let add = add.tip("Opens a project, or makes one of a folder with your work. Kiln adds one small file to it");
         if add.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
@@ -121,9 +126,10 @@ impl Home {
         changed.is_ok()
     }
 
-    /// Opens the folder that the user chose as a project. The program calls it in every frame: the user can be in a module by
+    /// Opens the project that was made, or the folder that the user chose as one. The program calls it in every frame: the user can be in a module by
     /// the time they chose one.
     pub fn go_on(&mut self, kiln: &mut Requests) {
+        self.made(kiln);
         let Some(folder) = Asked::answer(&mut self.choosing).and_then(|folders| folders.into_iter().next()) else { return };
         match adopt(&folder) {
             Ok(folder) => kiln.ask(Request::Project(Some(folder))),

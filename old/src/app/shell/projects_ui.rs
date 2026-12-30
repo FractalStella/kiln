@@ -29,7 +29,6 @@ pub(super) struct FromGit {
 pub(super) struct ProjectUi {
     pub(super) from_git: Option<FromGit>,
     pub(super) games: Option<(Instant, PathBuf, Vec<PathBuf>)>,
-    pub(super) new: Option<(String, PathBuf, bool)>,
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
@@ -57,7 +56,6 @@ impl Shell {
                     self.request(Act::Project(to), ctx);
                 }
             }
-            Ask::New => self.projects_ui.new = Some((String::new(), self.ws.root().join("Projects"), true)),
             Ask::FromGit => {
                 self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() })
             }
@@ -827,11 +825,6 @@ impl Shell {
             self.save_workspace();
             notify(Level::Success, format!("New files will go in {}", folder.display()));
         }
-        if let Some(folder) = crate::ui::files::take("workspace_parent")
-            && let Some(new) = &mut self.projects_ui.new
-        {
-            new.1 = folder;
-        }
         for (kind, payload) in crate::modules::mailbox::take("workspace") {
             match kind.as_str() {
                 "home" => {
@@ -898,40 +891,6 @@ impl Shell {
                     self.request(Act::Project(Some(f)), ctx);
                 }
                 Err(e) => notify(Level::Error, format!("{e:#}")),
-            }
-        }
-        if let Some((mut name, parent, git)) = self.projects_ui.new.clone() {
-            let answer = Dialog::new("New project").main("Create").show(ctx, |ui, buttons| {
-                ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::TEXT_SECONDARY));
-                form_row(ui, "Name", "", |ui| {
-                    ui.add(kit::TextEdit::singleline(&mut name).id(egui::Id::unique("new_project_name")).desired_width(f32::INFINITY));
-                });
-                form_row(ui, "Folder", "Where the project's own folder is made", |ui| {
-                    if crate::theme::btn(ui, "Change").clicked() {
-                        let start = parent.clone();
-                        crate::ui::files::pick_folder("workspace_parent", move || {
-                            crate::ui::files::Dialog::new().outside_projects().set_directory(start)
-                        });
-                    }
-                    let goes = parent.join(workspace::safe_name(&name)).display().to_string();
-                    ui.add(egui::Label::new(egui::RichText::new(goes).small().color(theme::TEXT_MUTED)).truncate());
-                });
-                buttons.off_when(name.trim().is_empty(), "Type a name first");
-            });
-            if let Some(new) = &mut self.projects_ui.new {
-                new.0 = name.clone();
-            }
-            if answer == Answer::Main {
-                match self.ws.create(&name, &parent, git) {
-                    Ok(f) => {
-                        self.projects_ui.new = None;
-                        self.save_workspace();
-                        self.request(Act::Project(Some(f)), ctx);
-                    }
-                    Err(e) => notify(Level::Error, format!("{e:#}")),
-                }
-            } else if answer == Answer::Cancel {
-                self.projects_ui.new = None;
             }
         }
         self.settings_window(ctx);

@@ -2,6 +2,7 @@
 pub mod arranged;
 mod home;
 mod modules;
+mod new_project;
 mod projects;
 mod tile;
 pub mod work;

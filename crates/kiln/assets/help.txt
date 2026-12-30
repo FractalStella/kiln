@@ -1,6 +1,6 @@
 # Home
 Right-click a module to pin it, or to hide it from Home. Pinned ones open with Ctrl+1 to Ctrl+6, and you can drag them to another place. Hidden ones are in a list below the modules, and in the search.
-Start typing to search. Right-click a project to pin it or to take it off the list.
+Start typing to search. New project makes a folder for a game and all its files, and git keeps its history. Open a folder makes a project of work you already have. Right-click a project to pin it or to take it off the list.
 
 # Undo and redo
 Each open file has its own undo and redo, which act in the one you are looking at. Closing a file clears its history.

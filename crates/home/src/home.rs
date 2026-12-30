@@ -1,5 +1,6 @@
 //! The page itself: what is where, and what it knows from the disk.
 use crate::arranged::Arranged;
+use crate::new_project::NewProject;
 use crate::tile::{Tile, grid};
 use crate::work::{self, Files, Listed, Seen};
 use egui::{Context, FontId, Label, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder, pos2, vec2};
@@ -66,6 +67,7 @@ pub struct Home {
     /// The id of the module that the user drags.
     pub(crate) dragged: Option<&'static str>,
     pub(crate) choosing: Option<Asked>,
+    pub(crate) new_project: Option<NewProject>,
 }
 
 impl Home {
@@ -93,6 +95,7 @@ impl Home {
             drawn: None,
             dragged: None,
             choosing: None,
+            new_project: None,
         };
         (home, trouble)
     }
@@ -116,6 +119,7 @@ impl Home {
     /// Draws the page with these modules. `behind` draws what is behind the modules and files, but not behind the projects.
     pub fn show(&mut self, ui: &mut Ui, kinds: &[&'static Kind], behind: impl FnOnce(&Ui), kiln: &mut Requests) {
         self.read(ui.ctx(), kinds, kiln);
+        self.new_project_window(ui.ctx());
         let whole = ui.max_rect();
         let is_beside = whole.width() >= BESIDE_FROM;
         let mut page = whole;

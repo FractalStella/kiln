@@ -2329,6 +2329,7 @@ dependencies = [
  "kiln_commands",
  "kiln_controls",
  "kiln_documents",
+ "kiln_git",
  "kiln_look",
  "kiln_project",
  "kiln_saving",

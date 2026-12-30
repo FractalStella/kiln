@@ -14,6 +14,8 @@ use serde_json::{Map, Value};
 
 /// The file that makes a folder a project.
 pub const FILE: &str = "project.kproject";
+/// The folder of a new project whose name has no letter that a folder can have.
+pub const NEW: &str = "Project";
 /// What the file says it is, for programs that look inside.
 const KIND: &str = "kiln/project";
 /// What Kiln installs or makes in the folder of the game. Kiln makes it again on each computer.
@@ -125,7 +127,7 @@ impl Project {
 
     /// Makes a new project in a folder of its own, named after it.
     pub fn create_in(parent: &Path, name: &str) -> Result<Project> {
-        let folder = parent.join(file_name(name, "Project"));
+        let folder = parent.join(file_name(name, NEW));
         if fs::read_dir(&folder).is_ok_and(|mut files| files.next().is_some()) && !folder.join(FILE).exists() {
             let there = folder.display();
             return Err(Error::Failed(format!("{there} already holds files. Open that folder as a project, or choose another name")));
