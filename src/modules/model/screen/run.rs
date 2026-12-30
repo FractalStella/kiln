@@ -114,6 +114,8 @@ impl Modelling {
             "xray" => self.view.options.xray ^= true,
             "panels" => self.no_panels ^= true,
             "repeat" => match self.last.clone() {
+                // The edge it was cut at is another one by now, so a new one is picked.
+                Some((Action::Mesh(MeshTool::LoopCut { cuts, .. }), _)) => self.hold(Held::LoopAim { edge: None, cuts }, false),
                 Some((action, _)) => self.act(action),
                 None => self.refused = Some("Nothing to repeat yet"),
             },
@@ -182,6 +184,7 @@ impl Modelling {
         self.set_mode(other);
     }
     pub(super) fn set_element(&mut self, element: Element) {
+        self.give_up();
         self.work.change("Select", |state| state.set_element(element));
     }
     fn look_from(&mut self, name: ViewName) {
@@ -236,8 +239,8 @@ impl Modelling {
                 }
                 let world = state.doc.world(o.id);
                 match o.kind {
-                    Kind::Mesh(mesh) => {
-                        let Some((low, high)) = state.doc.body(mesh).and_then(|b| b.mesh.bounds()) else { continue };
+                    Kind::Mesh(_) => {
+                        let Some((low, high)) = self.view.results.body_of(&state.doc, o.id).and_then(|b| b.mesh.bounds()) else { continue };
                         let corner = |k: u32| Vec3::select(glam::BVec3::new(k & 1 > 0, k & 2 > 0, k & 4 > 0), high, low);
                         places.extend((0..8).map(|k| world.transform_point3(corner(k))));
                     }
@@ -250,15 +253,16 @@ impl Modelling {
         Some((low, places.into_iter().reduce(Vec3::max)?))
     }
 
-    /// The rows of a menu; a click on one does it.
-    pub(super) fn lines(&mut self, ui: &mut egui::Ui, lines: &[Line]) {
+    /// The rows of a menu; a click on one does it. True when one was clicked.
+    pub(super) fn lines(&mut self, ui: &mut egui::Ui, lines: &[Line]) -> bool {
+        let mut is_chosen = false;
         for line in lines {
             match line {
                 Line::Gap => {
                     ui.separator();
                 }
                 Line::Sub(title, more) => {
-                    menu::sub(ui, "", title, |ui| self.lines(ui, more));
+                    is_chosen |= menu::sub(ui, "", title, |ui| self.lines(ui, more)).inner == Some(true);
                 }
                 Line::Do(id) => {
                     let Some(list) = keys::list_of(self.mode(), id) else { continue };
@@ -266,50 +270,51 @@ impl Modelling {
                     if menu::item(ui, icon(id), &list.row(label, id)).clicked() {
                         self.run_named(id);
                         ui.close();
+                        is_chosen = true;
                     }
                 }
             }
         }
+        is_chosen
     }
     /// The menu that a key opened. A choice, Esc or a press beside it closes it.
     pub(super) fn asked_menu(&mut self, ctx: &egui::Context) {
         let Some((menu, at)) = self.asked else { return };
-        let before = (self.work.revision(), self.set.orient, self.set.pivot, self.view.look);
-        let shown = menu::at_point(ctx, egui::Id::unique("modelling_asked"), at, menu.title(), |ui| match menu {
-            Menu::Add if self.mode() == Mode::Object => self.lines(ui, keys::ADD_OBJECT),
-            Menu::Add => self.lines(ui, keys::ADD),
-            Menu::Delete => self.lines(ui, keys::DELETE),
-            Menu::Merge => self.lines(ui, keys::MERGE),
-            Menu::Apply => self.lines(ui, keys::APPLY),
-            Menu::Look => self.look_rows(ui),
-            Menu::Orientation => self.orientation_rows(ui),
-            Menu::Pivot => self.pivot_rows(ui),
+        let mut is_chosen = false;
+        let shown = menu::at_point(ctx, egui::Id::unique("modelling_asked"), at, menu.title(), |ui| {
+            is_chosen = match menu {
+                Menu::Add if self.mode() == Mode::Object => self.lines(ui, keys::ADD_OBJECT),
+                Menu::Add => self.lines(ui, keys::ADD),
+                Menu::Delete => self.lines(ui, keys::DELETE),
+                Menu::Merge => self.lines(ui, keys::MERGE),
+                Menu::Apply => self.lines(ui, keys::APPLY),
+                Menu::Look => self.look_rows(ui),
+                Menu::Orientation => self.orientation_rows(ui),
+                Menu::Pivot => self.pivot_rows(ui),
+            }
         });
-        let after = (self.work.revision(), self.set.orient, self.set.pivot, self.view.look);
         let beside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !shown.contains(p)));
         // A submenu lies outside the menu it belongs to.
         let beside = beside && !egui::Popup::is_any_open(ctx);
-        if self.held.is_some() || self.refused.is_some() || before != after || beside || crate::theme::esc(ctx) {
+        if is_chosen || self.held.is_some() || beside || crate::theme::esc(ctx) {
             // Unless the choice opened another one.
             if self.asked.is_some_and(|(now, _)| now == menu) {
                 self.asked = None;
             }
         }
     }
-    pub(super) fn orientation_rows(&mut self, ui: &mut egui::Ui) {
-        for (orient, label) in Orient::ALL {
-            menu::value(ui, &mut self.set.orient, orient, label);
-        }
+    pub(super) fn orientation_rows(&mut self, ui: &mut egui::Ui) -> bool {
+        let row = |is_chosen, (orient, label)| menu::value(ui, &mut self.set.orient, orient, label).clicked() || is_chosen;
+        Orient::ALL.into_iter().fold(false, row)
     }
-    pub(super) fn pivot_rows(&mut self, ui: &mut egui::Ui) {
-        for (pivot, label) in Pivot::ALL {
-            menu::value(ui, &mut self.set.pivot, pivot, label);
-        }
+    pub(super) fn pivot_rows(&mut self, ui: &mut egui::Ui) -> bool {
+        let row = |is_chosen, (pivot, label)| menu::value(ui, &mut self.set.pivot, pivot, label).clicked() || is_chosen;
+        Pivot::ALL.into_iter().fold(false, row)
     }
-    pub(super) fn look_rows(&mut self, ui: &mut egui::Ui) {
-        for (look, label, tip) in super::scene::Look::ALL {
-            menu::value(ui, &mut self.view.look, look, label).on_hover_text(tip);
-        }
+    pub(super) fn look_rows(&mut self, ui: &mut egui::Ui) -> bool {
+        let row =
+            |is_chosen, (look, label, tip)| menu::value(ui, &mut self.view.look, look, label).on_hover_text(tip).clicked() || is_chosen;
+        super::scene::Look::ALL.into_iter().fold(false, row)
     }
     pub(super) fn handles(&self) -> Option<GizmoMode> {
         match self.tool {

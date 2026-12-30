@@ -164,3 +164,14 @@ fn an_axis_that_a_tool_chose_gives_way_to_the_first_key() {
     g.press_axis(Lock::Along(1));
     assert_eq!((g.lock(), g.axes()), (Lock::Along(1), WORLD));
 }
+#[test]
+fn an_axis_key_after_tab_starts_at_its_only_number() {
+    let cam = cam();
+    let eye = Eye { cam: &cam, size: SIZE };
+    let mut g = grab(GizmoMode::Translate, SIZE / 2.0);
+    type_in(&mut g, &[Key::Num1, Key::Tab]);
+    g.press_axis(Lock::Along(1));
+    type_in(&mut g, &[Key::Num2]);
+    let Change::Move(by) = g.change(eye, Catch::Nothing) else { panic!() };
+    assert!(near(by, Vec3::Y * 12.0), "{by}");
+}

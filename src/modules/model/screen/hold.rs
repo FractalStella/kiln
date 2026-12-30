@@ -1,7 +1,7 @@
 //! What goes on under the mouse in the view: clicks and boxes that select, the handles, and everything that is held until
 //! a click or Enter keeps it and a right-click or Esc gives it up.
 use super::{
-    Modelling, Snap, Tool, aim, axis_ink,
+    Modelling, Settings, Snap, Tool, aim, axis_ink,
     held::{Follow, Moves, Pull},
     keys,
     select::{choose, run_along},
@@ -11,7 +11,7 @@ use crate::{
     gfx::gfx3d::{
         GizmoMode,
         gizmo::{self, GView, Handle},
-        grab::{Catch, Grab, Lock, WORLD},
+        grab::{Axes, Catch, Grab, Lock, WORLD},
         lines::{HOT, HelperGeo, line},
         mesh::{
             Mesh,
@@ -48,6 +48,20 @@ const WHEEL_GROWTH: f32 = 1.15;
 const WHEEL_STEP: f32 = 40.0;
 /// The sides of the ring that shows the falloff.
 const RING_SIDES: usize = 64;
+/// The 3D cursor in the view: how large its ring is, and where its four lines begin and end.
+const CURSOR_RING: f32 = 7.0;
+const CURSOR_LINES: [f32; 2] = [4.0, 12.0];
+/// The corners of the line of a cut.
+const DOT: f32 = 3.0;
+const TOOL_LINE: f32 = 1.5;
+/// How solid the inside of a selection box is, of 255.
+const BOX_FILL: u8 = 24;
+/// From the top of one line of words in the view to that of the next, in rows.
+const WORDS_STEP: f32 = 0.7;
+
+/// Where the handles stand and along which axes, and what that was worked out from: it walks all that is chosen.
+pub type Stand = (StandKey, Option<Vec3>, Axes);
+type StandKey = (u64, u64, Pivot, Vec3, Orient);
 
 pub enum Held {
     /// `shown` is what the scene shows now, and `points` what it can snap to.
@@ -83,6 +97,7 @@ pub struct Holding {
 
 impl Modelling {
     pub(super) fn hold(&mut self, what: Held, by_drag: bool) {
+        self.finish_field();
         self.held = Some(Holding { what, by_drag, fresh: true, wheel: 0.0 });
     }
     /// Ends what is held, as if it had never begun.
@@ -112,6 +127,7 @@ impl Modelling {
     }
     /// Makes something that then follows the mouse: a copy, or what an extrusion pulls out.
     pub(super) fn make(&mut self, action: Action) {
+        self.finish_field();
         let state = self.work.state();
         let pivot = centre(state, Pivot::Middle, self.set.cursor).unwrap_or_default();
         let first = axes(state, self.set.orient, &self.view.cam);
@@ -130,6 +146,7 @@ impl Modelling {
     }
     /// Lets the size of a tool follow the mouse.
     pub(super) fn pull(&mut self, tool: MeshTool) {
+        self.finish_field();
         let state = self.work.state();
         let Some(place) = centre(state, Pivot::Middle, self.set.cursor) else {
             self.refused = Some("Select something first");
@@ -211,6 +228,7 @@ impl Modelling {
     pub(super) fn view_ui(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let ctx = ui.ctx().clone();
         self.view.rect = rect;
+        self.view.mark(self.work.state());
         if std::mem::take(&mut self.to_frame) {
             let bounds = self.bounds(false);
             self.view.frame(bounds);
@@ -271,6 +289,10 @@ impl Modelling {
     /// Clicks and drags with nothing held.
     fn pointer(&mut self, resp: &egui::Response) {
         let (mods, pressed_at) = resp.ctx.input(|i| (i.modifiers, i.pointer.press_origin()));
+        if resp.clicked() || resp.drag_started() {
+            // A number that was being typed in a panel is a step of its own.
+            self.finish_field();
+        }
         if resp.drag_started_by(PointerButton::Primary) {
             let from = pressed_at.map_or(self.mouse, |p| self.view.place(p));
             if let Some((mode, handle)) = self.handle_at(from) {
@@ -314,8 +336,16 @@ impl Modelling {
     fn gizmo_view(&self) -> Option<(GizmoMode, GView<'_>)> {
         let mode = self.handles().filter(|_| self.held.is_none())?;
         let state = self.work.state();
-        let origin = centre(state, self.set.pivot, self.set.cursor)?;
-        Some((mode, GView { cam: &self.view.cam, size: self.view.size(), origin, basis: axes(state, self.set.orient, &self.view.cam) }))
+        let Settings { pivot, cursor, orient, .. } = self.set;
+        let key = (state.revision(), self.view.marked(), pivot, cursor, orient);
+        let (_, origin, basis) = self.stand.get().filter(|s| s.0 == key).unwrap_or_else(|| {
+            let new = (key, centre(state, pivot, cursor), axes(state, orient, &self.view.cam));
+            self.stand.set(Some(new));
+            new
+        });
+        // Those of the view turn with it, and cost nothing.
+        let basis = if orient == Orient::View { axes(state, orient, &self.view.cam) } else { basis };
+        Some((mode, GView { cam: &self.view.cam, size: self.view.size(), origin: origin?, basis }))
     }
     fn handle_at(&self, at: Vec2) -> Option<(GizmoMode, Handle)> {
         let (mode, view) = self.gizmo_view()?;
@@ -473,13 +503,14 @@ impl Modelling {
                 if matches!(&action, Action::Transform(t) if t.change.is_nothing()) {
                     self.work.cancel();
                 } else {
-                    self.work.finish(action.label());
+                    self.work.keep(&action);
                     self.note(Ok(()), action);
                 }
             }
             Held::Pull { shown: Some(tool), .. } => {
-                self.work.finish(tool.label());
-                self.note(Ok(()), Action::Mesh(tool));
+                let action = Action::Mesh(tool);
+                self.work.keep(&action);
+                self.note(Ok(()), action);
             }
             Held::Knife(line) => {
                 let made = self.view.knife(self.work.state(), &line);
@@ -544,18 +575,19 @@ impl Modelling {
         let eye = self.view.eye();
         if let Some(at) = eye.place_of(self.set.cursor).map(place) {
             let ring = |r: f32, ink| p.circle_stroke(at, r, Stroke::new(1.0, ink));
-            ring(7.0, theme::TEXT);
-            ring(8.0, theme::DANGER);
+            ring(CURSOR_RING, theme::TEXT);
+            ring(CURSOR_RING + 1.0, theme::DANGER);
+            let [from, to] = CURSOR_LINES;
             for way in [egui::vec2(1.0, 0.0), egui::vec2(0.0, 1.0)] {
-                p.line_segment([at - way * 12.0, at - way * 4.0], Stroke::new(1.0, theme::TEXT));
-                p.line_segment([at + way * 4.0, at + way * 12.0], Stroke::new(1.0, theme::TEXT));
+                p.line_segment([at - way * to, at - way * from], Stroke::new(1.0, theme::TEXT));
+                p.line_segment([at + way * from, at + way * to], Stroke::new(1.0, theme::TEXT));
             }
         }
         if let Some((mode, view)) = self.gizmo_view() {
             let hover = if resp.hovered() { gizmo::hit_test(mode, &view, self.mouse) } else { None };
             gizmo::draw(&p, rect, mode, &view, hover, None);
         }
-        let hot = Stroke::new(1.5, theme::ACCENT);
+        let hot = Stroke::new(TOOL_LINE, theme::ACCENT);
         match self.held.as_ref().map(|h| &h.what) {
             Some(Held::Move { grab, moves, .. }) => {
                 if let Lock::Along(axis) = grab.lock() {
@@ -573,13 +605,13 @@ impl Modelling {
             Some(Held::Knife(line)) => {
                 let all: Vec<_> = line.iter().copied().chain([self.mouse]).map(place).collect();
                 all.iter().for_each(|at| {
-                    p.circle_filled(*at, 3.0, theme::ACCENT);
+                    p.circle_filled(*at, DOT, theme::ACCENT);
                 });
                 p.add(egui::Shape::line(all, hot));
             }
             Some(Held::Box(Some(start))) => {
                 let area = Rect::from_two_pos(place(*start), place(self.mouse));
-                p.rect_filled(area, 0.0, theme::a(theme::ACCENT, 24));
+                p.rect_filled(area, 0.0, theme::a(theme::ACCENT, BOX_FILL));
                 p.rect_stroke(area, 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
             }
             Some(Held::Box(None)) => {
@@ -592,7 +624,7 @@ impl Modelling {
         let left = pos2(rect.left() + theme::size::INSET, rect.top() + theme::size::GAP_M);
         view_text(&p, left, self.view.mode_words(), theme::TEXT);
         let name = self.work.selection().active().and_then(|id| self.work.doc().object(id)).map_or("", |o| o.name.as_str());
-        view_text(&p, left + egui::vec2(0.0, theme::size::ROW * 0.7), name, theme::TEXT_SECONDARY);
+        view_text(&p, left + egui::vec2(0.0, theme::size::ROW * WORDS_STEP), name, theme::TEXT_SECONDARY);
     }
 
     /// What is going on now, for the bottom line; None when nothing is.

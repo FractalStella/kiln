@@ -67,8 +67,13 @@ impl Work {
     pub fn act(&mut self, action: &Action) -> Result<(), Refusal> {
         self.cancel();
         self.try_out(action)?;
-        self.finish(action.label());
+        self.keep(action);
         Ok(())
+    }
+    /// Makes one step of an action that was tried out. One with settings is a step even when nothing is different, so
+    /// that the settings can go on from there.
+    pub fn keep(&mut self, action: &Action) {
+        self.finish_as(action.label(), !action.clone().settings().is_empty());
     }
     /// Shows what an action would do, from how the scene was before the last try. `finish` keeps it, `cancel` does not.
     pub fn try_out(&mut self, action: &Action) -> Result<(), Refusal> {
@@ -80,7 +85,7 @@ impl Work {
     }
     /// Does the last step again in another way. After a refusal it stays as it was.
     pub fn act_again(&mut self, action: &Action) -> Result<(), Refusal> {
-        self.change_last(|state| action.run(state))
+        self.change_last(action.label(), |state| action.run(state))
     }
 }
 

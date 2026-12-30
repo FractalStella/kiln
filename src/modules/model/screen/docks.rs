@@ -114,7 +114,12 @@ enum Ask {
     Hide(Id),
     Lock(Id),
     Rename(Id),
-    Move { under: Option<Id>, before: Option<Id> },
+    /// The dragged row, and with it all that is selected when it is part of that.
+    Move {
+        dragged: Id,
+        under: Option<Id>,
+        before: Option<Id>,
+    },
     Menu(&'static str),
 }
 
@@ -181,8 +186,8 @@ impl Modelling {
                 if resp.dnd_hover_payload::<Id>().is_some() {
                     theme::drop_line(ui.painter(), rect, DropEdge::Above);
                 }
-                if resp.dnd_release_payload::<Id>().is_some() {
-                    ask = Some(Ask::Move { under: None, before: None });
+                if let Some(dragged) = resp.dnd_release_payload::<Id>() {
+                    ask = Some(Ask::Move { dragged: *dragged, under: None, before: None });
                 }
             });
             if let Some(ask) = ask {
@@ -263,10 +268,10 @@ impl Modelling {
             } else {
                 ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
             }
-            if row.row.dnd_release_payload::<Id>().is_some() {
+            if let Some(dragged) = row.row.dnd_release_payload::<Id>() {
                 let parent = self.work.doc().object(id).and_then(|o| o.parent);
-                ask =
-                    Some(if before { Ask::Move { under: parent, before: Some(id) } } else { Ask::Move { under: Some(id), before: None } });
+                let (under, before) = if before { (parent, Some(id)) } else { (Some(id), None) };
+                ask = Some(Ask::Move { dragged: *dragged, under, before });
             }
         }
         let list = super::keys::menus(Mode::Object).iter().find(|(name, _)| *name == "Object").map_or(&[][..], |(_, lines)| lines);
@@ -310,8 +315,9 @@ impl Modelling {
             Ask::Lock(id) => self.turn_object("Lock or unlock", id, |o| o.locked ^= true),
             Ask::Rename(id) => self.list.rename(self.work.doc(), id),
             Ask::Menu(id) => self.run_named(id),
-            Ask::Move { under, before } => {
-                let moved: Vec<Id> = self.work.selection().objects().iter().copied().collect();
+            Ask::Move { dragged, under, before } => {
+                let chosen = self.work.selection().objects();
+                let moved: Vec<Id> = if chosen.contains(&dragged) { chosen.iter().copied().collect() } else { vec![dragged] };
                 let done = self.work.change("Move in the list", |state| state.doc.put_under(&moved, under, before));
                 if !done {
                     self.refused = Some("A thing cannot go under itself");

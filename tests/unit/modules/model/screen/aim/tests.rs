@@ -54,7 +54,9 @@ fn objects_are_taken_by_their_edges_or_their_origin() {
     let empty = doc.add("Empty", Kind::Empty, None, Place { at: [3.0, 0.0, 0.0], ..Default::default() });
     let work = Work::new(doc);
     let cam = cam();
-    let found = |frame| objects_in(work.state(), &[cube, empty], Eye { cam: &cam, size: SIZE }, frame);
+    let doc = work.doc();
+    let body = |id| doc.body(doc.mesh_of(id)?);
+    let found = |frame| objects_in(work.state(), &[cube, empty], &body, Eye { cam: &cam, size: SIZE }, frame);
     assert_eq!(found(around(Vec3::X * 3.0, 5.0)), [empty]);
     assert_eq!(found(around(Vec3::new(0.0, 1.0, 1.0), 5.0)), [cube]);
     assert_eq!(found(Frame::new(Vec2::ZERO, SIZE)), [cube, empty]);

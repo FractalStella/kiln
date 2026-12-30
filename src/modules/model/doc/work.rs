@@ -76,11 +76,11 @@ impl State {
         let active = self.selection.active.filter(|_| self.selection.mode == Mode::Edit)?;
         Some((active, self.doc.mesh_of(active)?))
     }
-    /// What is chosen of a mesh.
     /// The number `Work::revision` answers.
     pub fn revision(&self) -> u64 {
         self.revision
     }
+    /// What is chosen of a mesh.
     pub fn choice(&self, mesh: Id) -> Option<&Choice> {
         self.selection.choices.get(&mesh).map(|c| &**c)
     }
@@ -177,16 +177,18 @@ impl Work {
         self.record(name, before, false);
         out
     }
-    /// Undoes the last step and makes it again in another way: the settings of the last action. It stays a step even when
+    /// Undoes the last step and makes it again in another way, under a name that can be
+    /// another too: the settings of the last action. It stays a step even when
     /// nothing is different, so that the settings can go on from there. After an error it is as it was.
-    pub fn change_last<E>(&mut self, change: impl FnOnce(&mut State) -> Result<(), E>) -> Result<(), E> {
+    pub fn change_last<E>(&mut self, name: &str, change: impl FnOnce(&mut State) -> Result<(), E>) -> Result<(), E> {
         self.cancel();
-        let Some(name) = self.steps.undo_name().map(String::from) else { return Ok(()) };
-        self.steps.undo(&mut self.state);
+        if !self.steps.undo(&mut self.state) {
+            return Ok(());
+        }
         let before = self.state.clone();
         let done = change(&mut self.state);
         if done.is_ok() {
-            self.record(&name, before, true);
+            self.record(name, before, true);
         } else {
             self.state = before;
             self.steps.redo(&mut self.state);
@@ -208,8 +210,12 @@ impl Work {
     }
     /// Makes one step of what has happened since `begin`.
     pub fn finish(&mut self, name: &str) {
+        self.finish_as(name, false);
+    }
+    /// `always`: also when nothing is different.
+    pub fn finish_as(&mut self, name: &str, always: bool) {
         if let Some(before) = self.before.take() {
-            self.record(name, before, false);
+            self.record(name, before, always);
         }
     }
     /// Puts everything back to how it was at `begin`.

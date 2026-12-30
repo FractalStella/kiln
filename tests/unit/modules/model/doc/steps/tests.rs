@@ -95,3 +95,18 @@ fn a_copy_with_its_cutter_is_cut_by_the_copy_of_it() {
     let alone = doc.duplicate(&[block], false)[0].1;
     assert_eq!(doc.object(alone).unwrap().steps[0].what.other(), Some(cutter));
 }
+#[test]
+fn a_warning_stays_with_its_modifier() {
+    let mut doc = Doc::default();
+    let id = cube(&mut doc, "Cube", vec![], 0.0);
+    let off = Step { on_screen: false, ..Step::new(Modifier::Triangulate) };
+    doc.object_mut(id).unwrap().steps = vec![off, cut(999)];
+    let mut results = Results::default();
+    let mut place = |doc: &Doc| {
+        results.update(doc, None);
+        results.of(id).unwrap().troubles[0].0
+    };
+    assert_eq!(place(&doc), 1);
+    doc.object_mut(id).unwrap().steps.remove(0);
+    assert_eq!(place(&doc), 0);
+}

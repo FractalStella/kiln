@@ -109,3 +109,10 @@ fn an_edge_behind_the_eye_is_left_alone() {
     let look = Look { seen: &|p| Vec3::new(p.x * SCALE, p.z * SCALE, p.x - 0.5), ray: &|_| (Vec3::ZERO, Vec3::X), open: &|_, _| true };
     assert!(m.knife(&[Vec2::new(-500.0, 500.0), Vec2::new(1500.0, 500.0)], &look).is_none());
 }
+#[test]
+fn a_hidden_face_is_not_cut() {
+    let mut m = grid(2, 1);
+    let line = [[-0.5, 0.25], [2.5, 0.5]];
+    m.hide(&crate::gfx::gfx3d::mesh::choice::Choice::new(Element::Face, [0]), false);
+    assert_eq!(from_above(&m, &line, true).unwrap().done.mesh.face_count(), 3);
+}

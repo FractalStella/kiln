@@ -4,7 +4,7 @@ use crate::{
         grab::Eye,
         mesh::{Mesh, choice::Element},
     },
-    modules::model::doc::{Id, work::State},
+    modules::model::doc::{Body, Id, work::State},
 };
 use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
@@ -84,10 +84,11 @@ pub fn pieces_in(mesh: &Mesh, kind: Element, sight: Sight, frame: Frame, open: &
 }
 
 /// The objects of `among` that a box touches: any edge of their mesh, or their origin when they have none.
-pub fn objects_in(state: &State, among: &[Id], eye: Eye, frame: Frame) -> Vec<Id> {
+/// `body`: the mesh of an object as it is seen.
+pub fn objects_in<'a>(state: &State, among: &[Id], body: &(dyn Fn(Id) -> Option<&'a Body> + Sync), eye: Eye, frame: Frame) -> Vec<Id> {
     let touched = |id: Id| {
         let sight = Sight::new(eye, state.doc.world(id));
-        let Some(body) = state.doc.mesh_of(id).and_then(|m| state.doc.body(m)).filter(|b| !b.mesh.points().is_empty()) else {
+        let Some(body) = body(id).filter(|b| !b.mesh.points().is_empty()) else {
             return sight.place(Vec3::ZERO).is_some_and(|at| frame.holds(at));
         };
         let places: Vec<Option<Vec2>> = body.mesh.points().iter().map(|p| sight.place(*p)).collect();

@@ -55,3 +55,18 @@ fn a_refusal_leaves_everything_as_it_was() {
     assert!(work.act_again(&Action::Mesh(MeshTool::Fill)).is_err());
     assert_eq!(faces(&work), 10, "a refused change leaves the last action alone");
 }
+#[test]
+fn an_action_with_settings_is_a_step_even_when_it_does_nothing() {
+    let mut work = cube_in_edit(0..6);
+    work.act(&Action::Mesh(MeshTool::MergeNear { distance: 0.001 })).unwrap();
+    assert_eq!(work.next_step(false), Some("Merge by distance"), "a larger distance can still be tried");
+}
+#[test]
+fn a_setting_can_change_the_name_of_the_step() {
+    let mut work = cube_in_edit([]);
+    work.change("Mode", |s| s.set_mode(Mode::Object));
+    let copy = |linked| Action::Object(ObjectTool::Duplicate { linked, by: Vec3::X });
+    work.act(&copy(false)).unwrap();
+    work.act_again(&copy(true)).unwrap();
+    assert_eq!(work.next_step(false), Some(copy(true).label()));
+}

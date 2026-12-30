@@ -365,7 +365,10 @@ fn separate(state: &mut State) -> Result<(), Refusal> {
     }
     state.doc.body_mut(id).ok_or(NO_MESH)?.mesh = rest;
     state.set_choice(id, Choice::new(chosen.kind(), []));
-    state.doc.add_mesh(&from.name, part, body.slots, from.parent, from.place);
+    let new = state.doc.add_mesh(&from.name, part, body.slots, from.parent, from.place);
+    if let Some(o) = state.doc.object_mut(new) {
+        o.steps = from.steps;
+    }
     Ok(())
 }
 

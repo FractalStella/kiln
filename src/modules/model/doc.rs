@@ -7,7 +7,10 @@
 //!
 //! Objects are parts of one list, in the order in which the scene list shows those under the same parent. A mesh stands
 //! on its own, so that linked copies of an object share it.
-use crate::gfx::gfx3d::{mesh::Mesh, render::material::AlphaMode};
+use crate::gfx::gfx3d::{
+    mesh::{Mesh, layers::MATERIAL},
+    render::material::AlphaMode,
+};
 use glam::{EulerRot, Mat4, Quat};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -110,6 +113,27 @@ impl Body {
     }
     pub fn key(&self) -> u64 {
         self.key
+    }
+    /// For a mesh that takes this one in: which of its materials, `own`, each slot of this one becomes. New ones are
+    /// added to `own`.
+    pub fn slots_in(&self, own: &mut Vec<Id>) -> Vec<i32> {
+        let used = self.mesh.layer(MATERIAL, "").into_iter().flatten().copied().max().unwrap_or(0).max(0) as usize + 1;
+        let material = |slot: usize| self.slots.get(slot).copied().unwrap_or(NO_MATERIAL);
+        let theirs: Vec<Id> = (0..used.max(self.slots.len())).map(material).collect();
+        if own.is_empty() {
+            if theirs.iter().all(|m| *m == NO_MATERIAL) {
+                return vec![0; theirs.len()];
+            }
+            // Faces without a material must not get the first of the other mesh.
+            own.push(NO_MATERIAL);
+        }
+        let mut slot = |m: Id| {
+            own.iter().position(|o| *o == m).unwrap_or_else(|| {
+                own.push(m);
+                own.len() - 1
+            }) as i32
+        };
+        theirs.into_iter().map(&mut slot).collect()
     }
 }
 impl PartialEq for Body {

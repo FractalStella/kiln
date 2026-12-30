@@ -7,6 +7,7 @@ use super::{
 };
 use crate::gfx::gfx3d::mesh::{
     Edge,
+    choice::{Choice, Element},
     draft::{Corner, Draft, Finished, Origin},
     edge,
     edit::weld::without_repeats,
@@ -22,6 +23,13 @@ pub const MOST_CORNERS: usize = 400_000;
 const NEAR: f32 = 1e-4;
 
 pub fn boolean(mesh: &Mesh, other: &Mesh, place: Mat4, slots: &[i32], op: BoolOp) -> Result<Mesh, Trouble> {
+    // Edges and points without a face are no part of a solid.
+    let faces = 0..other.face_count() as u32;
+    let is_loose = |p: u32| other.point_faces(p).next().is_none();
+    let has_loose =
+        (0..other.points().len() as u32).any(is_loose) || (0..other.edges().len() as u32).any(|e| other.edge_faces(e).next().is_none());
+    let bare = has_loose.then(|| other.only(&Choice::new(Element::Face, faces)).mesh);
+    let other = bare.as_ref().unwrap_or(other);
     let own = |part: usize, slot: i32| if part == 0 { slot } else { slots.get(slot as usize).copied().unwrap_or(slot) };
     let both = Mesh::joined(&[(mesh, Mat4::IDENTITY), (other, place)], own);
     let first = mesh.face_count() as u32;
@@ -50,6 +58,8 @@ struct Boxes {
     size: f32,
     held: HashMap<IVec3, Vec<u32>>,
 }
+/// The boxes that touch one, and itself.
+const NEIGHBOURS: u32 = 27;
 impl Boxes {
     fn cell(&self, at: Vec3) -> IVec3 {
         (at / self.size).floor().as_ivec3()
@@ -66,8 +76,14 @@ impl Boxes {
     /// The points in the boxes along a line, and some more.
     fn beside(&self, a: Vec3, b: Vec3) -> Vec<u32> {
         let steps = (a.distance(b) / self.size).ceil() as u32 * 2 + 1;
-        let cells: BTreeSet<[i32; 3]> = (0..=steps)
-            .map(|i| self.cell(a.lerp(b, i as f32 / steps as f32)))
+        // Along a line that is long beside the others, asking every point is less work.
+        if steps.saturating_mul(NEIGHBOURS) as usize > self.held.len() {
+            return self.held.values().flatten().copied().collect();
+        }
+        let mut on_line: Vec<IVec3> = (0..=steps).map(|i| self.cell(a.lerp(b, i as f32 / steps as f32))).collect();
+        on_line.dedup();
+        let cells: BTreeSet<[i32; 3]> = on_line
+            .into_iter()
             .flat_map(|c| {
                 (-1..=1).flat_map(move |x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| (c + IVec3::new(x, y, z)).to_array())))
             })

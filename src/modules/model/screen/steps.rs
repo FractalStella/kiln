@@ -177,6 +177,10 @@ impl Modelling {
             Ask::Copy(i) => self.change_steps(id, "Duplicate a modifier", |s| s.insert(i + 1, s[i].clone())),
             Ask::Remove(i) => self.change_steps(id, "Remove a modifier", |s| _ = s.remove(i)),
             Ask::Move(from, to) => self.change_steps(id, "Move a modifier", |s| {
+                // The list can have become shorter while the row was dragged.
+                if from >= s.len() || to > s.len() {
+                    return;
+                }
                 let step = s.remove(from);
                 s.insert(if to > from { to - 1 } else { to }, step);
             }),
@@ -186,12 +190,15 @@ impl Modelling {
                 // What was chosen of the old mesh has no place in the new one.
                 let mut doc = self.work.doc().clone();
                 match doc.apply_step(id, i) {
-                    Ok(()) => self.work.change("Apply a modifier", |state| {
-                        state.doc = doc;
-                        if let Some(mesh) = state.doc.mesh_of(id) {
-                            state.set_choice(mesh, crate::gfx::gfx3d::mesh::choice::Choice::new(state.selection.element(), []));
-                        }
-                    }),
+                    Ok(()) => {
+                        self.work.change("Apply a modifier", |state| {
+                            state.doc = doc;
+                            if let Some(mesh) = state.doc.mesh_of(id) {
+                                state.set_choice(mesh, crate::gfx::gfx3d::mesh::choice::Choice::new(state.selection.element(), []));
+                            }
+                        });
+                        self.refused = (i > 0).then_some("Applied before the modifiers above it, so the shape can look different");
+                    }
                     Err(trouble) => self.refused = Some(words(trouble)),
                 }
             }
@@ -221,7 +228,7 @@ impl Modelling {
         let area = egui::vec2(size::ICON_BUTTON, rect.height());
         let (at, grip) = kit::hand_drawn(&mut side, area, egui::Sense::drag(), "Drag to change the order");
         theme::glyph(side.painter(), "grip", at.center(), if grip.hovered() { theme::TEXT } else { theme::TEXT_MUTED });
-        grip.dnd_set_drag_payload(Moved(i));
+        grip.dnd_set_drag_payload(Moved(o.id, i));
         menu::more(&mut side, "More for this modifier", |ui| {
             if menu::told(ui, "check", "Apply", "Puts it into the mesh for good").clicked() {
                 ask = Some(Ask::Apply(i));
@@ -246,17 +253,20 @@ impl Modelling {
         // Dropped on the upper half of a row it goes before that one, else behind it.
         let upper = ui.input(|input| input.pointer.hover_pos()).is_some_and(|p| p.y < rect.center().y);
         let over = ui.interact(rect, ui.scope_id().with("drop"), egui::Sense::hover());
-        if over.dnd_hover_payload::<Moved>().is_some_and(|m| m.0 != i) {
+        let is_other = |m: &Moved| m.0 == o.id && m.1 != i;
+        if over.dnd_hover_payload::<Moved>().is_some_and(|m| is_other(&m)) {
             theme::drop_line(ui.painter(), rect, if upper { DropEdge::Above } else { DropEdge::Below });
         }
-        if let Some(moved) = over.dnd_release_payload::<Moved>().filter(|m| m.0 != i) {
-            ask = Some(Ask::Move(moved.0, if upper { i } else { i + 1 }));
+        if let Some(moved) = over.dnd_release_payload::<Moved>().filter(|m| is_other(m)) {
+            ask = Some(Ask::Move(moved.1, if upper { i } else { i + 1 }));
         }
         ask
     }
 }
-/// The place in the list of a modifier that is dragged.
-struct Moved(usize);
+/// A modifier that is dragged: its object, and its place in the list.
+struct Moved(Id, usize);
+/// How strong the picture of a switch that is off is.
+const OFF: f32 = 0.45;
 
 fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str) {
     let area = egui::vec2(size::ICON_BUTTON, ui.available_height());
@@ -264,7 +274,7 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str) {
     let ink = match (*on, resp.hovered()) {
         (_, true) => theme::TEXT,
         (true, false) => theme::TEXT_SECONDARY,
-        (false, false) => theme::TEXT_MUTED.gamma_multiply(0.45),
+        (false, false) => theme::TEXT_MUTED.gamma_multiply(OFF),
     };
     theme::glyph(ui.painter(), icon, rect.center(), ink);
     if resp.on_hover_text(tip).clicked() {

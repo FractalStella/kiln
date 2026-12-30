@@ -85,8 +85,8 @@ fn every_tool_leaves_a_sound_mesh() {
         let mut work = cube_in_edit([0, 2]);
         assert_eq!(run(&mut work, tool.clone()), Ok(()), "{tool:?}");
         let changed = work.next_step(false) == Some(tool.label());
-        let nothing_to_do = matches!(tool, MeshTool::MergeNear { distance: 0.01 } | MeshTool::Quads { .. } | MeshTool::FaceOut);
-        assert_eq!(changed, !nothing_to_do, "{tool:?}");
+        // What has settings is a step even when it finds nothing to do.
+        assert_eq!(changed, !matches!(tool, MeshTool::FaceOut), "{tool:?}");
         if changed {
             work.step(false);
         }
@@ -104,10 +104,14 @@ fn what_is_hidden_is_let_go_and_comes_back_chosen() {
 }
 #[test]
 fn separate_makes_an_object_that_stands_the_same() {
+    use crate::modules::model::doc::steps::{Modifier, Step};
     let mut work = cube_in_edit([0]);
+    let steps = vec![Step::new(Modifier::Triangulate)];
+    work.change("Modifier", |s| s.doc.object_mut(s.edited().unwrap().0).unwrap().steps = steps.clone());
     run(&mut work, MeshTool::Separate).unwrap();
     assert_eq!((mesh(&work).face_count(), mesh(&work).points().len()), (5, 8));
     let new = work.doc().objects().last().unwrap();
+    assert_eq!(new.steps, steps);
     assert_eq!((new.name.as_str(), new.place), ("Box 2", work.doc().objects()[0].place));
     let part = &work.doc().body(work.doc().mesh_of(new.id).unwrap()).unwrap().mesh;
     assert_eq!((part.face_count(), part.points().len()), (1, 4));

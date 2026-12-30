@@ -253,3 +253,13 @@ fn odd_places_leave_no_gaps() {
         }
     }
 }
+#[test]
+fn loose_parts_of_the_cutter_are_left_behind() {
+    let with_edge = Mesh::joined(
+        &[(&block(Vec3::ONE), Mat4::IDENTITY), (&crate::gfx::gfx3d::mesh::shapes::Shape::Edge { length: 1.0 }.mesh(), Mat4::IDENTITY)],
+        |_, s| s,
+    );
+    let place = Mat4::from_translation(Vec3::splat(0.5));
+    let cut = |by: &Mesh| sizes(&boolean(&block(Vec3::ONE), BoolOp::Subtract, by, place).unwrap());
+    assert_eq!(cut(&with_edge), cut(&block(Vec3::ONE)));
+}

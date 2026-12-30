@@ -152,3 +152,31 @@ fn clearing_takes_back_only_what_is_asked() {
     run(&mut work, ObjectTool::Clear { at: false, turn: true, scale: false }).unwrap();
     assert_eq!(work.doc().object(id).unwrap().place, Place { turn: [0.0; 3], ..place });
 }
+#[test]
+fn joining_keeps_a_part_without_a_material_plain() {
+    let (mut work, ids) = cubes(&[at(0.0, 0.0, 0.0), at(3.0, 0.0, 0.0)]);
+    let red = work.change("Material", |s| {
+        let red = s.doc.add_material("Red");
+        let mesh = s.doc.mesh_of(ids[1]).unwrap();
+        s.doc.body_mut(mesh).unwrap().slots = vec![red];
+        red
+    });
+    run(&mut work, ObjectTool::Join).unwrap();
+    let body = work.doc().body(work.doc().mesh_of(ids[1]).unwrap()).unwrap();
+    assert_eq!(body.slots, [red, crate::modules::model::doc::NO_MATERIAL]);
+    let slots = body.mesh.layer(crate::gfx::gfx3d::mesh::layers::MATERIAL, "").unwrap();
+    assert_eq!((slots[0], slots[11]), (0, 1));
+}
+#[test]
+fn drop_goes_by_what_is_seen() {
+    use crate::{
+        gfx::gfx3d::mesh::modify::Row,
+        modules::model::doc::steps::{Modifier, Step},
+    };
+    let (mut work, ids) = cubes(&[at(0.0, 3.0, 0.0)]);
+    let row = Row::Line { sizes: [0.0, -1.0, 0.0], distance: [0.0; 3] };
+    let twice = Modifier::Array { count: 2, row, about: None, merge: None };
+    work.change("Modifier", |s| s.doc.object_mut(ids[0]).unwrap().steps = vec![Step::new(twice)]);
+    run(&mut work, ObjectTool::Drop).unwrap();
+    assert!(near(work.doc().world(ids[0]).w_axis.truncate(), Vec3::Y * 1.5), "the lower one stands on the ground");
+}

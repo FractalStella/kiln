@@ -9,6 +9,7 @@ use crate::{
     },
     modules::model::doc::{
         Id, Kind, Object, Place,
+        steps::Stage,
         work::{Mode, State},
     },
 };
@@ -291,14 +292,15 @@ fn add_to_mesh(state: &mut State, shape: Shape, at: Vec3) -> Result<(), Refusal>
     Ok(())
 }
 
-/// The box around an object's mesh in the scene, or its own place when it has none.
+/// The box around an object as it is seen in the scene, or its own place when it has no mesh.
 pub fn bounds(state: &State, id: Id) -> Option<(Vec3, Vec3)> {
     let world = state.doc.world(id);
     let at = world.w_axis.truncate();
     if state.doc.object(id)?.kind == Kind::Folder {
         return None;
     }
-    let points = state.doc.mesh_of(id).and_then(|m| state.doc.body(m)).map_or(&[][..], |b| b.mesh.points());
+    let body = state.doc.finished(id, Stage::Screen).map(|done| done.body);
+    let points = body.as_ref().map_or(&[][..], |b| b.mesh.points());
     let places = points.iter().map(|p| world.transform_point3(*p)).map(|p| (p, p));
     Some(places.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((at, at)))
 }
@@ -319,15 +321,8 @@ fn join(state: &mut State, ids: &[Id]) -> Result<(), Refusal> {
     let parts: Vec<_> =
         std::iter::once(active).chain(others.iter().copied()).filter_map(|id| Some((body_of(id)?, back * state.doc.world(id)))).collect();
     let mut slots: Vec<Id> = parts[0].0.slots.clone();
-    for id in parts.iter().flat_map(|(b, _)| &b.slots) {
-        if !slots.contains(id) {
-            slots.push(*id);
-        }
-    }
-    let slot_of = |part: usize, slot: i32| {
-        let material = usize::try_from(slot).ok().and_then(|s| parts[part].0.slots.get(s));
-        material.and_then(|m| slots.iter().position(|s| s == m)).map_or(0, |s| s as i32)
-    };
+    let new: Vec<Vec<i32>> = parts.iter().map(|(b, _)| b.slots_in(&mut slots)).collect();
+    let slot_of = |part: usize, slot: i32| new[part][slot.max(0) as usize];
     let mesh = Mesh::joined(&parts.iter().map(|(b, place)| (&b.mesh, *place)).collect::<Vec<_>>(), slot_of);
     // Linked copies of the active one keep their old shape.
     state.doc.unlink(active);

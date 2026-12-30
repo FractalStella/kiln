@@ -104,12 +104,20 @@ impl View {
     pub fn finish(&mut self, state: &State) {
         self.results.update(&state.doc, state.edited().map(|(object, _)| object));
     }
-    /// Draws the scene over `rect`, with `tool` for the lines of the tool in use.
-    pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, state: &State, tool: &HelperGeo) {
-        (self.rect, self.px_per_point) = (rect, ui.ctx().pixels_per_point());
+    /// Sees whether something else is selected now.
+    pub fn mark(&mut self, state: &State) {
         if self.marked.0 != state.selection {
             self.marked = (state.selection.clone(), self.marked.1 + 1);
         }
+    }
+    /// A number that changes with the selection, as of the last `mark`.
+    pub fn marked(&self) -> u64 {
+        self.marked.1
+    }
+    /// Draws the scene over `rect`, with `tool` for the lines of the tool in use.
+    pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, state: &State, tool: &HelperGeo) {
+        (self.rect, self.px_per_point) = (rect, ui.ctx().pixels_per_point());
+        self.mark(state);
         self.options.game = self.look == Look::Lit;
         self.finish(state);
         let px = self.px();
@@ -198,10 +206,10 @@ impl View {
         self.picker.look_through(&self.cam, self.rect.height());
         let open: BTreeSet<Id> = open_objects(state).into_iter().collect();
         let objects = state.doc.objects();
-        let has_mesh =
-            |i: usize| state.doc.mesh_of(objects[i].id).and_then(|m| state.doc.body(m)).is_some_and(|b| b.mesh.bounds().is_some());
+        let full: BTreeSet<Id> =
+            open.iter().copied().filter(|id| self.results.body_of(&state.doc, *id).is_some_and(|b| b.mesh.bounds().is_some())).collect();
         let scene = Seen::new(state, self.look, &self.env, &self.results, 0);
-        let mesh = |i: usize| open.contains(&objects[i].id) && has_mesh(i);
+        let mesh = |i: usize| full.contains(&objects[i].id);
         self.picker.pick_select(&scene, ray, &mesh, &|i| objects[i].kind == Kind::Empty && open.contains(&objects[i].id))
     }
     /// The point, edge or face of the edited mesh at a place.
@@ -259,7 +267,8 @@ impl View {
         }
     }
     pub fn objects_in(&self, state: &State, frame: aim::Frame) -> Vec<Id> {
-        aim::objects_in(state, &open_objects(state), self.eye(), frame)
+        let results = &self.results;
+        aim::objects_in(state, &open_objects(state), &|id| results.body_of(&state.doc, id), self.eye(), frame)
     }
     /// The edited mesh cut along a line over the view; None when it cuts nothing.
     pub fn knife(&self, state: &State, line: &[Vec2]) -> Option<Made> {

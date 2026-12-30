@@ -170,6 +170,8 @@ impl Grab {
     }
     /// The key of an axis: keeps to it, then to that of the other axes, then lets go.
     pub fn press_axis(&mut self, lock: Lock) {
+        // Another lock can have fewer numbers to type.
+        self.field = 0;
         if self.lock != lock || std::mem::take(&mut self.given) {
             (self.lock, self.second, self.given) = (lock, false, false);
         } else if self.second || self.spaces[0] == self.spaces[1] {

@@ -90,7 +90,7 @@ impl<'a> Seen<'a> {
     }
     /// The mesh with its modifiers done.
     fn whole(&self, i: usize) -> Option<&'a doc::Body> {
-        self.results.of(self.state.doc.objects()[i].id).map(|r| &r.body).or_else(|| self.body(i))
+        self.results.body_of(&self.state.doc, self.state.doc.objects()[i].id)
     }
     fn index(&self, id: Id) -> Option<usize> {
         self.state.doc.objects().iter().position(|o| o.id == id)

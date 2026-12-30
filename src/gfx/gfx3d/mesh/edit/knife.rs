@@ -3,7 +3,10 @@ use super::super::{
     Mesh,
     draft::{Corner, Draft, Made, Origin},
 };
-use crate::{gfx::gfx3d::pick::Ray, util::geom};
+use crate::{
+    gfx::gfx3d::{mesh::choice::Element, pick::Ray},
+    util::geom,
+};
 use glam::{Vec2, Vec3};
 use std::collections::{BTreeMap, HashMap};
 
@@ -151,6 +154,7 @@ impl Mesh {
                 self.edge_faces(e).for_each(|f| by_face.entry(f).or_default().push(meeting));
             }
         }
+        by_face.retain(|f, _| !self.is_hidden(Element::Face, *f));
         by_face.into_iter().flat_map(|(f, meetings)| self.cuts_of(f, meetings, line, look, seen)).collect()
     }
     /// The pieces of the line between where it meets the outline of a face, as far as they lie within the face.

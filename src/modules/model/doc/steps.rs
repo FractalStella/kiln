@@ -74,19 +74,9 @@ impl Others<Id> for Around<'_> {
         }
         // An object that is being edited does not change what others take from it.
         let stage = if self.on == Stage::Edit { Stage::Screen } else { self.on };
-        let Body { mesh, slots: theirs, .. } = self.doc.finish(id, stage, self.waiting)?.body;
-        let mut own = self.slots.borrow_mut();
-        if own.is_empty() && !theirs.is_empty() {
-            // Faces without a material must not get the first of the other object.
-            own.push(super::NO_MATERIAL);
-        }
-        let slot = |m: Id| {
-            own.iter().position(|o| *o == m).unwrap_or_else(|| {
-                own.push(m);
-                own.len() - 1
-            }) as i32
-        };
-        Some((mesh, theirs.into_iter().map(slot).collect()))
+        let body = self.doc.finish(id, stage, self.waiting)?.body;
+        let slots = body.slots_in(&mut self.slots.borrow_mut());
+        Some((body.mesh, slots))
     }
 }
 
@@ -116,7 +106,9 @@ impl Doc {
         let Some(object) = self.object(id).filter(|_| !waiting.contains(&id)) else { return key };
         hash64(&mut key, self.mesh_of(id).and_then(|m| self.body(m)).map_or(0, Body::key));
         let waiting: Vec<Id> = waiting.iter().copied().chain([id]).collect();
-        for step in object.steps.iter().filter(|s| s.works(on)) {
+        for (i, step) in object.steps.iter().enumerate().filter(|(_, s)| s.works(on)) {
+            // Its place in the list goes with its trouble.
+            hash64(&mut key, i as u64);
             let mut settings = DefaultHasher::new();
             format!("{:?}", step.what).hash(&mut settings);
             hash64(&mut key, settings.finish());
@@ -136,7 +128,7 @@ impl Doc {
         let Some(o) = alone.object_mut(id).filter(|o| at < o.steps.len()) else { return Ok(()) };
         let step = o.steps.swap_remove(at);
         o.steps = vec![Step::new(step.what)];
-        let Some(done) = alone.finished(id, Stage::Game) else { return Ok(()) };
+        let Some(done) = alone.finished(id, Stage::Screen) else { return Ok(()) };
         if let Some((_, trouble)) = done.troubles.first() {
             return Err(*trouble);
         }
@@ -187,6 +179,10 @@ impl Results {
     /// None for an object without modifiers.
     pub fn of(&self, id: Id) -> Option<&Finished> {
         self.0.get(&id).map(|(_, done)| done)
+    }
+    /// The mesh of an object as it is seen.
+    pub fn body_of<'a>(&'a self, doc: &'a Doc, id: Id) -> Option<&'a Body> {
+        self.of(id).map(|done| &done.body).or_else(|| doc.body(doc.mesh_of(id)?))
     }
 }
 

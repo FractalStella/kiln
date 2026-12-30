@@ -56,12 +56,15 @@ fn a_drag_is_one_step_and_can_be_dropped() {
 #[test]
 fn the_last_action_can_be_made_again_in_another_way() {
     let (mut w, [_, body, _]) = work();
-    assert_eq!(w.change_last(|_| Err("never run")), Ok(()), "there is no last action");
+    assert_eq!(w.change_last("Move", |_| Err("never run")), Ok(()), "there is no last action");
     w.change("Move", |s| move_to(s, body, 2.0));
-    w.change_last(|s| Ok::<_, ()>(move_to(s, body, 1.0))).unwrap();
+    w.change_last("Move", |s| Ok::<_, ()>(move_to(s, body, 1.0))).unwrap();
     assert_eq!((x(&w, body), w.next_step(false)), (1.0, Some("Move")), "still a step, though nothing is different");
-    w.change_last(|s| Ok::<_, ()>(move_to(s, body, 3.0))).unwrap();
-    assert!(w.change_last(|s| Err(move_to(s, body, 9.0))).is_err());
+    w.change_last("Move", |s| Ok::<_, ()>(move_to(s, body, 3.0))).unwrap();
+    w.change_last("Slide", |s| Ok::<_, ()>(move_to(s, body, 3.0))).unwrap();
+    assert_eq!(w.next_step(false), Some("Slide"), "another way can have another name");
+    w.change_last("Move", |s| Ok::<_, ()>(move_to(s, body, 3.0))).unwrap();
+    assert!(w.change_last("Move", |s| Err(move_to(s, body, 9.0))).is_err());
     assert_eq!((x(&w, body), w.next_step(false)), (3.0, Some("Move")), "after an error it is as it was");
     assert!(w.step(false) && !w.step(false));
     assert_eq!(x(&w, body), 1.0);

@@ -83,6 +83,7 @@ pub struct Modelling {
     no_panels: bool,
     list: docks::List,
     counted: Option<Counted>,
+    stand: std::cell::Cell<Option<hold::Stand>>,
     /// Where the mouse is, in the view.
     mouse: Vec2,
     /// The press that ended what was held is still down, so that its release is no click.
@@ -104,6 +105,7 @@ pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dy
         no_panels: false,
         list: docks::List::default(),
         counted: None,
+        stand: Default::default(),
         mouse: Vec2::ZERO,
         spent_press: false,
         to_frame: true,
@@ -120,6 +122,7 @@ impl Modelling {
         self.asked = None;
         self.list = docks::List::default();
         self.counted = None;
+        self.stand.set(None);
         self.work = Work::new(doc);
         self.to_frame = true;
     }
