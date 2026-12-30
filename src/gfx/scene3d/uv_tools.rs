@@ -514,29 +514,6 @@ pub fn heat(amount: f32) -> [u8; 3] {
     [0, 1, 2].map(|c| (stops[i][c] + (stops[i + 1][c] - stops[i][c]) * f) as u8)
 }
 
-pub fn checker_pixels(size: u32) -> Vec<u8> {
-    let size = size.max(64);
-    let cell = size / 8;
-    let mut out = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size {
-        for x in 0..size {
-            let (cx, cy) = (x / cell, y / cell);
-            let dark = (cx + cy) % 2 == 1;
-            let hue = [(cx * 28 + 40) as u8, (cy * 24 + 60) as u8, 150];
-            let rim = x % cell == 0 || y % cell == 0 || (x % cell < cell / 3 && y % cell < cell / 12);
-            let c = if rim {
-                [245, 245, 245]
-            } else if dark {
-                [hue[0] / 3 + 20, hue[1] / 3 + 20, hue[2] / 3 + 20]
-            } else {
-                hue
-            };
-            out.extend_from_slice(&[c[0], c[1], c[2], 255]);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 #[path = "../../../tests/unit/gfx/scene3d/uv_tools/tests.rs"]
 mod tests;
