@@ -38,6 +38,8 @@ pub(super) const ZOOM_IN: Action = Action::new("zoom_in", "Zoom in").keys(M::NON
 pub(super) const ZOOM_OUT: Action = Action::new("zoom_out", "Zoom out").keys(M::NONE, Key::Minus).repeats();
 pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush").keys(M::NONE, Key::OpenBracket).repeats();
 pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").keys(M::NONE, Key::CloseBracket).repeats();
+/// Held, the tip grows as the pointer moves away and shrinks as it comes back (`cursor.rs`, `hold_size`).
+pub(super) const RESIZE: Action = Action::new("brush_resize", "Resize brush: hold and move the pointer").held(Key::Q);
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
 pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
 pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked nodes").keys(M::COMMAND, Key::G);
@@ -87,7 +89,8 @@ pub(super) const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 11] = [
+const MOUSE: [Action; 12] = [
+    Action::gesture("size_drag", "Brush size (sideways) and opacity (up and down)", "Alt+right drag"),
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
     Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
@@ -125,7 +128,7 @@ pub static KEYS: KeyList = KeyList::new(
     Runs::ByShell,
     &[
         ("Tools", &TOOL_ACTIONS),
-        ("Brush and shape", &[SMALLER, BIGGER, SWAP, HARD_PIXELS, SHAPE_FORM]),
+        ("Brush and shape", &[SMALLER, BIGGER, RESIZE, SWAP, HARD_PIXELS, SHAPE_FORM]),
         ("Brush opacity", &OPACITY),
         (
             "Select and edit",

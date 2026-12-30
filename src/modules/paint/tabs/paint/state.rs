@@ -178,6 +178,7 @@ impl Paint {
             start: Instant::now(),
             ev_cursor: 0,
             spring: None,
+            hold: None,
             cursor_tool: String::new(),
             tool_flash: None,
             queued: Vec::new(),
