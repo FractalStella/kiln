@@ -12,14 +12,17 @@ fn pressed(ctrl: bool, alt: bool, shift: bool) -> Modifiers {
 }
 
 static RECORDED: KeyList = KeyList::new("shortcuts_record_test", "Test", Runs::ByShell, &[("Test", &[TILE])]);
+static MODIFIERS: KeyList = KeyList::new("shortcuts_modifier_test", "Test", Runs::ByShell, &[("Test", &[TILE])]);
 static TICKED: KeyList = KeyList::new("shortcuts_tick_test", "Test", Runs::ByShell, &[("Test", &[TILE])]);
 
 fn record(list: &'static KeyList, action: &Action, mods: Modifiers, key: Key) {
     let ctx = egui::Context::default();
     let mut editor = KeyEditor { waiting: Some((list.id, action.id)), refused: None };
     let raw = egui::RawInput {
+        // A modifier sends a press of its own before the key.
         events: vec![
             Event::ModifiersChanged(mods),
+            Event::Key { key: Key::ControlLeft, physical_key: None, pressed: true, repeat: false, modifiers: mods },
             Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: mods },
         ],
         ..Default::default()
@@ -49,6 +52,47 @@ fn keys_with_ctrl_alt_and_shift_can_be_recorded_and_then_run_the_action() {
         assert!(ran, "{mods:?} did not run the action");
         keymap::reset_tab(tab);
     }
+}
+
+/// The editor takes `events` while it waits for the keys of `action`; what it then has.
+fn take(list: &'static KeyList, action: &Action, events: Vec<Event>) -> (Option<String>, bool) {
+    let ctx = egui::Context::default();
+    let mut editor = KeyEditor { waiting: Some((list.id, action.id)), refused: None };
+    let _ = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| editor.take(ui.ctx(), list.id, action));
+    (keymap::keys(list.id, action).map(|k| keymap::label(&k)), editor.waiting.is_some())
+}
+
+fn press(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers }
+}
+
+#[test]
+fn a_modifier_is_waited_past_and_super_is_left_out() {
+    let tab = MODIFIERS.id;
+    for modifier in [Key::ControlLeft, Key::ShiftRight, Key::AltLeft, Key::SuperLeft] {
+        let (keys, waiting) = take(&MODIFIERS, &TILE, vec![press(modifier, Modifiers::NONE)]);
+        assert!(waiting && keys.as_deref() == Some("T"), "{modifier:?} was taken: {keys:?}");
+    }
+    // egui has no Super modifier outside macOS: Super with a letter records the letter.
+    let (keys, _) = take(&MODIFIERS, &TILE, vec![press(Key::SuperLeft, Modifiers::NONE), press(Key::J, Modifiers::NONE)]);
+    assert_eq!(keys.as_deref(), Some("J"));
+    keymap::reset_tab(tab);
+}
+
+#[test]
+fn a_held_action_takes_a_modifier_and_a_modifier_saved_for_another_is_forgotten() {
+    const HOLD: Action = Action::new("hold", "Hold").held(Key::Space);
+    static HELD: KeyList = KeyList::new("shortcuts_held_test", "Test", Runs::InTab, &[("Test", &[HOLD])]);
+    let (keys, waiting) = take(&HELD, &HOLD, vec![press(Key::AltLeft, Modifiers::ALT)]);
+    assert!(!waiting && keys.is_some_and(|k| k.contains("Alt")));
+    keymap::reset_tab(HELD.id);
+    static OLD: KeyList = KeyList::new("shortcuts_old_test", "Test", Runs::ByShell, &[("Test", &[TILE])]);
+    // What beta 44 saved for a combination.
+    keymap::set(OLD.id, &TILE, Some(KeyboardShortcut::new(Modifiers::NONE, Key::ControlLeft)));
+    assert_eq!(keymap::keys(OLD.id, &TILE), TILE.keys);
+    assert!(!keymap::is_changed(OLD.id, &TILE));
+    assert!(keymap::from_saved("ControlLeft", false).is_none());
+    keymap::reset_tab(OLD.id);
 }
 
 #[test]
