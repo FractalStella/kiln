@@ -474,7 +474,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
             grid.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
             body(&mut grid, columns);
             #[cfg(test)]
-            probe("rail", id, full, vec![("buttons", grid.min_rect())]);
+            probe("rail_grid", id, full, vec![("buttons", grid.min_rect())]);
             ui.advance_cursor_after_rect(grid.min_rect());
         }
         let r = ui.min_rect();

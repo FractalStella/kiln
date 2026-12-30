@@ -217,7 +217,7 @@ fn paint_fits_a_small_window() {
         let rail = rails[7];
         assert!(rails[4..].iter().all(|w| *w == rail), "{at}: the rail's width keeps changing: {rails:?}");
         // Two columns: the buttons stand side by side and fill the rail, none past its edge.
-        if let Some(p) = probes.iter().find(|p| p.kind == "rail" && p.id == "paint_tools") {
+        if let Some(p) = probes.iter().find(|p| p.kind == "rail_grid" && p.id == "paint_tools") {
             let buttons = p.items[0].1;
             assert!((buttons.width() - (rail - 2.0 * size::GAP_S)).abs() <= 1.0, "{at}: buttons {buttons:?} in a rail of {rail}");
             assert!(p.outer.expand(0.5).x_range().contains(buttons.right()), "{at}: a tool is cut: {buttons:?} by {:?}", p.outer);
