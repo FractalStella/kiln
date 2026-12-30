@@ -73,7 +73,12 @@ impl panel::Host for BrushHost<'_> {
     }
     fn hint(&self, id: Key) -> Option<String> {
         match id {
-            key::SIZE => Some(format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER))),
+            key::SIZE => Some(format!(
+                "{} and {} change it{}",
+                actions::keys(&actions::SMALLER),
+                actions::keys(&actions::BIGGER),
+                actions::hold_hint()
+            )),
             key::OPACITY => {
                 let [first, .., last] = &actions::OPACITY;
                 Some(format!("{} to {} set it", actions::keys(first), actions::keys(last)))

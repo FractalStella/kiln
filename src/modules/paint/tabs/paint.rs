@@ -487,6 +487,8 @@ pub struct Paint {
     start: Instant,
     ev_cursor: u64,
     spring: Option<(Tool, Instant, bool)>,
+    /// The tip being sized by its held key (`cursor.rs`).
+    hold: Option<cursor::HoldSize>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
     cursor_tool: String,
     tool_flash: Option<Instant>,
