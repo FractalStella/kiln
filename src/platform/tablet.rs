@@ -317,14 +317,51 @@ const MAX_PENDING: usize = 512;
 #[cfg(windows)]
 static POINTER_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Tells Kiln's window whether the pointer is hidden. winit's own hiding leaves it showing on Windows, above
-/// all under a pen (its pointer messages never count as "the mouse is in the window"), so `on_pen` hides it
-/// too. Elsewhere winit is enough.
-pub fn hide_pointer(hidden: bool) {
+/// Tells Kiln's windows whether the pointer is hidden, at the end of each window's frame; only the window the
+/// pointer is in has a say. winit's own hiding leaves it showing on Windows, above all under a pen (its pointer
+/// messages never count as "the mouse is in the window"), so `on_pen` hides it too. Elsewhere winit is enough.
+pub fn hide_pointer(ctx: &eframe::egui::Context) {
     #[cfg(windows)]
-    POINTER_HIDDEN.store(hidden, Ordering::Relaxed);
+    if ctx.input(|i| i.pointer.has_pointer()) {
+        POINTER_HIDDEN.store(ctx.output(|o| o.cursor_icon == eframe::egui::CursorIcon::None), Ordering::Relaxed);
+    }
     #[cfg(not(windows))]
-    let _ = hidden;
+    let _ = ctx;
+}
+
+/// Kiln's main window, whose window class its popped-out windows share.
+#[cfg(windows)]
+static MAIN_WINDOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Windows: popped-out windows get the same subclass as the main one. eframe hands out no handle for them, so
+/// they are found among this thread's windows by class. Elsewhere nothing.
+pub fn watch_popped() {
+    #[cfg(windows)]
+    // SAFETY: the callback only reads a window's class and subclasses this thread's own windows.
+    unsafe {
+        use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+        use windows_sys::Win32::UI::WindowsAndMessaging::EnumThreadWindows;
+        EnumThreadWindows(GetCurrentThreadId(), Some(watch_like_main), 0);
+    }
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn watch_like_main(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    _: windows_sys::Win32::Foundation::LPARAM,
+) -> windows_sys::core::BOOL {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let class = |w| {
+        let mut name = [0u16; 64];
+        // SAFETY: the call writes at most `name.len()` units.
+        unsafe { GetClassNameW(w, name.as_mut_ptr(), name.len() as i32) };
+        name
+    };
+    if class(hwnd) == class(MAIN_WINDOW.load(Ordering::Relaxed) as _) {
+        // SAFETY: a live window of this thread; subclassing it twice with the same id changes nothing.
+        unsafe { windows_sys::Win32::UI::Shell::SetWindowSubclass(hwnd, Some(on_pen), PEN_SUBCLASS, 0) };
+    }
+    1
 }
 
 /// Windows: Kiln's window reads the tilt of each pen message (winit reads only the pressure). Elsewhere nothing.
@@ -336,11 +373,15 @@ pub fn watch(window: &impl eframe::wgpu::rwh::HasWindowHandle) {
     use eframe::wgpu::rwh::RawWindowHandle;
     let Ok(handle) = window.window_handle() else { return };
     let RawWindowHandle::Win32(h) = handle.as_raw() else { return };
+    MAIN_WINDOW.store(h.hwnd.get() as usize, Ordering::Relaxed);
     // SAFETY: the handle is Kiln's own live window, and `on_pen` only calls Win32 functions.
     unsafe {
-        windows_sys::Win32::UI::Shell::SetWindowSubclass(h.hwnd.get() as _, Some(on_pen), 0x4b50454e, 0);
+        windows_sys::Win32::UI::Shell::SetWindowSubclass(h.hwnd.get() as _, Some(on_pen), PEN_SUBCLASS, 0);
     }
 }
+
+#[cfg(windows)]
+const PEN_SUBCLASS: usize = 0x4b50454e;
 
 #[cfg(windows)]
 unsafe extern "system" fn on_pen(

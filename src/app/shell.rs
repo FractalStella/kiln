@@ -614,7 +614,7 @@ impl eframe::App for Shell {
         self.frame_stats.frame(ui.ctx(), frame.info().cpu_usage, &self.rs.adapter, lift);
         // Everything after the module (Kiln's own windows) counts for Kiln, not for the module under it.
         crate::ui::usage::collect(ui.ctx(), crate::ui::usage::KILN);
-        crate::platform::tablet::hide_pointer(ui.ctx().output(|o| o.cursor_icon == egui::CursorIcon::None));
+        crate::platform::tablet::hide_pointer(ui.ctx());
     }
 }
 
