@@ -25,6 +25,15 @@ fn collect<'a>(nodes: &'a [ImpNode], out: &mut Vec<&'a ImpNode>) {
         }
     }
 }
+/// The name of the hidden layer `union_alpha` adds after a folder that layers are clipped to starts with this.
+const BASE: &str = "Clip base: ";
+
+/// Whether `n` is that stand-in for the folder right before it. A program that can clip to a folder leaves it out.
+pub fn is_base_of_folder(before: Option<&ImpNode>, n: &ImpNode) -> bool {
+    matches!(before, Some(ImpNode::Group { .. })) && matches!(n, ImpNode::Layer { name, hidden: true, .. } if name.starts_with(BASE))
+}
+
+/// A hidden layer with the joined shape of a folder's contents, for a program that clips to layers only.
 pub fn union_alpha(kids: &[ImpNode], name: &str) -> Option<ImpNode> {
     let mut ls = vec![];
     collect(kids, &mut ls);
@@ -76,7 +85,7 @@ pub fn union_alpha(kids: &[ImpNode], name: &str) -> Option<ImpNode> {
         rgba[i * 4 + 3] = (c * 255.0).round() as u8;
     }
     Some(ImpNode::Layer {
-        name: format!("Clip base: {name}"),
+        name: format!("{BASE}{name}"),
         opacity: 1.0,
         hidden: true,
         blend: Blend::Normal,

@@ -99,6 +99,9 @@ jobs:
   # The Linux engine built on GitHub, and every test against it (.github/workflows/engine_tests.yml).
   test:
     needs: prepare
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/engine_tests.yml
     with:
       group: all
