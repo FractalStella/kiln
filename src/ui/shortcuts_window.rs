@@ -157,14 +157,7 @@ impl KeyEditor {
 
     /// Takes the next key press as the new keys of `action`.
     fn take(&mut self, ctx: &egui::Context, tab: &str, action: &Action) {
-        let pressed = ctx.input_mut(|i| {
-            let at = i.events.iter().position(|e| matches!(e, egui::Event::Key { pressed: true, repeat: false, .. }))?;
-            match i.events.remove(at) {
-                egui::Event::Key { key, modifiers, .. } => Some((key, modifiers)),
-                _ => None,
-            }
-        });
-        let Some((key, modifiers)) = pressed else { return };
+        let Some((key, modifiers)) = keymap::take_recorded(ctx, action.held) else { return };
         self.waiting = None;
         if key == Key::Escape {
             return;

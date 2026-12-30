@@ -104,10 +104,27 @@ pub fn label(keys: &KeyboardShortcut) -> String {
     if mods.is_empty() { key.to_string() } else { format!("{mods}+{key}") }
 }
 
+fn is_modifier(key: Key) -> bool {
+    use Key::{AltLeft, AltRight, ControlLeft, ControlRight, ShiftLeft, ShiftRight, SuperLeft, SuperRight};
+    matches!(key, ShiftLeft | ShiftRight | ControlLeft | ControlRight | AltLeft | AltRight | SuperLeft | SuperRight)
+}
+
+/// `from_text` for keys read back from disk. A modifier on its own counts only with `alone`: beta 44 saved one for every
+/// combination that was recorded, and those are not the user's choice.
+pub fn from_saved(text: &str, alone: bool) -> Option<KeyboardShortcut> {
+    from_text(text).filter(|k| alone || !is_modifier(k.logical_key))
+}
+
+/// The user's saved choice for `action`, as text ("" for no keys).
+fn choice(tab: &str, action: &Action) -> Option<String> {
+    let text = choices().as_ref().and_then(|all| all.get(tab)).and_then(|t| t.get(action.id)).cloned()?;
+    (action.held || from_text(&text).is_none_or(|k| !is_modifier(k.logical_key))).then_some(text)
+}
+
 /// The keys that run `action` in the tab `tab`: the user's choice, else the action's own.
 pub fn keys(tab: &str, action: &Action) -> Option<KeyboardShortcut> {
-    match choices().as_ref().and_then(|all| all.get(tab)).and_then(|t| t.get(action.id)) {
-        Some(text) => from_text(text),
+    match choice(tab, action) {
+        Some(text) => from_text(&text),
         None => action.keys,
     }
 }
@@ -147,7 +164,7 @@ pub fn menu_label(tab: &str, action: &Action) -> String {
 
 /// True when the user changed the action's keys.
 pub fn is_changed(tab: &str, action: &Action) -> bool {
-    choices().as_ref().and_then(|all| all.get(tab)).is_some_and(|t| t.contains_key(action.id))
+    choice(tab, action).is_some()
 }
 
 /// Gives the action other keys (None: no keys) and saves. Keys equal to the default forget the choice.
@@ -186,6 +203,21 @@ pub fn reserved_for(keys: &KeyboardShortcut) -> Option<&'static str> {
     // Compared as text: a pressed Ctrl sets both `ctrl` and `command`, a written one only `command`.
     let text = to_text(keys);
     RESERVED.iter().find(|(m, k, _)| to_text(&KeyboardShortcut::new(*m, *k)) == text).map(|(.., what)| *what)
+}
+
+/// Takes the press that a key recorder waits for. Ctrl, Alt and Shift send presses of their own, before the key they
+/// are held with: unless `alone` (a key that is held down), those are passed over, or every combination would be
+/// recorded as its first modifier.
+pub fn take_recorded(ctx: &egui::Context, alone: bool) -> Option<(Key, Modifiers)> {
+    ctx.input_mut(|i| {
+        let wanted =
+            |e: &egui::Event| matches!(e, egui::Event::Key { key, pressed: true, repeat: false, .. } if alone || !is_modifier(*key));
+        let at = i.events.iter().position(wanted)?;
+        match i.events.remove(at) {
+            egui::Event::Key { key, modifiers, .. } => Some((key, modifiers)),
+            _ => None,
+        }
+    })
 }
 
 /// Takes a press of `key` with exactly `mods`, by the modifiers of the press itself: on a slow frame Ctrl is up again

@@ -25,7 +25,12 @@ fn a_key_is_changed_on_the_page() {
         .with_size(egui::vec2(760.0, 4000.0))
         .with_context_setup(|ctx| theme::apply(ctx))
         .allow_missing_glyphs()
-        .build_ui(move |ui| keys.ui(ui));
+        // As `modules::show_tab` draws a tab: it once hid every key from the page while it waited for one.
+        .build_ui(move |ui| {
+            let swapped = crate::ui::key_list::swap_in(ui.ctx(), &[]);
+            keys.ui(ui);
+            swapped.put_back(ui.ctx());
+        });
     h.run_steps(4);
     h.get_by_label(&format!("Keys of {}", action.label)).click();
     h.run_steps(2);

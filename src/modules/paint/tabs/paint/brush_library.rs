@@ -105,8 +105,11 @@ impl Paint {
             .into_iter()
             .cloned()
             .collect();
+        let query = view.query.clone();
         let mode = self.brush_header(ui, &mut view, &all, &shelf, &mine);
-        let act = self.tiles(ui, &view, mode, &shown, searching);
+        // A new search (or a cleared one) is a new list, read from its top (QA-0282).
+        let top = view.query != query;
+        let act = self.tiles(ui, &view, mode, &shown, searching, top);
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
@@ -149,6 +152,8 @@ impl Paint {
             let list_h = ui.ctx().content_rect().height() - 2.0 * size::HEADER;
             crate::theme::kit::ComboBox::from_id_salt("paint_brush_category")
                 .width(CATEGORY_W)
+                // A long kind's name is shortened, so the drop-down never grows over the search field.
+                .truncate()
                 .height(list_h)
                 .selected_text(cat.name())
                 .show_ui(ui, |ui| {
@@ -184,8 +189,8 @@ impl Paint {
         mode
     }
 
-    /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results.
-    fn tiles(&mut self, ui: &mut egui::Ui, view: &View, mode: ListMode, shown: &[Brush], searching: bool) -> Option<Act> {
+    /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results. `top` scrolls back up.
+    fn tiles(&mut self, ui: &mut egui::Ui, view: &View, mode: ListMode, shown: &[Brush], searching: bool, top: bool) -> Option<Act> {
         let ctx = ui.ctx().clone();
         let mut act = None;
         let mut budget = PREVIEWS_PER_FRAME;
@@ -199,7 +204,11 @@ impl Paint {
             crate::theme::empty_state(ui, rect, title, body, &[]);
             return None;
         }
-        egui::ScrollArea::vertical().id_salt("paint_library_tiles").auto_shrink([false, false]).show(ui, |ui| {
+        let mut scroll = egui::ScrollArea::vertical().id_salt("paint_library_tiles").auto_shrink([false, false]);
+        if top {
+            scroll = scroll.vertical_scroll_offset(0.0);
+        }
+        scroll.show(ui, |ui| {
             let room = ui.available_width();
             let list_view::Cells { cols, cell } = list_view::cells(mode, room, size::GAP_M);
             let grid = mode == ListMode::Tiles;

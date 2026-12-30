@@ -10,11 +10,11 @@ fn the_mode_menu_offers_every_blend_mode_once() {
 #[test]
 fn the_line_under_a_name_says_how_the_layer_shows() {
     let mut s = layers::Stack::default();
-    assert_eq!(look_line(&s.list[0]).0, "Normal");
+    assert_eq!(look_line(&s.list[0]).0, "100 % Normal");
     (s.list[0].mode, s.list[0].opacity) = (1, 0.6);
-    assert_eq!(look_line(&s.list[0]).0, "Multiply · 60 %");
+    assert_eq!(look_line(&s.list[0]).0, "60 % Multiply");
     (s.list[0].mode, s.list[0].opacity, s.list[0].folder) = (0, 1.0, true);
-    assert_eq!(look_line(&s.list[0]).0, "Pass through");
+    assert_eq!(look_line(&s.list[0]).0, "100 % Pass through");
 }
 
 #[test]

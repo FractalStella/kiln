@@ -47,20 +47,15 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
 pub(super) const FAMILIES: [&[&str]; 6] = [
     &["colour", PALETTES, super::drops::GRADIENT],
     &["brushes"],
-    &["layers", "history", "navigator", "fill", "effects"],
-    &["preview", "timelapse"],
+    &["layers", "history", "navigator", "timelapse", "fill", "effects"],
+    &["preview"],
     &[super::quick_panel::PANEL],
     &[super::frames_ui::PANEL],
 ];
 
-/// Families by their index in FAMILIES, for the height shares.
-const BRUSHES: usize = 1;
 /// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
 /// out; its row in the Docks menu is the one way to open it.
 pub(super) const FRAMES: usize = 5;
-/// A column's height shares (the rest get 1). In a column too short for all of them the least share folds first
-/// (`host::open_order`): Brushes, a click away while Colour and Layers stay open.
-const BRUSHES_SHARE: f32 = 0.95;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DOCK_TOOLS;
 
@@ -68,32 +63,21 @@ fn family(k: usize) -> Node {
     Node::tabs(FAMILIES[k])
 }
 
-fn column(nodes: Vec<Node>, shares: &[f32]) -> Node {
+fn column(nodes: Vec<Node>) -> Node {
     if nodes.len() == 1 {
         return nodes.into_iter().next().unwrap_or(Node::tabs(&[]));
     }
-    let kids = nodes.into_iter().enumerate().map(|(i, n)| (shares.get(i).copied().unwrap_or(1.0), n)).collect();
-    let mut node = Node::Split { axis: Axis::Column, kids };
-    if let Node::Split { kids, .. } = &mut node {
-        let sum: f32 = kids.iter().map(|k| k.0).sum();
-        kids.iter_mut().for_each(|k| k.0 /= sum);
-    }
-    node
+    Node::split(Axis::Column, nodes)
 }
 
 /// A tree from left and right columns of families (indices into FAMILIES), floats and the families hidden.
 fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden: &[usize]) -> Tree {
     let mut t = Tree::default();
-    let share = |k: usize| match k {
-        BRUSHES => BRUSHES_SHARE,
-        _ => 1.0,
-    };
-    let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| share(*k)).collect() };
     if !left.is_empty() {
-        t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), crate::theme::size::DOCK_TOOLS.default);
+        t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect()), crate::theme::size::DOCK_TOOLS.default);
     }
     if !right.is_empty() {
-        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect(), &shares(right)), crate::theme::size::DOCK_SIDE.default);
+        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect()), crate::theme::size::DOCK_SIDE.default);
     }
     for (k, at) in floats {
         t.floats.push(Float { node: family(*k), rect: [at[0], at[1], crate::theme::size::DOCK_TOOLS.default, crate::theme::size::CARD_H] });
@@ -102,10 +86,18 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
     t
 }
 
-/// The mockup's layout (paint-redesign/docks/docks_after_1600.png): one right column of Colour, Brushes and Layers;
-/// the Game preview family, Quick access and Frames start hidden and come back from the Docks menu.
+/// The tabs of the lower dock in the default layout, Layers in front.
+const LOWER_TABS: [&str; 7] = ["layers", "brushes", "history", "navigator", "timelapse", "fill", "effects"];
+
+/// One right column of two docks (owner, 2026-12-30: four packed it at 150 %): Colour, and under it everything else
+/// as tabs. The Game preview, Quick access and Frames start hidden and come back from the Docks menu.
 pub(super) fn default_tree() -> Tree {
-    layout(&[], &[0, 1, 2], &[], &[3, 4, FRAMES])
+    let mut t = Tree::default();
+    let dock = column(vec![family(0), Node::tabs(&LOWER_TABS)]);
+    t.set_edge(Side::Right, dock, crate::theme::size::DOCK_SIDE.default);
+    let hidden = ["preview", FAMILIES[4][0], FAMILIES[FRAMES][0]];
+    t.hidden = hidden.iter().map(|p| p.to_string()).collect();
+    t
 }
 
 fn preset(name: &str, layout: Layout) -> Workspace {
@@ -154,14 +146,18 @@ fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
 
 /// Puts `panel` back where its family is (as a tab of the family's first shown panel), or on the right when none is.
 fn bring_back(t: &mut Tree, panel: &str) {
-    let family = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]);
+    let mut family = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]).to_vec();
+    // With none of its family left, a tab of the lower dock goes back to the others there, not into a dock of its own.
+    if LOWER_TABS.contains(&panel) {
+        family.extend(LOWER_TABS);
+    }
     // The frames are a strip: they go along the bottom.
     let (home, size) = if panel == super::frames_ui::PANEL {
         (Side::Bottom, crate::theme::size::DOCK_BOTTOM.default)
     } else {
         (Side::Right, crate::theme::size::DOCK_SIDE.default)
     };
-    t.bring_back(panel, family, home, size);
+    t.bring_back(panel, &family, home, size);
 }
 
 /// A layout kept by an older Kiln has never heard of Palettes: it, Gradients and the Navigator then get their tabs,
@@ -242,8 +238,10 @@ const LEAST_LIST_ROWS: f32 = 3.0;
 const LEAST_BRUSH_ROWS: f32 = 6.0;
 /// In a column too short for every dock, few brushes in view beat a folded list.
 const TIGHT_BRUSH_ROWS: f32 = 3.0;
-/// The fixed rows above the Layers list: blend and opacity, then the switches.
+/// The fixed rows above the Layers list: blend and opacity, then the switches. The actions row is `size::FOOTER`.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
+/// The lines of the Timelapse dock that stay in view at its least.
+const TIMELAPSE_ROWS: f32 = 3.0;
 /// The History hint above its list, in rows.
 const HISTORY_HINT_ROWS: f32 = 1.0;
 
@@ -317,6 +315,8 @@ impl Content for Bodies<'_, '_, '_> {
             "layers" => layers_body(LEAST_LIST_ROWS),
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
             "brushes" => brushes_body(LEAST_BRUSH_ROWS),
+            // The canvas name, the record buttons and the frame count, which a header's height cut off.
+            "timelapse" => size::ROW * TIMELAPSE_ROWS,
             // The set picker and two rows of buttons.
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),

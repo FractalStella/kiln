@@ -578,7 +578,7 @@ fn interact(
 fn pointer_in(ui: &Ui) -> Option<Pos2> {
     // egui forgets a transform that changes nothing.
     let to_graph = ui.ctx().layer_transform_from_global(ui.layer_id()).unwrap_or(egui::emath::TSTransform::IDENTITY);
-    ui.input(|i| i.pointer.latest_pos()).map(|p| to_graph * p)
+    ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer)).map(|p| to_graph * p)
 }
 
 /// A flow graph's wire takes a bend where it is dragged. `pointer` is there only where a wire may be taken.

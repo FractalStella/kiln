@@ -487,6 +487,8 @@ pub struct Paint {
     start: Instant,
     ev_cursor: u64,
     spring: Option<(Tool, Instant, bool)>,
+    /// The tip being sized by its held key (`cursor.rs`).
+    hold: Option<cursor::HoldSize>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
     cursor_tool: String,
     tool_flash: Option<Instant>,
@@ -616,7 +618,8 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let rename = crate::theme::rename_key(ui.ctx());
+        // Not while a pinned brush waits for keys: F2 is then one of them.
+        let rename = self.brushes.pin_recording.is_none() && crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
@@ -709,11 +712,7 @@ impl Tab for Paint {
         match empty {
             Some(0) => self.new_dialog(cx),
             Some(input::START_PASTE) => self.canvas_from_clipboard(cx),
-            Some(_) => crate::ui::files::pick("paint_img", || {
-                crate::ui::files::Dialog::new()
-                    .add_filter("Images", &crate::imgfmt::EXTS)
-                    .add_filter("Layered images", file_formats::LAYERED)
-            }),
+            Some(_) => import_menu::pick(import_menu::PICK_CANVAS),
             None => {}
         }
         self.run_links(cx, &mut doc);

@@ -87,6 +87,14 @@ impl Shell {
             }
             h = mix64(h, self.tab_fp[i]);
         }
+        // Every file saves the shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
+        // The checkers a new model or level adds by itself are not work.
+        use std::hash::{Hash, Hasher};
+        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+            let mut one = std::collections::hash_map::DefaultHasher::new();
+            (t.id, t.rev, &t.name).hash(&mut one);
+            h = mix64(h, one.finish());
+        }
         h
     }
 

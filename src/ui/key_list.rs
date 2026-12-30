@@ -161,12 +161,11 @@ fn heard(lists: &[&KeyList], pressed: &KeyboardShortcut) -> Heard {
 pub struct Swapped {
     modifiers: Option<Modifiers>,
     keys_down: Option<HashSet<Key>>,
-    kept: Vec<Event>,
 }
 
 impl Swapped {
     pub fn put_back(self, ctx: &Context) {
-        if self.modifiers.is_none() && self.keys_down.is_none() && self.kept.is_empty() {
+        if self.modifiers.is_none() && self.keys_down.is_none() {
             return;
         }
         ctx.input_mut(|i| {
@@ -176,21 +175,17 @@ impl Swapped {
             if let Some(keys) = self.keys_down {
                 i.keys_down = keys;
             }
-            i.events.extend(self.kept);
         });
     }
 }
 
 /// Before drawing a tab whose lists are `lists`: turns the keys the user chose into the ones the tab's code looks for.
-/// While the F1 window records new keys the tab sees none.
+/// While new keys are being recorded nothing is changed or hidden: the recorder is the tab itself (Settings > Keys, a
+/// pinned brush in Paint), so it needs the press as it was made. The shell runs no action then.
 pub fn swap_in(ctx: &Context, lists: &'static [&'static KeyList]) -> Swapped {
     *NOW.lock().unwrap_or_else(|e| e.into_inner()) = lists;
     let mut out = Swapped::default();
     if super::shortcuts_window::recording(ctx) {
-        out.kept = ctx.input_mut(|i| {
-            i.raw.events.retain(|e| !matches!(e, Event::Key { .. }));
-            i.events.extract_if(.., |e| matches!(e, Event::Key { .. })).collect()
-        });
         return out;
     }
     // Another tab may be drawn first, in its own window: the action waits for its own.
