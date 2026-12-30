@@ -272,7 +272,12 @@ fn a_dragged_rail_that_does_not_fit_draws_each_frame_once() {
     for _ in 0..4 {
         let raw = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
         let out = ctx.run_ui(raw, |ui| {
-            rail(ui, "t", 0.0, |ui, _| (0..8).for_each(|_| drop(ui.allocate_space(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON)))), |_| {});
+            let eight = |ui: &mut egui::Ui, _: usize| {
+                for _ in 0..8 {
+                    let _ = ui.allocate_space(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON));
+                }
+            };
+            rail(ui, "t", 0.0, eight, |_| {});
         });
         assert_eq!(out.platform_output.num_completed_passes, 1);
     }
