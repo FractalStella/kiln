@@ -313,6 +313,20 @@ impl Tablet {
 /// Frames waiting for a window that is not drawing (hidden) are dropped past this many.
 const MAX_PENDING: usize = 512;
 
+/// Set while the screen being drawn hides the pointer (Paint draws its own brush cursor).
+#[cfg(windows)]
+static POINTER_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells Kiln's window whether the pointer is hidden. winit's own hiding leaves it showing on Windows, above
+/// all under a pen (its pointer messages never count as "the mouse is in the window"), so `on_pen` hides it
+/// too. Elsewhere winit is enough.
+pub fn hide_pointer(hidden: bool) {
+    #[cfg(windows)]
+    POINTER_HIDDEN.store(hidden, Ordering::Relaxed);
+    #[cfg(not(windows))]
+    let _ = hidden;
+}
+
 /// Windows: Kiln's window reads the tilt of each pen message (winit reads only the pressure). Elsewhere nothing.
 #[cfg(not(windows))]
 pub fn watch<W>(_window: &W) {}
@@ -339,8 +353,16 @@ unsafe extern "system" fn on_pen(
 ) -> windows_sys::Win32::Foundation::LRESULT {
     use windows_sys::Win32::UI::Input::Pointer::{GetPointerPenInfo, POINTER_PEN_INFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUPDATE,
+        SetCursor, HTCLIENT, PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, WM_MOUSEMOVE, WM_POINTERDOWN,
+        WM_POINTERLEAVE, WM_POINTERUPDATE, WM_SETCURSOR,
     };
+    let hidden = POINTER_HIDDEN.load(Ordering::Relaxed);
+    // The low word of lparam is the hit test: the title bar and the borders keep their pointer.
+    if hidden && msg == WM_SETCURSOR && (lparam & 0xffff) as u32 == HTCLIENT {
+        // SAFETY: a null cursor means none; nothing is borrowed.
+        unsafe { SetCursor(std::ptr::null_mut()) };
+        return 1;
+    }
     match msg {
         WM_POINTERDOWN | WM_POINTERUPDATE => {
             // The pointer id is the low word of wparam (GET_POINTERID_WPARAM). Not a pen: the call fails.
@@ -368,7 +390,13 @@ unsafe extern "system" fn on_pen(
         _ => {}
     }
     // SAFETY: passes the message on unchanged to the window's own procedure (winit still reads the pressure).
-    unsafe { windows_sys::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) }
+    let result = unsafe { windows_sys::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) };
+    // A pen does not always bring a WM_SETCURSOR, so its moves hide the pointer themselves.
+    if hidden && (msg == WM_POINTERDOWN || msg == WM_POINTERUPDATE || msg == WM_MOUSEMOVE) {
+        // SAFETY: as above.
+        unsafe { SetCursor(std::ptr::null_mut()) };
+    }
+    result
 }
 
 #[cfg(target_os = "linux")]
