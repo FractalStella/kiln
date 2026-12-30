@@ -52,15 +52,17 @@ impl Mesh {
             })
             .collect()
     }
+    /// Zero for a face without any area, so that it does not bend the normals around it.
     fn face_normals(&self) -> Vec<Vec3> {
-        (0..self.face_count() as u32).into_par_iter().map(|f| self.face_normal(f)).collect()
+        (0..self.face_count() as u32).into_par_iter().map(|f| self.face_area(f).normalize_or_zero()).collect()
     }
     /// The normal at every corner, as the game gets it: smooth faces run into each other except over a sharp edge, a
     /// border, and an edge where more than two faces meet.
     pub fn corner_normals(&self) -> Vec<Vec3> {
         let faces = self.face_normals();
         let t = self.topology();
-        let mut out: Vec<Vec3> = t.corner_face.iter().map(|f| faces[*f as usize]).collect();
+        let shown = |f: Vec3| if f == Vec3::ZERO { Vec3::Y } else { f };
+        let mut out: Vec<Vec3> = t.corner_face.iter().map(|f| shown(faces[*f as usize])).collect();
         let Some(smooth) = self.layer(SMOOTH, "") else { return out };
         let sharp = self.layer(SHARP, "").unwrap_or_default();
         let is_smooth = |c: u32| smooth[t.corner_face[c as usize] as usize];

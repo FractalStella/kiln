@@ -1,8 +1,4 @@
-use super::{
-    GizmoMode,
-    camera::Cam,
-    pick::{Ray, plane_distance},
-};
+use super::{GizmoMode, camera::Cam, pick::line_plane};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use glam::{Vec2, Vec3};
 
@@ -145,9 +141,6 @@ fn line_param(p0: Vec3, dir: Vec3, o: Vec3, d: Vec3) -> f32 {
     let den = a * c - b * b;
     if den.abs() < 1e-8 { 0.0 } else { (b * e - c * dd) / den }
 }
-fn on_plane(ray: Ray, p: Vec3, n: Vec3) -> Option<Vec3> {
-    plane_distance(ray, p, n).map(|t| ray.0 + ray.1 * t)
-}
 
 #[derive(Clone, Copy)]
 pub struct Drag {
@@ -169,10 +162,10 @@ pub fn begin(mode: GizmoMode, h: Handle, v: &GView, ray: (Vec3, Vec3), mouse: Ve
     let mut d = Drag { handle: h, mode, origin: v.origin, basis: v.basis, t0: 1.0, p0: v.origin, a0: 0.0, mouse0: mouse };
     match h {
         Handle::Axis(i) => d.t0 = line_param(v.origin, v.basis[i], ray.0, ray.1),
-        Handle::Plane(n) => d.p0 = on_plane(ray, v.origin, v.basis[n]).unwrap_or(v.origin),
+        Handle::Plane(n) => d.p0 = line_plane(ray, v.origin, v.basis[n]).unwrap_or(v.origin),
         Handle::Ring(a) => {
             let n = v.basis[a];
-            if let Some(p) = on_plane(ray, v.origin, n) {
+            if let Some(p) = line_plane(ray, v.origin, n) {
                 d.a0 = ang(&d, p, a);
             }
         }
@@ -188,7 +181,7 @@ pub fn update(d: &Drag, ray: (Vec3, Vec3), mouse: Vec2, snap: f32) -> Option<Del
             Some(Delta::Translate(d.basis[i] * t))
         }
         (GizmoMode::Translate, Handle::Plane(n)) => {
-            let p = on_plane(ray, d.origin, d.basis[n])?;
+            let p = line_plane(ray, d.origin, d.basis[n])?;
             let mut dl = p - d.p0;
             if snap > 0.0 {
                 let (i, j) = plane_axes(n);
@@ -198,7 +191,7 @@ pub fn update(d: &Drag, ray: (Vec3, Vec3), mouse: Vec2, snap: f32) -> Option<Del
             Some(Delta::Translate(dl))
         }
         (GizmoMode::Rotate, Handle::Ring(a)) => {
-            let p = on_plane(ray, d.origin, d.basis[a])?;
+            let p = line_plane(ray, d.origin, d.basis[a])?;
             let mut da = crate::util::geom::short_turn(ang(d, p, a) - d.a0);
             if snap > 0.0 {
                 let s = 15f32.to_radians();

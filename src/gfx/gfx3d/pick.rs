@@ -163,7 +163,13 @@ impl MeshBvh {
         })
     }
 }
+/// How far along the ray it meets the triangle, in front of its start.
 pub fn tri_hit(t: &[Vec3; 3], o: Vec3, d: Vec3) -> Option<f32> {
+    line_triangle((o, d), t, 0.0).filter(|t| *t > 1e-6)
+}
+/// The same, also behind its start, and as much beside the triangle as `slack`, a share of its size: rays that must not
+/// slip through between two triangles.
+pub fn line_triangle((o, d): Ray, t: &[Vec3; 3], slack: f32) -> Option<f32> {
     let e1 = t[1] - t[0];
     let e2 = t[2] - t[0];
     let p = d.cross(e2);
@@ -174,22 +180,22 @@ pub fn tri_hit(t: &[Vec3; 3], o: Vec3, d: Vec3) -> Option<f32> {
     let inv = 1.0 / det;
     let s = o - t[0];
     let u = s.dot(p) * inv;
-    if !(0.0..=1.0).contains(&u) {
+    if !(-slack..=1.0 + slack).contains(&u) {
         return None;
     }
     let q = s.cross(e1);
     let v = d.dot(q) * inv;
-    if v < 0.0 || u + v > 1.0 {
-        return None;
-    }
-    let tt = e2.dot(q) * inv;
-    if tt > 1e-6 { Some(tt) } else { None }
+    (v >= -slack && u + v <= 1.0 + slack).then(|| e2.dot(q) * inv)
 }
 
 /// How far along the ray the plane through `p` lies, also behind its start.
 pub fn plane_distance((o, d): Ray, p: Vec3, n: Vec3) -> Option<f32> {
     let den = d.dot(n);
     (den.abs() >= 1e-7).then(|| (p - o).dot(n) / den)
+}
+/// Where the ray meets the plane through `p`, also behind its start.
+pub fn line_plane(ray: Ray, p: Vec3, n: Vec3) -> Option<Vec3> {
+    plane_distance(ray, p, n).map(|t| ray.0 + ray.1 * t)
 }
 /// Where the ray meets the plane through `p`, in front of its start.
 pub fn ray_plane(ray: Ray, p: Vec3, n: Vec3) -> Option<Vec3> {

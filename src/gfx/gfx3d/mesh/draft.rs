@@ -38,13 +38,10 @@ impl Origin {
             _ => Origin::Mix(parts.into_iter().map(|(i, s)| (i, s / whole)).collect()),
         }
     }
-    /// The middle of several.
+    /// The middle of several. New ones do not count.
     pub fn middle<'a>(of: impl IntoIterator<Item = &'a Origin>) -> Origin {
-        let mut out = Origin::New;
-        for (k, o) in of.into_iter().enumerate() {
-            out = if k == 0 { o.clone() } else { out.toward(o, 1.0 / (k + 1) as f32) };
-        }
-        out
+        let known = of.into_iter().filter(|o| **o != Origin::New);
+        known.zip(1u16..).fold(Origin::New, |sum, (o, count)| sum.toward(o, 1.0 / f32::from(count)))
     }
 }
 
@@ -68,6 +65,8 @@ pub struct Draft<'a> {
     old: &'a Mesh,
     points: Vec<(Vec3, Origin)>,
     gone: HashSet<u32>,
+    /// Points that stay even when nothing is left on them.
+    kept: HashSet<u32>,
     faces: Vec<Face>,
     /// Edges that stay without a face.
     loose: HashSet<Edge>,
@@ -88,6 +87,7 @@ impl<'a> Draft<'a> {
             old,
             points: (0u32..).zip(old.points()).map(|(i, p)| (*p, Origin::Same(i))).collect(),
             gone: HashSet::new(),
+            kept: HashSet::new(),
             faces: vec![Face::Kept; old.face_count()],
             loose: alone.map(|(_, e)| *e).collect(),
             edge_from: HashMap::new(),
@@ -107,6 +107,10 @@ impl<'a> Draft<'a> {
     pub fn copy_point(&mut self, p: u32) -> u32 {
         let (at, from) = self.points[p as usize].clone();
         self.add_point(at, from)
+    }
+    /// Keeps a point even when it loses its last face and edge.
+    pub fn keep_point(&mut self, p: u32) {
+        self.kept.insert(p);
     }
     /// Takes away a point with the faces and edges on it.
     pub fn remove_point(&mut self, p: u32) {
@@ -184,7 +188,7 @@ impl<'a> Draft<'a> {
         new
     }
 
-    /// The changed mesh. A point that lost its last face and edge goes; one that never had any stays.
+    /// The changed mesh. A point that lost its last face and edge goes, unless it is to be kept; one that never had any stays.
     pub fn finish(self) -> Finished {
         let old = self.old;
         let count = self.points.len();
@@ -213,7 +217,7 @@ impl<'a> Draft<'a> {
         let had_an_edge = |p: u32| p < old_count && !old.topology().point_edges.row(p).is_empty();
         let (mut points, mut point_from, mut place) = (vec![], vec![], vec![None; count]);
         for (p, (at, from)) in (0u32..).zip(self.points) {
-            if self.gone.contains(&p) || (!used[p as usize] && had_an_edge(p)) {
+            if self.gone.contains(&p) || (!used[p as usize] && had_an_edge(p) && !self.kept.contains(&p)) {
                 continue;
             }
             place[p as usize] = Some(points.len() as u32);

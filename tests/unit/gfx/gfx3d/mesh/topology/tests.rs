@@ -49,3 +49,15 @@ fn connected_parts() {
     assert_eq!(m.linked([6]), [5, 6]);
     assert_eq!(m.linked([4]), [4]);
 }
+#[test]
+fn a_loop_does_not_turn_onto_a_border_or_a_loose_edge() {
+    // Three faces around point 4 of a two by two grid's middle: the way in from 1 has no way on.
+    let points = grid(2, 2).points().to_vec();
+    let (m, _) = Mesh::new(points.clone(), &[], [[0, 3, 4, 1], [1, 4, 5, 2], [3, 6, 7, 4]]);
+    let inside = m.edge_between(1, 4).unwrap();
+    assert_eq!(m.edge_loop(inside), [inside]);
+    // Three faces that close around point 0, with a loose edge on it.
+    let (m, _) = Mesh::new(points, &[(0, 8)], [[0, 1, 2], [0, 2, 3], [0, 3, 1]]);
+    let inside = m.edge_between(0, 1).unwrap();
+    assert_eq!(m.edge_loop(inside), [inside]);
+}

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 /// What Delete takes away, as Blender's menu names it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Delete {
-    /// Points, with the edges and faces on them. The other edges of those faces stay.
+    /// Points, with the edges and faces on them. Everything else stays.
     Points,
     /// Edges, with the faces on them, and points left alone. The other edges of those faces stay.
     Edges,
@@ -35,6 +35,7 @@ impl Mesh {
                 for &p in chosen {
                     self.point_faces(p).for_each(|f| open(&mut draft, f));
                     draft.remove_point(p);
+                    self.neighbours(p).for_each(|n| draft.keep_point(n));
                 }
             }
             Delete::Edges => {
@@ -63,12 +64,18 @@ impl Mesh {
             .flat_map(|&f| (0..self.face(f).len()).map(move |k| (f, k)))
             .filter(|&(f, k)| self.edge_faces(self.face_edges(f)[k]).filter(|g| chosen.contains(g)).count() == 1)
             .collect();
-        // Points on the rim get a copy that stays with the rest. Points inside go along as they are.
+        // Points on the rim, and those that something else holds too, get a copy that goes along with the faces; the
+        // old one stays with the rest. Points inside go along as they are.
+        let on_rim: HashSet<u32> = rim.iter().flat_map(|&(f, k)| [k, (k + 1) % self.face(f).len()].map(|k| self.face(f)[k])).collect();
+        let held = |p: u32| {
+            let topology = self.topology();
+            let by_face = self.point_faces(p).any(|f| !chosen.contains(&f));
+            by_face || topology.point_edges.row(p).iter().any(|e| topology.edge_corners.row(*e).is_empty())
+        };
         let mut lifted: HashMap<u32, u32> = HashMap::new();
-        for &(f, k) in &rim {
-            let face = self.face(f);
-            for p in [face[k], face[(k + 1) % face.len()]] {
-                lifted.entry(p).or_insert_with(|| draft.copy_point(p));
+        for &p in ordered.iter().flat_map(|f| self.face(*f)) {
+            if !lifted.contains_key(&p) && (on_rim.contains(&p) || held(p)) {
+                lifted.insert(p, draft.copy_point(p));
             }
         }
         for &f in &ordered {

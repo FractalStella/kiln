@@ -101,7 +101,7 @@ impl Mesh {
         let around = self.topology().point_edges.row(point);
         let mut next = if self.is_border(edge) {
             around.iter().copied().filter(|e| *e != edge && self.is_border(*e)).collect::<Vec<_>>()
-        } else if around.len() == 4 {
+        } else if around.len() == 4 && around.iter().all(|e| self.topology().edge_corners.row(*e).len() == 2) {
             let beside: Vec<u32> = self.edge_faces(edge).collect();
             around.iter().copied().filter(|e| *e != edge && !self.edge_faces(*e).any(|f| beside.contains(&f))).collect()
         } else {

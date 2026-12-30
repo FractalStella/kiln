@@ -92,3 +92,11 @@ fn a_ray_meets_a_plane_only_in_front() {
     assert_eq!(plane_distance(down, Vec3::Y * 3.0, Vec3::Y), Some(-1.0));
     assert_eq!(plane_distance(down, Vec3::ZERO, Vec3::X), None);
 }
+#[test]
+fn a_line_meets_a_triangle_behind_it_and_a_little_beside() {
+    let t = [Vec3::ZERO, Vec3::X, Vec3::Z];
+    let up = |x: f32| (Vec3::new(x, 1.0, 0.5), Vec3::Y);
+    assert_eq!(line_triangle(up(0.25), &t, 0.0), Some(-1.0));
+    assert_eq!(tri_hit(&t, up(0.25).0, Vec3::Y), None);
+    assert_eq!((line_triangle(up(-5e-6), &t, 0.0), line_triangle(up(-5e-6), &t, 1e-5)), (None, Some(-1.0)));
+}

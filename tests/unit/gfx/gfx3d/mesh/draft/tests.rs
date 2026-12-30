@@ -77,3 +77,8 @@ fn points_go_with_their_last_face_but_lone_ones_stay() {
     assert_eq!(done.points, [Some(0), Some(1), None, Some(2), Some(3), None, Some(4)]);
     assert_eq!(done.faces, [Some(0), None]);
 }
+#[test]
+fn the_middle_leaves_out_what_is_new() {
+    let half = Origin::Mix(vec![(1, 0.5), (2, 0.5)]);
+    assert_eq!(Origin::middle([&Origin::Same(1), &Origin::New, &Origin::Same(2)]), half);
+}

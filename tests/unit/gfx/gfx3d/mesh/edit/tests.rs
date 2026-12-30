@@ -55,3 +55,28 @@ fn a_point_inside_goes_along_without_a_copy() {
     assert_eq!(done.points[4], Some(4));
     sound(&done.mesh);
 }
+#[test]
+fn deleting_points_leaves_the_others() {
+    let (m, _) = Mesh::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, Vec3::ONE], &[(3, 4)], [[0, 1, 2]]);
+    assert_eq!(sizes(&m.delete(Delete::Points, &[0, 1, 3]).mesh), (2, 0, 0));
+}
+#[test]
+fn an_extrusion_leaves_everything_else_where_it_is() {
+    // Three faces on the edge from 0 to 1, of which two go up.
+    let fan = vec![Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, Vec3::NEG_Z];
+    let (m, _) = Mesh::new(fan, &[], [[0, 1, 2], [1, 0, 3], [0, 1, 4]]);
+    let done = m.extrude_faces(&[0, 1]);
+    sound(&done.mesh);
+    let points = |f: usize| done.mesh.face(done.faces[f].unwrap()).to_vec();
+    assert!(points(2).iter().all(|p| !points(0).contains(p) && !points(1).contains(p)));
+    // A loose edge from the middle of the grid.
+    let g = grid(2, 2);
+    let mut points = g.points().to_vec();
+    points.push(Vec3::NEG_Y);
+    let (m, _) = Mesh::new(points, &[(4, 9)], (0..4).map(|f| g.face(f).to_vec()));
+    let done = m.extrude_faces(&[0, 1, 2, 3]);
+    sound(&done.mesh);
+    let (old, end) = (done.points[4].unwrap(), done.points[9].unwrap());
+    assert_eq!(done.mesh.neighbours(old).collect::<Vec<_>>(), [end]);
+    assert_eq!(done.mesh.point_faces(old).count(), 0);
+}
