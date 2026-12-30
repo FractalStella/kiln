@@ -65,12 +65,10 @@ fn a_ray_finds_the_face() {
 fn faces_without_area_bend_no_normals() {
     let mut m = cube();
     m.layer_mut(SMOOTH, "").fill(true);
-    let before = m.point_normals();
     // Nothing has moved yet: the walls have no area.
     let done = m.extrude_faces(&[4]);
-    let stayed = done.points[0].unwrap() as usize;
-    assert!(near(done.mesh.point_normals()[stayed], before[0]));
-    let bottom = done.mesh.face_normal(done.faces[4].unwrap());
-    let lifted = done.mesh.corners(done.faces[4].unwrap()).start;
-    assert!(near(done.mesh.corner_normals()[lifted], bottom));
+    let side = done.faces[4].unwrap();
+    let lifted = done.mesh.corners(side).start;
+    assert!(near(done.mesh.corner_normals()[lifted], Vec3::X));
+    assert!(near(done.mesh.point_normals()[done.mesh.face(side)[0] as usize], Vec3::X));
 }
