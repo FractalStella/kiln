@@ -261,3 +261,11 @@ fn a_clip_to_a_folder_is_kept_without_the_stand_in_layer_and_clip_files_count_as
     assert_eq!(s.clip_base_of(2), Some(1));
     assert!(is_layered(std::path::Path::new("a.CLIP")));
 }
+
+#[test]
+fn the_import_file_window_shows_layered_files_beside_pictures() {
+    let types = super::super::import_menu::openable();
+    for ext in ["png", "psd", "psb", "clip"] {
+        assert!(types.contains(&ext), "{ext}");
+    }
+}
