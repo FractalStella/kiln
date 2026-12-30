@@ -14,8 +14,10 @@ use kiln_project::project::Project;
 use kiln_settings::folders::Folders;
 use kiln_window::Request;
 use semver::Version;
+use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
 const SIZE: Vec2 = vec2(1366.0, 768.0);
@@ -25,10 +27,12 @@ const CTRL: Modifiers = Modifiers::COMMAND.plus(Modifiers::CTRL);
 fn start(folder: &Path, size: Vec2) -> Kiln {
     let folders = Folders::inside(folder);
     let mut kiln = common::start_with(folder, size, move |wallpapers| {
-        let (mut home, trouble) = Home::open(folders.clone(), Version::new(1, 0, 0));
+        let (home, trouble) = Home::open(folders.clone(), Version::new(1, 0, 0));
         assert!(trouble.is_none());
-        let home: DrawHome = Box::new(move |ui, kinds, kiln| home.show(ui, kinds, |_| {}, kiln));
-        Pretended { wallpapers, home: Some(home) }
+        let home = Rc::new(RefCell::new(home));
+        let same = home.clone();
+        let draw: DrawHome = Box::new(move |ui, kinds, kiln| home.borrow_mut().show(ui, kinds, |_| {}, kiln));
+        Pretended { wallpapers, home: Some(draw), go_on: Some(Box::new(move |kiln| same.borrow_mut().go_on(kiln))) }
     });
     kiln.step();
     kiln
@@ -112,7 +116,20 @@ fn a_module_is_dragged_to_its_place() {
     kiln.step();
     button(&mut kiln, to, PointerButton::Primary, false);
     assert_eq!(arranged(at.path()).pins.unwrap(), ["photo", "draw"]);
+    // Escape ends a drag.
+    let (from, to) = (place(&kiln, "Board").center(), place(&kiln, "Photo").center());
+    button(&mut kiln, from, PointerButton::Primary, true);
+    kiln.harness.event(Event::PointerMoved(to));
+    kiln.step();
+    kiln.key(Modifiers::NONE, Key::Escape);
+    button(&mut kiln, to, PointerButton::Primary, false);
+    assert_eq!(arranged(at.path()).pins.unwrap(), ["photo", "draw"]);
     assert!(kiln.window().open.all().is_empty(), "a drag opens nothing");
+    // The menu does the same as a drag.
+    pick(&mut kiln, "Photo", "Move right");
+    assert_eq!(arranged(at.path()).pins.unwrap(), ["draw", "photo"]);
+    pick(&mut kiln, "Photo", "Move left");
+    assert_eq!(arranged(at.path()).pins.unwrap(), ["photo", "draw"]);
 }
 
 #[test]
@@ -253,4 +270,103 @@ fn a_damaged_file_is_kept_and_said() {
     assert_eq!(*home.arranged(), Arranged::default());
     assert_eq!(fs::read_to_string(trouble.unwrap().1).unwrap(), "{ broken");
     _ = pretend::BOARD.id;
+}
+
+#[test]
+fn a_folder_chosen_after_going_to_a_module_still_opens() {
+    let at = tempfile::tempdir().unwrap();
+    let folder = at.path().join("Late");
+    fs::create_dir_all(&folder).unwrap();
+    let mut kiln = start(&at.path().join("kiln"), SIZE);
+    kiln.files.lock().unwrap().push(folder.clone());
+    kiln.click("Open a folder…");
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Show("team"), &ctx);
+    kiln.until("the project", |kiln| kiln.project().is_some());
+    assert_eq!(kiln.window().project().unwrap().folder, folder);
+}
+
+#[test]
+fn files_opened_last_are_there_without_a_project_and_in_the_menu() {
+    let at = tempfile::tempdir().unwrap();
+    let file = at.path().join("hero.kdraw");
+    drawing(&file, 1);
+    let mut kiln = start(&at.path().join("kiln"), SIZE);
+    assert!(!kiln.shows("Recent files"));
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Open(file), &ctx);
+    kiln.until("the file", |kiln| kiln.open.shown().is_some_and(|opened| opened.name() == "hero.kdraw"));
+    kiln.key(Modifiers::ALT, Key::Home);
+    wait(&mut kiln, "Recent files");
+    let (module, tile) = (place(&kiln, "Draw").center(), place(&kiln, "hero"));
+    button(&mut kiln, module, PointerButton::Secondary, true);
+    button(&mut kiln, module, PointerButton::Secondary, false);
+    let in_menu = kiln.harness.query_all_by_role_and_label(Role::Button, "hero").map(|node| node.rect()).find(|rect| *rect != tile);
+    let in_menu = in_menu.unwrap().center();
+    button(&mut kiln, in_menu, PointerButton::Primary, true);
+    button(&mut kiln, in_menu, PointerButton::Primary, false);
+    kiln.until("the file", |kiln| kiln.open.shown().is_some_and(|opened| opened.name() == "hero.kdraw"));
+}
+
+#[test]
+fn files_made_by_others_are_counted_when_kiln_is_in_front_again() {
+    let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
+    let mut kiln = start(&at.path().join("kiln"), SIZE);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Project(Some(moss.clone())), &ctx);
+    // Time to count that there are none.
+    for _ in 0..40 {
+        kiln.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!kiln.shows("Recent files"));
+    drawing(&moss.join("hero.kdraw"), 1);
+    for is_in_front in [false, true] {
+        kiln.harness.input_mut().focused = is_in_front;
+        kiln.step();
+    }
+    wait(&mut kiln, "hero");
+}
+
+#[test]
+fn a_file_damaged_while_kiln_runs_is_kept_and_said() {
+    let at = tempfile::tempdir().unwrap();
+    let mut kiln = start(at.path(), SIZE);
+    pick(&mut kiln, "Photo", "Pin");
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Show("team"), &ctx);
+    kiln.step();
+    fs::write(at.path().join("settings/home.json"), "{ broken by an import").unwrap();
+    kiln.key(Modifiers::ALT, Key::Home);
+    kiln.step();
+    assert!(kiln.said().contains("The old file is kept") && !kiln.shows("Pinned"));
+}
+
+#[test]
+fn a_list_of_projects_that_cannot_be_read_can_be_read_again() {
+    let at = tempfile::tempdir().unwrap();
+    let state = Folders::inside(at.path()).state;
+    let moss = Project::create(&at.path().join("Moss"), "Moss").unwrap();
+    Projects::change(&state, |list| list.add(&moss)).unwrap();
+    let list = fs::read_dir(&state).unwrap().flatten().find(|file| file.file_name().to_string_lossy().contains("projects"));
+    let (list, away) = (list.unwrap().path(), at.path().join("away"));
+    fs::rename(&list, &away).unwrap();
+    fs::create_dir(&list).unwrap();
+    let mut kiln = start(at.path(), SIZE);
+    assert!(kiln.shows("The list of projects could not be read"));
+    fs::remove_dir(&list).unwrap();
+    fs::rename(&away, &list).unwrap();
+    kiln.click("Try again");
+    wait(&mut kiln, "Moss");
+}
+
+#[test]
+fn home_with_every_module_hidden_says_how_to_go_on() {
+    let at = tempfile::tempdir().unwrap();
+    let mut kiln = start(at.path(), SIZE);
+    for name in ["Draw", "Photo", "Board", "Team", "Settings"] {
+        pick(&mut kiln, name, "Hide from Home");
+    }
+    assert!(kiln.shows_part("Every module is hidden") && !kiln.shows("Modules"));
 }

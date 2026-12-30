@@ -73,5 +73,11 @@ pub fn free(p: &Painter, rect: Rect, is_over: bool) {
     p.rect_stroke(rect, ROUND, Stroke::new(BORDER, if is_over { TEXT_MUTED } else { SEPARATOR }), StrokeKind::Inside);
     Icon::Pin.draw(p, pos2(rect.left() + gap::L + ICON / 2.0, rect.center().y), ink);
     let at = pos2(rect.left() + TEXT_AT, rect.center().y);
-    p.with_clip_rect(rect.intersect(p.clip_rect())).text(at, Align2::LEFT_CENTER, "Drag one here", FontId::proportional(size::BODY), ink);
+    p.with_clip_rect(rect.intersect(p.clip_rect())).text(
+        at,
+        Align2::LEFT_CENTER,
+        "Drag a module here",
+        FontId::proportional(size::BODY),
+        ink,
+    );
 }

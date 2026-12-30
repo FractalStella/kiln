@@ -2,12 +2,12 @@
 use crate::arranged::PINS;
 use crate::home::{Home, heading};
 use crate::tile::{Tile, free, grid};
-use crate::work::maker;
-use egui::{Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, PointerButton, Rect, Response, Ui, vec2};
+use egui::{Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, PointerButton, Rect, Response, RichText, Ui, vec2};
 use kiln_base::text::count;
 use kiln_controls::menu::{self, Item};
 use kiln_controls::section::Fold;
 use kiln_controls::{Button, keyboard, tip};
+use kiln_look::colours::TEXT_MUTED;
 use kiln_look::sizes::gap;
 use kiln_look::{Icon, State};
 use kiln_window::{Kind, Request, Requests};
@@ -38,7 +38,7 @@ impl Home {
             }
         };
         let mut lands = None;
-        let has_pins = !pins.is_empty() || there.len() > PINS;
+        let has_pins = arranged.has_row(kinds);
         if has_pins {
             heading(ui, "Pinned");
             let places = grid(ui, (pins.len() + 1).min(PINS), PINNED, PINS);
@@ -62,8 +62,13 @@ impl Home {
             }
             ui.add_space(gap::L);
         }
+        if there.is_empty() {
+            ui.label(RichText::new("Every module is hidden. Open the list below to put one back").color(TEXT_MUTED));
+            ui.add_space(gap::M);
+        }
         if !hidden.is_empty() {
             Fold::new(format!("Hidden modules ({})", hidden.len())).id("kiln_home_hidden").plain().show(ui, |ui| {
+                ui.label(RichText::new("A click puts a module back on Home").color(TEXT_MUTED));
                 ui.horizontal_wrapped(|ui| {
                     for kind in hidden {
                         if Button::new(kind.name).with_icon(kind.icon).tip("Puts it back on Home").show(ui).clicked() {
@@ -100,14 +105,23 @@ impl Home {
         if resp.clicked() {
             kiln.ask(Request::Show(kind.id));
         }
-        if resp.drag_started_by(PointerButton::Primary) {
+        if resp.drag_started_by(PointerButton::Primary) && self.arranged().has_row(kinds) {
             self.dragged = Some(kind.id);
         }
         menu::right_click(&resp, |ui| {
             if Item::new("Open").icon(kind.icon).keys(&*keys).show(ui).clicked() {
                 kiln.ask(Request::Show(kind.id));
             }
-            if pin.is_some() {
+            if let Some(place) = pin {
+                let last = self.arranged().pinned(kinds).len() - 1;
+                for (name, icon, to, why) in [
+                    ("Move left", Icon::Left, place.checked_sub(1), "It is the first one"),
+                    ("Move right", Icon::Right, (place < last).then_some(place + 1), "It is the last one"),
+                ] {
+                    if Item::new(name).icon(icon).on_if(to.is_some()).why_off(why).show(ui).clicked() {
+                        self.arrange(kiln, |arranged| arranged.pin(kind.id, to.unwrap_or(place), kinds));
+                    }
+                }
                 if Item::new("Unpin").icon(Icon::Unpin).show(ui).clicked() {
                     self.arrange(kiln, |arranged| arranged.unpin(kind.id, kinds));
                 }
@@ -126,18 +140,18 @@ impl Home {
             {
                 self.arrange(kiln, |arranged| arranged.hide(kind.id, kinds));
             }
-            let recent: Vec<PathBuf> = kiln.recent.iter().filter(|file| maker(file, &[kind]).is_some()).take(FILES).cloned().collect();
+            let recent: Vec<PathBuf> = kiln.recent.iter().filter(|file| kind.opens(file)).take(FILES).cloned().collect();
             if !recent.is_empty() {
                 ui.separator();
             }
             for file in recent {
-                let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
                 if Item::new(name).icon(Icon::History).tip(file.display().to_string()).show(ui).clicked() {
                     kiln.ask(Request::Open(file));
                 }
             }
         });
-        tip::titled(resp, kind.name, kind.about)
+        resp.on_hover_ui(|ui| tip::card(ui, kind.name, &keys, kind.about, ""))
     }
 
     /// The line under the name of a module: how many files it has in the project. None for one that can have none.

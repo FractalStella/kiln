@@ -246,7 +246,7 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 `crates/home`.
 
 - **From the left**: the projects, then the modules and the recent files. In a narrow window the projects are below.
-- **A module is pinned, in the list, or hidden**, by a right click. Up to six are pinned; they open with Ctrl+1 to Ctrl+6 and are dragged to another place. A hidden one stays in the search and in a closed list below the modules. There is no page to arrange them.
+- **A module is pinned, in the list, or hidden**, by a right click. Up to six are pinned; they open with Ctrl+1 to Ctrl+6, and are moved by dragging them or in their menu. The number on a tile stands for Ctrl and that number; its tip has the whole. A hidden one stays in the search and in a closed list below the modules. There is no page to arrange them.
 - **Everything fits at 1366 by 768** without scrolling. Tiles are one row high, and nothing on the page is bigger.
 - **Letters typed on Home** begin a search.
 - **A project shows its version of Kiln** only when it is another one: grey when older, in the warning colour when newer.
@@ -259,4 +259,4 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - **Never behind what must be exact**: canvases, views, previews, colours and code. A work area calls `see_through::cover` before it draws; the canvas, the nodes and the code editor do it themselves.
 - **A module for judging colours** says so (`Kind::is_plain`): it has no wallpaper until the user chooses one for it. Paint is not one of them.
 - **The user's own pictures** are in the same list as Kiln's. Kiln keeps a copy. Adult pictures are hidden until the user asks for them. One that is hidden or gone is as if it was not chosen.
-- **The pattern and the sparks are on Home only**, behind the whole page. They stand still while the window is behind another.
+- **The pattern and the sparks are on Home only**, behind the modules and the files, not behind the projects. They stand still while the window is behind another.

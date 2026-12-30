@@ -5,8 +5,8 @@ use egui::{Color32, Id, Label, RichText, ScrollArea, Ui, vec2};
 use kiln_controls::list::row::{Part, Row};
 use kiln_controls::menu::{self, Item};
 use kiln_controls::scroll::beside_bar;
-use kiln_controls::{Button, tip};
-use kiln_look::colours::{TEXT, TEXT_MUTED, WARNING};
+use kiln_controls::{Button, message, tip};
+use kiln_look::colours::{DANGER, TEXT, TEXT_MUTED, WARNING};
 use kiln_look::sizes::{ICON, ICON_BUTTON, ROW_TALL, gap};
 use kiln_look::{Icon, states};
 use kiln_project::list::Projects;
@@ -39,26 +39,31 @@ impl Home {
 
     fn rows(&mut self, ui: &mut Ui, kiln: &mut Requests) {
         ui.spacing_mut().item_spacing.y = gap::XS;
-        let open = kiln.project.map(|project| project.folder.clone());
-        let none = Row::new(Id::unique("kiln_home_no_project"), "No project").height(ROW_TALL).selected(open.is_none());
+        let none = Row::new(Id::unique("kiln_home_no_project"), "No project").height(ROW_TALL).selected(kiln.project.is_none());
         let none = none.show(ui, |ui, part| dot(ui, &part, TEXT_MUTED)).row;
         states::focus_ring(ui, &none);
-        if none.clicked() && open.is_some() {
+        if none.clicked() && kiln.project.is_some() {
             kiln.ask(Request::Project(None));
         }
         tip::titled(none, "No project", "For quick work. New files do not belong to a project");
-        for one in self.projects.clone().iter().flat_map(|list| list.iter()) {
-            self.row(ui, one, open.as_deref() == Some(&*one.known.folder), kiln);
+        if self.has_no_list {
+            message::note(ui, DANGER, "The list of projects could not be read");
+            if Button::new("Try again").with_icon(Icon::Refresh).show(ui).clicked() {
+                self.again = true;
+            }
+        }
+        for one in self.projects.clone().iter() {
+            self.row(ui, one, kiln);
         }
     }
 
-    fn row(&mut self, ui: &mut Ui, one: &Listed, is_open: bool, kiln: &mut Requests) {
-        let known = &one.known;
+    fn row(&mut self, ui: &mut Ui, one: &Listed, kiln: &mut Requests) {
+        let (known, seen) = (&one.known, &one.seen);
         let [r, g, b] = known.colour;
-        let version = one.version.as_ref().filter(|version| **version != self.version);
+        let version = seen.version.as_ref().filter(|version| **version != self.version);
         let is_newer = version.is_some_and(|version| *version > self.version);
-        let row = Row::new(Id::unique(("kiln_home_project", &known.folder)), &known.name).height(ROW_TALL).selected(is_open);
-        let row = row.ink(if one.is_there { TEXT } else { TEXT_MUTED }).show(ui, |ui, part| {
+        let row = Row::new(Id::unique(("kiln_home_project", &known.folder)), &known.name).height(ROW_TALL).selected(seen.is_open);
+        let row = row.ink(if seen.is_there { TEXT } else { TEXT_MUTED }).show(ui, |ui, part| {
             dot(ui, &part, Color32::from_rgb(r, g, b));
             if matches!(part, Part::Marks) {
                 if known.pinned {
@@ -72,8 +77,8 @@ impl Home {
         });
         let row = row.row;
         states::focus_ring(ui, &row);
-        if row.clicked() && !is_open {
-            if one.is_there {
+        if row.clicked() && !seen.is_open {
+            if seen.is_there {
                 kiln.ask(Request::Project(Some(known.folder.clone())));
             } else {
                 kiln.say(Level::Warning, format!("The folder of {} is not there now", known.name));
@@ -89,14 +94,14 @@ impl Home {
                 });
             }
             let forget = Item::new("Take off the list").icon(Icon::Minus).tip("Its folder and files stay as they are");
-            if forget.on_if(!is_open).why_off("It is open now. Open another one first").show(ui).clicked()
+            if forget.on_if(!seen.is_open).why_off("It is open now. Open another one first").show(ui).clicked()
                 && self.change_projects(kiln, |list| list.forget(&known.folder))
             {
                 kiln.say(Level::Done, format!("{} is off the list. Its folder stays where it is", known.name));
             }
         });
         let mut about = known.folder.display().to_string();
-        if !one.is_there {
+        if !seen.is_there {
             about += "\nThis folder is not there now";
         }
         if let Some(version) = version {
@@ -116,8 +121,9 @@ impl Home {
         changed.is_ok()
     }
 
-    /// Opens the folder that the user chose as a project.
-    pub(crate) fn chosen(&mut self, kiln: &mut Requests) {
+    /// Opens the folder that the user chose as a project. The program calls it in every frame: the user can be in a module by
+    /// the time they chose one.
+    pub fn go_on(&mut self, kiln: &mut Requests) {
         let Some(folder) = Asked::answer(&mut self.choosing).and_then(|folders| folders.into_iter().next()) else { return };
         match adopt(&folder) {
             Ok(folder) => kiln.ask(Request::Project(Some(folder))),

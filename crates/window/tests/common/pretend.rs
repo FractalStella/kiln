@@ -172,10 +172,13 @@ pub struct Pretended {
     pub wallpapers: Arc<Mutex<Wallpapers>>,
     /// Draws the real Home instead of a plain one.
     pub home: Option<DrawHome>,
+    /// What that Home does in every frame, also when a module shows.
+    pub go_on: Option<GoOn>,
 }
 
 /// Draws a Home with these modules.
 pub type DrawHome = Box<dyn FnMut(&mut Ui, &[&'static Kind], &mut Requests)>;
+pub type GoOn = Box<dyn FnMut(&mut Requests)>;
 
 impl Program for Pretended {
     fn kinds(&self) -> &[&'static Kind] {
@@ -197,6 +200,11 @@ impl Program for Pretended {
                 }
             });
         });
+    }
+    fn go_on(&mut self, _: &Context, kiln: &mut Requests) {
+        if let Some(go_on) = &mut self.go_on {
+            go_on(kiln);
+        }
     }
     fn places(&self) -> Vec<Place> {
         vec![Place { kind: "team", icon: Icon::Team, ink: GROUP_6, count: 3, tip: "3 cards wait for you".into() }]

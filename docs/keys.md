@@ -31,3 +31,5 @@ W, E and R move, rotate and scale. Alt+left drag turns the view, middle drag pan
 
 ## Other keyboards
 Keys go by the letter that is printed on them. Only the flying keys, [ and ] (brush size) and the piano keys of Music go by their place, and the help shows what is printed there. Never tried on a French keyboard.
+
+On Home only, Ctrl+1 to Ctrl+6 open the pinned modules (`crates/home/src/modules.rs`). They cannot be changed, and a module can use them for itself.

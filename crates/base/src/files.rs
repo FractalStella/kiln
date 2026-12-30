@@ -139,6 +139,21 @@ pub fn files_in(folder: &Path, skip: impl Fn(&str) -> bool, keep: impl Fn(&Path)
         .collect()
 }
 
+/// Whether a file or folder with this name holds nothing that the user made: it is hidden, or another tool made it.
+/// `is_on_top`: it is right in the project or game. Only there are builds left out: deeper, those are names that a user can
+/// give, such as `art/target`.
+pub fn is_not_source(name: &str, is_on_top: bool) -> bool {
+    name.starts_with('.') || matches!(name, "node_modules" | "__pycache__") || is_on_top && matches!(name, "builds" | "target")
+}
+
+/// What is in a folder and its subfolders, one after the other, for a look at a folder that can be endless: the caller stops
+/// when it has enough. `deep`: how many folders down it goes. `skip` gets each name and how deep it is, 1 in the folder
+/// itself. Links are not followed, and what cannot be read is left out.
+pub fn look_through(folder: &Path, deep: usize, skip: impl Fn(&str, usize) -> bool) -> impl Iterator<Item = DirEntry> {
+    let entries = WalkDir::new(folder).min_depth(1).max_depth(deep).into_iter();
+    entries.filter_entry(move |entry| entry.depth() == 0 || !skip(&entry.file_name().to_string_lossy(), entry.depth())).flatten()
+}
+
 /// Copies a folder. `skip` gets each path and says which to leave out. Links are copied as the files they lead to; a link
 /// that leads nowhere, or back to a folder it is in, is left out.
 pub fn copy_folder(from: &Path, to: &Path, skip: impl Fn(&Path) -> bool) -> Result<()> {

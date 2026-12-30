@@ -244,3 +244,28 @@ fn the_size_of_a_folder_is_that_of_its_files() {
     assert_eq!((size_of(&root.path().join("a")), size_of(&root.path().join("a/b"))), (9, 3));
     assert_eq!(size_of(&root.path().join("none")), 0);
 }
+
+#[test]
+fn a_look_through_a_folder_goes_only_so_deep_and_follows_no_links() {
+    let root = folder(&["a.txt", "one/b.txt", "one/two/c.txt", "skip/d.txt", "one/skip/e.txt"]);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(root.path(), root.path().join("one/round")).unwrap();
+    let files = |deep, skip: fn(&str, usize) -> bool| {
+        let found = look_through(root.path(), deep, skip).filter(|entry| entry.file_type().is_file());
+        let mut found: Vec<_> = found.map(|entry| entry.into_path()).collect();
+        found.sort();
+        names(root.path(), &found)
+    };
+    assert_eq!(files(2, |_, _| false), ["a.txt", "one/b.txt", "skip/d.txt"]);
+    assert_eq!(files(9, |name, depth| name == "skip" && depth == 1), ["a.txt", "one/b.txt", "one/skip/e.txt", "one/two/c.txt"]);
+    assert_eq!(look_through(&root.path().join("none"), 2, |_, _| false).count(), 0);
+}
+
+#[test]
+fn builds_are_no_source_only_on_top() {
+    for (name, on_top, deeper) in
+        [(".git", true, true), ("node_modules", true, true), ("builds", true, false), ("target", true, false), ("art", false, false)]
+    {
+        assert_eq!((is_not_source(name, true), is_not_source(name, false)), (on_top, deeper), "{name}");
+    }
+}

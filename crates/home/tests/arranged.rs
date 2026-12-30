@@ -4,7 +4,7 @@
 mod pretend;
 
 use kiln_home::arranged::{Arranged, PINS};
-use kiln_home::work::{files, projects};
+use kiln_home::work::{files, look, opened_last, projects};
 use kiln_project::list::Projects;
 use kiln_project::project::Project;
 use kiln_window::Kind;
@@ -25,7 +25,15 @@ fn ids(kinds: &[&'static Kind]) -> String {
 fn the_first_ones_are_pinned_only_when_there_are_many() {
     let fresh = Arranged::default();
     assert_eq!(ids(&fresh.pinned(&kinds("a b c d e f"))), "");
-    assert_eq!(ids(&fresh.pinned(&kinds("a b c d e f g h"))), "a b c d e f");
+    let seven = kinds("a b c d e f g");
+    assert_eq!(ids(&fresh.pinned(&seven)), "a b c d e f");
+    // Hiding one more leaves the row, though all the others fit in it now.
+    let mut now = fresh.clone();
+    now.hide("g", &seven);
+    assert_eq!(ids(&now.pinned(&seven)), "a b c d e f");
+    now.hide("a", &seven);
+    assert_eq!(ids(&now.pinned(&seven)), "b c d e f");
+    assert!(now.has_row(&seven) && !fresh.has_row(&kinds("a b c")));
 }
 
 #[test]
@@ -66,6 +74,11 @@ fn a_pin_of_a_module_that_this_kiln_does_not_have_waits() {
     assert_eq!(ids(&now.pinned(&all)), "a");
     now.pin("b", 0, &all);
     assert_eq!(ids(&now.pinned(&all)), "b a");
+    now.pin("b", 1, &all);
+    assert_eq!(ids(&now.pinned(&all)), "a b");
+    now.unpin("a", &all);
+    now.hide("b", &all);
+    assert_eq!(now.pins.unwrap(), ["gone"], "it is there again in a Kiln that has it");
 }
 
 #[test]
@@ -83,11 +96,18 @@ fn the_files_of_the_modules_are_counted_and_the_newest_come_first() {
         file(name, 1);
     }
     let kinds = [&pretend::DRAWING, &pretend::PHOTO, &pretend::BOARD];
-    let found = files(at.path(), &kinds, 2);
+    let found = files(at.path(), &kinds, &[], 2);
     assert_eq!((found.counts["draw"], found.counts["photo"], found.counts.len()), (2, 1, 2));
     assert_eq!(found.newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&new, &photo]);
     assert!(!found.is_cut && old.is_file());
-    assert_eq!(files(&at.path().join("gone"), &kinds, 2), Default::default());
+    assert_eq!(files(&at.path().join("gone"), &kinds, &[], 2), Default::default());
+    // What a module only opens is not counted, but it is there once it was opened. The same goes without a project.
+    let picture = file("art/build/d.png", 5);
+    let opened = [picture.clone(), at.path().join("gone.png"), at.path().join("notes.txt"), old.clone()];
+    let found = files(at.path(), &kinds, &opened, 9);
+    assert_eq!(found.newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&picture, &new, &photo, &old]);
+    assert_eq!(found.counts["draw"], 2);
+    assert_eq!(opened_last(&opened, &kinds, 9).newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&picture, &old]);
 }
 
 #[test]
@@ -104,7 +124,22 @@ fn a_project_says_whether_it_is_there_and_which_kiln_saved_it() {
     })
     .unwrap();
     fs::remove_dir_all(&fern.folder).unwrap();
-    let list = projects(&state).unwrap();
-    let said: Vec<_> = list.iter().map(|one| (&*one.known.name, one.is_there, one.version.clone())).collect();
+    let mut list = projects(&state, &[], None).unwrap();
+    list.iter_mut().for_each(|one| one.seen = look(&one.known.folder, None));
+    let said: Vec<_> = list.iter().map(|one| (&*one.known.name, one.seen.is_there, one.seen.version.clone())).collect();
     assert_eq!(said, [("Moss", true, Some(Version::new(2, 0, 0))), ("Fern", false, None)]);
+}
+
+#[test]
+fn what_was_known_about_a_project_stays_until_it_is_looked_at_again() {
+    let at = tempfile::tempdir().unwrap();
+    let moss = Project::create(&at.path().join("moss"), "Moss").unwrap();
+    let state = at.path().join("state");
+    Projects::change(&state, |list| list.add(&moss)).unwrap();
+    let mut before = projects(&state, &[], Some(&moss.folder)).unwrap();
+    assert!(before[0].seen.is_open);
+    before[0].seen.version = Some(Version::new(3, 0, 0));
+    assert_eq!(projects(&state, &before, None).unwrap()[0].seen, before[0].seen);
+    // The same folder, written in another way.
+    assert!(look(&moss.folder, Some(&at.path().join("moss/../moss"))).is_open);
 }

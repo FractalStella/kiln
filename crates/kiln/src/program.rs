@@ -65,6 +65,7 @@ impl Program for Kiln {
     }
     fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         self.preferences.go_on(ctx, kiln);
+        self.home.go_on(kiln);
     }
     fn topics(&self, kind: Option<&'static str>) -> Vec<Topic> {
         if kind.is_none() { Topic::read(include_str!("../assets/help.txt")) } else { vec![] }

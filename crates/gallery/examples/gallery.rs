@@ -6,6 +6,8 @@ use kiln_home::Home;
 use kiln_project::project::Project;
 use kiln_settings::folders::Folders;
 use kiln_window::KilnWindow;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// The gallery, or all of Kiln's window with pretended modules in it.
 enum App {
@@ -34,9 +36,11 @@ fn main() -> eframe::Result {
         // All of Kiln's window, with modules that do nothing. What it remembers stays in that folder.
         if word == "kiln" {
             let folder = folder.join("kiln");
-            let (mut home, _) = Home::open(Folders::inside(&folder), semver::Version::new(1, 0, 0));
-            let home: DrawHome = Box::new(move |ui, kinds, kiln| home.show(ui, kinds, |_| {}, kiln));
-            let pretended = Pretended { home: Some(home), ..Pretended::default() };
+            let home = Rc::new(RefCell::new(Home::open(Folders::inside(&folder), semver::Version::new(1, 0, 0)).0));
+            let same = home.clone();
+            let draw: DrawHome = Box::new(move |ui, kinds, kiln| home.borrow_mut().show(ui, kinds, |_| {}, kiln));
+            let pretended =
+                Pretended { home: Some(draw), go_on: Some(Box::new(move |kiln| same.borrow_mut().go_on(kiln))), ..Pretended::default() };
             return Ok(Box::new(App::Kiln(Box::new(start_kiln(&cc.egui_ctx, &folder, pretended)))));
         }
         let mut gallery = Gallery::on(match word.as_str() {
