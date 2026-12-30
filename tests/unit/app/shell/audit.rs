@@ -553,6 +553,9 @@ fn opening_a_second_file_keeps_its_own_pictures() {
     let saved = crate::project::pack::load(&second).expect("the saved file").entries;
     let list: serde_json::Value = serde_json::from_slice(&saved["shared.json"]).expect("its textures");
     assert_eq!(list["textures"].as_array().map(Vec::len), Some(1), "the save took another file's canvases");
+    let before = app.current_fp(true);
+    app.shared.add_texture("new", 4, 4, vec![9; 64]);
+    assert_ne!(app.current_fp(true), before, "an added texture must count as unsaved work");
     app.open.push(suite::module("model").unwrap());
     assert!(app.open_project(&second, true), "the second file did not open beside another module");
     for (colour, name) in [(40u8, "grass"), (200, "stone")] {
