@@ -197,7 +197,8 @@ impl Modelling {
         match (grab.mode(), self.set.snap_to) {
             (GizmoMode::Translate, Snap::Points) => {
                 let eye = self.view.eye();
-                let near = |p: &Vec3| eye.place_of(*p).map(|at| (at.distance(self.mouse), *p)).filter(|(d, _)| *d < NEAR);
+                let mouse = self.mouse;
+                let near = |p: &Vec3| eye.place_of(*p).map(|at| (at.distance(mouse), *p)).filter(|(d, _)| *d < NEAR);
                 let nearest = points.par_iter().filter_map(near).min_by(|a, b| a.0.total_cmp(&b.0));
                 nearest.map_or(Catch::Nothing, |(_, p)| Catch::Place(p - grab.pivot()))
             }
@@ -214,7 +215,7 @@ impl Modelling {
             let bounds = self.bounds(false);
             self.view.frame(bounds);
         }
-        let resp = ui.interact(rect, ui.id().with("modelling_view"), Sense::click_and_drag());
+        let resp = ui.interact(rect, ui.scope_id().with("modelling_view"), Sense::click_and_drag());
         let resp = theme::kit::name(ui, resp, "3D view");
         if let Some(at) = ctx.input(|i| i.pointer.latest_pos()) {
             self.mouse = self.view.place(at);
