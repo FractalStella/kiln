@@ -244,6 +244,8 @@ const LEAST_BRUSH_ROWS: f32 = 6.0;
 const TIGHT_BRUSH_ROWS: f32 = 3.0;
 /// The fixed rows above the Layers list: blend and opacity, then the switches.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
+/// The lines of the Timelapse dock that stay in view at its least.
+const TIMELAPSE_ROWS: f32 = 3.0;
 /// The History hint above its list, in rows.
 const HISTORY_HINT_ROWS: f32 = 1.0;
 
@@ -317,6 +319,8 @@ impl Content for Bodies<'_, '_, '_> {
             "layers" => layers_body(LEAST_LIST_ROWS),
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
             "brushes" => brushes_body(LEAST_BRUSH_ROWS),
+            // The canvas name, the record buttons and the frame count, which a header's height cut off.
+            "timelapse" => size::ROW * TIMELAPSE_ROWS,
             // The set picker and two rows of buttons.
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),
