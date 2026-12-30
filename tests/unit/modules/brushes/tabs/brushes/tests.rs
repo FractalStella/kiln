@@ -41,10 +41,23 @@ fn a_file_that_cannot_be_read_adds_nothing_and_moves_nowhere() {
     std::fs::write(&bad, b"not a brush").unwrap();
     let mut b = Brushes::fresh();
     b.set.push(model::preset("Chalk"));
-    b.add_files(&[bad.clone(), dir.path().join("gone.kbrush")]);
+    b.take_files(read_files(&[bad.clone(), dir.path().join("gone.kbrush")]));
     assert_eq!((b.set.len(), b.info.cur), (2, 0));
-    b.add_files(&[good, bad]);
+    b.take_files(read_files(&[good.clone(), bad]));
     assert_eq!((b.set.len(), b.info.cur), (3, 2));
+    // Again: it is there already.
+    b.info.cur = 0;
+    b.take_files(read_files(&[good]));
+    assert_eq!((b.set.len(), b.info.cur), (3, 2));
+}
+
+#[test]
+fn save_all_leaves_the_starting_brush_and_what_my_brushes_has() {
+    let (chalk, pencil) = (model::preset("Chalk"), model::preset("Pencil"));
+    let mut changed_in_paint = pencil.clone();
+    changed_in_paint.name = "My pencil".into();
+    let set = [model::preset("Inking pen"), chalk.clone(), pencil];
+    assert_eq!(new_ones(&set, &[(Default::default(), changed_in_paint)]), [chalk]);
 }
 
 /// A brush with every setting away from its default, so every row shows Back to default and every dynamics row its
