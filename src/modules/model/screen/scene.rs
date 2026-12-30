@@ -128,7 +128,7 @@ impl<'a> Seen<'a> {
 }
 
 /// The colour of everything without its materials: dark enough for a lit side to show its shape.
-const CLAY: [f32; 3] = [0.2; 3];
+const CLAY: [f32; 3] = [0.6; 3];
 
 fn drawn(m: &doc::Material, look: Look) -> Material {
     let plain = Material::new(m.id, None);

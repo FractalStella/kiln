@@ -17,9 +17,9 @@ pub(super) struct MatGpu {
 }
 
 impl Renderer {
-    pub(super) fn make_mat(&self, m: &Material, tex: Option<&TexGpu>, tint: [f32; 3]) -> MatGpu {
+    pub(super) fn make_mat(&self, m: &Material, tex: Option<&TexGpu>) -> MatGpu {
         let bump = m.normal.and_then(|n| self.textures.get(&n.0));
-        let c = lin3(if m.id == 0 { tint } else { m.color });
+        let c = lin3(m.color);
         let e = lin3(m.emissive);
         let u = MatU {
             color: [c[0], c[1], c[2], m.cutoff],
@@ -248,14 +248,14 @@ impl Renderer {
             let tgp = tg.map(|t| TexGpu { rev: t.rev, w: t.w, h: t.h, view: t.view.clone() });
             let mg = match self.make_custom_mat(m, tgp.as_ref()) {
                 Some(c) => c,
-                None => self.make_mat(m, tgp.as_ref(), [1.0; 3]),
+                None => self.make_mat(m, tgp.as_ref()),
             };
             mats.insert(m.id, mg);
         }
         self.pano_mat = pano.map(|t| {
             let tg = self.textures.get(&t);
             let tgp = tg.map(|g| TexGpu { rev: g.rev, w: g.w, h: g.h, view: g.view.clone() });
-            self.make_mat(&Material::new(0, Some(t)), tgp.as_ref(), [1.0; 3])
+            self.make_mat(&Material::new(0, Some(t)), tgp.as_ref())
         });
         self.x.animating = mats.values().any(|m| m.dynu.is_some());
         self.x.mat_gen += 1;
