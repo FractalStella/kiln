@@ -87,8 +87,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | A booklet: page order, sheets to fold, bending pages, its 3D picture | `gfx::booklet` (`pages`, `paper`, `render`) | Paint's booklet preview and export |
 | Writing a PDF of pictures | `formats::pdf` | Present, Paint's booklets |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
-| 3D view: camera, gizmo, picking (a scene implements `pick::Bodies`), typed values, falloff and axes (`transform`), drawing (a scene implements `render::Scene`) | `gfx::gfx3d` | same |
-| 3D mesh: points, edges, faces, their neighbours and layers (UVs, colours, weights...); a new tool says what changes in a `mesh::draft::Draft` and the layers follow. Tools (extrude, inset, bevel, loop cut, bridge...) in `mesh::edit`, ready shapes in `mesh::shapes`, what is chosen in `mesh::choice`, joining in `mesh::join`, saving in `mesh::bytes` | `gfx::gfx3d::mesh`. Today's Model and Level still use `scene3d::emesh` until steps 8 and 9 of the new Model (docs/status/tasks.md) | the new Model |
+| 3D view: camera, gizmo, picking (a scene implements `pick::Bodies`), typed values, falloff and axes (`transform`), following the mouse with axis locks and snapping (`grab`), drawing (a scene implements `render::Scene`) | `gfx::gfx3d` | same |
+| 3D mesh: points, edges, faces, their neighbours and layers (UVs, colours, weights...); a new tool says what changes in a `mesh::draft::Draft` and the layers follow. Tools (extrude, inset, bevel, loop cut, bridge, knife...) in `mesh::edit`, ready shapes in `mesh::shapes`, what is chosen in `mesh::choice`, joining in `mesh::join`, saving in `mesh::bytes` | `gfx::gfx3d::mesh`. Today's Model and Level still use `scene3d::emesh` until steps 8 and 9 of the new Model (docs/status/tasks.md) | the new Model |
 | Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |
 | Finished Markdown | `ui::markdown`: `show`, where links to the web open in the browser; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
@@ -289,7 +289,7 @@ GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging 
 
 ### 3D (into `gfx3d`)
 - Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`) draws and drags its own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::transform` (typed values, soft falloff and axes are there; drag maths and snap are still in `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
-- View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
+- View cube: `gfx3d::viewcube`, in Forge and the new Model; grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
 - Then the leftovers already in docs/status/tasks.md (shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)

@@ -77,6 +77,10 @@ impl State {
         Some((active, self.doc.mesh_of(active)?))
     }
     /// What is chosen of a mesh.
+    /// The number `Work::revision` answers.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
     pub fn choice(&self, mesh: Id) -> Option<&Choice> {
         self.selection.choices.get(&mesh).map(|c| &**c)
     }
@@ -174,15 +178,20 @@ impl Work {
         out
     }
     /// Undoes the last step and makes it again in another way: the settings of the last action. It stays a step even when
-    /// nothing is different, so that the settings can go on from there.
-    pub fn change_last<R>(&mut self, change: impl FnOnce(&mut State) -> R) -> Option<R> {
+    /// nothing is different, so that the settings can go on from there. After an error it is as it was.
+    pub fn change_last<E>(&mut self, change: impl FnOnce(&mut State) -> Result<(), E>) -> Result<(), E> {
         self.cancel();
-        let name = self.steps.undo_name()?.to_string();
+        let Some(name) = self.steps.undo_name().map(String::from) else { return Ok(()) };
         self.steps.undo(&mut self.state);
         let before = self.state.clone();
-        let out = change(&mut self.state);
-        self.record(&name, before, true);
-        Some(out)
+        let done = change(&mut self.state);
+        if done.is_ok() {
+            self.record(&name, before, true);
+        } else {
+            self.state = before;
+            self.steps.redo(&mut self.state);
+        }
+        done
     }
     /// The state to change over several frames, always from how it was at the start.
     pub fn begin(&mut self) -> &mut State {

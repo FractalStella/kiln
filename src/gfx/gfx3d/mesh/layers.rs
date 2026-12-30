@@ -27,6 +27,7 @@ pub enum Role {
     Material,
     Smooth,
     FaceSet,
+    Hidden,
 }
 impl Role {
     pub fn domain(self) -> Domain {
@@ -34,7 +35,7 @@ impl Role {
             Role::Weight | Role::Shape | Role::Mask => Domain::Point,
             Role::Seam | Role::Sharp | Role::Crease | Role::Bevel => Domain::Edge,
             Role::Uv | Role::Pinned | Role::Colour => Domain::Corner,
-            Role::Material | Role::Smooth | Role::FaceSet => Domain::Face,
+            Role::Material | Role::Smooth | Role::FaceSet | Role::Hidden => Domain::Face,
         }
     }
 }
@@ -68,6 +69,8 @@ pub const MATERIAL: Kind<i32> = Kind { role: Role::Material, plain: 0 };
 pub const SMOOTH: Kind<bool> = Kind { role: Role::Smooth, plain: false };
 /// The face set that sculpting works by.
 pub const FACE_SET: Kind<i32> = Kind { role: Role::FaceSet, plain: 0 };
+/// Faces put aside while the mesh is edited.
+pub const HIDDEN: Kind<bool> = Kind { role: Role::Hidden, plain: false };
 
 /// Does something with the kind of a role, whatever type its values have.
 macro_rules! of_kind {
@@ -123,6 +126,10 @@ macro_rules! of_kind {
             }
             Role::FaceSet => {
                 let $kind = FACE_SET;
+                $do
+            }
+            Role::Hidden => {
+                let $kind = HIDDEN;
                 $do
             }
         }

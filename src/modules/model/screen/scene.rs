@@ -1,0 +1,332 @@
+//! The scene as the shared renderer and picker want to see it (`gfx3d::render::Scene`, `gfx3d::pick::Bodies`).
+use crate::{
+    gfx::gfx3d::{
+        environment::Env,
+        lines::{HOT, HelperGeo, line},
+        mesh::{
+            Edge, Mesh,
+            choice::Choice,
+            layers::{COLOUR, MATERIAL, Role, UV},
+        },
+        pick::{Bodies, MeshBvh, Shape},
+        render::{Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Vertex, hash64, material::Material},
+    },
+    modules::{
+        SharedTex,
+        model::doc::{
+            self, Id, Kind,
+            work::{Mode, State},
+        },
+    },
+};
+use glam::{Mat4, Vec3};
+use rayon::prelude::*;
+
+/// Of faces that have no material. A scene gives its own numbers from 1 on.
+const NO_MATERIAL: u32 = 0;
+/// Half the length of the lines that show an empty, in metres.
+const EMPTY: f32 = 0.25;
+const WIRE: [f32; 4] = [0.62, 0.64, 0.68, 1.0];
+
+/// How the surfaces look, as chosen in the bar.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Look {
+    /// Only the edges, so that everything behind shows too.
+    Wire,
+    /// Plain clay, to judge the shape.
+    #[default]
+    Solid,
+    /// The materials, in an even light.
+    Material,
+    /// The materials, in a sun and sky as in a game.
+    Lit,
+}
+impl Look {
+    pub const ALL: [(Look, &'static str, &'static str); 4] = [
+        (Look::Wire, "Wire", "Only the edges"),
+        (Look::Solid, "Solid", "Plain clay, to judge the shape"),
+        (Look::Material, "Material", "The materials, in an even light"),
+        (Look::Lit, "Lit", "The materials, in a sun and sky as in a game"),
+    ];
+}
+
+pub struct Seen<'a> {
+    state: &'a State,
+    look: Look,
+    env: &'a Env,
+    /// Changes with what is selected.
+    marks_key: u64,
+    /// Changes with anything but a move.
+    structure: u64,
+    worlds: Vec<Mat4>,
+    materials: Vec<Material>,
+}
+
+impl<'a> Seen<'a> {
+    pub fn new(state: &'a State, look: Look, env: &'a Env, marks_key: u64) -> Seen<'a> {
+        let doc = &state.doc;
+        let mut structure = look as u64 + 1;
+        for o in doc.objects() {
+            let mesh = doc.mesh_of(o.id).and_then(|m| doc.body(m)).map_or(0, |b| b.key());
+            for x in [o.id as u64, o.parent.map_or(0, |p| p as u64 + 1), u64::from(o.hidden), mesh] {
+                hash64(&mut structure, x);
+            }
+        }
+        let materials = std::iter::once(drawn(&doc::Material { id: NO_MATERIAL, double_sided: true, ..Default::default() }, look))
+            .chain(doc.materials.iter().map(|m| drawn(m, look)))
+            .collect();
+        Seen { state, look, env, marks_key, structure, worlds: doc.worlds(), materials }
+    }
+    fn body(&self, i: usize) -> Option<&'a doc::Body> {
+        match self.state.doc.objects()[i].kind {
+            Kind::Mesh(mesh) => self.state.doc.body(mesh),
+            Kind::Folder | Kind::Empty => None,
+        }
+    }
+    fn mesh(&self, i: usize) -> Option<&'a Mesh> {
+        self.body(i).map(|b| &b.mesh)
+    }
+    fn index(&self, id: Id) -> Option<usize> {
+        self.state.doc.objects().iter().position(|o| o.id == id)
+    }
+    fn has_faces(&self, i: usize) -> bool {
+        self.mesh(i).is_some_and(|m| m.face_count() > 0)
+    }
+    fn edited_choice(&self) -> Option<(usize, &'a Mesh, &'a Choice)> {
+        let (object, mesh) = self.state.edited()?;
+        Some((self.index(object)?, &self.state.doc.body(mesh)?.mesh, self.state.choice(mesh)?))
+    }
+}
+
+fn drawn(m: &doc::Material, look: Look) -> Material {
+    let plain = Material::new(m.id, None);
+    if matches!(look, Look::Wire | Look::Solid) {
+        return Material { color: [0.8; 3], double_sided: true, ..plain };
+    }
+    Material {
+        color: m.colour,
+        alpha: m.alpha,
+        cutoff: m.cutoff,
+        double_sided: m.double_sided,
+        emissive: m.glow,
+        emissive_strength: m.glow_strength,
+        roughness: m.roughness,
+        metallic: m.metal,
+        ..plain
+    }
+}
+/// The name of the first layer of a kind, which is the one that shows.
+fn first(mesh: &Mesh, role: Role) -> Option<&str> {
+    mesh.layers().iter().find(|l| l.role == role).map(|l| l.name.as_str())
+}
+fn surface(mesh: &Mesh, material: impl Fn(i32) -> u32) -> Surface {
+    let cut = mesh.triangles();
+    let normals = mesh.corner_normals();
+    let uv = first(mesh, Role::Uv).and_then(|name| mesh.layer(UV, name));
+    let colour = first(mesh, Role::Colour).and_then(|name| mesh.layer(COLOUR, name));
+    let slots = mesh.layer(MATERIAL, "");
+    let hidden = mesh.hidden_faces();
+    let slot = |t: u32| slots.map_or(MATERIAL.plain, |s| s[cut.face[t as usize] as usize]);
+    let mut order: Vec<u32> = (0..cut.face.len() as u32).filter(|t| hidden.is_none_or(|h| !h[cut.face[*t as usize] as usize])).collect();
+    order.par_sort_by_key(|t| slot(*t));
+    let groups = order.chunk_by(|a, b| slot(*a) == slot(*b)).scan(0, |start, same| {
+        let group = Group { material: Some(material(slot(same[0]))), start: *start, count: same.len() as u32 * 3 };
+        *start += group.count;
+        Some(group)
+    });
+    let vertex = |corner: u32| {
+        let c = corner as usize;
+        let [u, v] = uv.map_or([0.0; 2], |uv| uv[c]);
+        let [r, g, b, _] = colour.map_or([1.0; 4], |colour| colour[c]);
+        // Pictures count their rows from the top, UVs from the bottom.
+        Vertex { pos: mesh.point(mesh.corner_point(corner)).to_array(), nrm: normals[c].to_array(), uv: [u, 1.0 - v], col: [r, g, b] }
+    };
+    let groups = groups.collect();
+    let vertices = order.par_iter().flat_map_iter(|t| cut.corners[*t as usize].map(vertex)).collect();
+    Surface { vertices, groups, skin: None }
+}
+
+impl Cages for Seen<'_> {
+    fn cage_id(&self, i: usize) -> u32 {
+        self.state.doc.objects()[i].id
+    }
+    fn cage_key(&self, i: usize) -> u64 {
+        self.body(i).map_or(0, |b| b.key())
+    }
+    fn cage_shape(&self, i: usize) -> u64 {
+        let Some(mesh) = self.mesh(i) else { return 0 };
+        let mut h = mesh.points().len() as u64;
+        for &(a, b) in mesh.edges() {
+            hash64(&mut h, (a as u64) << 32 | b as u64);
+        }
+        let hidden = mesh.hidden_faces();
+        for f in 0..mesh.face_count() as u32 {
+            hash64(&mut h, mesh.face(f).len() as u64 | u64::from(hidden.is_some_and(|x| x[f as usize])) << 40);
+            mesh.face(f).iter().for_each(|p| hash64(&mut h, *p as u64));
+        }
+        h
+    }
+    fn cage_points(&self, i: usize) -> Vec<[f32; 4]> {
+        let Some(mesh) = self.mesh(i) else { return vec![] };
+        let place = |(p, at): (usize, &Vec3)| match mesh.is_hidden(Element::Point, p as u32) {
+            true => [f32::MAX, f32::MAX, f32::MAX, 0.0],
+            false => at.extend(0.0).to_array(),
+        };
+        mesh.points().par_iter().enumerate().map(place).collect()
+    }
+    fn cage_point(&self, i: usize, point: u32) -> Option<Vec3> {
+        self.mesh(i)?.points().get(point as usize).copied()
+    }
+    fn cage(&self, i: usize) -> Cage {
+        let empty = Mesh::default();
+        let mesh = self.mesh(i).unwrap_or(&empty);
+        let hidden = (0..mesh.edges().len() as u32).map(|e| mesh.is_hidden(Element::Edge, e)).collect();
+        Cage { edges: mesh.edges().to_vec(), hidden, triangles: mesh.open_triangles(), faces: mesh.face_count() }
+    }
+}
+
+impl Scene for Seen<'_> {
+    fn count(&self) -> usize {
+        self.state.doc.objects().len()
+    }
+    fn id(&self, i: usize) -> u32 {
+        self.state.doc.objects()[i].id
+    }
+    fn name(&self, i: usize) -> &str {
+        &self.state.doc.objects()[i].name
+    }
+    fn revision(&self) -> (u64, u64) {
+        (self.structure, self.state.revision())
+    }
+    fn worlds(&self) -> &[Mat4] {
+        &self.worlds
+    }
+    fn shown(&self) -> Vec<bool> {
+        self.state.doc.objects().iter().map(|o| self.state.doc.is_shown(o.id)).collect()
+    }
+    fn shown_key(&self) -> u64 {
+        0
+    }
+    fn surface_key(&self, i: usize) -> Option<u64> {
+        self.has_faces(i).then(|| self.cage_key(i))
+    }
+    fn surface(&self, i: usize) -> Surface {
+        let Some(body) = self.body(i) else { return Surface { vertices: vec![], groups: vec![], skin: None } };
+        surface(&body.mesh, |slot| {
+            let id = usize::try_from(slot).ok().and_then(|slot| body.slots.get(slot));
+            id.copied().filter(|id| self.materials.iter().any(|m| m.id == *id)).unwrap_or(NO_MATERIAL)
+        })
+    }
+    fn solid(&self, i: usize) -> bool {
+        self.look != Look::Wire && self.has_faces(i)
+    }
+    fn pose(&self, _: usize, _: &[Mat4]) -> Option<Vec<Mat4>> {
+        None
+    }
+    fn materials(&self) -> &[Material] {
+        &self.materials
+    }
+    fn texture(&self, _: u32) -> Option<&SharedTex> {
+        None
+    }
+    fn environment(&self) -> &Env {
+        self.env
+    }
+    fn grid(&self) -> f32 {
+        1.0
+    }
+    fn lamps(&self, _: &[Mat4], _: &[bool], _: usize) -> Vec<Lamp> {
+        vec![]
+    }
+    fn fog_boxes(&self, _: &[Mat4], _: &[bool], _: usize) -> Vec<FogBox> {
+        vec![]
+    }
+    fn selection_key(&self) -> u64 {
+        self.marks_key
+    }
+    fn outlines(&self, shown: &[bool]) -> Vec<(usize, Vec<[[f32; 3]; 2]>)> {
+        if self.state.selection.mode() != Mode::Object {
+            return vec![];
+        }
+        let picked =
+            self.state.doc.objects().iter().enumerate().filter(|(i, o)| shown[*i] && self.state.selection.objects().contains(&o.id));
+        picked
+            .filter_map(|(i, _)| Some((i, self.mesh(i)?)))
+            .map(|(i, m)| (i, lines_of(m).map(|l| l.map(|p| p.to_array())).collect()))
+            .collect()
+    }
+    fn active(&self) -> Option<usize> {
+        self.index(self.state.selection.active()?)
+    }
+    fn helpers(&self, worlds: &[Mat4], shown: &[bool], _: bool) -> HelperGeo {
+        let mut out = HelperGeo::default();
+        let edited = self.edited().map(|(i, _)| i);
+        for (i, o) in self.state.doc.objects().iter().enumerate().filter(|(i, _)| shown[*i]) {
+            let at = |p: Vec3| worlds[i].transform_point3(p);
+            if o.kind == Kind::Empty {
+                let colour = if self.state.selection.objects().contains(&o.id) { HOT } else { WIRE };
+                for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                    line(&mut out.lines_top, at(-axis * EMPTY), at(axis * EMPTY), colour);
+                }
+            }
+            // Edges without a surface would not show at all. The mesh that is edited shows its own.
+            let Some(mesh) = self.mesh(i).filter(|m| edited != Some(i) && (self.look == Look::Wire || m.face_count() == 0)) else {
+                continue;
+            };
+            for [a, b] in lines_of(mesh) {
+                line(&mut out.lines, at(a), at(b), WIRE);
+            }
+        }
+        out
+    }
+    fn edited(&self) -> Option<(usize, Element)> {
+        let (i, mesh, _) = self.edited_choice()?;
+        (!mesh.points().is_empty()).then_some((i, self.state.selection.element()))
+    }
+    fn marks(&self) -> Marks {
+        let Some((_, mesh, choice)) = self.edited_choice() else { return Marks::default() };
+        let edges: Vec<u32> = if choice.kind() == Element::Point { vec![] } else { choice.edges(mesh).into_iter().collect() };
+        let edges = edges.into_iter().map(|e| -> Edge { mesh.edges()[e as usize] }).collect();
+        let faces = if choice.kind() == Element::Face { choice.pieces().iter().map(|f| *f as usize).collect() } else { Default::default() };
+        Marks { points: choice.points(mesh).into_iter().collect(), edges, faces }
+    }
+}
+fn lines_of(mesh: &Mesh) -> impl Iterator<Item = [Vec3; 2]> + '_ {
+    mesh.edges().iter().map(|&(a, b)| [mesh.point(a), mesh.point(b)])
+}
+
+impl Bodies for Seen<'_> {
+    type Id = Id;
+    fn count(&self) -> usize {
+        self.state.doc.objects().len()
+    }
+    fn id(&self, i: usize) -> Id {
+        self.state.doc.objects()[i].id
+    }
+    fn world(&self, i: usize) -> Mat4 {
+        self.worlds[i]
+    }
+    fn shape(&self, i: usize) -> Shape {
+        match self.mesh(i) {
+            Some(mesh) if mesh.face_count() > 0 => Shape::Surface,
+            Some(_) => Shape::Wires,
+            None => Shape::Marker,
+        }
+    }
+    fn key(&self, i: usize) -> u64 {
+        self.cage_key(i)
+    }
+    fn bounds(&self, i: usize) -> Option<(Vec3, Vec3)> {
+        self.mesh(i).map_or(Some((Vec3::splat(-EMPTY), Vec3::splat(EMPTY))), Mesh::bounds)
+    }
+    fn surface(&self, i: usize) -> MeshBvh {
+        self.mesh(i).map(Mesh::pick_surface).unwrap_or_else(|| MeshBvh::new(vec![], vec![]))
+    }
+    fn wires(&self, i: usize) -> Vec<(Vec3, Vec3)> {
+        self.mesh(i).map_or(vec![], |m| lines_of(m).map(|[a, b]| (a, b)).collect())
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/model/screen/scene/tests.rs"]
+mod tests;

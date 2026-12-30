@@ -26,6 +26,7 @@ mod bytes;
 pub mod choice;
 pub mod draft;
 pub mod edit;
+pub mod hide;
 pub mod join;
 pub mod layers;
 pub mod shapes;

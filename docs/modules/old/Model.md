@@ -10,6 +10,8 @@
 ## The new Model (hidden until step 8, docs/status/tasks.md)
 - `src/modules/model/doc.rs`. Every change to the scene goes through `doc::work::Work`, or undo and the unsaved mark miss it.
 - Selecting is a step of undo, as in Blender, but no unsaved work.
+- What a tool does is an `act::Action`: the screen tries one out on every frame of a drag (`Work::try_out`), keeps it as one step, and lets the panel change its settings afterwards (`Work::act_again`). A new tool belongs in `act`, its name and keys in `screen/keys.rs`; menus, tool strip and F1 follow from there.
+- While something is held (`screen/hold.rs`) the tab's `key_lists` is another one, or the shell would take X, Y and Z.
 - Its entries in a file (`model.json`, `shape/<number>.bin`) must not have the names of the old Model's while both exist.
 
 ## Target layout
