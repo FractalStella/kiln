@@ -89,6 +89,17 @@ fn a_pass_with_a_press_or_release_is_never_thrown_away() {
 }
 
 #[test]
+fn a_pass_with_a_button_held_is_drawn_as_it_is() {
+    let ctx = Context::default();
+    let mut passes = 0;
+    for events in [vec![press(true)], vec![moved(12.0, 10.0)]] {
+        let raw = RawInput { events, ..Default::default() };
+        passes = ctx.run_ui(raw, |ui| discard_pass(ui.ctx(), "test")).platform_output.num_completed_passes;
+    }
+    assert_eq!(passes, 1);
+}
+
+#[test]
 fn a_drag_starts_where_the_button_went_down_and_its_steps_add_up() {
     let ctx = Context::default();
     let (mut from, mut way) = (None, Vec2::ZERO);
