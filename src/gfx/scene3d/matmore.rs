@@ -1,6 +1,5 @@
 use super::*;
 use anyhow::Context as _;
-use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MapKind {
