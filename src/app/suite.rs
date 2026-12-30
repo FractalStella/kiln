@@ -73,6 +73,18 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
     Module {
+        id: "modelling",
+        group: "3d",
+        title: "Model (new)",
+        tagline: "Shape 3D models",
+        blurb: "Shape 3D models for games: objects, meshes and their tools, with Blender's keys",
+        tabs: &["modelling"],
+        ext: "kmodelling",
+        opens: &[],
+        kit: &[],
+        reworked: false,
+    },
+    Module {
         id: "level",
         group: "levels",
         title: "Level",
@@ -403,6 +415,7 @@ pub const ALL_TABS: &[&str] = &[
     "customize",
     "rig2d",
     "model",
+    "modelling",
     "level",
     "paint",
     "generate",
@@ -447,6 +460,8 @@ pub fn is_panel(id: &str) -> bool {
 // Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
 // The one list: take an id out of it to show the module again.
 pub const HIDDEN: &[&str] = &[
+    // Takes the old Model's place once it can do as much (docs/status/tasks.md).
+    "modelling",
     "texture",
     "audio",
     "assets",

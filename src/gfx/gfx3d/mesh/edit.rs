@@ -3,8 +3,10 @@
 //! - `lift`: extrude, inset and split off.
 //! - `bevel`: bevel edges and points.
 //! - `cut`: loop cut, subdivide, connect, cut into triangles.
+//! - `knife`: cut along a line drawn over the mesh.
 //! - `weld`: merge, bridge and fill.
 //! - `dissolve`: take edges and points away and leave the surface.
+//! - `smooth`: even a surface out.
 //! - `turn`: which way faces look.
 use super::{
     Mesh,
@@ -14,7 +16,9 @@ use super::{
 pub mod bevel;
 pub mod cut;
 pub mod dissolve;
+pub mod knife;
 pub mod lift;
+pub mod smooth;
 pub mod turn;
 pub mod weld;
 

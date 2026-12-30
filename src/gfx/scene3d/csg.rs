@@ -112,13 +112,13 @@ impl Node {
         if polys.is_empty() {
             return;
         }
-        let (pn, pw) = *self.plane.get_or_insert_with(|| {
-            let m = &polys[polys.len() / 2];
-            (m.n, m.w)
-        });
+        let is_new = self.plane.is_none();
+        let middle = polys.len() / 2;
+        let (pn, pw) = *self.plane.get_or_insert((polys[middle].n, polys[middle].w));
         let (mut f, mut b) = (vec![], vec![]);
-        for p in polys {
-            let flat = p.v.iter().all(|x| (pn.dot(x.p) - pw).abs() <= EPS);
+        for (i, p) in polys.into_iter().enumerate() {
+            // The piece that gave the plane is done, even if it is bent a little: else this never ends.
+            let flat = is_new && i == middle || p.v.iter().all(|x| (pn.dot(x.p) - pw).abs() <= EPS);
             if !flat {
                 split(pn, pw, p, &mut f, &mut b);
             }

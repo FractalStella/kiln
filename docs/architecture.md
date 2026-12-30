@@ -36,7 +36,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | An icon | `theme::glyph` (by id), `icon_mark` in a row, `fold_mark` for a row that folds, `action_icon` for the icon of a label; which action has which icon: `ACTIONS` in theme/icons.rs | same (tests find ids that nothing draws, two icons that look the same, a label with another action's icon, and font symbols) |
 | Colour of a kind of file, node, status or track | `theme::Thing`, `theme::Change`, `theme::Track` (docs/design.md, Kinds); a tool or action icon is `theme::TOOL` or `theme::icon_ink` | same; `suite::colour_of` for modules |
 | **Controls** | | |
-| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
+| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`, `tool_tile` (with its name under it); `symbol_button` when no glyph fits | same |
 | On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |
 | Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
 | Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `ui::menu::find` in a menu for a long list, with search and with adding a name that is not in it; `kit::arrow` on anything else that opens a list | same |
@@ -47,7 +47,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Date | `ui::date::field`: a month of days, quick picks, or typed; `short` and `long` for how a date reads, `span` for the days a start and due date cover | same; Jams still has its own |
 | Text or number field | `kit::TextEdit`, `kit::DragValue`; `kit::focus_all` gives one the keyboard with its text selected (`focus_from` keeps the first letters) | same |
 | Search or filter field inside a panel | `kit::TextEdit::search` | same |
-| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading, `unfold` for a button elsewhere that opens it), `theme::disclosure` for an arrow in a row of your own | same |
+| Section heading, folding group | `theme::section`, `kit::Fold` (`kit::fold` for only the heading, `unfold` for a button elsewhere that opens it, `room_right` for buttons over its right end), `theme::disclosure` for an arrow in a row of your own | same |
 | Card of a page, a few controls together | `kit::section_card`, `section_card_fold`, `item_card`, `group` | same |
 | Colour button and picker, swatches, hex | `ui::colour`: `button` (any colour type), `choice` (a module's swatches, then the button), `Swatches` (can be edited and moved), `change` (the picker on a double click), `swatch` (only drawn), `values` and `wheel` for a dock; hex text is read by `util::color::parse_hex` | same; Scribe's text colours are swatches without the wheel; Mind's named colours and the tab groups' colours still draw their own |
 | Gradient editor, curve editor | `ui::gradient` (`editor`, `preset_row`, `strip`), `ui::curve::CurveView` | same; curves of keys over time still sit in Rig and 3D (2.23) |
@@ -87,8 +87,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | A booklet: page order, sheets to fold, bending pages, its 3D picture | `gfx::booklet` (`pages`, `paper`, `render`) | Paint's booklet preview and export |
 | Writing a PDF of pictures | `formats::pdf` | Present, Paint's booklets |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
-| 3D view: camera, gizmo, picking (a scene implements `pick::Bodies`), typed values, falloff and axes (`transform`), drawing (a scene implements `render::Scene`) | `gfx::gfx3d` | same |
-| 3D mesh: points, edges, faces, their neighbours and layers (UVs, colours, weights...); a new tool says what changes in a `mesh::draft::Draft` and the layers follow. Tools (extrude, inset, bevel, loop cut, bridge...) in `mesh::edit`, ready shapes in `mesh::shapes`, what is chosen in `mesh::choice`, joining in `mesh::join`, saving in `mesh::bytes` | `gfx::gfx3d::mesh`. Today's Model and Level still use `scene3d::emesh` until steps 8 and 9 of the new Model (docs/status/tasks.md) | the new Model |
+| 3D view: camera, gizmo, picking (a scene implements `pick::Bodies`), typed values, falloff and axes (`transform`), following the mouse with axis locks and snapping (`grab`), drawing (a scene implements `render::Scene`) | `gfx::gfx3d` | same |
+| 3D mesh: points, edges, faces, their neighbours and layers (UVs, colours, weights...); a new tool says what changes in a `mesh::draft::Draft` and the layers follow. Tools (extrude, inset, bevel, loop cut, bridge, knife...) in `mesh::edit`, ready shapes in `mesh::shapes`, what is chosen in `mesh::choice`, joining in `mesh::join`, modifiers in `mesh::modify` (mirror, array, Boolean, bevel, subdivision...), saving in `mesh::bytes` | `gfx::gfx3d::mesh`. Today's Model and Level still use `scene3d::emesh` until steps 8 and 9 of the new Model (docs/status/tasks.md) | the new Model |
 | Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |
 | Finished Markdown | `ui::markdown`: `show`, where links to the web open in the browser; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
@@ -289,7 +289,7 @@ GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging 
 
 ### 3D (into `gfx3d`)
 - Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`) draws and drags its own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::transform` (typed values, soft falloff and axes are there; drag maths and snap are still in `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
-- View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
+- View cube: `gfx3d::viewcube`, in Forge and the new Model; grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
 - Then the leftovers already in docs/status/tasks.md (shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)

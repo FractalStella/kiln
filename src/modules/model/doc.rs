@@ -2,11 +2,15 @@
 //!
 //! - `tree`: folders, parents, and where objects stand.
 //! - `work`: the scene with what is selected in it, and undo.
+//! - `steps`: the modifiers of an object, and the finished meshes.
 //! - `file`: how a scene is saved.
 //!
 //! Objects are parts of one list, in the order in which the scene list shows those under the same parent. A mesh stands
 //! on its own, so that linked copies of an object share it.
-use crate::gfx::gfx3d::{mesh::Mesh, render::material::AlphaMode};
+use crate::gfx::gfx3d::{
+    mesh::{Mesh, layers::MATERIAL},
+    render::material::AlphaMode,
+};
 use glam::{EulerRot, Mat4, Quat};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -18,11 +22,14 @@ use std::{
 };
 
 mod file;
+pub mod steps;
 mod tree;
 pub mod work;
 
 /// The number of an object, a mesh or a material. No two things in a scene ever have the same.
 pub type Id = u32;
+/// What a face without a material has instead: things are numbered from 1.
+pub const NO_MATERIAL: Id = 0;
 
 /// A number that was never given before in this run.
 fn stamp() -> u64 {
@@ -86,6 +93,9 @@ pub struct Object {
     /// Cannot be picked in the view.
     #[serde(default)]
     pub locked: bool,
+    /// The modifiers, the first to work on top.
+    #[serde(default)]
+    pub steps: Vec<steps::Step>,
 }
 
 /// A mesh in the scene.
@@ -103,6 +113,27 @@ impl Body {
     }
     pub fn key(&self) -> u64 {
         self.key
+    }
+    /// For a mesh that takes this one in: which of its materials, `own`, each slot of this one becomes. New ones are
+    /// added to `own`.
+    pub fn slots_in(&self, own: &mut Vec<Id>) -> Vec<i32> {
+        let used = self.mesh.layer(MATERIAL, "").into_iter().flatten().copied().max().unwrap_or(0).max(0) as usize + 1;
+        let material = |slot: usize| self.slots.get(slot).copied().unwrap_or(NO_MATERIAL);
+        let theirs: Vec<Id> = (0..used.max(self.slots.len())).map(material).collect();
+        if own.is_empty() {
+            if theirs.iter().all(|m| *m == NO_MATERIAL) {
+                return vec![0; theirs.len()];
+            }
+            // Faces without a material must not get the first of the other mesh.
+            own.push(NO_MATERIAL);
+        }
+        let mut slot = |m: Id| {
+            own.iter().position(|o| *o == m).unwrap_or_else(|| {
+                own.push(m);
+                own.len() - 1
+            }) as i32
+        };
+        theirs.into_iter().map(&mut slot).collect()
     }
 }
 impl PartialEq for Body {
@@ -213,7 +244,7 @@ impl Doc {
     /// Adds a thing as the last one under its parent.
     pub fn add(&mut self, name: &str, kind: Kind, parent: Option<Id>, place: Place) -> Id {
         let (id, name) = (self.next(), self.free_name(name));
-        self.objects.push(Object { id, name, kind, parent, place, hidden: false, locked: false });
+        self.objects.push(Object { id, name, kind, parent, place, hidden: false, locked: false, steps: vec![] });
         id
     }
     pub fn add_mesh(&mut self, name: &str, mesh: Mesh, slots: Vec<Id>, parent: Option<Id>, place: Place) -> Id {
@@ -275,7 +306,10 @@ impl Doc {
         }
         for &(_, copy) in &made {
             if let Some(o) = self.object_mut(copy) {
-                o.parent = o.parent.map(|p| made.iter().find(|m| m.0 == p).map_or(p, |m| m.1));
+                let there = |id: Id| made.iter().find(|m| m.0 == id).map_or(id, |m| m.1);
+                o.parent = o.parent.map(there);
+                // A cutter that is copied too cuts the copy.
+                o.steps.iter_mut().filter_map(|s| s.what.other_mut()).for_each(|id| *id = there(*id));
             }
         }
         made

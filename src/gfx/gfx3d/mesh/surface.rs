@@ -128,10 +128,18 @@ impl Mesh {
         let flat: Vec<Vec2> = flat.into_iter().map(|p| p / size).collect();
         crate::geom::triangulate(&flat).into_iter().map(corners).collect()
     }
-    /// The surface for the picker.
+    /// Three points for each triangle of the faces that are not hidden, and its face.
+    pub fn open_triangles(&self) -> Vec<[u32; 4]> {
+        let cut = self.triangles();
+        let hidden = self.hidden_faces();
+        let open = |face: u32| hidden.is_none_or(|h| !h[face as usize]);
+        let points = |[a, b, c]: [u32; 3], face: u32| [self.corner_point(a), self.corner_point(b), self.corner_point(c), face];
+        cut.corners.into_iter().zip(cut.face).filter(|(_, face)| open(*face)).map(|(t, face)| points(t, face)).collect()
+    }
+    /// The surface for the picker, without hidden faces.
     pub fn pick_surface(&self) -> MeshBvh {
-        let t = self.triangles();
-        MeshBvh::new(t.corners.iter().map(|t| t.map(|c| self.point(self.corner_point(c)))).collect(), t.face)
+        let open = self.open_triangles();
+        MeshBvh::new(open.par_iter().map(|t| [t[0], t[1], t[2]].map(|p| self.point(p))).collect(), open.iter().map(|t| t[3]).collect())
     }
 }
 

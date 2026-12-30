@@ -99,6 +99,22 @@ impl Bvh {
         fix(&mut nodes, 0, 0);
         Bvh { nodes, prims }
     }
+    /// The things whose boxes touch this one, and some that lie next to them.
+    pub fn touching(&self, low: Vec3, high: Vec3) -> Vec<u32> {
+        let mut out = vec![];
+        let mut open: Vec<u32> = if self.nodes.is_empty() { vec![] } else { vec![0] };
+        while let Some(i) = open.pop() {
+            let n = &self.nodes[i as usize];
+            if !(n.min.cmple(high).all() && n.max.cmpge(low).all()) {
+                continue;
+            }
+            match n.count {
+                0 => open.extend([n.b, n.a]),
+                count => out.extend(&self.prims[n.a as usize..(n.a + count) as usize]),
+            }
+        }
+        out
+    }
     pub fn closest(&self, o: Vec3, d: Vec3, mut tmax: f32, mut test: impl FnMut(u32, f32) -> Option<f32>) -> Option<(u32, f32)> {
         if self.nodes.is_empty() {
             return None;

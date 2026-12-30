@@ -21,7 +21,7 @@ pub enum Join {
 
 /// Pieces of one kind. The other kinds follow from them: an edge counts as chosen when both its points are, a face when
 /// all of its points or edges are.
-#[derive(Clone, PartialEq, Default, Debug)]
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
 pub struct Choice {
     kind: Element,
     pieces: BTreeSet<u32>,
@@ -84,13 +84,13 @@ impl Choice {
     }
     pub fn edges(&self, m: &Mesh) -> BTreeSet<u32> {
         match self.kind {
-            Element::Point => edges_between(m, &self.pieces),
+            Element::Point => edges_between(m, &self.pieces).into_iter().filter(|e| !m.is_hidden(Element::Edge, *e)).collect(),
             Element::Edge => self.pieces.clone(),
             Element::Face => self.pieces.iter().flat_map(|f| m.face_edges(*f)).copied().collect(),
         }
     }
     pub fn faces(&self, m: &Mesh) -> BTreeSet<u32> {
-        let faces = 0..m.face_count() as u32;
+        let faces = (0..m.face_count() as u32).filter(|f| !m.is_hidden(Element::Face, *f));
         match self.kind {
             Element::Point => faces.filter(|f| m.face(*f).iter().all(|p| self.pieces.contains(p))).collect(),
             Element::Edge => faces.filter(|f| m.face_edges(*f).iter().all(|e| self.pieces.contains(e))).collect(),
@@ -163,20 +163,22 @@ impl Choice {
         };
         Choice { kind: self.kind, pieces: self.pieces.iter().filter_map(|p| to(*p)).collect(), active: self.active.and_then(to) }
     }
-    /// Whether the mesh has all the pieces.
+    /// Whether the mesh has all the pieces, and none is hidden.
     pub fn fits(&self, m: &Mesh) -> bool {
         self.pieces.last().max(self.active.as_ref()).is_none_or(|p| *p < count(self.kind, m))
+            && !self.pieces.iter().chain(&self.active).any(|p| m.is_hidden(self.kind, *p))
     }
-    /// Lets go of pieces that the mesh does not have.
+    /// Lets go of pieces that the mesh does not have, or that are hidden.
     pub fn fit(&mut self, m: &Mesh) {
         let count = count(self.kind, m);
         self.pieces.split_off(&count);
-        self.active = self.active.filter(|a| *a < count);
+        self.pieces.retain(|p| !m.is_hidden(self.kind, *p));
+        self.active = self.active.filter(|a| *a < count && !m.is_hidden(self.kind, *a));
     }
 }
 
 /// How many pieces of a kind a mesh has.
-pub(super) fn count(kind: Element, m: &Mesh) -> u32 {
+pub fn count(kind: Element, m: &Mesh) -> u32 {
     match kind {
         Element::Point => m.points().len() as u32,
         Element::Edge => m.edges().len() as u32,

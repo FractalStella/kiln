@@ -292,6 +292,23 @@ pub fn tool_button_drawn(
     steady_tip(resp, |ui| crate::ui::tip::card(ui, title, shortcut, desc))
 }
 
+/// `tool_button` for the main tools of a strip, with its name under the icon. Only the icon takes the ember.
+pub fn tool_tile(ui: &mut egui::Ui, id: &str, title: &str, selected: bool, shortcut: &str, desc: &str) -> egui::Response {
+    let font = egui::FontId::proportional(super::text::SMALL);
+    let name = ui.painter().layout_no_wrap(title.to_owned(), font, Color32::PLACEHOLDER);
+    let area = vec2((name.size().x + 2.0 * size::GAP_M).max(size::TOOL_TILE_W), size::TOOL_TILE_H);
+    let (rect, resp) = kit::hand_drawn_selected(ui, area, egui::Sense::click(), title, selected);
+    let state = look::State::of(&resp, selected);
+    let (p, c) = (ui.painter(), rect.center());
+    look::tile(p, rect, state, Color32::TRANSPARENT);
+    focus_ring(ui, &resp);
+    // The icon and the name stand in the middle together.
+    let tall = size::ICON + size::GAP_S + name.size().y;
+    glyph(p, id, c + vec2(0.0, (size::ICON - tall) / 2.0), icon_ink(id, state.tool_ink()));
+    p.galley_with_override_text_color(c + vec2(-name.size().x / 2.0, tall / 2.0 - name.size().y), name, state.ink());
+    steady_tip(resp, |ui| crate::ui::tip::card(ui, title, shortcut, desc))
+}
+
 /// An icon that does something at once (close, add, delete). `tip` says what, and names it.
 pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     // An icon alone says nothing, so it always has a tip, which must open with a pen too (QA-0118); with no tip given

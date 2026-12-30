@@ -102,6 +102,7 @@ pub struct Fold<'a> {
     plain: bool,
     reveal: bool,
     help: &'a str,
+    room_right: f32,
     icon: Option<PaintIcon<'a>>,
 }
 
@@ -116,7 +117,7 @@ impl<'a> Fold<'a> {
     pub fn new(title: impl Into<WidgetText>) -> Self {
         let title = title.into();
         let id = egui::IdSalt::new(title.text());
-        Fold { title, id, default_open: false, unfold: false, plain: false, reveal: false, help: "", icon: None }
+        Fold { title, id, default_open: false, unfold: false, plain: false, reveal: false, help: "", room_right: 0.0, icon: None }
     }
     pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
         self.id = egui::IdSalt::new(id_salt);
@@ -143,6 +144,11 @@ impl<'a> Fold<'a> {
     }
     pub fn help(mut self, help: &'a str) -> Self {
         self.help = help;
+        self
+    }
+    /// Keeps the title off this much of the right end, where the caller puts buttons over the heading.
+    pub fn room_right(mut self, width: f32) -> Self {
+        self.room_right = width;
         self
     }
     pub fn icon(self, id: &'a str, tint: Color32) -> Self {
@@ -195,7 +201,7 @@ impl<'a> Fold<'a> {
             left += size::ICON + size::GAP_S;
         }
         let font = if quiet { egui::TextStyle::Body.resolve(ui.style()) } else { heading_font(ui) };
-        let room = (rect.right() - left).max(0.0);
+        let room = (rect.right() - self.room_right - left).max(0.0);
         let title = self.title.into_galley(ui, Some(egui::TextWrapMode::Truncate), room, font);
         ui.painter().galley(pos2(left, rect.center().y - title.size().y / 2.0), title, ink);
         let resp = if self.help.is_empty() { resp } else { resp.on_hover_text(self.help) };

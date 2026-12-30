@@ -326,8 +326,6 @@ mod theme_ed;
 mod traits_card;
 #[path = "forge/stage/view.rs"]
 mod view;
-#[path = "forge/stage/viewcube.rs"]
-mod viewcube;
 #[path = "forge/core/welcome.rs"]
 mod welcome;
 #[path = "forge/core/workspaces.rs"]
