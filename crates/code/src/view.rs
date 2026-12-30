@@ -14,7 +14,6 @@ use std::time::Duration;
 use egui::{EventFilter, FontId, Galley, Id, Pos2, Rect, Response, Sense, Ui, pos2, text::CCursor, vec2};
 use kiln_controls::{by_hand, scroll};
 use kiln_look::colours::DOCK;
-use kiln_look::see_through;
 use kiln_look::sizes::gap;
 
 use crate::bar::Bar;
@@ -199,7 +198,7 @@ impl Editor {
         }
         let all = ui.available_rect_before_wrap();
         ui.allocate_rect(all, Sense::hover());
-        ui.painter().rect_filled(all, 0.0, see_through::fill(ui.ctx(), DOCK));
+        ui.painter().rect_filled(all, 0.0, DOCK);
 
         let is_code = text.language().is_code();
         let font = FontId::monospace(look.size);

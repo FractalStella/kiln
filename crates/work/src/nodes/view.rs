@@ -158,6 +158,7 @@ impl NodeCanvas {
         // As small as its panel: a larger one would run past the edge.
         let size = ui.available_size().max(vec2(CONTROL, CONTROL));
         let rect = ui.allocate_exact_size(size, Sense::hover()).0;
+        kiln_look::see_through::cover(ui, rect);
         let id = ui.scope_id().with(("nodes", name));
         let layer = LayerId::new(ui.layer_id().order, id);
         ui.ctx().set_sublayer(ui.layer_id(), layer);

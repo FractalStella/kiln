@@ -659,3 +659,37 @@ fn favourites_that_were_imported_are_used_at_once() {
     kiln.ctrl(Key::K);
     assert!(kiln.shows("Remove from favourites"));
 }
+
+#[test]
+fn a_wallpaper_shows_only_in_the_windows_that_have_one() {
+    let at = tempfile::tempdir().unwrap();
+    let mut kiln = start(at.path(), LARGE);
+    let see_through = |kiln: &mut Kiln| {
+        kiln.step();
+        kiln.others.borrow_mut().see_through.clear();
+        kiln.harness.run_steps(1);
+        kiln.others.borrow().see_through.clone()
+    };
+    assert!(see_through(&mut kiln).is_empty());
+    kiln.wallpapers.lock().unwrap().of = vec![None];
+    assert_eq!(see_through(&mut kiln), [""]);
+    kiln.go("Draw");
+    assert!(see_through(&mut kiln).is_empty(), "the drawing has none");
+    kiln.key(CTRL_SHIFT, Key::P);
+    kiln.key(ALT, Key::Home);
+    assert_eq!(see_through(&mut kiln), [""], "Home has one, the drawing beside it has none");
+    kiln.wallpapers.lock().unwrap().of = vec![Some("draw")];
+    let seen = see_through(&mut kiln);
+    assert!(seen.len() == 1 && seen[0].starts_with("New drawing"), "{seen:?}");
+}
+
+#[test]
+fn the_program_hears_when_the_last_file_of_a_module_closes() {
+    let (_at, mut kiln) = with_work(1);
+    let closed = |kiln: &Kiln| kiln.wallpapers.lock().unwrap().closed.clone();
+    kiln.ctrl(Key::W);
+    kiln.click_button("Don't save");
+    assert_eq!((kiln.open().len(), closed(&kiln)), (1, vec![]));
+    kiln.ctrl(Key::W);
+    assert_eq!((kiln.open().len(), closed(&kiln)), (0, vec!["draw"]));
+}

@@ -152,25 +152,36 @@ pub fn ground(p: &Painter, mode: ListMode, rect: Rect, state: State) {
 
 /// A picture tile: the picture over its whole name, which wraps to a second line instead of being cut.
 pub const PICTURE_TILE: Vec2 = vec2(104.0, 122.0);
-const PICTURE_H: f32 = 88.0;
+/// A wide one, for pictures with the shape of a screen.
+pub const WIDE_TILE: Vec2 = vec2(178.0, 126.0);
+/// The room for the name.
+const NAME_H: f32 = 34.0;
 
 /// One picture tile. `picture` is None while it is still being drawn. Click to choose; it also reports drags.
 pub fn picture_tile(ui: &mut Ui, name: &str, picture: Option<&TextureHandle>, selected: bool) -> Response {
-    let resp = by_hand::area_chosen(ui, PICTURE_TILE, Sense::click_and_drag(), name, selected);
+    drawn_tile(ui, name, PICTURE_TILE, selected, |p, well| {
+        if let Some(picture) = picture {
+            show_preview(p, well, picture);
+        }
+    })
+}
+
+/// A tile of any size whose picture `draw` draws, in the room it gets.
+pub fn drawn_tile(ui: &mut Ui, name: &str, size: Vec2, selected: bool, draw: impl FnOnce(&Painter, Rect)) -> Response {
+    let resp = by_hand::area_chosen(ui, size, Sense::click_and_drag(), name, selected);
     let rect = resp.rect;
     let p = ui.painter();
     states::tile(p, rect, State::of(&resp, selected), CONTROL);
     states::focus_ring(ui, &resp);
-    let well = Rect::from_min_size(rect.min, vec2(rect.width(), PICTURE_H)).shrink(gap::S);
-    if let Some(picture) = picture {
-        show_preview(p, well, picture);
+    let above = Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - NAME_H));
+    if ui.is_rect_visible(rect) {
+        draw(p, above.shrink(gap::S));
     }
     let font = FontId::proportional(text::SMALL);
     let mut text = LayoutJob::simple(name.to_string(), font, TEXT, rect.width() - 2.0 * gap::S);
     text.halign = Align::Center;
     let text = p.layout_job(text);
-    let under = rect.height() - PICTURE_H;
-    let at = pos2(rect.center().x, rect.top() + PICTURE_H + ((under - text.size().y) / 2.0).max(0.0));
+    let at = pos2(rect.center().x, above.bottom() + ((NAME_H - text.size().y) / 2.0).max(0.0));
     p.galley(at, text, TEXT);
     resp
 }

@@ -2119,6 +2119,7 @@ dependencies = [
  "egui_kittest",
  "flate2",
  "image",
+ "kiln_backdrop",
  "kiln_base",
  "kiln_commands",
  "kiln_controls",
@@ -2149,6 +2150,21 @@ dependencies = [
  "serde_json",
  "tempfile",
  "ureq",
+]
+
+[[package]]
+name = "kiln_backdrop"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "image",
+ "kiln_base",
+ "kiln_look",
+ "kiln_pictures",
+ "kiln_settings",
+ "kiln_system",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]
@@ -2352,6 +2368,8 @@ dependencies = [
  "egui",
  "egui_kittest",
  "flate2",
+ "image",
+ "kiln_backdrop",
  "kiln_base",
  "kiln_commands",
  "kiln_controls",
@@ -2359,6 +2377,7 @@ dependencies = [
  "kiln_git",
  "kiln_look",
  "kiln_panels",
+ "kiln_pictures",
  "kiln_project",
  "kiln_saving",
  "kiln_settings",

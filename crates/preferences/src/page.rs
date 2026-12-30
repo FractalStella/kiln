@@ -5,6 +5,7 @@ use kiln_look::Icon;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Page {
     #[default]
+    Look,
     Text,
     Panels,
     Keys,
@@ -17,7 +18,7 @@ pub enum Page {
 impl Page {
     /// The list, in groups with a line between them.
     pub const GROUPS: [&'static [Page]; 3] =
-        [&[Page::Text, Page::Panels, Page::Keys], &[Page::Storage, Page::Yours], &[Page::Computer, Page::About]];
+        [&[Page::Look, Page::Text, Page::Panels, Page::Keys], &[Page::Storage, Page::Yours], &[Page::Computer, Page::About]];
 
     /// All of them.
     pub fn all() -> impl Iterator<Item = Page> {
@@ -27,6 +28,7 @@ impl Page {
     /// The id of the action that shows it.
     pub fn id(self) -> &'static str {
         match self {
+            Page::Look => "look",
             Page::Text => "text",
             Page::Panels => "panels",
             Page::Keys => "keys",
@@ -39,6 +41,7 @@ impl Page {
 
     pub fn name(self) -> &'static str {
         match self {
+            Page::Look => "Look",
             Page::Text => "Text and size",
             Page::Panels => "Panels and layout",
             Page::Keys => "Keys",
@@ -51,6 +54,7 @@ impl Page {
 
     pub fn icon(self) -> Icon {
         match self {
+            Page::Look => Icon::Image,
             Page::Text => Icon::Text,
             Page::Panels => Icon::Docks,
             Page::Keys => Icon::Keyboard,
@@ -64,6 +68,7 @@ impl Page {
     /// Other words for what is on it, for the search.
     fn words(self) -> &'static str {
         match self {
+            Page::Look => "wallpaper background picture own strength random adult pattern sparks home modules reset",
             Page::Text => "density compact comfortable large interface zoom scale font ligatures",
             Page::Panels => "window docks strips icons small",
             Page::Keys => "keyboard shortcuts hotkeys change",

@@ -241,3 +241,12 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - **A module that breaks** says so in its own place, with Try again and Close it. The rest goes on.
 - **Messages** are said with `Requests::say`, bottom right, one at a time: 4 seconds for what is done, 7 for a warning, 10 for an error. All stay on the page Messages, with their details to copy. A message never asks anything.
 - **A module in a window of its own** has the same keys, menu and questions there. Closing that window puts the module back.
+
+## Wallpaper and pattern
+`crates/backdrop`. The program draws them; a module never does.
+
+- **A wallpaper lies behind the panels**, over the whole window, dark enough that words stay easy to read at every strength. Panels, headers and the gaps between them let it through. Controls, fields, menus and windows that float are solid.
+- **Never behind what must be exact**: canvases, views, previews, colours and code. A work area calls `see_through::cover` before it draws; the canvas, the nodes and the code editor do it themselves.
+- **A module for judging colours** says so (`Kind::is_plain`): it has no wallpaper until the user chooses one for it. Paint is not one of them.
+- **The user's own pictures** are in the same list as Kiln's. Kiln keeps a copy. Adult pictures are hidden until the user asks for them, and one that was chosen goes when they are hidden again.
+- **The pattern and the sparks are on Home only**, behind the whole page. They stand still while the window is behind another.

@@ -48,6 +48,12 @@ pub trait Program {
     }
     /// Turns the settings to the keys of a module, or of all. They are shown next.
     fn turn_to_keys(&mut self, _of: Option<&'static str>) {}
+    /// Draws the wallpaper of a module, or of Home, behind everything in the window of `ctx`. False when it has none.
+    fn behind(&mut self, _ctx: &Context, _kind: Option<&'static Kind>) -> bool {
+        false
+    }
+    /// The last file of a module closed.
+    fn closed(&mut self, _kind: &'static Kind) {}
     /// Goes on with work of its own, in every frame.
     fn go_on(&mut self, _ctx: &Context, _kiln: &mut Requests) {}
     /// Draws what is in the top bar only at times: new work of the team, an update. Laid out from the right.
@@ -208,6 +214,7 @@ impl KilnWindow {
         }
         self.dropped(&ctx, None);
         self.keys(&ctx, None);
+        self.wallpaper(ui, self.open.shown().map(|opened| opened.kind));
         let whole = ui.max_rect();
         let (bar, mut below) = whole.split_top_bottom_at_y(whole.top() + TOP_BAR);
         self.top_bar(ui, bar);
@@ -229,19 +236,28 @@ impl KilnWindow {
         self.set_title(&ctx);
     }
 
+    /// Draws the wallpaper of a module, or of Home, in the window of `ui`, and lets it through the panels there.
+    pub(crate) fn wallpaper(&mut self, ui: &mut Ui, kind: Option<&'static Kind>) {
+        let ctx = ui.ctx().clone();
+        see_through::set(&ctx, self.program.behind(&ctx, kind));
+        // This window has its look since before that.
+        ui.visuals_mut().panel_fill = see_through::fill(&ctx, DOCK);
+    }
+
     /// Draws what is under the bars: Home, or the module.
     fn content(&mut self, ui: &mut Ui, rect: Rect) {
         let mut ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("kiln_content"));
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-        ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), BACKGROUND));
         match self.open.shown() {
             None => {
+                ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), BACKGROUND));
                 let mut kiln = Requests::new(self.project.as_ref(), None, false);
                 self.program.home(&mut ui, &mut kiln);
                 let taken = kiln.taken();
                 self.answer(taken, &ui.ctx().clone(), None);
             }
             Some(opened) if opened.away => {
+                ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), BACKGROUND));
                 let (id, title) = (opened.id, format!("{} is in its own window", opened.name()));
                 let card = Card::new(Icon::PopOut, INFO, &title, "Work on it there. The other tabs stay here.");
                 match card.action("Show that window").action("Move it back here").show(&mut ui, rect) {
@@ -260,6 +276,10 @@ impl KilnWindow {
     /// Draws a module, or that it broke. The same code for Kiln's window and a window of its own.
     pub(crate) fn show_module(&mut self, ui: &mut Ui, rect: Rect, id: OpenId) {
         let ctx = ui.ctx().clone();
+        // Over a wallpaper its panels are the ground: two of them would hide it.
+        if !see_through::is_on(&ctx) {
+            ui.painter().rect_filled(rect, 0.0, BACKGROUND);
+        }
         let Some(opened) = self.open.get_mut(id) else { return };
         if let Some(why) = opened.broke.clone() {
             let title = format!("{} stopped", opened.kind.name);

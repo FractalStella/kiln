@@ -30,7 +30,7 @@ fn main() -> eframe::Result {
         std::fs::create_dir_all(&folder)?;
         // All of Kiln's window, with modules that do nothing. What it remembers stays in that folder.
         if word == "kiln" {
-            return Ok(Box::new(App::Kiln(Box::new(kiln_gallery::pretend::start(&cc.egui_ctx, &folder.join("kiln"))))));
+            return Ok(Box::new(App::Kiln(Box::new(kiln_gallery::pretend::start(&cc.egui_ctx, &folder.join("kiln"), Default::default())))));
         }
         let mut gallery = Gallery::on(match word.as_str() {
             "panels" => Page::Panels,

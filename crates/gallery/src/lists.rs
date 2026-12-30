@@ -86,6 +86,13 @@ impl Gallery {
                 }
             }
         });
+        ui.horizontal(|ui| {
+            let picture = self.choice("Picture", 0);
+            let lines = |p: &egui::Painter, room: egui::Rect| _ = p.line_segment([room.left_bottom(), room.right_top()], (1.0, TEXT));
+            if view::drawn_tile(ui, "A wide one", view::WIDE_TILE, *picture == 2, lines).clicked() {
+                *picture = 2;
+            }
+        });
         scroll::list_with_buttons(ui, "names", 110.0, |ui| {
             for i in 1..=12 {
                 button::link(ui, &format!("Name {i}"));

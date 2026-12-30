@@ -34,7 +34,7 @@ impl App {
         kiln_look::apply(ctx);
         let (program, trouble) = Kiln::new(ctx, &folders, is_beta);
         let mut window = KilnWindow::start(ctx, folders, Box::new(program));
-        if let Some((words, why)) = trouble {
+        for (words, why) in trouble {
             window.fail(words, why);
         }
         for file in &arguments.files {

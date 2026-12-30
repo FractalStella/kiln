@@ -19,6 +19,8 @@ pub struct Kind {
     pub about: &'static str,
     /// The files it works on. None for one that keeps its things itself: it is open once at most.
     pub files: Option<Files>,
+    /// The user judges colours in it, so it has no wallpaper until they choose one for it.
+    pub is_plain: bool,
     /// It can show a filled-in file, for who sees it for the first time ([`Module::example`]).
     pub has_example: bool,
     /// Everything it can do.

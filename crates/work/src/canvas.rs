@@ -171,6 +171,7 @@ impl Canvas {
         // As small as its panel: a larger one would run past the edge.
         let size = ui.available_size().max(vec2(CONTROL, CONTROL));
         let resp = by_hand::area(ui, size, Sense::click_and_drag(), name);
+        kiln_look::see_through::cover(ui, resp.rect);
         let over = resp.contains_pointer();
         let (view, moves_view) = self.step(ui, resp.id, resp.rect, picture, over);
         Shown { view, painter: ui.painter_at(resp.rect), resp, moves_view }

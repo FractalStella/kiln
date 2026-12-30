@@ -13,6 +13,7 @@ use kiln_look::colours::*;
 use kiln_look::sizes::gap;
 use kiln_window::{Files, Kind, Level, Module, Now, Place, Program, Request, Requests, Work};
 use std::io::{Error, Result};
+use std::sync::{Arc, Mutex};
 
 static DRAW: ActionList = ActionList {
     id: "pretend_draw",
@@ -43,6 +44,7 @@ macro_rules! kind {
             colour: $colour,
             about: $about,
             files: $files,
+            is_plain: false,
             has_example: matches!($id.as_bytes(), b"draw"),
             actions: &[&$list],
             make: |_| Box::new(Sheet { title: $title, ..Sheet::default() }),
@@ -155,9 +157,20 @@ impl Module for Sheet {
     }
 }
 
+/// The wallpapers of the pretended modules.
+#[derive(Default)]
+pub struct Wallpapers {
+    /// The modules that have one. None is Home.
+    pub of: Vec<Option<&'static str>>,
+    /// The modules whose last file closed.
+    pub closed: Vec<&'static str>,
+}
+
 /// What only the program knows, pretended.
 #[derive(Default)]
-pub struct Pretended;
+pub struct Pretended {
+    wallpapers: Arc<Mutex<Wallpapers>>,
+}
 
 impl Program for Pretended {
     fn kinds(&self) -> &[&'static Kind] {
@@ -182,6 +195,12 @@ impl Program for Pretended {
     fn settings(&self) -> Option<&'static str> {
         Some("settings")
     }
+    fn behind(&mut self, _: &Context, kind: Option<&'static Kind>) -> bool {
+        self.wallpapers.lock().unwrap().of.contains(&kind.map(|kind| kind.id))
+    }
+    fn closed(&mut self, kind: &'static Kind) {
+        self.wallpapers.lock().unwrap().closed.push(kind.id);
+    }
     fn topics(&self, kind: Option<&'static str>) -> Vec<Topic> {
         if kind.is_some() { vec![] } else { Topic::read("# Projects\nA project is a folder.") }
     }
@@ -191,6 +210,6 @@ impl Program for Pretended {
 }
 
 /// Starts Kiln's window with the pretended modules and what it keeps in `folder`.
-pub fn start(ctx: &Context, folder: &std::path::Path) -> kiln_window::KilnWindow {
-    kiln_window::KilnWindow::start(ctx, kiln_settings::folders::Folders::inside(folder), Box::new(Pretended))
+pub fn start(ctx: &Context, folder: &std::path::Path, wallpapers: Arc<Mutex<Wallpapers>>) -> kiln_window::KilnWindow {
+    kiln_window::KilnWindow::start(ctx, kiln_settings::folders::Folders::inside(folder), Box::new(Pretended { wallpapers }))
 }

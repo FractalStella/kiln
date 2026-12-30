@@ -5,6 +5,7 @@ use egui::{Event, Key, Modifiers, Ui, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use flate2::{Compression, write::GzEncoder};
+use kiln_backdrop::Backdrop;
 use kiln_commands::help::Chapter;
 use kiln_commands::{Action, ActionList, Keys};
 use kiln_preferences::about::About;
@@ -78,6 +79,8 @@ pub fn open_sized(folder: &Path, page: Page, size: Vec2) -> Settings {
             Keys::open(&own).unwrap().value.share(ctx);
             let chapter = |id, title, list| Chapter { id, title, about: "", lists: vec![list], topics: vec![] };
             let modules = vec![chapter("draw", "Draw", &DRAWING), chapter("board", "Board", &BOARD)];
+            // One module is for judging colours.
+            assert!(Backdrop::share(ctx, &own, vec!["draw"]).1.is_none());
             let (shared, trouble) = Preferences::share(ctx, own.clone(), about(), modules);
             (state.shared, state.trouble) = (Some(shared), trouble);
             let mut module = (SETTINGS.make)(ctx);

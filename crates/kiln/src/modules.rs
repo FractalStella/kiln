@@ -25,6 +25,7 @@ static GALLERY: Kind = Kind {
     colour: GROUP_2,
     about: "Every button, list, panel and work area that Kiln is made of, to try them. Nothing here changes your work.",
     files: None,
+    is_plain: false,
     has_example: false,
     actions: &[&GALLERY_ACTIONS],
     make: |_| Box::new(Controls(Gallery::default())),

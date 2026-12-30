@@ -112,11 +112,11 @@ fn the_gear_the_key_and_the_help_lead_to_the_settings() {
     };
     kiln.get_by_label("Settings").click();
     kiln.run_steps(4);
-    assert_eq!(page(&mut kiln, "text"), Some(true));
+    assert_eq!(page(&mut kiln, "look"), Some(true));
     press(&mut kiln, Modifiers::ALT, Key::Home);
-    assert_eq!(page(&mut kiln, "text"), None);
+    assert_eq!(page(&mut kiln, "look"), None);
     press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::Comma);
-    assert_eq!(page(&mut kiln, "text"), Some(true));
+    assert_eq!(page(&mut kiln, "look"), Some(true));
     press(&mut kiln, Modifiers::NONE, Key::F1);
     kiln.get_by_label("Change keys…").click();
     kiln.run_steps(6);

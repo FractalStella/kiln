@@ -393,11 +393,13 @@ impl KilnWindow {
 
     /// Closes one at once, whatever is not saved.
     pub(crate) fn close_now(&mut self, id: OpenId) {
-        let Some(kind) = self.open.get(id).map(|opened| opened.kind.id) else { return };
+        let Some(module) = self.open.get(id).map(|opened| opened.kind) else { return };
+        let kind = module.id;
         // What was not saved is thrown away on purpose: its safety copy too.
         self.copied_at = None;
         let was_shown = self.open.shown().is_some_and(|opened| opened.id == id);
         if !self.open.close(id) {
+            self.program.closed(module);
             let order = &mut self.remembered.order;
             let at = order.open.iter().position(|open| open == kind).unwrap_or_default();
             order.remove(kind);

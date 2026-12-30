@@ -2,6 +2,7 @@
 //! when another page or module shows by then.
 use crate::Preferences;
 use egui::Context;
+use kiln_backdrop::Backdrop;
 use kiln_settings::export::Coming;
 use kiln_system::background::{self, Job};
 use kiln_window::{Level, Request, Requests};
@@ -20,6 +21,8 @@ pub(crate) enum Doing {
     Look(PathBuf),
     Import,
     Undo,
+    /// Copies pictures of the user into Kiln.
+    Add,
     /// The name of what is deleted.
     Delete(String),
 }
@@ -78,13 +81,21 @@ impl Preferences {
             (Doing::Look(file), Ok(coming)) => jobs.found = Some((file, coming)),
             (Doing::Import, Ok(_)) => self.imported(ctx, kiln, "The settings were imported"),
             (Doing::Undo, Ok(_)) => self.imported(ctx, kiln, "The import was undone"),
-            (Doing::Delete(what), Ok(_)) => kiln.say(Level::Done, format!("{what} was removed")),
+            (Doing::Add, Ok(_)) => kiln.say(Level::Done, "Your pictures are in Kiln now"),
+            (Doing::Delete(what), Ok(_)) => {
+                // It can have been a wallpaper.
+                if let Err(e) = Backdrop::of(ctx).look_again() {
+                    kiln.say_more(Level::Warning, "The choices for the wallpaper could not be read", e.to_string());
+                }
+                kiln.say(Level::Done, format!("{what} was removed"));
+            }
             (Doing::Export(_), Err(e)) => kiln.say_more(Level::Error, "Your settings were not exported", e.to_string()),
             (Doing::Look(file), Err(e)) => {
                 kiln.say_more(Level::Error, format!("{} has no settings of Kiln, or is damaged", name(&file)), e.to_string());
             }
             (Doing::Import, Err(e)) => kiln.say_more(Level::Error, "The settings were not imported. Nothing changed", e.to_string()),
             (Doing::Undo, Err(e)) => kiln.say_more(Level::Error, "The import could not be undone", e.to_string()),
+            (Doing::Add, Err(e)) => kiln.say_more(Level::Error, "Not every picture could be added", e.to_string()),
             (Doing::Delete(what), Err(e)) => {
                 kiln.say_more(Level::Error, format!("{what} could not be removed. Something may still use it"), e.to_string());
             }

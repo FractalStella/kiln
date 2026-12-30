@@ -4,8 +4,6 @@ use crate::module::Request;
 use crate::open::OpenId;
 use crate::window::{KilnWindow, LEAST};
 use egui::{Context, Id, Rect, UiBuilder, ViewportBuilder, ViewportId};
-use kiln_look::colours::BACKGROUND;
-use kiln_look::see_through;
 use kiln_look::sizes::TOP_BAR;
 
 /// The size of one that was never open before.
@@ -45,13 +43,13 @@ impl KilnWindow {
             ctx.show_viewport_immediate(viewport(id), builder, |ui, _| {
                 let ctx = ui.ctx().clone();
                 let place: Where = Some(id);
+                self.wallpaper(ui, Some(kind));
                 self.dropped(&ctx, place);
                 self.keys(&ctx, place);
                 let (bar, below) = ui.max_rect().split_top_bottom_at_y(ui.max_rect().top() + TOP_BAR);
                 self.own_bar(ui, bar, id);
                 let mut inside = ui.new_child(UiBuilder::new().max_rect(below).id_salt("kiln_content"));
                 inside.set_clip_rect(below);
-                inside.painter().rect_filled(below, 0.0, see_through::fill(&ctx, BACKGROUND));
                 self.show_module(&mut inside, below, id);
                 self.over(&ctx, place);
                 self.note_size(&ctx, kind.id);

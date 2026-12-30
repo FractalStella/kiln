@@ -26,6 +26,8 @@ pub const LARGE: Vec2 = vec2(1400.0, 800.0);
 pub struct Others {
     pub events: Vec<(String, Vec<Event>)>,
     pub drawn: Vec<String>,
+    /// The windows whose panels let a wallpaper through, by their titles. Kiln's own has none.
+    pub see_through: Vec<String>,
     pub close: Option<String>,
 }
 
@@ -34,6 +36,7 @@ pub struct Kiln {
     /// What the system's window for files answers.
     pub files: Arc<Mutex<Vec<PathBuf>>>,
     pub others: Rc<RefCell<Others>>,
+    pub wallpapers: Arc<Mutex<pretend::Wallpapers>>,
 }
 
 /// Starts Kiln with what it keeps in `folder`.
@@ -41,20 +44,25 @@ pub fn start(folder: &Path, size: Vec2) -> Kiln {
     let (files, others) = (Arc::new(Mutex::new(vec![])), Rc::new(RefCell::new(Others::default())));
     draw_others(others.clone());
     let (answers, folder) = (files.clone(), folder.to_owned());
+    let wallpapers = Arc::new(Mutex::new(pretend::Wallpapers::default()));
+    let (theirs, seen) = (wallpapers.clone(), others.clone());
     let mut harness = Harness::builder().with_size(size).with_step_dt(0.05).with_context_setup(kiln_look::apply).build_ui_state(
         move |ui, window: &mut Option<KilnWindow>| {
             let begin = || {
                 let answers = answers.clone();
                 answer_with(ui.ctx(), move |_| std::mem::take(&mut *answers.lock().unwrap()));
                 ui.ctx().set_embed_viewports(false);
-                pretend::start(ui.ctx(), &folder)
+                pretend::start(ui.ctx(), &folder, theirs.clone())
             };
             window.get_or_insert_with(begin).show(ui);
+            if !ui.visuals().panel_fill.is_opaque() {
+                seen.borrow_mut().see_through.push(String::new());
+            }
         },
         None,
     );
     harness.run_steps(4);
-    Kiln { harness, files, others }
+    Kiln { harness, files, others, wallpapers }
 }
 
 /// Draws the windows of modules, as the system would: each with a screen and events of its own.
@@ -81,7 +89,12 @@ fn draw_others(others: Rc<RefCell<Others>>) {
                 .into_iter()
                 .collect();
         }
-        let mut out = ctx.run_ui(input, |ui| (window.viewport_ui_cb)(ui));
+        let mut out = ctx.run_ui(input, |ui| {
+            (window.viewport_ui_cb)(ui);
+            if !ui.visuals().panel_fill.is_opaque() {
+                others.borrow_mut().see_through.push(title.clone());
+            }
+        });
         out.textures_delta.clear();
     });
 }

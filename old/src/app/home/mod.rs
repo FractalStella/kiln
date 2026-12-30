@@ -533,37 +533,6 @@ impl Home {
         }
         acts
     }
-
-    // Rising sparks: decoration only, drawn behind the wall. After a late frame no new spark starts.
-    fn sparks(&mut self, ctx: &egui::Context, rect: Rect) -> egui::Shape {
-        let (now, late) = ctx.input(|i| (i.time, i.unstable_dt > crate::backdrop::LATE_S));
-        let mut out = vec![];
-        let bed = rect.bottom();
-        let mut seed = self.seed;
-        let mut rnd = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            (seed >> 8) as f32 / 16_777_216.0
-        };
-        if !late && self.sparks.len() < 18 && rnd() < 0.08 {
-            let (x, rise, life, sway) = (rect.left() + rnd() * rect.width(), 18.0 + rnd() * 30.0, 4.0 + rnd() * 5.0, rnd() * 6.28);
-            self.sparks.push(Spark { x, born: now, rise, life, sway });
-        }
-        self.seed = seed;
-        self.sparks.retain(|k| ((now - k.born) as f32) < k.life);
-        for k in &self.sparks {
-            let t = (now - k.born) as f32;
-            let a = 1.0 - t / k.life;
-            let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
-            out.push(egui::Shape::circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8)));
-            out.push(egui::Shape::circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8)));
-        }
-        if ctx.input(|i| i.focused) {
-            ctx.request_repaint_after(std::time::Duration::from_millis(40));
-        }
-        egui::Shape::Vec(out)
-    }
 }
 
 fn from_overview(d: crate::overview::Do) -> Act {

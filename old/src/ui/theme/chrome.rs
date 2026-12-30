@@ -1,28 +1,6 @@
-// Keys are in crates/controls/src/keyboard.rs, a list with buttons under it in crates/controls/src/scroll.rs. What is left: the warm lines
-// of the window go with Kiln's window, `scrollbar` with the timeline, `hairline` with the panels.
+// Keys are in crates/controls/src/keyboard.rs, a list with buttons under it in crates/controls/src/scroll.rs. What is left: `scrollbar` with the timeline, `hairline` with the panels.
 // Panels that let a picture through are in crates/look/src/see_through.rs.
 use super::*;
-
-pub(super) static HEAT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-pub fn set_heat(on: bool) {
-    HEAT_ON.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-pub fn heat_on() -> bool {
-    HEAT_ON.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The user's backdrop pattern (app/backdrop.rs), drawn behind Home's page (docs/design.md, Background picture and pattern).
-pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
-    if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
-        return;
-    }
-    let (pattern, scale) = crate::backdrop::chosen();
-    if let Some(lines) = crate::backdrop::shape(ui.ctx(), rect, &pattern, strength * scale) {
-        ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(lines);
-    }
-}
 
 /// A one pixel line across a panel body between two groups of rows (Clip Studio style rows).
 pub fn hairline(ui: &mut egui::Ui) {

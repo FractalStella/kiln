@@ -20,6 +20,7 @@ eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "wa
 egui = { version = "0.38.1", default-features = false }
 image = { version = "0.25.10", default-features = false }
 kiln_base = { path = "../base" }
+kiln_backdrop = { path = "../backdrop" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
 kiln_gallery = { path = "../gallery" }

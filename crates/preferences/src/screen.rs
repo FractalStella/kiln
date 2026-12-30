@@ -1,12 +1,12 @@
 //! The screen: the list of pages at the left, the picked one beside it.
-use crate::{Page, Preferences, about, computer, interface, storage, yours};
+use crate::{Page, Preferences, about, computer, interface, look, storage, yours};
 use egui::{CentralPanel, Context, Frame, Key, Label, Rangef, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder};
 use kiln_commands::change::ChangeKeys;
 use kiln_commands::{Action, ActionList};
 use kiln_controls::{DropDown, Field, choice};
-use kiln_look::Icon;
 use kiln_look::colours::{DOCK, GROUP_2, SEPARATOR, TEXT, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap, text};
+use kiln_look::{Icon, see_through};
 use kiln_window::{Kind, Module, Now, Requests};
 
 /// The widest a page grows; on a wider screen it stands in the middle.
@@ -24,6 +24,7 @@ pub static SETTINGS: Kind = Kind {
     colour: GROUP_2,
     about: "How Kiln looks, its keys, what it keeps on this computer, and what it is made with.",
     files: None,
+    is_plain: false,
     has_example: false,
     actions: &[&PAGES],
     make: |_| Box::new(Screen::default()),
@@ -36,6 +37,7 @@ static PAGES: ActionList = ActionList {
     groups: &[(
         "Pages",
         &[
+            Action::new("look", "Wallpaper and pattern").icon(Icon::Image),
             Action::new("text", "Text and size settings").icon(Icon::Text),
             Action::new("panels", "Panels and layout settings").icon(Icon::Docks),
             Action::new("keys", "Change keys").icon(Icon::Keyboard),
@@ -51,6 +53,7 @@ static PAGES: ActionList = ActionList {
 struct Screen {
     page: Page,
     typed: String,
+    look: look::Look,
     keys: ChangeKeys,
     storage: storage::Storage,
     yours: yours::Yours,
@@ -66,6 +69,7 @@ impl Screen {
             self.keys = ChangeKeys::default();
             self.computer.leave();
             self.yours.leave();
+            self.look.leave();
             self.storage.leave();
         }
     }
@@ -101,6 +105,7 @@ impl Screen {
     /// Draws the picked page.
     fn show_page(&mut self, ui: &mut Ui, preferences: &Preferences, kiln: &mut Requests) {
         match self.page {
+            Page::Look => self.look.show(ui, preferences, kiln),
             Page::Text => interface::text_page(ui, preferences, kiln),
             Page::Panels => interface::panels_page(ui, preferences, kiln),
             Page::Keys => self.keys.show(ui, preferences.modules()),
@@ -133,8 +138,9 @@ impl Module for Screen {
             self.keys = ChangeKeys::of(of);
             self.typed.clear();
         }
+        self.look.chosen(ui.ctx(), &preferences);
         self.yours.chosen(ui.ctx(), &preferences);
-        CentralPanel::default().frame(Frame::NONE.fill(DOCK)).show(ui, |ui| {
+        CentralPanel::default().frame(Frame::NONE.fill(see_through::fill(ui.ctx(), DOCK))).show(ui, |ui| {
             let mut room = ui.available_rect_before_wrap();
             let wide = room.width() >= LIST_FROM;
             if wide {
@@ -172,6 +178,7 @@ impl Module for Screen {
     }
 
     fn hidden(&mut self, ctx: &Context, _kiln: &mut Requests) {
+        self.look.chosen(ctx, &Preferences::of(ctx));
         self.yours.chosen(ctx, &Preferences::of(ctx));
     }
 

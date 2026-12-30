@@ -2,6 +2,7 @@
 use crate::about::About;
 use crate::jobs::Jobs;
 use egui::{Context, Id, Ui};
+use kiln_backdrop::Backdrop;
 use kiln_commands::help::Chapter;
 use kiln_commands::{Fixed, Keys};
 use kiln_controls::choice::{self, Choice};
@@ -60,7 +61,7 @@ pub struct Preferences {
 }
 
 impl Preferences {
-    /// Reads the choices, uses them, and lets the screen find them. `kiln_look::apply` comes first. The second value is what went
+    /// Reads the choices, uses them, and lets the screen find them. `kiln_look::apply` and `Backdrop::share` come first. The second value is what went
     /// wrong, in words and as the system said it.
     pub fn share(ctx: &Context, folders: Folders, about: About, modules: Vec<Chapter>) -> (Arc<Preferences>, Option<(String, String)>) {
         let (interface, trouble) = match Kept::<Interface>::open(folders.settings.join(FILE)) {
@@ -116,7 +117,7 @@ impl Preferences {
     /// file is now.
     pub(crate) fn look_again(&self, ctx: &Context) -> Vec<String> {
         let before = self.interface();
-        let read = [self.interface.as_ref().map_or(Ok(None), Kept::look_again), Keys::of(ctx).look_again()];
+        let read = [self.interface.as_ref().map_or(Ok(None), Kept::look_again), Keys::of(ctx).look_again(), Backdrop::of(ctx).look_again()];
         self.interface().apply(before, ctx);
         let trouble = read.into_iter().filter_map(|read| match read {
             Ok(damaged) => damaged.map(|file| file.display().to_string()),

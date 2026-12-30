@@ -8,6 +8,7 @@ pub mod about;
 mod computer;
 mod interface;
 mod jobs;
+mod look;
 mod page;
 mod screen;
 pub mod storage;
