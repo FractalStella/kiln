@@ -140,12 +140,13 @@ pub fn steady_hover(ctx: &Context, raw: &mut RawInput, pen_fed: bool) {
 }
 
 /// Asks egui to throw this pass away and draw again at once (`Context::request_discard`, used to hide a sizing pass),
-/// unless the pass carries input other than pointer moves. egui hands a frame's input only to its first pass, so a
+/// unless the pass carries input other than pointer moves or a button is held (a press whose widget is missing from the
+/// redrawn pass is forgotten, and its release clicks nothing). egui hands a frame's input only to its first pass, so a
 /// thrown-away first pass loses its press, release, keys and scroll: with a canvas open a bar re-measured on every
 /// frame, and a Brushes tile never saw its click (QA-0254). A pass with input is shown as drawn instead; the next
 /// frame lays out from the new sizes. Every Kiln discard goes through here.
 pub fn discard_pass(ctx: &Context, reason: &'static str) {
-    if ctx.input(|i| carries_input(&i.raw.events)) {
+    if ctx.input(|i| carries_input(&i.raw.events) || i.pointer.any_down()) {
         return;
     }
     ctx.request_discard(reason);

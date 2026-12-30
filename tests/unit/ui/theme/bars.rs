@@ -261,3 +261,19 @@ fn a_right_end_wider_than_the_bar_stays_wrapped_on_every_frame() {
     let settled = &heights[heights.len() - 3..];
     assert!(settled.iter().all(|h| *h > 40.0), "two lines each time: {heights:?}");
 }
+
+/// The owner's Paint: a column dragged to one button wide in a window too short for it threw every frame away, and no
+/// click anywhere in the window arrived (the brush stars).
+#[test]
+fn a_dragged_rail_that_does_not_fit_draws_each_frame_once() {
+    let ctx = egui::Context::default();
+    ctx.data_mut(|d| d.insert_persisted(rail_chosen_id("t"), 1usize));
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0));
+    for _ in 0..4 {
+        let raw = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+        let out = ctx.run_ui(raw, |ui| {
+            rail(ui, "t", 0.0, |ui, _| (0..8).for_each(|_| drop(ui.allocate_space(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON)))), |_| {});
+        });
+        assert_eq!(out.platform_output.num_completed_passes, 1);
+    }
+}

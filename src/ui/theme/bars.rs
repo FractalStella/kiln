@@ -488,7 +488,9 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     } else {
         columns
     };
-    if want != columns {
+    // Only while the rail follows the window: a dragged width stays, and asking for another one on every frame threw
+    // every frame away, a press on anything in the window with it.
+    if chosen.is_none() && want != columns {
         fit.columns = want;
         crate::ui::pointer::discard_pass(ui.ctx(), "the rail changed its columns");
     }
