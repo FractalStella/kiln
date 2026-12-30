@@ -13,7 +13,7 @@ Two layers only.
 - Today's shared engines:
   - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Its one host is the Code module (`src/modules/code/tabs/code`); Forge edits no code (owner, 2026-12-21). The editor widget is `src/ui/code/widget.rs`.
   - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
-  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
+  - 3D: `src/gfx/gfx3d` (camera, gizmos, picking, the maths of moving things, the mesh, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
 - UI comes from one kit, `src/ui/`: find the piece for the job in "Shared pieces" below. `src/ui/forge_ui.rs` is being emptied into it (docs/refactor.md, "One UI kit"): add nothing there.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
@@ -87,7 +87,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | A booklet: page order, sheets to fold, bending pages, its 3D picture | `gfx::booklet` (`pages`, `paper`, `render`) | Paint's booklet preview and export |
 | Writing a PDF of pictures | `formats::pdf` | Present, Paint's booklets |
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
-| 3D view: camera, gizmo, picking | `gfx::gfx3d`, `gfx::scene3d` | same |
+| 3D view: camera, gizmo, picking (a scene implements `pick::Bodies`), typed values, falloff and axes (`transform`) | `gfx::gfx3d`; drawing is still in `gfx::scene3d` | same |
+| 3D mesh: points, edges, faces, their neighbours and layers (UVs, colours, weights...); a new tool says what changes in a `mesh::draft::Draft` and the layers follow | `gfx::gfx3d::mesh`. Today's Model and Level still use `scene3d::emesh` until steps 8 and 9 of the new Model (docs/status/tasks.md) | the new Model |
 | Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |
 | Finished Markdown | `ui::markdown`: `show`, where links to the web open in the browser; `show_rich` adds pictures, task boxes and `[[name]]` links that can be clicked (`formats::md::wiki_links` reads them); what it returns says where each heading stands (`formats::md::headings` lists them) | same |
 | **Messages and help** | | |
@@ -287,8 +288,8 @@ Design: `Language::build(file) -> Output`, `enum Output { Native, DotNet, Script
 GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember needs no line map (above). Kiln's own GDScript tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). GDScript tooling and server languages are both reached from Code.
 
 ### 3D (into `gfx3d`)
-- The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
-- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`) draws and drags its own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
+- The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`. Move to `gfx3d::render`.
+- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`) draws and drags its own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::transform` (typed values, soft falloff and axes are there; drag maths and snap are still in `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
 - View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
 - Then the leftovers already in docs/status/tasks.md (shader preview, texgen cube pipelines).
 
@@ -299,12 +300,12 @@ GDScript's Godot parts: checks via the engine binary (`lint_worker`), debugging 
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
-`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`gfx/brush/engine.rs`, `patterns.rs`), `scene3d/xform.rs typed_value` (generic maths parser).
+`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`gfx/brush/engine.rs`, `patterns.rs`).
 
 ## Order
 1. `util` helpers (small, proves the pattern).
 2. `Language` trait and registry, then the Code vs Forge merges, one row at a time.
-3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge onto it.
+3. 3D: renderer into gfx3d, then gizmo/transform/nav split, then Forge onto it.
 4. The other modules onto `ui::timeline`, one at a time.
 5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
 Each step: compile, commit, update this note (delete finished lines).

@@ -1,4 +1,5 @@
 use super::{emesh::*, meshtools, modifiers, sel::Mode};
+pub use crate::gfx::gfx3d::transform::noise;
 use glam::{Quat, Vec3};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -374,16 +375,6 @@ pub fn vertex_normals(m: &EMesh) -> Vec<Vec3> {
         *n = n.normalize_or_zero();
     }
     out
-}
-
-pub fn noise(seed: u32, i: u32, k: u32) -> f32 {
-    let mut x = seed.wrapping_mul(0x9E3779B1) ^ i.wrapping_mul(0x85EBCA77) ^ k.wrapping_mul(0xC2B2AE3D);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x2C1B3C6D);
-    x ^= x >> 12;
-    x = x.wrapping_mul(0x297A2D39);
-    x ^= x >> 15;
-    (x >> 8) as f32 / 16_777_216.0
 }
 
 pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame) -> anyhow::Result<Pick> {

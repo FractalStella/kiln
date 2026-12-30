@@ -61,7 +61,7 @@ impl Tris {
         for k in 0..=steps {
             let p = o + d * (k as f32 * self.cell);
             for i in self.near(p - Vec3::splat(self.cell), p + Vec3::splat(self.cell)) {
-                if let Some(t) = ray_tri(o, d, &self.t[i as usize]) {
+                if let Some(t) = crate::gfx::gfx3d::pick::tri_hit(&self.t[i as usize], o, d) {
                     if t <= max && best.is_none_or(|b| t < b) {
                         best = Some(t);
                     }
@@ -73,27 +73,6 @@ impl Tris {
         }
         best
     }
-}
-pub fn ray_tri(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
-    let (e1, e2) = (t[1] - t[0], t[2] - t[0]);
-    let p = d.cross(e2);
-    let det = e1.dot(p);
-    if det.abs() < 1e-9 {
-        return None;
-    }
-    let inv = 1.0 / det;
-    let s = o - t[0];
-    let u = s.dot(p) * inv;
-    if !(0.0..=1.0).contains(&u) {
-        return None;
-    }
-    let q = s.cross(e1);
-    let v = d.dot(q) * inv;
-    if v < 0.0 || u + v > 1.0 {
-        return None;
-    }
-    let k = e2.dot(q) * inv;
-    (k > 1e-5).then_some(k)
 }
 pub fn closest_on_tri(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
     super::voxel::nearest_on_triangle(p, t[0], t[1], t[2])

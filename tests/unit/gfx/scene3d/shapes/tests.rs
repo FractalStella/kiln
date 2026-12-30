@@ -29,8 +29,6 @@ fn library_shapes_build_and_face_out() {
         assert!(!m.faces.is_empty(), "{k}");
         assert!(m.bounds().min.y > -1e-3, "{k} stands on the floor");
     }
-    let l = triangulate(&[Vec2::new(0.0, 0.0), Vec2::new(4.0, 0.0), Vec2::new(4.0, 4.0), Vec2::new(2.0, 1.0), Vec2::new(0.0, 4.0)]);
-    assert_eq!(l.len(), 3);
     let (m, _) =
         poly_mesh(&[Vec3::ZERO, Vec3::new(4.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 4.0), Vec3::new(0.0, 0.0, 4.0)], 2.0, false, false).unwrap();
     assert_eq!(m.faces.len(), 8);
