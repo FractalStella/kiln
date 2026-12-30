@@ -48,8 +48,8 @@ impl Renderer {
                 let orm = self.packed.contains_key(&m.id);
                 [
                     if orm { 1.0 } else { 0.0 },
-                    if orm && m.maps[3].is_some() { m.coat.height_scale } else { 0.0 },
-                    if orm && m.maps[2].is_some() { 1.0 } else { 0.0 },
+                    if orm && m.maps[material::HEIGHT].is_some() { m.coat.height_scale } else { 0.0 },
+                    if orm && m.maps[material::OCCLUSION].is_some() { 1.0 } else { 0.0 },
                     0.0,
                 ]
             },

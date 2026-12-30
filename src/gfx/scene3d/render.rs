@@ -1,5 +1,5 @@
 //! What the shared renderer of the 3D views needs to know about a `BuildScene`.
-use super::{emesh::Edge, helpers::*, model::*, sel::*};
+use super::{emesh::Edge, helpers::*, matmore::MapKind, model::*, sel::*};
 pub use crate::gfx::gfx3d::{
     render::{Hover, PickKind, lin3, srgb_of, srgb_to_lin, take_warnings},
     view::{SHADINGS, ViewOpts, ViewUi, look_ui, shown_ui},
@@ -171,7 +171,20 @@ fn drawn(m: &Material) -> shared3d::material::Material {
         id: m.id,
         texture: m.tex,
         normal: m.normal_map().map(|t| (t, m.normal_strength())),
-        maps: super::matmore::MapKind::ALL.map(|k| m.map(k)),
+        maps: {
+            use shared3d::material::{HEIGHT, METAL, OCCLUSION, ROUGHNESS};
+            let mut maps = [None; 4];
+            for kind in MapKind::ALL {
+                let place = match kind {
+                    MapKind::Roughness => ROUGHNESS,
+                    MapKind::Metal => METAL,
+                    MapKind::Occlusion => OCCLUSION,
+                    MapKind::Height => HEIGHT,
+                };
+                maps[place] = m.map(kind);
+            }
+            maps
+        },
         color: m.color,
         alpha: m.alpha,
         cutoff: m.cutoff,

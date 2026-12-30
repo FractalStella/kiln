@@ -454,8 +454,9 @@ impl Renderer {
         }
         self.x.ol_key = key;
         let active = scene.active().unwrap_or(usize::MAX);
-        let mut all: Vec<[f32; 4]> = vec![];
-        for (i, lines) in scene.outlines(&self.vis) {
+        let outlines = scene.outlines(&self.vis);
+        let mut all: Vec<[f32; 4]> = Vec::with_capacity(outlines.iter().map(|(_, lines)| lines.len() * 2).sum());
+        for (i, lines) in outlines {
             all.extend(lines.iter().flat_map(|[a, b]| [[a[0], a[1], a[2], f32::from_bits(i as u32)], [b[0], b[1], b[2], 0.0]]));
         }
         let n = (all.len() / 2).min(4_000_000);

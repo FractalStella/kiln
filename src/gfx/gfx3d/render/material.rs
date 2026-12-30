@@ -69,6 +69,12 @@ impl Coat {
     }
 }
 
+/// Places in `Material::maps` and in what `pack_maps` takes.
+pub const ROUGHNESS: usize = 0;
+pub const METAL: usize = 1;
+pub const OCCLUSION: usize = 2;
+pub const HEIGHT: usize = 3;
+
 /// A material as it is drawn. Pictures go by the number of their shared texture.
 #[derive(Clone, Debug)]
 pub struct Material {
@@ -76,7 +82,7 @@ pub struct Material {
     pub texture: Option<u32>,
     /// The normal map and its strength.
     pub normal: Option<(u32, f32)>,
-    /// Roughness, metal, occlusion and height.
+    /// By `ROUGHNESS`, `METAL`, `OCCLUSION` and `HEIGHT`.
     pub maps: [Option<u32>; 4],
     pub color: [f32; 3],
     pub alpha: AlphaMode,
@@ -124,7 +130,7 @@ fn grey_at(t: &SharedTex, u: f32, v: f32) -> u8 {
 }
 
 pub fn pack_maps(maps: [Option<&SharedTex>; 4]) -> Option<(u32, u32, Vec<u8>)> {
-    let [rough, metal, occlusion, height] = maps;
+    let (rough, metal, occlusion, height) = (maps[ROUGHNESS], maps[METAL], maps[OCCLUSION], maps[HEIGHT]);
     let w = maps.iter().flatten().map(|t| t.w).max()?.clamp(1, 2048);
     let h = maps.iter().flatten().map(|t| t.h).max()?.clamp(1, 2048);
     let mut out = Vec::with_capacity((w * h * 4) as usize);
