@@ -45,3 +45,6 @@ A C library built into Kiln (https://sqlite.org).
 
 # Symphonia | Mozilla Public License 2.0
 Reads sound files. Its source is available from its repository: https://github.com/pdeljanov/Symphonia
+
+# clip_to_psd | MIT License
+Copyright (c) 2024 dobrokot (https://github.com/dobrokot/clip_to_psd). Kiln reads Clip Studio files with its own code; where a moved layer and a solid layer are stored was learned from this project.
