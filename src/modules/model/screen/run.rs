@@ -107,6 +107,7 @@ impl Modelling {
             _ if PICTURES.iter().any(|p| p.0 == id) => {
                 crate::ui::files::pick(id, || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS));
             }
+            super::import::ASK => self.ask_import(),
             "linked_here" => self.linked_here(),
             "mode" => self.turn_mode(),
             "uv_area" => self.show_flat(!self.flat.is_on),
@@ -374,6 +375,7 @@ impl Modelling {
 pub(super) fn icon(id: &str) -> &'static str {
     match id {
         "move" => "move",
+        "import" => "import",
         "rotate" => "rotate",
         "scale" => "scale",
         "extrude" => "extrude",

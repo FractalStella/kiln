@@ -12,7 +12,7 @@ fn matches_reference_skinning() {
     let doc = crate::gfx::rig2d::doc::Doc::from_gltf_rig(&g, rig);
     let gl = gltf::Gltf::from_slice(&bytes).unwrap();
     let d = &gl.document;
-    let blob = crate::gfx::scene3d::import::load_uri(
+    let blob = crate::formats::glb::load_uri(
         match d.buffers().next().unwrap().source() {
             gltf::buffer::Source::Uri(u) => u,
             _ => panic!(),

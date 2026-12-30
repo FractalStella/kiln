@@ -2,7 +2,7 @@ use super::*;
 
 pub fn glb_for(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool, godot: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0);
-    let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
+    let mut bin = Bin::default();
     let mut rest = doc.eval_pose(None, 0.0);
     let mut anim_poses: Vec<Vec<Pose>> = doc
         .anims
@@ -292,11 +292,11 @@ pub fn glb_for(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool, godot: bo
         let mut attrs = json!({});
         attrs["POSITION"] = json!(bin.f32s(&pos, "VEC3", n, Some((mn, mx))));
         attrs["TEXCOORD_0"] = json!(bin.f32s(&uv, "VEC2", n, None));
-        let ia = bin.acc(bytemuck::cast_slice(&idx), Some(34963), 5125, idx.len(), "SCALAR", None, false);
+        let ia = bin.indices(&idx);
         let mut skin_ix: Option<usize> = None;
         if bound {
             let bd = l.bind.as_ref().unwrap();
-            attrs["JOINTS_0"] = json!(bin.acc(&bd.idx, None, 5121, n, "VEC4", None, false));
+            attrs["JOINTS_0"] = json!(bin.numbers(&bd.idx, glb::BYTE, n, "VEC4"));
             attrs["WEIGHTS_0"] = json!(bin.f32s(&bd.wt, "VEC4", n, None));
             let ibm: Vec<f32> = bd
                 .bones
@@ -383,7 +383,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool, godot: bo
             mesh["extras"] = json!({"targetNames": tnames});
         }
         let Some(pngb) = &pngs[li] else { continue };
-        let bv = bin.view(pngb, None);
+        let bv = bin.view(pngb);
         images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)}));
         textures.push(json!({"source": images.len() - 1, "sampler": 0}));
         let suffix = if godot { godot_blend(l.blend) } else { (l.blend == crate::gfx::rig2d::model::Blend::Normal).then_some("") };
@@ -672,7 +672,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool, godot: bo
             None => String::new(),
         }
     };
-    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
+    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "extensionsUsed": ["KHR_materials_unlit"]});
     if godot {
         // Lets Kiln's engine recognise a Rig 2D character on import (godot/patches/module/kiln_gltf.h).
         root["asset"]["extras"] = json!({"kiln": "rig2d"});
@@ -694,27 +694,9 @@ pub fn glb_for(g: &Gpu, doc: &Doc, name: &str, ppu: f32, cutout: bool, godot: bo
     if !anims.is_empty() {
         root["animations"] = json!(anims);
     }
-    let mut js = serde_json::to_vec(&root)?;
-    while js.len() % 4 != 0 {
-        js.push(b' ');
-    }
-    while bin.data.len() % 4 != 0 {
-        bin.data.push(0);
-    }
-    let total = 12 + 8 + js.len() + 8 + bin.data.len();
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(b"glTF");
-    out.extend_from_slice(&2u32.to_le_bytes());
-    out.extend_from_slice(&(total as u32).to_le_bytes());
-    out.extend_from_slice(&(js.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"JSON");
-    out.extend_from_slice(&js);
-    out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"BIN\0");
-    out.extend_from_slice(&bin.data);
     Ok((
         format!("{name}.glb"),
-        out,
+        bin.pack(root)?,
         sfx_note
             + &crate::pl(crate::util::text::pl(format!(
                 "{} bone(s), {} mesh(es), {} clip(s){}{}{}",

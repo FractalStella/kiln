@@ -1,5 +1,8 @@
 use anyhow::Context as _;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU32, Ordering},
+};
 
 const SCRIPT: &str = include_str!("../../../godot/tools/convert_model.gd");
 
@@ -14,7 +17,7 @@ pub fn to_glb(src: &Path) -> anyhow::Result<PathBuf> {
 pub fn dae_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
     let bin = crate::platform::engine::binary().context("Reading .dae files needs Kiln's engine")?;
     let base = crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir).join("engine");
-    let dir = base.join(format!("convert-dae-{}", std::process::id()));
+    let dir = base.join(own("convert-dae-"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("in"))?;
     std::fs::write(dir.join(crate::project::godot::GAME_FILE), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
@@ -31,8 +34,7 @@ pub fn dae_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
         .arg("--import")
         .output()
         .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
-    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let out = std::env::temp_dir().join(format!("kiln_convert_{}_{stem}.glb", std::process::id()));
+    let out = std::env::temp_dir().join(own("kiln-convert-")).with_extension("glb");
     let _ = std::fs::remove_file(&out);
     let ran = run_script(&bin, &dir, Path::new("res://in/model.dae"), &out);
     let _ = std::fs::remove_dir_all(&dir);
@@ -50,6 +52,12 @@ fn run_script(bin: &Path, dir: &Path, src: &Path, out: &Path) -> anyhow::Result<
     Err(anyhow::anyhow!("The engine could not read the model: {}", why.unwrap_or_else(|| "unknown error".into())))
 }
 
+/// A name that no other conversion uses: several files can be converted at once.
+fn own(what: &str) -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    format!("{what}{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 /// Converts an .fbx to a .glb with Kiln's engine (no other program needed). Returns the path of the temporary .glb.
 pub fn fbx_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
     let bin = crate::platform::engine::binary()
@@ -57,11 +65,7 @@ pub fn fbx_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
     let dir = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("convert");
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join(crate::project::godot::GAME_FILE), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
-    let out = std::env::temp_dir().join(format!(
-        "kiln_convert_{}_{}.glb",
-        std::process::id(),
-        src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
-    ));
+    let out = std::env::temp_dir().join(own("kiln-convert-")).with_extension("glb");
     let _ = std::fs::remove_file(&out);
     run_script(&bin, &dir, src, &out).map_err(|why| anyhow::anyhow!("{}: {why}", src.display()))?;
     Ok(out)

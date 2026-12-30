@@ -1,7 +1,7 @@
 //! What the shared renderer of the 3D views needs to know about a `BuildScene`.
 use super::{emesh::Edge, helpers::*, matmore::MapKind, model::*, sel::*};
 pub use crate::gfx::gfx3d::{
-    render::{Hover, PickKind, lin3, srgb_of, srgb_to_lin, take_warnings},
+    render::{Hover, PickKind, lin3, srgb_of, take_warnings},
     view::{SHADINGS, ViewOpts, ViewUi, look_ui, shown_ui},
 };
 use crate::{

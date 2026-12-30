@@ -149,6 +149,7 @@ pub static OBJECT: KeyList = KeyList::new(
                 plain("picture_side", "Side reference picture…"),
                 plain("picture_top", "Top reference picture…"),
                 plain("folder", "New folder"),
+                plain("import", "Import a file…"),
                 key("duplicate", "Duplicate", SHIFT, Key::D),
                 key("link_copy", "Link copy", ALT, Key::D),
                 plain("own_mesh", "Make its own mesh"),
@@ -408,7 +409,7 @@ pub const ADD: &[Line] = &[
     Do("one_edge"),
     Do("one_vertex"),
 ];
-pub const ADD_OBJECT: &[Line] = &[Sub("Mesh", ADD), Do("empty"), Sub("Reference picture", PICTURES), Do("folder")];
+pub const ADD_OBJECT: &[Line] = &[Sub("Mesh", ADD), Do("empty"), Sub("Reference picture", PICTURES), Do("folder"), Gap, Do("import")];
 const PICTURES: &[Line] = &[Do("picture_front"), Do("picture_side"), Do("picture_top")];
 pub const DELETE: &[Line] = &[Do("delete_points"), Do("delete_edges"), Do("delete_faces"), Do("delete_only_faces"), Gap, Do("dissolve")];
 pub const MERGE: &[Line] = &[Do("merge_middle"), Do("merge_pieces"), Do("merge_last"), Do("merge_cursor"), Gap, Do("merge_near")];

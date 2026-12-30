@@ -5,6 +5,7 @@ pub mod geom;
 pub mod imgfmt;
 pub mod json;
 pub mod list;
+pub mod names;
 pub mod picture_link;
 pub mod proof;
 pub mod rpc;

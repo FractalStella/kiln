@@ -16,6 +16,8 @@ pub struct ViewOpts {
     pub filter_on: bool,
     pub transparent: bool,
     pub checker: bool,
+    /// Without the light of a game: from beside the eye instead of from it, so that the sides of a shape differ more.
+    pub side_light: bool,
 }
 impl Default for ViewOpts {
     fn default() -> Self {
@@ -34,6 +36,7 @@ impl Default for ViewOpts {
             filter_on: true,
             transparent: false,
             checker: false,
+            side_light: false,
         }
     }
 }

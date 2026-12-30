@@ -7,12 +7,17 @@
 //! - `collision`: what a game bumps into at an object.
 //! - `pictures`: drawings and photos to model after.
 //! - `file`: how a scene is saved.
+//! - `game`: the scene as a glTF file.
+//! - `import`: models from files.
 //!
 //! Objects are parts of one list, in the order in which the scene list shows those under the same parent. A mesh stands
 //! on its own, so that linked copies of an object share it.
-use crate::gfx::gfx3d::{
-    mesh::{Mesh, layers::MATERIAL},
-    render::material::AlphaMode,
+use crate::{
+    gfx::gfx3d::{
+        mesh::{Mesh, layers::MATERIAL},
+        render::material::AlphaMode,
+    },
+    util::names::Names,
 };
 use glam::{EulerRot, Mat4, Quat};
 use serde::{Deserialize, Serialize};
@@ -27,6 +32,8 @@ use std::{
 pub mod collision;
 mod file;
 pub mod flat;
+mod game;
+pub mod import;
 mod materials;
 pub mod pictures;
 pub mod steps;
@@ -71,8 +78,11 @@ impl Default for Place {
 }
 impl Place {
     pub fn matrix(&self) -> Mat4 {
+        Mat4::from_scale_rotation_translation(self.scale.into(), self.rotation(), self.at.into())
+    }
+    pub fn rotation(&self) -> Quat {
         let [x, y, z] = self.turn.map(f32::to_radians);
-        Mat4::from_scale_rotation_translation(self.scale.into(), Quat::from_euler(EulerRot::YXZ, y, x, z), self.at.into())
+        Quat::from_euler(EulerRot::YXZ, y, x, z)
     }
     /// The nearest place to a matrix. A skew, which turning a child of a stretched parent makes, is lost. Something
     /// squashed flat does not show how it is turned: it gets `flat_turn`.
@@ -251,17 +261,19 @@ impl Doc {
 
     /// A name for a new thing: this one, or with the next free number behind it.
     fn free_name(&self, name: &str) -> String {
-        let taken = |n: &str| self.objects.iter().any(|o| o.name == n);
-        if !taken(name) {
-            return name.to_string();
-        }
-        // "Cone 2" goes on as "Cone 3", not as "Cone 2 2".
-        let base = name.rsplit_once(' ').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(name, |(base, _)| base);
-        crate::util::text::numbered_name(base, " ", taken)
+        self.names().free(name)
+    }
+    fn names(&self) -> Names {
+        Names::new(self.objects.iter().map(|o| o.name.as_str()))
     }
     /// Adds a thing as the last one under its parent.
     pub fn add(&mut self, name: &str, kind: Kind, parent: Option<Id>, place: Place) -> Id {
-        let (id, name) = (self.next(), self.free_name(name));
+        let name = self.free_name(name);
+        self.push(name, kind, parent, place)
+    }
+    /// `name` must be free.
+    fn push(&mut self, name: String, kind: Kind, parent: Option<Id>, place: Place) -> Id {
+        let id = self.next();
         self.objects.push(Object {
             id,
             name,

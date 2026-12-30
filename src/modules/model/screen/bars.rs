@@ -297,7 +297,7 @@ impl Modelling {
             "modelling_status",
             |ui| {
                 theme::fact(ui, "mode", if mode == Mode::Object { "Object mode" } else { "Edit mode" });
-                match (self.held_words(), self.refused) {
+                match (self.held_words().or_else(|| self.importing.words()), self.refused) {
                     (Some(words), _) => theme::message(ui, &words, theme::TEXT),
                     (None, Some(why)) => theme::message(ui, why, theme::WARNING),
                     _ => theme::hint(ui, &keys::hint(mode, self.flat.is_on)),

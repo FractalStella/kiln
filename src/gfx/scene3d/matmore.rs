@@ -155,16 +155,6 @@ pub fn coat_from_gltf(material: &serde_json::Value) -> Coat {
     c
 }
 
-pub fn gltf_json(bytes: &[u8]) -> serde_json::Value {
-    let text = if bytes.starts_with(b"glTF") {
-        let len = bytes.get(12..16).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
-        bytes.get(20..20 + len).unwrap_or(&[])
-    } else {
-        bytes
-    };
-    serde_json::from_slice(text).unwrap_or(serde_json::Value::Null)
-}
-
 pub fn channel(rgba: &[u8], k: usize) -> Vec<u8> {
     rgba.chunks_exact(4).flat_map(|c| [c[k], c[k], c[k], 255]).collect()
 }
