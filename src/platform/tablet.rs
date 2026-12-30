@@ -397,12 +397,19 @@ unsafe extern "system" fn on_pen(
         HTCLIENT, PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, SetCursor, WM_MOUSEMOVE, WM_POINTERDOWN, WM_POINTERLEAVE,
         WM_POINTERUPDATE, WM_SETCURSOR,
     };
+    // From Win32_UI_Controls, not worth turning that feature on for one number.
+    const WM_MOUSELEAVE: u32 = 0x02a3;
     let hidden = POINTER_HIDDEN.load(Ordering::Relaxed);
     // The low word of lparam is the hit test: the title bar and the borders keep their pointer.
     if hidden && msg == WM_SETCURSOR && (lparam & 0xffff) as u32 == HTCLIENT {
         // SAFETY: a null cursor means none; nothing is borrowed.
         unsafe { SetCursor(std::ptr::null_mut()) };
         return 1;
+    }
+    // The pointer is leaving this window: the next one must not inherit the hiding, and may never call
+    // `hide_pointer` itself (a torn-off dock, the game view).
+    if msg == WM_POINTERLEAVE || msg == WM_MOUSELEAVE {
+        POINTER_HIDDEN.store(false, Ordering::Relaxed);
     }
     match msg {
         WM_POINTERDOWN | WM_POINTERUPDATE => {
