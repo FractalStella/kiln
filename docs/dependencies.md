@@ -152,6 +152,15 @@ PulseAudio, Mesa EGL and the .NET SDK in beta.yml's test jobs: approved by the o
 | .NET SDK 10.0.404 (from Microsoft, SHA512 checked) | MIT | builds the C# engine's assemblies for the C# engine test | beta.yml csharp-linux job |
 | rsync, rrsync (on the site's server) | GPL-3.0 (separate programs, not part of Kiln) | file upload, limited to the site folder | tools/preview_deploy.sh |
 
+### Used only by the public boards server (server/boards, on the owner's machine, never shipped with Kiln)
+
+Owner, 2026-12-30: public boards for all Kiln users.
+
+| Program | Licence | What it is | What it does |
+|---|---|---|---|
+| Python 3.12 (Docker image `python:3.12-slim`), standard library only | PSF | language | runs the server |
+| Docker, Caddy (both already on that machine for Ember) | Apache-2.0 | containers, web server | keep it apart and running, HTTPS |
+
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
 
 | Program | Licence | What it is | What it builds |

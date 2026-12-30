@@ -110,6 +110,9 @@ fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<
     if s.talk && !c.comments.is_empty() {
         out.push(Count::new("dialogue", c.comments.len(), "Comments"));
     }
+    if c.hidden && !bd.share.id.is_empty() {
+        out.push(Count::new("eye_off", "", "Not on the public page"));
+    }
     out
 }
 
@@ -335,6 +338,11 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, ids: &[u32],
                 }
             }
         });
+    }
+    let hidden = ids.iter().filter_map(|id| model::card(bd, *id)).all(|c| c.hidden);
+    if menu::tick(ui, hidden, "Hide from the public page").on_hover_text("For a board that is shared with Share publicly").clicked() {
+        acts.push(Act::Each(Edit::Hide(!hidden)));
+        ui.close();
     }
     ui.separator();
     keep_or_drop(ui, acts);

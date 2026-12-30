@@ -262,6 +262,7 @@ impl Board {
                 let mut board = came.boards.swap_remove(0);
                 self.adopt_pictures(&mut board, &came.pictures);
                 board.link = link.clone();
+                board.share = self.doc.boards[k].share.clone();
                 self.doc.boards[k] = board.clone();
                 let name = board.name.clone();
                 // The first time it only comes with the project.

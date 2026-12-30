@@ -25,6 +25,7 @@ One line per tool in tools/.
 - `ci_shared_build.sh NAME`: for GitHub Actions only, finds an engine build saved as an artifact so no run builds it again (engine_tests.yml).
 - `shots.sh`: pictures of every window, before and after your branch, built and taken on GitHub (docs/testing.md).
 - `setup.sh`: run once on a new machine before `check.sh` (not in cloud sessions, which use CI): installs the system libraries CI uses (apt), fetches Godot's docs when there is no ../godot-src, and says when the engine for kitcheck/gdcheck is missing.
+- `boards_server_test.sh`: tests the public boards server (server/boards) on this machine, alone and with Kiln.
 - `fetch_godot_docs.sh`: download the class reference of the Godot in godot/patches/VERSION and editor icons for the build script (build/) (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.
 - `test.sh [--changed|<module>|engine|shared|window|all|<path>]`: run the tests for one part (docs/testing.md); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs. `KILN_TEST_PLAN=1` prints what would run.

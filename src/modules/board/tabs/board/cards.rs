@@ -143,6 +143,7 @@ impl Board {
                 Edit::Who(w) => c.who = w.clone(),
                 Edit::Due(d) => c.due = d.clone(),
                 Edit::Points(p) => c.points = *p,
+                Edit::Hide(h) => c.hidden = *h,
                 Edit::Parent(p) => {
                     if *p != c.id {
                         c.parent = *p
@@ -256,14 +257,15 @@ impl Board {
             old.key.chars().take(KEY_MOST - n.len()).chain(n.chars()).collect::<String>()
         };
         let key = free_name(2, numbered, |key| self.has_key(key));
-        let copy = Bd { name, key, link: String::new(), ..old.clone() };
+        let copy = Bd { name, key, link: String::new(), share: Share::default(), ..old.clone() };
         self.add_board(copy);
     }
     pub(super) fn delete_board(&mut self, k: usize) {
         if self.doc.boards.len() <= 1 || k >= self.doc.boards.len() {
             return;
         }
-        self.doc.boards.remove(k);
+        let gone = self.doc.boards.remove(k);
+        self.stop_page(&gone.share.id);
         self.move_boards(|b| (b != k).then_some(if b > k { b - 1 } else { b }));
     }
     /// The boards have other places now: `to` gives the new one, None for a board that is gone. Everything that is kept for a
@@ -285,6 +287,7 @@ impl Board {
         }
         self.settings = self.settings.and_then(&to);
         self.live.target = self.live.target.and_then(&to);
+        self.shares.move_boards(&to);
         self.quick_add = self.quick_add.take().and_then(|(b, col, lane, title)| Some((to(b)?, col, lane, title)));
         self.drafts = std::mem::take(&mut self.drafts).into_iter().filter_map(|(at, d)| Some((card(at)?, d))).collect();
         self.asked.pictures = self.asked.pictures.and_then(card);

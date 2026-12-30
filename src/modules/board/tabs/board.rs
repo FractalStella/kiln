@@ -65,6 +65,10 @@ mod roadmap;
 mod sample;
 #[path = "board/settings.rs"]
 mod settings;
+#[path = "board/share.rs"]
+mod share;
+#[path = "board/share_window.rs"]
+mod share_window;
 #[path = "board/table.rs"]
 mod table;
 #[path = "board/undo.rs"]
@@ -161,6 +165,8 @@ enum Edit {
     Points(u32),
     Parent(u32),
     Label(usize, bool),
+    /// Off the public page, or on it.
+    Hide(bool),
 }
 #[derive(Clone, Copy)]
 enum ColOp {
@@ -224,6 +230,7 @@ pub struct Board {
     /// The format picked in the Export card: the id of the action that writes it.
     export_format: &'static str,
     live: live::LiveFiles,
+    shares: share::Shares,
 }
 pub fn new() -> Box<dyn Tab> {
     Box::new(Board::fresh())
@@ -277,6 +284,7 @@ impl Board {
             todo: vec![],
             export_format: "",
             live: live::LiveFiles::load(),
+            shares: share::Shares::load(),
         }
     }
     fn focus(&self) -> Option<CardAt> {
@@ -414,6 +422,7 @@ impl Board {
                 crate::ui::files::Dialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])
             }),
             "liveoff" => self.stop_live(b),
+            "share" => self.shares.open(b),
             "selall" => {
                 self.picked = self.showing(b);
                 self.pb = b;
@@ -558,6 +567,7 @@ impl Tab for Board {
     }
     fn while_hidden(&mut self, ctx: &egui::Context) {
         self.live_sync(ctx);
+        self.share_sync(ctx);
     }
     fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.shell_menu(ui);
@@ -607,10 +617,12 @@ impl Tab for Board {
         }
         let f = self.flt();
         // Escape stays Kiln's (`keymap::RESERVED`). What is open over the board closes on it first.
-        let covered = self.pic.is_some() || self.settings.is_some() || egui::Popup::is_any_open(&ctx);
+        let covered = self.pic.is_some() || self.settings.is_some() || self.shares.window.is_some() || egui::Popup::is_any_open(&ctx);
         self.picture_window(&ctx, ui.available_rect_before_wrap());
         self.settings_window(&ctx);
+        self.share_window(&ctx);
         self.live_sync(&ctx);
+        self.share_sync(&ctx);
         self.top_bars(ui, &mut acts);
         self.status_bar(ui);
         // The filter's card takes the Esc that closes it.

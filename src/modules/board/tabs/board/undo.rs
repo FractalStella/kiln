@@ -37,6 +37,12 @@ impl Past {
             Arc::make_mut(&mut self.kept).boards[k].link = link.to_string();
         }
     }
+    /// Board `k` of `count` has this public page now.
+    pub fn keep_share(&mut self, k: usize, share: &Share, count: usize) {
+        if self.kept.boards.len() == count {
+            Arc::make_mut(&mut self.kept).boards[k].share = share.clone();
+        }
+    }
     pub fn changes(&self) -> u64 {
         self.changes
     }
@@ -110,9 +116,18 @@ impl Board {
                     bd.link.clear();
                 }
             }
+            // A public page is not a step either: undo must never show visitors more than they see now. A board that comes
+            // back is not public, because its page went with it.
+            for bd in &mut self.doc.boards {
+                bd.share.id.clear();
+            }
             for (b, bd) in old.boards.iter().enumerate() {
-                if let Some(b) = to(b) {
-                    self.doc.boards[b].link.clone_from(&bd.link);
+                match to(b) {
+                    Some(b) => {
+                        self.doc.boards[b].link.clone_from(&bd.link);
+                        self.doc.boards[b].share.clone_from(&bd.share);
+                    }
+                    None => self.stop_page(&bd.share.id),
                 }
             }
             self.past.kept = Arc::new(self.doc.clone());

@@ -214,6 +214,7 @@ impl Board {
             ui.separator();
             row(ui, "open", &actions::LIVE_OPEN);
             row(ui, "sync", &actions::LIVE_SAVE);
+            row(ui, "globe", &actions::SHARE);
             if linked && menu::item(ui, "stop", live::STOP).clicked() {
                 self.todo.push("liveoff");
                 ui.close();
@@ -278,6 +279,9 @@ impl Board {
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
+                if let Some((words, ink, tip)) = self.page_state(board) {
+                    theme::fact_ink(ui, "public", words, ink).on_hover_text(tip);
+                }
                 if !self.coming.is_empty() {
                     theme::fact(ui, "opening", crate::util::text::pl(format!("Opening {} file(s)…", self.coming.len())));
                 }

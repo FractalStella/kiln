@@ -57,6 +57,8 @@ fn entries(doc: &Doc, imgs: &HashMap<u32, Img>) -> Vec<(String, Vec<u8>)> {
 /// What is written of one board in a file of its own.
 pub(super) fn own_file(mut board: Bd, next_img: u32, imgs: &HashMap<u32, Img>) -> Vec<(String, Vec<u8>)> {
     board.link.clear();
+    // Its public page stays with the project it is in.
+    board.share = Share::default();
     let doc = Doc { v: 2, boards: vec![board], next_img };
     entries(&doc, imgs).into_iter().map(|(name, bytes)| (format!("board/{name}"), bytes)).collect()
 }
@@ -132,8 +134,9 @@ impl Board {
     pub(super) fn import(&mut self, came: Came) -> usize {
         let n = came.boards.len();
         for mut bd in came.boards {
-            // The live file of a board stays with the project that board is in.
+            // The live file and the public page of a board stay with the project that board is in.
             bd.link.clear();
+            bd.share = Share::default();
             self.adopt_pictures(&mut bd, &came.pictures);
             self.add_board(bd);
         }
