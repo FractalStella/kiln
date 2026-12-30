@@ -70,7 +70,7 @@ pub(super) fn page_names(name: &str, n: usize) -> Vec<String> {
 /// `names` on one line: all of a few, the first and the last of many.
 pub(super) fn names_line(names: &[String]) -> String {
     match names {
-        [first, _, .., last] if names.len() > 3 => format!("{first} … {last} ({} files)", names.len()),
+        [first, _, .., last] if names.len() > 3 => crate::util::text::pl(format!("{first} … {last} ({} file(s))", names.len())),
         _ => names.join(", "),
     }
 }
