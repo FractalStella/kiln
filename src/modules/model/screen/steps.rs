@@ -11,6 +11,7 @@ use crate::{
     },
     theme::{self, DropEdge, kit, size},
     ui::menu,
+    util::text::pl,
 };
 use eframe::egui;
 use std::f32::consts::{FRAC_PI_6, TAU};
@@ -137,11 +138,11 @@ fn summary(doc: &Doc, of: &Modifier) -> String {
         Modifier::Bevel { width, .. } => format!("{width:.3} m"),
         Modifier::Subdivision { levels } => format!("level {levels}"),
         Modifier::Solidify { thickness, .. } => format!("{thickness:.3} m"),
-        Modifier::Smooth { times, .. } => format!("{times} times"),
+        Modifier::Smooth { times, .. } => pl(format!("{times} time(s)")),
         Modifier::Deform { how: Bend::Taper, amount, .. } => format!("{:.0} %", (1.0 + amount) * 100.0),
         Modifier::Deform { amount, .. } => format!("{:.0}°", amount.to_degrees()),
         Modifier::Weld { distance } => format!("{distance:.3} m"),
-        Modifier::Spin { steps, .. } => format!("{steps} steps"),
+        Modifier::Spin { steps, .. } => pl(format!("{steps} step(s)")),
         Modifier::Decimate { keep } => format!("{:.0} %", keep * 100.0),
         Modifier::Displace { strength, .. } => format!("{strength:.3} m"),
         Modifier::SmoothByAngle { least } => format!("{:.0}°", least.to_degrees()),

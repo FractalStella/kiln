@@ -169,7 +169,7 @@ fn slot_row(ui: &mut egui::Ui, material: &Material, i: usize, is_picked: bool, i
             if menu::told(ui, "check", "Assign", "Gives the chosen faces this material").clicked() {
                 ask = Some(Ask::Assign(i));
             }
-            if menu::told(ui, "select_all", "Select", "Chooses the faces that have this material").clicked() {
+            if menu::told(ui, "select", "Select", "Chooses the faces that have this material").clicked() {
                 ask = Some(Ask::Select(i));
             }
             ui.separator();
