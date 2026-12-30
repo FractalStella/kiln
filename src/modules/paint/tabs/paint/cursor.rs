@@ -288,13 +288,15 @@ impl Paint {
             }
             return;
         }
-        let Some(key) = crate::ui::keymap::keys(super::actions::TAB, &super::actions::RESIZE).map(|k| k.logical_key) else {
+        let Some(chosen) = crate::ui::keymap::keys(super::actions::TAB, &super::actions::RESIZE) else {
             return;
         };
+        // Ctrl and Alt as the user gave them in F1, so Ctrl+Q stays free when the key is Q alone.
+        let (key, ctrl, alt) = (chosen.logical_key, chosen.modifiers.command || chosen.modifiers.ctrl, chosen.modifiers.alt);
         let pressed = ctx.input(|i| {
             i.events.iter().any(|e| {
                 matches!(e, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers, .. }
-                    if *k == key && !modifiers.command && !modifiers.alt)
+                    if *k == key && modifiers.command == ctrl && modifiers.alt == alt)
             })
         });
         let idle = self.drag.is_none() && self.pick.xform.is_none() && self.sizes_tip();
@@ -316,7 +318,9 @@ impl Paint {
     /// the tool's own; then the tool's name for a moment after a switch.
     pub(super) fn draw_cursor(&mut self, p: &egui::Painter, ctx: &egui::Context, at: Pos2) {
         let (pic, name) = self.shown_tool();
-        let look = if self.hold.is_some() || matches!(self.drag, Some(Drag::Size { .. })) {
+        let look = if let Some(h) = self.hold {
+            Look::Resize((at - h.centre).angle())
+        } else if matches!(self.drag, Some(Drag::Size { .. })) {
             Look::Resize(0.0)
         } else if let Some(l) = self.xform_cursor(at).or_else(|| self.crop_cursor(at)).or_else(|| self.lettering_cursor(at)) {
             l

@@ -219,6 +219,14 @@ pub(super) fn keys(action: &Action) -> String {
     crate::ui::keymap::keys_label(TAB, action).unwrap_or_default()
 }
 
+/// ", or hold Q and move the pointer" for a size tip; nothing when the action has no key.
+pub(super) fn hold_hint() -> String {
+    match keys(&RESIZE) {
+        k if k.is_empty() => k,
+        k => format!(", or hold {k} and move the pointer"),
+    }
+}
+
 /// Actions that change only the view or a tool setting, never the picture or the selection: they leave an open
 /// transform or adjustment as it is.
 pub(super) fn view_only(id: &str) -> bool {
