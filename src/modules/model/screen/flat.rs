@@ -25,7 +25,7 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Event, Key, PointerButton, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 use glam::Vec2;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 mod panel;
 mod sheet;
@@ -88,7 +88,16 @@ pub(super) struct Flat {
     share: f32,
     sheet: Option<Kept>,
     chosen: Option<((u64, u64), BTreeSet<u32>)>,
+    /// What is drawn over the sheet, with all that it depends on.
+    drawn: Option<(DrawnKey, Arc<egui::Mesh>)>,
+    /// What is under the mouse, with the map and the place that it was looked up for.
+    hovered: Option<(HoverKey, Option<Found>)>,
+    /// The name of a map while it is typed.
+    naming: Option<(Id, String)>,
 }
+/// The mesh and the selection, the element, the look, where the map is in the window, and what of the window.
+type DrawnKey = ((u64, u64), Element, Back, Rect, Rect);
+type HoverKey = ((u64, u64), By, Vec2, f32);
 struct Kept {
     mesh: u64,
     map: String,
@@ -112,6 +121,9 @@ impl Default for Flat {
             share: 0.5,
             sheet: None,
             chosen: None,
+            drawn: None,
+            hovered: None,
+            naming: None,
         }
     }
 }
@@ -121,7 +133,7 @@ impl Flat {
     }
     /// Another scene is open.
     pub(super) fn forget(&mut self) {
-        (self.sheet, self.chosen) = (None, None);
+        (self.sheet, self.chosen, self.drawn, self.hovered, self.naming) = (None, None, None, None, None);
         self.view.request_fit();
     }
     pub(super) fn sheet(&self) -> Option<&Sheet> {
@@ -152,7 +164,7 @@ impl Flat {
     /// Brings the sheet and what is chosen on it up to date. `marked` changes with the selection.
     fn update(&mut self, state: &State, marked: u64, is_going_on: bool) {
         let Some((id, body)) = state.edited().and_then(|(_, id)| Some((id, state.doc.body(id)?))) else {
-            (self.sheet, self.chosen) = (None, None);
+            (self.sheet, self.chosen, self.is_over) = (None, None, false);
             return;
         };
         let map = state.uv_map(id);
@@ -169,6 +181,49 @@ impl Flat {
         if self.chosen.as_ref().is_none_or(|(was, _)| *was != key) {
             self.chosen = Some((key, state.uv_corners(id)));
         }
+    }
+    /// The faces, lines, vertices and pins of the map.
+    fn shapes(&self, sheet: &Sheet, mesh: &Mesh, element: Element) -> egui::Mesh {
+        let rect = self.rect;
+        let mut chosen = vec![false; sheet.places.len()];
+        self.chosen().into_iter().flatten().for_each(|c| chosen[*c as usize] = true);
+        let at: Vec<egui::Pos2> = sheet.places.iter().map(|uv| self.on_screen(*uv)).collect();
+        let whole: Vec<bool> = (0..mesh.face_count() as u32).map(|f| mesh.corners(f).all(|c| chosen[c])).collect();
+        let mut shapes = egui::Mesh::default();
+        for (corners, face) in &sheet.triangles {
+            let ink = match self.back {
+                _ if whole[*face as usize] => theme::a(theme::ACCENT, CHOSEN_FILL),
+                Back::Stretch => theme::a(stretch_ink(sheet.stretch[*face as usize]), STRETCH_FILL),
+                _ => theme::a(theme::TEXT, FILL),
+            };
+            let first = shapes.vertices.len() as u32;
+            corners.iter().for_each(|c| shapes.colored_vertex(at[*c as usize], ink));
+            shapes.add_triangle(first, first + 1, first + 2);
+        }
+        // The chosen lines lie on top of the others.
+        for is_chosen in [false, true] {
+            for face in &sheet.faces {
+                for c in mesh.corners(*face) {
+                    let next = mesh.next_corner(c as u32) as usize;
+                    let both = chosen[c] && chosen[next] && (element != Element::Face || whole[*face as usize]);
+                    if both == is_chosen {
+                        let (ink, wide) = if both { (theme::ACCENT, 2.0 * LINE) } else { (theme::TEXT_SECONDARY, LINE) };
+                        line(&mut shapes, rect, at[c], at[next], wide, ink);
+                    }
+                }
+            }
+        }
+        let pins = mesh.layer(PINNED, "");
+        for c in sheet.corners(mesh).map(|c| c as usize).filter(|c| rect.contains(at[*c])) {
+            if element == Element::Point {
+                let ink = if chosen[c] { theme::ACCENT } else { theme::TEXT_SECONDARY };
+                shapes.add_colored_rect(Rect::from_center_size(at[c], egui::Vec2::splat(2.0 * DOT)), ink);
+            }
+            if pins.is_some_and(|pins| pins[c]) {
+                shapes.add_colored_rect(Rect::from_center_size(at[c], egui::Vec2::splat(2.0 * DOT + 2.0)), theme::WARNING);
+            }
+        }
+        shapes
     }
     fn chosen(&self) -> Option<&BTreeSet<u32>> {
         self.chosen.as_ref().map(|(_, corners)| corners).filter(|c| !c.is_empty())
@@ -337,7 +392,7 @@ impl Modelling {
             "uv_edges" => self.flat_by(Element::Edge, false),
             "uv_faces" => self.flat_by(Element::Face, false),
             "uv_islands" => self.flat_by(Element::Face, true),
-            _ if !self.flat.has_keys() => return false,
+            _ if !self.flat.has_keys() || self.mode() != Mode::Edit => return false,
             "move" => self.slip_from_mouse(GizmoMode::Translate, false),
             "rotate" => self.slip_from_mouse(GizmoMode::Rotate, false),
             "scale" => self.slip_from_mouse(GizmoMode::Scale, false),
@@ -351,8 +406,11 @@ impl Modelling {
                 None => self.flat.view.request_fit(),
             },
             "frame_all" => self.flat.view.request_fit(),
+            "loops" | "rings" if self.work.selection().flat.is_apart => {
+                self.refused = Some("This needs the same selection on the map and in the 3D view");
+            }
             "island_here" | "linked" => self.grow_to_islands(id == "island_here"),
-            "all" | "nothing" | "invert" if self.work.selection().flat.is_apart => {
+            "all" | "nothing" | "invert" | "more" | "less" if self.work.selection().flat.is_apart => {
                 let Some((_, mesh)) = self.work.state().edited() else { return true };
                 let Some((sheet, body)) = self.flat_mesh(mesh) else { return true };
                 let all: BTreeSet<u32> = sheet.corners(body).collect();
@@ -360,6 +418,8 @@ impl Modelling {
                 let corners = match id {
                     "all" => all,
                     "nothing" => BTreeSet::new(),
+                    "more" => sheet.more(body, &now),
+                    "less" => sheet.less(body, &now),
                     _ => all.difference(&now).copied().collect(),
                 };
                 self.work.change("Select", |state| state.set_uv_corners(mesh, corners));
@@ -499,53 +559,28 @@ impl Modelling {
         p.rect_stroke(paper, 0.0, Stroke::new(1.0, theme::TEXT_MUTED), StrokeKind::Middle);
 
         let element = state.selection.element();
-        let nothing = BTreeSet::new();
-        let chosen = flat.chosen().unwrap_or(&nothing);
-        let at: Vec<egui::Pos2> = sheet.places.iter().map(|uv| flat.on_screen(*uv)).collect();
-        let is_whole = |f: u32| !chosen.is_empty() && mesh.corners(f).all(|c| chosen.contains(&(c as u32)));
-        let whole: Vec<bool> = (0..mesh.face_count() as u32).map(is_whole).collect();
+        let key = flat.chosen.as_ref().map(|(key, _)| *key).unwrap_or_default();
+        let hover = hover.map(|uv| (key, flat.by(element), uv, REACH / flat.view.zoom));
+        let hovered = match (&flat.hovered, hover) {
+            (_, None) => None,
+            (Some((was, found)), Some(now)) if *was == now => Some((now, found.clone())),
+            (_, Some(now)) => Some((now, sheet.pick(mesh, now.1, now.2, now.3))),
+        };
+        let drawn_key = (key, element, flat.back, paper, rect);
+        let drawn = match &flat.drawn {
+            Some((was, shapes)) if *was == drawn_key => shapes.clone(),
+            _ => Arc::new(flat.shapes(sheet, mesh, element)),
+        };
+        p.add(drawn.clone());
         let mut shapes = egui::Mesh::default();
-        for (corners, face) in &sheet.triangles {
-            let ink = match flat.back {
-                _ if whole[*face as usize] => theme::a(theme::ACCENT, CHOSEN_FILL),
-                Back::Stretch => theme::a(stretch_ink(sheet.stretch[*face as usize]), STRETCH_FILL),
-                _ => theme::a(theme::TEXT, FILL),
-            };
-            let first = shapes.vertices.len() as u32;
-            corners.iter().for_each(|c| shapes.colored_vertex(at[*c as usize], ink));
-            shapes.add_triangle(first, first + 1, first + 2);
-        }
-        // The chosen lines lie on top of the others.
-        for is_chosen in [false, true] {
-            for face in &sheet.faces {
-                for c in mesh.corners(*face).map(|c| c as u32) {
-                    let next = mesh.next_corner(c);
-                    let both = chosen.contains(&c) && chosen.contains(&next) && (element != Element::Face || whole[*face as usize]);
-                    if both == is_chosen {
-                        let (ink, wide) = if both { (theme::ACCENT, 2.0 * LINE) } else { (theme::TEXT_SECONDARY, LINE) };
-                        line(&mut shapes, rect, at[c as usize], at[next as usize], wide, ink);
-                    }
-                }
-            }
-        }
-        if element == Element::Point {
-            for c in sheet.corners(mesh).filter(|c| rect.contains(at[*c as usize])) {
-                let ink = if chosen.contains(&c) { theme::ACCENT } else { theme::TEXT_SECONDARY };
-                shapes.add_colored_rect(Rect::from_center_size(at[c as usize], egui::Vec2::splat(2.0 * DOT)), ink);
-            }
-        }
-        if let Some(pins) = mesh.layer(PINNED, "") {
-            for c in sheet.corners(mesh).filter(|c| pins[*c as usize] && rect.contains(at[*c as usize])) {
-                shapes.add_colored_rect(Rect::from_center_size(at[c as usize], egui::Vec2::splat(2.0 * DOT + 2.0)), theme::WARNING);
-            }
-        }
-        if let Some(found) = hover.and_then(|uv| sheet.pick(mesh, flat.by(element), uv, REACH / flat.view.zoom)) {
+        if let Some((_, Some(found))) = &hovered {
+            let at = |c: u32| flat.on_screen(sheet.places[c as usize]);
             for c in &found.corners {
                 let next = mesh.next_corner(*c);
                 if element == Element::Point {
-                    shapes.add_colored_rect(Rect::from_center_size(at[*c as usize], egui::Vec2::splat(2.0 * DOT + 2.0)), theme::TEXT);
+                    shapes.add_colored_rect(Rect::from_center_size(at(*c), egui::Vec2::splat(2.0 * DOT + 2.0)), theme::TEXT);
                 } else if found.corners.contains(&next) {
-                    line(&mut shapes, rect, at[*c as usize], at[next as usize], 2.0 * LINE, theme::TEXT);
+                    line(&mut shapes, rect, at(*c), at(next), 2.0 * LINE, theme::TEXT);
                 }
             }
         }
@@ -559,6 +594,7 @@ impl Modelling {
         }
         let map = state.uv_map(id);
         view_text(&p, rect.min + vec2(size::INSET, size::GAP_M), &format!("UV map: {map}"), theme::TEXT);
+        (self.flat.drawn, self.flat.hovered) = (Some((drawn_key, drawn)), hovered);
     }
 }
 

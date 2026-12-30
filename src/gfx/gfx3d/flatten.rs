@@ -1,11 +1,8 @@
 //! Laying a curved surface flat with as little change to its angles as can be, or with its lengths evened out too.
+use super::solve::{Row, Solver};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
-
-/// The most steps towards a flat piece, and those of each round that evens its lengths out.
-const MOST_STEPS: usize = 6000;
-const STEPS_EACH: usize = 40;
 
 /// Things that are joined into groups, two at a time.
 pub struct Sets(Vec<usize>);
@@ -106,6 +103,17 @@ impl Surface {
         // Something has to stay where it is.
         let first = HashMap::from([(0, at.first().copied().unwrap_or_default())]);
         let held = if held.is_empty() { &first } else { held };
+        // Only the answers differ from round to round and between the two axes.
+        let rows = sides().map(|side| {
+            let root = side.weight.sqrt();
+            let mut row = Row { at: [0; 6], by: [0.0; 6], len: 0 };
+            for (end, sign) in side.ends.into_iter().zip([-root, root]).filter(|(end, _)| !held.contains_key(end)) {
+                (row.at[row.len], row.by[row.len]) = (end, sign);
+                row.len += 1;
+            }
+            row
+        });
+        let solver = Solver::new(rows.collect(), at.len(), 1);
         for _ in 0..rounds {
             let turns: Vec<DVec2> = triangles
                 .iter()
@@ -124,26 +132,13 @@ impl Surface {
             let solved: Vec<Vec<f64>> = [0, 1]
                 .into_par_iter()
                 .map(|axis| {
-                    let (mut rows, mut rhs) = (vec![], vec![]);
-                    for (side, way) in sides().zip(&wanted) {
+                    let answers = sides().zip(&wanted).map(|(side, way)| {
                         let root = side.weight.sqrt();
-                        let mut row = Row { at: [0; 6], by: [0.0; 6], len: 0 };
-                        let mut right = way[axis] * root;
-                        for (end, sign) in side.ends.into_iter().zip([-root, root]) {
-                            match held.get(&end) {
-                                Some(place) => right -= sign * place[axis],
-                                None => {
-                                    (row.at[row.len], row.by[row.len]) = (end, sign);
-                                    row.len += 1;
-                                }
-                            }
-                        }
-                        rows.push(row);
-                        rhs.push(right);
-                    }
+                        let known = |(end, sign): (usize, f64)| held.get(&end).map_or(0.0, |place| sign * place[axis]);
+                        way[axis] * root - side.ends.into_iter().zip([-root, root]).map(known).sum::<f64>()
+                    });
                     let mut x: Vec<f64> = (0..at.len()).map(|i| place(&at, held, i)[axis]).collect();
-                    // Each round starts from the one before, so it need not go all the way.
-                    least_squares(&rows, &rhs, &mut x, STEPS_EACH);
+                    solver.solve(&answers.collect::<Vec<_>>(), &mut x);
                     x
                 })
                 .collect();
@@ -276,7 +271,7 @@ impl Surface {
                 x[slot[i] * 2 + 1] = guess.y;
             }
         }
-        least_squares(&rows, &rhs, &mut x, (16 * free + 200).min(MOST_STEPS));
+        Solver::new(rows, free * 2, 2).solve(&rhs, &mut x);
         (0..points.len()).map(|i| pinned(i).unwrap_or_else(|| DVec2::new(x[slot[i] * 2], x[slot[i] * 2 + 1]))).collect()
     }
 }
@@ -289,71 +284,6 @@ pub fn loop_normal(points: &[DVec3], l: &[usize]) -> DVec3 {
         n += DVec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y));
     }
     n
-}
-
-struct Row {
-    at: [usize; 6],
-    by: [f64; 6],
-    len: usize,
-}
-impl Row {
-    fn dot(&self, x: &[f64]) -> f64 {
-        (0..self.len).map(|k| self.by[k] * x[self.at[k]]).sum()
-    }
-}
-
-/// Brings `x` as near as can be to what the rows ask for, in at most so many steps.
-fn least_squares(rows: &[Row], rhs: &[f64], x: &mut [f64], most: usize) {
-    let n = x.len();
-    if n == 0 {
-        return;
-    }
-    let mut diagonal = vec![0.0; n];
-    for r in rows {
-        for k in 0..r.len {
-            diagonal[r.at[k]] += r.by[k] * r.by[k];
-        }
-    }
-    let back = |r: &[f64], out: &mut Vec<f64>| {
-        out.iter_mut().for_each(|v| *v = 0.0);
-        for (row, value) in rows.iter().zip(r) {
-            for k in 0..row.len {
-                out[row.at[k]] += row.by[k] * value;
-            }
-        }
-    };
-    let mut r: Vec<f64> = rows.iter().zip(rhs).map(|(row, b)| b - row.dot(x)).collect();
-    let mut s = vec![0.0; n];
-    back(&r, &mut s);
-    let mut z: Vec<f64> = s.iter().zip(&diagonal).map(|(s, d)| s / d.max(1e-12)).collect();
-    let mut p = z.clone();
-    let mut gamma: f64 = s.iter().zip(&z).map(|(a, b)| a * b).sum();
-    let start = gamma;
-    for _ in 0..most {
-        if gamma <= start * 1e-18 || gamma <= 1e-24 {
-            break;
-        }
-        let q: Vec<f64> = rows.iter().map(|row| row.dot(&p)).collect();
-        let size: f64 = q.iter().map(|v| v * v).sum();
-        if size <= 0.0 {
-            break;
-        }
-        let step = gamma / size;
-        for (x, p) in x.iter_mut().zip(&p) {
-            *x += step * p;
-        }
-        for (r, q) in r.iter_mut().zip(&q) {
-            *r -= step * q;
-        }
-        back(&r, &mut s);
-        z = s.iter().zip(&diagonal).map(|(s, d)| s / d.max(1e-12)).collect();
-        let next: f64 = s.iter().zip(&z).map(|(a, b)| a * b).sum();
-        let keep = next / gamma;
-        gamma = next;
-        for (p, z) in p.iter_mut().zip(&z) {
-            *p = z + keep * *p;
-        }
-    }
 }
 
 /// The area of a flat piece, below zero when it lies on its face.

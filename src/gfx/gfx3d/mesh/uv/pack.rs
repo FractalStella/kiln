@@ -9,6 +9,8 @@ use std::collections::BTreeSet;
 const COLUMNS: f64 = 256.0;
 const COLUMNS_EACH: f64 = 12.0;
 const MOST_COLUMNS: f64 = 1024.0;
+/// The most space between islands, as a share of the side of the sheet.
+pub const MOST_MARGIN: f32 = 0.1;
 /// The widths that are tried, as shares of the side of a sheet that would be filled completely.
 const WIDTHS: [f64; 10] = [1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.7];
 
@@ -86,7 +88,7 @@ pub fn pack(shapes: &[Shape], how: &Pack) -> Vec<Spot> {
     let total: f64 = shapes.iter().map(|s| s.size.x * s.size.y).sum();
     let longest = shapes.iter().map(|s| if how.turn { s.size.min_element() } else { s.size.x }).fold(0.0, f64::max);
     let ideal = total.sqrt().max(longest).max(1e-9);
-    let margin = f64::from(how.margin.clamp(0.0, 0.1));
+    let margin = f64::from(how.margin.clamp(0.0, MOST_MARGIN));
     // The space is a share of a side that is known only afterwards, so the first try is for that.
     let best = |gap: f64| WIDTHS.par_iter().map(|w| fall(shapes, how.turn, longest.max(ideal * w), gap)).min_by(|a, b| a.1.total_cmp(&b.1));
     let Some(first) = best(margin * ideal * 1.2) else { return vec![] };

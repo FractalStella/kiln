@@ -133,6 +133,17 @@ impl Sheet {
             }
         }
     }
+    /// The corners of all faces that touch these.
+    pub fn more(&self, mesh: &Mesh, corners: &BTreeSet<u32>) -> BTreeSet<u32> {
+        let has = |f: &&u32| mesh.corners(**f).any(|c| corners.contains(&(c as u32)));
+        self.spots.grown(&self.faces.iter().filter(has).flat_map(|f| mesh.corners(*f)).map(|c| c as u32).collect())
+    }
+    /// These without the corners at places where a face lies that is not wholly among them.
+    pub fn less(&self, mesh: &Mesh, corners: &BTreeSet<u32>) -> BTreeSet<u32> {
+        let is_part = |f: &&u32| !mesh.corners(**f).all(|c| corners.contains(&(c as u32)));
+        let edge = self.spots.grown(&self.faces.iter().filter(is_part).flat_map(|f| mesh.corners(*f)).map(|c| c as u32).collect());
+        corners.difference(&edge).copied().collect()
+    }
     /// The whole islands that hold any of the corners.
     pub fn islands_of(&self, mesh: &Mesh, corners: &BTreeSet<u32>) -> Found {
         let has = |f: &u32| mesh.corners(*f).any(|c| corners.contains(&(c as u32)));

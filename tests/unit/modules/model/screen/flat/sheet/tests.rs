@@ -51,3 +51,14 @@ fn hidden_faces_are_not_on_the_sheet() {
     let sheet = Sheet::new(&mesh, "UVMap");
     assert_eq!((sheet.faces.len(), sheet.pick(&mesh, By::Piece(Element::Face), at, 0.0)), (5, None));
 }
+#[test]
+fn more_and_less_go_by_the_faces_on_the_sheet() {
+    let mesh = Shape::Grid { size: 1.0, across: 3, deep: 3 }.mesh();
+    let sheet = Sheet::new(&mesh, crate::gfx::gfx3d::mesh::shapes::FIRST_UV);
+    let middle = (0..9).find(|f| mesh.face_edges(*f).iter().all(|e| mesh.topology().edge_corners.row(*e).len() == 2)).unwrap();
+    let one = sheet.spots.grown(&mesh.corners_of(&BTreeSet::from([middle])));
+    let all = sheet.more(&mesh, &one);
+    assert_eq!(all.len(), 36);
+    assert!(sheet.less(&mesh, &one).is_empty());
+    assert_eq!(sheet.less(&mesh, &all), all, "nothing is beside it");
+}

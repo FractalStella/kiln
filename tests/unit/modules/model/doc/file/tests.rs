@@ -73,3 +73,16 @@ fn a_reference_picture_is_saved_as_the_file_it_came_from() {
     entries.remove(&picture_entry(picture));
     assert!(Doc::load(&Loaded(&entries)).unwrap().objects().is_empty(), "nothing is left to show");
 }
+/// A later version may read it, so opening and saving must not lose the file.
+#[test]
+fn a_reference_picture_that_cannot_be_read_is_kept() {
+    use crate::modules::model::doc::pictures::{Shows, tests::file};
+    let mut doc = Doc::default();
+    let id = doc.add_picture("Van", file(), Shows::Front).unwrap();
+    let picture = doc.picture_of(id).unwrap();
+    let mut entries = saved(&doc);
+    entries.insert(picture_entry(picture), b"odd".to_vec());
+    let back = Doc::load(&Loaded(&entries)).unwrap();
+    assert!(back.object(id).is_some());
+    assert_eq!(saved(&back)[&picture_entry(picture)], b"odd");
+}

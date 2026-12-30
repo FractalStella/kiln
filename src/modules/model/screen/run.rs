@@ -209,10 +209,11 @@ impl Modelling {
         (*left == self.work.revision() && newest(action) && !self.work.is_going_on()).then_some(action)
     }
     pub(super) fn adjust(&mut self, action: Action) {
-        let first = self.last.take().map(|last| last.first);
+        let first = self.last.as_ref().map(|last| last.first.clone());
         let done = self.work.act_again(&action);
         self.note(done, action);
         if let (Some(last), Some(first)) = (&mut self.last, first) {
+            // After a refusal that is what it was anyway.
             last.first = first;
         }
     }

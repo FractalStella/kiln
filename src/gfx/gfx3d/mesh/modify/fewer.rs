@@ -160,6 +160,11 @@ impl<'a> Fewer<'a> {
         all.dedup();
         all
     }
+    /// Whether a triangle has a side here that no other shares.
+    fn is_at_border(&self, p: u32) -> bool {
+        let triangles = || self.around[p as usize].iter().filter_map(|t| self.triangles[*t as usize]).flatten();
+        self.neighbours(p).into_iter().any(|q| triangles().filter(|c| c.0 == q).count() == 1)
+    }
     /// Moves a point into another. Returns how many triangles went, or None when that would tear or fold the surface.
     fn slide(&mut self, from: u32, to: u32) -> Option<usize> {
         let all = std::mem::take(&mut self.around[from as usize]);
@@ -168,6 +173,10 @@ impl<'a> Fewer<'a> {
         let (here, there) = (self.neighbours(from), self.neighbours(to));
         let shared = here.iter().filter(|p| there.binary_search(p).is_ok()).count();
         if gone.is_empty() || shared != gone.len() {
+            return None;
+        }
+        // Two sides of a strip that meet away from its end would leave it hanging together at one point.
+        if gone.len() > 1 && self.is_at_border(from) && self.is_at_border(to) {
             return None;
         }
         let mut new = vec![];

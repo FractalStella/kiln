@@ -71,11 +71,12 @@ impl Doc {
         let bodies = read.meshes.into_par_iter().map(load).collect();
         let look = |(id, strength): (Id, f32)| {
             let name = picture_entry(id);
-            let picture = from.bytes(&name).and_then(|file| Picture::read(id, file.to_vec(), strength));
+            let file = from.bytes(&name).map(|file| file.to_vec());
+            let picture = file.clone().and_then(|file| Picture::read(id, file, strength));
             if picture.is_none() {
                 note_damage(name);
             }
-            Some((id, Arc::new(picture?)))
+            Some((id, Arc::new(picture.or_else(|| Some(Picture::unread(id, file?, strength)))?)))
         };
         let pictures = read.pictures.into_par_iter().filter_map(look).collect();
         let mut doc = Doc { objects: read.objects, bodies, materials: read.materials, pictures, last: read.last };

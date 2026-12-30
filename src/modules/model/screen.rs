@@ -62,7 +62,7 @@ struct Settings {
     orient: Orient,
     pivot: Pivot,
     snap: bool,
-    snap_to: Snap,
+    snap_to: snap::Snap,
     soft: bool,
     falloff: Falloff,
     cursor: Vec3,

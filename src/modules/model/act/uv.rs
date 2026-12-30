@@ -11,7 +11,7 @@ use crate::{
         uv::{
             arrange::{self, LineUp},
             bounds,
-            pack::Pack,
+            pack::{MOST_MARGIN, Pack},
             project::Around,
             unwrap::Way,
         },
@@ -20,9 +20,6 @@ use crate::{
 };
 use glam::{Mat4, Vec2};
 use std::collections::BTreeSet;
-
-/// The most that islands can stand apart, as a share of the sheet.
-pub const MOST_MARGIN: f32 = 0.2;
 
 /// Moves, turns and scales about a place on the sheet.
 #[derive(Clone, Copy, PartialEq, Debug)]

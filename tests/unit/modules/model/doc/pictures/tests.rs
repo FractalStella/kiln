@@ -17,7 +17,9 @@ fn a_picture_stands_behind_the_model_and_looks_at_the_eye() {
         let (low, high) = doc.picture(doc.picture_of(id).unwrap()).unwrap().body.mesh.bounds().unwrap();
         assert_eq!(high - low, Vec3::new(4.0, 2.0, 0.0), "as wide as the picture says");
     }
+    let before = doc.clone();
     assert!(doc.add_picture("Text", b"no picture".to_vec(), Shows::Front).is_none());
+    assert!(doc == before, "that is no change to undo");
 }
 #[test]
 fn strength_can_go_down_and_up_again() {

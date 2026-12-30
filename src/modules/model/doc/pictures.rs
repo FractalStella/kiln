@@ -48,7 +48,14 @@ pub struct Picture {
 impl Picture {
     /// None when the file is no picture.
     pub fn read(id: Id, file: Vec<u8>, strength: f32) -> Option<Picture> {
-        let (w, h, pixels) = crate::imgfmt::decode_rgba(&file).filter(|(w, h, _)| *w > 0 && *h > 0)?;
+        let decoded = crate::imgfmt::decode_rgba(&file).filter(|(w, h, _)| *w > 0 && *h > 0)?;
+        Some(Picture::new(id, file, decoded, strength))
+    }
+    /// An empty sheet for a file that cannot be read, so that saving the scene again does not lose it.
+    pub fn unread(id: Id, file: Vec<u8>, strength: f32) -> Picture {
+        Picture::new(id, file, (1, 1, vec![u8::MAX; 4]), strength)
+    }
+    fn new(id: Id, file: Vec<u8>, (w, h, pixels): (u32, u32, Vec<u8>), strength: f32) -> Picture {
         let pixels = Arc::new(pixels);
         let tags = PictureTags { dpi: PictureTags::SCREEN_DPI, linear: false };
         let drawn = SharedTex { id, name: String::new(), w, h, rgba: pixels.clone(), rev: 0, tags };
@@ -58,7 +65,7 @@ impl Picture {
         sheet.layer_mut(UV, "").copy_from_slice(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
         let mut picture = Picture { file: Arc::new(file), strength: 1.0, pixels, drawn, body: Body::new(sheet, vec![id]) };
         picture.set_strength(strength);
-        Some(picture)
+        picture
     }
     /// The memory that another strength of it takes.
     pub fn bytes(&self) -> usize {
@@ -107,8 +114,13 @@ impl Doc {
     }
     /// Stands a picture in the scene, locked so that a click goes to the model. None when the file is no picture.
     pub fn add_picture(&mut self, name: &str, file: Vec<u8>, shows: Shows) -> Option<Id> {
+        let last = self.last;
         let id = self.next();
-        let picture = Picture::read(id, file, STRENGTH)?;
+        let Some(picture) = Picture::read(id, file, STRENGTH) else {
+            // Then nothing has changed, and there is no step to undo.
+            self.last = last;
+            return None;
+        };
         self.pictures.insert(id, Arc::new(picture));
         let object = self.add(name, Kind::Picture(id), None, shows.place());
         if let Some(Object { locked, .. }) = self.object_mut(object) {

@@ -2,7 +2,8 @@
 use super::Modelling;
 use crate::{
     gfx::gfx3d::mesh::{
-        choice::Element,
+        Mesh,
+        choice::{Choice, Element},
         layers::{BEVEL, CREASE},
     },
     modules::model::{
@@ -79,6 +80,7 @@ pub(super) struct List {
     field: Option<&'static str>,
     /// The modifier that was just added: its object and its place in the list.
     pub(super) opened: Option<(Id, usize)>,
+    chosen: Option<Chosen>,
 }
 impl List {
     pub(super) fn rename(&mut self, doc: &Doc, id: Id) {
@@ -440,31 +442,32 @@ impl Modelling {
     /// Where what is chosen of the mesh lies, and what its edges hold.
     fn selection_part(&mut self, ui: &mut egui::Ui, id: Id) {
         kit::Fold::new("Selection").id_salt("modelling_selection").default_open(true).show(ui, |ui| {
+            self.view.mark(self.work.state());
             let state = self.work.state();
             let (Some(body), Some(choice)) = (state.doc.body(id), state.choice(id)) else { return };
-            let points = choice.points(&body.mesh);
+            let key = (body.key(), self.view.marked());
+            // Going through all that is chosen takes long in a large mesh.
+            let chosen = match self.list.chosen.take().filter(|c| c.key == key) {
+                Some(chosen) => chosen,
+                None => Chosen::new(key, &body.mesh, choice),
+            };
+            let Chosen { points, middle, has_edges, held, .. } = &chosen;
             if points.is_empty() {
                 note(ui, "Nothing is selected");
                 return;
             }
-            let middle_of = |all: &[Vec3]| points.iter().map(|p| all[*p as usize]).sum::<Vec3>() / points.len() as f32;
-            let mut middle = middle_of(body.mesh.points()).to_array();
-            let edges = if choice.kind() == Element::Point { Default::default() } else { choice.edges(&body.mesh) };
-            let held = [(Hold::Crease, CREASE), (Hold::BevelWeight, BEVEL)].map(|(what, kind)| {
-                let values = body.mesh.layer(kind, "");
-                (what, values.map_or(0.0, |v| edges.iter().map(|e| v[*e as usize]).sum::<f32>() / edges.len().max(1) as f32))
-            });
+            let mut middle = middle.to_array();
             let row = VecRow::new("Middle", &mut middle).unit("m").help("The middle of its vertices, from the origin of the object");
             if row.show(ui).changed {
                 self.change_field("Move", |state| {
                     if let Some(body) = state.doc.body_mut(id) {
                         let all = body.mesh.points_mut();
-                        let by = Vec3::from(middle) - middle_of(all);
+                        let by = Vec3::from(middle) - middle_of(all, points);
                         points.iter().for_each(|p| all[*p as usize] += by);
                     }
                 });
             }
-            for (what, was) in held.into_iter().filter(|_| !edges.is_empty()) {
+            for (what, was) in held.iter().copied().filter(|_| *has_edges) {
                 let tool = |value| MeshTool::Hold { what, value };
                 let mut value = was;
                 setting(ui, &mut Setting::Number(tool(was).label(), &mut value, 0.0..=1.0));
@@ -472,6 +475,7 @@ impl Modelling {
                     self.change_field(tool(value).label(), |state| _ = tool(value).run(state));
                 }
             }
+            self.list.chosen = Some(chosen);
         });
     }
     fn transform_part(&mut self, ui: &mut egui::Ui, o: &Object) {
@@ -540,6 +544,30 @@ impl Modelling {
     }
 }
 
+/// What the Selection part says about the pieces chosen of a mesh.
+pub(super) struct Chosen {
+    /// The mesh, and the number of the selection.
+    key: (u64, u64),
+    points: Vec<u32>,
+    middle: Vec3,
+    has_edges: bool,
+    /// The average over the edges.
+    held: [(Hold, f32); 2],
+}
+impl Chosen {
+    fn new(key: (u64, u64), mesh: &Mesh, choice: &Choice) -> Chosen {
+        let points: Vec<u32> = choice.points(mesh).into_iter().collect();
+        let edges = if choice.kind() == Element::Point { BTreeSet::new() } else { choice.edges(mesh) };
+        let held = [(Hold::Crease, CREASE), (Hold::BevelWeight, BEVEL)].map(|(what, kind)| {
+            let sum = mesh.layer(kind, "").map_or(0.0, |v| edges.iter().map(|e| v[*e as usize]).sum::<f32>());
+            (what, sum / edges.len().max(1) as f32)
+        });
+        Chosen { key, middle: middle_of(mesh.points(), &points), points, has_edges: !edges.is_empty(), held }
+    }
+}
+fn middle_of(all: &[Vec3], points: &[u32]) -> Vec3 {
+    points.iter().map(|p| all[*p as usize]).sum::<Vec3>() / points.len().max(1) as f32
+}
 /// The scale that makes something `plain` large `wide`. Along an axis where it is flat the scale stays.
 fn scale_for(now: [f32; 3], plain: [f32; 3], wide: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| if plain[i] > 1e-6 { (wide[i] / plain[i]).max(1e-4).copysign(now[i]) } else { now[i] })

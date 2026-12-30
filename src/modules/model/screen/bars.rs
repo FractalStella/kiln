@@ -1,5 +1,5 @@
 //! The bar with the mode and the menus, the strip of tools under it, and the line at the bottom.
-use super::{Counted, Modelling, Snap, Tool, docks, flat::Back, hold::Held, keys, run::icon, scene::Look};
+use super::{Counted, Modelling, Tool, docks, flat::Back, hold::Held, keys, run::icon, scene::Look, snap::Snap};
 use crate::{
     gfx::gfx3d::{
         GizmoMode,
@@ -299,7 +299,9 @@ impl Modelling {
             },
             |ui| {
                 if let Some(facts) = self.flat_facts() {
-                    facts.iter().for_each(|(name, fact)| theme::fact(ui, name, fact));
+                    for (name, fact) in &facts {
+                        theme::fact(ui, name, fact);
+                    }
                     return;
                 }
                 for (name, fact) in self.counted.iter().flat_map(|(.., facts)| facts) {

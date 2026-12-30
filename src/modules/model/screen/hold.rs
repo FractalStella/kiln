@@ -101,9 +101,9 @@ pub enum Held {
 pub struct Holding {
     pub what: Held,
     /// It ends when the button is let go, not with a click.
-    by_drag: bool,
+    pub by_drag: bool,
     /// It began in this frame: the key that began it is not one of its own.
-    fresh: bool,
+    pub fresh: bool,
     /// Scrolling that is no whole step yet.
     wheel: f32,
 }

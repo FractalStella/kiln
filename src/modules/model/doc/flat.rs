@@ -4,6 +4,7 @@ use crate::gfx::gfx3d::mesh::{
     Mesh,
     choice::{Choice, Element},
     layers::Role,
+    shapes::FIRST_UV,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -32,7 +33,7 @@ impl State {
     /// The name of the UV map that is worked on.
     pub fn uv_map(&self, mesh: Id) -> String {
         let first = || uv_maps(&self.doc.body(mesh)?.mesh).first().map(|name| (*name).to_owned());
-        self.selection.flat.maps.get(&mesh).cloned().or_else(first).unwrap_or_default()
+        self.selection.flat.maps.get(&mesh).cloned().or_else(first).unwrap_or_else(|| FIRST_UV.to_owned())
     }
     pub fn set_uv_map(&mut self, mesh: Id, name: &str) {
         self.selection.flat.maps.insert(mesh, name.to_owned());

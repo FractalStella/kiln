@@ -354,3 +354,16 @@ fn light_breaks_over_folds_and_large_faces_lead() {
     let plain = apply(&bevelled, Modifier::SmoothByAngle { least: 3.0 });
     assert!(lit(&plain) < 0.99 && lit(&apply(&plain, Modifier::WeightedNormals)) > 0.99);
 }
+#[test]
+fn a_thin_strip_with_fewer_triangles_stays_in_one_piece() {
+    let strip = crate::gfx::gfx3d::mesh::shapes::Shape::Grid { size: 1.0, across: 40, deep: 1 }.mesh();
+    let m = apply(&strip, Modifier::Decimate { keep: 0.05 });
+    assert!(m.face_count() > 0 && m.face_count() < 80);
+    for p in 0..m.points().len() as u32 {
+        let border = (0..m.edges().len() as u32).filter(|e| {
+            let (a, b) = m.edges()[*e as usize];
+            (a == p || b == p) && m.topology().edge_corners.row(*e).len() == 1
+        });
+        assert!(border.count() <= 2, "two sides meet at a point");
+    }
+}

@@ -10,6 +10,7 @@ pub mod mesh;
 pub mod noise;
 pub mod pick;
 pub mod render;
+pub mod solve;
 pub mod target;
 pub mod transform;
 pub mod view;

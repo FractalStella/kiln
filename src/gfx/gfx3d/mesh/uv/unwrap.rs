@@ -118,9 +118,11 @@ impl Mesh {
                     held.clear();
                 }
                 let mut at = part.surface.flatten(&held);
-                if way == Way::Sizes && held.is_empty() {
-                    // Lengths are only right at the right size.
-                    part.surface.stand_up(&mut at);
+                if way == Way::Sizes {
+                    if held.is_empty() {
+                        // Lengths are only right at the right size.
+                        part.surface.stand_up(&mut at);
+                    }
                     at = part.surface.even_out(at, &held, ROUNDS);
                 }
                 if held.is_empty() {

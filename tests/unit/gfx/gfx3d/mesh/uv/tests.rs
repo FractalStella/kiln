@@ -172,3 +172,33 @@ fn overlaps_and_mirrored_faces_are_found() {
     assert!(m.uv_area(&places, 0) * m.uv_area(&m.uv_places(crate::gfx::gfx3d::mesh::shapes::FIRST_UV), 0) < 0.0);
     assert_eq!(m.uv_report(&places).outside.len(), 2);
 }
+/// As with a tiling picture: every face takes the whole sheet, and the check still ends soon.
+#[test]
+fn many_faces_that_each_fill_the_sheet_are_checked_coarsely() {
+    let m = Shape::Grid { size: 1.0, across: 100, deep: 100 }.mesh();
+    let whole = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y];
+    let mut places = vec![Vec2::ZERO; m.corner_count()];
+    (0..m.face_count() as u32).flat_map(|f| m.corners(f).zip(whole)).for_each(|(c, at)| places[c] = at);
+    let report = m.uv_report(&places);
+    assert_eq!(report.overlapping.len(), m.face_count());
+    assert!(report.used > 0.8, "{}", report.used);
+}
+#[test]
+fn even_sizes_go_on_from_the_pins() {
+    let mut m = Shape::Grid { size: 1.0, across: 6, deep: 1 }.mesh();
+    let all: BTreeSet<u32> = (0..m.face_count() as u32).collect();
+    let start = m.uv_places(crate::gfx::gfx3d::mesh::shapes::FIRST_UV);
+    // Pinned half as far apart as they are wide: lengths and angles cannot both be right.
+    let (low, high) = bounds(start.iter().copied()).unwrap();
+    let ends = |p: Vec2| p.y == low.y && (p.x == low.x || p.x == high.x);
+    let pins: Vec<usize> = (0..start.len()).filter(|c| ends(start[*c])).collect();
+    let pinned = m.layer_mut(PINNED, "");
+    pins.iter().for_each(|c| pinned[*c] = true);
+    let lay = |way| {
+        let mut places: Vec<Vec2> = start.iter().map(|p| if ends(*p) { *p * 0.5 } else { *p }).collect();
+        m.unwrap(&mut places, &all, None, way, &pack::Pack::default());
+        assert!(pins.iter().all(|c| places[*c].abs_diff_eq(start[*c] * 0.5, 1e-4)), "pins stay");
+        places
+    };
+    assert_ne!(lay(unwrap::Way::Angles), lay(unwrap::Way::Sizes));
+}

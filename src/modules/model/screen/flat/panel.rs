@@ -2,11 +2,15 @@
 //! are packed, and how much the map stretches.
 use super::super::{Modelling, docks};
 use crate::{
-    gfx::gfx3d::mesh::{layers::Role, uv::bounds},
+    gfx::gfx3d::mesh::{
+        layers::Role,
+        shapes::FIRST_UV,
+        uv::{bounds, pack::MOST_MARGIN},
+    },
     modules::model::{
         act::{
             Setting,
-            uv::{MOST_MARGIN, Shift, UvTool},
+            uv::{Shift, UvTool},
         },
         doc::{Id, flat::uv_maps, work::State},
     },
@@ -27,6 +31,8 @@ enum Ask {
     New,
     First(String),
     Remove(String),
+    /// For the map that is worked on.
+    Name(String),
 }
 
 impl Modelling {
@@ -75,25 +81,30 @@ impl Modelling {
             if theme::btn(ui, "Add map").on_hover_text("A copy of this one, for another picture or for baked light").clicked() {
                 ask = Some(Ask::New);
             }
-            let mut name = now.clone();
-            kit::prop_row(ui, "Name", "As an export calls it", |ui| {
-                let changed = ui.add(kit::TextEdit::singleline(&mut name)).changed();
-                if changed && !name.trim().is_empty() && !maps.contains(&name) {
-                    self.change_field("Rename a UV map", |state| {
-                        let was = state.uv_map(id);
-                        if let Some(body) = state.doc.body_mut(id) {
-                            body.mesh.rename_layer(Role::Uv, &was, &name);
-                        }
-                        state.set_uv_map(id, &name);
-                    });
-                }
-            });
+            if maps.is_empty() {
+                return;
+            }
+            let mut name = self.flat.naming.take().filter(|(of, _)| *of == id).map_or_else(|| now.clone(), |(_, name)| name);
+            let field = kit::prop_row(ui, "Name", "As an export calls it", |ui| ui.add(kit::TextEdit::singleline(&mut name)));
+            if field.has_focus() {
+                self.flat.naming = Some((id, name));
+            } else if field.lost_focus() && name.trim() != now {
+                ask = Some(Ask::Name(name.trim().to_owned()));
+            }
         });
         let Some(ask) = ask else { return };
         self.give_up();
         match ask {
             Ask::Pick(map) => self.work.change("Pick a UV map", |state| state.set_uv_map(id, &map)),
             Ask::New => self.work.change("Add a UV map", |state| add_map(state, id)),
+            Ask::Name(name) if name.is_empty() => self.refused = Some("A UV map needs a name"),
+            Ask::Name(name) if maps.contains(&name) => self.refused = Some("Another UV map has that name"),
+            Ask::Name(name) => self.work.change("Rename a UV map", |state| {
+                if let Some(body) = state.doc.body_mut(id) {
+                    body.mesh.rename_layer(Role::Uv, &now, &name);
+                }
+                state.set_uv_map(id, &name);
+            }),
             Ask::First(map) => self.work.change("Make a UV map the first", |state| {
                 let now = state.uv_map(id);
                 if let Some(body) = state.doc.body_mut(id) {
@@ -134,7 +145,11 @@ fn add_map(state: &mut State, id: Id) {
     let now = state.uv_map(id);
     let Some(body) = state.doc.body_mut(id) else { return };
     let taken: Vec<String> = uv_maps(&body.mesh).into_iter().map(str::to_owned).collect();
-    let name = crate::util::text::free_name(taken.len() + 1, |n| format!("UVMap {n}"), |name| taken.iter().any(|t| t == name));
+    let name = if taken.is_empty() {
+        FIRST_UV.to_owned()
+    } else {
+        crate::util::text::free_name(taken.len() + 1, |n| format!("UVMap {n}"), |name| taken.iter().any(|t| t == name))
+    };
     let places = body.mesh.uv_places(&now);
     body.mesh.set_uv_places(&name, &places);
     state.set_uv_map(id, &name);
