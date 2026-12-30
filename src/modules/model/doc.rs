@@ -58,11 +58,17 @@ impl Place {
         let [x, y, z] = self.turn.map(f32::to_radians);
         Mat4::from_scale_rotation_translation(self.scale.into(), Quat::from_euler(EulerRot::YXZ, y, x, z), self.at.into())
     }
-    /// The nearest place to a matrix. A skew, which turning a child of a stretched parent makes, is lost.
-    pub fn from_matrix(m: Mat4) -> Place {
+    /// The nearest place to a matrix. A skew, which turning a child of a stretched parent makes, is lost. Something
+    /// squashed flat does not show how it is turned: it gets `flat_turn`.
+    pub fn from_matrix(m: Mat4, flat_turn: [f32; 3]) -> Place {
         let (scale, turn, at) = m.to_scale_rotation_translation();
         let (y, x, z) = turn.to_euler(EulerRot::YXZ);
-        Place { at: at.to_array(), turn: [x, y, z].map(f32::to_degrees), scale: scale.to_array() }
+        let turn = [x, y, z].map(f32::to_degrees);
+        let turn = if turn.iter().all(|t| t.is_finite()) { turn } else { flat_turn };
+        Place { at: at.to_array(), turn, scale: scale.to_array() }
+    }
+    pub fn is_finite(&self) -> bool {
+        [self.at, self.turn, self.scale].iter().flatten().all(|v| v.is_finite())
     }
 }
 
@@ -148,8 +154,15 @@ pub struct Doc {
 impl Doc {
     /// A number that nothing in the scene has.
     fn next(&mut self) -> Id {
-        self.last += 1;
-        self.last
+        // A damaged file can hold the highest number there is: then it goes on with the lowest free one.
+        loop {
+            self.last = self.last.wrapping_add(1);
+            let id = self.last;
+            let taken = self.bodies.contains_key(&id) || self.object(id).is_some() || self.materials.iter().any(|m| m.id == id);
+            if !taken {
+                return id;
+            }
+        }
     }
     pub fn objects(&self) -> &[Object] {
         &self.objects
@@ -216,19 +229,17 @@ impl Doc {
 
     /// Takes things out. What was under them moves up to where they were, and stays where it stands.
     pub fn remove(&mut self, ids: &[Id]) {
-        let places: Vec<(Id, Mat4)> = self.objects.iter().filter(|o| !ids.contains(&o.id)).map(|o| (o.id, self.world(o.id))).collect();
-        for (id, world) in places {
-            let old = self.object(id).and_then(|o| o.parent);
-            let mut parent = old;
-            while let Some(p) = parent.filter(|p| ids.contains(p)) {
-                parent = self.object(p).and_then(|o| o.parent);
+        let gone = |parent: Option<Id>| parent.filter(|p| ids.contains(p));
+        let orphans: Vec<Id> = self.objects.iter().filter(|o| !ids.contains(&o.id) && gone(o.parent).is_some()).map(|o| o.id).collect();
+        let stood: Vec<(Id, Mat4)> = orphans.iter().flat_map(|id| self.standing(*id)).collect();
+        for id in orphans {
+            let parent = self.above(id).find(|o| !ids.contains(&o.id)).map(|o| o.id);
+            if let Some(o) = self.object_mut(id) {
+                o.parent = parent;
             }
-            if parent != old {
-                if let Some(o) = self.object_mut(id) {
-                    o.parent = parent;
-                }
-                self.set_world(id, world);
-            }
+        }
+        for (id, world) in stood {
+            self.set_world(id, world);
         }
         self.objects.retain(|o| !ids.contains(&o.id));
         self.drop_unused();

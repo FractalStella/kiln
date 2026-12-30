@@ -70,3 +70,12 @@ fn triangles_pair_up_into_squares() {
     closed(&back);
     assert_eq!(back.face_count(), 6);
 }
+#[test]
+fn neighbours_on_a_wire_go_together() {
+    let points = (0..4u8).map(|k| glam::Vec3::X * f32::from(k)).collect();
+    let (line, _) = Mesh::new(points, &[(0, 1), (1, 2), (2, 3)], Vec::<Vec<u32>>::new());
+    assert_eq!(sizes(&line.dissolve_points(&set([1, 2])).done.mesh), (2, 1, 0));
+    let ring = crate::gfx::gfx3d::mesh::shapes::Shape::Circle { radius: 1.0, sides: 8, filled: false }.mesh();
+    assert_eq!(sizes(&ring.dissolve_points(&set([3, 4])).done.mesh), (6, 6, 0));
+    assert_eq!(sizes(&ring.dissolve_points(&(0..8).collect()).done.mesh), (3, 3, 0), "three is the smallest ring");
+}

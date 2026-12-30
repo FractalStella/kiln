@@ -119,3 +119,22 @@ fn a_step_counts_only_the_meshes_it_changed() {
     after.doc.add("New", Kind::Empty, None, Place::default());
     assert!(after.bytes_beside(&before) > list + 8 * 12);
 }
+#[test]
+fn a_mesh_that_ends_as_it_began_is_no_change() {
+    let (mut w, [_, body, _]) = work();
+    let (start, mesh) = (w.revision(), w.doc().mesh_of(body).unwrap());
+    let raise = |s: &mut State, by: f32| s.doc.body_mut(mesh).unwrap().mesh.points_mut().iter_mut().for_each(|p| p.y += by);
+    raise(w.begin(), 1.0);
+    raise(w.begin(), 0.0);
+    w.finish("Move");
+    assert_eq!((w.revision(), w.next_step(false)), (start, None));
+    w.change("Move", |s| raise(s, 1.0));
+    assert_eq!(w.next_step(false), Some("Move"));
+}
+#[test]
+fn a_choice_always_fits_its_mesh() {
+    let (mut w, [_, body, _]) = work();
+    let mesh = w.doc().mesh_of(body).unwrap();
+    w.change("Choose", |s| s.set_choice(mesh, Choice::new(Element::Point, [1, 5000])));
+    assert_eq!(w.state().choice(mesh).unwrap().pieces().len(), 1, "in Object mode too");
+}

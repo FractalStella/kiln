@@ -163,6 +163,10 @@ impl Choice {
         };
         Choice { kind: self.kind, pieces: self.pieces.iter().filter_map(|p| to(*p)).collect(), active: self.active.and_then(to) }
     }
+    /// Whether the mesh has all the pieces.
+    pub fn fits(&self, m: &Mesh) -> bool {
+        self.pieces.last().max(self.active.as_ref()).is_none_or(|p| *p < count(self.kind, m))
+    }
     /// Lets go of pieces that the mesh does not have.
     pub fn fit(&mut self, m: &Mesh) {
         let count = count(self.kind, m);

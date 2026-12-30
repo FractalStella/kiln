@@ -18,6 +18,9 @@ pub mod lift;
 pub mod turn;
 pub mod weld;
 
+/// The most cuts that a tool makes at once: more is a slip of the hand that would fill the memory.
+pub const MOST_CUTS: u32 = 100;
+
 /// What Delete takes away, as Blender's menu names it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Delete {

@@ -123,6 +123,17 @@ impl Mesh {
         from.0.is_empty().then_some(mesh)
     }
 
+    /// Whether two meshes have the same points, faces and layers.
+    pub fn is_same(&self, other: &Mesh) -> bool {
+        let layers = |m: &Mesh| m.layers.len();
+        self.bytes_beside(other) == 0 && layers(self) == layers(other)
+            || self.points == other.points
+                && self.edges == other.edges
+                && self.face_start == other.face_start
+                && self.corner_point == other.corner_point
+                && layers(self) == layers(other)
+                && self.layers.iter().all(|l| other.layers.iter().any(|o| o.is(l.role, &l.name) && o.values == l.values))
+    }
     /// The memory of the parts that this mesh does not share with the other, for undo.
     pub fn bytes_beside(&self, other: &Mesh) -> usize {
         fn list<T>(mine: &Arc<Vec<T>>, other: Option<&Arc<Vec<T>>>) -> usize {
@@ -150,6 +161,7 @@ impl Mesh {
             + list(&self.corner_point, Some(&other.corner_point))
             + list(&self.corner_edge, Some(&other.corner_edge))
             + layers.sum::<usize>()
+            + if Arc::ptr_eq(&self.topology, &other.topology) { 0 } else { self.topology.get().map_or(0, |t| t.bytes()) }
     }
 }
 

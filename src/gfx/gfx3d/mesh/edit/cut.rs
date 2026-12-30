@@ -2,6 +2,7 @@
 use crate::gfx::gfx3d::mesh::{
     Edge, Mesh,
     draft::{Corner, Draft, Made, Origin},
+    edit::MOST_CUTS,
 };
 use glam::Vec3;
 use std::collections::{BTreeSet, HashMap};
@@ -49,7 +50,7 @@ impl Mesh {
     /// Cuts a ring of faces along the middle, or into more parts. `slide` moves the cuts, from -1 to 1. The new edges are
     /// chosen, or on an edge without faces the new points.
     pub fn loop_cut(&self, edge: u32, cuts: u32, slide: f32) -> Made {
-        let cuts = cuts.max(1);
+        let cuts = cuts.clamp(1, MOST_CUTS);
         let ring = self.loop_cut_edges(edge);
         let mut draft = Draft::new(self);
         let part = |k: u32| (k as f32 + slide.clamp(-CLOSEST, CLOSEST)) / (cuts + 1) as f32;
@@ -80,9 +81,8 @@ impl Mesh {
         if made.is_empty() { done.choose_points(new.into_values().flatten()) } else { done.choose_edges(made) }
     }
 
-    /// Where the points of these edges can slide. A point with nothing beside it stays where it is on that side.
-    pub fn slides(&self, edges: &BTreeSet<u32>) -> Vec<Slide> {
-        // Edges in line look the same way, so that left stays left.
+    /// The point that each of these edges starts from, so that edges in line run the same way.
+    pub(super) fn in_line(&self, edges: &BTreeSet<u32>) -> HashMap<u32, u32> {
         let mut way: HashMap<u32, u32> = HashMap::new();
         for &first in edges {
             if way.contains_key(&first) {
@@ -103,6 +103,12 @@ impl Mesh {
                 }
             }
         }
+        way
+    }
+    /// Where the points of these edges can slide. A point with nothing beside it stays where it is on that side.
+    pub fn slides(&self, edges: &BTreeSet<u32>) -> Vec<Slide> {
+        // Left stays left along a line.
+        let way = self.in_line(edges);
         let mut found: HashMap<u32, [Option<Vec3>; 2]> = HashMap::new();
         for &e in edges {
             let from = way[&e];
@@ -135,7 +141,7 @@ impl Mesh {
     /// with only some is joined up where that is clear, and else just gets more corners. Everything between the old
     /// points is chosen.
     pub fn subdivide(&self, chosen: &BTreeSet<u32>, cuts: u32) -> Made {
-        let cuts = cuts.max(1);
+        let cuts = cuts.clamp(1, MOST_CUTS);
         let steps = cuts + 1;
         let mut draft = Draft::new(self);
         let at: Vec<f32> = (1..steps).map(|k| k as f32 / steps as f32).collect();

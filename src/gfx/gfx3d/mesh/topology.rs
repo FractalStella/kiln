@@ -41,6 +41,12 @@ pub struct Topology {
     pub edge_corners: Rows,
 }
 impl Topology {
+    /// The memory it takes.
+    pub(super) fn bytes(&self) -> usize {
+        let rows = [&self.point_edges, &self.point_corners, &self.edge_corners];
+        let numbers = self.corner_face.len() + rows.iter().map(|r| r.start.len() + r.items.len()).sum::<usize>();
+        numbers * size_of::<u32>()
+    }
     pub(super) fn of(m: &Mesh) -> Topology {
         let corners = |of: &[u32]| (0u32..).zip(of.to_vec()).map(|(c, i)| (i, c)).collect::<Vec<_>>();
         Topology {

@@ -21,7 +21,7 @@ pub(super) fn same_place(a: Mat4, b: Mat4) {
 #[test]
 fn a_place_comes_back_from_its_matrix() {
     let place = Place { at: [1.0, 2.0, 3.0], turn: [20.0, -75.0, 130.0], scale: [1.0, 2.0, 0.5] };
-    let back = Place::from_matrix(place.matrix());
+    let back = Place::from_matrix(place.matrix(), [0.0; 3]);
     same_place(back.matrix(), place.matrix());
     assert!(back.turn.iter().zip(place.turn).all(|(a, b)| (a - b).abs() < 1e-3), "{back:?}");
 }
@@ -87,4 +87,12 @@ fn a_changed_mesh_has_another_key() {
     doc.body_mut(mesh).unwrap().mesh.points_mut()[0].x = 9.0;
     assert_ne!(doc, before);
     assert_ne!(before.body(mesh).unwrap().mesh.point(0).x, 9.0);
+}
+#[test]
+fn numbers_never_run_out() {
+    let mut doc = Doc { last: Id::MAX - 1, ..Default::default() };
+    let ids = [0; 3].map(|_| doc.add("x", Kind::Empty, None, Place::default()));
+    assert_eq!(ids, [Id::MAX, 0, 1]);
+    doc.last = Id::MAX;
+    assert_eq!(doc.add("x", Kind::Empty, None, Place::default()), 2);
 }

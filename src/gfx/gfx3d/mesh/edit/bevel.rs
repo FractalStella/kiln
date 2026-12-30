@@ -116,8 +116,10 @@ impl Mesh {
                 made.extend(work.strip(e, &around[ends[&a]], &around[ends[&b]]));
             }
         }
-        for a in &around {
-            made.extend(work.cap(a));
+        for a in around.iter().filter(|a| a.fan.closed || !a.is_point()) {
+            for part in a.openings() {
+                made.extend(work.cap(a, part));
+            }
         }
         work.replace_corners(&around);
         work.keep_edges(&around, &ends);
@@ -200,7 +202,23 @@ impl Around {
         let before = &self.corners[(i + self.corners.len() - 1) % self.corners.len()];
         (&self.corners[i][0], &before[before.len() - 1])
     }
-    /// The new corners all around, each once.
+    /// What is open within the ring: all of it, or where the old point is still there and the ring comes back to it
+    /// several times, a part between every two.
+    fn openings(&self) -> Vec<Vec<Place>> {
+        let mut ring = self.ring();
+        let Some(first) = ring.iter().position(|p| p.point == self.point) else { return vec![ring] };
+        ring.rotate_left(first);
+        let mut parts: Vec<Vec<Place>> = vec![];
+        for place in ring {
+            if place.point == self.point || parts.is_empty() {
+                parts.push(vec![]);
+            }
+            let last = parts.len() - 1;
+            parts[last].push(place);
+        }
+        parts
+    }
+    /// The new corners all around.
     fn ring(&self) -> Vec<Place> {
         let mut out: Vec<Place> = vec![];
         for place in self.corners.iter().flatten() {
@@ -361,10 +379,9 @@ impl Work<'_> {
         made
     }
 
-    /// Closes what is left open in a ring.
-    fn cap(&mut self, a: &Around) -> Vec<u32> {
-        let mut ring = a.ring();
-        if ring.len() < 3 || (a.is_point() && !a.fan.closed) {
+    /// Closes an opening.
+    fn cap(&mut self, a: &Around, mut ring: Vec<Place>) -> Vec<u32> {
+        if ring.len() < 3 {
             return vec![];
         }
         // The fan goes around the other way than the corners of a face.

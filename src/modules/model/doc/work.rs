@@ -103,6 +103,11 @@ impl State {
         objects.retain(|id| self.doc.object(*id).is_some());
         *active = active.filter(|id| self.doc.object(*id).is_some());
         choices.retain(|mesh, _| self.doc.body(*mesh).is_some());
+        for (mesh, choice) in choices {
+            if let Some(body) = self.doc.body(*mesh).filter(|b| !choice.fits(&b.mesh)) {
+                Arc::make_mut(choice).fit(&body.mesh);
+            }
+        }
         let Some((_, mesh)) = self.edited() else {
             self.selection.mode = Mode::Object;
             return;
@@ -110,7 +115,6 @@ impl State {
         let element = self.selection.element;
         let Some(body) = self.doc.body(mesh) else { return };
         let mut choice = self.choice(mesh).cloned().unwrap_or_else(|| Choice::new(element, []));
-        choice.fit(&body.mesh);
         choice.become_kind(element, &body.mesh);
         if self.choice(mesh) != Some(&choice) {
             self.set_choice(mesh, choice);
@@ -207,6 +211,13 @@ impl Work {
     }
     fn record(&mut self, name: &str, before: State, always: bool) {
         self.state.settle();
+        // A mesh that was worked on and is as before is the one from before: that is no change.
+        for (id, body) in &mut self.state.doc.bodies {
+            let old = before.doc.bodies.get(id).filter(|old| old.key != body.key);
+            if let Some(old) = old.filter(|old| old.slots == body.slots && old.mesh.is_same(&body.mesh)) {
+                *body = old.clone();
+            }
+        }
         let same_doc = before.doc == self.state.doc;
         self.state.revision = if same_doc { before.revision } else { stamp() };
         if always || !same_doc || before.selection != self.state.selection {

@@ -2,6 +2,7 @@
 use crate::gfx::gfx3d::mesh::{
     Mesh,
     draft::{Corner, Draft, Finished, Made, Origin},
+    edit::MOST_CUTS,
 };
 use glam::{IVec3, Vec3};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -24,7 +25,8 @@ pub struct Chain {
 }
 
 impl Mesh {
-    /// Makes one point of each group, at a place. Faces and edges that shrink to nothing go.
+    /// Makes one point of each group, at a place. Faces and edges that shrink to nothing go, and a
+    /// face whose outline then touches itself is cut there.
     fn weld(&self, groups: &[(Vec<u32>, Vec3)]) -> Finished {
         let mut draft = Draft::new(self);
         let mut into: HashMap<u32, u32> = HashMap::new();
@@ -54,16 +56,23 @@ impl Mesh {
         for f in faces {
             let mut corners = draft.face(f);
             corners.iter_mut().for_each(|c| c.point = to(c.point));
-            corners.dedup_by(|a, b| a.point == b.point);
-            while corners.len() > 1 && corners[0].point == corners[corners.len() - 1].point {
-                corners.pop();
-            }
-            let mut points: Vec<u32> = corners.iter().map(|c| c.point).collect();
-            points.sort_unstable();
-            if corners.len() < 3 || !seen.insert(points) {
-                draft.remove_face(f);
-            } else {
-                draft.set_face(f, corners);
+            draft.remove_face(f);
+            let mut is_kept = false;
+            for part in without_repeats(corners) {
+                if let [a, b] = &part[..] {
+                    draft.add_edge(a.point, b.point);
+                }
+                let mut points: Vec<u32> = part.iter().map(|c| c.point).collect();
+                points.sort_unstable();
+                if part.len() < 3 || !seen.insert(points) {
+                    continue;
+                }
+                if is_kept {
+                    draft.add_face(part, Origin::Same(f));
+                } else {
+                    draft.set_face(f, part);
+                    is_kept = true;
+                }
             }
         }
         into.keys().for_each(|p| draft.remove_point(*p));
@@ -185,7 +194,14 @@ impl Mesh {
         if stays(few_points[0], few_points[1]).is_some() {
             few_points.reverse();
         }
-        let many_points = self.line_up(&few_points, &many.points, closed);
+        let mut many_points = self.line_up(&few_points, &many.points, closed);
+        if stays(few_points[1], few_points[0]).is_none() && stays(many_points[1], many_points[0]).is_some() {
+            for row in [&mut few_points, &mut many_points] {
+                row.reverse();
+                // A closed row still begins at the same point.
+                row.rotate_right(usize::from(closed));
+            }
+        }
 
         let mut draft = Draft::new(self);
         faces.iter().for_each(|f| draft.remove_face(*f));
@@ -195,7 +211,7 @@ impl Mesh {
         // Every step goes on along the longer row, and along the other one as often as it has edges.
         let (n, m) = (few_points.len() - usize::from(!closed), many_points.len() - usize::from(!closed));
         let pairs: Vec<(usize, usize)> = (0..=m).map(|j| ((2 * j * n + m) / (2 * m), j)).collect();
-        let rows = cuts as usize + 1;
+        let rows = cuts.min(MOST_CUTS) as usize + 1;
         let mut known: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
         let mut line = |draft: &mut Draft, (i, j): (usize, usize)| {
             let (a, b) = (few_points[i % few_points.len()], many_points[j % many_points.len()]);
@@ -317,6 +333,19 @@ impl Mesh {
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         (out.len() > 2).then(|| out.into_iter().map(|p| p.1).collect())
     }
+}
+
+/// The outline of a face as outlines that have each point once: where it comes back to a point, a part is cut off.
+fn without_repeats(corners: Vec<Corner>) -> Vec<Vec<Corner>> {
+    let (mut out, mut open): (Vec<Vec<Corner>>, Vec<Corner>) = (vec![], vec![]);
+    for c in corners {
+        if let Some(k) = open.iter().position(|o| o.point == c.point) {
+            out.push(open.split_off(k));
+        }
+        open.push(c);
+    }
+    out.push(open);
+    out
 }
 
 #[cfg(test)]

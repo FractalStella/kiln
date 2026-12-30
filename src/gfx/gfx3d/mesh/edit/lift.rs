@@ -125,8 +125,13 @@ impl Mesh {
         let mut draft = Draft::new(self);
         let mut lifted: HashMap<u32, u32> = HashMap::new();
         let mut far = vec![];
+        let topology = self.topology();
+        let way = self.in_line(&chosen.iter().copied().filter(|e| topology.edge_corners.row(*e).is_empty()).collect());
         for &e in chosen {
             let (mut a, mut b) = self.edges()[e as usize];
+            if way.get(&e) == Some(&b) {
+                (a, b) = (b, a);
+            }
             let corner = self.topology().edge_corners.row(e).first().copied();
             // The new face runs along the edge the other way than its neighbour, so that both look to the same side.
             if corner.is_some_and(|c| self.corner_point(c) == a) {

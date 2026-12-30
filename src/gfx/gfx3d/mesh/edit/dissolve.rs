@@ -6,8 +6,8 @@ use crate::gfx::gfx3d::mesh::{
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 impl Mesh {
-    /// Joins the faces on both sides of each of these edges. Points that then only lie on a line go along. The faces
-    /// that were joined are chosen.
+    /// Joins the faces on both sides of each of these edges. Their ends go too when only two
+    /// edges are left on them. The faces that were joined are chosen.
     pub fn dissolve_edges(&self, chosen: &BTreeSet<u32>) -> Made {
         let between = chosen.iter().filter(|e| self.edge_faces(**e).count() == 2);
         let ends = between.map(|e| self.edges()[*e as usize]).flat_map(|e| [e.0, e.1]).collect();
@@ -91,21 +91,29 @@ impl Mesh {
                 neighbours.entry(c.point).or_default().extend([before, after]);
             }
         }
-        let loose = |p: u32| {
-            let edges = self.topology().point_edges.row(p).iter();
-            edges.copied().filter(|e| self.topology().edge_corners.row(*e).is_empty()).collect::<Vec<u32>>()
-        };
+        // The same for edges without a face, each with the old edge it is like.
+        let mut wires: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+        for (e, &(a, b)) in (0u32..).zip(self.edges()).filter(|(e, _)| self.topology().edge_corners.row(*e).is_empty()) {
+            wires.entry(a).or_default().push((b, e));
+            wires.entry(b).or_default().push((a, e));
+        }
         for &p in points {
-            if let [a, b] = loose(p)[..]
-                && self.point_faces(p).next().is_none()
-            {
-                let (from, to) = (self.other_end(a, p), self.other_end(b, p));
-                draft.add_edge(from, to);
-                draft.edge_like(from, to, a);
-                draft.remove_point(p);
+            if let Some(&[(a, like), (b, _)]) = wires.get(&p).map(Vec::as_slice) {
+                let is_joined = wires[&a].iter().any(|n| n.0 == b);
+                if self.point_faces(p).next().is_none() && !is_joined {
+                    for (here, other) in [(a, b), (b, a)] {
+                        draft.remove_loose_edge(here, p);
+                        for n in wires.get_mut(&here).into_iter().flatten().filter(|n| n.0 == p) {
+                            *n = (other, like);
+                        }
+                    }
+                    draft.add_edge(a, b);
+                    draft.edge_like(a, b, like);
+                    draft.remove_point(p);
+                }
                 continue;
             }
-            let Some(ends) = neighbours.get(&p).filter(|n| n.len() == 2 && loose(p).is_empty()).cloned() else { continue };
+            let Some(ends) = neighbours.get(&p).filter(|n| n.len() == 2 && !wires.contains_key(&p)).cloned() else { continue };
             let holding: Vec<u32> = around.iter().copied().filter(|f| draft.face(*f).iter().any(|c| c.point == p)).collect();
             if holding.iter().any(|f| draft.face(*f).len() < 4) {
                 continue;

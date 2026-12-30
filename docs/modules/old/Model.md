@@ -6,9 +6,11 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 - Blender (owner 2026-11-30, to revisit): an optional separate program for heavy jobs (normal-map bake today), offered as a download inside Kiln and never linked into it; its scripts are the only GPL part (tools/blender, shipped as kiln-blender-scripts.zip).
+
 ## The new Model (hidden until step 8, docs/status/tasks.md)
-- `src/modules/model/doc.rs`: the scene. Objects are one list (`Object`: folder, mesh or empty, with a parent), meshes stand on their own by number (`Body`) so that linked copies share one, materials are the scene's and a mesh has slots of them. `doc/tree.rs`: parents, places, hiding, moving in the list. `doc/work.rs`: `Work` holds the scene with the selection, the mode and undo; every change goes through `change` (one step), `begin` and `finish` (a drag) or `change_last` (the last action with other settings). Selecting is a step of undo as in Blender, but no unsaved work (`revision`). `doc/file.rs`: saved as `model.json` and `shape/<number>.bin`, beside the names of the old Model.
-- The tools on meshes are shared code: `gfx::gfx3d::mesh::edit`. Each returns the new mesh and what is chosen afterwards (`draft::Made`).
+- `src/modules/model/doc.rs`. Every change to the scene goes through `doc::work::Work`, or undo and the unsaved mark miss it.
+- Selecting is a step of undo, as in Blender, but no unsaved work.
+- Its entries in a file (`model.json`, `shape/<number>.bin`) must not have the names of the old Model's while both exist.
 
 ## Target layout
 Left tool column, top header with mode (Object/Edit) + select modes, outliner top-right, properties (N-panel) right, viewport fills.

@@ -107,3 +107,14 @@ fn points_extrude_into_edges() {
     assert_eq!(sizes(&made.done.mesh), (6, 6, 1));
     assert_eq!(made.choice.pieces(), &set([4, 5]));
 }
+#[test]
+fn a_ring_extrudes_into_a_tube_that_looks_one_way() {
+    let ring = crate::gfx::gfx3d::mesh::shapes::Shape::Circle { radius: 1.0, sides: 8, filled: false }.mesh();
+    let made = ring.extrude_edges(&(0..8).collect());
+    let mut out = made.done.mesh.clone();
+    for p in made.choice.points(&out) {
+        out.points_mut()[p as usize] += Vec3::Y;
+    }
+    let looks_out: BTreeSet<bool> = (0..8).map(|f| out.face_normal(f).dot(out.face_centre(f) - Vec3::Y * 0.5) > 0.0).collect();
+    assert_eq!(looks_out.len(), 1);
+}

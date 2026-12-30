@@ -130,3 +130,27 @@ fn two_points_get_an_edge_and_a_line_gets_nothing() {
     assert!(m.fill(&set([0, 1, 2]), &set([])).is_none());
     assert!(m.fill(&set([0]), &set([])).is_none());
 }
+#[test]
+fn a_bridge_goes_on_from_whichever_side_has_faces() {
+    use crate::gfx::gfx3d::mesh::shapes::Shape;
+    use glam::Mat4;
+    let ring = Shape::Circle { radius: 0.5, sides: 8, filled: false }.mesh();
+    let tube = Shape::Cylinder { radius: 0.5, height: 1.0, sides: 8, filled: false }.mesh();
+    let up = Mat4::from_translation(Vec3::Y * 2.0);
+    for parts in [[(&ring, up), (&tube, Mat4::IDENTITY)], [(&tube, Mat4::IDENTITY), (&ring, up)]] {
+        let m = Mesh::joined(&parts, |_, slot| slot);
+        let is_high = |e: &u32| [m.edges()[*e as usize].0, m.edges()[*e as usize].1].iter().all(|p| m.point(*p).y > 0.4);
+        let made = m.bridge(&(0..m.edges().len() as u32).filter(is_high).collect(), &set([]), 1).unwrap();
+        let out = &made.done.mesh;
+        assert_eq!(out.face_count(), 24);
+        assert!((0..24).all(|f| out.face_normal(f).dot(out.face_centre(f) * Vec3::new(1.0, 0.0, 1.0)) > 0.0));
+    }
+}
+#[test]
+fn a_face_that_touches_itself_is_cut_there() {
+    let out = grid(2, 2).merge(&set([0, 4]), MergeAt::Middle).unwrap().done.mesh;
+    assert_eq!(sizes(&out), (8, 10, 3), "the edges of the face stay");
+    let points = (0..6u8).map(|k| (f32::from(k) * 1.047).sin_cos()).map(|(x, z)| Vec3::new(x, 0.0, z)).collect();
+    let (six, _) = Mesh::new(points, &[], [[0, 1, 2, 3, 4, 5]]);
+    assert_eq!(sizes(&six.merge(&set([0, 3]), MergeAt::Middle).unwrap().done.mesh), (5, 6, 2));
+}

@@ -54,8 +54,17 @@ impl Doc {
         let parent = self.above(id).next().map_or(Mat4::IDENTITY, |p| self.world(p.id));
         let own = parent.inverse() * world;
         // A parent that is squashed flat has no way back: the thing keeps its place then.
-        if let Some(o) = self.object_mut(id).filter(|o| o.kind != Kind::Folder && own.is_finite()) {
-            o.place = Place::from_matrix(own);
+        let Some(o) = self.object_mut(id).filter(|o| o.kind != Kind::Folder) else { return };
+        let place = Place::from_matrix(own, o.place.turn);
+        if place.is_finite() {
+            o.place = place;
+        }
+    }
+    /// The thing with its place in the scene, or for a folder, which has none, the first things in it that do.
+    pub(super) fn standing(&self, id: Id) -> Vec<(Id, Mat4)> {
+        match self.object(id) {
+            Some(o) if o.kind == Kind::Folder => self.children(Some(id)).flat_map(|o| self.standing(o.id)).collect(),
+            _ => vec![(id, self.world(id))],
         }
     }
 
@@ -74,13 +83,11 @@ impl Doc {
         if parent.is_some_and(|p| ids.contains(&p) || self.above(p).any(|o| ids.contains(&o.id))) {
             return false;
         }
-        let roots: Vec<(Id, Mat4)> = self
-            .objects
-            .iter()
-            .filter(|o| ids.contains(&o.id) && !self.above(o.id).any(|a| ids.contains(&a.id)))
-            .map(|o| (o.id, self.world(o.id)))
-            .collect();
-        let is_root = |id: Id| roots.iter().any(|r| r.0 == id);
+        let roots: Vec<Id> =
+            self.objects.iter().filter(|o| ids.contains(&o.id) && !self.above(o.id).any(|a| ids.contains(&a.id))).map(|o| o.id).collect();
+        let stood: Vec<(Id, Mat4)> =
+            roots.iter().filter(|r| self.object(**r).is_some_and(|o| o.parent != parent)).flat_map(|r| self.standing(*r)).collect();
+        let is_root = |id: Id| roots.contains(&id);
         // Before one that moves as well means before the next one that does not.
         let later = self.objects.iter().skip_while(|o| Some(o.id) != before);
         let before = later.filter(|o| o.parent == parent).map(|o| o.id).find(|id| !is_root(*id));
@@ -88,12 +95,11 @@ impl Doc {
         let at = before.and_then(|b| rest.iter().position(|o| o.id == b)).unwrap_or(rest.len());
         self.objects = rest;
         self.objects.splice(at..at, moved);
-        for (id, world) in roots {
-            let old = self.object(id).and_then(|o| o.parent);
-            if let Some(o) = self.object_mut(id).filter(|_| old != parent) {
-                o.parent = parent;
-                self.set_world(id, world);
-            }
+        for o in self.objects.iter_mut().filter(|o| roots.contains(&o.id)) {
+            o.parent = parent;
+        }
+        for (id, world) in stood {
+            self.set_world(id, world);
         }
         true
     }

@@ -164,3 +164,17 @@ fn seams_and_weights_go_on() {
     assert_eq!(out.layer(SEAM, "").unwrap().iter().filter(|s| **s).count(), 2);
     assert!(out.layer(WEIGHT, "Arm").unwrap().iter().all(|w| (w - 0.5).abs() < 1e-5));
 }
+#[test]
+fn a_loop_through_a_point_with_many_edges_leaves_no_hole() {
+    use crate::gfx::gfx3d::mesh::shapes::Shape;
+    for sides in [6, 8, 32] {
+        let m = Shape::Ball { radius: 1.0, sides, rings: 8 }.mesh();
+        let pole = m.topology().point_edges.row(0).to_vec();
+        let half = sides as usize / 2;
+        for chosen in [vec![pole[0], pole[half]], vec![pole[0], pole[2], pole[half]], vec![pole[1]], vec![pole[0], pole[1], pole[half]]] {
+            for segments in 1..=4 {
+                closed(&edges(&m, &chosen.iter().copied().collect(), Bevel { width: 0.02, ..round(segments) }));
+            }
+        }
+    }
+}

@@ -77,3 +77,29 @@ fn a_flat_parent_does_not_make_nonsense() {
     doc.set_world(wheel, Mat4::IDENTITY);
     assert_eq!(doc.object(wheel).unwrap().place, place);
 }
+#[test]
+fn something_flat_can_move_and_stays_a_number() {
+    let mut doc = Doc::default();
+    let parent = doc.add("Parent", Kind::Empty, None, Place::default());
+    let flat = Place { turn: [0.0, 30.0, 0.0], scale: [1.0, 0.0, 1.0], ..Default::default() };
+    let id = doc.add("Flat", Kind::Empty, None, flat);
+    doc.put_under(&[id], Some(parent), None);
+    assert_eq!(doc.object(id).unwrap().place.turn, flat.turn);
+    doc.remove(&[parent]);
+    let place = doc.object(id).unwrap().place;
+    assert!(place.is_finite() && place.turn == flat.turn && place.scale[1] == 0.0, "{place:?}");
+}
+#[test]
+fn what_is_in_a_folder_stays_where_it_stands() {
+    let (mut doc, [folder, body, wheel]) = scene();
+    let inner = doc.add("Inner", Kind::Folder, Some(folder), Place::default());
+    doc.put_under(&[body], Some(inner), None);
+    let stood = [body, wheel].map(|id| doc.world(id));
+    let post = doc.add("Post", Kind::Empty, None, Place { at: [5.0, 1.0, 0.0], turn: [0.0, 40.0, 0.0], ..Default::default() });
+    doc.put_under(&[folder], Some(post), None);
+    same_place(doc.world(body), stood[0]);
+    same_place(doc.world(wheel), stood[1]);
+    doc.remove(&[post]);
+    assert_eq!(doc.object(folder).unwrap().parent, None);
+    same_place(doc.world(wheel), stood[1]);
+}
