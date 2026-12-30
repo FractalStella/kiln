@@ -242,8 +242,8 @@ const LEAST_LIST_ROWS: f32 = 3.0;
 const LEAST_BRUSH_ROWS: f32 = 6.0;
 /// In a column too short for every dock, few brushes in view beat a folded list.
 const TIGHT_BRUSH_ROWS: f32 = 3.0;
-/// The fixed rows above the Layers list: blend and opacity, the switches, then the actions.
-const LAYER_CONTROL_ROWS: f32 = 3.0;
+/// The fixed rows above the Layers list: blend and opacity, then the switches. The actions row is `size::FOOTER`.
+const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The lines of the Timelapse dock that stay in view at its least.
 const TIMELAPSE_ROWS: f32 = 3.0;
 /// The History hint above its list, in rows.
@@ -252,7 +252,7 @@ const HISTORY_HINT_ROWS: f32 = 1.0;
 /// The body the Layers dock needs to show `rows` whole layers, and the Brushes dock to show `rows` whole brushes.
 fn layers_body(rows: f32) -> f32 {
     use crate::theme::size;
-    (size::ROW + size::GAP_S) * LAYER_CONTROL_ROWS + size::ROW_TALL * rows
+    (size::ROW + size::GAP_S) * LAYER_CONTROL_ROWS + size::ROW_TALL * rows + size::FOOTER
 }
 fn brushes_body(rows: f32) -> f32 {
     use crate::theme::size;

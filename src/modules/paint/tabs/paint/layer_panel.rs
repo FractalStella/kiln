@@ -201,6 +201,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.y = 0.0;
             let active = d.stack.active;
             let active_uid = d.stack.list[active].uid;
+            let refused = d.stack.why_not(layers::Edit::Paint);
             let ctx = ui.ctx().clone();
             self.prune_thumbs(d);
             let mut rows: Vec<drag::Listed> = vec![];
@@ -276,11 +277,16 @@ impl Paint {
                         }
                         Part::Picture => {
                             // The edit marker: the brush on the layer paint goes to, a tick on the other picked ones.
-                            let (slot, _) = ui.allocate_exact_size(egui::vec2(size::ICON, PREVIEW), egui::Sense::hover());
+                            // Its orange is an exception to docs/design.md rule 5: the owner picked it (mockup A).
+                            let (slot, mark) = ui.allocate_exact_size(egui::vec2(size::ICON, PREVIEW), egui::Sense::hover());
                             if k == active {
-                                crate::theme::glyph(ui.painter(), "brush", slot.center(), crate::theme::ACCENT);
+                                let ink = if refused.is_some() { crate::theme::TEXT_MUTED } else { crate::theme::ACCENT };
+                                crate::theme::glyph(ui.painter(), "brush", slot.center(), ink);
+                                crate::theme::kit::name(ui, mark, "Paint goes to this layer")
+                                    .on_hover_text(refused.unwrap_or("Paint goes to this layer"));
                             } else if marked {
                                 crate::theme::glyph(ui.painter(), "check", slot.center(), crate::theme::TEXT_MUTED);
+                                crate::theme::kit::name(ui, mark, "Picked").on_hover_text("Picked");
                             }
                             if l.folder {
                                 let tip = if l.isolated {
@@ -585,11 +591,17 @@ impl Paint {
             }
         });
         // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock. Three groups, each in
-        // its colour with a line between: how the layer shows (clip, reference), its locks, its dot and colour.
+        // its colour with a line between: how the layer shows (clip, its dot), its locks, reference and colour.
         ui.horizontal_wrapped(|ui| {
             use crate::theme::icon_toggle;
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             *changed |= icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
+            .changed();
+            let pictureless = matches!(l.kind(), layers::LayerKind::Correction | layers::LayerKind::Rulers);
+            *changed |= crate::theme::enabled_group(ui, !pictureless, "This layer has no picture to pass on", |ui| {
+                icon_toggle(ui, &mut l.gives, "nodes", "Dot on the artboard: wire this layer on without the rest of the canvas")
+            })
+            .inner
             .changed();
             // Greyed, not gone, where the layer has no paint to look at or to lock, so the row stays put.
             let why = paintless(l.kind()).filter(|_| l.rulers.is_none());
@@ -597,13 +609,6 @@ impl Paint {
                 Some(why) => crate::theme::icon_btn_if(ui, false, icon, why),
                 None => icon_toggle(ui, on, icon, tip),
             };
-            let was = l.reference;
-            if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
-            .changed()
-            {
-                *changed = true;
-                *new_reference = (!was).then_some(active);
-            }
             ui.separator();
             *changed |=
                 icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
@@ -614,12 +619,13 @@ impl Paint {
             *changed |= icon_toggle(ui, &mut l.lock_pos, "anchor", "Lock position: Move and the transform leave this layer where it is")
             .changed();
             ui.separator();
-            let pictureless = matches!(l.kind(), layers::LayerKind::Correction | layers::LayerKind::Rulers);
-            *changed |= crate::theme::enabled_group(ui, !pictureless, "This layer has no picture to pass on", |ui| {
-                icon_toggle(ui, &mut l.gives, "nodes", "Dot on the artboard: wire this layer on without the rest of the canvas")
-            })
-            .inner
-            .changed();
+            let was = l.reference;
+            if icon_toggle(ui, &mut l.reference, "onion", "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time")
+            .changed()
+            {
+                *changed = true;
+                *new_reference = (!was).then_some(active);
+            }
             let no_tint = why.filter(|_| l.correction.is_some());
             let tint = crate::theme::enabled_group(ui, no_tint.is_none(), no_tint.unwrap_or_default(), |ui| {
                 tint_toggle(ui, &mut l.tint_on, l.tint)
@@ -647,8 +653,7 @@ impl Paint {
     /// The actions over the list, Delete in red at the right. Not the panel frame's footer: the owner picked this
     /// arrangement (mockup A, 2026-12-30).
     fn layer_actions(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<Act>) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = size::GAP_S;
+        crate::theme::footer(ui, |ui| {
             let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
             let picks = self.layer_list.layer_marks.len();
             let merge = if picks > 1 { d.stack.merge_picks_why_not(&self.picked(d)) } else { d.stack.merge_down_why_not(d.stack.active) };
@@ -660,13 +665,11 @@ impl Paint {
                 None if picks > 1 => with_keys(&for_picks("Merge", picks, what), &MERGE_DOWN),
                 None => with_keys("Merge down into the layer below", &MERGE_DOWN),
             };
-            let buttons: [(Act, bool, &str, String); 6] = [
+            let buttons: [(Act, bool, &str, String); 4] = [
                 (Act::Add, true, "plus", "New layer".into()),
                 (Act::AddFolder, true, "folder", "New folder".into()),
                 (Act::Duplicate, true, "duplicate", format!("Duplicate this {what}")),
                 (Act::Merge, merge.is_none(), "merge", merge_tip),
-                (Act::Up, can_up, "up", up_tip),
-                (Act::Down, can_down, "down", down_tip),
             ];
             for (what, on, icon, tip) in buttons {
                 if crate::theme::icon_btn_if(ui, on, icon, &tip).clicked() {
@@ -678,6 +681,11 @@ impl Paint {
             let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
             if crate::theme::icon_btn_if(ui, !masked, "mask", mask_tip).clicked() {
                 *act = Some(if ui.input(|i| i.modifiers.alt) { Act::HidingMask } else { Act::Mask });
+            }
+            for (what, on, icon, tip) in [(Act::Up, can_up, "up", up_tip), (Act::Down, can_down, "down", down_tip)] {
+                if crate::theme::icon_btn_if(ui, on, icon, &tip).clicked() {
+                    *act = Some(what);
+                }
             }
             if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "reset", "Bring back the last removed layers").clicked() {
                 *act = Some(Act::BringBack);
