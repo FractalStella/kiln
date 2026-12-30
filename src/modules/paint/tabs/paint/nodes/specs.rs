@@ -591,6 +591,7 @@ pub static SPECS: &[Spec] = &[
             choice("The kind of file", &["PDF", "PDF to print", "CBZ", "PNG pages"]),
             tick("Keep every pixel", true),
             Set::Words { name: "File name" },
+            tick("One ZIP file", false),
         ],
     },
     Spec {

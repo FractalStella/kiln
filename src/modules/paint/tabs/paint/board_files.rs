@@ -1,5 +1,5 @@
 //! The files that the File and Booklet nodes of the board stand for. The Export card lists and saves them (exporting.rs).
-use super::booklet::{Book, BookFmt};
+use super::booklet::{Book, BookFmt, names_line, page_names};
 use super::dots::Dot;
 use super::exporting::MAX_SIDE;
 use super::links::{Arrow, End};
@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 /// The sizes a File node offers, by the place of its setting.
 const SIZES: [(usize, u32); 3] = [(0, 1), (1, 2), (2, 4)];
 const ALL_VERSIONS: usize = 3;
+/// The Booklet node's "One ZIP file" tick.
+pub(super) const ONE_ZIP: usize = 3;
 /// The quality of a booklet's pictures when it does not keep every pixel.
 const QUALITY: u8 = 90;
 
@@ -22,6 +24,11 @@ const QUALITY: u8 = 90;
 pub(super) struct Listed {
     pub node: u32,
     pub file: String,
+    /// The name it saves under, without an ending: `file` is only for showing.
+    pub stem: String,
+    /// What goes into it, and the files it becomes, for the Export card to say.
+    pub from: String,
+    pub saves: String,
     /// Why there is nothing to save yet.
     pub off: Option<&'static str>,
 }
@@ -38,6 +45,8 @@ struct Pictures {
 enum Saves {
     Pictures(Box<Pictures>),
     Booklet(Book, BookFmt, Option<u8>),
+    /// A booklet's pages as pictures of their own.
+    Pages(Book),
 }
 
 /// Files that wait for a folder, and then for a yes when some are there already.
@@ -104,13 +113,14 @@ impl Saves {
     fn stem(&mut self) -> &mut String {
         match self {
             Saves::Pictures(p) => &mut p.stem,
-            Saves::Booklet(book, ..) => &mut book.name,
+            Saves::Booklet(book, ..) | Saves::Pages(book) => &mut book.name,
         }
     }
     fn names(&self) -> Vec<String> {
         match self {
             Saves::Pictures(p) => p.names(),
             Saves::Booklet(book, fmt, _) => vec![format!("{}.{}", book.name, fmt.ext())],
+            Saves::Pages(book) => page_names(&book.name, book.sheets.len()),
         }
     }
     fn write(&self, path: impl Fn(String) -> PathBuf) -> anyhow::Result<usize> {
@@ -119,6 +129,12 @@ impl Saves {
             Saves::Booklet(book, fmt, quality) => {
                 let bytes = book.write(*fmt, *quality).context("The booklet could not be made")?;
                 save(&path(format!("{}.{}", book.name, fmt.ext())), &bytes).map(|()| 1)
+            }
+            Saves::Pages(book) => {
+                for (k, name) in page_names(&book.name, book.sheets.len()).into_iter().enumerate() {
+                    save(&path(name), &book.page_png(k)?)?;
+                }
+                Ok(book.sheets.len())
             }
         }
     }
@@ -149,9 +165,27 @@ impl Paint {
             } else {
                 None
             };
-            Listed { node: n.id, file: format!("{stem}.{}", extension(n)), off }
+            let (from, saves) = self.says(cx, n, &stem);
+            Listed { node: n.id, file: node_file(n, &stem), stem, from, saves, off }
         };
         nodes.into_iter().map(one).collect()
+    }
+
+    /// What goes into an export node, and the files it saves.
+    fn says(&self, cx: &TabCtx, node: &Node, stem: &str) -> (String, String) {
+        let Some(wire) = self.wires_into(node.id).next() else { return Default::default() };
+        if node.kind == Kind::File {
+            let sizes = SIZES.into_iter().filter(|(set, _)| node.ticked(*set));
+            let names: Vec<String> = sizes.map(|(_, t)| if t == 1 { format!("{stem}.png") } else { format!("{stem}@{t}x.png") }).collect();
+            let each = if node.ticked(ALL_VERSIONS) { ", for each switched picture" } else { "" };
+            return (self.output_name(wire.from, wire.out, cx), format!("{}{each}", names_line(&names)));
+        }
+        let pages = match wire.from {
+            End::Canvas(c) => self.joined.links.chain(c).len(),
+            End::Node(_) => 0,
+        };
+        let names = if loose(node) { page_names(stem, pages) } else { vec![node_file(node, stem)] };
+        (crate::util::text::pl(format!("A booklet of {pages} page(s)")), names_line(&names))
     }
 
     /// Whether a Booklet node saves the booklet that `canvas` is in.
@@ -162,7 +196,7 @@ impl Paint {
     }
 
     pub(super) fn file_name_of(&self, cx: &TabCtx, node: &Node) -> String {
-        format!("{}.{}", self.file_stem(cx, node), extension(node))
+        node_file(node, &self.file_stem(cx, node))
     }
 
     /// The name a File or Booklet node saves under: its own, or that of what goes in.
@@ -204,6 +238,13 @@ impl Paint {
         }
     }
 
+    /// Asks for the folder a booklet's pages go into, one picture each.
+    pub(super) fn send_pages(&mut self, mut book: Book) {
+        book.name = file_name(&book.name, "booklet");
+        self.joined.sending = Sending(Some((vec![Saves::Pages(book)], None)));
+        crate::ui::files::export_folder(FOLDER, || crate::ui::files::Dialog::new().set_title("Folder for the booklet's pages"));
+    }
+
     /// Goes on with what `send_files` started once the folder is there.
     pub(super) fn sending_ui(&mut self, ctx: &egui::Context) {
         let Some((all, dir)) = &mut self.joined.sending.0 else { return };
@@ -243,11 +284,14 @@ impl Paint {
     fn saves(&self, cx: &TabCtx, doc: Option<&Doc>, listed: &Listed) -> Option<Saves> {
         let links = &self.joined.links;
         let node = links.node(listed.node)?;
-        let stem = listed.file.rsplit_once('.')?.0.to_string();
+        let stem = listed.stem.clone();
         let wire = self.wires_into(node.id).next()?;
         if node.kind == Kind::Booklet {
             let End::Canvas(last) = wire.from else { return None };
             let book = self.book(cx, doc, links.chain(last), stem);
+            if loose(node) {
+                return Some(Saves::Pages(book));
+            }
             return Some(Saves::Booklet(book, book_format(node), (!node.ticked(1)).then_some(QUALITY)));
         }
         let (mut steps, mut seen) = (vec![], HashMap::new());
@@ -295,8 +339,18 @@ impl Paint {
     }
 }
 
-fn extension(node: &Node) -> &'static str {
-    if node.kind == Kind::File { "png" } else { book_format(node).ext() }
+/// A Booklet node whose pages are saved one by one.
+fn loose(node: &Node) -> bool {
+    node.kind == Kind::Booklet && book_format(node) == BookFmt::Pictures && !node.ticked(ONE_ZIP)
+}
+
+/// What an export node's file is called, with `stem` as its name.
+fn node_file(node: &Node, stem: &str) -> String {
+    if loose(node) {
+        return format!("{stem} pages");
+    }
+    let ext = if node.kind == Kind::File { "png" } else { book_format(node).ext() };
+    format!("{stem}.{ext}")
 }
 
 fn book_format(node: &Node) -> BookFmt {

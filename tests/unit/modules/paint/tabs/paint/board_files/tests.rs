@@ -59,3 +59,12 @@ fn two_nodes_never_write_the_same_file() {
     second.keep_clear_of(&["Hero@2x.png".into()]);
     assert_eq!(second.names(), ["hero 2.png", "hero 2@2x.png"]);
 }
+
+#[test]
+fn loose_png_pages_are_shown_without_a_made_up_ending() {
+    let mut node = Node::new(1, Kind::Booklet, [0; 2], 100);
+    node.set(0, BookFmt::ALL.iter().position(|f| *f == BookFmt::Pictures).unwrap() as f32);
+    assert_eq!(node_file(&node, "v1.2"), "v1.2 pages");
+    node.set(ONE_ZIP, 1.0);
+    assert_eq!(node_file(&node, "v1.2"), "v1.2.zip");
+}
