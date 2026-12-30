@@ -8,7 +8,7 @@ use super::colours::{self, WAYS};
 use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
 use super::sprites::{self, Layout, PIVOTS};
-use super::telling::{LOOKS, MATCHED, TONES, check, match_all, print_check, ramp, together};
+use super::telling::{LOOKS, MATCHED, TONES, check, colour_blind, info, match_all, print_check, ramp, together};
 use super::{Inks, Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, shapes, specs};
 use crate::util::color::{main_colours, main_colours_by_share, rgb_hex};
 use std::sync::Arc;
@@ -206,7 +206,7 @@ impl Job {
             Kind::ColourMask => mask(masks::of_colour(&self.picture(0)?.img(), node.ink(0), part(1), part(2))),
             Kind::LightMask => {
                 let all = masks::of_light(&self.picture(0)?.img(), [part(0), part(1)], part(2));
-                // The three as three greys, as Check view has them.
+                // The three as three greys, as the Three-tone check has them.
                 let grey = |i: usize| all.iter().zip(TONES).map(|(m, tone)| f32::from(m.d[i]) / 255.0 * f32::from(tone)).sum::<f32>();
                 let seen = Mask { d: Arc::new((0..all[0].d.len()).map(|i| grey(i).min(255.0) as u8).collect()), ..all[0] };
                 Worked { made: shown_mask(&seen), outs: all.into_iter().map(|m| Some(Value::Mask(m))).collect(), ..Worked::default() }
@@ -227,6 +227,8 @@ impl Job {
                 picture(p.made(masks::cut_out(p.img(), &m)))
             }
             Kind::Check => told(check(self.picture(0)?.small(), LOOKS.get(node.picked(0)).copied().unwrap_or(LOOKS[0]))),
+            Kind::ColourBlind => told(colour_blind(self.picture(0)?.small(), node.picked(0))),
+            Kind::Info => told(info(self.picture(0)?)),
             Kind::Match => told(Made::Match(match_all(&self.pictures(0))?)),
             Kind::Compare => {
                 let (mut both, after) = (self.picture(0)?.small(), self.picture(1)?.small());
