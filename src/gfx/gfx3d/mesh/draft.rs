@@ -172,19 +172,24 @@ impl<'a> Draft<'a> {
     /// Cuts a face in two between two of its points. The part that begins at `a` keeps the number; returns that of the
     /// other. None when the points are not both corners, or side by side.
     pub fn split_face(&mut self, f: u32, a: u32, b: u32) -> Option<u32> {
+        self.split_face_along(f, a, &[], b)
+    }
+    /// The same by way of these new corners, which lie within the face. Then the points may lie side by side.
+    pub fn split_face_along(&mut self, f: u32, a: u32, by: &[Corner], b: u32) -> Option<u32> {
         let mut corners = self.face(f);
         let start = corners.iter().position(|c| c.point == a)?;
         corners.rotate_left(start);
         let end = corners.iter().position(|c| c.point == b)?;
-        if end < 2 || corners.len() - end < 2 {
+        if end == 0 || by.is_empty() && (end < 2 || corners.len() - end < 2) {
             return None;
         }
-        let other = corners[end..].iter().chain(&corners[..1]).cloned().collect();
+        let other = corners[end..].iter().chain(&corners[..1]).chain(by).cloned().collect();
         let from = match &self.faces[f as usize] {
             Face::Made(_, from) => from.clone(),
             Face::Kept | Face::Gone => Origin::Same(f),
         };
         corners.truncate(end + 1);
+        corners.extend(by.iter().rev().cloned());
         self.set_face(f, corners);
         Some(self.add_face(other, from))
     }

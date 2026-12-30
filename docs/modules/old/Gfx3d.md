@@ -10,5 +10,5 @@ Shared 3D engine pieces, generic over what is drawn. Clients: Model, Level, Anim
 - target.rs: offscreen colour+depth registered with egui (shader preview).
 - scene3d re-exports camera, gizmo, environment, lines and view, so old paths still work.
 Tests: tests/unit/gfx/gfx3d, tests/unit/modules/engine/gizmo_live.
-Open (steps in docs/status/tasks.md): the view cube still lives in Forge's viewcube.rs; cube and shader preview keep their own pipelines.
+Open (steps in docs/status/tasks.md): cube and shader preview keep their own pipelines.
 Target (owner, 2026-12-03): all 3D outside Forge's Godot game view runs on this engine, generic over what is drawn: camera, grid, gizmos, view cube, picking, mesh upload and render-to-texture. Model, Level and Animate share `src/gfx/scene3d` (about 57k lines). Forge's scene view is Godot on purpose (it must match the game); only its overlays use the shared camera and gizmo maths.

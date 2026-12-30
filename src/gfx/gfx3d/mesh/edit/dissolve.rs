@@ -1,6 +1,7 @@
 //! Taking edges and points away while the surface stays: the faces around them become one.
 use crate::gfx::gfx3d::mesh::{
     Mesh,
+    choice::{Choice, Element, Join},
     draft::{Corner, Draft, Made, Origin},
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -166,7 +167,11 @@ impl Mesh {
         let mut used: HashSet<u32> = HashSet::new();
         let good = pairs.into_iter().filter(|(_, _, f)| !f.iter().any(|f| used.contains(f)) && used.insert(f[0]) && used.insert(f[1]));
         let edges: BTreeSet<u32> = good.map(|p| p.1).collect();
-        self.dissolve(&edges, &BTreeSet::new())
+        let Made { done, choice } = self.dissolve(&edges, &BTreeSet::new());
+        // Faces that found no partner stay chosen.
+        let mut all = Choice::new(Element::Face, chosen.iter().copied()).follow(self, &done);
+        all.join(choice.pieces().iter().copied(), Join::Add);
+        Made { done, choice: all }
     }
 }
 /// The cosine of the sharpest or bluntest corner that a face made of two triangles may have.

@@ -27,7 +27,7 @@ pub struct Chain {
 impl Mesh {
     /// Makes one point of each group, at a place. Faces and edges that shrink to nothing go, and a
     /// face whose outline then touches itself is cut there.
-    fn weld(&self, groups: &[(Vec<u32>, Vec3)]) -> Finished {
+    pub(in crate::gfx::gfx3d::mesh) fn weld(&self, groups: &[(Vec<u32>, Vec3)]) -> Finished {
         let mut draft = Draft::new(self);
         let mut into: HashMap<u32, u32> = HashMap::new();
         for (points, at) in groups {
@@ -58,7 +58,7 @@ impl Mesh {
             corners.iter_mut().for_each(|c| c.point = to(c.point));
             draft.remove_face(f);
             let mut is_kept = false;
-            for part in without_repeats(corners) {
+            for part in without_repeats(corners, |c| c.point) {
                 if let [a, b] = &part[..] {
                     draft.add_edge(a.point, b.point);
                 }
@@ -336,10 +336,10 @@ impl Mesh {
 }
 
 /// The outline of a face as outlines that have each point once: where it comes back to a point, a part is cut off.
-fn without_repeats(corners: Vec<Corner>) -> Vec<Vec<Corner>> {
-    let (mut out, mut open): (Vec<Vec<Corner>>, Vec<Corner>) = (vec![], vec![]);
+pub(in crate::gfx::gfx3d::mesh) fn without_repeats<C>(corners: Vec<C>, point: impl Fn(&C) -> u32) -> Vec<Vec<C>> {
+    let (mut out, mut open): (Vec<Vec<C>>, Vec<C>) = (vec![], vec![]);
     for c in corners {
-        if let Some(k) = open.iter().position(|o| o.point == c.point) {
+        if let Some(k) = open.iter().position(|o| point(o) == point(&c)) {
             out.push(open.split_off(k));
         }
         open.push(c);

@@ -26,6 +26,14 @@ pub(super) const TABS: &[TabDef] = &[
         make: |g, rs| crate::modules::model::tabs::model::new(g, rs),
     },
     TabDef {
+        id: "modelling",
+        title: "Model (new)",
+        // Not `suite::built`: a hidden module is still drawn for pictures of it.
+        needs: None,
+        blurb: "3D modelling with Blender's keys",
+        make: |g, rs| crate::modules::model::screen::new(g, rs),
+    },
+    TabDef {
         id: "level",
         title: "Level",
         needs: Some("level"),

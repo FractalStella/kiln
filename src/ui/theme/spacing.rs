@@ -50,6 +50,9 @@ pub mod size {
     /// A tool button in a tool column or strip, and its height.
     pub const TOOL_BUTTON: f32 = 30.0;
     pub const TOOL_BUTTON_H: f32 = 28.0;
+    /// A tool with its name under the icon, as wide as this at the least.
+    pub const TOOL_TILE_W: f32 = 52.0;
+    pub const TOOL_TILE_H: f32 = 44.0;
     /// A panel footer: create actions left, Delete right.
     pub const FOOTER: f32 = 30.0;
     /// Room between a panel's edge and its content.
