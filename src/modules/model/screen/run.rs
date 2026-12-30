@@ -109,6 +109,7 @@ impl Modelling {
             }
             "linked_here" => self.linked_here(),
             "mode" => self.turn_mode(),
+            "uv_area" => self.show_flat(!self.flat.is_on),
             "points" => self.flat_by(Element::Point, false),
             "edges" => self.flat_by(Element::Edge, false),
             "faces" => self.flat_by(Element::Face, false),

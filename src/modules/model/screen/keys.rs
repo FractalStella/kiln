@@ -97,6 +97,7 @@ pub static BOTH: KeyList = KeyList::new(
             "View",
             &[
                 key("mode", "Object or Edit mode", NONE, Key::Tab),
+                plain("uv_area", "Show or hide the UV map"),
                 key("frame", "Frame selected", SHIFT, Key::F),
                 key("frame_all", "Frame all", NONE, Key::Home),
                 key("isolate", "Isolate the selected objects, or show all", NONE, Key::Slash),
