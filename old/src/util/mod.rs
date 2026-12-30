@@ -3,7 +3,6 @@ pub mod colour_space;
 pub mod files;
 pub mod geom;
 pub mod imgfmt;
-pub mod picture_link;
 pub mod rpc;
 
 #[cfg(test)]

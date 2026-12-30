@@ -1,6 +1,7 @@
 //! What happens before the window opens.
 use crate::app::{App, Trouble};
 use crate::arguments::Arguments;
+use crate::input::Input;
 use crate::place::Follow;
 use crate::{crash, icon, version};
 use eframe::egui_wgpu::WgpuSetup;
@@ -56,7 +57,8 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     let place = Follow::open(&folders.state).ok();
     let options = options(place.as_ref());
     let open = move |cc: &eframe::CreationContext<'_>| {
-        let app = App::new(&cc.egui_ctx, folders, &read, version::is_beta()).follows(place).tells(trouble).watched(installed);
+        let input = Input::start(&folders, cc);
+        let app = App::new(&cc.egui_ctx, folders, &read, version::is_beta()).follows(place).hears(input).tells(trouble).watched(installed);
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     let ended = eframe::run_native(version::name(), options, Box::new(open));

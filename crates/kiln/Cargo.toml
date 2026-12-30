@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "wayland", "x11", "clipboard"] }
 egui = { version = "0.38.1", default-features = false }
+image = { version = "0.25.10", default-features = false }
 kiln_base = { path = "../base" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
@@ -29,8 +30,15 @@ kiln_sharing = { path = "../sharing" }
 kiln_system = { path = "../system" }
 kiln_updates = { path = "../updates" }
 kiln_window = { path = "../window" }
+kiln_work = { path = "../work" }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["ico"] }
+kiln_pictures = { path = "../pictures" }
+semver = "1"
+winresource = "0.1"
 
 [dev-dependencies]
 egui_kittest = "0.38.1"

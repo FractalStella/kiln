@@ -488,6 +488,7 @@ impl Host {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+        // Now `kiln_system::shutdown::end_with_kiln`: keep what it gives for as long as the engine runs.
         crate::platform::session_end::track(child.id());
         let stdin = child.stdin.take().context("no stdin")?;
         let out = child.stdout.take().context("no stdout")?;

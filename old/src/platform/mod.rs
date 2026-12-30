@@ -1,15 +1,10 @@
 pub mod accounts;
 pub mod blender;
-pub mod drops;
 pub mod engine;
 pub mod ffmpeg;
 pub mod git;
 pub mod github;
 pub mod github_login;
 pub mod open_target;
-pub mod session_end;
-pub mod tablet;
 pub mod update;
-#[cfg(target_os = "linux")]
-pub mod wayland;
 pub mod winsetup;

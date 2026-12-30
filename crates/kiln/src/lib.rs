@@ -4,6 +4,8 @@ pub mod arguments;
 pub mod crash;
 pub mod home;
 pub mod icon;
+pub mod input;
+pub mod logo;
 pub mod modules;
 pub mod place;
 pub mod program;

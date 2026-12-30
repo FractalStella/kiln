@@ -6,9 +6,12 @@ license-file = "../../LICENCE.md"
 publish = false
 
 [dependencies]
+data-url = "0.3"
 egui = { version = "0.38.1", default-features = false }
+image = { version = "0.25.10", default-features = false }
 kiln_base = { path = "../base" }
 kiln_controls = { path = "../controls" }
+kiln_downloads = { path = "../downloads" }
 kiln_game = { path = "../game" }
 kiln_look = { path = "../look" }
 kiln_project = { path = "../project" }
@@ -17,7 +20,7 @@ kiln_system = { path = "../system" }
 # Without `wayland`, which only ties the window to its parent and needs a library of the system to build.
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 serde = { version = "1", features = ["derive"] }
+tempfile = "3"
 
 [dev-dependencies]
 egui_kittest = "0.38.1"
-tempfile = "3"

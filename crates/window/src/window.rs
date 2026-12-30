@@ -471,8 +471,13 @@ impl KilnWindow {
             self.show_renaming(ctx);
             self.ask_left(ctx);
         }
-        // In the window that the user is in.
-        if !self.page_of_messages && ctx.input(|i| i.viewport().focused).unwrap_or(place.is_none()) {
+        // In the window that the user is in. In the main one when that is another program, such as the one something was
+        // dragged from.
+        let is_here = ctx.input(|i| {
+            let in_kiln = i.raw.viewports.values().any(|window| window.focused == Some(true));
+            if in_kiln { i.viewport().focused == Some(true) } else { place.is_none() }
+        });
+        if !self.page_of_messages && is_here {
             match self.messages.show_note(ctx) {
                 Some(crate::messages::Pressed::OpenPage) => (self.page_of_messages, self.over) = (true, place),
                 Some(crate::messages::Pressed::Close) | None => {}

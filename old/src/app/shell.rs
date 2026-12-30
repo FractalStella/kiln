@@ -1,6 +1,6 @@
 // What is left of Kiln's old window. The rest is in `crates/window/` (bar, tabs, files, unsaved work, messages) and
 // `crates/kiln/` (start, crash reports, the window's place). These parts wait for Home, the settings, the wallpapers and the
-// counting of what is used, and `window_input.rs` for the pens and drops of `crates/system/`.
+// counting of what is used.
 mod home_screen;
 mod linked;
 mod modules;
@@ -9,7 +9,6 @@ mod projects_ui;
 mod renumber;
 mod tab_table;
 mod usage_question;
-mod window_input;
 
 impl Shell {
     // From `new`: what is started with the window.
@@ -21,8 +20,6 @@ impl Shell {
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 crate::sfx::play::set_volume(1.0 - prefs.volume_down);
                 crate::sfx::play::set_muted(prefs.muted);
-        crate::platform::session_end::watch(cc);
-        crate::platform::tablet::watch(cc);
         crate::update::cleanup();
         crate::update::set_channel(s.prefs.update_channel);
         if s.data_dir.is_some() && !crate::update::is_dev_build() {

@@ -141,7 +141,7 @@ fn pass_lines(output: Option<impl Read + Send + 'static>, to: Sender<String>) {
 }
 
 /// Cuts a command into words at its spaces, except between quotes. A `\` is nothing special, as Windows paths have them.
-fn words_of(command: &str) -> Vec<String> {
+pub(crate) fn words_of(command: &str) -> Vec<String> {
     let mut quoted = false;
     let words = command.split(|c: char| {
         quoted ^= c == '"';

@@ -7,6 +7,7 @@
 //! - [`history::History`] and [`history::undo_buttons`]: the steps of `kiln_undo` on screen.
 //! - [`picture`]: sends pictures to the graphics card.
 //! - [`hand`]: what the wheel, a touchpad and Space do. Every work area asks it, so they all do the same.
+//! - [`pen`]: what a pen says, how hard it presses included. What draws reads its events there.
 //! - [`pointer`]: where a pen really is, and how fast it goes.
 //!
 //! Nothing here reads or writes a file. **What is new here also goes in the gallery** (`crates/gallery`); a test there
@@ -17,6 +18,7 @@ pub mod gradient;
 pub mod hand;
 pub mod history;
 pub mod nodes;
+pub mod pen;
 pub mod picture;
 pub mod pointer;
 pub mod time;

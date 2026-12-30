@@ -11,6 +11,7 @@ image = { version = "0.25.10", default-features = false }
 kiln_base = { path = "../base" }
 kiln_controls = { path = "../controls" }
 kiln_look = { path = "../look" }
+kiln_system = { path = "../system" }
 kiln_undo = { path = "../undo" }
 serde = { version = "1", features = ["derive"] }
 

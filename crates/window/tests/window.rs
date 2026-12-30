@@ -624,3 +624,12 @@ fn save_all_saves_every_file_and_closes_none() {
     kiln.ctrl(Key::W);
     assert_eq!(kiln.open(), ["1.kdraw"], "nothing waits any more");
 }
+
+#[test]
+fn a_message_is_seen_while_the_user_is_in_another_program() {
+    let (_at, mut kiln) = with_work(0);
+    kiln.harness.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().focused = Some(false);
+    kiln.window().say(Level::Warning, "That is no picture");
+    kiln.step();
+    assert!(kiln.shows("That is no picture"));
+}

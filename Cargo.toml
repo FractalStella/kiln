@@ -8,7 +8,9 @@ resolver = "3"
 [profile.dev.package.sha2]
 opt-level = 3
 
-# egui from crates.io with vendor/egui.patch: pressing a scroll bar shorter than its handle closes the program without
-# it. tools/egui.sh puts a newer egui here (docs/dependencies.md).
+# Both are from crates.io with the small changes in vendor/*.patch: pressing a scroll bar shorter than its handle closes
+# the program without the one in egui, and eframe does not say which window of the system is which of Kiln's.
+# tools/vendor.sh puts newer ones here (docs/dependencies.md).
 [patch.crates-io]
 egui = { path = "vendor/egui" }
+eframe = { path = "vendor/eframe" }

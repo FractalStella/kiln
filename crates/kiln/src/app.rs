@@ -1,9 +1,10 @@
 //! Kiln in its window: what eframe calls.
 use crate::arguments::Arguments;
+use crate::input::Shared;
 use crate::place::{Follow, onto_a_screen};
 use crate::program::Kiln;
 use crate::timings::Timings;
-use egui::{Context, Rect, Ui, ViewportCommand, pos2, vec2};
+use egui::{Context, RawInput, Rect, Ui, ViewportCommand, pos2, vec2};
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
 use kiln_window::{KilnWindow, Level, Request};
@@ -20,6 +21,7 @@ pub struct App {
     window: KilnWindow,
     timings: Timings,
     place: Option<Follow>,
+    input: Option<Shared>,
     /// The Kiln on the disk, until it is told that the window is open.
     installed: Option<update::Kiln>,
     /// The number of the first frame. egui can draw one frame in several passes, and each calls [`App::show`].
@@ -41,12 +43,18 @@ impl App {
                 None => window.say(Level::Warning, format!("There is no module {module}")),
             }
         }
-        App { window, timings: Timings::default(), place: None, installed: None, first: None }
+        App { window, timings: Timings::default(), place: None, input: None, installed: None, first: None }
     }
 
     /// Writes down where the window is.
     pub fn follows(mut self, place: Option<Follow>) -> App {
         self.place = place;
+        self
+    }
+
+    /// Takes pens and drops from here.
+    pub fn hears(mut self, input: Shared) -> App {
+        self.input = Some(input);
         self
     }
 
@@ -72,6 +80,10 @@ impl App {
     /// Draws a frame. `took` is how long the last one took, in seconds.
     pub fn show(&mut self, ui: &mut Ui, took: Option<f32>) {
         let ctx = ui.ctx().clone();
+        let failures = self.input.as_ref().map(|input| input.get().failures());
+        for words in failures.unwrap_or_default() {
+            self.window.say(Level::Warning, words);
+        }
         self.window.show(ui);
         self.timings.show(&ctx, took);
         if let Some(place) = &mut self.place {
@@ -111,5 +123,11 @@ impl eframe::App for App {
             self.come_back(ui.ctx(), frame);
         }
         self.show(ui, frame.info().cpu_usage);
+    }
+
+    fn raw_input_hook(&mut self, ctx: &Context, raw: &mut RawInput) {
+        if let Some(input) = &self.input {
+            input.get().feed(ctx, raw);
+        }
     }
 }

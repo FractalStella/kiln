@@ -13,8 +13,9 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 |---|---|---|---|---|
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
+| data-url | 0.3 | MIT or Apache-2.0 | reads links that hold a file | pictures from a web page (`saving::brought`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
-| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | Kiln's window (`kiln::start`) and the one of the gallery (`crates/gallery/examples/gallery.rs`). Brings winit and glutin (Apache-2.0), wgpu to draw with the graphics card (MIT or Apache-2.0), arboard and smithay-clipboard to copy and paste (MIT or Apache-2.0, MIT; clipboard-win on Windows is BSL-1.0), and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
+| eframe | 0.38 | MIT or Apache-2.0 | opens a window for egui | A copy with a repair, see below. Kiln's window (`kiln::start`) and the one of the gallery (`crates/gallery/examples/gallery.rs`). Brings winit and glutin (Apache-2.0), wgpu to draw with the graphics card (MIT or Apache-2.0), arboard and smithay-clipboard to copy and paste (MIT or Apache-2.0, MIT; clipboard-win on Windows is BSL-1.0), and the crates that talk to each system (MIT, Apache-2.0, ISC, Zlib, BSD-3-Clause) |
 | egui | 0.38 | MIT or Apache-2.0 | draws interfaces | the whole interface (`look/`, `controls/`, `panels/`, `work/`, `code/`, `commands/`, `saving/`, `window/`). A copy with a repair, see below. Brings the fonts reader skrifa and its family (MIT or Apache-2.0) |
 | encoding_rs | 0.8 | (MIT or Apache-2.0) and BSD-3-Clause | reads text that is not UTF-8 | dictionaries with old accents (`base::spelling`) |
 | flate2 | 1.2 | MIT or Apache-2.0 | gzip | `.tar.gz` archives (`downloads::unpack`) |
@@ -27,6 +28,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | keyring | 4.2 | MIT or Apache-2.0 | the password store of Windows and Linux | the keys of GitHub and itch.io (`auth::keys`) |
 | lzma-rust2 | 0.27 | Apache-2.0 | the xz format | `.tar.xz` archives, such as Blender's for Linux (`downloads::unpack`) |
 | moxcms | 0.8 | BSD-3-Clause or Apache-2.0 | colour profiles | right colours for photos from phones and cameras (`pictures::open`). Kept at the version `image` uses, so the program holds only one |
+| percent-encoding | 2.3 | MIT or Apache-2.0 | `%20` in addresses | the name of a picture in its link (`system::drops`) |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
 | rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`) |
@@ -47,9 +49,21 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | timeago | 0.6 | MIT or Apache-2.0 | how long ago, in words | "2 hours ago" (`base::time::ago`) |
 | unicode-segmentation | 1.14 | MIT or Apache-2.0 | what people see as one letter | moving past and deleting an accent or an emoji whole (`code::letters`) |
 | ureq | 3.6 | MIT or Apache-2.0 | asks things over the internet | signing in to GitHub and making a repository (`auth::github`), downloads (`downloads::get`), the list of versions (`updates::list`). Brings rustls and aws-lc for safe connections (ISC, Apache-2.0, MIT, BSD-3-Clause) and Mozilla's list of trusted sites (CDLA-Permissive-2.0) |
+| url | 2.5 | MIT or Apache-2.0 | reads addresses | `file://` addresses and the names in links (`system::drops`). Brings idna and the icu crates (MIT or Apache-2.0, Unicode-3.0) |
 | walkdir | 3.1 | MIT or Unlicense | goes through folders | listing and copying folders (`base::files`), the space a program takes (`downloads::tools`), old safety copies (`project::private`), the files in `project-data/` (`documents::data`), finding the game of a project (`game::game`) |
+| wayland-backend | 0.3 | MIT | the connection to a Wayland desktop | reads the connection of Kiln's own windows (`system::wayland`). Linux only, and egui's window brings it too |
+| wayland-client | 0.31 | MIT | talks to a Wayland desktop | pens and drops, which egui's window does not read there (`system::pen`, `system::drops`). Linux only, as above |
+| wayland-protocols | 0.32 | MIT | more words for Wayland | graphics tablets (`system::pen`). Linux only, as above |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
+| windows-sys | 0.61 | MIT or Apache-2.0 | calls Windows | how a pen leans, pictures dragged from a browser, and Windows shutting down (`system::pen`, `system::drops`, `system::shutdown`). Windows only, and egui's window brings it too |
+| winresource | 0.1 | MIT | puts an icon in a Windows program | the icon and the name of kiln.exe (`crates/kiln/build.rs`). Only while building. Brings toml (MIT or Apache-2.0) and version_check (MIT or Apache-2.0) |
+| x11rb | 0.13 | MIT or Apache-2.0 | talks to X11 | how a pen leans (`system::pen`). Linux only, and egui's window brings it too |
 | zip | 9.10 | MIT | zip archives | unpacking them (`downloads::unpack`), documents that are one file (`documents::document`), builds to share (`publish::build`), taking settings to another computer (`settings::export`) |
+
+## Code that follows another program
+| Where | From | Licence |
+|---|---|---|
+| `crates/system/src/drops/windows.rs`, drops on Windows | `drop_handler.rs` of [winit](https://github.com/rust-windowing/winit), (c) the winit contributors | Apache-2.0 |
 
 ## Only for tests
 These never end up in Kiln itself.
@@ -58,11 +72,15 @@ These never end up in Kiln itself.
 |---|---|---|---|---|
 | egui_kittest | 0.38 | MIT or Apache-2.0 | uses an interface without a window | the tests of the controls: they find a control by its name, click it and type, as a user would |
 
-## egui with a repair
+## egui and eframe with a repair
 `vendor/egui` is egui as published on crates.io, with the small changes in `vendor/egui.patch` (marked `KILN PATCH`).
 - Why: pressing a scroll bar that is shorter than its handle closes the whole program, for example in a list that just became empty. egui 0.38.1 still has the fault. The test `pressing_the_bar_of_a_list_that_just_shrank_is_safe` (`crates/look/tests/scroll_bar.rs`) says when it is gone.
 - It also draws the fold arrow of a window's title as Kiln's own thin arrow (`paint_default_icon`): egui draws it itself and takes no other.
-- `tools/egui.sh update VERSION` puts a newer egui there and repairs it. `tools/egui.sh save` writes the patch again after a change by hand.
+
+`vendor/eframe` is eframe in the same way, with `vendor/eframe.patch`.
+- Why: it says which window of the system is which of Kiln's (`eframe::window_surfaces`). Pens and drops need it, and eframe tells it to nobody.
+
+`tools/vendor.sh update NAME VERSION` puts a newer one there and repairs it. `tools/vendor.sh save NAME` writes the patch again after a change by hand.
 
 ## Fonts
 In `crates/look/fonts/`, with their licences. All are under the SIL Open Font License 1.1.
@@ -80,12 +98,9 @@ The user said yes to these. They come in with the first piece that needs them, a
 | Crate | Licence | For |
 |---|---|---|
 | base64 | MIT or Apache-2.0 | base64 that Kiln writes itself |
-| data-url | MIT or Apache-2.0 | pictures inside links, base64 from other programs |
 | opener | MIT or Apache-2.0 | files, folders and links in the program the computer uses for them |
-| percent-encoding | MIT or Apache-2.0 | `%20` in addresses |
 | quick-xml | MIT | writing XML |
 | roxmltree | MIT or Apache-2.0 | reading XML |
-| url | MIT or Apache-2.0 | `file://` addresses |
 | wildmatch | MIT | `*.png` patterns, in Forge |
 
 ## Looked at and left out

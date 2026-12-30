@@ -1,0 +1,117 @@
+diff -ruN a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -194,6 +194,47 @@
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ mod native;
+ 
++/// KILN PATCH (docs/dependencies.md): which window of the system each viewport has (Wayland, Windows, X11), so Kiln's own
++/// readers of the window system (the tablet pen, drops) can tell the windows apart. Not part of upstream eframe.
++#[cfg(not(target_arch = "wasm32"))]
++pub mod window_surfaces {
++    use std::collections::BTreeMap;
++    use std::sync::Mutex;
++
++    static SURFACES: Mutex<BTreeMap<egui::ViewportId, usize>> = Mutex::new(BTreeMap::new());
++
++    fn map() -> std::sync::MutexGuard<'static, BTreeMap<egui::ViewportId, usize>> {
++        SURFACES.lock().unwrap_or_else(|e| e.into_inner())
++    }
++
++    /// The `wl_surface` pointer, `HWND` or X11 window of a viewport, `None` when it is not open.
++    pub fn surface_of(id: egui::ViewportId) -> Option<usize> {
++        map().get(&id).copied()
++    }
++
++    /// The viewport that has this `wl_surface` pointer, `HWND` or X11 window.
++    pub fn viewport_of(surface: usize) -> Option<egui::ViewportId> {
++        map().iter().find(|(_, s)| **s == surface).map(|(id, _)| *id)
++    }
++
++    /// Every open window with its `wl_surface` pointer, `HWND` or X11 window.
++    pub fn all() -> Vec<(egui::ViewportId, usize)> {
++        map().iter().map(|(id, surface)| (*id, *surface)).collect()
++    }
++
++    pub(crate) fn set(id: egui::ViewportId, surface: usize) {
++        map().insert(id, surface);
++    }
++
++    pub(crate) fn forget(id: egui::ViewportId) {
++        map().remove(&id);
++    }
++
++    pub(crate) fn keep_only(active: &egui::ViewportIdSet) {
++        map().retain(|id, _| active.contains(id));
++    }
++}
++
+ #[cfg(target_os = "macos")]
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ pub use native::macos::WindowChromeMetrics;
+diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
+--- a/src/native/wgpu_integration.rs
++++ b/src/native/wgpu_integration.rs
+@@ -348,6 +348,7 @@
+ 
+         let mut viewport_from_window = HashMap::default();
+         viewport_from_window.insert(window.id(), ViewportId::ROOT);
++        note_surface(ViewportId::ROOT, &window); // KILN PATCH
+ 
+         let mut viewports = Viewports::default();
+         viewports.insert(
+@@ -904,6 +905,7 @@
+ 
+         // Prune dead viewports:
+         viewports.retain(|id, _| active_viewports_ids.contains(id));
++        crate::window_surfaces::keep_only(&active_viewports_ids); // KILN PATCH
+         viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
+         painter.gc_viewports(&active_viewports_ids);
+ 
+@@ -1166,6 +1168,7 @@
+                 self.egui_winit = Some(egui_winit);
+ 
+                 egui_winit::update_viewport_info(&mut self.info, egui_ctx, &window, true);
++                note_surface(viewport_id, &window); // KILN PATCH
+                 self.window = Some(window);
+             }
+             Err(err) => {
+@@ -1175,6 +1178,22 @@
+     }
+ }
+ 
++/// KILN PATCH: tells `crate::window_surfaces` which window of the system this viewport has.
++fn note_surface(id: ViewportId, window: &Window) {
++    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
++    if let Ok(h) = window.window_handle() {
++        match h.as_raw() {
++            RawWindowHandle::Wayland(w) => {
++                crate::window_surfaces::set(id, w.surface.as_ptr() as usize);
++            }
++            RawWindowHandle::Win32(w) => crate::window_surfaces::set(id, w.hwnd.get() as usize),
++            RawWindowHandle::Xlib(w) => crate::window_surfaces::set(id, w.window as usize),
++            RawWindowHandle::Xcb(w) => crate::window_surfaces::set(id, w.window.get() as usize),
++            _ => {}
++        }
++    }
++}
++
+ fn create_window(
+     egui_ctx: &egui::Context,
+     event_loop: &ActiveEventLoop,
+@@ -1363,6 +1382,7 @@
+ 
+     // Prune dead viewports:
+     viewports.retain(|id, _| active_viewports_ids.contains(id));
++    crate::window_surfaces::keep_only(&active_viewports_ids); // KILN PATCH
+     viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
+     painter.gc_viewports(&active_viewports_ids);
+ }
+@@ -1478,6 +1498,7 @@
+                     viewport.builder.title
+                 );
+                 viewport.window = None;
++                crate::window_surfaces::forget(viewport.ids.this); // KILN PATCH
+                 viewport.egui_winit = None;
+                 if let Err(err) = pollster::block_on(painter.set_window(viewport.ids.this, None)) {
+                     log::error!(
