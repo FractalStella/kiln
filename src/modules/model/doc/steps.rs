@@ -1,5 +1,5 @@
 //! The modifiers of an object, and the finished meshes that they make.
-use super::{Body, Doc, Id, Kind};
+use super::{Body, Doc, Id, Kind, collision::Collision};
 use crate::gfx::gfx3d::{
     mesh::{
         Mesh,
@@ -7,7 +7,7 @@ use crate::gfx::gfx3d::{
     },
     render::hash64,
 };
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
@@ -159,30 +159,51 @@ impl Doc {
 
 /// The finished meshes that are on the screen, made again only when something about them changes.
 #[derive(Default)]
-pub struct Results(BTreeMap<Id, (u64, Finished)>);
+pub struct Results {
+    done: BTreeMap<Id, (u64, Finished)>,
+    /// The lines of the collisions, by the mesh and the shape that they were made for.
+    collisions: BTreeMap<Id, ((u64, Collision), Vec<[Vec3; 2]>)>,
+}
 impl Results {
     /// `edited`: the object whose mesh is edited.
     pub fn update(&mut self, doc: &Doc, edited: Option<Id>) {
-        self.0.retain(|id, _| doc.object(*id).is_some_and(|o| !o.steps.is_empty()));
+        self.done.retain(|id, _| doc.object(*id).is_some_and(|o| !o.steps.is_empty()));
         for o in doc.objects().iter().filter(|o| !o.steps.is_empty()) {
             let stage = if edited == Some(o.id) { Stage::Edit } else { Stage::Screen };
             let mut key = doc.finished_key(o.id, stage, &[]);
             hash64(&mut key, u64::from(stage == Stage::Edit));
-            if self.0.get(&o.id).is_some_and(|(was, _)| *was == key) {
+            if self.done.get(&o.id).is_some_and(|(was, _)| *was == key) {
                 continue;
             }
             if let Some(done) = doc.finished(o.id, stage) {
-                self.0.insert(o.id, (key, done));
+                self.done.insert(o.id, (key, done));
+            }
+        }
+        self.collisions.retain(|id, _| doc.object(*id).is_some_and(|o| o.collision != Collision::None));
+        for o in doc.objects().iter().filter(|o| o.collision != Collision::None) {
+            let Some(body) = self.body_of(doc, o.id) else { continue };
+            let key = (body.key(), o.collision);
+            if self.collisions.get(&o.id).is_none_or(|(was, _)| *was != key) {
+                let lines = o.collision.lines(body);
+                self.collisions.insert(o.id, (key, lines));
             }
         }
     }
     /// None for an object without modifiers.
     pub fn of(&self, id: Id) -> Option<&Finished> {
-        self.0.get(&id).map(|(_, done)| done)
+        self.done.get(&id).map(|(_, done)| done)
+    }
+    /// The lines of what the game bumps into at an object, in its own space.
+    pub fn collision_of(&self, id: Id) -> &[[Vec3; 2]] {
+        self.collisions.get(&id).map_or(&[], |(_, lines)| lines)
     }
     /// The mesh of an object as it is seen.
     pub fn body_of<'a>(&'a self, doc: &'a Doc, id: Id) -> Option<&'a Body> {
-        self.of(id).map(|done| &done.body).or_else(|| doc.body(doc.mesh_of(id)?))
+        self.of(id).map(|done| &done.body).or_else(|| match doc.object(id)?.kind {
+            Kind::Mesh(mesh) => doc.body(mesh),
+            Kind::Picture(picture) => doc.picture(picture).map(|p| &p.body),
+            Kind::Folder | Kind::Empty => None,
+        })
     }
 }
 

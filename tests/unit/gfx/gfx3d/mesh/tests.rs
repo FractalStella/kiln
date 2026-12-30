@@ -97,3 +97,15 @@ fn a_layer_starts_with_its_plain_value() {
     m.remove_layer(Role::Weight, "Arm");
     assert_eq!((m.layer(WEIGHT, "Arm"), m.layers().len()), (None, 2));
 }
+
+#[test]
+fn a_layer_can_get_another_name_and_come_first() {
+    let mut m = shapes::Shape::Cube { size: 1.0 }.mesh();
+    let corners = m.corner_count();
+    let first = m.layers().iter().find(|l| l.role == Role::Uv).unwrap().name.clone();
+    m.set_uv_places("Light", &vec![glam::Vec2::ONE; corners]);
+    m.rename_layer(Role::Uv, "Light", "Baked");
+    m.put_layer_first(Role::Uv, "Baked");
+    let names: Vec<_> = m.layers().iter().filter(|l| l.role == Role::Uv).map(|l| l.name.clone()).collect();
+    assert_eq!(names, ["Baked".to_owned(), first]);
+}

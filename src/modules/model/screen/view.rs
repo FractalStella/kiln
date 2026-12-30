@@ -1,7 +1,7 @@
 //! The 3D view: its camera, drawing the scene, and what is under the mouse. All places in it are in points from its top
 //! left corner.
 use super::{
-    aim::{self, Sight},
+    aim::{self, Area, Sight},
     scene::{Look, Seen},
     select::open_objects,
 };
@@ -90,6 +90,12 @@ impl View {
     }
     pub fn eye(&self) -> Eye<'_> {
         Eye { cam: &self.cam, size: self.size() }
+    }
+    /// Takes a point of the scene to where it is in the picture, for `project_point3`.
+    pub fn seen(&self) -> glam::Mat4 {
+        let size = self.size();
+        // As wide as it is seen, not as wide as it is high.
+        glam::Mat4::from_scale(Vec3::new(size.x / size.y, 1.0, 1.0)) * self.cam.view_proj(size.x / size.y)
     }
     pub fn place(&self, p: Pos2) -> Vec2 {
         let p = p - self.rect.min;
@@ -255,20 +261,24 @@ impl View {
             bvh.raycast(from, p - from, nearly).is_none()
         })
     }
-    /// What a box takes of the edited mesh: with X-ray also what is behind the surface.
-    pub fn pieces_in(&self, state: &State, frame: aim::Frame) -> BTreeSet<u32> {
+    /// Whether what is behind a surface can be taken too.
+    pub fn sees_through(&self) -> bool {
+        self.options.xray || self.look == Look::Wire
+    }
+    /// What an area takes of the edited mesh: with X-ray also what is behind the surface.
+    pub fn pieces_in(&self, state: &State, area: Area) -> BTreeSet<u32> {
         let Some((object, mesh)) = state.edited() else { return BTreeSet::new() };
         let Some(body) = state.doc.body(mesh) else { return BTreeSet::new() };
         let sight = Sight::new(self.eye(), state.doc.world(object));
         let kind = state.selection.element();
-        match self.is_open(state).filter(|_| !self.options.xray && self.look != Look::Wire) {
-            Some(open) => aim::pieces_in(&body.mesh, kind, sight, frame, &open),
-            None => aim::pieces_in(&body.mesh, kind, sight, frame, &|_| true),
+        match self.is_open(state).filter(|_| !self.sees_through()) {
+            Some(open) => aim::pieces_in(&body.mesh, kind, sight, area, &open),
+            None => aim::pieces_in(&body.mesh, kind, sight, area, &|_| true),
         }
     }
-    pub fn objects_in(&self, state: &State, frame: aim::Frame) -> Vec<Id> {
+    pub fn objects_in(&self, state: &State, area: Area) -> Vec<Id> {
         let results = &self.results;
-        aim::objects_in(state, &open_objects(state), &|id| results.body_of(&state.doc, id), self.eye(), frame)
+        aim::objects_in(state, &open_objects(state), &|id| results.body_of(&state.doc, id), self.eye(), area)
     }
     /// The edited mesh cut along a line over the view; None when it cuts nothing.
     pub fn knife(&self, state: &State, line: &[Vec2]) -> Option<Made> {
@@ -280,7 +290,7 @@ impl View {
             let (o, d) = eye.ray(at);
             (back.transform_point3(o), back.transform_vector3(d))
         };
-        let through = self.options.xray || self.look == Look::Wire;
+        let through = self.sees_through();
         let bvh = mesh.pick_surface();
         let open = |face: u32, at: Vec2| {
             let (o, d) = ray(at);

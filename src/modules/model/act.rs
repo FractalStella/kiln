@@ -3,6 +3,7 @@
 //!
 //! - `transform`: moving, turning and scaling, and what it all goes about.
 //! - `mesh`: the tools of Edit mode.
+//! - `uv`: the tools of the UV view.
 //! - `objects`: the tools of Object mode, and adding things.
 use super::doc::work::{State, Work};
 use glam::Vec3;
@@ -11,6 +12,7 @@ use std::ops::RangeInclusive;
 pub mod mesh;
 pub mod objects;
 pub mod transform;
+pub mod uv;
 
 /// Why an action did nothing, for the message to the user.
 pub type Refusal = &'static str;
@@ -19,6 +21,7 @@ pub type Refusal = &'static str;
 pub enum Action {
     Transform(transform::Transform),
     Mesh(mesh::MeshTool),
+    Uv(uv::UvTool),
     Object(objects::ObjectTool),
 }
 
@@ -44,6 +47,7 @@ impl Action {
         match self {
             Action::Transform(t) => t.label(),
             Action::Mesh(t) => t.label(),
+            Action::Uv(t) => t.label(),
             Action::Object(t) => t.label(),
         }
     }
@@ -51,6 +55,7 @@ impl Action {
         match self {
             Action::Transform(t) => t.settings(),
             Action::Mesh(t) => t.settings(),
+            Action::Uv(t) => t.settings(),
             Action::Object(t) => t.settings(),
         }
     }
@@ -59,6 +64,7 @@ impl Action {
         match self {
             Action::Transform(t) => t.run(state),
             Action::Mesh(t) => t.run(state),
+            Action::Uv(t) => t.run(state),
             Action::Object(t) => t.run(state),
         }
     }

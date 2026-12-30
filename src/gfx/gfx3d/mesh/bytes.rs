@@ -104,7 +104,7 @@ impl Mesh {
         for (role, name) in header.layers {
             let count = mesh.size_of(role.domain());
             let values = match role {
-                Role::Seam | Role::Sharp | Role::Pinned | Role::Smooth | Role::Hidden => {
+                Role::Seam | Role::Sharp | Role::Pinned | Role::Smooth | Role::Hidden | Role::Weighted => {
                     Values::Flag(Arc::new(from.take(count)?.iter().map(|b| *b != 0).collect()))
                 }
                 Role::Material | Role::FaceSet => Values::Whole(Arc::new(from.many(count, |[b]| i32::from_le_bytes(b))?)),

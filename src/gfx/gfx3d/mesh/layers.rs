@@ -28,6 +28,7 @@ pub enum Role {
     Smooth,
     FaceSet,
     Hidden,
+    Weighted,
 }
 impl Role {
     pub fn domain(self) -> Domain {
@@ -35,7 +36,7 @@ impl Role {
             Role::Weight | Role::Shape | Role::Mask => Domain::Point,
             Role::Seam | Role::Sharp | Role::Crease | Role::Bevel => Domain::Edge,
             Role::Uv | Role::Pinned | Role::Colour => Domain::Corner,
-            Role::Material | Role::Smooth | Role::FaceSet | Role::Hidden => Domain::Face,
+            Role::Material | Role::Smooth | Role::FaceSet | Role::Hidden | Role::Weighted => Domain::Face,
         }
     }
 }
@@ -71,6 +72,9 @@ pub const SMOOTH: Kind<bool> = Kind { role: Role::Smooth, plain: false };
 pub const FACE_SET: Kind<i32> = Kind { role: Role::FaceSet, plain: 0 };
 /// Faces put aside while the mesh is edited.
 pub const HIDDEN: Kind<bool> = Kind { role: Role::Hidden, plain: false };
+
+/// Faces whose size counts where smooth shading runs over them.
+pub const WEIGHTED: Kind<bool> = Kind { role: Role::Weighted, plain: false };
 
 /// Does something with the kind of a role, whatever type its values have.
 macro_rules! of_kind {
@@ -130,6 +134,10 @@ macro_rules! of_kind {
             }
             Role::Hidden => {
                 let $kind = HIDDEN;
+                $do
+            }
+            Role::Weighted => {
+                let $kind = WEIGHTED;
                 $do
             }
         }

@@ -28,7 +28,7 @@ pub enum Pick {
 /// What a click or a box can take: neither hidden nor locked.
 pub fn open_objects(state: &State) -> Vec<Id> {
     let doc = &state.doc;
-    doc.objects().iter().map(|o| o.id).filter(|id| doc.is_shown(*id) && !doc.is_locked(*id)).collect()
+    doc.objects().iter().map(|o| o.id).filter(|id| state.is_shown(*id) && !doc.is_locked(*id)).collect()
 }
 
 /// Changes the choice of the mesh that is edited.
@@ -75,6 +75,14 @@ pub fn select(state: &mut State, what: Pick) {
         }
         Pick::Loops | Pick::Rings => {}
     }
+}
+
+/// Adds the shortest way from the piece chosen last to another one, which is then the last.
+pub fn run_to(choice: &mut Choice, mesh: &Mesh, piece: u32) {
+    let from = choice.active().filter(|from| choice.pieces().contains(from));
+    let way = from.and_then(|from| mesh.shortest_path(choice.kind(), from, piece));
+    choice.join(way.unwrap_or_else(|| vec![piece]), Join::Add);
+    choice.make_active(piece);
 }
 
 /// The loop that an edge is part of, or with `ring` the row of edges side by side. Faces are chosen along the ring, as the

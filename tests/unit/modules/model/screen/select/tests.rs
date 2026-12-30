@@ -75,3 +75,15 @@ fn objects_go_down_the_tree_and_back() {
     select(&mut state, Pick::Linked);
     assert!(state.selection.objects().iter().eq([&mid, &low]));
 }
+#[test]
+fn a_way_runs_from_the_last_piece_to_the_next() {
+    let mut state = cube_with(Element::Point, &[]);
+    let mesh = state.edited().unwrap().1;
+    let points = state.doc.body(mesh).unwrap().mesh.points().to_vec();
+    let far = (0..8).max_by(|a: &usize, b| points[*a].distance(points[0]).total_cmp(&points[*b].distance(points[0]))).unwrap() as u32;
+    choose(&mut state, |choice, mesh| run_to(choice, mesh, 0));
+    assert_eq!(chosen(&state), 1, "with nothing chosen it is a click");
+    choose(&mut state, |choice, mesh| run_to(choice, mesh, far));
+    assert_eq!(chosen(&state), 4, "three edges to the opposite corner");
+    assert_eq!(state.choice(mesh).unwrap().active(), Some(far));
+}

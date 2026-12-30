@@ -730,7 +730,7 @@ impl Renderer {
             skin_key: ((0, 0), 0),
             skin_warned: HashSet::new(),
         };
-        r.default_mat = Some(r.make_mat(&Material::new(0, None), None, [0.82, 0.8, 0.76]));
+        r.default_mat = Some(r.make_mat(&Material { color: [0.82, 0.8, 0.76], ..Material::new(0, None) }, None));
         r
     }
 

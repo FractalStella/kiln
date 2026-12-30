@@ -18,6 +18,16 @@ pub enum Join {
     Add,
     Remove,
 }
+impl Join {
+    /// As the keys held at a click say it: Shift adds, Ctrl takes out.
+    pub fn of(mods: eframe::egui::Modifiers) -> Join {
+        match () {
+            () if mods.shift => Join::Add,
+            () if mods.command => Join::Remove,
+            () => Join::Replace,
+        }
+    }
+}
 
 /// Pieces of one kind. The other kinds follow from them: an edge counts as chosen when both its points are, a face when
 /// all of its points or edges are.
@@ -41,6 +51,10 @@ impl Choice {
     }
     pub fn active(&self) -> Option<u32> {
         self.active
+    }
+    /// Makes one of the pieces the one chosen last.
+    pub fn make_active(&mut self, piece: u32) {
+        self.active = Some(piece).filter(|p| self.pieces.contains(p));
     }
     pub fn is_empty(&self) -> bool {
         self.pieces.is_empty()

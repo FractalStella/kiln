@@ -1,4 +1,4 @@
-//! What lies under a box or a line that is drawn over the view.
+//! What lies under a box or a brush that is drawn over the view.
 use crate::{
     gfx::gfx3d::{
         grab::Eye,
@@ -32,49 +32,79 @@ impl Sight {
     }
 }
 
-/// A box that was drawn from one corner to the other.
+/// A part of the view.
 #[derive(Clone, Copy, Debug)]
-pub struct Frame {
-    low: Vec2,
-    high: Vec2,
+pub enum Area {
+    Frame {
+        low: Vec2,
+        high: Vec2,
+    },
+    /// Where a round brush went from one place to another.
+    Stroke {
+        from: Vec2,
+        to: Vec2,
+        reach: f32,
+    },
 }
-impl Frame {
-    pub fn new(a: Vec2, b: Vec2) -> Frame {
-        Frame { low: a.min(b), high: a.max(b) }
+impl Area {
+    /// A box that was drawn from one corner to the other.
+    pub fn frame(a: Vec2, b: Vec2) -> Area {
+        Area::Frame { low: a.min(b), high: a.max(b) }
     }
     fn holds(&self, p: Vec2) -> bool {
-        p.cmpge(self.low).all() && p.cmple(self.high).all()
+        match *self {
+            Area::Frame { low, high } => p.cmpge(low).all() && p.cmple(high).all(),
+            Area::Stroke { from, to, reach } => beside_line(p, from, to) <= reach,
+        }
     }
-    /// Whether any part of the line from `a` to `b` is in the box.
+    /// Whether any part of the line from `a` to `b` is in it.
     fn touches(&self, a: Vec2, b: Vec2) -> bool {
+        let (low, high) = match *self {
+            Area::Frame { low, high } => (low, high),
+            Area::Stroke { from, to, reach } => {
+                let ends = [(a, from, to), (b, from, to), (from, a, b), (to, a, b)];
+                return cross(a, b, from, to) || ends.into_iter().any(|(p, a, b)| beside_line(p, a, b) <= reach);
+            }
+        };
         let way = b - a;
         // The shares of the line between which it is within both the width and the height.
         let (mut from, mut to) = (0.0f32, 1.0f32);
         for k in 0..2 {
             if way[k] == 0.0 {
-                if a[k] < self.low[k] || a[k] > self.high[k] {
+                if a[k] < low[k] || a[k] > high[k] {
                     return false;
                 }
                 continue;
             }
-            let (s, t) = ((self.low[k] - a[k]) / way[k], (self.high[k] - a[k]) / way[k]);
+            let (s, t) = ((low[k] - a[k]) / way[k], (high[k] - a[k]) / way[k]);
             (from, to) = (from.max(s.min(t)), to.min(s.max(t)));
         }
         from <= to
     }
 }
+/// How far a place is from the line from `a` to `b`.
+fn beside_line(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let way = b - a;
+    let share = if way == Vec2::ZERO { 0.0 } else { ((p - a).dot(way) / way.length_squared()).clamp(0.0, 1.0) };
+    p.distance(a + way * share)
+}
+/// Whether the lines from `a` to `b` and from `c` to `d` cross.
+fn cross(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
+    let parted = |a: Vec2, b: Vec2, c: Vec2, d: Vec2| (b - a).perp_dot(c - a) * (b - a).perp_dot(d - a) < 0.0;
+    parted(a, b, c, d) && parted(c, d, a, b)
+}
 
-/// The pieces of a mesh in a box: points and the middles of faces that are in it, and edges that reach into it. `open`
+/// The pieces of a mesh in an area: points and the middles of faces that are in it, and edges that reach into it. `open`
 /// says whether a place on the mesh can be seen.
-pub fn pieces_in(mesh: &Mesh, kind: Element, sight: Sight, frame: Frame, open: &(dyn Fn(Vec3) -> bool + Sync)) -> BTreeSet<u32> {
-    let holds = |p: Vec3| sight.place(p).is_some_and(|at| frame.holds(at)) && open(p);
+pub fn pieces_in(mesh: &Mesh, kind: Element, sight: Sight, area: Area, open: &(dyn Fn(Vec3) -> bool + Sync)) -> BTreeSet<u32> {
+    let holds = |p: Vec3| sight.place(p).is_some_and(|at| area.holds(at)) && open(p);
     let taken = |piece: u32| match kind {
         Element::Point => holds(mesh.point(piece)),
         Element::Face => holds(mesh.face_centre(piece)),
         Element::Edge => {
             let (a, b) = mesh.edges()[piece as usize];
             let (a, b) = (mesh.point(a), mesh.point(b));
-            let reaches = sight.place(a).zip(sight.place(b)).is_some_and(|(a, b)| frame.touches(a, b));
+            let reaches = sight.place(a).zip(sight.place(b)).is_some_and(|(a, b)| area.touches(a, b));
             reaches && open((a + b) / 2.0)
         }
     };
@@ -83,18 +113,18 @@ pub fn pieces_in(mesh: &Mesh, kind: Element, sight: Sight, frame: Frame, open: &
     found.into_iter().collect()
 }
 
-/// The objects of `among` that a box touches: any edge of their mesh, or their origin when they have none.
+/// The objects of `among` that an area touches: any edge of their mesh, or their origin when they have none.
 /// `body`: the mesh of an object as it is seen.
-pub fn objects_in<'a>(state: &State, among: &[Id], body: &(dyn Fn(Id) -> Option<&'a Body> + Sync), eye: Eye, frame: Frame) -> Vec<Id> {
+pub fn objects_in<'a>(state: &State, among: &[Id], body: &(dyn Fn(Id) -> Option<&'a Body> + Sync), eye: Eye, area: Area) -> Vec<Id> {
     let touched = |id: Id| {
         let sight = Sight::new(eye, state.doc.world(id));
         let Some(body) = body(id).filter(|b| !b.mesh.points().is_empty()) else {
-            return sight.place(Vec3::ZERO).is_some_and(|at| frame.holds(at));
+            return sight.place(Vec3::ZERO).is_some_and(|at| area.holds(at));
         };
         let places: Vec<Option<Vec2>> = body.mesh.points().iter().map(|p| sight.place(*p)).collect();
         let at = |p: u32| places[p as usize];
-        places.iter().flatten().any(|p| frame.holds(*p))
-            || body.mesh.edges().iter().any(|&(a, b)| at(a).zip(at(b)).is_some_and(|(a, b)| frame.touches(a, b)))
+        places.iter().flatten().any(|p| area.holds(*p))
+            || body.mesh.edges().iter().any(|&(a, b)| at(a).zip(at(b)).is_some_and(|(a, b)| area.touches(a, b)))
     };
     among.par_iter().copied().filter(|id| touched(*id)).collect()
 }

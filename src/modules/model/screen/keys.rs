@@ -8,12 +8,14 @@ use crate::{
             bevel::{Bevel, What},
         },
         shapes::Shape,
+        uv::{arrange::LineUp, pack::Pack, project::Around},
     },
     modules::model::{
         act::{
             self,
             mesh::{Hold, Mark, MergeTo, MeshTool},
             objects::{ObjectTool, OriginTo, Side},
+            uv::UvTool,
         },
         doc::work::Mode,
     },
@@ -72,7 +74,7 @@ pub static BOTH: KeyList = KeyList::new(
                 mouse("amount", "By an exact amount", "Type a number"),
                 mouse("fine", "Slowly", "Hold Shift"),
                 mouse("snap_now", "Snapping the other way round", "Hold Ctrl"),
-                mouse("size", "Falloff, segments or cuts", "Scroll"),
+                mouse("size", "Falloff, segments, cuts or brush", "Scroll"),
                 mouse("keep", "Keep it", "Click or Enter"),
                 mouse("give_up", "Give up", "Right-click or Esc"),
             ],
@@ -84,6 +86,7 @@ pub static BOTH: KeyList = KeyList::new(
                 key("nothing", "Select none", ALT, Key::A),
                 key("invert", "Invert", CTRL, Key::I),
                 key("box", "Box select", NONE, Key::B),
+                key("brush", "Brush select", NONE, Key::C),
                 key("linked", "Select linked", CTRL, Key::L),
                 key("more", "Select more", CTRL, Key::Equals).also(CTRL_PLUS),
                 key("less", "Select less", CTRL, Key::Minus),
@@ -94,8 +97,10 @@ pub static BOTH: KeyList = KeyList::new(
             "View",
             &[
                 key("mode", "Object or Edit mode", NONE, Key::Tab),
+                plain("uv_area", "Show or hide the UV map"),
                 key("frame", "Frame selected", SHIFT, Key::F),
                 key("frame_all", "Frame all", NONE, Key::Home),
+                key("isolate", "Isolate the selected objects, or show all", NONE, Key::Slash),
                 key("top", "Top", NONE, Key::Num7),
                 key("other_side", "The other side", NONE, Key::Num9),
                 key("flat", "Perspective or orthographic", NONE, Key::Num5),
@@ -140,6 +145,9 @@ pub static OBJECT: KeyList = KeyList::new(
             "Objects",
             &[
                 plain("empty", "Empty"),
+                plain("picture_front", "Front reference picture…"),
+                plain("picture_side", "Side reference picture…"),
+                plain("picture_top", "Top reference picture…"),
                 plain("folder", "New folder"),
                 key("duplicate", "Duplicate", SHIFT, Key::D),
                 key("link_copy", "Link copy", ALT, Key::D),
@@ -213,6 +221,7 @@ pub static EDIT: KeyList = KeyList::new(
                 key("linked_here", "Linked under the mouse", NONE, Key::L).not_in_palette(),
                 mouse("loop_here", "Edge loop", "Alt+click"),
                 mouse("ring_here", "Edge ring", "Ctrl+Alt+click"),
+                mouse("way_here", "Shortest way from the last one", "Ctrl+click"),
             ],
         ),
         (
@@ -273,10 +282,66 @@ pub static EDIT: KeyList = KeyList::new(
                 plain("poke", "Poke"),
                 key("triangulate", "Triangulate", CTRL, Key::T),
                 key("quads", "Triangles to quads", ALT, Key::J),
+                key("unwrap", "Unwrap", NONE, Key::U),
                 key("face_out", "Face outside", SHIFT, Key::N),
                 plain("flip", "Flip"),
                 plain("shade_smooth", "Shade smooth"),
                 plain("shade_flat", "Shade flat"),
+            ],
+        ),
+    ],
+);
+/// Over the UV map, in place of `EDIT`.
+pub static UV: KeyList = KeyList::new(
+    "modelling_uv",
+    "Model, UV map",
+    Runs::ByShell,
+    &[
+        (
+            "Select",
+            &[
+                key("uv_points", "Vertices", NONE, Key::Num1),
+                key("uv_edges", "Edges", NONE, Key::Num2),
+                key("uv_faces", "Faces", NONE, Key::Num3),
+                key("uv_islands", "Islands", NONE, Key::Num4),
+                key("island_here", "Island under the mouse", NONE, Key::L).not_in_palette(),
+                plain("overlapping", "Overlapping faces"),
+                plain("outside", "Faces outside the sheet"),
+            ],
+        ),
+        (
+            "Lay out",
+            &[
+                key("unwrap", "Unwrap", NONE, Key::U),
+                plain("auto", "Auto unwrap"),
+                plain("project_view", "From the view"),
+                plain("project_box", "From a box"),
+                plain("project_cylinder", "From a cylinder"),
+                plain("project_sphere", "From a sphere"),
+                plain("uv_quads", "Quads in rows"),
+                plain("relax", "Relax"),
+                plain("pack", "Pack"),
+                plain("same_scale", "Same scale"),
+                plain("stack", "Stack"),
+            ],
+        ),
+        (
+            "Change",
+            &[
+                plain("straighten", "Straighten"),
+                key("stitch", "Stitch", ALT, Key::V),
+                key("weld", "Weld", NONE, Key::M),
+                key("rip", "Rip", NONE, Key::V),
+                key("pin", "Pin", NONE, Key::P),
+                key("unpin", "Unpin", ALT, Key::P),
+                plain("flip_x", "Flip left-right"),
+                plain("flip_y", "Flip top-bottom"),
+                plain("uv_left", "To the left"),
+                plain("uv_middle_x", "To the middle, across"),
+                plain("uv_right", "To the right"),
+                plain("uv_up", "To the top"),
+                plain("uv_middle_y", "To the middle, up and down"),
+                plain("uv_down", "To the bottom"),
             ],
         ),
     ],
@@ -287,6 +352,9 @@ static HELD: KeyList = KeyList::new("modelling_held", "Model, while something mo
 pub static WHILE_HELD: &[&KeyList] = &[&HELD];
 static IN_OBJECT: &[&KeyList] = &[&BOTH, &OBJECT];
 static IN_EDIT: &[&KeyList] = &[&BOTH, &EDIT];
+pub static IN_FLAT: &[&KeyList] = &[&BOTH, &UV];
+/// All that the UV area can do, over the map or over the 3D view.
+pub static IN_UV_AREA: &[&KeyList] = &[&BOTH, &EDIT, &UV];
 
 /// The lists that answer in a mode.
 pub fn lists(mode: Mode) -> &'static [&'static KeyList] {
@@ -297,7 +365,8 @@ pub fn lists(mode: Mode) -> &'static [&'static KeyList] {
 }
 /// The list with an action's name in it.
 pub fn list_of(mode: Mode, id: &str) -> Option<&'static KeyList> {
-    lists(mode).iter().copied().find(|l| l.find(id).is_some())
+    let more: &[&KeyList] = if mode == Mode::Edit { &[&UV] } else { &[] };
+    lists(mode).iter().chain(more).copied().find(|l| l.find(id).is_some())
 }
 
 /// What an action is called.
@@ -306,8 +375,9 @@ pub fn label(list: &KeyList, id: &str) -> &'static str {
 }
 
 /// The keys that a mode is mostly used with, for the bottom line.
-pub fn hint(mode: Mode) -> String {
+pub fn hint(mode: Mode, is_flat: bool) -> String {
     let ids: &[&str] = match mode {
+        Mode::Edit if is_flat => &["unwrap", "island_here", "pin", "stitch", "rip"],
         Mode::Object => &["move", "rotate", "scale", "mode"],
         Mode::Edit => &["points", "edges", "faces", "extrude", "mode"],
     };
@@ -338,7 +408,8 @@ pub const ADD: &[Line] = &[
     Do("one_edge"),
     Do("one_vertex"),
 ];
-pub const ADD_OBJECT: &[Line] = &[Sub("Mesh", ADD), Do("empty"), Do("folder")];
+pub const ADD_OBJECT: &[Line] = &[Sub("Mesh", ADD), Do("empty"), Sub("Reference picture", PICTURES), Do("folder")];
+const PICTURES: &[Line] = &[Do("picture_front"), Do("picture_side"), Do("picture_top")];
 pub const DELETE: &[Line] = &[Do("delete_points"), Do("delete_edges"), Do("delete_faces"), Do("delete_only_faces"), Gap, Do("dissolve")];
 pub const MERGE: &[Line] = &[Do("merge_middle"), Do("merge_pieces"), Do("merge_last"), Do("merge_cursor"), Gap, Do("merge_near")];
 pub const APPLY: &[Line] = &[
@@ -355,6 +426,7 @@ pub const APPLY: &[Line] = &[
 const VIEW_OBJECT: &[Line] = &[
     Do("frame"),
     Do("frame_all"),
+    Do("isolate"),
     Gap,
     Do("front"),
     Do("side"),
@@ -370,6 +442,7 @@ const VIEW_OBJECT: &[Line] = &[
 const VIEW_EDIT: &[Line] = &[
     Do("frame"),
     Do("frame_all"),
+    Do("isolate"),
     Gap,
     Do("front"),
     Do("side"),
@@ -385,12 +458,64 @@ const VIEW_EDIT: &[Line] = &[
 pub const ORIGIN: &[Line] = &[Do("origin_middle"), Do("origin_bottom"), Do("origin_cursor"), Do("origin_world")];
 pub const ALIGN: &[Line] = &[Do("align_x"), Do("align_y"), Do("align_z"), Gap, Do("align_low"), Do("align_high")];
 
+pub const PROJECT: &[Line] = &[Do("project_view"), Gap, Do("project_box"), Do("project_cylinder"), Do("project_sphere")];
+pub const UV_ALIGN: &[Line] = &[Do("uv_left"), Do("uv_middle_x"), Do("uv_right"), Gap, Do("uv_up"), Do("uv_middle_y"), Do("uv_down")];
+pub const UV_MENU: &[Line] = &[
+    Do("move"),
+    Do("rotate"),
+    Do("scale"),
+    Gap,
+    Do("unwrap"),
+    Do("auto"),
+    Sub("Project", PROJECT),
+    Do("uv_quads"),
+    Do("relax"),
+    Gap,
+    Do("pack"),
+    Do("same_scale"),
+    Do("stack"),
+    Gap,
+    Do("straighten"),
+    Sub("Align", UV_ALIGN),
+    Do("flip_x"),
+    Do("flip_y"),
+    Gap,
+    Do("stitch"),
+    Do("weld"),
+    Do("rip"),
+    Do("pin"),
+    Do("unpin"),
+];
+/// The menus of the bar in the UV area.
+pub const UV_MENUS: &[(&str, &[Line])] = &[
+    ("View", VIEW_EDIT),
+    (
+        "Select",
+        &[
+            Do("all"),
+            Do("nothing"),
+            Do("invert"),
+            Do("box"),
+            Gap,
+            Do("loops"),
+            Do("rings"),
+            Do("linked"),
+            Do("more"),
+            Do("less"),
+            Gap,
+            Do("overlapping"),
+            Do("outside"),
+        ],
+    ),
+    ("UV", UV_MENU),
+    ("Seams", &[Do("seam"), Do("not_seam")]),
+];
 /// The menus of the bar.
 pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {
     match mode {
         Mode::Object => &[
             ("View", VIEW_OBJECT),
-            ("Select", &[Do("all"), Do("nothing"), Do("invert"), Do("box"), Gap, Do("linked"), Do("more"), Do("less")]),
+            ("Select", &[Do("all"), Do("nothing"), Do("invert"), Do("box"), Do("brush"), Gap, Do("linked"), Do("more"), Do("less")]),
             ("Add", ADD_OBJECT),
             (
                 "Object",
@@ -426,7 +551,19 @@ pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {
             ("View", VIEW_EDIT),
             (
                 "Select",
-                &[Do("all"), Do("nothing"), Do("invert"), Do("box"), Gap, Do("loops"), Do("rings"), Do("linked"), Do("more"), Do("less")],
+                &[
+                    Do("all"),
+                    Do("nothing"),
+                    Do("invert"),
+                    Do("box"),
+                    Do("brush"),
+                    Gap,
+                    Do("loops"),
+                    Do("rings"),
+                    Do("linked"),
+                    Do("more"),
+                    Do("less"),
+                ],
             ),
             (
                 "Mesh",
@@ -485,6 +622,7 @@ pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {
                     Do("shade_flat"),
                 ],
             ),
+            ("UV", &[Do("unwrap"), Gap, Do("seam"), Do("not_seam")]),
         ],
     }
 }
@@ -503,6 +641,8 @@ pub fn pick_of(id: &str) -> Option<Pick> {
     })
 }
 
+/// How far faces lean from each other where Auto unwrap cuts.
+const AUTO_LEAN: f32 = 66.0 * std::f32::consts::PI / 180.0;
 pub const BEVEL: Bevel = Bevel { width: 0.0, segments: 1, shape: 0.5, clamp: true };
 
 /// The action that a name stands for, when it needs no mouse. `cursor` is where the 3D cursor is.
@@ -552,6 +692,36 @@ fn object_tool(id: &str, cursor: Vec3) -> Option<ObjectTool> {
         "clear_at" => clear(true, false, false),
         "clear_turn" => clear(false, true, false),
         "clear_scale" => clear(false, false, true),
+        _ => return None,
+    })
+}
+/// A tool of the UV area, with the settings it starts with.
+pub fn uv_tool(id: &str, how: Pack, same_size: bool) -> Option<UvTool> {
+    let align = |axis, to| UvTool::Align { axis, to };
+    Some(match id {
+        "unwrap" => UvTool::Unwrap { even: false, how },
+        "auto" => UvTool::Auto { lean: AUTO_LEAN, even: false, how },
+        "project_box" => UvTool::Project(Around::Box),
+        "project_cylinder" => UvTool::Project(Around::Cylinder),
+        "project_sphere" => UvTool::Project(Around::Sphere),
+        "uv_quads" => UvTool::Quads,
+        "relax" => UvTool::Relax { times: 10 },
+        "pack" => UvTool::Pack { how, same_size },
+        "same_scale" => UvTool::SameScale,
+        "stack" => UvTool::Stack,
+        "straighten" => UvTool::Straighten,
+        "stitch" => UvTool::Stitch,
+        "weld" => UvTool::Weld,
+        "pin" => UvTool::Pin { on: true },
+        "unpin" => UvTool::Pin { on: false },
+        "flip_x" => UvTool::Flip { axis: 0 },
+        "flip_y" => UvTool::Flip { axis: 1 },
+        "uv_left" => align(0, LineUp::Low),
+        "uv_middle_x" => align(0, LineUp::Middle),
+        "uv_right" => align(0, LineUp::High),
+        "uv_down" => align(1, LineUp::Low),
+        "uv_middle_y" => align(1, LineUp::Middle),
+        "uv_up" => align(1, LineUp::High),
         _ => return None,
     })
 }

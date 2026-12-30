@@ -1,10 +1,13 @@
 //! What goes on under the mouse in the view: clicks and boxes that select, the handles, and everything that is held until
 //! a click or Enter keeps it and a right-click or Esc gives it up.
 use super::{
-    Modelling, Settings, Snap, Tool, aim, axis_ink,
+    Modelling, Settings, Tool,
+    aim::Area,
+    axis_ink,
     held::{Follow, Moves, Pull},
     keys,
-    select::{choose, run_along},
+    select::{choose, run_along, run_to},
+    snap::{Target, Targets},
     view_text,
 };
 use crate::{
@@ -26,7 +29,10 @@ use crate::{
             mesh::MeshTool,
             transform::{Pivot, axes, centre, out},
         },
-        doc::work::Mode,
+        doc::{
+            Id,
+            work::{Mode, State},
+        },
     },
     theme,
     ui::{menu, touchpad::Scroll},
@@ -34,18 +40,17 @@ use crate::{
 };
 use eframe::egui::{self, Event, Key, PointerButton, Rect, Sense, Stroke, StrokeKind, pos2};
 use glam::{Vec2, Vec3};
-use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// The steps that things snap to: metres, radians, and shares of a size.
 const STEP: f32 = 0.1;
 const TURN_STEP: f32 = 5.0 * std::f32::consts::PI / 180.0;
-/// How near the mouse has to be to a point to snap to it, in points of the view.
-const NEAR: f32 = 16.0;
-/// What one step of the wheel makes of the size of the soft falloff.
+/// What one step of the wheel makes of the size of the soft falloff or of the brush.
 const WHEEL_GROWTH: f32 = 1.15;
 /// How much scrolling is one step of the wheel.
 const WHEEL_STEP: f32 = 40.0;
+/// How far the selecting brush can reach, in points of the view.
+const BRUSHES: [f32; 2] = [3.0, 500.0];
 /// The sides of the ring that shows the falloff.
 const RING_SIDES: usize = 64;
 /// The 3D cursor in the view: how large its ring is, and where its four lines begin and end.
@@ -64,12 +69,14 @@ pub type Stand = (StandKey, Option<Vec3>, Axes);
 type StandKey = (u64, u64, Pivot, Vec3, Orient);
 
 pub enum Held {
-    /// `shown` is what the scene shows now, and `points` what it can snap to.
+    /// Over the UV map (`flat`).
+    Flat(super::flat::HeldFlat),
+    /// `shown` is what the scene shows now.
     Move {
         grab: Box<Grab>,
         moves: Moves,
         shown: Option<Action>,
-        points: Vec<Vec3>,
+        targets: Targets,
     },
     Pull {
         pull: Box<Pull>,
@@ -83,14 +90,20 @@ pub enum Held {
     Knife(Vec<Vec2>),
     /// From the corner where the drag began.
     Box(Option<Vec2>),
+    /// A round brush that selects until it is given up. `from`: where it was last, in a stroke. `taken`: what the stroke
+    /// has gone over, objects or pieces of the edited mesh.
+    Brush {
+        from: Option<Vec2>,
+        taken: BTreeSet<Id>,
+    },
 }
 
 pub struct Holding {
     pub what: Held,
     /// It ends when the button is let go, not with a click.
-    by_drag: bool,
+    pub by_drag: bool,
     /// It began in this frame: the key that began it is not one of its own.
-    fresh: bool,
+    pub fresh: bool,
     /// Scrolling that is no whole step yet.
     wheel: f32,
 }
@@ -122,8 +135,8 @@ impl Modelling {
         let grab = if let Some(handle) = handle { grab.by_handle(handle) } else { grab };
         let falloff = (self.set.soft && self.mode() == Mode::Edit).then_some(self.set.falloff);
         let moves = Moves::Selected { pivot: self.set.pivot, falloff };
-        let points = self.snap_points();
-        self.hold(Held::Move { grab: Box::new(grab), moves, shown: None, points }, handle.is_some());
+        let targets = self.snap_targets();
+        self.hold(Held::Move { grab: Box::new(grab), moves, shown: None, targets }, handle.is_some());
     }
     /// Makes something that then follows the mouse: a copy, or what an extrusion pulls out.
     pub(super) fn make(&mut self, action: Action) {
@@ -137,12 +150,12 @@ impl Modelling {
         if outward.is_some() {
             grab = grab.start_along(1);
         }
-        let points = self.snap_points();
+        let targets = self.snap_targets();
         if let Err(why) = self.work.try_out(&action) {
             self.refused = Some(why);
             return;
         }
-        self.hold(Held::Move { grab: Box::new(grab), moves: Moves::Made(action), shown: None, points }, false);
+        self.hold(Held::Move { grab: Box::new(grab), moves: Moves::Made(action), shown: None, targets }, false);
     }
     /// Lets the size of a tool follow the mouse.
     pub(super) fn pull(&mut self, tool: MeshTool) {
@@ -183,47 +196,31 @@ impl Modelling {
         });
         ways.filter(|(_, way)| way.length() > 1.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, way)| way)
     }
-    /// The points of the scene that do not move along, for snapping to them.
-    fn snap_points(&self) -> Vec<Vec3> {
-        if self.set.snap_to != Snap::Points {
-            return vec![];
-        }
+    /// What a move can snap to: the scene as it is seen, without what moves along.
+    fn snap_targets(&self) -> Targets {
         let state = self.work.state();
         let doc = &state.doc;
         let edited = state.edited();
         let moving: Vec<_> = state.selection.objects().iter().flat_map(|id| doc.branch(*id)).collect();
-        let mut places = vec![];
-        for o in doc.objects().iter().filter(|o| doc.is_shown(o.id)) {
-            let Some(mesh) = doc.mesh_of(o.id) else { continue };
-            // Tools change the mesh under the modifiers, so the edited one catches there.
-            let is_edited = edited.is_some_and(|(object, _)| object == o.id);
-            let body = if is_edited { doc.body(mesh) } else { self.view.results.body_of(doc, o.id) };
-            let Some(body) = body else { continue };
-            let chosen = match edited {
-                Some((object, _)) if object == o.id => state.choice(mesh).map(|c| c.points(&body.mesh)).unwrap_or_default(),
-                None if moving.contains(&o.id) => continue,
-                _ => Default::default(),
-            };
-            let world = doc.world(o.id);
-            let open = (0..body.mesh.points().len() as u32).filter(|p| !chosen.contains(p) && !body.mesh.is_hidden(Element::Point, *p));
-            places.extend(open.map(|p| world.transform_point3(body.mesh.point(p))));
-        }
-        places
+        let chosen = edited.and_then(|(_, mesh)| Some(state.choice(mesh)?.points(&doc.body(mesh)?.mesh))).unwrap_or_default();
+        let shown = doc.objects().iter().filter(|o| state.is_shown(o.id) && (edited.is_some() || !moving.contains(&o.id)));
+        let targets = shown.filter_map(|o| {
+            let own = edited.filter(|(object, _)| *object == o.id).and_then(|(_, mesh)| doc.body(mesh));
+            let body = own.or_else(|| self.view.results.body_of(doc, o.id))?;
+            Some(Target { mesh: &body.mesh, world: doc.world(o.id), moving: own.map(|_| &chosen) })
+        });
+        Targets::new(self.set.snap_to, &targets.collect::<Vec<_>>(), self.view.sees_through())
     }
-    fn catch(&self, grab: &Grab, points: &[Vec3], other_way: bool) -> Catch {
+    fn catch(&self, grab: &Grab, targets: &Targets, other_way: bool) -> Catch {
         if self.set.snap == other_way {
             return Catch::Nothing;
         }
-        match (grab.mode(), self.set.snap_to) {
-            (GizmoMode::Translate, Snap::Points) => {
-                let eye = self.view.eye();
-                let mouse = self.mouse;
-                let near = |p: &Vec3| eye.place_of(*p).map(|at| (at.distance(mouse), *p)).filter(|(d, _)| *d < NEAR);
-                let nearest = points.par_iter().filter_map(near).min_by(|a, b| a.0.total_cmp(&b.0));
-                nearest.map_or(Catch::Nothing, |(_, p)| Catch::Place(p - grab.pivot()))
-            }
+        match (grab.mode(), targets) {
             (GizmoMode::Rotate, _) => Catch::Steps(TURN_STEP),
-            _ => Catch::Steps(STEP),
+            (GizmoMode::Scale, _) | (_, Targets::Nothing) => Catch::Steps(STEP),
+            (GizmoMode::Translate, _) => {
+                targets.under(self.view.eye(), self.mouse).map_or(Catch::Nothing, |p| Catch::Place(p - grab.pivot()))
+            }
         }
     }
 
@@ -245,10 +242,11 @@ impl Modelling {
         }
         let over = resp.contains_pointer();
         let was_held = self.held.is_some();
-        // A cut is drawn over the view, so the view keeps still.
-        let still = self.held.as_ref().is_some_and(|h| !matches!(h.what, Held::LoopAim { .. }));
-        let turning = if still { false } else { self.steer(&ctx, &resp) };
-        if was_held {
+        // The wheel is the size of what is held then, and the lines drawn over the view belong to where it was.
+        let turning = !was_held && self.view.steer(&ctx, &resp);
+        if self.held.as_ref().is_some_and(|h| matches!(h.what, Held::Flat(_))) {
+            // The UV map has the mouse.
+        } else if was_held {
             self.held_input(&ctx, &resp);
         } else if !self.spent_press && !turning {
             self.pointer(&resp);
@@ -284,11 +282,6 @@ impl Modelling {
         if self.held.is_some() {
             ctx.request_repaint();
         }
-    }
-    fn steer(&mut self, ctx: &egui::Context, resp: &egui::Response) -> bool {
-        // The wheel is the number of cuts then.
-        let aims = matches!(self.held, Some(Holding { what: Held::LoopAim { .. }, .. }));
-        if aims { false } else { self.view.steer(ctx, resp) }
     }
 
     /// Clicks and drags with nothing held.
@@ -332,6 +325,7 @@ impl Modelling {
                 Some(edge) if mods.alt => {
                     run_along(choice, mesh, edge, mods.command, if mods.shift { Join::Add } else { Join::Replace });
                 }
+                Some(piece) if mods.command => run_to(choice, mesh, piece),
                 Some(piece) => choice.click(piece, mods.shift),
                 None if !mods.shift => choice.clear(),
                 None => {}
@@ -388,13 +382,14 @@ impl Modelling {
         let mouse = self.mouse;
         let mut tried = Ok(());
         match &mut holding.what {
-            Held::Move { grab, moves, shown, points } => {
+            Held::Flat(_) => {}
+            Held::Move { grab, moves, shown, targets } => {
                 if let Moves::Selected { falloff: Some(falloff), .. } = moves {
                     falloff.radius = (falloff.radius * WHEEL_GROWTH.powi(steps)).clamp(0.001, 10_000.0);
                     self.set.falloff = *falloff;
                 }
                 grab.mouse_to(mouse, self.view.eye(), mods.shift);
-                let catch = self.catch(grab, points, mods.command);
+                let catch = self.catch(grab, targets, mods.command);
                 let action = moves.action(grab, self.view.eye(), catch);
                 if shown.as_ref() != Some(&action) {
                     tried = self.work.try_out(&action);
@@ -435,6 +430,25 @@ impl Modelling {
                 None => keep = false,
                 Some(_) => {}
             },
+            Held::Brush { from, taken } => {
+                self.set.brush = (self.set.brush * WHEEL_GROWTH.powi(steps)).clamp(BRUSHES[0], BRUSHES[1]);
+                if press {
+                    *from = Some(mouse);
+                }
+                if let Some(last) = *from {
+                    let before = taken.len();
+                    taken.extend(self.under_brush(last, mouse));
+                    if taken.len() > before {
+                        select_in(self.work.begin(), taken, if mods.command { Join::Remove } else { Join::Add });
+                    }
+                    *from = Some(mouse);
+                    if !ctx.input(|i| i.pointer.primary_down()) {
+                        self.work.finish("Select");
+                        *from = None;
+                        taken.clear();
+                    }
+                }
+            }
         }
         if let Err(why) = tried {
             self.refused = Some(why);
@@ -532,31 +546,34 @@ impl Modelling {
                 });
             }
             Held::Box(Some(start)) => {
-                let how = match () {
-                    _ if mods.shift => Join::Add,
-                    _ if mods.command => Join::Remove,
-                    _ => Join::Replace,
-                };
-                self.box_select(aim::Frame::new(start, self.mouse), how);
+                let how = Join::of(mods);
+                let area = Area::frame(start, self.mouse);
+                let found = self.found_in(area);
+                self.work.change("Select", |state| select_in(state, &found, how));
             }
+            // Each stroke of a brush is kept as it ends.
+            Held::Brush { .. } => self.work.finish("Select"),
             _ => self.work.cancel(),
         }
     }
-    fn box_select(&mut self, frame: aim::Frame, how: Join) {
+    /// The objects, or in Edit mode the pieces, in an area of the view.
+    fn found_in(&self, area: Area) -> BTreeSet<Id> {
         let state = self.work.state();
-        if self.mode() == Mode::Edit {
-            let pieces = self.view.pieces_in(state, frame);
-            return self.work.change("Select", |state| choose(state, |choice, _| choice.join(pieces, how)));
+        match self.mode() {
+            Mode::Edit => self.view.pieces_in(state, area),
+            Mode::Object => self.view.objects_in(state, area).into_iter().collect(),
         }
-        let found = self.view.objects_in(state, frame);
-        self.work.change("Select", |state| {
-            let now = state.selection.objects().clone();
-            match how {
-                Join::Replace => state.selection.set(found),
-                Join::Add => state.selection.set(now.into_iter().chain(found)),
-                Join::Remove => state.selection.set(now.into_iter().filter(|id| !found.contains(id))),
-            }
+    }
+    /// What the brush goes over between two places: also a face or an object with its middle and edges out of reach.
+    fn under_brush(&mut self, from: Vec2, to: Vec2) -> BTreeSet<Id> {
+        let mut found = self.found_in(Area::Stroke { from, to, reach: self.set.brush });
+        let state = self.work.state();
+        found.extend(match (self.mode(), state.selection.element()) {
+            (Mode::Object, _) => self.view.object_at(state, to).map(|hit| hit.id),
+            (Mode::Edit, Element::Face) => self.view.piece_at(state, to, Element::Face),
+            _ => None,
         });
+        found
     }
 
     /// The lines that a tool adds to the picture.
@@ -578,7 +595,9 @@ impl Modelling {
         let p = ui.painter_at(rect);
         let place = |at: Vec2| rect.min + egui::vec2(at.x, at.y);
         let eye = self.view.eye();
-        if let Some(at) = eye.place_of(self.set.cursor).map(place) {
+        // An empty scene has a button there.
+        let has_things = !self.work.doc().objects().is_empty();
+        if let Some(at) = eye.place_of(self.set.cursor).filter(|_| has_things).map(place) {
             let ring = |r: f32, ink| p.circle_stroke(at, r, Stroke::new(1.0, ink));
             ring(CURSOR_RING, theme::TEXT);
             ring(CURSOR_RING + 1.0, theme::DANGER);
@@ -619,6 +638,9 @@ impl Modelling {
                 p.rect_filled(area, 0.0, theme::a(theme::ACCENT, BOX_FILL));
                 p.rect_stroke(area, 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
             }
+            Some(Held::Brush { .. }) => {
+                p.circle_stroke(place(self.mouse), self.set.brush, Stroke::new(1.0, theme::ACCENT));
+            }
             Some(Held::Box(None)) => {
                 let at = place(self.mouse);
                 p.hline(rect.x_range(), at.y, Stroke::new(1.0, theme::TEXT_MUTED));
@@ -627,7 +649,8 @@ impl Modelling {
             _ => {}
         }
         let left = pos2(rect.left() + theme::size::INSET, rect.top() + theme::size::GAP_M);
-        view_text(&p, left, self.view.mode_words(), theme::TEXT);
+        let isolated = if self.work.selection().is_isolated() { "   Isolated" } else { "" };
+        view_text(&p, left, &format!("{}{isolated}", self.view.mode_words()), theme::TEXT);
         let name = self.work.selection().active().and_then(|id| self.work.doc().object(id)).map_or("", |o| o.name.as_str());
         view_text(&p, left + egui::vec2(0.0, theme::size::ROW * WORDS_STEP), name, theme::TEXT_SECONDARY);
     }
@@ -635,6 +658,7 @@ impl Modelling {
     /// What is going on now, for the bottom line; None when nothing is.
     pub(super) fn held_words(&self) -> Option<String> {
         Some(match &self.held.as_ref()?.what {
+            Held::Flat(held) => Modelling::flat_words(held),
             Held::Move { grab, moves, shown, .. } => {
                 let change = match shown {
                     Some(Action::Transform(t)) => t.change,
@@ -652,6 +676,7 @@ impl Modelling {
             Held::Knife(_) => "Knife: click along the cut   Enter cuts   Backspace takes a point back".into(),
             Held::Box(None) => "Box select: drag a box   Shift adds   Ctrl takes out".into(),
             Held::Box(_) => "Shift adds   Ctrl takes out".into(),
+            Held::Brush { .. } => "Brush select: drag to add   Ctrl takes out   Scroll for the size   Esc ends".into(),
         })
     }
     /// The rows of the menu for the soft falloff.
@@ -665,6 +690,18 @@ impl Modelling {
     }
 }
 
+/// Adds objects, or in Edit mode pieces, to what is selected, or takes them out.
+fn select_in(state: &mut State, found: &BTreeSet<Id>, how: Join) {
+    if state.selection.mode() == Mode::Edit {
+        return choose(state, |choice, _| choice.join(found.iter().copied(), how));
+    }
+    let now = state.selection.objects().clone();
+    match how {
+        Join::Replace => state.selection.set(found.iter().copied()),
+        Join::Add => state.selection.set(now.into_iter().chain(found.iter().copied())),
+        Join::Remove => state.selection.set(now.into_iter().filter(|id| !found.contains(id))),
+    }
+}
 /// Where a loop cut through an edge would run.
 fn cut_lines(mesh: &Mesh, edge: u32, cuts: u32) -> Vec<(Vec3, Vec3)> {
     let from: HashMap<u32, u32> = mesh.loop_cut_edges(edge).into_iter().collect();

@@ -3,6 +3,9 @@
 //! - `tree`: folders, parents, and where objects stand.
 //! - `work`: the scene with what is selected in it, and undo.
 //! - `steps`: the modifiers of an object, and the finished meshes.
+//! - `materials`: the materials of the scene and of a mesh.
+//! - `collision`: what a game bumps into at an object.
+//! - `pictures`: drawings and photos to model after.
 //! - `file`: how a scene is saved.
 //!
 //! Objects are parts of one list, in the order in which the scene list shows those under the same parent. A mesh stands
@@ -21,7 +24,11 @@ use std::{
     },
 };
 
+pub mod collision;
 mod file;
+pub mod flat;
+mod materials;
+pub mod pictures;
 pub mod steps;
 mod tree;
 pub mod work;
@@ -45,6 +52,8 @@ pub enum Kind {
     Mesh(Id),
     /// A point to hang things on.
     Empty,
+    /// Shows the reference picture with this number.
+    Picture(Id),
 }
 
 /// Where a thing stands, seen from its parent.
@@ -96,6 +105,11 @@ pub struct Object {
     /// The modifiers, the first to work on top.
     #[serde(default)]
     pub steps: Vec<steps::Step>,
+    #[serde(default)]
+    pub collision: collision::Collision,
+    /// The game only bumps into it, and never shows it.
+    #[serde(default)]
+    pub is_unseen: bool,
 }
 
 /// A mesh in the scene.
@@ -179,6 +193,7 @@ pub struct Doc {
     objects: Vec<Object>,
     bodies: BTreeMap<Id, Arc<Body>>,
     pub materials: Vec<Material>,
+    pictures: BTreeMap<Id, Arc<pictures::Picture>>,
     last: Id,
 }
 
@@ -189,7 +204,10 @@ impl Doc {
         loop {
             self.last = self.last.wrapping_add(1);
             let id = self.last;
-            let taken = self.bodies.contains_key(&id) || self.object(id).is_some() || self.materials.iter().any(|m| m.id == id);
+            let taken = self.bodies.contains_key(&id)
+                || self.pictures.contains_key(&id)
+                || self.object(id).is_some()
+                || self.materials.iter().any(|m| m.id == id);
             if !taken {
                 return id;
             }
@@ -209,7 +227,7 @@ impl Doc {
     pub fn mesh_of(&self, object: Id) -> Option<Id> {
         match self.object(object)?.kind {
             Kind::Mesh(mesh) => Some(mesh),
-            Kind::Folder | Kind::Empty => None,
+            Kind::Folder | Kind::Empty | Kind::Picture(_) => None,
         }
     }
     pub fn body(&self, mesh: Id) -> Option<&Body> {
@@ -244,7 +262,18 @@ impl Doc {
     /// Adds a thing as the last one under its parent.
     pub fn add(&mut self, name: &str, kind: Kind, parent: Option<Id>, place: Place) -> Id {
         let (id, name) = (self.next(), self.free_name(name));
-        self.objects.push(Object { id, name, kind, parent, place, hidden: false, locked: false, steps: vec![] });
+        self.objects.push(Object {
+            id,
+            name,
+            kind,
+            parent,
+            place,
+            hidden: false,
+            locked: false,
+            steps: vec![],
+            collision: Default::default(),
+            is_unseen: false,
+        });
         id
     }
     pub fn add_mesh(&mut self, name: &str, mesh: Mesh, slots: Vec<Id>, parent: Option<Id>, place: Place) -> Id {
@@ -278,6 +307,7 @@ impl Doc {
     fn drop_unused(&mut self) {
         let objects = &self.objects;
         self.bodies.retain(|id, _| objects.iter().any(|o| o.kind == Kind::Mesh(*id)));
+        self.pictures.retain(|id, _| objects.iter().any(|o| o.kind == Kind::Picture(*id)));
     }
     /// Copies things to the same place, each right behind its original. A copy whose parent is copied too goes under
     /// that copy. Returns each original with its copy.

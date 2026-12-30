@@ -1,7 +1,7 @@
 //! The surface of a mesh as it is drawn: normals and triangles.
 use super::{
     Mesh,
-    layers::{SHARP, SMOOTH},
+    layers::{SHARP, SMOOTH, WEIGHTED},
 };
 use crate::gfx::gfx3d::pick::MeshBvh;
 use glam::{Vec2, Vec3};
@@ -65,6 +65,8 @@ impl Mesh {
         let mut out: Vec<Vec3> = t.corner_face.iter().map(|f| shown(faces[*f as usize])).collect();
         let Some(smooth) = self.layer(SMOOTH, "") else { return out };
         let sharp = self.layer(SHARP, "").unwrap_or_default();
+        let weighted = self.layer(WEIGHTED, "");
+        let size = |f: u32| if weighted.is_some_and(|w| w[f as usize]) { self.face_area(f).length() } else { 1.0 };
         let is_smooth = |c: u32| smooth[t.corner_face[c as usize] as usize];
         let groups: Vec<(u32, Vec3)> = (0..self.points.len() as u32)
             .into_par_iter()
@@ -85,7 +87,7 @@ impl Mesh {
                 let mut sums = vec![Vec3::ZERO; corners.len()];
                 for (k, &c) in corners.iter().enumerate() {
                     let f = t.corner_face[c as usize];
-                    sums[group[k]] += faces[f as usize] * self.corner_angle(c, f);
+                    sums[group[k]] += faces[f as usize] * self.corner_angle(c, f) * size(f);
                 }
                 let normal = |k: usize| sums[group[k]].try_normalize();
                 let found: Vec<(u32, Vec3)> = corners.iter().enumerate().filter_map(|(k, c)| Some((*c, normal(k)?))).collect();
@@ -105,7 +107,7 @@ impl Mesh {
         Triangles { corners: cut.into_iter().flat_map(|(_, t)| t).collect(), face }
     }
     /// A face as triangles of its corners.
-    pub(super) fn cut_face(&self, face: u32) -> Vec<[u32; 3]> {
+    pub fn cut_face(&self, face: u32) -> Vec<[u32; 3]> {
         let points = self.face(face);
         let first = self.corners(face).start as u32;
         let corners = |t: [usize; 3]| t.map(|k| first + k as u32);

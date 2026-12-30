@@ -143,3 +143,25 @@ fn a_choice_always_fits_its_mesh() {
     w.change("Choose", |s| s.set_choice(mesh, Choice::new(Element::Point, [1, 5000])));
     assert_eq!(w.state().choice(mesh).unwrap().pieces().len(), 1, "in Object mode too");
 }
+#[test]
+fn isolated_things_are_on_view_with_what_is_under_them() {
+    let mut doc = Doc::default();
+    let folder = doc.add("Folder", Kind::Folder, None, Place::default());
+    let car = doc.add("Car", Kind::Empty, Some(folder), Place::default());
+    let wheel = doc.add("Wheel", Kind::Empty, Some(car), Place::default());
+    let tree = doc.add("Tree", Kind::Empty, None, Place::default());
+    let mut work = Work::new(doc);
+    assert!(!work.change("Isolate", State::turn_isolated), "nothing is selected");
+    work.change("Select", |state| state.selection.set([car]));
+    work.change("Isolate", State::turn_isolated);
+    let shown = |work: &Work| [folder, car, wheel, tree].map(|id| work.state().is_shown(id));
+    assert_eq!(shown(&work), [true, true, true, false]);
+    let new = work.change("Add", |state| state.doc.add("New", Kind::Empty, None, Place::default()));
+    assert!(work.state().is_shown(new), "a new thing shows");
+    work.change("Delete", |state| state.doc.remove(&[folder, car, wheel, new]));
+    assert!(work.state().is_shown(tree), "with nothing left on view everything shows");
+    work.step(false);
+    work.step(false);
+    work.step(false);
+    assert_eq!(shown(&work), [true; 4], "undo shows everything again");
+}
