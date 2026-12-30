@@ -497,12 +497,13 @@ impl Tab for Brushes {
                 theme::fact(ui, "place", format!("Brush {} of {} in this set", self.info.cur + 1, self.set.len()));
             },
             |ui| {
+                // Laid out from the end: first, so it stays put while the other comes and goes.
+                theme::fact(ui, "kept", format!("{kept} in My brushes"));
                 if self.keeping.is_some() {
                     theme::fact(ui, "busy", "Saving to My brushes…".to_string());
                 } else if self.coming.front().is_some_and(|(since, _)| since.elapsed() > background::SLOW) {
                     theme::fact(ui, "busy", "Reading brush files…".to_string());
                 }
-                theme::fact(ui, "kept", format!("{kept} in My brushes"));
             },
         );
 
