@@ -119,6 +119,7 @@ pub(crate) fn interact(
         && !widgets.contains(id)
     {
         // The widget we were interested in clicking is gone.
+        eprintln!("PRESSLOG t={:.3} lost: the pressed widget {id:?} was not drawn", input.time);
         interaction.potential_click_id = None;
     }
     if let Some(id) = interaction.potential_drag_id
@@ -159,7 +160,16 @@ pub(crate) fn interact(
         match pointer_event {
             PointerEvent::Moved(_) => {}
 
-            PointerEvent::Pressed { .. } => {
+            PointerEvent::Pressed { position, button } => {
+                eprintln!(
+                    "PRESSLOG t={:.3} press {button:?} at {position:?}\n  click={:?}\n  drag={:?}\n  under={:?}\n  already click={:?} drag={:?}",
+                    input.time,
+                    hits.click,
+                    hits.drag,
+                    hits.contains_pointer.iter().map(|w| (w.id, w.layer_id, w.rect, w.sense, w.enabled)).collect::<Vec<_>>(),
+                    interaction.potential_click_id,
+                    interaction.potential_drag_id,
+                );
                 // Maybe new click?
                 if interaction.potential_click_id.is_none() {
                     interaction.potential_click_id = hits.click.map(|w| w.id);
@@ -171,7 +181,14 @@ pub(crate) fn interact(
                 }
             }
 
-            PointerEvent::Released { click, button: _ } => {
+            PointerEvent::Released { click, button } => {
+                eprintln!(
+                    "PRESSLOG t={:.3} release {button:?} click={click:?} dragging={} potential={:?} drawn={}",
+                    input.time,
+                    input.pointer.is_decidedly_dragging(),
+                    interaction.potential_click_id,
+                    interaction.potential_click_id.is_some_and(|id| widgets.get(id).is_some()),
+                );
                 if click.is_some()
                     && !input.pointer.is_decidedly_dragging()
                     && let Some(widget) = interaction
@@ -227,10 +244,21 @@ pub(crate) fn interact(
     }
 
     if !input.pointer.could_any_button_be_click() {
+        if let Some(id) = interaction.potential_click_id {
+            eprintln!("PRESSLOG t={:.3} lost: {id:?} can no longer be a click (moved or held too long)", input.time);
+        }
         interaction.potential_click_id = None;
     }
 
     if !input.pointer.any_down() || input.pointer.latest_pos().is_none() {
+        if let Some(id) = interaction.potential_click_id {
+            eprintln!(
+                "PRESSLOG t={:.3} lost: {id:?} dropped, any_down={} pos={:?}",
+                input.time,
+                input.pointer.any_down(),
+                input.pointer.latest_pos()
+            );
+        }
         interaction.potential_click_id = None;
         interaction.potential_drag_id = None;
     }
