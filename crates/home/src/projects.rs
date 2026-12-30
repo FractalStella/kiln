@@ -31,7 +31,7 @@ impl Home {
         // As wide as the rows, which keep their distance from the scroll bar.
         let width = if fills { beside_bar(ui, ui.available_width(), 0.0) } else { ui.available_width() };
         let new = Button::new("New project…").with_icon(Icon::Plus).width(width).tip("Makes one folder for a game and all its files");
-        if new.show(ui).clicked() {
+        if new.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
             self.ask_new_project();
         }
         ui.add_space(gap::S);
@@ -117,7 +117,7 @@ impl Home {
     }
 
     /// Changes the list of projects. False when that could not be saved.
-    fn change_projects(&mut self, kiln: &mut Requests, change: impl FnOnce(&mut Projects)) -> bool {
+    pub(crate) fn change_projects(&mut self, kiln: &mut Requests, change: impl FnOnce(&mut Projects)) -> bool {
         self.again = true;
         let changed = Projects::change(&self.folders.state, change);
         if let Err(e) = &changed {

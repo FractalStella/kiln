@@ -3,17 +3,20 @@ use crate::home::Home;
 use egui::{Context, Label, RichText, Ui};
 use kiln_base::text::file_name;
 use kiln_controls::dialog::{Answer, Dialog};
-use kiln_controls::{Button, Field, Property};
+use kiln_controls::{Button, Field, Property, tip};
 use kiln_git::folder::track;
 use kiln_look::colours::{TEXT, TEXT_SECONDARY};
 use kiln_look::sizes::{ROW_TALL, gap};
 use kiln_project::list::Projects;
-use kiln_project::project::{NEW, Project};
+use kiln_project::project::{Error, NEW, Project};
 use kiln_saving::Asked;
 use kiln_saving::choose::Choose;
 use kiln_system::background::{self, Job};
 use kiln_window::{Level, Request, Requests};
 use std::path::{Path, PathBuf};
+
+/// Why nothing in the window can be used while the project is made.
+const BUSY: &str = "The project is being made";
 
 /// The open window.
 pub(crate) struct NewProject {
@@ -28,9 +31,9 @@ pub(crate) struct NewProject {
 
 /// A project that was made.
 struct Made {
-    folder: PathBuf,
-    /// Why git does not keep its history.
-    no_git: Option<String>,
+    project: Project,
+    /// What went wrong with git, in words and as it was said.
+    no_git: Option<(&'static str, String)>,
 }
 
 impl Home {
@@ -47,15 +50,19 @@ impl Home {
             new.parent = Some(folder);
             new.trouble.clear();
         }
-        let dialog = Dialog::new("New project").main("Create").tip("Makes the folder and opens the project").room(ROW_TALL);
+        let dialog = Dialog::new("New project").main("Create").tip("Makes the folder and opens the project").room(2.0 * ROW_TALL);
         let answer = dialog.show(ctx, |ui, buttons| {
-            new.rows(ui);
+            let is_busy = new.making.is_some();
+            // In the place of that line, so that nothing moves.
+            let line = if is_busy { "Making the project…" } else { "One folder for a game and all its files." };
+            ui.label(RichText::new(line).color(TEXT_SECONDARY));
+            ui.add_space(gap::S);
+            tip::group_on_if(ui, !is_busy, BUSY, |ui| new.rows(ui));
             buttons.off_when(new.name.trim().is_empty(), "Type a name first");
             buttons.off_when(new.parent.is_none(), "Choose a folder first");
             buttons.off_when(new.choosing.is_some(), "Choose the folder first");
-            let is_busy = new.making.is_some();
-            buttons.off_when(is_busy, "The project is being made");
-            buttons.stay_while(is_busy, "The project is being made");
+            buttons.off_when(is_busy, BUSY);
+            buttons.stay_while(is_busy, BUSY);
             if !new.trouble.is_empty() {
                 buttons.error(&new.trouble);
             }
@@ -71,12 +78,14 @@ impl Home {
     pub(crate) fn made(&mut self, kiln: &mut Requests) {
         let Some(new) = &mut self.new_project else { return };
         match background::take(&mut new.making) {
-            Some(Some(Ok(Made { folder, no_git }))) => {
+            Some(Some(Ok(Made { project, no_git }))) => {
                 self.new_project = None;
-                if let Some(why) = no_git {
-                    kiln.say_more(Level::Warning, "The project is made, but git could not start keeping its history", why);
+                if let Some((words, why)) = no_git {
+                    kiln.say_more(Level::Warning, words, why);
                 }
-                kiln.ask(Request::Project(Some(folder)));
+                // Now, and not only when it opens: the user can still stay where they are, to save something first.
+                self.change_projects(kiln, |list| list.add(&project));
+                kiln.ask(Request::Project(Some(project.folder)));
             }
             Some(Some(Err(why))) => new.trouble = why,
             Some(None) => new.trouble = "The project could not be made".into(),
@@ -87,9 +96,9 @@ impl Home {
 
 impl NewProject {
     fn rows(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("One folder for a game and all its files.").color(TEXT_SECONDARY));
-        ui.add_space(gap::S);
-        let name = Property::new("Name").wide().show(ui, |ui| Field::line(&mut self.name, "Name").width(f32::INFINITY).show(ui));
+        let name = Property::new("Name")
+            .wide()
+            .show(ui, |ui| Field::line(&mut self.name, "Name").hint("Such as Moss garden").width(f32::INFINITY).show(ui));
         if name.changed() {
             self.trouble.clear();
         }
@@ -113,15 +122,29 @@ impl NewProject {
     fn make(&mut self, ctx: &Context) {
         let Some(parent) = self.parent.clone() else { return };
         self.trouble.clear();
-        let (name, wake) = (self.name.clone(), ctx.clone());
-        self.making = Some(background::start(move || wake.request_repaint(), move || make(&parent, &name)));
+        // Kiln closes only when it is done: half a project would be in the way of the next try.
+        let (name, wake, stay) = (self.name.clone(), ctx.clone(), background::stay_open());
+        self.making = Some(background::start(
+            move || wake.request_repaint(),
+            move || {
+                let _stay = stay;
+                make(&parent, &name)
+            },
+        ));
     }
 }
 
 /// Makes a project in a folder of its own, and has git keep its history.
 fn make(parent: &Path, name: &str) -> Result<Made, String> {
-    let project = Project::create_in(parent, name).map_err(|e| e.to_string())?;
-    let tracked = track(&project.folder).map_err(|e| e.to_string());
-    let tracked = tracked.and_then(|()| project.keep_out_of_git(None).map_err(|e| e.to_string()));
-    Ok(Made { folder: project.folder, no_git: tracked.err() })
+    let project = Project::create_in(parent, name).map_err(|e| match e {
+        Error::AlreadyAProject => "There is a project in this folder. Open it with “Open a folder…”, or choose another name".to_string(),
+        e => format!("The project could not be made: {e}"),
+    })?;
+    let no_git = if let Err(e) = track(&project.folder) {
+        Some(("The project is made, but git could not start keeping its history", e.to_string()))
+    } else {
+        let left_out = project.keep_out_of_git(None);
+        left_out.err().map(|e| ("The project is made, but its .gitignore could not be written", e.to_string()))
+    };
+    Ok(Made { project, no_git })
 }

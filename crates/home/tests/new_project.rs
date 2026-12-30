@@ -6,6 +6,7 @@ use common::{SIZE, click, place, start};
 use egui::{Event, Key, Modifiers};
 use kiln_project::list::Projects;
 use kiln_settings::folders::Folders;
+use kiln_window::Request;
 use std::fs;
 use std::path::Path;
 
@@ -75,4 +76,32 @@ fn cancel_and_an_empty_name_make_nothing() {
     kiln.key(Modifiers::NONE, Key::Escape);
     kiln.step();
     assert!(!kiln.shows("New project") && !at.path().join("games").exists());
+}
+
+#[test]
+fn a_project_is_in_the_list_also_when_the_user_stays_to_save_something() {
+    let at = tempfile::tempdir().unwrap();
+    let own = at.path().join("kiln");
+    Projects::change(&Folders::inside(&own).state, |list| list.home = Some(at.path().join("games"))).unwrap();
+    let mut kiln = start(&own, SIZE);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Show("draw"), &ctx);
+    kiln.step();
+    kiln.click("Add one");
+    kiln.key(Modifiers::ALT, Key::Home);
+    click(&mut kiln, "New project…");
+    (0..5).for_each(|_| kiln.step());
+    write(&mut kiln, "Moss");
+    kiln.key(Modifiers::NONE, Key::Enter);
+    common::wait(&mut kiln, "before the project closes");
+    kiln.key(Modifiers::NONE, Key::Escape);
+    kiln.step();
+    assert!(kiln.window().project().is_none());
+    assert!(place(&kiln, "Moss").is_positive());
+    // The same name again says what to do.
+    click(&mut kiln, "New project…");
+    (0..5).for_each(|_| kiln.step());
+    write(&mut kiln, "Moss");
+    kiln.key(Modifiers::NONE, Key::Enter);
+    common::wait(&mut kiln, "There is a project in this folder");
 }
