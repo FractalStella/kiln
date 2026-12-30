@@ -110,3 +110,20 @@ fn a_warning_stays_with_its_modifier() {
     doc.object_mut(id).unwrap().steps.remove(0);
     assert_eq!(place(&doc), 0);
 }
+#[test]
+fn another_scene_with_the_same_numbers_has_its_own_results() {
+    let scene = |x| {
+        let mut doc = Doc::default();
+        let id = cube(&mut doc, "Cube", vec![], x);
+        doc.object_mut(id).unwrap().steps = vec![Step::new(Modifier::Subdivision { levels: 1 + x as u32 })];
+        (doc, id)
+    };
+    let ((first, id), (second, same)) = (scene(0.0), scene(1.0));
+    assert_eq!(id, same);
+    let mut results = Results::default();
+    let mut faces = |doc: &Doc| {
+        results.update(doc, None);
+        results.of(id).unwrap().body.mesh.face_count()
+    };
+    assert_eq!((faces(&first), faces(&second)), (24, 96));
+}

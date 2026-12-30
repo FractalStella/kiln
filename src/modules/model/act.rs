@@ -27,6 +27,8 @@ pub enum Setting<'a> {
     /// Metres.
     Length(&'static str, &'a mut f32, RangeInclusive<f32>),
     Number(&'static str, &'a mut f32, RangeInclusive<f32>),
+    /// A share, shown in percent.
+    Percent(&'static str, &'a mut f32, RangeInclusive<f32>),
     /// Radians.
     Angle(&'static str, &'a mut f32),
     Count(&'static str, &'a mut u32, RangeInclusive<u32>),

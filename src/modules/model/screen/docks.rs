@@ -4,7 +4,7 @@ use crate::{
     modules::model::{
         act::Setting,
         doc::{
-            Doc, Id, Kind, Place,
+            Doc, Id, Kind, Object, Place,
             work::{Mode, State},
         },
     },
@@ -26,7 +26,7 @@ use crate::{
 };
 use eframe::egui;
 use glam::Vec3;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 const SCENE: &str = "scene";
 const PROPERTIES: &str = "properties";
@@ -37,9 +37,10 @@ const PANELS: [(&str, PanelTab<'static>); 2] = [
 const HOST: Host<'static> =
     Host { module: super::keys::TAB, panels: &PANELS, column: size::DOCK_NARROW, row: size::DOCK_BOTTOM, fixed: 0.0 };
 const RENAME: &str = "modelling_rename";
-/// What one point of a drag on a number is worth: metres, degrees and shares.
+/// What one point of a drag on a number is worth: metres and sizes, degrees, percent.
 const FINE_DRAG: f64 = 0.01;
 const TURN_DRAG: f64 = 0.5;
+const PERCENT_DRAG: f64 = 1.0;
 
 fn default_tree() -> Tree {
     let mut t = Tree::default();
@@ -67,6 +68,8 @@ pub(super) struct List {
     renaming: Option<(Id, String, bool)>,
     /// The name of the step that a number or a name in a panel is changing now.
     field: Option<&'static str>,
+    /// The modifier that was just added: its object and its place in the list.
+    pub(super) opened: Option<(Id, usize)>,
 }
 impl List {
     pub(super) fn rename(&mut self, doc: &Doc, id: Id) {
@@ -85,6 +88,15 @@ struct Line {
     depth: usize,
     /// Whether it is open, for one with things under it.
     open: Option<bool>,
+}
+/// What is dragged with a row: all that is selected when the row is part of that, else the row alone.
+fn dragged_with(row: Id, chosen: &BTreeSet<Id>) -> Vec<Id> {
+    if chosen.contains(&row) { chosen.iter().copied().collect() } else { vec![row] }
+}
+/// The meshes that more than one object has.
+fn shared(doc: &Doc) -> HashSet<Id> {
+    let mut seen = HashSet::new();
+    doc.objects().iter().filter_map(|o| doc.mesh_of(o.id)).filter(|mesh| !seen.insert(*mesh)).collect()
 }
 /// The scene as it is listed: everything under what is not folded, or all that a search finds.
 fn listed(doc: &Doc, list: &List) -> Vec<Line> {
@@ -168,15 +180,15 @@ impl Modelling {
                 ui.add(kit::TextEdit::search(&mut self.list.search, "Search").desired_width(width));
             });
             ui.add_space(size::GAP_S);
-            let lines = listed(self.work.doc(), &self.list);
+            let (lines, shared) = (listed(self.work.doc(), &self.list), shared(self.work.doc()));
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for line in &lines {
-                    ask = self.scene_row(ui, line).or(ask.take());
+                    ask = self.scene_row(ui, line, &shared).or(ask.take());
                 }
                 if lines.is_empty() {
                     if self.list.search.trim().is_empty() {
-                        theme::empty_note(ui, "cube", "Nothing here yet", "Add a shape with Shift+A");
+                        theme::empty_note(ui, "cube", "Nothing here yet", "");
                     } else {
                         theme::empty_note(ui, "search", "Nothing found", "Try another word");
                     }
@@ -197,7 +209,7 @@ impl Modelling {
             }
         });
     }
-    fn scene_row(&mut self, ui: &mut egui::Ui, line: &Line) -> Option<Ask> {
+    fn scene_row(&mut self, ui: &mut egui::Ui, line: &Line, shared: &HashSet<Id>) -> Option<Ask> {
         let doc = self.work.doc();
         let o = doc.object(line.id)?;
         let selection = self.work.selection();
@@ -229,7 +241,8 @@ impl Modelling {
                 }
                 Part::Picture => {
                     let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
-                    theme::glyph(ui.painter(), glyph, rect.center(), if shown { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED });
+                    let ink = if matches!(o.kind, Kind::Mesh(_)) { theme::Thing::Model.colour() } else { theme::TEXT_SECONDARY };
+                    theme::glyph(ui.painter(), glyph, rect.center(), if shown { ink } else { theme::TEXT_MUTED });
                 }
                 Part::Name => {
                     if let Some((_, name, had)) = &mut renaming {
@@ -244,7 +257,14 @@ impl Modelling {
                         }
                     }
                 }
-                Part::Marks => {}
+                Part::Marks => {
+                    if !o.steps.is_empty() {
+                        mark(ui, "wrench", "It has modifiers");
+                    }
+                    if matches!(o.kind, Kind::Mesh(mesh) if shared.contains(&mesh)) {
+                        mark(ui, "link", "It shares its mesh with others");
+                    }
+                }
             });
         let (id, folder) = (o.id, o.kind == Kind::Folder);
         let up = ui.input(|i| i.modifiers.shift || i.modifiers.command);
@@ -318,8 +338,7 @@ impl Modelling {
             Ask::Rename(id) => self.list.rename(self.work.doc(), id),
             Ask::Menu(id) => self.run_named(id),
             Ask::Move { dragged, under, before } => {
-                let chosen = self.work.selection().objects();
-                let moved: Vec<Id> = if chosen.contains(&dragged) { chosen.iter().copied().collect() } else { vec![dragged] };
+                let moved = dragged_with(dragged, self.work.selection().objects());
                 let done = self.work.change("Move in the list", |state| state.doc.put_under(&moved, under, before));
                 if !done {
                     self.refused = Some("A thing cannot go under itself");
@@ -327,7 +346,7 @@ impl Modelling {
             }
         }
     }
-    fn turn_object(&mut self, name: &str, id: Id, change: impl FnOnce(&mut crate::modules::model::doc::Object)) {
+    fn turn_object(&mut self, name: &str, id: Id, change: impl FnOnce(&mut Object)) {
         self.work.change(name, |state| state.doc.object_mut(id).map(change));
     }
 
@@ -378,18 +397,28 @@ impl Modelling {
             if o.kind == Kind::Folder {
                 return;
             }
+            let is_object_mode = self.mode() == Mode::Object;
+            if is_object_mode {
+                self.transform_part(ui, &o);
+            }
             if matches!(o.kind, Kind::Mesh(_)) {
                 self.steps_part(ui, &o);
             }
-            kit::Fold::new("Transform").default_open(true).show(ui, |ui| {
-                let mut place = o.place;
-                let mut changed = VecRow::new("Position", &mut place.at).unit("m").show(ui).changed;
-                changed |= VecRow::new("Rotation", &mut place.turn).unit("°").speed(TURN_DRAG).show(ui).changed;
-                changed |= VecRow::new("Scale", &mut place.scale).show(ui).changed;
-                if changed {
-                    self.change_place(o.id, place);
-                }
-            });
+            // In Edit mode the mesh is worked on, so where the whole object stands comes last.
+            if !is_object_mode {
+                self.transform_part(ui, &o);
+            }
+        });
+    }
+    fn transform_part(&mut self, ui: &mut egui::Ui, o: &Object) {
+        kit::Fold::new("Transform").default_open(true).show(ui, |ui| {
+            let mut place = o.place;
+            let mut changed = VecRow::new("Position", &mut place.at).unit("m").show(ui).changed;
+            changed |= VecRow::new("Rotation", &mut place.turn).unit("°").speed(TURN_DRAG).show(ui).changed;
+            changed |= VecRow::new("Scale", &mut place.scale).show(ui).changed;
+            if changed {
+                self.change_place(o.id, place);
+            }
         });
     }
     fn change_place(&mut self, id: Id, place: Place) {
@@ -401,18 +430,33 @@ impl Modelling {
     }
 }
 
+/// A small picture at the end of a row that says something about its object.
+fn mark(ui: &mut egui::Ui, glyph: &str, what: &str) {
+    let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+    theme::glyph(ui.painter(), glyph, rect.center(), theme::TEXT_MUTED);
+    resp.on_hover_text(what);
+}
 pub(super) fn note(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).size(theme::text::SMALL).color(theme::TEXT_MUTED));
 }
 pub(super) fn setting(ui: &mut egui::Ui, setting: &mut Setting) {
-    let number = |ui: &mut egui::Ui, label: &str, unit: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>| {
-        PropRow::new(label).unit(unit).show(ui, |ui| {
-            ui.add(theme::drag_value(value).speed(FINE_DRAG).range(range).max_decimals(3));
-        });
-    };
     match setting {
-        Setting::Length(label, value, range) => number(ui, label, "m", value, range.clone()),
-        Setting::Number(label, value, range) => number(ui, label, "", value, range.clone()),
+        Setting::Length(label, value, range) => {
+            let field = theme::drag_value(&mut **value).speed(FINE_DRAG).range(range.clone()).max_decimals(3);
+            PropRow::new(label).unit("m").show(ui, |ui| ui.add(field));
+        }
+        Setting::Number(label, value, range) => {
+            kit::slider_row(ui, label, "", false, theme::slider(&mut **value, range.clone()).max_decimals(2));
+        }
+        Setting::Percent(label, value, range) => {
+            let mut percent = **value * 100.0;
+            let (was, range) = (percent, range.start() * 100.0..=range.end() * 100.0);
+            let field = theme::drag_value(&mut percent).speed(PERCENT_DRAG).range(range).max_decimals(1);
+            PropRow::new(label).unit("%").show(ui, |ui| ui.add(field));
+            if percent != was {
+                **value = percent / 100.0;
+            }
+        }
         Setting::Angle(label, value) => {
             let mut degrees = value.to_degrees();
             let was = degrees;
@@ -437,3 +481,7 @@ fn vector(ui: &mut egui::Ui, label: &str, unit: &str, value: &mut Vec3) {
         *value = parts.into();
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/model/screen/docks/tests.rs"]
+mod tests;

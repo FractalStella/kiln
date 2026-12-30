@@ -200,6 +200,8 @@ pub static EDIT: KeyList = KeyList::new(
     "Model, Edit mode",
     Runs::ByShell,
     &[
+        // 1 and 3 pick vertices and faces here.
+        ("View", &[plain("front", "Front"), plain("side", "Side")]),
         (
             "Select",
             &[
@@ -298,6 +300,22 @@ pub fn list_of(mode: Mode, id: &str) -> Option<&'static KeyList> {
     lists(mode).iter().copied().find(|l| l.find(id).is_some())
 }
 
+/// What an action is called.
+pub fn label(list: &KeyList, id: &str) -> &'static str {
+    list.find(id).map_or("", |a| a.label)
+}
+
+/// The keys that a mode is mostly used with, for the bottom line.
+pub fn hint(mode: Mode) -> String {
+    let ids: &[&str] = match mode {
+        Mode::Object => &["move", "rotate", "scale", "mode"],
+        Mode::Edit => &["points", "edges", "faces", "extrude", "mode"],
+    };
+    let of = |id: &&str| list_of(mode, id).map(|list| (list.label(id), label(list, id)));
+    let known = ids.iter().filter_map(of).filter(|(key, _)| !key.is_empty());
+    known.map(|(key, label)| format!("{key} {label}")).collect::<Vec<_>>().join("   ")
+}
+
 /// A line of a menu.
 pub enum Line {
     Do(&'static str),
@@ -353,6 +371,8 @@ const VIEW_EDIT: &[Line] = &[
     Do("frame"),
     Do("frame_all"),
     Gap,
+    Do("front"),
+    Do("side"),
     Do("top"),
     Do("other_side"),
     Do("flat"),

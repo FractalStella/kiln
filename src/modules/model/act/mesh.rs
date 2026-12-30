@@ -184,7 +184,7 @@ impl MeshTool {
             MeshTool::Quads { flat } => vec![Setting::Angle("Most bend", flat)],
             MeshTool::Duplicate { by } => vec![Setting::Move("Move", by)],
             MeshTool::Smooth { share, times } => {
-                vec![Setting::Number("Strength", share, 0.0..=1.0), Setting::Count("Repeat", times, 1..=MOST_CUTS)]
+                vec![Setting::Number("Strength", share, 0.0..=1.0), Setting::Count("Times", times, 1..=MOST_CUTS)]
             }
             MeshTool::Hold { value, .. } => vec![Setting::Number("Value", value, 0.0..=1.0)],
             _ => vec![],

@@ -195,7 +195,10 @@ impl Modelling {
         let mut places = vec![];
         for o in doc.objects().iter().filter(|o| doc.is_shown(o.id)) {
             let Some(mesh) = doc.mesh_of(o.id) else { continue };
-            let Some(body) = doc.body(mesh) else { continue };
+            // Tools change the mesh under the modifiers, so the edited one catches there.
+            let is_edited = edited.is_some_and(|(object, _)| object == o.id);
+            let body = if is_edited { doc.body(mesh) } else { self.view.results.body_of(doc, o.id) };
+            let Some(body) = body else { continue };
             let chosen = match edited {
                 Some((object, _)) if object == o.id => state.choice(mesh).map(|c| c.points(&body.mesh)).unwrap_or_default(),
                 None if moving.contains(&o.id) => continue,
@@ -229,6 +232,8 @@ impl Modelling {
         let ctx = ui.ctx().clone();
         self.view.rect = rect;
         self.view.mark(self.work.state());
+        // A file opened just now has other objects under the same numbers.
+        self.view.finish(self.work.state());
         if std::mem::take(&mut self.to_frame) {
             let bounds = self.bounds(false);
             self.view.frame(bounds);

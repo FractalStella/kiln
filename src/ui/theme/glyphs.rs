@@ -380,6 +380,74 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((-1.0, 6.0), (6.0, 6.0), thin);
             l((6.0, 6.0), (6.0, -1.0), thin);
         }
+        "bridge" => {
+            for x in [-6.0, 6.0] {
+                l((x, -6.5), (x, 6.5), st);
+            }
+            for y in [-4.0, 0.0, 4.0] {
+                l((-6.0, y), (6.0, y), thin);
+            }
+        }
+        "dissolve" => {
+            p.add(Shape::closed_line(vec![pt(-6.5, -6.0), pt(6.5, -6.0), pt(6.5, 6.0), pt(-6.5, 6.0)], st));
+            for y in [-6.0, -1.5, 3.0] {
+                l((0.0, y), (0.0, y + 3.0), thin);
+            }
+        }
+        "slide" => {
+            for y in [-6.0, 6.0] {
+                l((-7.0, y), (7.0, y), thin);
+            }
+            l((-3.0, -6.0), (-3.0, 6.0), st);
+            l((0.0, 0.0), (6.5, 0.0), thin);
+            l((6.5, 0.0), (4.0, -2.5), thin);
+            l((6.5, 0.0), (4.0, 2.5), thin);
+        }
+        "crease" => {
+            p.add(Shape::line(vec![pt(-7.0, 5.0), pt(0.0, -5.0), pt(7.0, 5.0)], st));
+            l((0.0, -5.0), (0.0, 6.5), thin);
+        }
+        "smooth" => {
+            p.add(Shape::line(vec![pt(-7.0, 5.5), pt(0.0, -6.5), pt(7.0, 5.5)], thin));
+            let round = (0..=12).map(|i| i as f32 / 12.0 * PI).map(|t| pt(-7.0 * t.cos(), 5.5 - 6.0 * t.sin().powi(2)));
+            p.add(Shape::line(round.collect(), st));
+        }
+        "bend" => {
+            for r in [3.0, 7.0] {
+                let arc = (0..=12).map(|i| i as f32 / 12.0 * PI).map(|t| pt(-r * t.cos(), 4.0 - r * 1.3 * t.sin()));
+                p.add(Shape::line(arc.collect(), st));
+            }
+            l((-7.0, 4.0), (-3.0, 4.0), st);
+            l((3.0, 4.0), (7.0, 4.0), st);
+        }
+        "twist" => {
+            for y in [-7.0, 7.0] {
+                l((-4.5, y), (4.5, y), thin);
+            }
+            for side in [-1.0, 1.0] {
+                let turn = (0..=12).map(|i| i as f32 / 12.0).map(|t| pt(side * 4.5 * (t * PI).cos(), -7.0 + 14.0 * t));
+                p.add(Shape::line(turn.collect(), st));
+            }
+        }
+        "taper" => {
+            p.add(Shape::closed_line(vec![pt(-2.5, -6.5), pt(2.5, -6.5), pt(7.0, 6.5), pt(-7.0, 6.5)], st));
+        }
+        "solidify" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, -1.0), pt(-2.0, -5.5), pt(7.0, -5.5), pt(2.0, -1.0)], st));
+            p.add(Shape::line(vec![pt(-7.0, -1.0), pt(-7.0, 4.0), pt(2.0, 4.0), pt(7.0, -0.5), pt(7.0, -5.5)], thin));
+            l((2.0, -1.0), (2.0, 4.0), thin);
+        }
+        "monitor" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 3.0), pt(-7.0, 3.0)], st));
+            l((0.0, 3.0), (0.0, 6.0), thin);
+            l((-3.5, 6.5), (3.5, 6.5), st);
+        }
+        "wrench" => {
+            l((-6.0, 6.0), (0.5, -0.5), st);
+            // The jaw is open to the upper right.
+            let jaw = (0..=12).map(|i| i as f32 / 12.0 * PI * 1.5).map(|t| pt(3.0 + 3.6 * t.cos(), -3.0 + 3.6 * t.sin()));
+            p.add(Shape::line(jaw.collect(), st));
+        }
         "loopcut" => {
             l((-6.5, -6.0), (6.5, -6.0), thin);
             l((-6.5, 6.0), (6.5, 6.0), thin);

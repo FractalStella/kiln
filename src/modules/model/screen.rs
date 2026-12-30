@@ -66,7 +66,7 @@ struct Settings {
 }
 
 /// What the bottom line says about the scene, and the scene and selection that it was counted in.
-type Counted = (u64, Selection, (String, String));
+type Counted = (u64, Selection, Vec<bars::Fact>);
 
 pub struct Modelling {
     work: Work,
@@ -78,7 +78,7 @@ pub struct Modelling {
     set: Settings,
     /// A menu that a key opened, and where.
     asked: Option<(run::Menu, Pos2)>,
-    /// Why the last thing asked for did nothing.
+    /// Why the last thing asked for did nothing, or what to know about how it was done.
     refused: Option<act::Refusal>,
     no_panels: bool,
     list: docks::List,
@@ -139,6 +139,13 @@ impl Tab for Modelling {
         self.docks(ui);
         let rect = ui.available_rect_before_wrap();
         self.view_ui(ui, rect);
+        if self.work.doc().objects().is_empty() && self.held.is_none() {
+            let key = keys::BOTH.label("add");
+            let how = if key.is_empty() { key } else { format!("Or press {key} where it should go") };
+            if theme::empty_part(ui, rect, "Nothing here yet", &how, &["Add object"]).is_some() {
+                self.run_named("add");
+            }
+        }
         self.asked_menu(ui.ctx());
     }
     fn on_hide(&mut self, _ctx: &egui::Context) {

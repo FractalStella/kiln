@@ -36,7 +36,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | An icon | `theme::glyph` (by id), `icon_mark` in a row, `fold_mark` for a row that folds, `action_icon` for the icon of a label; which action has which icon: `ACTIONS` in theme/icons.rs | same (tests find ids that nothing draws, two icons that look the same, a label with another action's icon, and font symbols) |
 | Colour of a kind of file, node, status or track | `theme::Thing`, `theme::Change`, `theme::Track` (docs/design.md, Kinds); a tool or action icon is `theme::TOOL` or `theme::icon_ink` | same; `suite::colour_of` for modules |
 | **Controls** | | |
-| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`; `symbol_button` when no glyph fits | same |
+| Button: main, normal, quiet, danger, icon, tool | `theme::primary_button`, `btn`, `quiet_button`, `danger`, `icon_btn`, `tool_button`, `tool_tile` (with its name under it); `symbol_button` when no glyph fits | same |
 | On or off | `kit::switch`; `theme::icon_toggle` in a bar | same |
 | Pick one of a few | `theme::segmented`, `segmented_icons`, `segmented_str`; `kit::tiles` when each needs a line of explanation | same |
 | Pick one of many | `kit::ComboBox` (its list is spaced by `ui::menu`); `ui::menu::find` in a menu for a long list, with search and with adding a name that is not in it; `kit::arrow` on anything else that opens a list | same |

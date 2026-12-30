@@ -64,21 +64,21 @@ const OFFERS: &[&[Offer]] = &[
         },
         Offer {
             name: "Solidify",
-            icon: "layers",
+            icon: "solidify",
             what: "Gives a thin sheet a thickness",
             new: || Modifier::Solidify { thickness: 0.02, side: -1.0, even: true, rim: true },
         },
         Offer {
             name: "Smooth",
-            icon: "curve",
+            icon: "smooth",
             what: "Evens the surface out without more faces",
             new: || Modifier::Smooth { share: 0.5, times: 5 },
         },
     ],
     &[
-        Offer { name: "Twist", icon: "rotate", what: "Turns one end against the other", new: || deform(Bend::Twist, TAU / 4.0) },
-        Offer { name: "Taper", icon: "scale", what: "Makes one end wider or narrower", new: || deform(Bend::Taper, -0.5) },
-        Offer { name: "Bend", icon: "curve", what: "Bends the mesh into an arc", new: || deform(Bend::Bend, TAU / 4.0) },
+        Offer { name: "Twist", icon: "twist", what: "Turns one end against the other", new: || deform(Bend::Twist, TAU / 4.0) },
+        Offer { name: "Taper", icon: "taper", what: "Makes one end wider or narrower", new: || deform(Bend::Taper, -0.5) },
+        Offer { name: "Bend", icon: "bend", what: "Bends the mesh into an arc", new: || deform(Bend::Bend, TAU / 4.0) },
     ],
     &[
         Offer { name: "Weld", icon: "merge", what: "Joins points that lie on each other", new: || Modifier::Weld { distance: 0.001 } },
@@ -158,6 +158,7 @@ impl Modelling {
                     for offer in *group {
                         if menu::told(ui, offer.icon, offer.name, offer.what).clicked() {
                             self.change_steps(o.id, "Add a modifier", |steps| steps.push(Step::new((offer.new)())));
+                            self.list.opened = Some((o.id, o.steps.len()));
                         }
                     }
                 }
@@ -187,6 +188,7 @@ impl Modelling {
             Ask::Apply(i) => {
                 self.give_up();
                 self.finish_field();
+                let above = self.work.doc().object(id).is_some_and(|o| o.steps[..i].iter().any(|s| s.on_screen));
                 // What was chosen of the old mesh has no place in the new one.
                 let mut doc = self.work.doc().clone();
                 match doc.apply_step(id, i) {
@@ -197,7 +199,7 @@ impl Modelling {
                                 state.set_choice(mesh, crate::gfx::gfx3d::mesh::choice::Choice::new(state.selection.element(), []));
                             }
                         });
-                        self.refused = (i > 0).then_some("Applied before the modifiers above it, so the shape can look different");
+                        self.refused = above.then_some("Applied before the modifiers above it, so the shape can look different");
                     }
                     Err(trouble) => self.refused = Some(words(trouble)),
                 }
@@ -214,7 +216,10 @@ impl Modelling {
         let title = format!("{}  {}", offer.name, summary(doc, &step.what));
         let buttons = size::ICON_BUTTON * 5.0;
         let mut ask = None;
-        let fold = kit::Fold::new(title).id_salt("step").plain().icon(offer.icon, ink).help(offer.what).room_right(buttons);
+        let fold = kit::Fold::new(title).id_salt("step").plain().icon(offer.icon, ink).room_right(buttons);
+        // One that was just added is open, to be set.
+        let is_new = self.list.opened.take_if(|new| *new == (o.id, i)).is_some();
+        let fold = fold.help(trouble.map_or(offer.what, words)).unfold(is_new);
         let row = fold.show(ui, |ui| {
             if let Some(trouble) = trouble {
                 docks::note(ui, words(trouble));
@@ -229,7 +234,7 @@ impl Modelling {
         let (at, grip) = kit::hand_drawn(&mut side, area, egui::Sense::drag(), "Drag to change the order");
         theme::glyph(side.painter(), "grip", at.center(), if grip.hovered() { theme::TEXT } else { theme::TEXT_MUTED });
         grip.dnd_set_drag_payload(Moved(o.id, i));
-        menu::more(&mut side, "More for this modifier", |ui| {
+        menu::icon(&mut side, "menu", "More for this modifier", |ui| {
             if menu::told(ui, "apply", "Apply", "Puts it into the mesh for good").clicked() {
                 ask = Some(Ask::Apply(i));
             }
@@ -247,9 +252,9 @@ impl Modelling {
                 ask = Some(Ask::Remove(i));
             }
         });
-        switch(&mut side, &mut step.in_game, "play", "Works in the game");
-        switch(&mut side, &mut step.on_screen, "eye", "Works in the view");
-        switch(&mut side, &mut step.in_edit, "mesh", "Works while you edit the mesh");
+        theme::icon_toggle(&mut side, &mut step.in_game, "cube", "Works in the game");
+        theme::icon_toggle(&mut side, &mut step.on_screen, "monitor", "Works in the view");
+        theme::icon_toggle(&mut side, &mut step.in_edit, "edit", "Works while you edit the mesh");
         // Dropped on the upper half of a row it goes before that one, else behind it.
         let upper = ui.input(|input| input.pointer.hover_pos()).is_some_and(|p| p.y < rect.center().y);
         let over = ui.interact(rect, ui.scope_id().with("drop"), egui::Sense::hover());
@@ -265,22 +270,6 @@ impl Modelling {
 }
 /// A modifier that is dragged: its object, and its place in the list.
 struct Moved(Id, usize);
-/// How strong the picture of a switch that is off is.
-const OFF: f32 = 0.45;
-
-fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str) {
-    let area = egui::vec2(size::ICON_BUTTON, ui.available_height());
-    let (rect, resp) = kit::hand_drawn_selected(ui, area, egui::Sense::click(), tip, *on);
-    let ink = match (*on, resp.hovered()) {
-        (_, true) => theme::TEXT,
-        (true, false) => theme::TEXT_SECONDARY,
-        (false, false) => theme::TEXT_MUTED.gamma_multiply(OFF),
-    };
-    theme::glyph(ui.painter(), icon, rect.center(), ink);
-    if resp.on_hover_text(tip).clicked() {
-        *on = !*on;
-    }
-}
 
 fn settings(ui: &mut egui::Ui, doc: &Doc, id: Id, of: &mut Modifier) {
     let set = |ui: &mut egui::Ui, mut s: Setting| docks::setting(ui, &mut s);
@@ -298,7 +287,7 @@ fn settings(ui: &mut egui::Ui, doc: &Doc, id: Id, of: &mut Modifier) {
             set(ui, Setting::Count("Count", count, 1..=1000));
             let mut around = matches!(row, Row::Around { .. });
             let was = around;
-            kit::prop_row(ui, "Repeat", "", |ui| {
+            kit::prop_row(ui, "Way", "", |ui| {
                 kit::segmented_even(ui, &mut around, &[(false, "", "In a row", "One beside the other"), (true, "", "Around", "In a ring")])
             });
             if around != was {
@@ -332,7 +321,7 @@ fn settings(ui: &mut egui::Ui, doc: &Doc, id: Id, of: &mut Modifier) {
         Modifier::Bevel { width, segments, shape, clamp, on } => {
             set(ui, Setting::Length("Width", width, 0.0..=100.0));
             set(ui, Setting::Count("Segments", segments, 1..=32));
-            set(ui, Setting::Number("Shape", shape, FULL));
+            set(ui, Setting::Number("Profile", shape, FULL));
             let mut by_weight = *on == BevelOn::Weight;
             let was = by_weight;
             kit::prop_row(ui, "Edges", "", |ui| {
@@ -345,7 +334,7 @@ fn settings(ui: &mut egui::Ui, doc: &Doc, id: Id, of: &mut Modifier) {
             if let BevelOn::Angle(least) = on {
                 set(ui, Setting::Angle("From", least));
             }
-            set(ui, Setting::Switch("Stop before edges meet", clamp));
+            set(ui, Setting::Switch("Clamp overlap", clamp));
         }
         Modifier::Subdivision { levels } => set(ui, Setting::Count("Levels", levels, 0..=6)),
         Modifier::Solidify { thickness, side, even, rim } => {
@@ -362,7 +351,7 @@ fn settings(ui: &mut egui::Ui, doc: &Doc, id: Id, of: &mut Modifier) {
         }
         Modifier::Deform { how, axis, amount, from, to } => {
             match how {
-                Bend::Taper => set(ui, Setting::Number("Wider by", amount, -1.0..=10.0)),
+                Bend::Taper => set(ui, Setting::Percent("Wider by", amount, -1.0..=10.0)),
                 Bend::Twist | Bend::Bend => set(ui, Setting::Angle("Angle", amount)),
             }
             axis_row(ui, axis);

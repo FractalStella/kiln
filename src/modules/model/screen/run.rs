@@ -115,7 +115,9 @@ impl Modelling {
             "panels" => self.no_panels ^= true,
             "repeat" => match self.last.clone() {
                 // The edge it was cut at is another one by now, so a new one is picked.
-                Some((Action::Mesh(MeshTool::LoopCut { cuts, .. }), _)) => self.hold(Held::LoopAim { edge: None, cuts }, false),
+                Some((Action::Mesh(MeshTool::LoopCut { cuts, .. }), _)) if mode == Mode::Edit => {
+                    self.hold(Held::LoopAim { edge: None, cuts }, false);
+                }
                 Some((action, _)) => self.act(action),
                 None => self.refused = Some("Nothing to repeat yet"),
             },
@@ -264,16 +266,18 @@ impl Modelling {
                 Line::Sub(title, more) => {
                     is_chosen |= menu::sub(ui, "", title, |ui| self.lines(ui, more)).inner == Some(true);
                 }
-                Line::Do(id) => {
-                    let Some(list) = keys::list_of(self.mode(), id) else { continue };
-                    let label = list.find(id).map_or("", |a| a.label);
-                    if menu::item(ui, icon(id), &list.row(label, id)).clicked() {
-                        self.run_named(id);
-                        ui.close();
-                        is_chosen = true;
-                    }
-                }
+                Line::Do(id) => is_chosen |= self.line(ui, id),
             }
+        }
+        is_chosen
+    }
+    /// The row of one action.
+    pub(super) fn line(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
+        let Some(list) = keys::list_of(self.mode(), id) else { return false };
+        let is_chosen = menu::item(ui, icon(id), &list.row(keys::label(list, id), id)).clicked();
+        if is_chosen {
+            self.run_named(id);
+            ui.close();
         }
         is_chosen
     }
@@ -324,7 +328,7 @@ impl Modelling {
     }
 }
 
-/// The icon of an action in a menu; "" where none says more than the words.
+/// The icon of an action, in the strip and in a menu; "" where none says more than the words.
 pub(super) fn icon(id: &str) -> &'static str {
     match id {
         "move" => "move",
@@ -336,6 +340,15 @@ pub(super) fn icon(id: &str) -> &'static str {
         "loop_cut" => "loopcut",
         "knife" => "knife",
         "subdivide" => "subdiv",
+        "slide" => "slide",
+        "bridge" => "bridge",
+        "dissolve" => "dissolve",
+        "crease" => "crease",
+        "smooth" => "smooth",
+        "fill" => "bucket",
+        "join" => "group",
+        "parent" => "fork",
+        "drop" => "align_bottom",
         "duplicate" => "duplicate",
         "delete" => "delete",
         "rename" => "rename",
@@ -359,3 +372,7 @@ pub(super) fn icon(id: &str) -> &'static str {
         _ => "",
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/model/screen/run/tests.rs"]
+mod tests;
