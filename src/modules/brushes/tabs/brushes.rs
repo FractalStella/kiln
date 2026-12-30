@@ -168,15 +168,13 @@ impl Brushes {
                     continue;
                 }
             };
-            // A .kbrush is a zip with brush.json; a Krita preset (.kpp) is a PNG and a bundle a zip of presets.
-            let found = match Brush::from_zip(&bytes) {
-                Some(b) => vec![b],
-                None => crate::gfx::brush::kpp::import(&bytes),
-            };
-            if found.is_empty() {
+            let found = crate::formats::brushes::read(&bytes);
+            if found.unread > 0 {
+                notify(Level::Warn, crate::util::text::pl(format!("{} brush(es) in {name} could not be read", found.unread)));
+            } else if found.brushes.is_empty() {
                 notify(Level::Warn, format!("{name} is not a brush file"));
             }
-            self.set.extend(found);
+            self.set.extend(found.brushes);
         }
         if self.set.len() > first {
             self.info.cur = first;
@@ -246,6 +244,17 @@ impl Brushes {
                 }
                 Err(e) => notify(Level::Error, format!("{e:#}")),
             },
+            "save_all" => {
+                let failed = self.set.iter().filter_map(|b| crate::gfx::brush::library::save(b).err()).collect::<Vec<_>>();
+                self.saved = None;
+                let kept = self.set.len() - failed.len();
+                if let Some(e) = failed.first() {
+                    notify(Level::Error, crate::util::text::pl(format!("{} brush(es) could not be saved: {e:#}", failed.len())));
+                }
+                if kept > 0 {
+                    notify(Level::Success, crate::util::text::pl(format!("Saved {kept} brush(es) to My brushes")));
+                }
+            }
             "new" => {
                 self.set.push(Brush::default());
                 self.info.cur = self.set.len() - 1;
@@ -263,7 +272,7 @@ impl Brushes {
             "import_kbrush" => files::pick_many(&self.asker.key("brush_kb"), || {
                 crate::ui::files::Dialog::new()
                     .set_title("Add brushes")
-                    .add_filter("Brush files and preset packs", &["kbrush", "kpp", "bundle"])
+                    .add_filter("Brush files and packs", crate::formats::brushes::ENDINGS)
             }),
             "export_kbrush" => {
                 let bytes = b.to_zip();
@@ -319,10 +328,18 @@ impl Tab for Brushes {
         }
         ui.separator();
         if crate::ui::menu::item(ui, "plus", "Add brush files…")
-            .on_hover_text(".kbrush brushes, and .kpp presets and .bundle packs from other painting programs")
+            .on_hover_text(".kbrush brushes, and .brush, .brushset, .abr, .kpp and .bundle files from other painting programs")
             .clicked()
         {
             self.todo.push("import_kbrush".into());
+            ui.close();
+        }
+        if crate::ui::menu::item_if(ui, self.set.len() > 1, "save", "Save all to My brushes")
+            .on_hover_text("Every brush of this set, so Paint has them")
+            .on_disabled_hover_text("The set has one brush: Save keeps it")
+            .clicked()
+        {
+            self.todo.push("save_all".into());
             ui.close();
         }
     }
@@ -484,14 +501,11 @@ impl Tab for Brushes {
         Some(self.rev)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("kbrush")) {
-            if let Some(b) = std::fs::read(p).ok().and_then(|b| Brush::from_zip(&b)) {
-                self.set.push(b);
-                self.info.cur = self.set.len() - 1;
-                return true;
-            }
+        let before = self.set.len();
+        if crate::util::files::has_ext(p, crate::formats::brushes::ENDINGS) {
+            self.add_files(&[p.to_path_buf()]);
         }
-        false
+        self.set.len() > before
     }
     fn commands(&self) -> Vec<(String, String)> {
         [("Export brush (.kbrush)", "export_kbrush"), ("Save to My brushes", "save_lib"), ("New brush", "new")]

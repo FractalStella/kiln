@@ -115,7 +115,9 @@ fn unpack_bits(src: &[u8], dst: &mut [u8]) {
         }
     }
 }
-fn decode_plane(data: &[u8], w: usize, h: usize, depth: usize, big: bool) -> Option<Vec<u8>> {
+/// One channel as 8-bit values: `data` is its compression (u16) and its bytes. Brush files (`formats::brushes::abr`) pack
+/// their tips the same way.
+pub(crate) fn decode_plane(data: &[u8], w: usize, h: usize, depth: usize, big: bool) -> Option<Vec<u8>> {
     if w == 0 || h == 0 {
         return None;
     }
