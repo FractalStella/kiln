@@ -7,27 +7,12 @@ use crate::workspace::{self, Ask, Session};
 
 pub const SOURCE_FOLDER: &str = "kiln";
 /// What Git says while it downloads.
-const GIT_LOG_H: f32 = 170.0;
 /// Project settings: the names' column, and room for the two answers about Git side by side.
 const SETTINGS_W: f32 = 520.0;
 const SETTINGS_TITLE: &str = "Project settings";
 
-/// What the clone form says when Git could not do it: what to look at first, then Git's own words.
-fn clone_failed(why: &str) -> String {
-    format!("Could not clone. Check the address or your connection.\n{why}")
-}
-
-#[derive(Default)]
-pub(super) struct FromGit {
-    pub(super) url: String,
-    pub(super) error: String,
-    pub(super) job: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
-    pub(super) log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-}
-
 #[derive(Default)]
 pub(super) struct ProjectUi {
-    pub(super) from_git: Option<FromGit>,
     pub(super) games: Option<(Instant, PathBuf, Vec<PathBuf>)>,
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
@@ -55,9 +40,6 @@ impl Shell {
                 if to != self.ws.current {
                     self.request(Act::Project(to), ctx);
                 }
-            }
-            Ask::FromGit => {
-                self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() })
             }
             Ask::AddFolder => crate::ui::files::pick_folder("workspace_add", || {
                 crate::ui::files::Dialog::new().outside_projects().set_title("A folder to use as a project")
@@ -692,120 +674,6 @@ impl Shell {
         self.start_clean();
         self.ws.current = to.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f));
     }
-    fn from_git_window(&mut self, ctx: &egui::Context) {
-        let Some(mut form) = self.projects_ui.from_git.take() else { return };
-        let parent = self.ws.root().join("Projects");
-        if let Some(rx) = &form.job
-            && let Ok(done) = rx.try_recv()
-        {
-            form.job = None;
-            match done {
-                Ok(folder) => match self.ws.adopt(&folder) {
-                    Ok(f) => {
-                        if let Some(name) = workspace::godot_name(&f)
-                            && let Some(p) = self.ws.find_mut(&f)
-                        {
-                            p.about.name = name;
-                        }
-                        self.save_workspace();
-                        self.home.overview.welcome = Some(f.clone());
-                        self.request(Act::Project(Some(f)), ctx);
-                        return;
-                    }
-                    Err(e) => form.error = format!("{e:#}"),
-                },
-                Err(e) => {
-                    crate::github_login::ask_if_auth(&format!("{:#}", e));
-                    form.error = clone_failed(&format!("{e:#}"));
-                }
-            }
-        }
-        let url = form.url.trim().to_string();
-        let name = crate::platform::git_address::repo_name(&url);
-        let target = parent.join(workspace::safe_name(&name));
-        let problem = if url.is_empty() {
-            None
-        } else if !crate::platform::git_address::clone_ok(&url) {
-            Some(crate::platform::git_address::CLONE_RULE.to_string())
-        } else if name.is_empty() {
-            Some("That address has no repository name".to_string())
-        } else if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) {
-            Some(format!("{} already has files in it", target.display()))
-        } else {
-            None
-        };
-        let busy = form.job.is_some();
-        let main = if form.error.is_empty() { "Clone" } else { "Try again" };
-        let dialog = Dialog::new("Clone from Git").main(main).tip("Download it into your projects folder and open it");
-        let answer = dialog.wide().room(4.0 * theme::ROW_H).show(ctx, |ui, buttons| {
-            form_row(ui, "Address", "", |ui| {
-                ui.add_enabled(
-                    !busy,
-                    kit::TextEdit::singleline(&mut form.url)
-                        .id(egui::Id::unique("from_git_url"))
-                        .hint_text(crate::platform::git_address::CLONE_HINT)
-                        .desired_width(f32::INFINITY),
-                )
-                .on_disabled_hover_text("Wait until the current job is done");
-            });
-            if !url.is_empty() && problem.is_none() {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(format!("Goes in {}", target.display())).small().color(theme::TEXT_MUTED)).wrap(),
-                );
-            }
-            if let Some(p) = &problem {
-                ui.add(egui::Label::new(egui::RichText::new(p).color(theme::WARNING)).wrap());
-            }
-            if !form.error.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(&form.error).color(theme::DANGER)).wrap());
-            }
-            if busy {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Downloading… a large project can take a few minutes");
-                });
-            }
-            // Its place is there from the start, so the first line of the download moves nothing.
-            let lines = form.log.lock().map(|l| l.clone()).unwrap_or_default();
-            theme::terminal(ui, "from_git_terminal", &lines, "What Git says shows here", GIT_LOG_H);
-            buttons.off_when(busy || url.is_empty() || problem.is_some(), "Paste a Git address first, or wait for the download");
-            if busy {
-                buttons.cancel("Hide");
-            }
-        });
-        if answer == Answer::Main {
-            form.error.clear();
-            let (tx, rx) = std::sync::mpsc::channel();
-            form.job = Some(rx);
-            if let Ok(mut l) = form.log.lock() {
-                l.clear();
-            }
-            let lines = form.log.clone();
-            let ctx = ctx.clone();
-            let _ = std::fs::create_dir_all(&parent);
-            std::thread::spawn(move || {
-                let wake = ctx.clone();
-                let log = move |line: String| {
-                    if let Ok(mut l) = lines.lock() {
-                        l.push(line);
-                    }
-                    wake.request_repaint();
-                };
-                let done = crate::platform::git_address::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
-                if let Err(e) = &done {
-                    log(format!("fatal: {e}"));
-                }
-                let _ = tx.send(done.map(|_| target));
-                ctx.request_repaint();
-            });
-        }
-        if form.job.is_some() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(250));
-        }
-        if answer != Answer::Cancel {
-            self.projects_ui.from_git = Some(form);
-        }
-    }
     pub(super) fn project_windows(&mut self, ctx: &egui::Context) {
         if self.frame < 3 {
             workspace::announce(&self.ws);
@@ -815,7 +683,6 @@ impl Shell {
         }
         crate::github_login::window(ctx);
         self.version_window(ctx);
-        self.from_git_window(ctx);
         self.rename_window(ctx);
         if let Some(folder) = crate::ui::files::take("workspace_godot") {
             self.import_godot(&folder, ctx);

@@ -121,7 +121,7 @@ Which one:
 | offer more actions | `Button::menu`, `menu::right_click`. A menu is never the only way to something that is used all the time |
 | ask before going on | `Dialog`, `dialog::confirm`, `dialog::ask_text`. Only when Kiln cannot go on without the answer |
 | show something while the user works on | a panel, or `Window` |
-| say something | `message::note` in place; `message::Card` for a place that is empty, broken, offline or loading, with the button that repairs it, `message::empty_note` in a small place; `message::progress` and `message::loading_list` while Kiln works |
+| say something | `message::note` in place; `message::Card` for a place that is empty, broken, offline or loading, with the button that repairs it, `message::empty_note` in a small place; `message::progress` and `message::loading_list` while Kiln works; `message::terminal` for what a program such as git says meanwhile |
 
 Keys:
 - Tab goes from control to control (where there are panels and nothing has the keyboard it hides them, and Shift+Tab begins), Space and Enter press, the arrows move a slider (Shift: ten steps).

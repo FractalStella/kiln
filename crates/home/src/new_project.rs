@@ -39,8 +39,13 @@ struct Made {
 impl Home {
     /// Opens the window.
     pub(crate) fn ask_new_project(&mut self) {
-        let parent = Projects::load(&self.folders.state).map(|list| list.value).unwrap_or_default().home();
+        let parent = self.place_for_new();
         self.new_project = Some(NewProject { name: String::new(), parent, choosing: None, making: None, trouble: String::new() });
+    }
+
+    /// The folder for new projects. None when this computer has no usual place.
+    pub(crate) fn place_for_new(&self) -> Option<PathBuf> {
+        Projects::load(&self.folders.state).map(|list| list.value).unwrap_or_default().home()
     }
 
     /// Draws the window while it is open.

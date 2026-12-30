@@ -2,7 +2,8 @@
 //! yet. Each says what happened, offers one clear action, and never blocks the rest of Kiln.
 use crate::{Button, steady};
 use egui::{
-    Color32, Frame, Label, Layout, Margin, ProgressBar, Rect, Response, RichText, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Color32, Frame, Label, Layout, Margin, ProgressBar, Rect, Response, RichText, Role, ScrollArea, Sense, Ui, UiBuilder, Vec2, WidgetInfo,
+    pos2, vec2,
 };
 use kiln_look::Icon;
 use kiln_look::colours::*;
@@ -15,6 +16,8 @@ const CARD_WIDEST: f32 = 460.0;
 /// The least a card is, and what its details add.
 const CARD_H: f32 = 260.0;
 const DETAILS_H: f32 = 80.0;
+/// The most lines of a program that show.
+const MOST_LINES: usize = 300;
 /// The thin bar over a part that is loading.
 const THIN: f32 = 3.0;
 
@@ -64,6 +67,27 @@ pub fn network_advice(raw: &str) -> &'static str {
     } else {
         "Try again in a while."
     }
+}
+
+/// The last lines that a program said, the newest at the bottom, in a place that is `height` high from the start. `empty` shows
+/// before the first one. Its lines can be marked and copied.
+pub fn terminal(ui: &mut Ui, id: &str, lines: &[String], empty: &str, height: f32) {
+    Frame::NONE.fill(BACKGROUND).corner_radius(ROUND).inner_margin(gap::M).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ScrollArea::vertical().id_salt(id).max_height(height).min_scrolled_height(height).auto_shrink(false).stick_to_bottom(true).show(
+            ui,
+            |ui| {
+                if lines.is_empty() {
+                    ui.label(RichText::new(empty).color(TEXT_MUTED));
+                }
+                for line in &lines[lines.len().saturating_sub(MOST_LINES)..] {
+                    let is_mistake = line.starts_with("fatal:") || line.starts_with("error:");
+                    let ink = if is_mistake { DANGER } else { TEXT_SECONDARY };
+                    ui.add(Label::new(RichText::new(line).monospace().color(ink)).wrap());
+                }
+            },
+        );
+    });
 }
 
 /// How far a piece of work is, `done` from 0 to 1, with a line about it in the bar.

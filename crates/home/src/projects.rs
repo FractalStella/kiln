@@ -20,7 +20,7 @@ impl Home {
     /// The list and the way to add to it. `fills`: it has the height of the window, so the list scrolls.
     pub(crate) fn column(&mut self, ui: &mut Ui, fills: bool, kiln: &mut Requests) {
         heading(ui, "Projects");
-        let below = 2.0 * ICON_BUTTON + gap::S + gap::M;
+        let below = 3.0 * ICON_BUTTON + 2.0 * gap::S + gap::M;
         if fills {
             let most = (ui.available_height() - below).max(2.0 * ROW_TALL);
             ScrollArea::vertical().id_salt("kiln_home_projects").max_height(most).show(ui, |ui| self.rows(ui, kiln));
@@ -33,6 +33,16 @@ impl Home {
         let new = Button::new("New project…").with_icon(Icon::Plus).width(width).tip("Makes one folder for a game and all its files");
         if new.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
             self.ask_new_project();
+        }
+        ui.add_space(gap::S);
+        let (name, about) = if self.is_cloning() {
+            ("Cloning…", "A project is being downloaded. Shows how far it is")
+        } else {
+            ("Clone from Git…", "Downloads a repository and opens it as a project")
+        };
+        let clone = Button::new(name).with_icon(Icon::Import).width(width).tip(about);
+        if clone.on_if(self.choosing.is_none()).why_off("Choose the folder first").show(ui).clicked() {
+            self.ask_clone();
         }
         ui.add_space(gap::S);
         let add = Button::new("Open a folder…").with_icon(Icon::Folder).width(width);
@@ -130,6 +140,7 @@ impl Home {
     /// the time they chose one.
     pub fn go_on(&mut self, kiln: &mut Requests) {
         self.made(kiln);
+        self.cloned(kiln);
         let Some(folder) = Asked::answer(&mut self.choosing).and_then(|folders| folders.into_iter().next()) else { return };
         match adopt(&folder) {
             Ok(folder) => kiln.ask(Request::Project(Some(folder))),

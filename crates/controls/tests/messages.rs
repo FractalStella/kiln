@@ -4,7 +4,7 @@ mod common;
 use common::{Screen, button, harness};
 use egui::{Shape, Vec2, pos2, vec2};
 use egui_kittest::kittest::Queryable;
-use kiln_controls::message::{Card, loading_list, network_advice, progress};
+use kiln_controls::message::{Card, loading_list, network_advice, progress, terminal};
 use kiln_controls::{Button, tip};
 use kiln_look::Icon;
 use kiln_look::sizes::ROUND;
@@ -121,4 +121,26 @@ fn a_progress_bar_has_the_corners_of_the_other_controls() {
     let shapes = Screen::new().shapes(|ui| drop(progress(ui, 0.6, "Building")));
     let corners: Vec<_> = shapes.iter().filter_map(|s| if let Shape::Rect(r) = s { Some(r.corner_radius) } else { None }).collect();
     assert!(corners.len() >= 2 && corners.iter().all(|c| *c == ROUND.into()), "{corners:?}");
+}
+
+#[test]
+fn a_terminal_keeps_its_height_and_shows_the_last_lines() {
+    let heights: Vec<f32> = [0, 2, 900]
+        .map(|count| {
+            let mut harness = harness(ROOM, 0.0, move |ui, height| {
+                let lines: Vec<_> = (0..count).map(|n| format!("line {n}")).collect();
+                let top = ui.cursor().top();
+                terminal(ui, "said", &lines, "Nothing yet", 120.0);
+                *height = ui.cursor().top() - top;
+            });
+            harness.run_steps(3);
+            assert_eq!(harness.query_by_label("Nothing yet").is_some(), count == 0);
+            if count > 0 {
+                harness.get_by_label(&format!("line {}", count - 1));
+            }
+            assert!(harness.query_by_label("line 100").is_none(), "only so many are drawn");
+            *harness.state()
+        })
+        .into();
+    assert!(heights.iter().all(|height| *height == heights[0] && *height >= 120.0), "{heights:?}");
 }

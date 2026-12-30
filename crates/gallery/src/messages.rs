@@ -19,6 +19,9 @@ impl Gallery {
         message::empty_note(ui, Icon::Paper, "No notes", "Notes you write show here.");
         ui.label("What a program said, folded away:");
         message::details(ui, "exit code 1");
+        ui.label("What a program says while it works:");
+        let lines = ["Cloning into 'game'...", "Receiving objects: 100% (8/8), done.", "fatal: the disk is full"].map(String::from);
+        message::terminal(ui, "gallery_terminal", &lines, "What Git says shows here", 80.0);
         section::heading(ui, "Cards for a whole place");
         let cards = [
             Card::empty("No layers yet", "Add one to start drawing.").action("Add a layer").action_with_icon(Icon::Folder, "Import"),

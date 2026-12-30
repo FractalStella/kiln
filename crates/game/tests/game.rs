@@ -104,3 +104,15 @@ fn paths_stay_in_the_game() {
         assert_eq!(game.file_of(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn a_game_made_in_stock_godot_has_a_name_too() {
+    let at = tempfile::tempdir().unwrap();
+    assert_eq!(kiln_game::game::name_in(at.path()), None);
+    for (file, name) in [("project.godot", "Stock"), ("game.kgame", "Kiln's")] {
+        fs::write(at.path().join(file), format!("[application]\n\nconfig/name=\"{name}\"\n")).unwrap();
+        assert_eq!(kiln_game::game::name_in(at.path()).as_deref(), Some(name), "{file} counts before the ones above");
+    }
+    fs::write(at.path().join("game.kgame"), "[application]\n\nconfig/name=\" \"\n").unwrap();
+    assert_eq!(kiln_game::game::name_in(at.path()), None);
+}

@@ -1,5 +1,6 @@
 //! Home, the page that Kiln opens on: the modules, the user's projects and their recent files.
 pub mod arranged;
+mod clone;
 mod home;
 mod modules;
 mod new_project;

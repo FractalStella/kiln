@@ -54,9 +54,8 @@ impl<'p> Game<'p> {
 
     /// The name of the game. The name of its folder when the settings give none.
     pub fn name(&self) -> String {
-        let named = self.settings().ok().and_then(|settings| settings.get("application/config/name")?.text());
         let folder = || self.folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        named.filter(|name| !name.trim().is_empty()).unwrap_or_else(folder)
+        name_in(&self.folder).unwrap_or_else(folder)
     }
 
     /// The scene that the game starts with, as its `res://` path. The settings can name it by its id: then this looks at
@@ -87,6 +86,12 @@ impl<'p> Game<'p> {
         let is_built = |file: &Path| top(file).is_some_and(|name| is_not_source(&name, true));
         files_in(&self.folder, |name| is_not_source(name, false), |file| has_ext(file, exts) && !is_built(file))
     }
+}
+
+/// The name that the settings of a game in this folder give it, also of one made in stock Godot.
+pub fn name_in(folder: &Path) -> Option<String> {
+    let file = [FILE, GODOT_FILE].map(|file| folder.join(file)).into_iter().find(|file| file.is_file())?;
+    read(&file).ok()?.get("application/config/name")?.text().filter(|name| !name.trim().is_empty())
 }
 
 /// Makes a Kiln game of a game made in stock Godot: its settings file gets Kiln's name and first line. A Kiln game stays
