@@ -337,16 +337,33 @@ pub fn fact(ui: &mut egui::Ui, name: &str, text: impl Into<String>) -> egui::Res
 
 /// `fact` in a colour that means something: a warning, an error.
 pub fn fact_ink(ui: &mut egui::Ui, name: &str, text: impl Into<String>, ink: egui::Color32) -> egui::Response {
-    let text = text.into();
+    let (galley, width, text) = fact_words(ui, name, text.into(), ink);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, size::CONTROL), egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+    ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, ink);
+    resp
+}
+
+/// A fact that opens what it is about when it is clicked. Under the pointer it is underlined.
+pub fn fact_button(ui: &mut egui::Ui, name: &str, text: impl Into<String>, ink: egui::Color32) -> egui::Response {
+    let (galley, width, text) = fact_words(ui, name, text.into(), ink);
+    let (rect, resp) = super::kit::hand_drawn(ui, vec2(width, size::CONTROL), egui::Sense::click(), &text);
+    let words = Rect::from_min_size(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley.size());
+    ui.painter().galley(words.min, galley, ink);
+    if resp.hovered() || resp.has_focus() {
+        ui.painter().hline(words.x_range(), words.bottom(), (super::BORDER_WIDTH, ink));
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The words of a fact as drawn, and the width of its place.
+fn fact_words(ui: &egui::Ui, name: &str, text: String, ink: egui::Color32) -> (std::sync::Arc<egui::Galley>, f32, String) {
     let galley = ui.painter().layout_no_wrap(text.clone(), egui::FontId::proportional(super::text::SMALL), ink);
     let key = ui.scope_id().with(("kiln_fact", name));
     let held: f32 = ui.data(|d| d.get_temp(key)).unwrap_or(0.0);
     let width = galley.size().x.ceil().max(held);
     ui.data_mut(|d| d.insert_temp(key, width.min(FACT_HOLDS)));
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, size::CONTROL), egui::Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
-    ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, ink);
-    resp
+    (galley, width, text)
 }
 
 /// What to do next while a tool of several steps is running, cut to the room left (whole on hover). Everything else

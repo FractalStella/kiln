@@ -116,6 +116,12 @@ impl Shell {
     }
 
     pub(super) fn switch_to(&mut self, m: Option<&'static Module>) {
+        self.change_module(m);
+        // Its tabs may be drawn before the next frame says it.
+        crate::modules::set_project_path(self.project_path.clone());
+    }
+
+    fn change_module(&mut self, m: Option<&'static Module>) {
         // A module whose first file was closed is still open with its others: it shows one of those.
         let m = m.map(|m| if self.open.iter().any(|o| o.id == m.id) { m } else { self.last_file_of(m) });
         if self.module.map(|x| x.id) == m.map(|x| x.id) {

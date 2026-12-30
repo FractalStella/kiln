@@ -62,6 +62,8 @@ jobs:
         run: cargo fetch --locked
       - name: Unit tests
         run: for i in $(seq "${REPEAT:-1}"); do env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4 "$FILTER" || exit 1; done
+      - name: Kiln and the public boards server together
+        run: env -u WAYLAND_DISPLAY -u DISPLAY tools/boards_server_test.sh
 
   # The two builds take turns, so a slow spell of the machine meets both.
   speed:

@@ -133,7 +133,8 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
   - `tools/`: one-shot headless scripts (model conversion, WebP, mod signing, the GDScript checker).
   - `export/`: scripts Kiln writes into exported Godot projects; `export/web/` holds the web export pages.
 - `assets/`: art and data built into Kiln: wallpapers, fonts (KilnIcons holds every icon, rebuilt with tools/build_icon_font.py), help text, the Kiln logo (the only source of every app icon), licence texts, home card pictures, the GitHub app id.
-- `tests/unit/`: tests, mirroring `src/`.
+- `server/boards/`: the server that shows public boards (Python's standard library; its README has the setup). Not part of the program: Kiln talks to it in `platform::shared_boards`.
+- `tests/unit/`: tests, mirroring `src/`; `tests/server/`: the boards server's.
 - `tools/`: scripts (docs/tools.md).
 - `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, beta.yml (on request) and stable.yml (on a merge into main) build releases with kiln_builds.yml and test them with engine_tests.yml (docs/releasing.md).
 - Generated at build time, never in git (the build script in build/, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
@@ -165,7 +166,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `audio/` | sound synthesis |
 | `lang/` | GDScript's checks and completion, the link to the Ember compiler, language servers |
 | `services/` | optional C# |
-| `platform/` | operating system and network: commands, git (`git`, `git_address`), GitHub (`github`, `github_login`), the accounts games are published with (`accounts`), `steamcmd`, outside editors (`open_target`), secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
+| `platform/` | operating system and network: commands, git (`git`, `git_address`), GitHub (`github`, `github_login`), the accounts games are published with (`accounts`), the server of public boards (`shared_boards`), `steamcmd`, outside editors (`open_target`), secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree

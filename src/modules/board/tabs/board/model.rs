@@ -31,6 +31,36 @@ pub(super) struct Card {
     pub archived: bool,
     pub created: String,
     pub files: Vec<String>,
+    /// Never on the board's public page (`share.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+/// What the visitors of a public board see of its cards. The rest never leaves this computer.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(default)]
+pub(super) struct Shows {
+    /// Without it a card shows its key.
+    pub titles: bool,
+    pub labels: bool,
+    pub dates: bool,
+    pub texts: bool,
+    pub steps: bool,
+    pub pictures: bool,
+    pub owners: bool,
+    pub comments: bool,
+}
+impl Default for Shows {
+    fn default() -> Self {
+        Shows { titles: true, labels: true, dates: true, texts: false, steps: false, pictures: false, owners: false, comments: false }
+    }
+}
+/// The public page of a board (`share.rs`).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
+#[serde(default)]
+pub(super) struct Share {
+    /// Its name on the server, empty while the board is not public.
+    pub id: String,
+    pub shows: Shows,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -60,6 +90,7 @@ pub(super) struct Bd {
     pub link: String,
     pub kinds: Vec<String>,
     pub prios: Vec<String>,
+    pub share: Share,
 }
 impl Bd {
     pub fn cards(&self) -> impl Iterator<Item = &Card> {
@@ -135,6 +166,7 @@ impl Default for Bd {
             link: String::new(),
             kinds: vec![],
             prios: vec![],
+            share: Share::default(),
         }
     }
 }

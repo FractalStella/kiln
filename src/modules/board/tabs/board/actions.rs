@@ -24,6 +24,7 @@ pub(super) const SAVE_FILE: Action = Action::new("exportboard", "Save this board
 pub(super) const OPEN_FILE: Action = Action::new("import", "Open boards from a file…");
 pub(super) const LIVE_SAVE: Action = Action::new("livesave", "Keep this board in a live file…");
 pub(super) const LIVE_OPEN: Action = Action::new("liveopen", "Open a live board file…");
+pub(super) const SHARE: Action = Action::new("share", "Share publicly…");
 
 pub static KEYS: KeyList = KeyList::new(
     TAB,
@@ -58,6 +59,7 @@ pub static KEYS: KeyList = KeyList::new(
                 OPEN_FILE,
                 LIVE_SAVE,
                 LIVE_OPEN,
+                SHARE,
             ],
         ),
         (
