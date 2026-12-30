@@ -150,7 +150,7 @@ impl Modelling {
                     }
                 });
             }
-            menu::named(ui, "add", "Add modifier", |ui| {
+            menu::named(ui, "plus", "Add modifier", |ui| {
                 for (i, group) in OFFERS.iter().enumerate() {
                     if i > 0 {
                         ui.separator();
@@ -230,7 +230,7 @@ impl Modelling {
         theme::glyph(side.painter(), "grip", at.center(), if grip.hovered() { theme::TEXT } else { theme::TEXT_MUTED });
         grip.dnd_set_drag_payload(Moved(o.id, i));
         menu::more(&mut side, "More for this modifier", |ui| {
-            if menu::told(ui, "check", "Apply", "Puts it into the mesh for good").clicked() {
+            if menu::told(ui, "apply", "Apply", "Puts it into the mesh for good").clicked() {
                 ask = Some(Ask::Apply(i));
             }
             if menu::item(ui, "duplicate", "Duplicate").clicked() {

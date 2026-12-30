@@ -68,7 +68,7 @@ pub static BOTH: KeyList = KeyList::new(
             "While moving",
             &[
                 mouse("axis", "Along one axis, then along its own", "X, Y or Z"),
-                mouse("plane", "Across one axis", "Shift+X, Y or Z"),
+                mouse("across", "Across one axis", "Shift+X, Y or Z"),
                 mouse("amount", "By an exact amount", "Type a number"),
                 mouse("fine", "Slowly", "Hold Shift"),
                 mouse("snap_now", "Snapping the other way round", "Hold Ctrl"),

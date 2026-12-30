@@ -76,7 +76,7 @@ pub const MODULES: &[Module] = &[
         id: "modelling",
         group: "3d",
         title: "Model (new)",
-        tagline: "Model, rig and animate",
+        tagline: "Shape 3D models",
         blurb: "Shape 3D models for games: objects, meshes and their tools, with Blender's keys",
         tabs: &["modelling"],
         ext: "kmodelling",

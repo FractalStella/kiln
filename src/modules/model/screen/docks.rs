@@ -22,6 +22,7 @@ use crate::{
         menu,
         tree_list::{Part, Row},
     },
+    util::text::pl,
 };
 use eframe::egui;
 use glam::Vec3;
@@ -183,6 +184,7 @@ impl Modelling {
                 // Below the last row: out of every folder.
                 let rest = ui.available_size().max(egui::vec2(0.0, size::ROW));
                 let (rect, resp) = ui.allocate_exact_size(rest, egui::Sense::click());
+                let resp = kit::name(ui, resp, "Below the last object");
                 if resp.dnd_hover_payload::<Id>().is_some() {
                     theme::drop_line(ui.painter(), rect, DropEdge::Above);
                 }
@@ -368,7 +370,7 @@ impl Modelling {
                     let users = self.work.doc().users(mesh).count();
                     if users > 1 {
                         kit::prop_row(ui, "Mesh", "A change to the mesh changes every object that shares it", |ui| {
-                            ui.label(format!("Shared by {users} objects"));
+                            ui.label(pl(format!("Shared by {users} object(s)")));
                         });
                     }
                 }

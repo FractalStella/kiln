@@ -104,10 +104,13 @@ impl<'a> Seen<'a> {
     }
 }
 
+/// The colour of everything without its materials: dark enough for a lit side to show its shape.
+const CLAY: [f32; 3] = [0.4; 3];
+
 fn drawn(m: &doc::Material, look: Look) -> Material {
     let plain = Material::new(m.id, None);
     if matches!(look, Look::Wire | Look::Solid) {
-        return Material { color: [0.8; 3], double_sided: true, ..plain };
+        return Material { color: CLAY, double_sided: true, ..plain };
     }
     Material {
         color: m.colour,
