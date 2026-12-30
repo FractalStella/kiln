@@ -1,6 +1,6 @@
+use super::paint::{Dab, PaintCanvas, PaintPipe};
 use super::*;
-use crate::gfx::scene3d::emesh::EdgeTable;
-use crate::gfx::scene3d::modelpaint::{Dab, PaintCanvas, PaintPipe};
+use crate::gfx::gfx3d::environment::Env;
 use crate::gfx::shaderdef::{self as shaders, ShaderDef, WgslAlpha};
 use crate::texgen::anim as tanim;
 use std::{
@@ -40,7 +40,7 @@ pub(super) struct Ext {
     bgl_ol: wgpu::BindGroupLayout,
     ol_pipe: [wgpu::RenderPipeline; 2],
     ol: Option<OlBuf>,
-    pub(super) ol_key: (u64, u64, u64),
+    pub(super) ol_key: Option<(u64, u64)>,
     bgl_flag: wgpu::BindGroupLayout,
     ob_pre: wgpu::RenderPipeline,
     ob_flag: [wgpu::RenderPipeline; 2],
@@ -221,7 +221,7 @@ impl Ext {
             bgl_ol,
             ol_pipe,
             ol: None,
-            ol_key: (0, 0, 0),
+            ol_key: None,
             bgl_flag,
             ob_pre,
             ob_flag,
@@ -230,7 +230,7 @@ impl Ext {
 }
 
 impl Renderer {
-    pub(super) fn refresh_sources(&mut self, scene: &BuildScene) -> u64 {
+    pub(super) fn refresh_sources(&mut self, materials: &[Material]) -> u64 {
         let (ver, list) = shaders::published_shaders();
         if ver != self.x.shader_ver {
             self.x.shader_ver = ver;
@@ -239,8 +239,8 @@ impl Renderer {
         if self.x.anim_poll.elapsed() > Duration::from_millis(500) {
             self.x.anim_poll = Instant::now();
             let mut seen = HashSet::new();
-            for m in &scene.materials {
-                let Some(t) = m.tex else { continue };
+            for m in materials {
+                let Some(t) = m.texture else { continue };
                 if !seen.insert(t) {
                     continue;
                 }
@@ -268,8 +268,8 @@ impl Renderer {
     pub(super) fn make_custom_mat(&mut self, m: &Material, tex: Option<&TexGpu>) -> Option<MatGpu> {
         let view = tex.map(|t| t.view.clone()).unwrap_or_else(|| self.dummy_tex.clone());
         let d = &self.g.device;
-        let bump = m.normal_map().and_then(|t| self.textures.get(&t)).map(|t| t.view.clone());
-        let strength = if bump.is_some() { m.normal_strength().max(0.0) } else { 0.0 };
+        let bump = m.normal.and_then(|n| self.textures.get(&n.0)).map(|t| t.view.clone());
+        let strength = if bump.is_some() { m.normal.map_or(0.0, |n| n.1.max(0.0)) } else { 0.0 };
         let bump = bump.unwrap_or_else(|| self.dummy_tex.clone());
         let mk = |data: &[f32]| -> (wgpu::Buffer, wgpu::BindGroup) {
             let mut bytes: Vec<u8> = bytemuck::cast_slice(data).to_vec();
@@ -293,7 +293,7 @@ impl Renderer {
             });
             (ubuf, bg)
         };
-        if let Some(def) = m.shader_id.as_ref().and_then(|sid| self.x.shader_list.iter().find(|s| &s.id == sid)) {
+        if let Some(def) = m.shader.as_ref().and_then(|sid| self.x.shader_list.iter().find(|s| &s.id == sid)) {
             let w = shaders::build_wgsl(def);
             let mut data = vec![0f32; w.floats()];
             w.write_params(&mut data);
@@ -315,7 +315,7 @@ impl Renderer {
                 dynu: Some(DynU { kind: 1, tint: [c[0], c[1], c[2], 1.0] }),
             });
         }
-        if let Some(gr) = m.tex.and_then(|t| self.x.anim_graphs.get(&t)).cloned() {
+        if let Some(gr) = m.texture.and_then(|t| self.x.anim_graphs.get(&t)).cloned() {
             if let Some((eval, params)) = gr.compile() {
                 let (c, e) = (lin3(m.color), lin3(m.emissive));
                 let glow = lin3([gr.glow[0] as f32 / 255.0, gr.glow[1] as f32 / 255.0, gr.glow[2] as f32 / 255.0]);
@@ -447,41 +447,16 @@ impl Renderer {
         }
     }
 
-    pub(super) fn update_outlines(&mut self, scene: &BuildScene, sel: &Sel) {
-        let key = (sel.rev, scene.sgen, (sel.mode == Mode::Object) as u64);
+    pub(super) fn update_outlines(&mut self, scene: &dyn Scene) {
+        let key = Some((scene.selection_key(), scene.revision().0));
         if self.x.ol_key == key {
             return;
         }
         self.x.ol_key = key;
-        if sel.mode != Mode::Object || sel.objs.is_empty() {
-            self.x.ol = None;
-            return;
-        }
-        let active = sel.active().and_then(|i| scene.idx(i)).unwrap_or(usize::MAX);
-        let idxs: Vec<usize> = sel
-            .objs
-            .iter()
-            .filter_map(|id| scene.idx(*id))
-            .filter(|&i| scene.objects[i].is_mesh() && !scene.objects[i].mesh.faces.is_empty() && self.vis.get(i).copied().unwrap_or(false))
-            .collect();
-        let chunks: Vec<Vec<[f32; 4]>> = idxs
-            .par_iter()
-            .map(|&i| {
-                let d = crate::gfx::scene3d::modifiers::shown(&scene.objects[i], false, false);
-                let m = &*d.mesh;
-                let et = EdgeTable::build(m);
-                let mut v = Vec::with_capacity(et.edges.len() * 2);
-                for e in &et.edges {
-                    let (a, b) = (m.verts[e.0 as usize], m.verts[e.1 as usize]);
-                    v.push([a[0], a[1], a[2], f32::from_bits(i as u32)]);
-                    v.push([b[0], b[1], b[2], 0.0]);
-                }
-                v
-            })
-            .collect();
-        let mut all: Vec<[f32; 4]> = Vec::with_capacity(chunks.iter().map(|c| c.len()).sum());
-        for c in chunks {
-            all.extend(c);
+        let active = scene.active().unwrap_or(usize::MAX);
+        let mut all: Vec<[f32; 4]> = vec![];
+        for (i, lines) in scene.outlines(&self.vis) {
+            all.extend(lines.iter().flat_map(|[a, b]| [[a[0], a[1], a[2], f32::from_bits(i as u32)], [b[0], b[1], b[2], 0.0]]));
         }
         let n = (all.len() / 2).min(4_000_000);
         all.truncate(n * 2);
@@ -549,8 +524,8 @@ impl Renderer {
         self.id_tex = Some((c.clone(), c.create_view(&Default::default()), dp.create_view(&Default::default()), w, h));
     }
 
-    pub fn box_select_objects(&mut self, scene: &BuildScene, cam: &Cam, px: (u32, u32), rect_px: [f32; 4], xray: bool) -> Vec<bool> {
-        let n = scene.objects.len();
+    pub fn box_select_objects(&mut self, ids: &[u32], cam: &Cam, px: (u32, u32), rect_px: [f32; 4], xray: bool) -> Vec<bool> {
+        let n = ids.len();
         if n == 0 {
             return vec![];
         }
@@ -624,11 +599,11 @@ impl Renderer {
             pass.set_bind_group(0, &g0, &[]);
             pass.set_bind_group(1, &g1, &[]);
             let draw_all = |pass: &mut wgpu::RenderPass| {
-                for (i, o) in scene.objects.iter().enumerate() {
-                    if !o.is_mesh() || !self.vis.get(i).copied().unwrap_or(false) {
+                for (i, id) in ids.iter().enumerate() {
+                    if !self.vis.get(i).copied().unwrap_or(false) {
                         continue;
                     }
-                    let Some(gm) = self.meshes.get(&o.id) else { continue };
+                    let Some(gm) = self.meshes.get(id) else { continue };
                     let Some(vb) = &gm.vb else { continue };
                     let total: u32 = gm.groups.iter().map(|g| g.count).sum();
                     if total == 0 {
@@ -681,5 +656,5 @@ impl Renderer {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/gfx/scene3d/render/ext/tests.rs"]
+#[path = "../../../../tests/unit/gfx/gfx3d/render/custom/tests.rs"]
 mod tests;
