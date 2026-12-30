@@ -395,7 +395,7 @@ impl Paint {
         let painter = ui.painter_at(self.view.canvas_rect);
         // What was dragged this frame has its dots with it.
         self.place_dots();
-        if let Some(at) = ui.ctx().pointer_latest_pos().filter(|_| !self.links_busy())
+        if let Some(at) = ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer)).filter(|_| !self.links_busy())
             && let Some(arrow) = self.wire_at(at)
             && self.dot_at(at, DOT_HIT).is_none()
             && self.node_at(at).is_none()

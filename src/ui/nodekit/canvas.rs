@@ -422,7 +422,7 @@ pub fn show<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         .inner;
     view.scene = scene;
     let back = shown.response;
-    let pointer = ui.input(|i| i.pointer.latest_pos());
+    let pointer = ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer));
     let over = back.contains_pointer() || ui.rect_contains_pointer(area);
     let shift_a = over && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::A));
     if back.clicked() {
@@ -817,7 +817,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         view.picks.set.clear();
     }
     if kit.secondary_clicked
-        && let (Some(world), Some(screen)) = (pointer, ui.input(|i| i.pointer.latest_pos()))
+        && let (Some(world), Some(screen)) = (pointer, ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer)))
     {
         view.ask(Adding { screen, world, from: None });
     }

@@ -161,7 +161,6 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     assert_eq!(b.paint().joined.links.chain(two), [two]);
 }
 
-/// The picture dot goes to the first dot that fits and is free, or to the one it is let go on, and nowhere else.
 #[test]
 fn a_pen_lifted_over_empty_space_opens_the_menu() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
@@ -172,6 +171,7 @@ fn a_pen_lifted_over_empty_space_opens_the_menu() {
     assert!(b.paint().joined.drop.is_some(), "the menu of what to make at the wire's end");
 }
 
+/// The picture dot goes to the first dot that fits and is free, or to the one it is let go on, and nowhere else.
 #[test]
 fn a_wire_goes_to_the_dot_it_is_let_go_on() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
