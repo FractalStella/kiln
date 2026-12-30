@@ -107,6 +107,7 @@ impl Paint {
                     match key {
                         // They closed or answered the open menu or drop-down.
                         K::Enter | K::Escape if self.keys_were.popup => {}
+                        K::Escape if self.hold.is_some() => self.hold_cancel(),
                         K::Enter if self.pick.xform.is_some() => self.xform_commit(doc),
                         K::Escape if self.pick.xform.is_some() => self.xform_cancel(doc),
                         K::Enter if self.pick.crop.is_some() => self.crop_commit(doc),
@@ -232,7 +233,13 @@ impl Paint {
         crate::modules::set_back_is_undo(&ctx, self.back_undoes);
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
         let events = crate::platform::tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone()));
+        let free = self.dialog.is_none() && self.live.is_none() && !self.keys_were.field && !ctx.text_edit_focused();
+        self.hold_resize(&ctx, pointer.pos, resp.hovered(), free);
         for e in events {
+            // Nothing is painted or picked up while the key sizes the tip.
+            if self.hold.is_some() && matches!(e, egui::Event::PointerButton { pressed: true, .. }) {
+                continue;
+            }
             let mods = ctx.input(|i| i.modifiers);
             let guide_ok = match &e {
                 egui::Event::PointerButton { pos, pressed: true, .. } => {
@@ -593,7 +600,7 @@ impl Paint {
         // changing; panning, zooming, turning and picking hide it. It follows the shared pointer sample: hover_pos is empty
         // while a pen or touch is down, which hid the outline mid-stroke.
         let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_) | Drag::Scribble(_) | Drag::Size { .. }));
-        if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
+        if let (Some((mx, my)), true) = (self.mouse, shows_outline && self.hold.is_none()) {
             if (resp.hovered() || self.drag.is_some()) && !space {
                 let round = if self.is_soft(self.tool) {
                     let vals = &self.tool_brush().vals;
@@ -643,6 +650,10 @@ impl Paint {
                     d.seen(sx, sy),
                 );
             }
+        }
+        if let Some(h) = self.hold {
+            let size = self.tip_now().0;
+            cursor::size_ring(&painter, h.centre, size * self.view.zoom * 0.5, size, None);
         }
         if let Some(Drag::Size { start, moved: true, .. }) = self.drag {
             let (size, opacity) = self.tip_now();

@@ -306,9 +306,10 @@ impl Paint {
         if tool.sized() {
             let cap = self.size_cap();
             let tip = format!(
-                "{} and {} change it; Alt + right drag sideways on the canvas",
+                "{} and {} change it; Alt + right drag sideways on the canvas{}",
                 actions::keys(&actions::SMALLER),
-                actions::keys(&actions::BIGGER)
+                actions::keys(&actions::BIGGER),
+                actions::hold_hint()
             );
             let t = self.tool_tip_mut();
             t.size = t.size.min(cap);
@@ -439,7 +440,8 @@ impl Paint {
                 continue;
             }
             let mut x = v.num(id);
-            if amount(ui, &mut x, range, name, unit, tip) {
+            let tip = if id == key::SIZE { format!("{tip}{}", actions::hold_hint()) } else { tip.to_string() };
+            if amount(ui, &mut x, range, name, unit, &tip) {
                 v.set(id, x);
             }
         }
