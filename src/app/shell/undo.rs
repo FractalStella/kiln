@@ -129,6 +129,8 @@ impl Shell {
             let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| {
                 let dock = self.popped_ui(ui, m, dt);
                 crate::ui::usage::collect(ui.ctx(), suite::base_id(m.id));
+                crate::platform::tablet::watch_popped();
+                crate::platform::tablet::hide_pointer(ui.ctx());
                 dock
             });
             if dock {
