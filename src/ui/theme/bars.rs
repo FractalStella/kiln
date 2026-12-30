@@ -467,7 +467,8 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
         } else {
             let w = rail_w(columns) - 2.0 * size::GAP_S;
             let x = ui.max_rect().center().x - w / 2.0;
-            let r = Rect::from_min_size(pos2(x, start), vec2(w, f32::INFINITY));
+            // Room to spare before the wrap: at exactly `w`, rounding at 140 or 150 % put every button on its own row.
+            let r = Rect::from_min_size(pos2(x, start), vec2(w + size::GAP_S / 2.0, f32::INFINITY));
             let mut grid =
                 ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)));
             grid.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
