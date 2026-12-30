@@ -711,11 +711,7 @@ impl Tab for Paint {
         match empty {
             Some(0) => self.new_dialog(cx),
             Some(input::START_PASTE) => self.canvas_from_clipboard(cx),
-            Some(_) => crate::ui::files::pick("paint_img", || {
-                crate::ui::files::Dialog::new()
-                    .add_filter("Images", &crate::imgfmt::EXTS)
-                    .add_filter("Layered images", file_formats::LAYERED)
-            }),
+            Some(_) => import_menu::pick(import_menu::PICK_CANVAS),
             None => {}
         }
         self.run_links(cx, &mut doc);
