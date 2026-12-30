@@ -91,10 +91,10 @@ impl Modelling {
                     menu::value(ui, &mut me.set.snap_to, Snap::Points, "To vertices");
                 });
                 menu::pick(ui, "pivot", "", false, &keys::BOTH.tip("Pivot: what things turn and grow about", "pivot"), |ui| {
-                    me.pivot_rows(ui)
+                    _ = me.pivot_rows(ui);
                 });
                 let tip = keys::BOTH.tip("Orientation: the axes that things move along", "orientation");
-                menu::pick(ui, "axes", me.set.orient.label(), false, &tip, |ui| me.orientation_rows(ui));
+                menu::pick(ui, "axes", me.set.orient.label(), false, &tip, |ui| _ = me.orientation_rows(ui));
             },
         );
     }
