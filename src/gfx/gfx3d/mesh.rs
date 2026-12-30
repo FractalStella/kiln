@@ -7,6 +7,9 @@
 //!   layer follows by itself.
 //! - `surface`: normals and triangles.
 //! - `edit`: tools made from drafts.
+//! - `choice`: the points, edges or faces that are chosen.
+//! - `shapes`: ready shapes to start from.
+//! - `bytes`: how a mesh is saved.
 //!
 //! A corner is a face's own hold on one of its points. The corners of a face stand together, in the order that turns
 //! left when the face looks at you, and corner `c`'s edge runs to the next corner of the same face.
@@ -17,9 +20,12 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+mod bytes;
+pub mod choice;
 pub mod draft;
 pub mod edit;
 pub mod layers;
+pub mod shapes;
 pub mod surface;
 pub mod topology;
 
