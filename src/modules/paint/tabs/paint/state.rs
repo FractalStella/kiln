@@ -50,6 +50,7 @@ impl Paint {
                 kept: HashMap::new(),
                 export_pick: (exporting::Out::File(file_formats::ExportFmt::Png), 90, file_formats::ExportColour::default(), 1),
                 export_lossless: false,
+                export_zip: false,
                 export_name: None,
             },
             board: parts::Board {

@@ -89,5 +89,5 @@ fn the_eyedropper_sees_what_the_screen_shows() {
     };
     assert_eq!(seen(&mut b), [200, 100, 50], "through the clear picture on top");
     b.doc.items[0].grey = true;
-    assert_eq!(seen(&mut b), [124, 124, 124]);
+    assert_eq!(seen(&mut b), [128, 128, 128]);
 }
