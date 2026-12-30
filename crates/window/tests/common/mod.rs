@@ -41,6 +41,11 @@ pub struct Kiln {
 
 /// Starts Kiln with what it keeps in `folder`.
 pub fn start(folder: &Path, size: Vec2) -> Kiln {
+    start_with(folder, size, |wallpapers| pretend::Pretended { wallpapers, ..Default::default() })
+}
+
+/// [`start`] with another program behind the window.
+pub fn start_with(folder: &Path, size: Vec2, program: impl Fn(Arc<Mutex<pretend::Wallpapers>>) -> pretend::Pretended + 'static) -> Kiln {
     let (files, others) = (Arc::new(Mutex::new(vec![])), Rc::new(RefCell::new(Others::default())));
     draw_others(others.clone());
     let (answers, folder) = (files.clone(), folder.to_owned());
@@ -52,7 +57,7 @@ pub fn start(folder: &Path, size: Vec2) -> Kiln {
                 let answers = answers.clone();
                 answer_with(ui.ctx(), move |_| std::mem::take(&mut *answers.lock().unwrap()));
                 ui.ctx().set_embed_viewports(false);
-                pretend::start(ui.ctx(), &folder, theirs.clone())
+                pretend::start(ui.ctx(), &folder, program(theirs.clone()))
             };
             window.get_or_insert_with(begin).show(ui);
             if !ui.visuals().panel_fill.is_opaque() {

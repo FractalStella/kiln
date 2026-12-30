@@ -252,6 +252,7 @@ impl KilnWindow {
             None => {
                 ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), BACKGROUND));
                 let mut kiln = Requests::new(self.project.as_ref(), None, false);
+                kiln.recent = &self.remembered.recent;
                 self.program.home(&mut ui, &mut kiln);
                 let taken = kiln.taken();
                 self.answer(taken, &ui.ctx().clone(), None);

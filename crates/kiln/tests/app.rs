@@ -7,12 +7,11 @@ use kiln_look::see_through;
 use kiln_preferences::about::About;
 use kiln_program::app::{App, Trouble};
 use kiln_program::arguments::Arguments;
+use kiln_program::modules;
 use kiln_program::place::Follow;
 use kiln_program::program::PARTS;
-use kiln_program::{home, modules};
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
-use kiln_window::{Request, Requests};
 use std::path::Path;
 
 /// Starts a beta in `folder` with these words after its name.
@@ -137,19 +136,6 @@ fn everything_kiln_is_made_with_is_listed_with_its_licence() {
     assert!(text("egui 0.").contains("github.com/emilk/egui") && text("eframe 0.").contains("github.com/emilk/egui"));
     let not_in_kiln = |name: &str| parts.iter().all(|part| !part.name.starts_with(name));
     assert!(not_in_kiln("kiln_") && not_in_kiln("egui_kittest"), "Kiln's own crates and those of the tests");
-}
-
-#[test]
-fn home_has_a_button_for_each_module() {
-    let asks = |ui: &mut egui::Ui, asked: &mut Vec<Request>| {
-        let mut kiln = Requests::new(None, None, false);
-        home::show(ui, modules::all(true), true, &mut kiln);
-        asked.extend(kiln.taken().0);
-    };
-    let mut page = Harness::builder().with_size(vec2(400.0, 300.0)).with_context_setup(kiln_look::apply).build_ui_state(asks, vec![]);
-    page.get_by_label("Controls").click();
-    page.run_steps(3);
-    assert_eq!(page.state(), &[Request::Show("gallery")]);
 }
 
 #[test]

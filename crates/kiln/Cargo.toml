@@ -24,6 +24,7 @@ kiln_backdrop = { path = "../backdrop" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
 kiln_gallery = { path = "../gallery" }
+kiln_home = { path = "../home" }
 kiln_look = { path = "../look" }
 kiln_pictures = { path = "../pictures" }
 kiln_preferences = { path = "../preferences" }

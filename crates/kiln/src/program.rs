@@ -1,8 +1,9 @@
 //! What Kiln's window asks the program: the modules, Home, and what only the two know together.
-use crate::{home, modules, version};
+use crate::{modules, version};
 use egui::{Context, Ui};
 use kiln_backdrop::{Backdrop, HOME};
 use kiln_commands::help::{Chapter, Topic};
+use kiln_home::Home;
 use kiln_preferences::{Preferences, SETTINGS, about::About};
 use kiln_settings::folders::Folders;
 use kiln_window::{Kind, Program, Requests};
@@ -14,6 +15,7 @@ pub const PARTS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/parts.json.gz
 /// The program behind the window.
 pub struct Kiln {
     kinds: &'static [&'static Kind],
+    home: Home,
     backdrop: Arc<Backdrop>,
     preferences: Arc<Preferences>,
 }
@@ -33,7 +35,8 @@ impl Kiln {
         let (backdrop, no_backdrop) =
             Backdrop::share(ctx, folders, kinds.iter().filter(|kind| kind.is_plain).map(|kind| kind.id).collect());
         let (preferences, trouble) = Preferences::share(ctx, folders.clone(), about, kinds.iter().map(chapter).collect());
-        (Kiln { kinds, backdrop, preferences }, no_backdrop.into_iter().chain(trouble).collect())
+        let (home, no_home) = Home::open(folders.clone(), version::version());
+        (Kiln { kinds, home, backdrop, preferences }, [no_backdrop, trouble, no_home].into_iter().flatten().collect())
     }
 }
 
@@ -45,9 +48,8 @@ impl Program for Kiln {
         self.kinds
     }
     fn home(&mut self, ui: &mut Ui, kiln: &mut Requests) {
-        self.backdrop.home(ui);
-        let shown: Vec<_> = self.kinds.iter().copied().filter(|kind| !modules::HIDDEN.contains(&kind.id)).collect();
-        home::show(ui, &shown, !self.kinds.is_empty(), kiln);
+        let shown: Vec<_> = self.kinds.iter().copied().filter(|kind| !modules::NOT_ON_HOME.contains(&kind.id)).collect();
+        self.home.show(ui, &shown, |ui| self.backdrop.home(ui), kiln);
     }
     fn settings(&self) -> Option<&'static str> {
         Some(SETTINGS.id)

@@ -169,8 +169,13 @@ pub struct Wallpapers {
 /// What only the program knows, pretended.
 #[derive(Default)]
 pub struct Pretended {
-    wallpapers: Arc<Mutex<Wallpapers>>,
+    pub wallpapers: Arc<Mutex<Wallpapers>>,
+    /// Draws the real Home instead of a plain one.
+    pub home: Option<DrawHome>,
 }
+
+/// Draws a Home with these modules.
+pub type DrawHome = Box<dyn FnMut(&mut Ui, &[&'static Kind], &mut Requests)>;
 
 impl Program for Pretended {
     fn kinds(&self) -> &[&'static Kind] {
@@ -178,6 +183,10 @@ impl Program for Pretended {
         KINDS
     }
     fn home(&mut self, ui: &mut Ui, kiln: &mut Requests) {
+        let kinds = self.kinds().to_vec();
+        if let Some(home) = &mut self.home {
+            return home(ui, &kinds, kiln);
+        }
         egui::Frame::NONE.inner_margin(gap::L).show(ui, |ui| {
             ui.label("This is Home. Open a module:");
             ui.horizontal_wrapped(|ui| {
@@ -210,6 +219,6 @@ impl Program for Pretended {
 }
 
 /// Starts Kiln's window with the pretended modules and what it keeps in `folder`.
-pub fn start(ctx: &Context, folder: &std::path::Path, wallpapers: Arc<Mutex<Wallpapers>>) -> kiln_window::KilnWindow {
-    kiln_window::KilnWindow::start(ctx, kiln_settings::folders::Folders::inside(folder), Box::new(Pretended { wallpapers }))
+pub fn start(ctx: &Context, folder: &std::path::Path, pretended: Pretended) -> kiln_window::KilnWindow {
+    kiln_window::KilnWindow::start(ctx, kiln_settings::folders::Folders::inside(folder), Box::new(pretended))
 }

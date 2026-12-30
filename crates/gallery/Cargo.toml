@@ -24,4 +24,6 @@ kiln_work = { path = "../work" }
 [dev-dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
 egui_kittest = "0.38.1"
+kiln_home = { path = "../home" }
+semver = "1"
 tempfile = "3"

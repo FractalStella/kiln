@@ -1,0 +1,9 @@
+//! Home, the page that Kiln opens on: the modules, the user's projects and their recent files.
+pub mod arranged;
+mod home;
+mod modules;
+mod projects;
+mod tile;
+pub mod work;
+
+pub use home::Home;

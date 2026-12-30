@@ -183,6 +183,8 @@ pub struct Requests<'a> {
     pub file: Option<&'a Path>,
     /// It is drawn in a window of its own.
     pub own_window: bool,
+    /// For Home: the files that were open last, the newest first.
+    pub recent: &'a [PathBuf],
     asked: Vec<Request>,
     said: Vec<Said>,
 }
@@ -193,7 +195,7 @@ pub type Said = (Level, String, Option<String>);
 impl<'a> Requests<'a> {
     /// For what draws a module or Home.
     pub fn new(project: Option<&'a Project>, file: Option<&'a Path>, own_window: bool) -> Self {
-        Requests { project, file, own_window, asked: Vec::new(), said: Vec::new() }
+        Requests { project, file, own_window, recent: &[], asked: Vec::new(), said: Vec::new() }
     }
     /// Asks for something.
     pub fn ask(&mut self, request: Request) {

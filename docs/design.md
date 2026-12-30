@@ -242,6 +242,16 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - **Messages** are said with `Requests::say`, bottom right, one at a time: 4 seconds for what is done, 7 for a warning, 10 for an error. All stay on the page Messages, with their details to copy. A message never asks anything.
 - **A module in a window of its own** has the same keys, menu and questions there. Closing that window puts the module back.
 
+## Home
+`crates/home`.
+
+- **From the left**: the projects, then the modules and the recent files. In a narrow window the projects are below.
+- **A module is pinned, in the list, or hidden**, by a right click. Up to six are pinned; they open with Ctrl+1 to Ctrl+6 and are dragged to another place. A hidden one stays in the search and in a closed list below the modules. There is no page to arrange them.
+- **Everything fits at 1366 by 768** without scrolling. Tiles are one row high, and nothing on the page is bigger.
+- **Letters typed on Home** begin a search.
+- **A project shows its version of Kiln** only when it is another one: grey when older, in the warning colour when newer.
+- **Nothing is said before it is known**: the line of a tile stays empty until the files were counted.
+
 ## Wallpaper and pattern
 `crates/backdrop`. The program draws them; a module never does.
 

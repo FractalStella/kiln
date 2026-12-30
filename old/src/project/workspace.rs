@@ -30,35 +30,6 @@ impl Workspace {
     }
 }
 
-pub const MOST_FILES: usize = 5000;
-pub fn files(folder: &Path) -> Vec<(SystemTime, PathBuf, &'static suite::Module)> {
-    fn walk(dir: &Path, depth: u8, out: &mut Vec<(SystemTime, PathBuf, &'static suite::Module)>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with('.') || out.len() >= MOST_FILES {
-                continue;
-            }
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() {
-                if depth < 12 && !matches!(name.as_ref(), "addons" | "target" | "node_modules" | "build" | "export") {
-                    walk(&path, depth + 1, out);
-                }
-            } else if name != MARK
-                && let Some(module) = suite::module_for(&path)
-            {
-                out.push((entry.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH), path, module));
-            }
-        }
-    }
-    let mut out = vec![];
-    walk(folder, 0, &mut out);
-    out.sort_by(|a, b| b.0.cmp(&a.0));
-    out
-}
-
 pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
     let own = project.join("kiln").join("library").join(kind);
     if !own.exists() && shared.is_dir() {

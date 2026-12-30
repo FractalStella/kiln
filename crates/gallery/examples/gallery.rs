@@ -1,7 +1,10 @@
 //! The gallery in a window of its own: `cargo run -p kiln_gallery --example gallery`.
 use eframe::egui;
+use kiln_gallery::pretend::{DrawHome, Pretended, start as start_kiln};
 use kiln_gallery::{Gallery, Page};
+use kiln_home::Home;
 use kiln_project::project::Project;
+use kiln_settings::folders::Folders;
 use kiln_window::KilnWindow;
 
 /// The gallery, or all of Kiln's window with pretended modules in it.
@@ -30,7 +33,11 @@ fn main() -> eframe::Result {
         std::fs::create_dir_all(&folder)?;
         // All of Kiln's window, with modules that do nothing. What it remembers stays in that folder.
         if word == "kiln" {
-            return Ok(Box::new(App::Kiln(Box::new(kiln_gallery::pretend::start(&cc.egui_ctx, &folder.join("kiln"), Default::default())))));
+            let folder = folder.join("kiln");
+            let (mut home, _) = Home::open(Folders::inside(&folder), semver::Version::new(1, 0, 0));
+            let home: DrawHome = Box::new(move |ui, kinds, kiln| home.show(ui, kinds, |_| {}, kiln));
+            let pretended = Pretended { home: Some(home), ..Pretended::default() };
+            return Ok(Box::new(App::Kiln(Box::new(start_kiln(&cc.egui_ctx, &folder, pretended)))));
         }
         let mut gallery = Gallery::on(match word.as_str() {
             "panels" => Page::Panels,

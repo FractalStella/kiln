@@ -2,7 +2,8 @@
 use crate::module::Request;
 use crate::open::OpenId;
 use crate::window::KilnWindow;
-use egui::Context;
+use egui::{Context, Event};
+use kiln_commands::search::Search;
 use kiln_commands::{Fixed, hear, keys::is_recording};
 use kiln_controls::keyboard;
 
@@ -52,6 +53,14 @@ impl KilnWindow {
             return;
         }
         if self.over == place && (self.search.is_some() || self.page_of_messages) {
+            return;
+        }
+        if here.is_none()
+            && !keyboard::is_taken(ctx)
+            && let Some(typed) = typed(ctx)
+        {
+            self.search = Some(Search::with(typed));
+            self.over = place;
             return;
         }
         for (key, request) in DOES {
@@ -114,4 +123,17 @@ impl KilnWindow {
             }
         }
     }
+}
+
+/// Takes what was typed on Home, which begins a search. Not Space or a sign: those can be keys.
+fn typed(ctx: &Context) -> Option<String> {
+    ctx.input_mut(|i| {
+        let text = |event: &Event| if let Event::Text(text) = event { Some(text.clone()) } else { None };
+        let typed: String = i.events.iter().filter_map(text).collect();
+        let begins = typed.starts_with(char::is_alphanumeric);
+        if begins {
+            i.events.retain(|event| text(event).is_none());
+        }
+        begins.then_some(typed)
+    })
 }

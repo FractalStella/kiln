@@ -1,91 +1,8 @@
-// Home's Projects column, its To do cards and its recent files.
+// What is left of Home: its To do cards and the pictures of its recent files.
 use super::*;
 use crate::workspace::{Ask, rgb};
 
-const ROW_H: f32 = 36.0;
-
 impl Home {
-    /// The projects, and the ways into one. `fill`: it has the window's height, so the list scrolls
-    /// and the guide's button stays at the foot; under the page it simply follows.
-    pub(super) fn projects_column(&mut self, ui: &mut egui::Ui, fill: bool, acts: &mut Vec<Act>) {
-        let ws = &self.workspace;
-        let w = ui.available_width();
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("Projects").font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font())).color(theme::TEXT),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::theme::kit::menu_button(ui, "More", |ui| {
-                    ui.set_min_width(240.0);
-                    if let Some(a) = crate::workspace::menu_more(ui, ws) {
-                        acts.push(Act::Project(a));
-                    }
-                })
-                .response
-                .on_hover_text("Godot games, project settings and the default folder");
-            });
-        });
-        let list = ws.listed();
-        // Room for the three buttons and the guide's below the list.
-        let below = 4.0 * 32.0 + 16.0;
-        let rows = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
-            let on = ws.current.is_none();
-            if project_row(ui, w, theme::TEXT_MUTED, "No project", if on { "Open now" } else { "" }, on)
-                .on_hover_text("For quick one-off work. New files go into the general Kiln folder")
-                .clicked()
-            {
-                acts.push(Act::Project(Ask::Switch(None)));
-            }
-            for p in &list {
-                let on = ws.current.as_ref() == Some(&p.folder);
-                let side = if on {
-                    "Open now"
-                } else if p.pinned {
-                    "Pinned"
-                } else {
-                    ""
-                };
-                let resp = project_row(ui, w, rgb(p.colour), &p.about.name, side, on).on_hover_text(p.folder.display().to_string());
-                if resp.clicked() {
-                    acts.push(Act::Project(Ask::Switch(Some(p.folder.clone()))));
-                }
-                crate::ui::menu::right_click(&resp, |ui| {
-                    let (icon, label) = if p.pinned { ("unpin", "Unpin") } else { ("pin", "Pin to the front") };
-                    if crate::ui::menu::item(ui, icon, label).clicked() {
-                        acts.push(Act::Project(Ask::Pin(p.folder.clone())));
-                        ui.close();
-                    }
-                    if crate::ui::menu::item(ui, "gear", "Project settings…").clicked() {
-                        acts.push(Act::Project(Ask::Settings(p.folder.clone())));
-                        ui.close();
-                    }
-                });
-            }
-        };
-        if fill {
-            let room = (ui.available_height() - below).max(ROW_H * 2.0);
-            egui::ScrollArea::vertical().id_salt("home_projects").max_height(room).show(ui, |ui| rows(ui, acts));
-        } else {
-            rows(ui, acts);
-        }
-        ui.add_space(6.0);
-        for (icon, label, tip, ask) in [
-            ("plus", "New project", "Starts an empty project in the default folder", Ask::New),
-            ("open", "Open a folder", "Makes a folder of work you already have a project", Ask::AddFolder),
-            ("import", "Get from GitHub", "Copy a GitHub repository into a new project", Ask::FromGit),
-        ] {
-            if theme::btn_icon_wide(ui, icon, label, w).on_hover_text(tip).clicked() {
-                acts.push(Act::Project(ask));
-            }
-        }
-        if fill {
-            ui.add_space((ui.available_height() - 30.0).max(0.0));
-        }
-        if theme::btn_icon(ui, "help", "New to making games?").on_hover_text("Pick what you want to make and follow the steps").clicked() {
-            self.guide.open = true;
-        }
-    }
-
     /// One row of cards, two on a narrow page; "Show" picks which kinds appear.
     pub(super) fn todo_row(&mut self, ui: &mut egui::Ui, aw: f32, items: Vec<crate::overview::Item>, acts: &mut Vec<Act>) {
         let q = ui.painter().clone();
@@ -233,29 +150,4 @@ impl Home {
         }
         ui.add_space(10.0);
     }
-}
-
-/// A project's row: its colour, its name and, at the right end, whether it is open or pinned.
-fn project_row(ui: &mut egui::Ui, w: f32, colour: Color32, name: &str, side: &str, on: bool) -> egui::Response {
-    let (r, resp) = crate::theme::kit::hand_drawn_selected(ui, vec2(w, ROW_H), egui::Sense::click(), name, on);
-    let p = ui.painter();
-    if on || resp.hovered() || resp.has_focus() {
-        p.rect_filled(r, 6.0, theme::CONTROL);
-    }
-    let sw = Rect::from_min_size(pos2(r.left() + 8.0, r.center().y - 10.0), vec2(28.0, 20.0));
-    p.rect_filled(sw, 4.0, theme::a(colour, 170));
-    let small = egui::FontId::proportional(crate::theme::text::SMALL);
-    let side_w = if side.is_empty() { 0.0 } else { p.layout_no_wrap(side.to_string(), small.clone(), theme::TEXT_MUTED).size().x + 6.0 };
-    p.text(pos2(r.right() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, side, small, theme::TEXT_MUTED);
-    theme::text_fit(
-        p,
-        pos2(sw.right() + 10.0, r.center().y),
-        egui::Align2::LEFT_CENTER,
-        name,
-        egui::FontId::proportional(crate::theme::text::BODY),
-        theme::TEXT,
-        (r.right() - sw.right() - 18.0 - side_w).max(10.0),
-        true,
-    );
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

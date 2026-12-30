@@ -2124,6 +2124,7 @@ dependencies = [
  "kiln_commands",
  "kiln_controls",
  "kiln_gallery",
+ "kiln_home",
  "kiln_look",
  "kiln_pictures",
  "kiln_preferences",
@@ -2274,6 +2275,7 @@ dependencies = [
  "kiln_commands",
  "kiln_controls",
  "kiln_documents",
+ "kiln_home",
  "kiln_look",
  "kiln_panels",
  "kiln_project",
@@ -2282,6 +2284,7 @@ dependencies = [
  "kiln_undo",
  "kiln_window",
  "kiln_work",
+ "semver",
  "tempfile",
 ]
 
@@ -2314,6 +2317,27 @@ name = "kiln_godot_files"
 version = "0.0.0"
 dependencies = [
  "kiln_base",
+]
+
+[[package]]
+name = "kiln_home"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "kiln_base",
+ "kiln_commands",
+ "kiln_controls",
+ "kiln_documents",
+ "kiln_look",
+ "kiln_project",
+ "kiln_saving",
+ "kiln_settings",
+ "kiln_system",
+ "kiln_window",
+ "semver",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]

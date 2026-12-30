@@ -15,7 +15,7 @@ pub fn all(is_beta: bool) -> &'static [&'static Kind] {
 }
 
 /// Those that Home does not show: the top bar leads to the settings, and only the search and the help to the gallery.
-pub const HIDDEN: &[&str] = &["settings", "gallery"];
+pub const NOT_ON_HOME: &[&str] = &["settings", "gallery"];
 
 /// Every control of Kiln, to try. In betas only: a finished Kiln has no way to it.
 static GALLERY: Kind = Kind {
