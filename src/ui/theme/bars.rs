@@ -473,6 +473,8 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
                 ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)));
             grid.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
             body(&mut grid, columns);
+            #[cfg(test)]
+            probe("rail", id, full, vec![("buttons", grid.min_rect())]);
             ui.advance_cursor_after_rect(grid.min_rect());
         }
         let r = ui.min_rect();
