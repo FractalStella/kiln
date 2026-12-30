@@ -69,6 +69,10 @@ fn a_press_on_a_star_in_the_brushes_dock_makes_the_brush_a_favourite() {
     h.state_mut().0.show_panel("brushes");
     h.run_steps(4);
     let at = h.get_all_by_label("Star").next().expect("a star in the dock").rect().center();
+    for n in h.get_all_by_label("Star") {
+        eprintln!("DBG star {:?}", n.rect());
+    }
+    eprintln!("DBG at {at:?} mode {:?}", crate::ui::list_view::ListMode::default());
     let before = h.state().0.brushes.brush_shelf.favourites.len();
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(2);
