@@ -167,6 +167,8 @@ pub enum Request {
     Help,
     Settings,
     Messages,
+    /// Reads the user's settings again, after an import.
+    LookAgain,
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
     Quit,

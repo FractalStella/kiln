@@ -11,7 +11,7 @@ use kiln_preferences::about::About;
 use kiln_preferences::{Page, Preferences, SETTINGS};
 use kiln_saving::choose::answer_with;
 use kiln_settings::folders::Folders;
-use kiln_window::{Module, Requests};
+use kiln_window::{Module, Request, Requests};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -33,6 +33,10 @@ pub struct State {
     pub module: Option<Box<dyn Module>>,
     pub shared: Option<Arc<Preferences>>,
     pub trouble: Option<(String, String)>,
+    /// Another module is on the screen.
+    pub is_hidden: bool,
+    /// All that was asked for.
+    pub asked: Vec<Request>,
     /// All that was said, without details.
     pub said: Vec<String>,
 }
@@ -81,8 +85,16 @@ pub fn open_sized(folder: &Path, page: Page, size: Vec2) -> Settings {
             state.module = Some(module);
         }
         let mut kiln = Requests::new(None, None, false);
-        state.module.as_mut().unwrap().show(ui, &mut kiln);
-        state.said.extend(kiln.taken().1.into_iter().map(|(_, words, _)| words));
+        state.shared.as_ref().unwrap().go_on(ui.ctx(), &mut kiln);
+        let module = state.module.as_mut().unwrap();
+        if state.is_hidden {
+            module.hidden(ui.ctx(), &mut kiln)
+        } else {
+            module.show(ui, &mut kiln)
+        }
+        let (asked, said) = kiln.taken();
+        state.asked.extend(asked);
+        state.said.extend(said.into_iter().map(|(_, words, _)| words));
     };
     let harness = Harness::builder().with_size(size).with_step_dt(0.05).with_context_setup(kiln_look::apply);
     let mut settings = Settings { harness: harness.build_ui_state(draw, State::default()), folders, files };

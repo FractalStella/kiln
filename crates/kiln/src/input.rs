@@ -57,7 +57,7 @@ impl Input {
             waiting: HashMap::new(),
             over: None,
             files: channel(),
-            folder: folders.cache.join("dropped"),
+            folder: folders.cache.join(brought::FOLDER),
             failures: vec![],
             is_watched: false,
         }

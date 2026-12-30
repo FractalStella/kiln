@@ -14,7 +14,7 @@ use std::io::{ErrorKind, Result};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use kiln_base::files::copy_folder;
+use kiln_base::files::{copy_folder, size_of};
 use walkdir::WalkDir;
 
 use crate::project::Project;
@@ -100,7 +100,7 @@ impl Project {
         for (n, (made, folder)) in copies.into_iter().enumerate() {
             // A clock that was set back makes a copy look as if it came from the future: it counts as new.
             let age = SystemTime::now().duration_since(made).unwrap_or_default();
-            let size = size(&folder);
+            let size = size_of(&folder);
             // The newest one stays even when it alone is over the limit: it may be the only copy of what was deleted.
             let is_too_much = kept + size > MOST && age > NEW && n > 0;
             if age > KEPT || is_too_much {
@@ -157,10 +157,4 @@ impl Project {
 fn made_at(folder: &Path) -> Option<SystemTime> {
     let time = folder.file_name()?.to_str()?.strip_prefix(COPY)?.parse().ok()?;
     UNIX_EPOCH.checked_add(Duration::from_millis(time))
-}
-
-/// The bytes that a folder takes.
-fn size(folder: &Path) -> u64 {
-    let files = WalkDir::new(folder).into_iter().flatten().filter(|file| file.file_type().is_file());
-    files.filter_map(|file| file.metadata().ok()).map(|file| file.len()).sum()
 }

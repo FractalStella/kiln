@@ -104,6 +104,9 @@ fn download(address: &str) -> Result<Vec<u8>, Failure> {
     fs::read(file).map_err(|e| why(&e))
 }
 
+/// The folder for it in the cache. Kiln cannot make it again: only [`tidy`] deletes there.
+pub const FOLDER: &str = "dropped";
+
 /// Deletes what was saved in `folder` longer ago than `kept`.
 pub fn tidy(folder: &Path, kept: Duration) {
     let Ok(folders) = fs::read_dir(folder) else { return };

@@ -5,7 +5,7 @@ use std::io::{Error, ErrorKind, Result, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use tempfile::NamedTempFile;
+use tempfile::{NamedTempFile, TempDir};
 use walkdir::{DirEntry, WalkDir};
 
 /// The end of the name of a file that is still being written. A crash can leave one behind.
@@ -94,6 +94,37 @@ pub fn edit_text(path: impl AsRef<Path>, change: impl FnOnce(&str) -> String) ->
         return Ok(false);
     }
     save_file(path, new).map(|()| true)
+}
+
+/// The start of the name of a folder where Kiln prepares or deletes something. A crash can leave one behind.
+pub const WORK: &str = ".work-";
+/// A folder like that which is older was left by a Kiln that was stopped.
+const LEFT_BEHIND: Duration = Duration::from_secs(24 * 3600);
+
+/// Makes a folder in `folder` to prepare something in, on the same disk as where it will be. It goes when the result is
+/// dropped. Those that were left behind go too.
+pub fn work_folder(folder: &Path) -> Result<TempDir> {
+    for entry in fs::read_dir(folder)?.flatten() {
+        let is_old = written_at(&entry.path()).and_then(|at| at.elapsed().ok()).is_some_and(|age| age > LEFT_BEHIND);
+        if is_old && entry.file_name().to_string_lossy().starts_with(WORK) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    tempfile::Builder::new().prefix(WORK).tempdir_in(folder)
+}
+
+/// Deletes a file or a folder. Either all of it is gone, or on an error nothing: Windows lets nobody delete what is in use. A
+/// link goes itself, never what it points at.
+pub fn delete_whole(path: &Path) -> Result<()> {
+    let work = work_folder(path.parent().ok_or(ErrorKind::InvalidInput)?)?;
+    // What is left when something still holds a file of it goes with a later `work_folder`.
+    fs::rename(path, work.path().join("old"))
+}
+
+/// The bytes that a file takes, or a folder with all that is in it. What a link points at is not counted.
+pub fn size_of(path: &Path) -> u64 {
+    let files = WalkDir::new(path).into_iter().flatten().filter(|file| file.file_type().is_file());
+    files.filter_map(|file| file.metadata().ok()).map(|file| file.len()).sum()
 }
 
 /// Lists the files in a folder and its subfolders, sorted by name. `skip` gets the name of each file and folder and says

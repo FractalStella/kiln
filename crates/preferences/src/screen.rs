@@ -1,6 +1,6 @@
 //! The screen: the list of pages at the left, the picked one beside it.
 use crate::{Page, Preferences, about, computer, interface, storage, yours};
-use egui::{CentralPanel, Frame, Key, Label, Rangef, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder};
+use egui::{CentralPanel, Context, Frame, Key, Label, Rangef, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder};
 use kiln_commands::change::ChangeKeys;
 use kiln_commands::{Action, ActionList};
 use kiln_controls::{DropDown, Field, choice};
@@ -64,15 +64,14 @@ impl Screen {
         if self.page != page {
             self.page = page;
             self.keys = ChangeKeys::default();
-            self.computer = computer::Computer::default();
+            self.computer.leave();
+            self.yours.leave();
             self.storage.leave();
         }
     }
 
     /// The title, the search and the names of the pages.
     fn list(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Settings").size(text::HEADING).color(TEXT));
-        ui.add_space(gap::S);
         let field = Field::search(&mut self.typed, "Search settings").width(f32::INFINITY).show(ui);
         let enter = field.lost_focus() && ui.input(|i| i.key_down(Key::Enter));
         ui.add_space(gap::S);
@@ -105,8 +104,8 @@ impl Screen {
             Page::Text => interface::text_page(ui, preferences, kiln),
             Page::Panels => interface::panels_page(ui, preferences, kiln),
             Page::Keys => self.keys.show(ui, preferences.modules()),
-            Page::Storage => self.storage.show(ui, &preferences.folders, kiln),
-            Page::Yours => self.yours.show(ui, preferences, kiln),
+            Page::Storage => self.storage.show(ui, preferences, kiln),
+            Page::Yours => self.yours.show(ui, preferences),
             Page::Computer => self.computer.show(ui, &preferences.folders.state, kiln),
             Page::About => self.about.show(ui, &preferences.about),
         }
@@ -134,6 +133,7 @@ impl Module for Screen {
             self.keys = ChangeKeys::of(of);
             self.typed.clear();
         }
+        self.yours.chosen(ui.ctx(), &preferences);
         CentralPanel::default().frame(Frame::NONE.fill(DOCK)).show(ui, |ui| {
             let mut room = ui.available_rect_before_wrap();
             let wide = room.width() >= LIST_FROM;
@@ -150,7 +150,7 @@ impl Module for Screen {
             ui.add_space(gap::L);
             column(ui, span, |ui| {
                 if wide {
-                    ui.add(Label::new(RichText::new(self.page.name()).size(text::HEADING).color(TEXT)));
+                    ui.add(Label::new(RichText::new(self.page.name()).size(text::TITLE).color(TEXT)));
                 } else {
                     let mut picked = self.page;
                     let list: Vec<_> = Page::all().map(|page| (page, page.name())).collect();
@@ -169,6 +169,10 @@ impl Module for Screen {
                 ui.add_space(gap::L);
             });
         });
+    }
+
+    fn hidden(&mut self, ctx: &Context, _kiln: &mut Requests) {
+        self.yours.chosen(ctx, &Preferences::of(ctx));
     }
 
     fn run(&mut self, action: &'static Action, _kiln: &mut Requests) {

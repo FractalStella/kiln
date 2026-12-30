@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{Error, ErrorKind, Result, Write, copy};
 use std::path::{Path, PathBuf};
 
-use kiln_base::files::{UNFINISHED, files_in, has_ext, save_json, save_with, slashed};
+use kiln_base::files::{UNFINISHED, WORK, files_in, has_ext, save_json, save_with, slashed};
 use kiln_base::text::file_name;
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
@@ -40,7 +40,7 @@ impl Folders {
         let is_whole = |file: &Path| has_ext(file, &["json"]) && !file.file_name().unwrap_or_default().to_string_lossy().contains(DAMAGED);
         let mut files = files_in(&self.settings, |_| false, is_whole);
         if with_library {
-            files.extend(files_in(&self.library, |name| name.ends_with(UNFINISHED), |file| file != zip));
+            files.extend(files_in(&self.library, |name| name.ends_with(UNFINISHED) || name.starts_with(WORK), |file| file != zip));
         }
         if files.is_empty() {
             return Err(Error::new(ErrorKind::NotFound, "There are no settings to export"));

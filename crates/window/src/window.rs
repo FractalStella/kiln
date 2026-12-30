@@ -48,6 +48,8 @@ pub trait Program {
     }
     /// Turns the settings to the keys of a module, or of all. They are shown next.
     fn turn_to_keys(&mut self, _of: Option<&'static str>) {}
+    /// Goes on with work of its own, in every frame.
+    fn go_on(&mut self, _ctx: &Context, _kiln: &mut Requests) {}
     /// Draws what is in the top bar only at times: new work of the team, an update. Laid out from the right.
     fn passing(&mut self, _ui: &mut Ui, _kiln: &mut Requests) {}
     /// The help texts of a module, or of Kiln itself.
@@ -195,6 +197,10 @@ impl KilnWindow {
     pub fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.finish_jobs(&ctx);
+        let mut kiln = Requests::new(self.project.as_ref(), None, false);
+        self.program.go_on(&ctx, &mut kiln);
+        let taken = kiln.taken();
+        self.answer(taken, &ctx, None);
         self.look_at_files(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.may_close {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -412,6 +418,11 @@ impl KilnWindow {
                 None => self.say(Level::Info, NO_SETTINGS),
             },
             Request::Messages => (self.page_of_messages, self.over) = (true, here),
+            Request::LookAgain => {
+                if let Some(Err(e)) = self.favourites.as_ref().map(Favourites::look_again) {
+                    self.fail("Your favourite modules could not be read", e.to_string());
+                }
+            }
             Request::Project(folder) => self.leave(Act::Project(folder), ctx),
             Request::Quit => self.leave(Act::Quit, ctx),
         }

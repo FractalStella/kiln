@@ -1,34 +1,21 @@
 //! The page "Your settings": taking them to another computer in a file, and back.
 use crate::Preferences;
+use crate::jobs::{Doing, Found};
 use egui::{Context, RichText, Ui};
 use kiln_base::text::count;
-use kiln_controls::{Answer, Button, Dialog, Property, Tick, section};
+use kiln_controls::{Answer, Button, Dialog, Property, Tick, dialog, section};
 use kiln_look::Icon;
 use kiln_look::colours::TEXT_SECONDARY;
 use kiln_saving::Asked;
 use kiln_saving::choose::Choose;
 use kiln_settings::export::Coming;
-use kiln_system::background::{self, Job};
-use kiln_window::{Level, Requests};
-use std::io::{Error, Result};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The name of a new file.
 const NAME: &str = "Kiln settings.zip";
 const BUSY: &str = "Wait until the current job is done";
 
-/// Work on the disk that is going on.
-enum Doing {
-    Export(PathBuf),
-    Look(PathBuf),
-    Import,
-    Undo,
-}
-
-/// What such work found, for `Look`.
-type Found = Vec<Coming>;
-
-/// A file that was looked into: the question whether to take it is open.
+/// The question whether to take what is in a file.
 struct Offer {
     file: PathBuf,
     coming: Found,
@@ -41,9 +28,10 @@ pub(crate) struct Yours {
     leave_library: bool,
     choosing_place: Option<Asked>,
     choosing_file: Option<Asked>,
-    job: Option<Job<Result<Found>>>,
-    doing: Option<Doing>,
     offer: Option<Offer>,
+    asks_undo: bool,
+    /// Whether there is an import to undo, and after how many jobs that was looked up.
+    can_undo: Option<(bool, u64)>,
 }
 
 /// How many files in an export are settings, or are the library, and how many of them replace one of the user.
@@ -53,97 +41,63 @@ fn counts(coming: &[Coming], library: bool) -> (usize, usize) {
 }
 
 impl Yours {
-    pub fn show(&mut self, ui: &mut Ui, preferences: &Preferences, kiln: &mut Requests) {
+    /// Another page is shown: what was asked on this one is forgotten.
+    pub fn leave(&mut self) {
+        (self.offer, self.asks_undo, self.can_undo) = (None, false, None);
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, preferences: &Preferences) {
         let ctx = ui.ctx().clone();
-        self.take(&ctx, preferences, kiln);
-        let free = self.job.is_none() && self.choosing_place.is_none() && self.choosing_file.is_none();
-        section::heading(ui, "Take them along");
-        let about = "Your choices, keys and favourites, for another computer. Nothing private is in the file";
-        Property::new("Save to a file").about(about).show(ui, |ui| {
-            if Button::new("Export…").with_icon(Icon::Export).on_if(free).why_off(BUSY).show(ui).clicked() {
-                self.choosing_place = Some(Choose::save("Export your settings", NAME).types("Kiln settings", &["zip"]).ask(&ctx));
-            }
+        let doing = preferences.doing();
+        let free = doing.is_none() && self.choosing_place.is_none() && self.choosing_file.is_none();
+        let ended = preferences.ended();
+        let can_undo = match self.can_undo {
+            Some((can, at)) if at == ended => can,
+            _ => preferences.folders.can_undo_import(),
+        };
+        self.can_undo = Some((can_undo, ended));
+
+        section::heading(ui, "Another computer");
+        Property::new("With your library").about("What you made or brought in for all projects. It can be large").show(ui, |ui| {
             let mut library = !self.leave_library;
-            Tick::new(&mut library, "With your library").tip("What you made or brought in for all projects. It can be large").show(ui);
+            Tick::new(&mut library, "With your library").bare().show(ui);
             self.leave_library = !library;
         });
-        Property::new("Bring from a file").about("Kiln shows what is in it first").show(ui, |ui| {
-            if Button::new("Import…").with_icon(Icon::Import).on_if(free).why_off(BUSY).show(ui).clicked() {
+        let about = "Your choices, keys and favourites. Nothing private is in the file";
+        Property::new("Save to a file").about(about).show(ui, |ui| {
+            let name = if matches!(doing, Some(Doing::Export(_))) { "Exporting…" } else { "Export…" };
+            if Button::new(name).with_icon(Icon::Export).on_if(free).why_off(BUSY).show(ui).clicked() {
+                self.choosing_place = Some(Choose::save("Export your settings", NAME).types("Kiln settings", &["zip"]).ask(&ctx));
+            }
+        });
+        Property::new("Import from a file").about("Kiln shows what is in it first").show(ui, |ui| {
+            let name = if matches!(doing, Some(Doing::Look(_) | Doing::Import)) { "Importing…" } else { "Import…" };
+            if Button::new(name).with_icon(Icon::Import).on_if(free).why_off(BUSY).show(ui).clicked() {
                 self.choosing_file = Some(Choose::file("Import settings").types("Kiln settings", &["zip"]).ask(&ctx));
             }
         });
-        if preferences.folders.can_undo_import() {
-            let about = "Your settings from before it come back. What you changed since then is lost";
-            Property::new("Undo the last import").about(about).show(ui, |ui| {
-                if Button::new("Undo import").with_icon(Icon::Undo).on_if(free).why_off(BUSY).show(ui).clicked() {
-                    self.start(&ctx, preferences, Doing::Undo, |folders| folders.undo_import().map(|()| vec![]));
-                }
-            });
+        Property::new("Undo the last import").about("Your settings from before it come back").show(ui, |ui| {
+            let name = if doing == Some(Doing::Undo) { "Undoing…" } else { "Undo import…" };
+            let why = if can_undo { BUSY } else { "There is no import to undo" };
+            self.asks_undo |= Button::new(name).with_icon(Icon::Undo).on_if(free && can_undo).why_off(why).show(ui).clicked();
+        });
+        if let Some((file, coming)) = preferences.found() {
+            self.offer = Some(Offer { file, coming, with_library: true });
         }
         self.ask(&ctx, preferences);
+        self.ask_undo(&ctx, preferences);
     }
 
-    /// Goes on when the user chose a file, or when work ended.
-    fn take(&mut self, ctx: &Context, preferences: &Preferences, kiln: &mut Requests) {
+    /// Goes on when the user chose a file, also while another page shows.
+    pub fn chosen(&mut self, ctx: &Context, preferences: &Preferences) {
         if let Some(file) = Asked::answer(&mut self.choosing_place).and_then(|files| files.into_iter().next()) {
-            let (to, with_library) = (file.clone(), !self.leave_library);
-            self.start(ctx, preferences, Doing::Export(file), move |folders| folders.export(&to, with_library).map(|()| vec![]));
+            let (folders, to, with_library) = (preferences.folders.clone(), file.clone(), !self.leave_library);
+            preferences.start(ctx, Doing::Export(file), move || folders.export(&to, with_library).map(|()| vec![]));
         }
         if let Some(file) = Asked::answer(&mut self.choosing_file).and_then(|files| files.into_iter().next()) {
-            let from = file.clone();
-            self.start(ctx, preferences, Doing::Look(file), move |folders| folders.look_into(&from));
+            let (folders, from) = (preferences.folders.clone(), file.clone());
+            preferences.start(ctx, Doing::Look(file), move || folders.look_into(&from));
         }
-        let Some(ended) = background::take(&mut self.job) else { return };
-        let ended = ended.unwrap_or_else(|| Err(Error::other("it broke off")));
-        let Some(doing) = self.doing.take() else { return };
-        let name = |file: &Path| file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        match (doing, ended) {
-            (Doing::Export(file), Ok(_)) => {
-                kiln.say_more(Level::Done, format!("Your settings are in {}", name(&file)), file.display().to_string());
-            }
-            (Doing::Look(file), Ok(coming)) => self.offer = Some(Offer { file, coming, with_library: true }),
-            (Doing::Import, Ok(_)) => self.changed(ctx, preferences, kiln, "The settings were imported"),
-            (Doing::Undo, Ok(_)) => self.changed(ctx, preferences, kiln, "The import was undone"),
-            (Doing::Export(_), Err(e)) => kiln.say_more(Level::Error, "Your settings were not exported", e.to_string()),
-            (Doing::Look(file), Err(e)) => {
-                kiln.say_more(Level::Error, format!("{} has no settings of Kiln, or is damaged", name(&file)), e.to_string());
-            }
-            (Doing::Import, Err(e)) => kiln.say_more(Level::Error, "The settings were not imported. Nothing changed", e.to_string()),
-            (Doing::Undo, Err(e)) => kiln.say_more(Level::Error, "The import could not be undone", e.to_string()),
-        }
-    }
-
-    /// Uses what is in the files now.
-    fn changed(&self, ctx: &Context, preferences: &Preferences, kiln: &mut Requests, words: &str) {
-        match preferences.look_again(ctx) {
-            Ok(damaged) if damaged.is_empty() => {
-                kiln.say(Level::Done, format!("{words}. Modules that are open use theirs when Kiln starts again"));
-            }
-            Ok(damaged) => {
-                let files: Vec<_> = damaged.iter().map(|file| file.display().to_string()).collect();
-                kiln.say_more(Level::Warning, format!("{words}, but a part could not be read"), files.join("\n"));
-            }
-            Err(e) => kiln.say_more(Level::Warning, format!("{words}. Start Kiln again to use them"), e.to_string()),
-        }
-    }
-
-    /// Works on a thread. Kiln waits for it before it closes.
-    fn start(
-        &mut self,
-        ctx: &Context,
-        preferences: &Preferences,
-        doing: Doing,
-        work: impl FnOnce(kiln_settings::folders::Folders) -> Result<Found> + Send + 'static,
-    ) {
-        let (wake, folders, stay) = (ctx.clone(), preferences.folders.clone(), background::stay_open());
-        self.doing = Some(doing);
-        self.job = Some(background::start(
-            move || wake.request_repaint(),
-            move || {
-                let _stay = stay;
-                work(folders)
-            },
-        ));
     }
 
     /// Shows what a file would bring, and imports it after a yes.
@@ -151,7 +105,11 @@ impl Yours {
         let Some(mut offer) = self.offer.take() else { return };
         let ((settings, replaced), (library, library_replaced)) = (counts(&offer.coming, false), counts(&offer.coming, true));
         let line = |ui: &mut Ui, all: usize, there: usize, what: &str| {
-            let replaces = if there == 0 { "none replaces yours".to_owned() } else { format!("{there} replace yours") };
+            let replaces = match there {
+                0 => "none replaces yours".to_owned(),
+                1 => "1 replaces yours".to_owned(),
+                _ => format!("{there} replace yours"),
+            };
             ui.label(RichText::new(format!("{}, {replaces}.", count(all, what))).color(TEXT_SECONDARY));
         };
         let answer = Dialog::new("Import settings").main("Import").icon(Icon::Import).show(ctx, |ui, _| {
@@ -165,10 +123,27 @@ impl Yours {
         match answer {
             Answer::Waiting => self.offer = Some(offer),
             Answer::Main => {
-                let Offer { file, with_library, .. } = offer;
-                self.start(ctx, preferences, Doing::Import, move |folders| folders.import(&file, with_library).map(|()| vec![]));
+                let (Offer { file, with_library, .. }, folders) = (offer, preferences.folders.clone());
+                preferences.start(ctx, Doing::Import, move || folders.import(&file, with_library).map(|()| vec![]));
             }
             _ => {}
         }
+    }
+
+    /// Asks before an import is undone.
+    fn ask_undo(&mut self, ctx: &Context, preferences: &Preferences) {
+        if !self.asks_undo {
+            return;
+        }
+        let question = "Settings and library go back to how they were before the import. What you changed since then is lost.";
+        match dialog::confirm(ctx, "Undo the last import?", question, Icon::Undo, "Undo import") {
+            Answer::Waiting => return,
+            Answer::Main => {
+                let folders = preferences.folders.clone();
+                preferences.start(ctx, Doing::Undo, move || folders.undo_import().map(|()| vec![]));
+            }
+            _ => {}
+        }
+        self.asks_undo = false;
     }
 }

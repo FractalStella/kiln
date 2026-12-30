@@ -37,6 +37,8 @@ fn settings_go_to_another_computer_and_can_go_back() {
     save_file(mine.settings.join("paint (damaged 1).json"), "{").unwrap();
     save_file(mine.settings.join("code.json"), "{}").unwrap();
     save_file(mine.library.join("brushes/ink é.kbrush"), "ink").unwrap();
+    // What a Kiln that was stopped was deleting.
+    save_file(mine.library.join("brushes/.work-1/old"), "gone").unwrap();
     save_file(mine.state.join("me.json"), "{\"email\": \"a@x\"}").unwrap();
     let file = |project| Group { kind: "file", project };
     let forge = |folders| Favourites::open(folders, "forge").unwrap().value;

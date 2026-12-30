@@ -3,7 +3,7 @@ mod common;
 
 use common::open;
 use kiln_preferences::Page;
-use kiln_preferences::storage::{Goes, Shelf, bar_parts, count_all, delete};
+use kiln_preferences::storage::{Goes, Shelf, bar_parts, count_all};
 use kiln_settings::folders::Folders;
 use std::fs;
 use std::path::Path;
@@ -26,6 +26,7 @@ fn filled(folder: &Path) -> Folders {
     put(&folders.tools.join("git/2.0/.kiln-download"), 1);
     put(&folders.tools.join("git/mine/git"), 100);
     put(&folders.cache.join("previews/a"), 70);
+    put(&folders.cache.join("dropped/1/photo"), 9);
     folders
 }
 
@@ -43,7 +44,7 @@ fn sizes_add_up_and_the_largest_comes_first() {
     // A folder that Kiln did not download is counted, and never offered.
     assert_eq!((shelf(&all, "Downloaded programs").bytes, things("Downloaded programs")), (401, vec![("git 2.0", 301)]));
     assert_eq!(shelf(&all, "Quick copies").bytes, 70);
-    for name in ["Your projects", "Your settings", "Notes for this computer"] {
+    for name in ["Your projects", "Choices and favourites", "Notes for this computer"] {
         assert!(shelf(&all, name).goes == Goes::Nothing && things(name).is_empty(), "{name} is not to be removed here");
     }
 }
@@ -57,19 +58,9 @@ fn a_kiln_that_kept_nothing_yet_counts_nothing() {
     assert!(all.iter().filter(|shelf| shelf.folder != folders.state).all(|shelf| shelf.bytes == 0 && shelf.things.is_empty()));
 }
 
-#[test]
-fn deleting_takes_that_thing_and_nothing_else() {
-    let folder = tempfile::tempdir().unwrap();
-    let brushes = filled(folder.path()).library.join("brushes");
-    delete(&brushes.join("pack")).unwrap();
-    assert!(!brushes.join("pack").exists() && brushes.join("b").is_file());
-    delete(&brushes.join("b")).unwrap();
-    assert!(!brushes.join("b").exists() && delete(&brushes.join("b")).is_err());
-}
-
 #[cfg(unix)]
 #[test]
-fn what_a_link_points_at_is_neither_counted_nor_deleted() {
+fn what_a_link_points_at_is_neither_counted_nor_emptied() {
     let folder = tempfile::tempdir().unwrap();
     let folders = filled(folder.path());
     let outside = folder.path().join("outside");
@@ -78,10 +69,10 @@ fn what_a_link_points_at_is_neither_counted_nor_deleted() {
     std::os::unix::fs::symlink(&outside, folders.cache.join("link")).unwrap();
     let all = count_all(&folders);
     assert_eq!((shelf(&all, "Library").bytes, shelf(&all, "Quick copies").bytes), (1515, 70));
-    delete(&folders.library.join("brushes/link")).unwrap();
     kiln_preferences::storage::empty(&folders.cache).unwrap();
     assert!(outside.join("photo").is_file());
-    assert_eq!(fs::read_dir(&folders.cache).unwrap().count(), 0);
+    // What was dropped on Kiln is no copy.
+    assert!(fs::read_dir(&folders.cache).unwrap().count() == 1 && folders.cache.join("dropped/1/photo").is_file());
 }
 
 #[test]
@@ -97,8 +88,8 @@ fn something_goes_only_after_a_yes() {
     let folder = tempfile::tempdir().unwrap();
     let folders = filled(folder.path());
     let mut settings = open(&folder, Page::Storage);
-    settings.wait_for("Show 2 things");
-    settings.click("Show 2 things");
+    settings.wait_for("Show 2 items");
+    settings.click("Show 2 items");
     settings.click("Remove brushes: pack…");
     assert!(settings.shows("Remove brushes: pack?"));
     settings.click("Cancel");
@@ -107,8 +98,8 @@ fn something_goes_only_after_a_yes() {
     settings.click("Remove");
     settings.wait_said("brushes: pack was removed");
     assert!(!folders.library.join("brushes/pack").exists() && folders.library.join("brushes/b").exists());
-    settings.wait_for("Empty…");
-    settings.click("Empty…");
+    settings.wait("the new sizes", |settings| !settings.shows("Counting…"));
+    // Kiln makes these again, so it does not ask.
     settings.click("Empty");
     settings.wait_said("What was in the quick copies was removed");
     assert!(folders.cache.is_dir() && !folders.cache.join("previews").exists());
@@ -119,8 +110,8 @@ fn a_downloaded_program_goes_with_its_folder() {
     let folder = tempfile::tempdir().unwrap();
     let folders = filled(folder.path());
     let mut settings = open(&folder, Page::Storage);
-    settings.wait_for("Show 1 thing");
-    settings.click("Show 1 thing");
+    settings.wait_for("Show 1 item");
+    settings.click("Show 1 item");
     settings.click("Remove git 2.0…");
     settings.click("Remove");
     settings.wait_said("git 2.0 was removed");

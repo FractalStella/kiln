@@ -9,7 +9,7 @@ use kiln_look::Density;
 use kiln_panels::Fit;
 use kiln_preferences::{Interface, Page, SETTINGS};
 use kiln_project::people::{Person, me, set_me};
-use kiln_window::zoom;
+use kiln_window::{Request, zoom};
 
 #[test]
 fn every_page_has_a_place_in_the_list_and_an_action() {
@@ -97,6 +97,28 @@ fn a_damaged_file_is_kept_and_the_user_is_told() {
 }
 
 #[test]
+fn a_file_that_breaks_while_kiln_is_open_loses_no_choice() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut settings = open(&folder, Page::Text);
+    settings.click("Ligatures");
+    std::fs::write(folder.path().join("settings/interface.json"), "{ not json").unwrap();
+    settings.click("Large");
+    let wanted = Interface { density: Density::Large, ligatures: false, ..Interface::default() };
+    assert_eq!(open(&folder, Page::Text).preferences().interface(), wanted);
+}
+
+#[test]
+fn a_choice_that_cannot_be_saved_does_not_change() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut settings = open(&folder, Page::Text);
+    // A folder in the place of the file.
+    std::fs::create_dir_all(folder.path().join("settings/interface.json")).unwrap();
+    settings.click("Large");
+    settings.wait_said("This choice could not be saved");
+    assert_eq!(settings.preferences().interface(), Interface::default());
+}
+
+#[test]
 fn the_size_of_the_interface_changes_in_steps() {
     let folder = tempfile::tempdir().unwrap();
     let mut settings = open_sized(folder.path(), Page::Text, WIDE);
@@ -124,7 +146,7 @@ fn the_help_leads_to_the_keys_of_a_module() {
 }
 
 #[test]
-fn a_name_is_saved_when_it_is_whole_and_keeps_the_rest_of_the_person() {
+fn a_name_is_saved_while_it_is_typed_and_keeps_the_rest_of_the_person() {
     let folder = tempfile::tempdir().unwrap();
     let state = folder.path().join("state");
     let mut ada = Person::default();
@@ -132,12 +154,12 @@ fn a_name_is_saved_when_it_is_whole_and_keeps_the_rest_of_the_person() {
     set_me(&state, Some(&ada)).unwrap();
     let mut settings = open(&folder, Page::Computer);
     let saved = || me(&state).unwrap().value.unwrap();
-    assert!(!settings.shows("Use my git name"), "there is a name");
     settings.click("Your name");
     settings.key(Key::End);
-    settings.type_in(" L.");
-    assert_eq!(saved().name, "Ada");
-    settings.key(Key::Enter);
+    settings.type_in(" ");
+    settings.type_in("L.");
+    // Leaving at once loses nothing.
+    settings.click("Storage");
     assert_eq!((saved().name.as_str(), saved().github.as_str()), ("Ada L.", "ada"));
 }
 
@@ -181,17 +203,25 @@ fn an_import_changes_what_shows_and_can_be_undone() {
     let mut settings = open(&to, Page::Text);
     settings.click("Compact");
     settings.click("Your settings");
-    assert!(!settings.shows("Undo import"));
     *settings.files.lock().unwrap() = vec![zip];
     settings.click("Import…");
-    settings.wait_for("1 replace yours");
+    settings.wait_for("1 replaces yours");
     assert_eq!(settings.preferences().interface().density, Density::Compact, "nothing changed before the yes");
     settings.click("Import");
+    // It ends while another module is on the screen.
+    settings.harness.state_mut().is_hidden = true;
     settings.wait_said("The settings were imported");
+    assert_eq!(settings.harness.state().asked, [Request::LookAgain], "the window has settings too");
+    settings.harness.state_mut().is_hidden = false;
+    settings.steps();
     let ctx = settings.harness.ctx.clone();
     assert_eq!((settings.preferences().interface().density, Density::of(&ctx)), (Density::Large, Density::Large));
     assert!(Keys::of(&ctx).any_changed(settings.preferences().modules()[0].lists[0]));
     assert!(settings.folders.library.join("brushes/soft").is_file());
+    settings.click("Undo import…");
+    settings.click("Cancel");
+    assert_eq!(settings.preferences().interface().density, Density::Large);
+    settings.click("Undo import…");
     settings.click("Undo import");
     settings.wait_said("The import was undone");
     assert_eq!(Density::of(&ctx), Density::Compact);

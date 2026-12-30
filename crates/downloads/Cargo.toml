@@ -6,6 +6,7 @@ license-file = "../../LICENCE.md"
 publish = false
 
 [dependencies]
+kiln_base = { path = "../base" }
 flate2 = "1"
 kiln_system = { path = "../system" }
 lzma-rust2 = "0.27"
@@ -13,5 +14,4 @@ sha2 = "0.10"
 tar = "0.4"
 tempfile = "3"
 ureq = "3"
-walkdir = "3"
 zip = { version = "9", default-features = false, features = ["deflate"] }

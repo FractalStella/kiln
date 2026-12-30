@@ -50,6 +50,9 @@ impl Program for Kiln {
     fn turn_to_keys(&mut self, of: Option<&'static str>) {
         self.preferences.turn_to_keys(of);
     }
+    fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
+        self.preferences.go_on(ctx, kiln);
+    }
     fn topics(&self, kind: Option<&'static str>) -> Vec<Topic> {
         if kind.is_none() { Topic::read(include_str!("../assets/help.txt")) } else { vec![] }
     }

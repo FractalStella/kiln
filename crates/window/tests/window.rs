@@ -6,6 +6,8 @@ use egui::accesskit::Role;
 use egui::{Key, Modifiers, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use kiln_look::sizes::TOP_BAR;
+use kiln_settings::favourites::{Favourites, Group};
+use kiln_settings::folders::Folders;
 use kiln_window::{Level, Request};
 use std::fs;
 
@@ -641,4 +643,19 @@ fn a_message_is_seen_while_the_user_is_in_another_program() {
     kiln.harness.input_mut().viewports.remove(&panel);
     kiln.step();
     assert!(kiln.shows("Nor is that"));
+}
+
+#[test]
+fn favourites_that_were_imported_are_used_at_once() {
+    let at = tempfile::tempdir().unwrap();
+    let mut kiln = start(at.path(), LARGE);
+    let favourites = Favourites::open(&Folders::inside(at.path()), "kiln").unwrap().value;
+    favourites.set(Group { kind: "module", project: None }, "draw", true).unwrap();
+    kiln.ctrl(Key::K);
+    assert!(!kiln.shows("Remove from favourites"));
+    kiln.key(Modifiers::NONE, Key::Escape);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::LookAgain, &ctx);
+    kiln.ctrl(Key::K);
+    assert!(kiln.shows("Remove from favourites"));
 }

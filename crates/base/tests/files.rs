@@ -1,5 +1,5 @@
 use kiln_base::files::*;
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -211,4 +211,36 @@ fn the_time_of_a_file_is_when_it_was_saved() {
 fn a_path_is_written_the_same_on_every_system() {
     assert_eq!(slashed(&Path::new("art").join("hero.png")), "art/hero.png");
     assert_eq!(slashed(Path::new(r"C:\art\hero.png")), "C:/art/hero.png");
+}
+
+#[test]
+fn a_folder_or_a_file_is_deleted_whole_and_leaves_nothing_behind() {
+    let root = folder(&["a/b/c", "a/d", "e", "f"]);
+    delete_whole(&root.path().join("a")).unwrap();
+    delete_whole(&root.path().join("e")).unwrap();
+    assert!(delete_whole(&root.path().join("e")).is_err());
+    let left: Vec<_> = fs::read_dir(root.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(left, ["f"]);
+}
+
+#[test]
+fn a_work_folder_goes_by_itself_and_takes_old_ones_along() {
+    let root = folder(&[".work-old/a", ".work-new/a", "other/a"]);
+    let old = File::open(root.path().join(".work-old"));
+    let week = SystemTime::now() - Duration::from_secs(7 * 24 * 3600);
+    // Windows does not open folders this way, so there it is not old.
+    let is_old = old.and_then(|old| old.set_modified(week)).is_ok();
+    let work = work_folder(root.path()).unwrap();
+    assert!(work.path().is_dir() && work.path().parent() == Some(root.path()));
+    drop(work);
+    let there = |name: &str| root.path().join(name).exists();
+    assert!(there(".work-new") && there("other") && there(".work-old") != is_old);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2 + usize::from(!is_old));
+}
+
+#[test]
+fn the_size_of_a_folder_is_that_of_its_files() {
+    let root = folder(&["a/b", "a/c/dd"]);
+    assert_eq!((size_of(&root.path().join("a")), size_of(&root.path().join("a/b"))), (9, 3));
+    assert_eq!(size_of(&root.path().join("none")), 0);
 }

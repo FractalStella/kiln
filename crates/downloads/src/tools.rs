@@ -6,10 +6,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
+use kiln_base::files::{delete_whole, size_of, work_folder};
 use kiln_system::programs::{end_with_children, quiet_command};
-use walkdir::WalkDir;
 
 use crate::get::{Error, Progress, Result, Source, get};
 use crate::place::put_in_place;
@@ -22,10 +22,6 @@ const MARK: &str = ".kiln-download";
 const PATIENCE: Duration = Duration::from_secs(120);
 /// How long between two looks at it.
 const LOOK: Duration = Duration::from_millis(50);
-/// The start of the name of a folder where a download is prepared.
-const WORK: &str = ".work-";
-/// A folder like that which is older was left by a Kiln that was stopped.
-const LEFT_BEHIND: Duration = Duration::from_secs(24 * 3600);
 
 /// One version of a program that Kiln can download.
 #[derive(Clone, Debug, PartialEq)]
@@ -186,8 +182,7 @@ impl Tool {
         }
         let home = tools.join(&self.name);
         fs::create_dir_all(&home)?;
-        sweep(&home);
-        let work = tempfile::Builder::new().prefix(WORK).tempdir_in(&home)?;
+        let work = work_folder(&home)?;
         let (archive, new) = (work.path().join("archive"), work.path().join("new"));
         get(&self.source, &archive, progress)?;
         progress.unpack();
@@ -242,8 +237,7 @@ pub fn installed(tools: &Path, name: &str) -> Vec<Installed> {
     let mut found: Vec<Installed> = folders
         .filter_map(|folder| {
             let version = folder.file_name().into_string().ok().filter(|name| !name.starts_with('.'))?;
-            let files = WalkDir::new(folder.path()).into_iter().flatten().filter(|file| file.file_type().is_file());
-            Some(Installed { version, size: files.filter_map(|file| file.metadata().ok()).map(|file| file.len()).sum() })
+            Some(Installed { version, size: size_of(&folder.path()) })
         })
         .collect();
     found.sort_by(|a, b| a.version.cmp(&b.version));
@@ -257,10 +251,7 @@ pub fn delete(tools: &Path, name: &str, version: &str) -> Result<()> {
     if !installed(tools, name).iter().any(|found| found.version == version) {
         return Err(Error::Failed(format!("{name} {version} is not a download of Kiln's")));
     }
-    // What is left of it when something still holds a file goes with the next `sweep`.
-    let work = tempfile::Builder::new().prefix(WORK).tempdir_in(&home)?;
-    fs::rename(home.join(version), work.path().join("old"))?;
-    Ok(())
+    Ok(delete_whole(&home.join(version))?)
 }
 
 /// Starts a program to see that it works here.
@@ -286,16 +277,5 @@ fn works(program: &Path, argument: &str, progress: &Progress) -> Result<bool> {
             return progress.check().map(|()| false);
         }
         thread::sleep(LOOK);
-    }
-}
-
-/// Deletes what a Kiln that was stopped left behind.
-fn sweep(home: &Path) {
-    for folder in fs::read_dir(home).into_iter().flatten().flatten() {
-        let ours = folder.file_name().to_string_lossy().starts_with(WORK);
-        let made = folder.metadata().and_then(|folder| folder.modified()).unwrap_or(SystemTime::now());
-        if ours && made.elapsed().is_ok_and(|age| age > LEFT_BEHIND) {
-            let _ = fs::remove_dir_all(folder.path());
-        }
     }
 }

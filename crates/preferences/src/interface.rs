@@ -1,5 +1,6 @@
 //! The choices for the whole interface, and what the program tells the settings.
 use crate::about::About;
+use crate::jobs::Jobs;
 use egui::{Context, Id, Ui};
 use kiln_commands::help::Chapter;
 use kiln_commands::{Fixed, Keys};
@@ -8,11 +9,10 @@ use kiln_controls::{DropDown, Property, Tick, section};
 use kiln_look::{Density, Icon, fonts};
 use kiln_panels::Fit;
 use kiln_settings::folders::Folders;
-use kiln_settings::kept::{self, Loaded};
+use kiln_settings::kept::{Kept, Loaded};
 use kiln_window::{Level, Requests, zoom};
 use serde::{Deserialize, Serialize};
-use std::io::Result;
-use std::path::PathBuf;
+use std::io::{Error, Result};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The file in `settings/`.
@@ -52,22 +52,24 @@ pub struct Preferences {
     pub(crate) about: About,
     /// The modules, for the page with the keys.
     modules: Vec<Chapter>,
-    interface: Mutex<Interface>,
+    /// None when the file could not even be opened: the choices cannot be saved then.
+    interface: Option<Kept<Interface>>,
     /// The page with the keys was asked for: those of this module, or of all.
     keys_of: Mutex<Option<Option<&'static str>>>,
+    jobs: Mutex<Jobs>,
 }
 
 impl Preferences {
     /// Reads the choices, uses them, and lets the screen find them. `kiln_look::apply` comes first. The second value is what went
     /// wrong, in words and as the system said it.
     pub fn share(ctx: &Context, folders: Folders, about: About, modules: Vec<Chapter>) -> (Arc<Preferences>, Option<(String, String)>) {
-        let (interface, trouble) = match kept::load::<Interface>(&folders.settings.join(FILE)) {
-            Ok(Loaded { value, damaged: None }) => (value, None),
-            Ok(Loaded { value, damaged: Some(old) }) => (value, Some((damaged_words(), old.display().to_string()))),
-            Err(e) => (Interface::default(), Some(("Your choices for text and panels cannot be read".into(), e.to_string()))),
+        let (interface, trouble) = match Kept::<Interface>::open(folders.settings.join(FILE)) {
+            Ok(Loaded { value, damaged: None }) => (Some(value), None),
+            Ok(Loaded { value, damaged: Some(old) }) => (Some(value), Some((damaged_words(), old.display().to_string()))),
+            Err(e) => (None, Some(("Your choices for text and panels cannot be read".into(), e.to_string()))),
         };
-        interface.apply(Interface::default(), ctx);
-        let shared = Arc::new(Preferences { folders, about, modules, interface: Mutex::new(interface), keys_of: Mutex::default() });
+        let shared = Arc::new(Preferences { folders, about, modules, interface, keys_of: Mutex::default(), jobs: Mutex::default() });
+        shared.interface().apply(Interface::default(), ctx);
         ctx.data_mut(|d| d.insert_temp(Id::NULL, shared.clone()));
         (shared, trouble)
     }
@@ -94,25 +96,33 @@ impl Preferences {
 
     /// The choices in use.
     pub fn interface(&self) -> Interface {
-        *lock(&self.interface)
+        self.interface.as_ref().map(|kept| *kept.get()).unwrap_or_default()
     }
 
-    /// Changes a choice, uses it and saves it. When it cannot be saved it is still used until Kiln closes.
-    fn change(&self, ctx: &Context, change: impl Fn(&mut Interface)) -> Result<()> {
+    pub(crate) fn jobs(&self) -> MutexGuard<'_, Jobs> {
+        lock(&self.jobs)
+    }
+
+    /// Changes a choice, saves it and uses it. Nothing changes when it cannot be saved.
+    fn change(&self, ctx: &Context, change: impl FnOnce(&mut Interface)) -> Result<()> {
+        let kept = self.interface.as_ref().ok_or_else(|| Error::other(format!("{FILE} could not be read when Kiln started")))?;
+        let before = *kept.get();
+        kept.change(change)?;
+        kept.get().apply(before, ctx);
+        Ok(())
+    }
+
+    /// Reads again what this folder and the keys keep, after an import. Gives what could not be read: why, or where the damaged
+    /// file is now.
+    pub(crate) fn look_again(&self, ctx: &Context) -> Vec<String> {
         let before = self.interface();
-        let mut now = before;
-        change(&mut now);
-        *lock(&self.interface) = now;
-        now.apply(before, ctx);
-        kept::change(&self.folders.settings.join(FILE), change).map(|_| ())
-    }
-
-    /// Reads again what this folder and the keys keep, after an import. Gives where damaged files are now.
-    pub(crate) fn look_again(&self, ctx: &Context) -> Result<Vec<PathBuf>> {
-        let Loaded { value, damaged } = kept::load::<Interface>(&self.folders.settings.join(FILE))?;
-        let before = std::mem::replace(&mut *lock(&self.interface), value);
-        value.apply(before, ctx);
-        Ok(damaged.into_iter().chain(Keys::of(ctx).look_again()?).collect())
+        let read = [self.interface.as_ref().map_or(Ok(None), Kept::look_again), Keys::of(ctx).look_again()];
+        self.interface().apply(before, ctx);
+        let trouble = read.into_iter().filter_map(|read| match read {
+            Ok(damaged) => damaged.map(|file| file.display().to_string()),
+            Err(e) => Some(e.to_string()),
+        });
+        trouble.collect()
     }
 }
 
@@ -128,7 +138,7 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Says that a choice was not saved.
 fn say(result: Result<()>, kiln: &mut Requests) {
     if let Err(e) = result {
-        kiln.say_more(Level::Error, "This choice was not saved. Kiln uses it until it closes", e.to_string());
+        kiln.say_more(Level::Error, "This choice could not be saved, so nothing changed", e.to_string());
     }
 }
 
@@ -139,9 +149,9 @@ pub(crate) fn text_page(ui: &mut Ui, preferences: &Preferences, kiln: &mut Reque
     section::heading(ui, "Size");
     Property::new("Density").about("How close rows and controls stand").show(ui, |ui| {
         let list = [
-            Choice::icon(Density::Compact, Icon::RowsCompact, "Compact").tip("Tighter rows, so more fits on the screen"),
-            Choice::icon(Density::Comfortable, Icon::Rows, "Comfortable").tip("The usual room between things"),
-            Choice::icon(Density::Large, Icon::RowsLarge, "Large").tip("More room between things"),
+            Choice::new(Density::Compact, "Compact").with_icon(Icon::RowsCompact).tip("Tighter rows, so more fits on the screen"),
+            Choice::new(Density::Comfortable, "Comfortable").with_icon(Icon::Rows).tip("The usual room between things"),
+            Choice::new(Density::Large, "Large").with_icon(Icon::RowsLarge).tip("More room between things"),
         ];
         if choice::even_row(ui, &mut density, &list) {
             say(preferences.change(&ctx, |interface| interface.density = density), kiln);
@@ -171,7 +181,7 @@ pub(crate) fn panels_page(ui: &mut Ui, preferences: &Preferences, kiln: &mut Req
     let ctx = ui.ctx().clone();
     let mut fit = preferences.interface().fit;
     section::heading(ui, "Window");
-    Property::new("Panels in a small window").about(fit.tip()).show(ui, |ui| {
+    Property::new("Panels in a small window").about("What they do when there is little room").show(ui, |ui| {
         let list = Fit::ALL.map(|fit| Choice::new(fit, fit.name()).tip(fit.tip()));
         if choice::even_row(ui, &mut fit, &list) {
             say(preferences.change(&ctx, |interface| interface.fit = fit), kiln);

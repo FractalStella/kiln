@@ -57,10 +57,7 @@ impl Shown {
     pub fn show(&mut self, ui: &mut Ui, about: &About) {
         // The list is made with the program; a test checks that it can be read.
         let all = self.all.get_or_insert_with(|| about.parts().unwrap_or_default());
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} {}", about.name, about.version)).color(TEXT));
-            ui.label(RichText::new("Tools for making games.").color(TEXT_SECONDARY));
-        });
+        ui.label(RichText::new(format!("{} {}", about.name, about.version)).color(TEXT));
         section::heading(ui, "Made with");
         Field::search(&mut self.typed, "Find a part or a licence").width(NAMES.min(ui.available_width())).show(ui);
         ui.add_space(gap::S);

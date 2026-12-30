@@ -2236,13 +2236,13 @@ name = "kiln_downloads"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "kiln_base",
  "kiln_system",
  "lzma-rust2",
  "sha2 0.10.9",
  "tar",
  "tempfile",
  "ureq",
- "walkdir",
  "zip",
 ]
 
@@ -2368,7 +2368,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "walkdir",
 ]
 
 [[package]]
