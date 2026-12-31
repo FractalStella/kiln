@@ -63,6 +63,33 @@ impl Stack {
         self.move_many(live, &picked, self.active, Place::Into);
     }
 
+    /// Takes away the folders among `uids`, leaving what was in them where each one was. False when none is a folder.
+    pub fn ungroup(&mut self, live: &mut PixBuf, uids: &[u32]) -> bool {
+        let mut done = false;
+        for &uid in uids {
+            let Some(f) = self.index_of(uid).filter(|&f| self.list[f].folder && self.list.len() > 1) else { continue };
+            self.edit_mask(live, false);
+            if self.active == f {
+                // The top of what is in it, else the layer beside it.
+                self.switch(live, if f > 0 { f - 1 } else { f + 1 });
+            }
+            let up = self.list.remove(f).parent;
+            if self.active > f {
+                self.active -= 1;
+            }
+            for l in self.list.iter_mut().filter(|l| l.parent == uid) {
+                l.parent = up;
+            }
+            done = true;
+        }
+        if done {
+            self.tidy();
+            live.dirty = Some(live.full());
+            live.version += 1;
+        }
+        done
+    }
+
     /// Deletes the picked layers (a folder with what is in it). Something always stays, and Bring back returns all
     /// of them at once.
     pub fn remove_many(&mut self, live: &mut PixBuf, uids: &[u32]) {

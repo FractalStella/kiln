@@ -1,5 +1,5 @@
 //! The menu of a layer: right click on its row, and the Layer menu of the menu bar.
-use super::super::actions::{MERGE_DOWN, keys, menu_label};
+use super::super::actions::{GROUP_NODES, MERGE_DOWN, UNGROUP, keys, menu_label};
 use super::super::adjust::{CORRECTIONS, Kind};
 use super::super::{Doc, Paint, lasso, layers};
 use super::{FOLLOWS, for_picks, rename_layer, targets};
@@ -25,6 +25,7 @@ pub(super) enum Menu {
     Effects,
     ApplyEffects,
     Group,
+    Ungroup,
     Duplicate,
     Rename,
     Clip,
@@ -152,7 +153,10 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if f.kind == LayerKind::Linked {
             item(ui, true, "", "pixels", "Rasterize linked layer", Menu::Rasterize);
         }
-        item(ui, true, "", "folder", &for_picks("Group", f.picks, what), Menu::Group);
+        item(ui, true, "", "folder", &format!("{}   {}", for_picks("Group", f.picks, what), keys(&GROUP_NODES)), Menu::Group);
+        if folder {
+            item(ui, true, "", "layers", &format!("Ungroup folder   {}", keys(&UNGROUP)), Menu::Ungroup);
+        }
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
         item(ui, true, "", "rename", "Rename", Menu::Rename);
         ui.separator();
@@ -240,6 +244,25 @@ impl Paint {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             Self::touch_all(d);
         }
+    }
+
+    /// Ctrl+G and Ctrl+Shift+G: the picked layers into a new folder, or the picked folders taken apart; with no
+    /// picks, the current one.
+    pub(in super::super) fn group_layers(&mut self, d: &mut Doc, group: bool) {
+        let mut picked = self.picked(d);
+        if picked.is_empty() {
+            picked.push(d.stack.list[d.stack.active].uid);
+        }
+        self.settle(d);
+        d.stack.edit_mask(&mut d.buf, false);
+        if group {
+            d.stack.group(&mut d.buf, &picked);
+        } else if !d.stack.ungroup(&mut d.buf, &picked) {
+            self.status = "Not ungrouped: pick a folder".into();
+            return;
+        }
+        self.layer_list.layer_marks.clear();
+        Self::touch_all(d);
     }
 
     /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.
@@ -337,6 +360,9 @@ impl Paint {
             Menu::Group => {
                 d.stack.edit_mask(&mut d.buf, false);
                 d.stack.group(&mut d.buf, &picked)
+            }
+            Menu::Ungroup => {
+                d.stack.ungroup(&mut d.buf, &picked);
             }
             Menu::Clip => d.stack.list[k].clipped = !d.stack.list[k].clipped,
             Menu::Lock => d.stack.list[k].lock_pixels = !d.stack.list[k].lock_pixels,
