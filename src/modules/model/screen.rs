@@ -106,7 +106,6 @@ type Counted = (u64, Selection, Vec<bars::Fact>);
 
 pub struct Modelling {
     work: Work,
-    /// Tells the scene that is open from any other, for what comes back from Paint.
     view: view::View,
     tool: Tool,
     held: Option<hold::Holding>,

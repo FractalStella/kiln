@@ -35,6 +35,17 @@ impl Shares {
     fn kin(&mut self, uid: u32) -> Kin {
         *self.kin.entry(uid).or_insert_with(|| NEXT_KIN.fetch_add(1, Ordering::Relaxed))
     }
+    /// Gives every layer a name of its own: a deleted one can come back while another has taken its name.
+    fn name(&mut self, list: &[Layer]) {
+        let mut used = HashSet::new();
+        for l in list {
+            let kin = self.kin(l.uid);
+            if !used.insert(kin) {
+                self.kin.remove(&l.uid);
+                used.insert(self.kin(l.uid));
+            }
+        }
+    }
     fn order_of(&mut self, list: &[Layer]) -> Order {
         list.iter().map(|l| (self.kin(l.uid), if l.parent == 0 { 0 } else { self.kin(l.parent) })).collect()
     }
@@ -47,6 +58,21 @@ struct Sent {
     is_painted: bool,
     /// There when it was painted, and always in a copy of the whole.
     layer: Option<Layer>,
+}
+
+/// Whether layers that are in both orders changed places, or went into other folders. New and deleted ones do not count.
+fn has_moves(was: &Order, is: &Order) -> bool {
+    let gone = |kin: Kin| !is.iter().any(|(k, _)| *k == kin);
+    let was = was.iter().filter(|(k, _)| !gone(*k)).map(|(k, p)| (*k, folder_that(was, *p, |kin| !gone(kin))));
+    let old: HashSet<Kin> = was.clone().map(|(k, _)| k).collect();
+    !was.eq(is.iter().copied().filter(|(k, _)| old.contains(k)))
+}
+/// `parent`, or the nearest folder around it that `stays`.
+fn folder_that(order: &Order, mut parent: Kin, stays: impl Fn(Kin) -> bool) -> Kin {
+    while parent != 0 && !stays(parent) {
+        parent = order.iter().find(|(k, _)| *k == parent).map_or(0, |(_, p)| *p);
+    }
+    parent
 }
 
 /// A canvas's layers for the other canvas, without their undo.
@@ -67,7 +93,7 @@ impl Copied {
     }
     /// Whether anything changed since the canvases last spoke.
     pub fn is_news(&self) -> bool {
-        self.is_moved || self.is_blend_new || self.layers.iter().any(|l| l.is_set || l.is_painted)
+        self.is_moved || self.is_blend_new || !self.gone.is_empty() || self.layers.iter().any(|l| l.is_set || l.is_painted)
     }
     /// Takes in what an `older` one says that was never read.
     pub fn after(mut self, older: Copied) -> Copied {
@@ -77,6 +103,9 @@ impl Copied {
             l.is_set |= was.is_set;
             if !l.is_painted && was.is_painted {
                 (l.is_painted, l.layer) = (true, was.layer);
+                if let Some(layer) = &mut l.layer {
+                    set(layer, &l.settings);
+                }
             }
         }
         self.gone.extend(older.gone);
@@ -110,6 +139,8 @@ impl Copied {
 pub struct Taken {
     /// Which new layer took the place of which: the old number, then the new one.
     pub replaced: Vec<(u32, u32)>,
+    /// Which new layer is one that was deleted here, by their numbers.
+    pub returned: Vec<(u32, u32)>,
     /// One of them was painted on here too: only undo has that now.
     pub is_clash: bool,
 }
@@ -146,13 +177,8 @@ fn fits(out: &Order, at: usize, parent: Kin) -> bool {
 /// `base`, with what only `other` has where it stood there.
 fn joined(base: &Order, other: &Order, stays: impl Fn(Kin) -> bool) -> Order {
     // What was in a folder that is gone is in the one around it.
-    let folder_of = |kin: Kin| base.iter().chain(other).find(|(k, _)| *k == kin).map_or(0, |(_, p)| *p);
-    let place = |(kin, mut parent): (Kin, Kin)| {
-        while parent != 0 && !stays(parent) {
-            parent = folder_of(parent);
-        }
-        (kin, parent)
-    };
+    let both: Order = base.iter().chain(other).copied().collect();
+    let place = |(kin, parent): (Kin, Kin)| (kin, folder_that(&both, parent, &stays));
     let mut out: Order = base.iter().copied().filter(|(k, _)| stays(*k)).map(place).collect();
     let extra: HashSet<Kin> = other.iter().map(|(k, _)| *k).filter(|k| stays(*k) && !out.iter().any(|(o, _)| o == k)).collect();
     let mut at = 0;
@@ -161,11 +187,21 @@ fn joined(base: &Order, other: &Order, stays: impl Fn(Kin) -> bool) -> Order {
             at = out.iter().position(|(k, _)| *k == kin).map_or(at, |i| i + 1);
             continue;
         }
-        let is_at_home = extra.contains(&parent) || (parent != 0 && fits(&out, at, parent));
-        // Else beside what is under it.
-        let beside = || out[..at].iter().rev().find(|(k, _)| !extra.contains(k)).map_or(0, |(_, p)| *p);
-        let parent = if is_at_home { parent } else { beside() };
-        out.insert(at, (kin, parent));
+        let mut place = parent;
+        if !extra.contains(&parent) && (parent == 0 || !fits(&out, at, parent)) {
+            // Over the folder that what is under it went into, or else beside that.
+            let index = |kin: Kin| out.iter().position(|(k, _)| *k == kin);
+            let under = out[..at].iter().rposition(|(k, _)| !extra.contains(k));
+            let mut around = under;
+            while let Some(i) = around.filter(|i| out[*i].1 != parent) {
+                around = index(out[i].1);
+            }
+            match around {
+                Some(i) => at = at.max(i + 1),
+                None => place = under.map_or(0, |i| out[i].1),
+            }
+        }
+        out.insert(at, (kin, place));
         at += 1;
     }
     out
@@ -183,6 +219,7 @@ impl Stack {
         copy
     }
     fn states(&self, live: &PixBuf, shares: &mut Shares) -> HashMap<Kin, State> {
+        shares.name(&self.list);
         let state = |(k, l): (usize, &Layer)| {
             // Its numbers are this canvas's own, and its place is in the order.
             let settings = Meta { uid: 0, parent: 0, mask_id: 0, ..Meta::of(l) };
@@ -209,7 +246,7 @@ impl Stack {
         };
         let out = Copied {
             layers: order.iter().enumerate().map(sent).collect(),
-            is_moved: order != shares.order,
+            is_moved: has_moves(&shares.order, &order),
             gone: shares.order.iter().map(|(k, _)| *k).filter(|k| !now.contains_key(k)).collect(),
             order: order.clone(),
             active: self.active,
@@ -237,7 +274,6 @@ impl Stack {
         }
         let here = self.states(live, shares);
         let order = shares.order_of(&self.list);
-        let was_moved = order != shares.order;
         let is_painted_here = |shares: &Shares, kin: Kin| shares.seen.get(&kin).map(|was| was.pixels) != here.get(&kin).map(|is| is.pixels);
         let current = order[self.active].0;
         self.list[self.active].buf = Some(std::mem::replace(live, PixBuf::new(1, 1, vec![0; 4])));
@@ -267,6 +303,8 @@ impl Stack {
                 (None, Some(mut new)) => {
                     self.next += 1;
                     new.uid = self.next;
+                    let old = shares.kin.iter().filter(|(_, k)| **k == kin).map(|(uid, _)| *uid).max();
+                    taken.returned.extend(old.map(|old| (old, new.uid)));
                     new
                 }
                 // Deleted here, and not touched there.
@@ -291,6 +329,7 @@ impl Stack {
             layer.parent = uids.get(parent).copied().unwrap_or(0);
             self.list.push(layer);
         }
+        self.tidy();
         self.limbo.extend(mine.into_values());
         let at = to.iter().position(|(k, _)| *k == current);
         self.active = at.unwrap_or(from.active).min(self.list.len() - 1);
@@ -316,16 +355,9 @@ impl Stack {
                 _ => {}
             }
         }
-        if was_moved {
-            shares.order.retain(|(k, _)| !from.gone.contains(k));
-            let came = to
-                .into_iter()
-                .filter(|(k, _)| heard.get(k).is_some_and(|(set, painted)| *set || *painted) && !shares.order.iter().any(|(o, _)| o == k));
-            let came: Order = came.collect();
-            shares.order.extend(came);
-        } else {
-            shares.order = to;
-        }
+        // The other canvas has these, in this order.
+        shares.seen.retain(|kin, _| from.order.iter().any(|(k, _)| k == kin));
+        shares.order = from.order;
         Some(taken)
     }
 }

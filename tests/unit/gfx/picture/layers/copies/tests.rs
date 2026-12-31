@@ -59,7 +59,7 @@ fn what_changed_elsewhere_comes_back_as_one_step_and_the_rest_stays() {
     let taken = send(&mut there, &mut here).unwrap();
     assert_eq!(here.0.at(), at + 1);
     assert_eq!((here.0.list.len(), here.0.list[0].uid), (4, own[0]));
-    assert_eq!(taken, Taken { replaced: vec![(own[1], here.0.list[1].uid)], is_clash: false });
+    assert_eq!(taken, Taken { replaced: vec![(own[1], here.0.list[1].uid)], ..Taken::default() });
     assert_eq!(here.0.flat(&here.1), there.0.flat(&there.1));
     let folder = here.0.list.iter().find(|l| l.folder).unwrap().uid;
     assert_eq!(here.0.list.iter().filter(|l| l.parent == folder).count(), 1);
@@ -141,9 +141,57 @@ fn what_was_never_read_is_sent_again() {
 fn an_extra_layer_never_splits_a_folder() {
     // 9 stood between 1 and 2; now those are in folder 5.
     let base = vec![(1, 5), (2, 5), (5, 0)];
-    assert_eq!(joined(&base, &vec![(1, 0), (9, 0), (2, 0)], |_| true), [(1, 5), (9, 5), (2, 5), (5, 0)]);
+    assert_eq!(joined(&base, &vec![(1, 0), (9, 0), (2, 0)], |_| true), [(1, 5), (2, 5), (5, 0), (9, 0)]);
     // At the bottom of its own folder it stays in it.
     assert_eq!(joined(&base, &vec![(9, 5), (1, 5), (2, 5), (5, 0)], |_| true)[0], (9, 5));
     // The folder is gone.
     assert_eq!(joined(&base, &vec![], |k| k != 5), [(1, 0), (2, 0)]);
+}
+
+#[test]
+fn a_new_layer_there_leaves_the_order_here() {
+    let (mut here, mut there) = both();
+    // Here the two are in a folder, and there a third one comes on top.
+    here.0.add_folder(&mut here.1);
+    let folder = here.0.list[2].uid;
+    (here.0.list[0].parent, here.0.list[1].parent) = (folder, folder);
+    here.0.track(true);
+    there.0.add(&mut there.1, Some(vec![30; 8]), None);
+    send(&mut there, &mut here);
+    assert_eq!(here.0.list.iter().filter(|l| l.parent == folder).count(), if here.0.list[2].uid == folder { 2 } else { 3 });
+    assert_eq!((here.0.list[0].parent, here.0.list[1].parent), (folder, folder));
+    send(&mut here, &mut there);
+    assert_eq!(here.0.flat(&here.1), there.0.flat(&there.1));
+    assert_eq!(here.0.list.len(), there.0.list.len());
+}
+
+#[test]
+fn a_deletion_that_was_undone_brings_the_layer_back_there_too() {
+    let (mut here, mut there) = both();
+    there.0.switch(&mut there.1, 1);
+    there.0.remove(&mut there.1);
+    there.0.track(true);
+    send(&mut there, &mut here);
+    here.0.undo(&mut here.1);
+    assert_eq!(colours(&here.0, &here.1), [10, 20]);
+    send(&mut here, &mut there);
+    assert_eq!(colours(&there.0, &there.1), [10, 20]);
+}
+
+#[test]
+fn a_deleted_layer_and_the_one_that_took_its_name_both_stay() {
+    let (mut here, mut there) = both();
+    here.0.switch(&mut here.1, 1);
+    here.0.remove(&mut here.1);
+    here.0.track(true);
+    paint(&mut there.0, &mut there.1, 1, 77);
+    assert_eq!(send(&mut there, &mut here).unwrap().returned.len(), 1);
+    here.0.restore(&mut here.1);
+    here.0.track(true);
+    assert_eq!(here.0.list.len(), 3);
+    paint(&mut there.0, &mut there.1, 0, 66);
+    send(&mut there, &mut here);
+    assert_eq!(here.0.list.len(), 3);
+    send(&mut here, &mut there);
+    assert_eq!(colours(&there.0, &there.1), colours(&here.0, &here.1));
 }

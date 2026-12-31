@@ -141,6 +141,7 @@ impl Painting {
             let owner = self.owner(*old);
             self.heirs.insert(*new, owner);
         }
+        self.copy_maps(taken.returned.iter().copied());
         self.stack.track(true);
         self.end_stroke();
         self.touch();

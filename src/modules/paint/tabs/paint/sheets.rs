@@ -11,8 +11,9 @@ pub(super) struct Sheet {
     shares: Shares,
 }
 impl Sheet {
-    pub(super) fn send(&mut self, d: &Doc) {
-        sheet_link::send_back(&self.of, d.stack.copied(&d.buf, &mut self.shares, false));
+    /// `live` is the current layer.
+    pub(super) fn send(&mut self, d: &Doc, live: &PixBuf) {
+        sheet_link::send_back(&self.of, d.stack.copied(live, &mut self.shares, false));
     }
 }
 
@@ -26,11 +27,13 @@ impl Paint {
     }
     /// Sends what the sheets do not have yet, before Paint is hidden: nothing is published then.
     pub(super) fn send_sheets(&mut self) {
-        for (id, sheet) in &mut self.canvases.sheets {
+        let mut sheets = std::mem::take(&mut self.canvases.sheets);
+        for (id, sheet) in &mut sheets {
             if let Some(d) = self.canvases.docs.get(id).filter(|d| d.push_at.get().is_some()) {
-                sheet.send(d);
+                sheet.send(d, self.unpreviewed(d).as_ref().unwrap_or(&d.buf));
             }
         }
+        self.canvases.sheets = sheets;
     }
     fn open_sheet(&mut self, cx: &mut TabCtx, ToPaint { from, name, layers }: ToPaint) {
         let open = self.canvases.sheets.iter().find(|(_, s)| s.of == from).map(|(id, _)| *id);

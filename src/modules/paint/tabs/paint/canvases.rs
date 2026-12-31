@@ -156,7 +156,7 @@ impl Paint {
                 if t.elapsed() >= PUBLISH_DELAY && d.refresh_view_until(until) {
                     Self::publish(d, cx);
                     if let Some(sheet) = self.canvases.sheets.get_mut(&d.id) {
-                        sheet.send(d);
+                        sheet.send(d, &d.buf);
                     }
                 } else {
                     // Also for a canvas that is not the one shown.
