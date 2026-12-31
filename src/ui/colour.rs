@@ -297,10 +297,9 @@ fn drag_scrolls(ui: &Ui, resp: &Response) -> bool {
     ui.data(|d| d.get_temp(id)).unwrap_or(false)
 }
 
-/// The picker of a swatch that a click does something else with: a double click on it opens the card. True when `colour`
-/// changed.
+/// The picker of a swatch drawn by hand: a click on it opens the card. True when `colour` changed.
 pub fn change(ui: &mut Ui, swatch: &Response, colour: &mut [u8; 3]) -> bool {
-    let menu = crate::ui::menu::of(swatch).stays_open().on_double_click();
+    let menu = crate::ui::menu::of(swatch).stays_open();
     let new = card(ui, swatch.id.with("colour"), Some(opaque(*colour)), false, false, |_, add| menu.show(add).map(|r| r.inner));
     let Some(Some([r, g, b, _])) = new else { return false };
     let was = std::mem::replace(colour, [r, g, b]);

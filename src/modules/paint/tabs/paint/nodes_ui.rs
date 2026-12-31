@@ -13,6 +13,9 @@ use crate::theme::{self, text};
 use crate::ui::{colour, menu};
 use crate::util::text::pl;
 
+/// The smallest a swatch of a node is on screen and still takes the pointer.
+const LEAST_SWATCH: f32 = 6.0;
+
 /// A node's width in its own units.
 pub(super) const WIDTH: f32 = 256.0;
 pub(super) const HEAD: f32 = 26.0;
@@ -509,25 +512,32 @@ impl Paint {
                 painter.add(egui::Shape::convex_polygon(corner, solid(*was), EStroke::NONE));
             }
             let spot = r.intersect(self.view.canvas_rect);
-            if !spot.is_positive() || k < WORKS_FROM {
+            // At any zoom the swatch is still big enough to hit: no need to zoom in for it (QA-0296).
+            if spot.width().min(spot.height()) < LEAST_SWATCH {
                 continue;
             }
             let hex = crate::util::color::rgb_hex(c);
             let resp = ui.interact(spot, egui::Id::unique(("paint_board_swatch", node.id, n)), Sense::click());
-            let edit = if changes { ", double-click to change it" } else { "" };
+            let how = if changes {
+                "Click to change it, Alt+click to paint with it, right-click for the second colour"
+            } else {
+                "Click to paint with it, right-click for the second colour"
+            };
             let part = share.map_or(String::new(), |s| format!(", {:.0}% of the picture", s * 100.0));
             let part = was.map_or(part, |was| format!(", was {}", crate::util::color::rgb_hex(*was)));
-            let resp = theme::kit::name(ui, resp, &format!("Paint with {hex}"))
-                .on_hover_text(format!("{hex}{part}\nClick to paint with it, right-click for the second colour{edit}"));
+            let resp = theme::kit::name(ui, resp, &format!("{} {hex}", if changes { "Change" } else { "Paint with" }))
+                .on_hover_text(format!("{hex}{part}\n{how}"));
             if resp.hovered() {
                 painter.rect_stroke(r, 2.0 * k, EStroke::new(1.5, theme::SELECTED_EDGE), egui::StrokeKind::Inside);
             }
-            if resp.clicked() {
+            let paints = resp.clicked() && (!changes || ui.input(|i| i.modifiers.alt));
+            if paints {
                 self.set_color(1, c);
             } else if resp.secondary_clicked() {
                 self.set_color(2, c);
             }
-            if changes {
+            // Not on the Alt+click itself, or the picker would open too.
+            if changes && !paints {
                 self.palette_swatch(ui, node, n, &resp, c);
             }
         }
