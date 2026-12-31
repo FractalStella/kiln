@@ -310,7 +310,7 @@ pub static SPECS: &[Spec] = &[
         label: "Index colours",
         glyph: "grid",
         used_for: NodeUse::Colours,
-        tip: "The picture in the slots of a palette: change a colour there and it changes here",
+        tip: "The picture in a few colours, its own or a palette's: change one and the picture follows",
         wants: "Join a picture",
         takes: &[one("Picture", &[Picture]), one("Palette", &[Colours])],
         gives: &[gives("Picture", Picture), gives("Palette", Colours)],

@@ -109,7 +109,7 @@ pub struct Node {
     pub adjust: Option<Adjust>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// The colours a Palette keeps.
+    /// The colours a Palette keeps, or a node with colours of its own (`has_own`) once one was changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slots: Option<Slots>,
     /// The colours the dots of Flat colours stand for, in their order.
@@ -226,9 +226,19 @@ impl Node {
     pub fn holds(&self) -> bool {
         self.kind == Kind::Palette && self.ticked(KEEPS) && self.slots.is_some()
     }
-    /// Makes a Palette keep `slots`.
+    /// Whether it lists the colours of its picture, to change them in the node: while no palette is wired to it.
+    pub fn has_own(&self) -> bool {
+        match self.kind {
+            Kind::Index => true,
+            Kind::Recolour => matches!(colours::WAYS.get(self.picked(0)), Some(colours::Way::InOrder)),
+            _ => false,
+        }
+    }
+    /// Keeps `slots`.
     pub fn hold(&mut self, slots: Slots) {
-        self.set(KEEPS, 1.0);
+        if self.kind == Kind::Palette {
+            self.set(KEEPS, 1.0);
+        }
         self.slots = Some(slots.taken_from(None));
     }
     /// The parts that change what it makes.
@@ -387,6 +397,8 @@ pub struct Worked {
     pub looked: Option<Box<Looked>>,
     pub read: Option<flats::Read>,
     pub inks: Option<Inks>,
+    /// The node's own colours (`Node::has_own`); None while a palette gives them.
+    pub own: Option<Slots>,
 }
 
 /// What an answer was for.
@@ -419,6 +431,7 @@ struct Shown {
     /// By its dots; None once nothing took them, as whole pictures take much memory.
     outs: Option<Vec<Option<Passed>>>,
     looked: Option<Box<Looked>>,
+    own: Option<Slots>,
     texture: Option<egui::TextureHandle>,
     /// The work broke off, so it has nothing to show though all it needs is there.
     failed: bool,
@@ -456,6 +469,8 @@ impl Nodes {
         match self.shown.get(&node.id) {
             Some(s) if s.failed => "Did not work: try another setting",
             _ if self.working.contains_key(&node.id) => WORKING,
+            // Its own colours do until a palette is wired.
+            _ if node.has_own() => Kind::Index.spec().wants,
             _ => node.kind.spec().wants,
         }
     }
@@ -483,8 +498,21 @@ impl Nodes {
             _ => vec![],
         }
     }
-    /// The slots of a Palette, for a change of them: those it keeps, or what it makes now. None for other nodes.
+    /// The colours of its own that a node shows (`Node::has_own`).
+    pub fn own(&self, node: u32) -> Option<&Slots> {
+        self.shown.get(&node)?.own.as_ref()
+    }
+    /// The slots of a node whose colours are changed in it, for a change of them: those it keeps, or what it makes now.
+    /// None for other nodes.
     pub fn slots(&self, node: &Node) -> Option<Slots> {
+        if node.has_own() {
+            // What is shown may be a moment behind a colour that is being dragged.
+            let shown = self.own(node.id)?.clone();
+            return Some(match &node.slots {
+                Some(newer) => shown.in_colours_of(newer),
+                None => shown,
+            });
+        }
         if node.kind != Kind::Palette {
             return None;
         }
@@ -503,7 +531,7 @@ impl Nodes {
             // What takes it does so in the next frame.
             ctx.request_repaint();
             let failed = worked.is_none();
-            let Worked { made, outs, looked, read, inks } = worked.unwrap_or_default();
+            let Worked { made, outs, looked, read, inks, own } = worked.unwrap_or_default();
             if let Some(inks) = inks {
                 self.inks.insert(id, inks);
             }
@@ -522,7 +550,7 @@ impl Nodes {
             };
             let outs = outs.into_iter().map(|v| v.map(|value| Passed { rev: new_version(), value })).collect();
             if let Some((asked, ..)) = self.working.remove(&id) {
-                self.shown.insert(id, Shown { asked, made, outs: Some(outs), looked, texture, failed });
+                self.shown.insert(id, Shown { asked, made, outs: Some(outs), looked, own, texture, failed });
             }
         }
         let asked = job.asked();

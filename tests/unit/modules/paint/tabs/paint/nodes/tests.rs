@@ -242,3 +242,40 @@ fn a_palette_saved_with_a_plain_list_still_keeps_it() {
     assert!(n.holds());
     assert_eq!(n.slots.unwrap().colours, [[1, 2, 3], [4, 5, 6]]);
 }
+
+/// A picture half in `a`, half in `b`.
+fn halves(a: [u8; 4], b: [u8; 4]) -> Vec<(usize, Value)> {
+    let mut p = plain(1, a, 16, 16);
+    Arc::make_mut(&mut p.rgba)[16 * 8 * 4..].copy_from_slice(&b.repeat(16 * 8));
+    vec![(0, Value::Picture(p))]
+}
+
+#[test]
+fn palette_swap_and_index_change_the_colours_of_their_own_picture() {
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    const GOLD: [u8; 3] = [250, 200, 0];
+    for (kind, way) in [(Kind::Recolour, 2.0), (Kind::Index, 16.0)] {
+        let mut j = job(kind, halves(RED, BLUE));
+        j.node.set(0, way);
+        let done = j.run();
+        assert_eq!(first_pixel(&done.outs[0]), RED, "nothing changes by itself");
+        let own = done.own.expect("it lists its colours");
+        let red = own.began().iter().position(|c| *c == RED[..3]).unwrap();
+        j.node.hold(own.with_colour(red, GOLD).unwrap());
+        assert_eq!(j.node.values, [way], "its settings stay");
+        let done = j.run();
+        assert_eq!(first_pixel(&done.outs[0])[..3], GOLD);
+        // Red stays gold beside a colour that came later, which gets a slot of its own.
+        let mut later = job(kind, halves(RED, GREEN));
+        later.node = j.node.clone();
+        let done = later.run();
+        assert_eq!(first_pixel(&done.outs[0])[..3], GOLD);
+        let own = done.own.unwrap();
+        assert!(own.began().contains(&[0, 255, 0]) && !own.began().contains(&[0, 0, 255]));
+        // A palette that is wired takes over.
+        later.inputs.push((Dot::nth(1), Passed { rev: 1, value: Value::Colours(Arc::new(Slots::of(&[GOLD]))) }));
+        assert!(later.run().own.is_none());
+    }
+}

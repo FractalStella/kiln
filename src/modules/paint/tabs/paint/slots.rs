@@ -18,6 +18,9 @@ const SOLID: u8 = 128;
 const ROUNDING: i32 = 12;
 /// Slots read from a file are numbered below this, so that there are always numbers left.
 const TOP: u32 = u32::MAX / 2;
+/// A colour of a picture this near (squared) to one a slot began with is that slot's: the main colours of a picture move
+/// a little while it is painted.
+const SAME: i32 = 48 * 48;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Slots {
@@ -87,6 +90,35 @@ impl Slots {
             to.push(free(*c, &to.colours), None, Some(*c));
         }
         to
+    }
+    /// These slots for a picture whose main colours are now `found`: those that were changed stay, the others while their
+    /// colour is there, and new colours get slots until there are `most`.
+    pub fn with_found(&self, found: &[[u8; 3]], most: usize) -> Slots {
+        let mut to = Slots { next: self.next, ..Slots::empty(None) };
+        for k in 0..self.colours.len() {
+            if self.colours[k] != self.base[k] || found.iter().any(|c| apart(*c, self.base[k]) <= SAME) {
+                to.push(self.colours[k], Some(self.ids[k]), Some(self.base[k]));
+            }
+        }
+        for c in found {
+            if to.colours.len() < most && to.base.iter().all(|b| apart(*b, *c) > SAME) {
+                to.push(free(*c, &to.colours), None, Some(*c));
+            }
+        }
+        to
+    }
+    /// These slots in the colours that `newer` has for them.
+    pub fn in_colours_of(mut self, newer: &Slots) -> Slots {
+        for k in 0..self.colours.len() {
+            if let Some(n) = newer.place_of(&self, k) {
+                self.colours[k] = newer.colours[n];
+            }
+        }
+        self
+    }
+    /// The colours the slots began with, by place.
+    pub fn began(&self) -> &[[u8; 3]] {
+        &self.base
     }
     /// The slots as a file had them, whatever it said; None without any.
     pub fn sound(self) -> Option<Slots> {

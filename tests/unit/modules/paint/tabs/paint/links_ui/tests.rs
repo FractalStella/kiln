@@ -355,6 +355,42 @@ fn shots_paint_nodes() {
     }
 }
 
+/// Palette swap and Index colours with only a picture: their own colours, one of them changed.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_own_colours() {
+    const WIDE: i32 = 256;
+    const STEP: i32 = 290;
+    const TOP: i32 = 1200;
+    const CHANGED: [u8; 3] = [255, 0, 51];
+    crate::test_support::shots::window("paint_own_colours", |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        let nodes = [(Kind::Recolour, 2.0), (Kind::Index, 16.0)].map(|(kind, set)| {
+            let id = links.add_node(kind, [links.nodes.len() as i32 * STEP, TOP], WIDE);
+            links.node_mut(id).unwrap().set(0, set);
+            links.connect(End::Canvas(ids[1]), End::Node(id)).unwrap();
+            id
+        });
+        move |ui, gpu, rs| {
+            drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            for id in nodes {
+                let node = paint.joined.links.node(id).unwrap().clone();
+                if node.slots.is_none()
+                    && let Some(to) = paint.joined.nodes.slots(&node).and_then(|s| s.with_colour(0, CHANGED))
+                {
+                    paint.joined.links.node_mut(id).unwrap().hold(to);
+                }
+            }
+            paint.view.zoom = 1.0;
+            let first = paint.joined.links.node(nodes[0]).unwrap().clone();
+            let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+            paint.view.pan += corner - paint.node_rect(&first).min;
+        }
+    });
+}
+
 /// The menu that adds a node, as a wire from a canvas's picture opens it: its groups, one of them open, and a search.
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
