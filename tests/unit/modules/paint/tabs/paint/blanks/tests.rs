@@ -124,8 +124,14 @@ fn several_removed_at_once_come_back_in_their_order() {
     paint.select_tex(drawn);
     h.run_steps(3);
     assert!(!there(&h, a) && !there(&h, b));
-    mailbox::post(actions::TAB, PUT_BACK, String::new());
-    h.run_steps(3);
+    // The mailbox is one for the whole process: another Paint test can take the message first, and has nothing to undo.
+    for _ in 0..20 {
+        mailbox::post(actions::TAB, PUT_BACK, String::new());
+        h.run_steps(3);
+        if h.state().0.canvases.open.len() > 1 {
+            break;
+        }
+    }
     assert_eq!(h.state().0.canvases.open, [a, b, drawn]);
 }
 
