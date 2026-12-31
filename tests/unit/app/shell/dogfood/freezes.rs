@@ -3,7 +3,7 @@
 use super::*;
 use std::time::{Duration, Instant};
 
-/// Kiln with Paint on a 2048 px canvas of 8 layers, its data in a folder of its own.
+/// Kiln with Paint on a 2048 px canvas of some layers, its data in a folder of its own.
 struct Desk {
     r: Rig,
     now: f64,
@@ -11,9 +11,9 @@ struct Desk {
 }
 
 impl Desk {
-    fn new() -> Desk {
+    fn new(layers: usize) -> Desk {
         // SAFETY: these tests run alone, or with others that do not read it.
-        unsafe { std::env::set_var("KILN_PAINT_SPEED", "8") };
+        unsafe { std::env::set_var("KILN_PAINT_SPEED", layers.to_string()) };
         let mut r = rig();
         r.app.switch_to(suite::module("paint"));
         let i = r.idx("paint");
@@ -83,6 +83,30 @@ impl Desk {
         self.frame(vec![egui::Event::Key { key: egui::Key::S, physical_key: None, pressed: true, repeat: false, modifiers }])
     }
 
+    /// Undoes `strokes` strokes with Ctrl+Z: the frame of each press, and the milliseconds until the other modules have
+    /// the picture without the last one.
+    fn undo(&mut self, strokes: usize) -> (Vec<f64>, f64) {
+        let revs = |d: &Desk| d.r.app.shared.textures.iter().map(|t| t.rev).sum::<u32>();
+        let modifiers = egui::Modifiers::COMMAND;
+        let (mut presses, mut wait) = (vec![], 0.0);
+        for _ in 0..strokes {
+            let (was, began) = (revs(self), Instant::now());
+            presses.push(self.frame(vec![egui::Event::Key {
+                key: egui::Key::Z,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }]));
+            while revs(self) == was {
+                assert!(began.elapsed() < Duration::from_secs(60), "the undo is published");
+                self.frame(vec![]);
+            }
+            wait = began.elapsed().as_secs_f64() * 1000.0;
+        }
+        (presses, wait)
+    }
+
     fn autosave_due(&mut self) {
         self.r.app.touched = true;
         self.r.app.baseline = Some(0);
@@ -122,7 +146,7 @@ fn tell(what: &str, mut took: Vec<f64>) {
 #[test]
 #[ignore = "dev tool: a benchmark"]
 fn paint_freezes() {
-    let mut desk = Desk::new();
+    let mut desk = Desk::new(8);
     tell("during a stroke", desk.stroke(200));
     tell("after a stroke", desk.rest(100));
 
@@ -167,11 +191,27 @@ fn paint_freezes() {
     tell("Ctrl+S right after a stroke", saving);
 }
 
+/// How long Ctrl+Z takes (QA-0294); run with `paint_freezes`, whose name it holds.
+#[test]
+#[ignore = "dev tool: a benchmark"]
+fn paint_freezes_undo() {
+    for layers in [1, 8] {
+        let mut desk = Desk::new(layers);
+        for _ in 0..8 {
+            desk.stroke(12);
+            desk.rest(120);
+        }
+        let (presses, wait) = desk.undo(8);
+        tell(&format!("Ctrl+Z, {layers} layers"), presses);
+        println!("FREEZES Ctrl+Z, {layers} layers: other modules have the picture after {wait:.0} ms");
+    }
+}
+
 /// Ctrl+S writes the file beside the window, with the pixels as they were when it was pressed.
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn ctrl_s_saves_what_was_there_and_says_when_it_could_not() {
-    let mut desk = Desk::new();
+    let mut desk = Desk::new(8);
     let layers = |path: &std::path::Path| -> std::collections::BTreeMap<String, Vec<u8>> {
         let all = crate::project::load_doc(path).unwrap();
         all.into_iter().filter(|(name, _)| name.starts_with("paint/layers/") && name.ends_with(".png")).collect()
@@ -223,7 +263,7 @@ fn an_autosave_made_beside_the_window_can_be_recovered() {
         let pictures = names.filter(|(name, _)| name.starts_with("layers/") && name.ends_with(".png"));
         pictures.map(|(name, png)| (name.to_string(), crate::imgfmt::decode_rgba(png).unwrap().2)).collect()
     }
-    let mut desk = Desk::new();
+    let mut desk = Desk::new(8);
     desk.stroke(20);
     // The picture for the other modules is composed over several frames.
     desk.rest(80);
