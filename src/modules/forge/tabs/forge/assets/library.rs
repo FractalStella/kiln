@@ -1023,26 +1023,15 @@ impl Engine {
         let dir: String = self.xf.x.lib_dir.clone();
         let mut go: Option<String> = None;
         {
-            ui.spacing_mut().item_spacing.x = 5.0;
             let mut crumbs: Vec<(String, String)> = vec![("Project".into(), String::new())];
             let mut acc: String = String::new();
             for part in dir.split('/').filter(|part| !part.is_empty()) {
                 acc = if acc.is_empty() { part.to_string() } else { format!("{acc}/{part}") };
                 crumbs.push((part.to_string(), acc.clone()));
             }
-            let last: usize = crumbs.len() - 1;
-            for (index, (name, target)) in crumbs.iter().enumerate() {
-                if index > 0 {
-                    ui.label(RichText::new("›").color(theme::TEXT_MUTED));
-                }
-                let response: egui::Response = ui.add(
-                    crate::theme::kit::Button::new(
-                        RichText::new(name)
-                            .color(if index == last { theme::TEXT } else { theme::TEXT_SECONDARY })
-                            .size(crate::theme::text::BODY),
-                    )
-                    .frame(false),
-                );
+            let names: Vec<&str> = crumbs.iter().map(|(name, _)| name.as_str()).collect();
+            crate::theme::kit::crumbs(ui, &names, |ui, index, response| {
+                let target = &crumbs[index].1;
                 if response.hovered() && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://")) {
                     ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Inside);
                 }
@@ -1054,7 +1043,7 @@ impl Engine {
                 if response.clicked() {
                     go = Some(target.clone());
                 }
-            }
+            });
         }
         if let Some(target) = go {
             self.library_go(&target);

@@ -16,6 +16,7 @@ mod kind;
 mod linked;
 mod mask;
 mod merging;
+mod panel_folders;
 mod picks;
 mod rulers;
 mod saving;
@@ -143,6 +144,10 @@ pub struct Layer {
     unread: Option<Vec<u8>>,
     /// With the number of the mask it is.
     mask_unread: Option<(u32, Vec<u8>)>,
+    /// A folder that belongs to a comic panel (QA-0303): the panel's number, 0 for none. Its mask is the panel's
+    /// shape, made again when the panel changes (panel_folders.rs); `panel_made` is what it was made from.
+    pub panel: u32,
+    panel_made: Option<panel_folders::Made>,
     /// Outline, drop shadow and glow (QA-0204), drawn under the layer from its shape; they stay editable.
     pub effects: Effects,
 }
@@ -197,6 +202,8 @@ impl Layer {
             mask_last: 0,
             unread: None,
             mask_unread: None,
+            panel: 0,
+            panel_made: None,
             effects: Effects::default(),
         }
     }
@@ -836,7 +843,12 @@ impl Stack {
             let (uid, mask) = match step {
                 Step::Layers(c) => {
                     self.step_layers(live, &c, back);
+                    let more = back && c.joined;
                     self.done(Step::Layers(c), at, back);
+                    // The step it goes with is undone in the same go.
+                    if more {
+                        continue;
+                    }
                     return true;
                 }
                 Step::Canvas(mut c) => {
@@ -911,6 +923,10 @@ impl Stack {
                 self.done(step, at, false);
             }
             self.resync();
+            // A redo goes on with the step joined to this one.
+            if !back && self.undone.last().is_some_and(|(s, _)| s.joined()) {
+                continue;
+            }
             return true;
         }
     }
@@ -948,7 +964,9 @@ impl Stack {
             let (glyph, text) = s.label(&self.list);
             StepRow { glyph, text, at: *at }
         };
-        (self.history.iter().map(row).collect(), self.undone.iter().rev().map(row).collect())
+        // A joined step has no row of its own.
+        let own = |s: &&(Step, i64)| !s.0.joined();
+        (self.history.iter().filter(own).map(row).collect(), self.undone.iter().rev().filter(own).map(row).collect())
     }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool {
         let done = self.step(live, true);
