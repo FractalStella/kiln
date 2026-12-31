@@ -118,6 +118,7 @@ impl Modelling {
         if self.held.take().is_some() {
             self.work.cancel();
         }
+        self.end_stroke();
         self.finish_field();
     }
 
@@ -241,6 +242,9 @@ impl Modelling {
             self.mouse = self.view.place(at);
         }
         let over = resp.contains_pointer();
+        if self.is_texturing() {
+            return self.painted_view(ui, &resp);
+        }
         let was_held = self.held.is_some();
         // The wheel is the size of what is held then, and the lines drawn over the view belong to where it was.
         let turning = !was_held && self.view.steer(&ctx, &resp);
@@ -259,7 +263,7 @@ impl Modelling {
         self.view.hover_at(self.work.state(), aims.then_some(self.mouse), kind);
 
         let tool = self.tool_lines();
-        self.view.draw(ui, rect, self.work.state(), &tool);
+        self.view.draw(ui, rect, self.work.state(), &tool, false);
         self.over_view(ui, &resp);
         if self.held.is_none() {
             self.view.cube(ui);
@@ -284,6 +288,19 @@ impl Modelling {
         }
     }
 
+    /// The 3D view of the Texture area: the mouse paints, and nothing lies over the paint.
+    fn painted_view(&mut self, ui: &mut egui::Ui, resp: &egui::Response) {
+        let is_turning = !self.is_stroking() && self.view.steer(ui.ctx(), resp);
+        if !is_turning {
+            self.paint_input(ui, resp, self.view.rect, false);
+        }
+        self.view.hover = Default::default();
+        self.view.draw(ui, resp.rect, self.work.state(), &HelperGeo::default(), true);
+        if !self.is_stroking() {
+            self.view.cube(ui);
+        }
+        self.brush_ring(ui, resp);
+    }
     /// Clicks and drags with nothing held.
     fn pointer(&mut self, resp: &egui::Response) {
         let (mods, pressed_at) = resp.ctx.input(|i| (i.modifiers, i.pointer.press_origin()));

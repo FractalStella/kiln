@@ -196,8 +196,7 @@ pub(super) struct Docks {
 
 /// What the Layers list keeps between frames: previews, picked and dragged layers (layer_panel.rs).
 pub(super) struct LayerList {
-    /// Layer previews by (canvas id, layer uid), with the pixel version they show and when they were made.
-    pub(super) layer_thumbs: HashMap<(u32, u32), layer_panel::Thumb>,
+    pub(super) layer_thumbs: crate::gfx::picture::panel::Thumbs,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     pub(super) layer_marks: std::collections::HashSet<u32>,
     /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.

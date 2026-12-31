@@ -36,13 +36,25 @@ mod hold;
 mod import;
 pub mod keys;
 mod materials;
+mod paintings;
 mod run;
 mod scene;
 mod select;
 mod snap;
 mod steps;
+mod texture;
 mod view;
 
+/// What is worked on, as picked in the bar.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+enum Area {
+    #[default]
+    Model,
+    /// The map of the mesh beside the 3D view.
+    Uv,
+    /// The pictures of the materials, on the model and flat.
+    Texture,
+}
 /// The action done last.
 struct Last {
     action: act::Action,
@@ -116,7 +128,9 @@ pub struct Modelling {
     spent_press: bool,
     /// The view still has to turn to the scene, once its size is known.
     to_frame: bool,
+    area: Area,
     flat: flat::Flat,
+    texture: texture::Texturing,
     /// Where the mouse is on the UV map.
     flat_mouse: Vec2,
     exporting: export::Exporting,
@@ -141,7 +155,9 @@ pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dy
         mouse: Vec2::ZERO,
         spent_press: false,
         to_frame: true,
+        area: Area::default(),
         flat: Default::default(),
+        texture: Default::default(),
         flat_mouse: Vec2::ZERO,
         exporting: Default::default(),
         importing: Default::default(),
@@ -152,13 +168,15 @@ impl Modelling {
     fn mode(&self) -> Mode {
         self.work.selection().mode()
     }
-    fn show(&mut self, doc: Doc) {
+    fn show(&mut self, doc: Doc, paintings: paintings::Paintings) {
+        self.view.paintings = paintings;
         self.held = None;
         self.last = None;
         self.asked = None;
         self.list = docks::List::default();
         self.counted = None;
         self.flat.forget();
+        self.texture.forget();
         self.stand.set(None);
         self.work = Work::new(doc);
         // These were for the scene that was here.
@@ -175,6 +193,7 @@ impl Tab for Modelling {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.take_pictures();
         self.take_imports();
+        self.view.paintings.follow(self.work.doc());
         self.bar(ui);
         self.strip(ui);
         self.status(ui);
@@ -205,6 +224,7 @@ impl Tab for Modelling {
         // The keys of a drag are its own: X is an axis then, and does not delete.
         match self.mode() {
             _ if self.held.is_some() => keys::WHILE_HELD,
+            _ if self.is_texturing() => keys::IN_TEXTURE,
             Mode::Edit if self.flat.has_keys() => keys::IN_FLAT,
             mode => keys::lists(mode),
         }
@@ -225,11 +245,14 @@ impl Tab for Modelling {
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = Entries::new();
         self.work.doc().save(&mut out);
+        self.view.paintings.save(self.work.doc(), &mut out);
         out.into_vec()
     }
     fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        if let Some(doc) = Doc::load(&Loaded(entries)) {
-            self.show(doc);
+        let from = Loaded(entries);
+        if let Some(doc) = Doc::load(&from) {
+            let paintings = paintings::Paintings::load(&doc, &from);
+            self.show(doc, paintings);
         }
     }
     /// A model that is dropped here is added to the scene. Anywhere else the old Model opens it.
@@ -243,7 +266,7 @@ impl Tab for Modelling {
         self.test_scenario(cx);
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        self.show(example());
+        self.show(example(), Default::default());
         self.run_named("all");
         // Edit mode has the most to show: its tools, and the modifier over the mesh.
         self.set_mode(Mode::Edit);
@@ -262,9 +285,14 @@ fn example() -> Doc {
     };
     let mut doc = Doc::default();
     let place = |x: f32, y: f32| Place { at: [x, y, 0.0], ..Default::default() };
-    doc.add_mesh("Crate", Shape::Cube { size: 1.0 }.mesh(), vec![], None, place(-0.8, 0.5));
+    let wood = doc.add_material("Wood");
+    if let Some(m) = doc.material_mut(wood) {
+        m.colour = [0.55, 0.36, 0.2];
+    }
+    doc.add_sheet(wood, [512, 512]);
+    doc.add_mesh("Crate", Shape::Cube { size: 1.0 }.mesh(), vec![wood], None, place(-0.8, 0.5));
     let barrel = Shape::Cylinder { radius: 0.4, height: 1.1, sides: 24, filled: true };
-    let barrel = doc.add_mesh("Barrel", barrel.mesh(), vec![], None, place(0.6, 0.55));
+    let barrel = doc.add_mesh("Barrel", barrel.mesh(), vec![wood], None, place(0.6, 0.55));
     let round = Modifier::Bevel { width: 0.03, segments: 2, shape: 0.5, clamp: true, on: BevelOn::Angle(0.6) };
     if let Some(o) = doc.object_mut(barrel) {
         o.steps = vec![Step::new(round)];

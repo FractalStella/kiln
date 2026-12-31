@@ -19,7 +19,7 @@ enum Screen {
     After(&'static str, &'static str),
 }
 /// Large parts of a tab that its example does not open: the tab, the action that does, and the name of the picture.
-const AREAS: [(&str, &str, &str); 1] = [("modelling", "uv_area", "modelling_uv")];
+const AREAS: [(&str, &str, &str); 2] = [("modelling", "uv_area", "modelling_uv"), ("modelling", "texture_area", "modelling_texture")];
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
 fn open(screen: &Screen) -> Rig {

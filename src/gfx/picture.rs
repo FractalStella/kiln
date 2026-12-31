@@ -3,6 +3,7 @@
 pub mod adjust;
 pub mod blurs;
 pub mod buf;
+pub mod bumps;
 pub mod coat;
 pub mod dots;
 pub mod effects;
@@ -15,6 +16,7 @@ pub mod links;
 pub mod maps;
 pub mod nodes;
 pub mod ops;
+pub mod panel;
 pub mod slots;
 pub mod soft;
 pub mod symmetry;

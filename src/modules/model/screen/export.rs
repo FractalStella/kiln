@@ -44,10 +44,12 @@ impl Modelling {
         if pressed {
             let name = file_name(&set.name, &saved_as);
             let doc = self.work.doc().clone();
+            self.view.paintings.follow(&doc);
+            let skins = self.view.paintings.skins(&doc);
             let file = format!("{name}.glb");
             let dialog = move || Dialog::new().for_module(Some(keys::TAB)).add_filter("glTF binary", &["glb"]).set_file_name(&file);
             files::save(dialog, move |path| {
-                save_file(path, &doc.glb(&name)?)?;
+                save_file(path, &doc.glb(&name, &skins)?)?;
                 Ok(format!("Saved {}", path.display()))
             });
         }
@@ -57,10 +59,12 @@ impl Modelling {
         let Some((project, game)) = auto_export::game_folder().filter(|_| self.work.doc().has_game_meshes()) else { return vec![] };
         let folder = auto_export::res_dir(&project, &game, FOLDER);
         let (doc, name) = (self.work.doc().clone(), file_name(stem, UNNAMED));
+        self.view.paintings.follow(&doc);
+        let skins = self.view.paintings.skins(&doc);
         let make = move || {
             let file = format!("{name}.glb");
             let import = glb::godot_import(&format!("{folder}/{file}"), AS_NAMED);
-            Ok(vec![(file.clone(), doc.glb(&name)?), (format!("{file}.import"), import.into_bytes())])
+            Ok(vec![(file.clone(), doc.glb(&name, &skins)?), (format!("{file}.import"), import.into_bytes())])
         };
         vec![ForgeFile::set(FOLDER, make)]
     }

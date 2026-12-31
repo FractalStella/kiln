@@ -2,6 +2,7 @@ use super::actions::{MERGE_DOWN, with_keys};
 use super::adjust::{Kind, Params};
 use super::wires::Origin;
 use super::{Doc, Paint, lasso, layers};
+use crate::gfx::picture::panel::{self, mode_shown};
 use crate::theme::size;
 use eframe::egui;
 
@@ -9,22 +10,16 @@ mod clip;
 mod drag;
 mod menu;
 mod pages;
-mod thumbs;
 use menu::{Menu, RowFacts, row_menu};
 pub(super) use pages::Under;
-pub(super) use thumbs::Thumb;
 
 /// A layer row: the tall panel row, with its preview inside the row's gaps (QA-0006).
 const ROW_H: f32 = size::ROW_TALL;
 const PREVIEW: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
-/// The blend mode dropdown beside the opacity bar.
-const LAYER_MODE_W: f32 = 128.0;
+/// How large a preview is made, for sharp ones on every screen.
+const THUMB: usize = PREVIEW as usize * 2;
 /// The room the count of picked layers takes in words.
 const PICKED_W: f32 = 88.0;
-/// The blend modes as indices into `layers::MODES`, like modes together: plain, darkening, lightening, contrast,
-/// comparing, and by hue, saturation and lightness.
-const MODE_GROUPS: [&[u8]; 6] =
-    [&[0, 24], &[5, 1, 8, 9, 22], &[6, 2, 7, 4, 23], &[3, 10, 11, 12, 13], &[14, 15, 16, 17], &[18, 19, 20, 21]];
 /// The layer colour's strip along a preview's left edge (QA-0081).
 const TINT_STRIP: f32 = 4.0;
 /// What a layer row's tip says.
@@ -97,11 +92,6 @@ pub(super) fn delete_pressed(ctx: &egui::Context) -> bool {
 /// Opens the name field in the row of the layer `uid`, the current one.
 pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
     ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));
-}
-
-/// The blend mode as the panel names it: a folder that passes its contents through has none of its own.
-fn mode_shown(l: &layers::Layer) -> &'static str {
-    if l.passes_through() { "Pass through" } else { l.mode_name() }
 }
 
 /// Why paint tools, locks and pixel selection don't apply to a layer of this kind.
@@ -205,7 +195,7 @@ impl Paint {
             let active_uid = d.stack.list[active].uid;
             let refused = d.stack.why_not(layers::Edit::Paint);
             let ctx = ui.ctx().clone();
-            self.prune_thumbs(d);
+            self.layer_list.layer_thumbs.prune(d.id, &d.stack);
             let mut rows: Vec<drag::Listed> = vec![];
             for k in (0..d.stack.list.len()).rev() {
                 if d.stack.folded_away(k) {
@@ -215,17 +205,14 @@ impl Paint {
                 let inset = clip::inset(&d.stack, k);
                 let base = d.stack.clip_base_of(k).map(|b| d.stack.list[b].name.clone());
                 let on_mask = k == active && d.stack.editing_mask();
-                let (uid, version) = {
-                    let l = &d.stack.list[k];
-                    let pixels = if k == active && !on_mask { Some(&d.buf) } else { l.buf.as_ref() };
-                    (l.uid, pixels.map_or(0, |b| b.version))
-                };
+                let uid = d.stack.list[k].uid;
+                let picture = (&d.stack, &d.buf);
                 let preview = if d.stack.list[k].folder || d.stack.list[k].correction.is_some() {
                     None
                 } else {
-                    self.layer_preview(&ctx, d, k, uid, version)
+                    self.layer_list.layer_thumbs.layer(&ctx, d.id, picture, k, THUMB)
                 };
-                let mask_preview = self.mask_preview(&ctx, d, k, uid);
+                let mask_preview = self.layer_list.layer_thumbs.mask(&ctx, d.id, picture, k, THUMB);
                 let facts = RowFacts::of(d, k, &targets(&marks, uid), on_mask);
                 let marked = self.layer_list.layer_marks.contains(&uid);
                 let mut row_pick = None;
@@ -563,32 +550,7 @@ impl Paint {
     fn layer_controls(&mut self, ui: &mut egui::Ui, d: &mut Doc, changed: &mut bool, new_reference: &mut Option<usize>) {
         let active = d.stack.active;
         let l = &mut d.stack.list[active];
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = size::GAP_S;
-            ui.spacing_mut().combo_width = LAYER_MODE_W;
-            crate::ui::menu::drop_down(ui, mode_shown(l), |ui| {
-                for (n, group) in MODE_GROUPS.iter().enumerate() {
-                    if n > 0 {
-                        ui.separator();
-                    }
-                    for &mode in *group {
-                        let row = crate::ui::menu::value(ui, &mut l.mode, mode, layers::MODES[mode as usize]);
-                        *changed |= row.changed();
-                        if row.clicked() {
-                            ui.close();
-                        }
-                    }
-                }
-            })
-            .on_hover_text("Blend mode: how this layer mixes with the ones below");
-            // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
-            let mut pct = l.opacity * 100.0;
-            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").suffix(" %");
-            if ui.add_sized([ui.available_width(), size::ROW], bar).on_hover_text("How see-through this layer is").changed() {
-                l.opacity = pct / 100.0;
-                *changed = true;
-            }
-        });
+        *changed |= panel::mix_row(ui, l);
         // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock. Three groups, each in
         // its colour with a line between: how the layer shows (clip, its dot), its locks, reference and colour.
         ui.horizontal_wrapped(|ui| {

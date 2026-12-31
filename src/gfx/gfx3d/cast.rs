@@ -151,6 +151,21 @@ impl Sheet {
     pub fn size(&self) -> (i32, i32) {
         self.size
     }
+    pub fn tris(&self) -> &[Tri] {
+        &self.tris
+    }
+    /// The texels of the triangles that `keep` picks, by their number, with those past the edges that go with them.
+    pub fn texels_of(&self, keep: impl Fn(usize) -> bool) -> Vec<u32> {
+        let mut own = vec![];
+        let all = Vec2::splat(f32::INFINITY);
+        for k in (0..self.tris.len()).filter(|k| keep(*k)) {
+            inside(&self.on_picture(k), -all, all, |x, y, _| own.push(self.texel(x, y) as u32));
+            own.extend(self.bleed[self.begins[k]..self.begins[k + 1]].iter().map(|(x, y)| self.texel(*x, *y) as u32));
+        }
+        own.sort_unstable();
+        own.dedup();
+        own
+    }
     /// Whether several places on the mesh take their colour from texel `i`.
     pub fn is_shared(&self, i: u32) -> bool {
         self.shared[i as usize]

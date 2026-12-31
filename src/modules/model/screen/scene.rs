@@ -1,6 +1,8 @@
 //! The scene as the shared renderer and picker want to see it (`gfx3d::render::Scene`, `gfx3d::pick::Bodies`).
+use super::paintings::Paintings;
 use crate::{
     gfx::gfx3d::{
+        cast::Tri,
         environment::Env,
         lines::{HOT, HelperGeo, line},
         mesh::{
@@ -10,7 +12,7 @@ use crate::{
         },
         pick::{Bodies, MeshBvh, Shape},
         render::{
-            Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Vertex, hash64,
+            Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Touched, Vertex, hash64,
             material::{AlphaMode, Material},
         },
     },
@@ -25,7 +27,7 @@ use crate::{
         },
     },
 };
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
 
 /// Half the length of the lines that show an empty, in metres.
@@ -50,6 +52,9 @@ pub enum Look {
     Lit,
 }
 impl Look {
+    /// Those that show paint, with their icons.
+    pub const PAINTED: [(Look, &'static str, &'static str, &'static str); 2] =
+        [(Look::Material, "swatches", "Material", "The materials in an even light"), (Look::Lit, "light", "Lit", "As the game lights it")];
     pub const ALL: [(Look, &'static str, &'static str); 4] = [
         (Look::Wire, "Wire", "Only the edges"),
         (Look::Solid, "Solid", "Plain clay, to judge the shape"),
@@ -62,6 +67,7 @@ pub struct Seen<'a> {
     state: &'a State,
     look: Look,
     env: &'a Env,
+    paintings: &'a Paintings,
     results: &'a Results,
     /// Changes with what is selected.
     marks_key: u64,
@@ -69,6 +75,8 @@ pub struct Seen<'a> {
     structure: u64,
     worlds: Vec<Mat4>,
     materials: Vec<Material>,
+    /// What is selected or edited does not show, so nothing lies over the paint.
+    is_plain: bool,
 }
 
 /// Which UV map of an object's mesh is worked on, counted from the first.
@@ -79,8 +87,9 @@ fn map_number(state: &State, o: &doc::Object) -> u64 {
     uv_maps(&body.mesh).iter().position(|name| *name == now).unwrap_or_default() as u64
 }
 impl<'a> Seen<'a> {
-    pub fn new(state: &'a State, look: Look, env: &'a Env, results: &'a Results, marks_key: u64) -> Seen<'a> {
+    pub fn new(state: &'a State, look: Look, env: &'a Env, paintings: &'a Paintings, results: &'a Results, marks_key: u64) -> Seen<'a> {
         let doc = &state.doc;
+        let drawn = |m: &doc::Material| drawn(m, look, paintings);
         let mut structure = look as u64 + 1;
         for o in doc.objects() {
             let mesh = results.body_of(doc, o.id).map_or(0, |b| b.key());
@@ -88,8 +97,8 @@ impl<'a> Seen<'a> {
                 hash64(&mut structure, x);
             }
         }
-        let materials = std::iter::once(drawn(&doc::Material { id: NO_MATERIAL, double_sided: true, ..Default::default() }, look))
-            .chain(doc.materials.iter().map(|m| drawn(m, look)))
+        let materials = std::iter::once(drawn(&doc::Material { id: NO_MATERIAL, double_sided: true, ..Default::default() }))
+            .chain(doc.materials.iter().map(drawn))
             // A picture is the material of its own sheet.
             .chain(doc.pictures().map(|(id, _)| Material {
                 alpha: AlphaMode::Blend,
@@ -98,7 +107,10 @@ impl<'a> Seen<'a> {
                 ..Material::new(id, Some(id))
             }))
             .collect();
-        Seen { state, look, env, results, marks_key, structure, worlds: doc.worlds(), materials }
+        Seen { state, look, env, paintings, results, marks_key, structure, worlds: doc.worlds(), materials, is_plain: false }
+    }
+    pub fn plain(self, is_plain: bool) -> Seen<'a> {
+        Seen { is_plain, ..self }
     }
     /// The mesh as it is edited, without its modifiers.
     fn body(&self, i: usize) -> Option<&'a doc::Body> {
@@ -124,6 +136,9 @@ impl<'a> Seen<'a> {
         is_drawn && self.whole(i).is_some_and(|b| b.mesh.face_count() > 0)
     }
     fn edited_choice(&self) -> Option<(usize, &'a Mesh, &'a Choice)> {
+        if self.is_plain {
+            return None;
+        }
         let (object, mesh) = self.state.edited()?;
         Some((self.index(object)?, &self.state.doc.body(mesh)?.mesh, self.state.choice(mesh)?))
     }
@@ -132,20 +147,26 @@ impl<'a> Seen<'a> {
 /// The colour of everything without its materials: dark enough for a lit side to show its shape.
 const CLAY: [f32; 3] = [0.6; 3];
 
-fn drawn(m: &doc::Material, look: Look) -> Material {
+fn drawn(m: &doc::Material, look: Look, paintings: &Paintings) -> Material {
     let plain = Material::new(m.id, None);
     if matches!(look, Look::Wire | Look::Solid) {
         return Material { color: CLAY, double_sided: true, ..plain };
     }
+    let [texture, packed, normal] = m.sheet.map_or([None; 3], |sheet| paintings.pictures_of(sheet));
+    let skin = m.sheet.and_then(|sheet| paintings.numbers_of(sheet));
+    let (roughness, metallic) = skin.unwrap_or((m.roughness, m.metal));
     Material {
-        color: m.colour,
+        color: if texture.is_some() { [1.0; 3] } else { m.colour },
+        texture,
+        packed,
+        normal: normal.map(|n| (n, 1.0)),
         alpha: m.alpha,
         cutoff: m.cutoff,
         double_sided: m.double_sided,
         emissive: m.glow,
         emissive_strength: m.glow_strength,
-        roughness: m.roughness,
-        metallic: m.metal,
+        roughness,
+        metallic,
         ..plain
     }
 }
@@ -153,11 +174,15 @@ fn drawn(m: &doc::Material, look: Look) -> Material {
 fn first(mesh: &Mesh, role: Role) -> Option<&str> {
     mesh.layers().iter().find(|l| l.role == role).map(|l| l.name.as_str())
 }
+/// The UV map called `map`, or else the first one.
+fn map_of<'a>(mesh: &'a Mesh, map: &str) -> Option<&'a [[f32; 2]]> {
+    mesh.layer(UV, map).or_else(|| mesh.layer(UV, first(mesh, Role::Uv)?))
+}
 /// `map`: the UV map that shows, where the mesh has it.
 fn surface(mesh: &Mesh, map: &str, material: impl Fn(i32) -> u32) -> Surface {
     let cut = mesh.triangles();
     let normals = mesh.corner_normals();
-    let uv = mesh.layer(UV, map).or_else(|| mesh.layer(UV, first(mesh, Role::Uv)?));
+    let uv = map_of(mesh, map);
     let colour = first(mesh, Role::Colour).and_then(|name| mesh.layer(COLOUR, name));
     let slots = mesh.layer(MATERIAL, "");
     let hidden = mesh.hidden_faces();
@@ -179,6 +204,71 @@ fn surface(mesh: &Mesh, map: &str, material: impl Fn(i32) -> u32) -> Surface {
     let groups = groups.collect();
     let vertices = order.par_iter().flat_map_iter(|t| cut.corners[*t as usize].map(vertex)).collect();
     Surface { vertices, groups, skin: None }
+}
+
+/// What there is to paint a sheet on.
+pub struct Painted {
+    /// The triangles on the sheet, each with its object.
+    pub on: Vec<(Id, Tri)>,
+    /// Everything else that shows and can stand in front.
+    pub others: Vec<[Vec3; 3]>,
+    /// The edges of the faces on the sheet, from its top left.
+    pub lines: Vec<[Vec2; 2]>,
+}
+/// The objects whose surface shows.
+fn shown_surfaces<'a>(state: &'a State, results: &'a Results) -> impl Iterator<Item = (&'a doc::Object, Id, &'a doc::Body)> {
+    let is_drawn = |o: &&doc::Object| state.is_shown(o.id) && !o.is_unseen;
+    state.doc.objects().iter().filter(is_drawn).filter_map(|o| {
+        let Kind::Mesh(mesh) = o.kind else { return None };
+        Some((o, mesh, results.body_of(&state.doc, o.id)?))
+    })
+}
+/// A number that changes with all that `painted` depends on.
+pub fn painted_key(state: &State, results: &Results, sheet: Id) -> u64 {
+    let mut key = u64::from(sheet) + 1;
+    if let Some(s) = state.doc.sheet(sheet) {
+        s.size.iter().for_each(|n| hash64(&mut key, u64::from(*n)));
+    }
+    for (o, _, body) in shown_surfaces(state, results) {
+        hash64(&mut key, u64::from(o.id));
+        hash64(&mut key, body.key());
+        hash64(&mut key, map_number(state, o));
+        state.doc.world(o.id).to_cols_array().iter().for_each(|x| hash64(&mut key, u64::from(x.to_bits())));
+        for m in &body.slots {
+            hash64(&mut key, u64::from(state.doc.sheet_of(*m).is_some_and(|s| s.id == sheet)));
+        }
+    }
+    key
+}
+pub fn painted(state: &State, results: &Results, sheet: Id) -> Painted {
+    let mut out = Painted { on: vec![], others: vec![], lines: vec![] };
+    for (o, id, body) in shown_surfaces(state, results) {
+        let (mesh, world) = (&body.mesh, state.doc.world(o.id));
+        let is_on: Vec<bool> = body.slots.iter().map(|m| state.doc.sheet_of(*m).is_some_and(|s| s.id == sheet)).collect();
+        let slots = mesh.layer(MATERIAL, "");
+        let uv = map_of(mesh, &state.uv_map(id));
+        let hidden = mesh.hidden_faces();
+        let shows = |face: u32| hidden.is_none_or(|h| !h[face as usize]);
+        let has_sheet = |face: u32| {
+            let slot = slots.map_or(MATERIAL.plain, |s| s[face as usize]);
+            uv.is_some() && usize::try_from(slot).ok().and_then(|s| is_on.get(s)).is_some_and(|on| *on)
+        };
+        // Pictures count their rows from the top, UVs from the bottom.
+        let place = |c: u32| uv.map_or(Vec2::ZERO, |uv| Vec2::new(uv[c as usize][0], 1.0 - uv[c as usize][1]));
+        let cut = mesh.triangles();
+        for (corners, face) in cut.corners.iter().zip(&cut.face).filter(|(_, face)| shows(**face)) {
+            let at = corners.map(|c| world.transform_point3(mesh.point(mesh.corner_point(c))));
+            if has_sheet(*face) {
+                out.on.push((o.id, Tri { at, uv: corners.map(place) }));
+            } else {
+                out.others.push(at);
+            }
+        }
+        for face in (0..mesh.face_count() as u32).filter(|f| shows(*f) && has_sheet(*f)) {
+            out.lines.extend(mesh.corners(face).map(|c| [place(c as u32), place(mesh.next_corner(c as u32))]));
+        }
+    }
+    out
 }
 
 impl Cages for Seen<'_> {
@@ -269,7 +359,10 @@ impl Scene for Seen<'_> {
         &self.materials
     }
     fn texture(&self, id: u32) -> Option<&SharedTex> {
-        self.state.doc.picture(id).map(|p| &p.drawn)
+        self.state.doc.picture(id).map(|p| &p.drawn).or_else(|| self.paintings.picture(id))
+    }
+    fn touched(&self, texture: u32) -> Option<Touched> {
+        self.paintings.touched(texture)
     }
     fn environment(&self) -> &Env {
         self.env
@@ -284,10 +377,10 @@ impl Scene for Seen<'_> {
         vec![]
     }
     fn selection_key(&self) -> u64 {
-        self.marks_key
+        if self.is_plain { u64::MAX } else { self.marks_key }
     }
     fn outlines(&self, shown: &[bool]) -> Vec<(usize, Vec<[[f32; 3]; 2]>)> {
-        if self.state.selection.mode() != Mode::Object {
+        if self.is_plain || self.state.selection.mode() != Mode::Object {
             return vec![];
         }
         let picked =
@@ -311,7 +404,7 @@ impl Scene for Seen<'_> {
                     line(&mut out.lines_top, at(-axis * EMPTY), at(axis * EMPTY), colour);
                 }
             }
-            if o.is_unseen || self.state.selection.objects().contains(&o.id) {
+            if !self.is_plain && (o.is_unseen || self.state.selection.objects().contains(&o.id)) {
                 for [a, b] in self.results.collision_of(o.id) {
                     line(&mut out.lines, at(*a), at(*b), bump());
                 }

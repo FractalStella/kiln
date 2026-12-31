@@ -1,5 +1,5 @@
 //! The bar with the mode and the menus, the strip of tools under it, and the line at the bottom.
-use super::{Counted, Modelling, Tool, docks, flat::Back, hold::Held, keys, run::icon, scene::Look, snap::Snap};
+use super::{Area, Counted, Modelling, Tool, docks, flat::Back, hold::Held, keys, run::icon, scene::Look, snap::Snap};
 use crate::{
     gfx::gfx3d::{
         GizmoMode,
@@ -50,25 +50,30 @@ impl Modelling {
     pub(super) fn bar(&mut self, ui: &mut egui::Ui) {
         let mode = self.mode();
         let pivot = Pivot::ALL.iter().find(|(pivot, _)| *pivot == self.set.pivot).map_or("", |(_, label)| label);
-        let is_flat = self.flat.is_on;
-        let content = (mode == Mode::Edit, is_flat, pivot, self.set.orient.label());
+        let area = self.area;
+        let content = (mode == Mode::Edit, area, pivot, self.set.orient.label());
         theme::tool_strip(ui, "modelling_bar", |ui| {
             theme::folding_bar(ui, "modelling_bar", content, size::BAR, BAR_FOLDS, |ui, end, fold| match end {
                 theme::End::Left => self.bar_left(ui, mode, fold),
-                theme::End::Right if is_flat => self.bar_flat(ui, fold),
+                theme::End::Right if area == Area::Uv => self.bar_flat(ui, fold),
+                theme::End::Right if area == Area::Texture => self.bar_texture(ui, fold),
                 theme::End::Right => self.bar_right(ui, mode, pivot, fold),
             });
         });
     }
     fn bar_left(&mut self, ui: &mut egui::Ui, mode: Mode, fold: usize) {
         let named = |label| if fold <= NO_RIGHT_LABELS { label } else { "" };
-        let mut is_flat = self.flat.is_on;
+        let mut area = self.area;
         let areas = [
-            (false, "mesh", named("Model"), "Shape objects and their meshes"),
-            (true, "uv", named("UV"), "Lay the surface flat for pictures"),
+            (Area::Model, "mesh", named("Model"), "Shape objects and their meshes"),
+            (Area::Uv, "uv", named("UV"), "Lay the surface flat for pictures"),
+            (Area::Texture, "paint3d", named("Texture"), "Paint the materials, on the model or flat"),
         ];
-        if kit::segmented_icons(ui, &mut is_flat, &areas) {
-            self.show_flat(is_flat);
+        if kit::segmented_icons(ui, &mut area, &areas) {
+            self.show_area(area);
+        }
+        if self.is_texturing() {
+            return self.menus(ui, keys::TEXTURE_MENUS);
         }
         let (glyph, name) = if mode == Mode::Object { ("cube", "Object mode") } else { ("edit", "Edit mode") };
         menu::pick(ui, glyph, named(name), false, &keys::BOTH.tip("What you work on: whole objects, or the mesh of one", "mode"), |ui| {
@@ -78,7 +83,7 @@ impl Modelling {
                 }
             }
         });
-        if mode == Mode::Edit && self.flat.is_on {
+        if mode == Mode::Edit && self.area == Area::Uv {
             let mut by = (self.work.selection().element(), self.flat.by_island);
             let tips = ["uv_points", "uv_edges", "uv_faces", "uv_islands"].map(|id| keys::UV.tip(keys::label(&keys::UV, id), id));
             let items = [
@@ -104,11 +109,15 @@ impl Modelling {
                 self.set_element(kind);
             }
         }
-        for (name, lines) in if self.flat.is_on && mode == Mode::Edit { keys::UV_MENUS } else { keys::menus(mode) } {
+        self.menus(ui, if self.area == Area::Uv && mode == Mode::Edit { keys::UV_MENUS } else { keys::menus(mode) });
+    }
+    fn menus(&mut self, ui: &mut egui::Ui, menus: &[(&str, &[keys::Line])]) {
+        let area = self.area;
+        for (name, lines) in menus {
             menu::named(ui, "", name, |ui| {
                 self.lines(ui, lines);
                 if *name == "View" {
-                    menu::sub(ui, "docks", "Panels", docks::show_rows);
+                    menu::sub(ui, "docks", "Panels", |ui| docks::show_rows(ui, area));
                 }
             });
         }
@@ -165,11 +174,30 @@ impl Modelling {
         theme::icon_toggle(ui, &mut self.view.options.xray, "opacity", &tip);
     }
 
+    /// The right end of the bar in the Texture area.
+    fn bar_texture(&mut self, ui: &mut egui::Ui, fold: usize) {
+        let named = |label| if fold < NO_RIGHT_LABELS { label } else { "" };
+        let looks = Look::PAINTED.map(|(look, glyph, label, tip)| (look, glyph, named(label), tip));
+        kit::segmented_icons(ui, &mut self.view.look, &looks);
+        theme::icon_toggle(ui, &mut self.texture.shows_lines, "uv", "Lines of the UV map over the flat picture");
+        let tip = keys::TEXTURE.tip("Paint both sides: a stroke shows mirrored on X of the selected object", "paint_mirror");
+        theme::icon_toggle(ui, &mut self.texture.mirror, "mirror", &tip);
+    }
+
     /// The tools, each with its name.
     pub(super) fn strip(&mut self, ui: &mut egui::Ui) {
+        if self.is_texturing() {
+            theme::tool_strip(ui, "modelling_strip", |ui| {
+                theme::folding_bar(ui, "modelling_paint_strip", (), STRIP_HEIGHT, 1, |ui, end, _| match end {
+                    theme::End::Left => self.paint_tiles(ui),
+                    theme::End::Right => self.paint_colours(ui),
+                });
+            });
+            return;
+        }
         let mode = self.mode();
         let (tools, content) = match mode {
-            Mode::Edit if self.flat.is_on => (UV_TOOLS, "uv"),
+            Mode::Edit if self.area == Area::Uv => (UV_TOOLS, "uv"),
             Mode::Edit => (EDIT_TOOLS, "edit"),
             Mode::Object => (OBJECT_TOOLS, "object"),
         };
@@ -233,7 +261,7 @@ impl Modelling {
     }
     /// Everything that can be done now, to find by its name.
     fn all_tools(&mut self, ui: &mut egui::Ui) {
-        let is_flat = self.flat.is_on && self.mode() == Mode::Edit;
+        let is_flat = self.area == Area::Uv && self.mode() == Mode::Edit;
         let lists = if is_flat { keys::IN_UV_AREA } else { keys::lists(self.mode()) };
         let mut taken = std::collections::HashSet::new();
         // What starts from the thing under the mouse cannot start in a menu.
@@ -296,7 +324,12 @@ impl Modelling {
             ui,
             "modelling_status",
             |ui| {
-                theme::fact(ui, "mode", if mode == Mode::Object { "Object mode" } else { "Edit mode" });
+                let now = match mode {
+                    _ if self.is_texturing() => "Texture",
+                    Mode::Object => "Object mode",
+                    Mode::Edit => "Edit mode",
+                };
+                theme::fact(ui, "mode", now);
                 if let Some(words) = self.held_words() {
                     theme::message(ui, &words, theme::TEXT);
                 } else if let Some(why) = self.refused {
@@ -304,11 +337,12 @@ impl Modelling {
                 } else if let Some(words) = self.importing.words(ui.ctx()) {
                     theme::message(ui, &words, theme::TEXT);
                 } else {
-                    theme::hint(ui, &keys::hint(mode, self.flat.is_on));
+                    let is_flat = self.area == Area::Uv;
+                    theme::hint(ui, &if self.is_texturing() { keys::texture_hint() } else { keys::hint(mode, is_flat) });
                 }
             },
             |ui| {
-                if let Some(facts) = self.flat_facts() {
+                if let Some(facts) = self.flat_facts().or_else(|| self.paint_facts()) {
                     for (name, fact) in &facts {
                         theme::fact(ui, name, fact);
                     }
@@ -321,10 +355,10 @@ impl Modelling {
         );
     }
     /// What to know about the map, while it shows; from the end of the bottom line.
-    fn flat_facts(&self) -> Option<[Fact; 4]> {
-        let report = &self.flat.sheet().filter(|_| self.flat.is_on)?.report;
+    fn flat_facts(&self) -> Option<Vec<Fact>> {
+        let report = &self.flat.sheet().filter(|_| self.area == Area::Uv)?.report;
         let or_none = |n: usize| if n == 0 { "none".to_owned() } else { pl(format!("{n} face(s)")) };
-        Some([
+        Some(vec![
             ("Outside", format!("Outside {}", or_none(report.outside.len()))),
             ("Overlaps", format!("Overlaps {}", or_none(report.overlapping.len()))),
             ("Used", format!("Sheet used {:.0} %", report.used * 100.0)),

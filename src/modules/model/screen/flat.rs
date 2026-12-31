@@ -1,5 +1,5 @@
 //! The UV area: the map of the edited mesh laid flat beside the 3D view, what is selected on it, and what moves there.
-use super::{Modelling, Tool, hold::Held, keys, select::choose, view_text};
+use super::{Area, Modelling, Tool, hold::Held, keys, select::choose, view_text};
 use crate::{
     gfx::gfx3d::{
         GizmoMode,
@@ -52,7 +52,7 @@ const GRIP: f32 = 6.0;
 const SEAM: f32 = 2.0;
 /// Half the side of a vertex and half the width of a line, in points.
 const DOT: f32 = 2.5;
-const LINE: f32 = 0.5;
+pub(super) const LINE: f32 = 0.5;
 /// How far the mark of a pinned vertex reaches, in points.
 const PIN: f32 = 6.0;
 /// How solid faces are drawn, of 255.
@@ -78,7 +78,6 @@ impl Back {
 }
 
 pub(super) struct Flat {
-    pub(super) is_on: bool,
     /// The mouse was last over the map, not over the 3D view: keys that both know go to it.
     is_over: bool,
     pub(super) by_island: bool,
@@ -86,7 +85,7 @@ pub(super) struct Flat {
     /// What Unwrap, Auto and Pack were last done with.
     pub(super) pack: Pack,
     same_size: bool,
-    view: View2D,
+    pub(super) view: View2D,
     rect: Rect,
     /// How much of the room the map has.
     share: f32,
@@ -114,7 +113,6 @@ impl Default for Flat {
         let mut view = View2D::new(Anchor::Center, 1.0, ZOOMS[0], ZOOMS[1]);
         view.request_fit();
         Flat {
-            is_on: false,
             is_over: false,
             by_island: false,
             back: Back::default(),
@@ -133,7 +131,7 @@ impl Default for Flat {
 }
 impl Flat {
     pub(super) fn has_keys(&self) -> bool {
-        self.is_on && self.is_over
+        self.is_over
     }
     /// Another scene is open.
     pub(super) fn forget(&mut self) {
@@ -253,27 +251,36 @@ pub enum HeldFlat {
 }
 
 impl Modelling {
-    /// Opens the UV area, or goes back.
-    pub(super) fn show_flat(&mut self, is_on: bool) {
+    /// Opens an area of the module.
+    pub(super) fn show_area(&mut self, area: Area) {
         self.give_up();
-        self.flat.is_on = is_on;
         self.counted = None;
-        if is_on && self.mode() == Mode::Object {
+        let was = std::mem::replace(&mut self.area, area);
+        if (was == Area::Texture) != (area == Area::Texture) {
+            self.texture_on(area == Area::Texture);
+        }
+        if area == Area::Uv && self.mode() == Mode::Object {
             self.set_mode(Mode::Edit);
         }
     }
     /// The map, and what is left of `rect` for the 3D view.
     pub(super) fn flat_ui(&mut self, ui: &mut egui::Ui, rect: Rect) -> Rect {
-        self.view.options.checker = self.flat.is_on && self.flat.back == Back::Squares;
-        if !self.flat.is_on {
+        self.view.options.checker = self.area == Area::Uv && self.flat.back == Back::Squares;
+        if self.area != Area::Uv {
             self.flat.is_over = false;
+        }
+        if self.area == Area::Model {
             return rect;
         }
         let at = rect.left() + (rect.width() * self.flat.share).round();
         let grip = Rect::from_center_size(pos2(at, rect.center().y), vec2(GRIP, rect.height()));
         let left = Rect::from_min_max(rect.min, pos2(at - SEAM / 2.0, rect.bottom()));
         let right = Rect::from_min_max(pos2(at + SEAM / 2.0, rect.top()), rect.max);
-        self.flat_view(ui, left);
+        if self.area == Area::Texture {
+            self.flat_picture(ui, left)
+        } else {
+            self.flat_view(ui, left)
+        }
         let resp = ui.interact(grip, ui.scope_id().with("modelling_views"), Sense::drag());
         let resp = kit::name(ui, resp, "The line between the two views").on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
         if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
@@ -612,7 +619,7 @@ fn stretch_ink(stretch: f32) -> Color32 {
     from.lerp_to_gamma(to, part)
 }
 /// A line as two triangles: a map has too many for a shape each.
-fn line(shapes: &mut egui::Mesh, view: Rect, a: egui::Pos2, b: egui::Pos2, half: f32, ink: Color32) {
+pub(super) fn line(shapes: &mut egui::Mesh, view: Rect, a: egui::Pos2, b: egui::Pos2, half: f32, ink: Color32) {
     if !view.intersects(Rect::from_two_pos(a, b).expand(1.0)) {
         return;
     }

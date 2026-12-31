@@ -1286,29 +1286,13 @@ fn put_f32s(o: &mut Vec<u8>, v: &[f32]) {
     o.extend_from_slice(bytemuck::cast_slice(v));
 }
 pub fn normal_from_height(w: u32, h: u32, rgba: &[u8], depth: f32) -> Vec<u8> {
-    let (w, h) = (w.max(1) as i64, h.max(1) as i64);
-    let height = |x: i64, y: i64| {
-        let i = ((y.rem_euclid(h) * w + x.rem_euclid(w)) * 4) as usize;
+    let (w, h) = (w.max(1) as i32, h.max(1) as i32);
+    let height = |x: i32, y: i32| {
+        let i = (y.rem_euclid(h) as usize * w as usize + x.rem_euclid(w) as usize) * 4;
         rgba.get(i..i + 3).map_or(0.0, |p| (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0)
     };
-    let mut out = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let across = (height(x + 1, y - 1) + 2.0 * height(x + 1, y) + height(x + 1, y + 1)
-                - height(x - 1, y - 1)
-                - 2.0 * height(x - 1, y)
-                - height(x - 1, y + 1))
-                * 0.25;
-            let down = (height(x - 1, y + 1) + 2.0 * height(x, y + 1) + height(x + 1, y + 1)
-                - height(x - 1, y - 1)
-                - 2.0 * height(x, y - 1)
-                - height(x + 1, y - 1))
-                * 0.25;
-            let n = Vec3::new(-across * depth, down * depth, 1.0).normalize();
-            out.extend([n.x, n.y, n.z].map(|v| ((v * 0.5 + 0.5) * 255.0).round() as u8));
-            out.push(255);
-        }
-    }
+    let mut out = vec![0; w as usize * h as usize * 4];
+    crate::gfx::picture::bumps::normals(height, depth, None, &mut out, w, crate::gfx::picture::buf::Rect::new(0, 0, w, h));
     out
 }
 #[cfg(test)]
