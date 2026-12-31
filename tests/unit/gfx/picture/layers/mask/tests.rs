@@ -194,6 +194,9 @@ impl super::super::Aside for Sel {
     fn label(&self, _: &dyn super::super::Aside) -> (&'static str, String) {
         ("hole", "Selection".to_string())
     }
+    fn with_pixels(&self) -> (&'static str, &'static str) {
+        ("scale", "Transform")
+    }
     fn weighs(&self, _: &dyn super::super::Aside) -> Vec<(usize, usize)> {
         vec![]
     }

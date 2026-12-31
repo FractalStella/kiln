@@ -597,6 +597,18 @@ impl PixBuf {
         self.snap_tiles();
         self.stroke = None;
     }
+    /// `end_quiet` that hands over the tiles the stroke changed, as they were before it.
+    pub fn end_as_tiles(&mut self) -> Vec<(Rect, Vec<u8>)> {
+        self.guard_tiles(None);
+        self.snap_tiles();
+        let tiles = self.stroke.take().map_or(vec![], |s| s.tiles);
+        tiles.into_iter().map(|(x, y, px)| (self.tile_rect(x, y), px)).collect()
+    }
+    /// Puts back a tile that `end_as_tiles` gave, or its later pixels.
+    pub fn put_tile(&mut self, r: Rect, px: &[u8]) {
+        self.write_region(r, px);
+        self.mark(r);
+    }
     /// Puts `d` in the area `r` as an undo step, or with `more` as a part of the last one (the later keystrokes of a text
     /// edit). Only the tiles it touches are kept for undo, so an edit costs what it changes and not a whole canvas.
     pub fn replace_rect(&mut self, r: Rect, d: &[u8], more: bool) {

@@ -6,6 +6,8 @@ use std::sync::Arc;
 pub trait Aside: Any + Send + Sync {
     /// The History panel's icon and words for a step that turned `self` into `after`.
     fn label(&self, after: &dyn Aside) -> (&'static str, String);
+    /// The icon and the word for a step that changed it together with a layer's pixels.
+    fn with_pixels(&self) -> (&'static str, &'static str);
     /// The big things a step from `self` to `after` keeps alive, each as where it lies in memory and its bytes, so
     /// one that several steps share counts once.
     fn weighs(&self, after: &dyn Aside) -> Vec<(usize, usize)>;

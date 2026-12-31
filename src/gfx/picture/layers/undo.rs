@@ -134,7 +134,7 @@ pub(super) enum Step {
     Aside(Pair),
     /// The canvas mixes its colours in other numbers (Linear blending): before and after.
     Blend(BlendSpace, BlendSpace),
-    /// Pixels and selection changed together (a transform kept), on the layer or on its mask with this number (0 on
+    /// Pixels and what is kept outside the layers changed together (a transform kept and its selection), on the layer or on its mask with this number (0 on
     /// the layer): one undo puts both back.
     Moved(u32, u32, Pair),
 }
@@ -228,10 +228,11 @@ impl Step {
     /// The History panel's icon and words for this step; `list` names the layer a stroke was on.
     pub(super) fn label(&self, list: &[Layer]) -> (&'static str, String) {
         match self {
-            Step::Moved(uid, ..) => match list.iter().find(|l| l.uid == *uid) {
-                Some(l) => ("scale", format!("Transform on {}", l.name)),
-                None => ("scale", "Transform".to_string()),
-            },
+            Step::Moved(uid, _, c) => {
+                let (icon, word) = c.0.with_pixels();
+                let on = list.iter().find(|l| l.uid == *uid).map_or(String::new(), |l| format!(" on {}", l.name));
+                (icon, format!("{word}{on}"))
+            }
             Step::Paint(uid) => match list.iter().find(|l| l.uid == *uid) {
                 Some(l) => ("brush", format!("Paint on {}", l.name)),
                 None => ("brush", "Paint".to_string()),

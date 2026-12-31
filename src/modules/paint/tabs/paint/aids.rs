@@ -29,6 +29,9 @@ impl Aside for Aid {
             }
         }
     }
+    fn with_pixels(&self) -> (&'static str, &'static str) {
+        ("scale", "Transform")
+    }
     /// Selection masks, and the reference images the step took off the canvas, which only it still holds.
     fn weighs(&self, after: &dyn Aside) -> Vec<(usize, usize)> {
         match (self, Aid::of(after)) {

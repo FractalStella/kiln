@@ -30,7 +30,7 @@ fn all(look: &Look, sheet: &Sheet) -> Vec<Texel> {
 #[test]
 fn a_square_that_fills_the_view_takes_paint_where_it_is_seen() {
     let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE), (64, 64));
-    let look = Look::new(&sheet, &[], &front(true), VIEW);
+    let look = Look::new(&sheet, &[], &front(true), VIEW, Mat4::IDENTITY);
     let texels = all(&look, &sheet);
     let mut seen = [false; 64 * 64];
     for t in &texels {
@@ -52,7 +52,7 @@ fn a_stroke_runs_on_across_a_seam() {
     tris.extend(square(Vec2::new(0.0, -1.0), Vec2::new(1.0, 1.0), 0.0, (Vec2::new(0.1, 0.0), Vec2::new(0.4, 1.0))));
     let sheet = Sheet::new(tris, (256, 256));
     for flat in [true, false] {
-        let look = Look::new(&sheet, &[], &front(flat), VIEW);
+        let look = Look::new(&sheet, &[], &front(flat), VIEW, Mat4::IDENTITY);
         let near = look.texels(&sheet, Vec2::new(98.0, 90.0), Vec2::new(102.0, 110.0));
         let side = |right: bool| near.iter().filter(move |t| (t.i % 256 > 128) == right).map(|t| t.at.x);
         let (left, right) = (side(true).fold(0.0, f32::max), side(false).fold(200.0, f32::min));
@@ -66,14 +66,14 @@ fn what_stands_in_front_or_faces_away_takes_no_paint_behind_it() {
     let sheet = Sheet::new(back.clone(), (64, 64));
     let others: Vec<[Vec3; 3]> = square(Vec2::NEG_ONE, Vec2::new(0.0, 1.0), 0.5, WHOLE).iter().map(|t| t.at).collect();
     for flat in [true, false] {
-        let look = Look::new(&sheet, &others, &front(flat), VIEW);
+        let look = Look::new(&sheet, &others, &front(flat), VIEW, Mat4::IDENTITY);
         let texels = all(&look, &sheet);
         assert!(texels.iter().all(|t| t.at.x > 98.0), "{flat}");
         assert!(texels.len() > 1500, "{flat} {}", texels.len());
     }
     let away = back.into_iter().map(|t| Tri { at: [t.at[0], t.at[2], t.at[1]], uv: [t.uv[0], t.uv[2], t.uv[1]] }).collect();
     let sheet = Sheet::new(away, (64, 64));
-    assert!(all(&Look::new(&sheet, &[], &front(false), VIEW), &sheet).is_empty());
+    assert!(all(&Look::new(&sheet, &[], &front(false), VIEW, Mat4::IDENTITY), &sheet).is_empty());
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_leaning_surface_does_not_shadow_itself() {
     let tris = square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE).into_iter().map(|t| Tri { at: t.at.map(lean), uv: t.uv }).collect();
     let sheet = Sheet::new(tris, (64, 64));
     for flat in [true, false] {
-        let look = Look::new(&sheet, &[], &front(flat), VIEW);
+        let look = Look::new(&sheet, &[], &front(flat), VIEW, Mat4::IDENTITY);
         let seen: std::collections::HashSet<u32> = all(&look, &sheet).iter().map(|t| t.i).collect();
         assert_eq!(seen.len(), 64 * 64, "{flat}");
     }
@@ -91,7 +91,7 @@ fn a_leaning_surface_does_not_shadow_itself() {
 #[test]
 fn paint_goes_a_little_past_the_edge_of_an_island() {
     let sheet = Sheet::new(square(Vec2::splat(-0.9), Vec2::splat(0.9), 0.0, (Vec2::splat(0.25), Vec2::splat(0.75))), (64, 64));
-    let look = Look::new(&sheet, &[], &front(true), VIEW);
+    let look = Look::new(&sheet, &[], &front(true), VIEW, Mat4::IDENTITY);
     let xs: Vec<u32> = all(&look, &sheet).iter().filter(|t| t.i / 64 == 32).map(|t| t.i % 64).collect();
     assert_eq!((xs.iter().min(), xs.iter().max()), (Some(&14), Some(&49)));
 }
@@ -106,9 +106,28 @@ fn a_surface_that_passes_the_eye_and_a_map_without_sense_are_no_trouble() {
     tris.push(Tri { at: [Vec3::ZERO; 3], uv: [Vec2::ZERO, Vec2::splat(1e9), Vec2::X] });
     tris.push(Tri { at: [Vec3::NAN; 3], uv: [Vec2::NAN; 3] });
     let sheet = Sheet::new(tris, (512, 512));
-    let look = Look::new(&sheet, &[], &front(false), VIEW);
+    let look = Look::new(&sheet, &[], &front(false), VIEW, Mat4::IDENTITY);
     let texels = all(&look, &sheet);
     assert!(texels.len() > 1000 && texels.iter().all(|t| t.at.y > 100.0), "{}", texels.len());
+}
+
+#[test]
+fn a_mirrored_look_paints_the_other_side() {
+    let right = square(Vec2::new(0.2, -1.0), Vec2::new(1.0, 1.0), 0.0, WHOLE);
+    let sheet = Sheet::new(right, (64, 64));
+    let look = Look::new(&sheet, &[], &front(true), VIEW, Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)));
+    let texels = all(&look, &sheet);
+    assert!(texels.len() >= 64 * 64 && texels.iter().all(|t| t.at.x < 81.0 && t.takes == 1.0));
+}
+
+#[test]
+fn halves_that_share_a_map_are_told_from_neighbours() {
+    let half = (Vec2::ZERO, Vec2::new(0.5, 1.0));
+    let mut tris = square(Vec2::NEG_ONE, Vec2::new(0.0, 1.0), 0.0, half);
+    assert!(!(0..64 * 64).any(|i| Sheet::new(tris.clone(), (64, 64)).is_shared(i)));
+    tris.extend(square(Vec2::new(0.0, -1.0), Vec2::ONE, 0.0, half));
+    let sheet = Sheet::new(tris, (64, 64));
+    assert!(sheet.is_shared(64 * 9 + 20) && !sheet.is_shared(64 * 9 + 40));
 }
 
 /// What a stroke on a model costs: `cargo test --release --lib cast_speed -- --ignored --nocapture`
@@ -130,7 +149,7 @@ fn cast_speed() {
     let sheet = Sheet::new(tris, (2048, 2048));
     time("sheet of 51,200 triangles at 2048", t);
     let t = std::time::Instant::now();
-    let look = Look::new(&sheet, &[], &front(false), (1200, 800));
+    let look = Look::new(&sheet, &[], &front(false), (1200, 800), Mat4::IDENTITY);
     time("look at 1200 x 800", t);
     for r in [10.0, 40.0, 150.0] {
         let t = std::time::Instant::now();

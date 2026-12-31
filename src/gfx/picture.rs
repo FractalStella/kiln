@@ -3,6 +3,7 @@
 pub mod adjust;
 pub mod blurs;
 pub mod buf;
+pub mod coat;
 pub mod dots;
 pub mod effects;
 pub mod fill;
@@ -11,6 +12,7 @@ pub mod gradient;
 pub mod lasso;
 pub mod layers;
 pub mod links;
+pub mod maps;
 pub mod nodes;
 pub mod ops;
 pub mod slots;

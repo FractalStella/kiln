@@ -1,0 +1,90 @@
+use super::*;
+
+const SIZE: i32 = 80;
+
+/// A painting of two layers, "Top" the current one, both with a colour.
+fn painting() -> Painting {
+    let fill = |c: [u8; 4]| c.repeat((SIZE * SIZE) as usize);
+    let (mut stack, mut live) = Stack::with_background(SIZE, SIZE, fill([10, 20, 30, 255]));
+    stack.add(&mut live, Some(fill([200, 0, 0, 255])), Some("Top".into()));
+    stack.track(true);
+    Painting::new(stack, live)
+}
+
+fn rough(p: &mut Painting) -> [u8; 4] {
+    let mut out = vec![0; (SIZE * SIZE * 4) as usize];
+    p.compose_map(Map::Rough, &mut out, Rect::new(0, 0, SIZE, SIZE));
+    [out[0], out[1], out[2], out[3]]
+}
+
+fn stroke(p: &mut Painting, colour: Option<[u8; 4]>, grey: Option<u8>) {
+    p.live.begin();
+    if let Some(c) = colour {
+        p.live.put(0, 0, c);
+    }
+    if let Some(g) = grey {
+        p.open(Map::Rough).put(0, 0, [g, g, g, 255]);
+    }
+    p.end_stroke();
+}
+
+#[test]
+fn a_map_is_mixed_by_the_layers_settings_and_gives_everything_back() {
+    let mut p = painting();
+    assert_eq!(rough(&mut p), [0; 4], "nobody painted it");
+    stroke(&mut p, None, Some(200));
+    assert_eq!(rough(&mut p), [200, 200, 200, 255]);
+    let k = p.stack.active;
+    p.stack.switch(&mut p.live, 0);
+    assert_eq!(rough(&mut p), [200, 200, 200, 255], "whichever layer is the current one");
+    assert_eq!(p.live.get(0, 0), [10, 20, 30, 255]);
+    p.stack.list[k].opacity = 0.5;
+    assert!((127..=128).contains(&rough(&mut p)[3]));
+    p.stack.list[k].shown = false;
+    assert_eq!(rough(&mut p), [0; 4]);
+    assert!(!p.stack.list[k].shown && p.stack.list[0].shown);
+    p.stack.list[k].shown = true;
+    p.stack.switch(&mut p.live, k);
+    assert_eq!(p.live.get(0, 0), [200, 0, 0, 255]);
+    assert!(p.has(Map::Rough) && !p.has(Map::Metal));
+}
+
+#[test]
+fn one_undo_takes_a_stroke_off_every_map() {
+    let mut p = painting();
+    stroke(&mut p, Some([0, 255, 0, 255]), Some(90));
+    stroke(&mut p, None, Some(30));
+    stroke(&mut p, Some([0, 0, 255, 255]), None);
+    let now = |p: &mut Painting| (p.live.get(0, 0)[..3].to_vec(), rough(p));
+    let (g, z) = (|v: u8| [v, v, v, 255], [0; 4]);
+    assert_eq!(now(&mut p), (vec![0, 0, 255], g(30)));
+    for want in [(vec![0, 255, 0], g(30)), (vec![0, 255, 0], g(90)), (vec![200, 0, 0], z)] {
+        assert!(p.undo());
+        assert_eq!(now(&mut p), want);
+    }
+    for want in [(vec![0, 255, 0], g(90)), (vec![0, 255, 0], g(30)), (vec![0, 0, 255], g(30))] {
+        assert!(p.redo());
+        assert_eq!(now(&mut p), want);
+    }
+}
+
+#[test]
+fn the_history_says_what_was_painted() {
+    let last = |p: &Painting| p.stack.steps().0.last().map(|r| (r.glyph, r.text.clone())).unwrap();
+    let mut p = painting();
+    stroke(&mut p, Some([0, 255, 0, 255]), Some(90));
+    assert_eq!(last(&p), ("brush", "Paint on Top".to_string()));
+    stroke(&mut p, None, Some(30));
+    assert_eq!(last(&p), ("brush", "Paint rough".to_string()));
+}
+
+#[test]
+fn a_dropped_stroke_leaves_no_trace() {
+    let mut p = painting();
+    p.live.begin();
+    p.live.put(0, 0, [1, 2, 3, 255]);
+    p.open(Map::Rough).put(0, 0, [9, 9, 9, 255]);
+    p.cancel_stroke();
+    p.end_stroke();
+    assert_eq!((p.live.get(0, 0), rough(&mut p)), ([200, 0, 0, 255], [0; 4]));
+}

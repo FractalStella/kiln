@@ -16,6 +16,8 @@ const CELL: i32 = 32;
 const EDGE_ON: (f32, f32) = (0.08, 0.25);
 /// A triangle over more repeats of the picture than this takes no paint: it would take a moment for each stroke.
 const MOST_REPEATS: f32 = 16.0;
+/// The share of every corner above which a texel is surely inside a triangle and not on its edge.
+const WELL_IN: f32 = 1e-3;
 /// Triangles are cut off this far in front of the eye.
 const CLOSEST: f32 = 1e-3;
 
@@ -33,6 +35,8 @@ pub struct Sheet {
     /// Which triangle each texel past an island goes with, in the triangles' order, and where each one's begin.
     bleed: Vec<u32>,
     begins: Vec<usize>,
+    /// The texels that several places on the mesh share, by place in the picture.
+    shared: Vec<bool>,
 }
 
 /// A texel under the view.
@@ -105,15 +109,18 @@ impl Sheet {
                 t.uv = [Vec2::NAN; 3];
             }
         }
-        let mut sheet = Sheet { tris, size, bleed: vec![], begins: vec![] };
+        let mut sheet = Sheet { tris, size, bleed: vec![], begins: vec![], shared: vec![false; (size.0.max(0) * size.1.max(0)) as usize] };
         let (w, h) = size;
         let mut owner = vec![NONE; (w.max(0) * h.max(0)) as usize];
         let mut islands = vec![];
         let all = Vec2::splat(f32::INFINITY);
         for k in 0..sheet.tris.len() {
-            inside(&sheet.on_picture(k), -all, all, |x, y, _| {
+            inside(&sheet.on_picture(k), -all, all, |x, y, s| {
                 let i = sheet.texel(x, y);
-                if owner[i] == NONE {
+                if owner[i] != NONE {
+                    // Two triangles side by side both have the texels on their edge: those are one place.
+                    sheet.shared[i] |= s.min_element() > WELL_IN;
+                } else {
                     owner[i] = k as u32;
                     islands.push(i as u32);
                 }
@@ -144,6 +151,10 @@ impl Sheet {
     pub fn size(&self) -> (i32, i32) {
         self.size
     }
+    /// Whether several places on the mesh take their colour from texel `i`.
+    pub fn is_shared(&self, i: u32) -> bool {
+        self.shared[i as usize]
+    }
     /// Triangle `k` on the picture, in texels.
     fn on_picture(&self, k: usize) -> [Vec2; 3] {
         let size = Vec2::new(self.size.0 as f32, self.size.1 as f32);
@@ -158,6 +169,8 @@ impl Sheet {
 /// A look at the meshes through one camera: what is in front where, and which triangles show under a part of it.
 pub struct Look {
     through: Mat4,
+    /// Where the meshes are put to be looked at: mirrored, for the other side of a stroke with symmetry.
+    turned: Mat4,
     eye: Vec3,
     ahead: Vec3,
     flat: bool,
@@ -192,13 +205,14 @@ fn cut(shape: &[Cut], keep: impl Fn(Vec4) -> f32) -> Vec<Cut> {
 
 impl Look {
     /// `others` is what else can stand in front: the triangles of everything seen that is not on the sheet.
-    pub fn new(sheet: &Sheet, others: &[[Vec3; 3]], cam: &Cam, size: (i32, i32)) -> Look {
+    /// `turned` moves it all before it is looked at.
+    pub fn new(sheet: &Sheet, others: &[[Vec3; 3]], cam: &Cam, size: (i32, i32), turned: Mat4) -> Look {
         let size = (size.0.max(1), size.1.max(1));
         let eye = cam.view_matrix().inverse().transform_point3(Vec3::ZERO);
         let ahead = -cam.view_matrix().row(2).truncate().normalize_or_zero();
         let pixel = cam.pixel_scale(eye + ahead, size.1 as f32);
         let through = cam.view_proj(size.0 as f32 / size.1 as f32);
-        let mut look = Look { through, eye, ahead, flat: cam.is_ortho(), pixel, size, front: vec![], cells: vec![] };
+        let mut look = Look { through, turned, eye, ahead, flat: cam.is_ortho(), pixel, size, front: vec![], cells: vec![] };
         let (across, down) = look.squares();
         look.cells = vec![vec![]; (across * down) as usize];
         for (k, t) in sheet.tris.iter().enumerate() {
@@ -222,7 +236,7 @@ impl Look {
     /// The triangle as the view cuts it off in front of the eye.
     fn shape(&self, at: &[Vec3; 3]) -> Vec<Cut> {
         let own = [Vec3::X, Vec3::Y, Vec3::Z];
-        let shape: Vec<Cut> = (0..3).map(|k| (self.through * at[k].extend(1.0), own[k])).collect();
+        let shape: Vec<Cut> = (0..3).map(|k| (self.through * self.turned * at[k].extend(1.0), own[k])).collect();
         cut(&shape, |c| c.w - CLOSEST)
     }
     fn on_view(&self, c: Vec4) -> Vec2 {
@@ -306,10 +320,13 @@ impl Look {
     }
     fn of_triangle(&self, sheet: &Sheet, k: usize, lo: Vec2, hi: Vec2) -> Vec<Texel> {
         let t = &sheet.tris[k];
-        let normal = (t.at[1] - t.at[0]).cross(t.at[2] - t.at[0]).normalize_or_zero();
+        let corners = t.at.map(|p| self.turned.transform_point3(p));
+        // Mirroring turns a triangle inside out.
+        let outward = self.turned.determinant().signum();
+        let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero() * outward;
         let mut out = vec![];
         let mut take = |i: usize, s: Vec3| {
-            let p = t.at[0] * s.x + t.at[1] * s.y + t.at[2] * s.z;
+            let p = corners[0] * s.x + corners[1] * s.y + corners[2] * s.z;
             let c = self.through * p.extend(1.0);
             if c.w < CLOSEST {
                 return;
@@ -338,8 +355,8 @@ impl Look {
             part = cut(&part, keep);
         }
         if !part.is_empty() {
-            let corners = part.iter().map(|(_, s)| on[0] * s.x + on[1] * s.y + on[2] * s.z);
-            let (low, high) = corners.fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(a, b), p| (a.min(p), b.max(p)));
+            let reached = part.iter().map(|(_, s)| on[0] * s.x + on[1] * s.y + on[2] * s.z);
+            let (low, high) = reached.fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(a, b), p| (a.min(p), b.max(p)));
             inside(&on, low - 1.0, high + 1.0, |x, y, s| take(sheet.texel(x, y), s));
         }
         let turn = |v: f32, whole: i32, near: f32| v + ((near - v) / whole as f32).round() * whole as f32;
