@@ -282,8 +282,8 @@ impl Paint {
         let body = theme::kit::name(ui, body, &format!("{}, collapsed group", g.name));
         let groups = &self.joined.links.groups;
         let colour = groups.iter().position(|x| x == g).map_or(theme::TEXT_MUTED, |k| nodekit::colour_of(groups, k));
-        node_frame(&painter, rect, colour, body.hovered());
-        let head = title(rect);
+        node_frame(&painter, rect, k, colour, body.hovered());
+        let head = title(rect, k);
         let count = crate::util::text::pl(format!("{} node(s)", g.members.len()));
         let small = egui::FontId::proportional(text::SMALL * k);
         let end = head.right_center() - vec2(HEAD * k, 0.0);
@@ -312,7 +312,7 @@ impl Paint {
         }
         menu::right_click(&body, |ui| self.box_menu(ui, g));
         let more_id = egui::Id::unique(("paint_board_group_more", g.members.clone()));
-        if let Some(more) = more_button(ui, &painter, rect, clip, more_id, "More for this group") {
+        if let Some(more) = more_button(ui, &painter, rect, k, clip, more_id, "More for this group") {
             menu::of(&more).stays_open().show(|ui| self.box_menu(ui, g));
         }
     }

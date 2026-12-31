@@ -67,7 +67,7 @@ impl Paint {
             to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
         }
         let height = form.min_rect().height();
-        let cover = (!super::nodes_ui::open(self.node_rect(node))).then(|| {
+        let cover = (!super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)))).then(|| {
             let id = egui::Id::unique(("paint_board_node_cover", node.id));
             let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
             theme::kit::name(&mut form, cover, &format!("Settings of this {} node", node.label().to_lowercase()))
