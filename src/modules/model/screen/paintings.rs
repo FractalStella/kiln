@@ -19,7 +19,10 @@ use crate::{
     },
     project::entries::{Entries, Loaded},
 };
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 /// The renderer knows pictures by number: those of a sheet are its own number with one of these.
 const SURFACE: u32 = 1 << 30;
@@ -42,7 +45,7 @@ impl Shown {
     }
     fn write(&mut self, area: Rect, write: impl FnOnce(&mut [u8])) {
         // While a file is being made of it, that has the old one and this a copy.
-        write(Arc::make_mut(&mut self.picture.rgba));
+        write(Arc::make_mut(&mut self.picture.rgba).as_mut_slice());
         let area = [area.x, area.y, area.w, area.h].map(|n| n as u32);
         self.touched = Touched { since: self.picture.rev, area };
         self.picture.rev = crate::modules::model::doc::stamp() as u32;
@@ -197,7 +200,7 @@ type Files = HashMap<(usize, usize, u64), Vec<u8>>;
 #[derive(Default)]
 pub struct Paintings {
     painted: HashMap<Id, Painted>,
-    files: RefCell<Files>,
+    files: Mutex<Files>,
 }
 
 fn folder(id: Id) -> String {
@@ -265,7 +268,7 @@ impl Paintings {
     }
 
     pub fn save(&self, doc: &Doc, out: &mut Entries) {
-        let mut old = self.files.borrow_mut();
+        let mut old = self.files.lock().unwrap_or_else(PoisonError::into_inner);
         let mut new = Files::default();
         for sheet in doc.sheets() {
             let Some(p) = self.painted.get(&sheet.id) else { continue };

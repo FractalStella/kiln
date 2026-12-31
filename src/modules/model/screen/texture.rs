@@ -452,7 +452,7 @@ impl Modelling {
         };
         let found = place.and_then(|i| self.view.paintings.picture(sheet)?.rgba.get(i * 4..i * 4 + 4));
         match found {
-            Some([r, g, b, 1..]) => self.texture.colour = [*r, *g, *b],
+            Some([r, g, b, a]) if *a > 0 => self.texture.colour = [*r, *g, *b],
             Some(_) => self.refused = Some("Nothing is painted there"),
             None => self.refused = Some(if is_flat { "That is beside the sheet" } else { ELSEWHERE }),
         }
