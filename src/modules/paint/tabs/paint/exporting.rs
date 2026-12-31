@@ -1,16 +1,13 @@
 //! Paint's Export card: this canvas as a picture, an animation or a layered file, or the booklet it is in.
 use super::booklet::{BookFmt, names_line, page_names};
 use super::file_formats::ExportFmt;
-use super::timelapse::{self, FORMATS, MIN_FRAMES};
 use super::*;
-use crate::texgen::animenc;
 use crate::ui::export_card::{self, ExportCard, Format};
 
-/// What the card saves: the canvas as a file, or the recording of it being painted (`timelapse.rs`).
+/// What the card saves: the canvas as a file, or the other files of the canvas (`booklet.rs`, `board_files.rs`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Out {
     File(ExportFmt),
-    Timelapse(animenc::Format),
     /// The canvases joined with this one (`booklet.rs`).
     Booklet(BookFmt),
     /// What one File or Booklet node of the board stands for, or all of them (`board_files.rs`).
@@ -18,11 +15,10 @@ pub enum Out {
 }
 
 impl Out {
-    /// Rows the card keeps free for the longest choice (`ExportFmt::rows_to_keep`); a timelapse has one, its length.
+    /// Rows the card keeps free for the longest choice (`ExportFmt::rows_to_keep`).
     fn rows_to_keep(self) -> usize {
         match self {
             Out::File(f) => f.rows_to_keep(),
-            Out::Timelapse(_) => ExportFmt::Png.rows().saturating_sub(1),
             Out::Board(_) => ExportFmt::Png.rows(),
             Out::Booklet(f) => ExportFmt::Png.rows().saturating_sub(if f.may_shrink() { 2 } else { 1 }),
         }
@@ -60,8 +56,6 @@ impl Paint {
 
     fn export_card(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
         let (mut picked, mut quality, mut colour, mut times) = self.canvases.export_pick;
-        let recorded = doc.as_ref().and_then(|d| self.lapse.timelapse.get(&d.id)).map_or(0, |r| r.frames.len());
-        let mut short = self.lapse.timelapse_short;
         let pages = self.booklet_of_current().len();
         let mut lossless = self.canvases.export_lossless;
         let mut zip = self.canvases.export_zip;
@@ -85,7 +79,7 @@ impl Paint {
         if !there(picked) || own_node && matches!(picked, Out::Booklet(_)) {
             picked = Out::File(ExportFmt::Png);
         }
-        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file, a timelapse or a booklet")
+        let card = ExportCard::new("paint", "Save this canvas as a picture, an animation, a layered file or a booklet")
             .keep_rows(picked.rows_to_keep())
             .nothing_when(doc.is_none(), "Make or open a canvas first");
         // The name typed for this canvas; another canvas starts from its own.
@@ -109,16 +103,6 @@ impl Paint {
             crate::theme::enabled_group(ui, named, "Its node on the artboard names this file", |ui| {
                 export_card::name_row(ui, if named { &mut name } else { &mut of_node }, "my_picture");
             });
-            // Why each timelapse file cannot be saved, when it cannot.
-            let why = FORMATS.map(|f| {
-                if recorded < MIN_FRAMES {
-                    Some("Nothing recorded on this canvas yet: start it in Canvas settings, then paint".to_string())
-                } else {
-                    (!animenc::video_available(f))
-                        .then(|| format!("{} needs ffmpeg with its encoder. {}", f.label(), crate::ffmpeg::install_hint()))
-                }
-            });
-            let names = FORMATS.map(|f| format!("Timelapse {}", f.label()));
             let mut list: Vec<_> = ExportFmt::ALL
                 .map(|f| {
                     Format::new(Out::File(f), f.label(), f.tip())
@@ -126,11 +110,6 @@ impl Paint {
                         .off_when(f.has_frames() && pictures == 0, "This canvas does not move: add a frame, or paint with a wiggly brush")
                 })
                 .into();
-            for ((f, name), why) in FORMATS.into_iter().zip(&names).zip(&why) {
-                let about = "The painting being made, as recorded in Canvas settings";
-                let row = Format::new(Out::Timelapse(f), name, about).group("Timelapse");
-                list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
-            }
             list.extend(BookFmt::ALL.map(|f| {
                 let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet: the joined pages");
                 let why = if own_node {
@@ -153,7 +132,6 @@ impl Paint {
             let stem = if name.trim().is_empty() { "texture" } else { name.trim() };
             let (what, saves) = match out {
                 Out::File(f) => (format!("This canvas, {} ({} × {} px)", own, d.buf.w, d.buf.h), format!("{stem}.{}", f.ext())),
-                Out::Timelapse(f) => (format!("The recording of {own}"), format!("{stem}.{}", f.ext())),
                 Out::Booklet(f) => {
                     let names = if f == BookFmt::Pictures && !zip { page_names(stem, pages) } else { vec![format!("{stem}.{}", f.ext())] };
                     (crate::util::text::pl(format!("{pages} page(s), {} to {}", ends[0], ends[1])), names_line(&names))
@@ -170,15 +148,6 @@ impl Paint {
             told(ui, "Saves", &saves);
             let fmt = match out {
                 Out::File(f) => f,
-                Out::Timelapse(f) => {
-                    let full = format!("Every frame: {:.0} s", timelapse::length_secs(recorded, false));
-                    let few = format!("Spread over the whole recording: {:.0} s", timelapse::length_secs(recorded, true));
-                    crate::theme::kit::prop_row(ui, "Length", "", |ui| {
-                        crate::theme::segmented(ui, &mut short, &[(false, "Full", &full), (true, "Short", &few)])
-                    });
-                    end.main(format!("Export {}…", f.label()));
-                    return;
-                }
                 Out::Board(node) => {
                     let file = node.and_then(|n| board.iter().find(|l| l.node == n)).map(|l| l.file.as_str());
                     end.main(format!("Export {}…", file.unwrap_or("every file")));
@@ -239,7 +208,6 @@ impl Paint {
             end.main(format!("Export {}…", fmt.label()));
         });
         self.canvases.export_pick = (picked, quality, colour, times);
-        self.lapse.timelapse_short = short;
         self.canvases.export_lossless = lossless;
         self.canvases.export_zip = zip;
         if let Some(d) = doc.as_mut() {
@@ -250,7 +218,6 @@ impl Paint {
                 self.scribbles_settle(d);
                 match out {
                     Out::File(fmt) => self.export_as(d, n, fmt, quality, tags, colour, times),
-                    Out::Timelapse(f) => self.timelapse_export(d.id, n, f),
                     Out::Booklet(f) => {
                         let small = f.may_shrink() && !lossless;
                         let book = self.book(cx, Some(d), self.booklet_of_current(), n.to_string());
