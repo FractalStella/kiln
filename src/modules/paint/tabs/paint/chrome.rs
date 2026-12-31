@@ -288,7 +288,7 @@ impl Paint {
     }
 
     /// Paint's File entries: new, import, then this canvas's own file actions. Export is in the top bar. The list of canvases is behind
-    /// the + of the canvas tabs.
+    /// the canvas button.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         {
             if crate::ui::menu::item(ui, "plus", "New canvas…  Ctrl+N").on_hover_text("A new blank canvas").clicked() {
@@ -340,7 +340,7 @@ impl Paint {
         if crate::ui::menu::check(ui, &mut self.opts.tile, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
             self.view.fit_pending = true;
         }
-        let tip = "Lay every open canvas out side by side as artboards, and draw in any of them";
+        let tip = "Lay every canvas out side by side as artboards, and draw in any of them";
         if crate::ui::menu::check(ui, &mut self.board.board_on, "Artboards").on_hover_text(tip).clicked() {
             self.view.fit_pending = true;
             self.board.view_set = false;
@@ -369,7 +369,10 @@ impl Paint {
         self.docks_menu(ui);
         // Paint settings had a button in Paint's own menu bar; that bar is gone (one top bar, owner 2026-12-16), so
         // it lives here. The workspaces are at the end of the tool bar.
-        if crate::ui::menu::item(ui, "gear", "Paint settings…").on_hover_text("The layout grid, pen pressure and drawing").clicked() {
+        if crate::ui::menu::item(ui, "gear", "Paint settings…")
+            .on_hover_text("The layout grid, page guides, pen pressure and drawing")
+            .clicked()
+        {
             self.dialog = Some(Dialog::Settings);
             ui.close();
         }
@@ -382,6 +385,15 @@ impl Paint {
         });
         crate::theme::kit::form_row(ui, "Colour", "", |ui| {
             crate::ui::colour::button(ui, &mut self.opts.grid_colour);
+        });
+        crate::theme::section(ui, "Page guides");
+        crate::theme::kit::form_row(ui, "Bleed", "", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.opts.bleed_mm).range(0.0..=50.0).speed(0.1).suffix(" mm"))
+                .on_hover_text("From the canvas's edge to where the paper is cut");
+        });
+        crate::theme::kit::form_row(ui, "Safe margin", "", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.opts.margin_mm).range(0.0..=50.0).speed(0.1).suffix(" mm"))
+                .on_hover_text("From the cut to where words and faces are safe");
         });
         crate::theme::section(ui, "Pen pressure");
         crate::theme::kit::switch(ui, &mut self.pen.pen_pressure, "Pressure", "")

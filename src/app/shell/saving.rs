@@ -117,7 +117,17 @@ impl Shell {
     }
 
     /// `collect_for`, with what the tabs leave for later in `later`, each with what goes before its names.
-    pub(super) fn collect_with(&mut self, scope: &[usize], mut later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+    pub(super) fn collect_with(&mut self, scope: &[usize], later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        self.collect_held(scope, scope, later)
+    }
+
+    /// `collect_with`, with the shared textures of `held_by`'s tabs: an autosave's one list also covers module copies.
+    fn collect_held(
+        &mut self,
+        scope: &[usize],
+        held_by: &[usize],
+        mut later: Option<&mut Vec<Later>>,
+    ) -> (Vec<(String, Vec<u8>)>, PendingPng) {
         self.unsavable.clear();
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
         for &i in scope {
@@ -138,12 +148,9 @@ impl Shell {
                 Err(_) => self.unsavable.push(tab_title(tab.id()).to_string()),
             }
         }
-        let meta: Vec<serde_json::Value> = self
-            .shared
-            .textures
-            .iter()
-            .map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags}))
-            .collect();
+        let held = self.file_textures(held_by);
+        let meta: Vec<serde_json::Value> =
+            held.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags})).collect();
         entries.push((
             "shared.json".into(),
             serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default(),
@@ -154,7 +161,14 @@ impl Shell {
             entries.extend(self.shared.file_entries());
         }
         entries.extend(crate::sfx::bank().save_entries());
-        (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
+        (entries, held.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
+    }
+
+    /// The shared textures that go into a file of `scope`'s tabs.
+    fn file_textures(&self, scope: &[usize]) -> Vec<&SharedTex> {
+        let own: Option<Vec<_>> = scope.iter().map(|&i| self.tabs[i].own_textures()).collect();
+        let own = own.filter(|_| !scope.is_empty());
+        self.shared.textures.iter().filter(|t| own.as_ref().is_none_or(|sets| sets.iter().any(|s| s.contains(&t.id)))).collect()
     }
 
     pub(super) fn current_fp(&mut self, full: bool) -> u64 {
@@ -187,7 +201,7 @@ impl Shell {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.tabs_fp(&scope, true).hash(&mut h);
         // Any module can rename a picture, and no tab counts that.
-        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+        for t in self.file_textures(&scope).into_iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
             (t.id, &t.name).hash(&mut h);
         }
         h.finish()
@@ -195,10 +209,10 @@ impl Shell {
 
     pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
         let mut h = self.tabs_fp(scope, full);
-        // Every file saves the shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
+        // A file saves its shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
         // The checkers a new model or level adds by itself are not work.
         use std::hash::{Hash, Hasher};
-        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+        for t in self.file_textures(scope).into_iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
             let mut one = std::collections::hash_map::DefaultHasher::new();
             (t.id, t.rev, &t.name).hash(&mut one);
             h = mix64(h, one.finish());
@@ -344,7 +358,9 @@ impl Shell {
         copies.sort_by_key(|c| c.0);
         let (mut extra, mut failed): (Vec<(String, Vec<u8>)>, Vec<String>) = (vec![], vec![]);
         let mut later = vec![];
+        let mut held_by: Vec<usize> = (0..n_tabs()).filter(|i| !self.tabs[*i].placeholder()).collect();
         for (id, idx) in copies {
+            held_by.extend(&idx);
             let prefixes: Vec<String> = idx.iter().map(|i| format!("{}/", self.tabs[*i].id())).collect();
             let mut left = vec![];
             let (more, _) = self.collect_with(&idx, Some(&mut left));
@@ -357,7 +373,7 @@ impl Shell {
             );
         }
         let main: Vec<usize> = (0..n_tabs()).filter(|i| !self.tabs[*i].placeholder()).collect();
-        let (mut entries, textures) = self.collect_with(&main, Some(&mut later));
+        let (mut entries, textures) = self.collect_held(&main, &held_by, Some(&mut later));
         self.unsavable.append(&mut failed);
         entries.append(&mut extra);
         entries.push((AUTOSAVE_PROJECT.into(), self.autosave_project()));

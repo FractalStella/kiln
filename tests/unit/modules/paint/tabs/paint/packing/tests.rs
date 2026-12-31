@@ -7,7 +7,7 @@ fn bench(paint: &mut Paint, cx: &mut TabCtx) -> u32 {
     doc.stack.add(&mut doc.buf, Some([1, 2, 3, 255].repeat(16 * 16)), None);
     Paint::publish(&mut doc, cx);
     paint.canvases.docs.insert(gone, doc);
-    paint.take_out(cx, vec![trash::Gone { id: gone, tab: None }], false);
+    paint.take_out(cx, vec![trash::Gone { id: gone, tab: None }]);
     let id = paint.add_tex(cx, "t", 16, 16, vec![255; 16 * 16 * 4]);
     let mut doc = paint.load_doc(cx, id).unwrap();
     for n in 1..3u8 {

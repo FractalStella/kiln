@@ -154,7 +154,6 @@ impl Paint {
                         let (stack, live) = layers::Stack::with_background(w, h, fill);
                         self.canvases.docs.insert(id, self.doc_from(id, rev, stack, live));
                     }
-                    self.canvases.fresh.insert(id);
                     self.park(doc);
                 }
             },
@@ -229,11 +228,38 @@ impl Paint {
                 if answer == Answer::Main {
                     let front = self.with_front(doc);
                     let tab = self.canvases.open.iter().position(|o| *o == id);
-                    self.take_out(cx, vec![super::trash::Gone { id, tab }], false);
+                    self.take_out(cx, vec![super::trash::Gone { id, tab }]);
                     *doc = front.and_then(|id| self.canvases.docs.remove(&id));
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Delete { id });
+                }
+            }
+            Dialog::DeleteTemplate { path, name } => {
+                let question = format!("Delete the template \"{name}\" for good? Nodes made from it stay on their boards.");
+                let answer = dialog::Dialog::new("Delete template").main("Delete for good").icon("delete").destroys().show(ctx, |ui, _| {
+                    ui.label(question);
+                });
+                if answer == Answer::Main
+                    && let Err(e) = templates::remove(&path)
+                {
+                    notify(Level::Error, format!("Could not delete the template: {e:#}"));
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::DeleteTemplate { path, name });
+                }
+            }
+            Dialog::ReplaceTemplate(t) => {
+                let question = format!("You have a template called \"{}\". Replace it with this group? The old one is lost.", t.name);
+                let answer =
+                    dialog::Dialog::new("Replace template").main("Replace template").icon("replace").destroys().show(ctx, |ui, _| {
+                        ui.label(question);
+                    });
+                if answer == Answer::Main {
+                    self.keep_template(&t);
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::ReplaceTemplate(t));
                 }
             }
             Dialog::Forget { id } => {

@@ -503,6 +503,14 @@ pub(super) fn draw(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             line(&[(-6.0, 3.8), (-2.2, -0.8), (0.8, 2.4), (2.8, 0.4), (6.0, 3.8)], thin);
             dot(3.4, -2.4, 1.2);
         }
+        "template" => {
+            // Two joined nodes on a sheet.
+            frame(-7.2, -6.5, 14.4, 13.0, 1.5, thin);
+            block(-5.0, -4.0, 4.0, 4.0, col);
+            block(1.0, 0.5, 4.0, 4.0, soft);
+            frame(1.0, 0.5, 4.0, 4.0, 0.5, thin);
+            line(&[(-1.0, -2.0), (3.0, -2.0), (3.0, 0.5)], thin);
+        }
         "assets" => {
             frame(-6.8, -6.8, 5.6, 5.6, 0.5, st);
             p.circle_stroke(pt(4.0, -4.0), 2.9, st);

@@ -98,7 +98,7 @@ impl Paint {
     /// without the preview on them. With `aside` the pixels that are not packed yet are only copied here; else they are
     /// packed here and the entries are quick to make.
     pub(super) fn layer_files(&self, cx: &TabCtx, held: &HashMap<u32, PixBuf>, aside: bool) -> LaterEntries {
-        let deleted = || self.canvases.trash.iter().filter(|(_, t)| !t.blank);
+        let deleted = || self.canvases.trash.iter();
         let mut closed: std::collections::BTreeMap<u32, Arc<layers::Kept>> =
             self.canvases.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         closed.extend(deleted().filter_map(|(id, t)| Some((*id, t.kept.clone()?))));
@@ -170,7 +170,7 @@ impl Paint {
         }
         let pngs = lock(&self.canvases.pngs);
         let mut done = false;
-        let deleted = self.canvases.trash.values().filter(|t| !t.blank).filter_map(|t| t.doc.as_ref());
+        let deleted = self.canvases.trash.values().filter_map(|t| t.doc.as_ref());
         for d in self.canvases.docs.values().chain(deleted).filter(|d| !d.stack.flat_keeps_all()) {
             for (_, _, b) in d.stack.saved_bufs(&d.buf) {
                 let key = key(b);

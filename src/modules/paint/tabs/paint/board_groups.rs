@@ -181,7 +181,7 @@ impl Paint {
     }
 
     /// The group that would take what is dragged, with the pointer at `p`: its place in the list and on screen.
-    fn drop_target(&self, p: Pos2) -> Option<(usize, ERect)> {
+    pub(super) fn drop_target(&self, p: Pos2) -> Option<(usize, ERect)> {
         let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
         let held = &self.board.sel.drag;
         let groups = &self.joined.links.groups;
@@ -311,10 +311,14 @@ impl Paint {
         }
         let mut groups = self.joined.links.groups.clone();
         let mut picks = std::mem::take(&mut self.board.sel.nodes);
-        let frames =
-            nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|g, id| self.rect_of_member(g, id), scale, &|g| {
-                !g.is_empty() && g.members.iter().all(|m| m & CANVAS == 0)
-            });
+        let mut save = None;
+        let collapses = |g: &NodeGroup| !g.is_empty() && g.members.iter().all(|m| m & CANVAS == 0);
+        let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
+        let frames = nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &rect_of, scale, &collapses, &mut |ui, g| {
+            if Paint::template_row(ui, g) {
+                save = Some(g.clone());
+            }
+        });
         // A group picked by its title may hold canvases, which are picked apart from the nodes.
         let canvases: std::collections::BTreeSet<u32> = picks.set.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS).collect();
         picks.set.retain(|m| m & CANVAS == 0);
@@ -324,6 +328,9 @@ impl Paint {
         self.board.sel.nodes = picks;
         if frames.changed {
             self.joined.edit().groups = groups;
+        }
+        if let Some(g) = save {
+            self.save_template(&g);
         }
         if let Some((members, by)) = frames.moves {
             let step = self.board_step(by);
@@ -361,6 +368,9 @@ impl Paint {
         if menu::item(ui, "expand", "Expand").clicked() {
             self.set_group(g, |groups, k| groups[k].collapsed = false);
             ui.close();
+        }
+        if Paint::template_row(ui, g) {
+            self.save_template(g);
         }
         if menu::item(ui, "ungroup", "Ungroup").on_hover_text("What is in it stays; only the group goes").clicked() {
             self.set_group(g, nodekit::ungroup);

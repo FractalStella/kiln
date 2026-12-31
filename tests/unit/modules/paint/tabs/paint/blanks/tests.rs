@@ -1,8 +1,7 @@
 use super::super::links_ui::tests::paint_ui;
-use super::super::trash::PUT_BACK;
 use super::super::*;
 use super::*;
-use crate::modules::{Shared, mailbox};
+use crate::modules::Shared;
 use egui_kittest::kittest::Queryable as _;
 
 pub(in crate::modules::paint::tabs::paint) type Bench<'a> = egui_kittest::Harness<'a, (Paint, Shared)>;
@@ -33,123 +32,22 @@ pub(in crate::modules::paint::tabs::paint) fn new_canvas(h: &mut Bench) -> u32 {
     h.run_steps(3);
     h.get_by_label("Create canvas").click();
     h.run_steps(3);
-    let id = h.state().0.canvases.cur.unwrap();
-    assert!(h.state().0.canvases.fresh.contains(&id), "it was never drawn on");
-    id
-}
-
-pub(in crate::modules::paint::tabs::paint) fn close(h: &mut Bench, id: u32) {
-    let (paint, _) = h.state_mut();
-    let tab = paint.canvases.open.iter().position(|o| *o == id).unwrap();
-    paint.canvases.open.remove(tab);
-    paint.canvases.closed.push((id, tab));
-    paint.canvases.closed_tabs.push((id, tab));
-    let other = paint.canvases.open[0];
-    paint.select_tex(other);
-    h.run_steps(3);
-}
-
-fn there(h: &Bench, id: u32) -> bool {
-    h.state().1.texture(id).is_some()
+    h.state().0.canvases.cur.unwrap()
 }
 
 #[test]
-fn a_new_canvas_closed_blank_goes_and_undo_brings_it_back() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut h = bench(&gpu, &rs);
-    let id = new_canvas(&mut h);
-    let name = h.state().1.texture(id).unwrap().name.clone();
-    close(&mut h, id);
-    assert!(!there(&h, id), "nothing was on it");
-    assert!(!h.state().0.canvases.docs.contains_key(&id));
-    mailbox::post(actions::TAB, PUT_BACK, String::new());
-    h.run_steps(3);
-    let (paint, shared) = h.state();
-    assert_eq!(shared.texture(id).map(|t| t.name.clone()), Some(name));
-    assert_eq!(paint.canvases.cur, Some(id), "it is in front again");
-    assert_eq!(paint.canvases.open.iter().position(|o| *o == id), Some(1), "in its old place");
-    assert_eq!(paint.canvases.docs[&id].stack.list.len(), 2, "with its layers");
-}
-
-#[test]
-fn closing_a_tab_with_the_mouse_removes_a_blank_canvas() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut h = bench(&gpu, &rs);
-    let id = new_canvas(&mut h);
-    // The × of its tab, the last one.
-    h.get_all_by_label("Close tab").last().unwrap().click();
-    h.run_steps(4);
-    assert!(!there(&h, id));
-}
-
-#[test]
-fn a_canvas_with_anything_to_lose_stays_when_closed() {
+fn only_a_canvas_with_nothing_on_it_is_blank() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut h = bench(&gpu, &rs);
     let drawn = h.state().0.canvases.cur.unwrap();
-
     let id = new_canvas(&mut h);
-    let d = h.state_mut().0.canvases.docs.get_mut(&id).unwrap();
-    d.stack.add(&mut d.buf, None, None);
-    d.stack.track(true);
-    close(&mut h, id);
-    assert!(there(&h, id), "a layer was added");
-
-    let id = new_canvas(&mut h);
-    h.state_mut().0.joined.links.connect(End::Canvas(drawn), End::Canvas(id)).unwrap();
-    close(&mut h, id);
-    assert!(there(&h, id), "it is a page of a booklet");
-
-    let id = new_canvas(&mut h);
-    let shared = &mut h.state_mut().1;
-    shared.seen_to = shared.next_id;
-    close(&mut h, id);
-    assert!(there(&h, id), "a material may use it");
-
-    let id = new_canvas(&mut h);
-    h.state_mut().0.canvases.fresh.clear();
-    close(&mut h, id);
-    assert!(there(&h, id), "it was in the project before: the list shows it under Blank");
-}
-
-#[test]
-fn several_removed_at_once_come_back_in_their_order() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut h = bench(&gpu, &rs);
-    let drawn = h.state().0.canvases.cur.unwrap();
-    let (a, b) = (new_canvas(&mut h), new_canvas(&mut h));
-    let paint = &mut h.state_mut().0;
-    paint.canvases.open = vec![drawn];
-    paint.canvases.closed = vec![(a, 0), (b, 1)];
-    paint.select_tex(drawn);
-    h.run_steps(3);
-    assert!(!there(&h, a) && !there(&h, b));
-    // The mailbox is one for the whole process: another Paint test can take the message first, and has nothing to undo.
-    for _ in 0..20 {
-        mailbox::post(actions::TAB, PUT_BACK, String::new());
-        h.run_steps(3);
-        if h.state().0.canvases.open.len() > 1 {
-            break;
-        }
-    }
-    assert_eq!(h.state().0.canvases.open, [a, b, drawn]);
-}
-
-#[test]
-fn a_canvas_another_module_may_use_is_not_saved_as_untouched() {
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut h = bench(&gpu, &rs);
-    let id = new_canvas(&mut h);
-    let fresh = |h: &mut Bench| {
+    let blank = |h: &mut Bench, id: u32| {
         let (paint, shared) = h.state_mut();
-        let files = paint.save_entries(&mut TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 });
-        let state = &files.iter().find(|(name, _)| name == "state.json").unwrap().1;
-        serde_json::from_slice::<Saved>(state).unwrap().fresh.contains(&id)
+        paint.is_blank(&TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 }, id)
     };
-    assert!(fresh(&mut h));
-    let shared = &mut h.state_mut().1;
-    shared.seen_to = shared.next_id;
-    assert!(!fresh(&mut h), "Paint was not drawn since");
+    assert!(blank(&mut h, id) && !blank(&mut h, drawn));
+    h.state_mut().0.joined.links.connect(End::Canvas(drawn), End::Canvas(id)).unwrap();
+    assert!(!blank(&mut h, id), "it is a page of a booklet");
 }
 
 #[test]

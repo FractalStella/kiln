@@ -33,7 +33,7 @@ mod booklet_ui;
 mod brush_library;
 mod brush_panel;
 mod canvas;
-mod canvas_tabs;
+mod canvas_button;
 mod canvases;
 mod chrome;
 mod colour_panel;
@@ -97,7 +97,7 @@ mod trash;
 mod view;
 mod wires;
 use crate::gfx::picture::{
-    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, slots, soft, symmetry, warp,
+    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, slots, soft, symmetry, templates, warp,
 };
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
@@ -171,7 +171,7 @@ impl Paint {
             wheel: self.col.wheel,
             kit: Some(self.kit.clone()),
             open: self.canvases.open.clone(),
-            fresh: self.canvases.fresh.clone(),
+            canvases: Some(self.canvases.own.clone()),
             was_at: self.canvases.was_at.clone(),
             used: self.canvases.used.clone(),
             trash: self.trash_list(),
@@ -319,6 +319,13 @@ enum Dialog {
     Delete {
         id: u32,
     },
+    /// One of the person's node templates goes for good.
+    DeleteTemplate {
+        path: std::path::PathBuf,
+        name: String,
+    },
+    /// A node template takes the place of the one with its name.
+    ReplaceTemplate(Box<templates::Template>),
     /// A deleted canvas goes for good.
     Forget {
         id: u32,
@@ -354,10 +361,10 @@ struct Saved {
     wheel: crate::ui::colour::wheel::Shape,
     /// What each tool draws with (`ToolKit`); None in a state saved before it, read by `ToolKit::from_old_state`.
     kit: Option<tool_kit::ToolKit>,
-    /// The canvases with a tab, in order (QA-0121).
+    /// Every canvas, in the order they came (QA-0121).
     open: Vec<u32>,
-    /// Canvases made here and never drawn on (blanks.rs).
-    fresh: std::collections::BTreeSet<u32>,
+    /// The file's canvases; None in a file saved before this was kept, whose pictures are all taken.
+    canvases: Option<std::collections::BTreeSet<u32>>,
     /// Where those put away lay on the board, when each was last in front, and the deleted ones (trash.rs).
     was_at: std::collections::BTreeMap<u32, [i32; 2]>,
     used: std::collections::BTreeMap<u32, i64>,
@@ -393,7 +400,7 @@ impl Default for Saved {
             wheel: Default::default(),
             kit: None,
             open: vec![],
-            fresh: Default::default(),
+            canvases: None,
             was_at: Default::default(),
             used: Default::default(),
             trash: Default::default(),
@@ -413,9 +420,9 @@ pub struct Paint {
     wanted_history: Option<bool>,
     gpu: Gpu,
     srgb_target: bool,
-    /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+    /// The canvases: their pictures, their order, reference images and what is being loaded or saved (canvases.rs, loading.rs).
     canvases: parts::Canvases,
-    /// Artboards: every open canvas side by side on one surface (board.rs).
+    /// Artboards: every canvas side by side on one surface (board.rs).
     board: parts::Board,
     /// What the board joins: booklets, arrows and nodes (links.rs, links_ui.rs).
     joined: links_ui::Joined,
@@ -614,8 +621,6 @@ impl Tab for Paint {
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
         self.take_mail(cx);
-        self.forget_used(cx);
-        self.drop_closed_blanks(cx);
         if self.preview_tab(ui, cx) {
             return;
         }
@@ -662,7 +667,7 @@ impl Tab for Paint {
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
         if std::mem::take(&mut self.canvases.reopen_wanted) {
-            self.reopen_canvas(cx);
+            self.restore_last(cx);
         }
         if std::mem::take(&mut self.canvases.copy_wanted)
             && let Some(d) = &doc
@@ -670,9 +675,8 @@ impl Tab for Paint {
             let name = cx.shared.texture(d.id).map_or("texture".into(), |t| t.name.clone());
             self.duplicate_canvas(cx, d, &format!("{name}_copy"));
         }
-        // Directly under Kiln's top bar, above the tool bar (the accepted picture): the bar's options belong to the canvas
-        // the tab shows.
-        self.canvas_tabs(ui, cx, &mut doc);
+        // Directly under Kiln's top bar, above the tool bar: the bar's options belong to the canvas the button names.
+        self.canvas_button(ui, cx, &mut doc);
         if doc.is_some() {
             crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
@@ -696,6 +700,8 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                let tags = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map(|t| t.tags);
+                self.view.dpi = tags.unwrap_or_default().dpi;
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -764,12 +770,6 @@ impl Tab for Paint {
         }
     }
     fn started_new(&mut self, cx: &mut TabCtx) {
-        if !cx.shared.textures.is_empty() {
-            crate::modules::notify(
-                crate::modules::Level::Info,
-                "The canvases stay open: another open module uses them. Close it first for an empty file",
-            );
-        }
         self.new_dialog(cx);
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
@@ -826,9 +826,10 @@ impl Tab for Paint {
             }
         }
         let mut saved = self.saved();
-        // What another module may hold by now is not known any more once the file is opened again.
-        saved.fresh.retain(|id| !cx.shared.seen_elsewhere(*id));
-        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank);
+        if let Some(own) = &mut saved.canvases {
+            own.retain(|id| cx.shared.texture(*id).is_some() || self.canvases.trash.contains_key(id));
+        }
+        let deleted = self.canvases.trash.iter();
         let mut anims: Vec<serde_json::Value> = self
             .canvases
             .anims
@@ -856,6 +857,7 @@ impl Tab for Paint {
         self.canvases.loads = Default::default();
         self.canvases.imports.clear();
         self.load_timelapse(e);
+        self.canvases.own = cx.shared.opened.iter().copied().collect();
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;
@@ -888,7 +890,9 @@ impl Tab for Paint {
             self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.canvases.open = s.open;
-            self.canvases.fresh = s.fresh;
+            if let Some(own) = s.canvases {
+                self.canvases.own = own;
+            }
             self.canvases.was_at = s.was_at;
             self.canvases.used = s.used;
             trash = s.trash;
@@ -912,6 +916,9 @@ impl Tab for Paint {
         self.load_trash(trash, e, cx);
         // What was logged before this file came is about other canvases: a reset in it would empty what was just read.
         self.ev_cursor = cx.shared.cursor();
+    }
+    fn own_textures(&self) -> Option<&std::collections::BTreeSet<u32>> {
+        Some(&self.canvases.own)
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);

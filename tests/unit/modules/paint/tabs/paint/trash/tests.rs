@@ -1,4 +1,4 @@
-use super::super::blanks::tests::{Bench, bench, close, new_canvas};
+use super::super::blanks::tests::{Bench, bench, new_canvas};
 use super::super::*;
 use super::*;
 use crate::modules::{Shared, mailbox};
@@ -9,7 +9,7 @@ fn delete(h: &mut Bench, gpu: &Gpu, rs: &egui_wgpu::RenderState) -> u32 {
     let (paint, shared) = h.state_mut();
     let id = paint.canvases.cur.unwrap();
     let tab = paint.canvases.open.iter().position(|o| *o == id);
-    paint.take_out(&mut TabCtx { gpu, rs, shared, dt: 0.016 }, vec![Gone { id, tab }], false);
+    paint.take_out(&mut TabCtx { gpu, rs, shared, dt: 0.016 }, vec![Gone { id, tab }]);
     h.run_steps(3);
     id
 }
@@ -73,18 +73,33 @@ fn deleted_canvases_go_for_good_after_thirty_days() {
 }
 
 #[test]
-fn the_last_closed_tab_reopens_in_its_place() {
+fn the_key_restores_the_canvas_deleted_last() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut h = bench(&gpu, &rs);
     let first = h.state().0.canvases.cur.unwrap();
     let id = new_canvas(&mut h);
-    close(&mut h, first);
-    assert_eq!(h.state().0.canvases.open, [id]);
+    delete(&mut h, &gpu, &rs);
+    assert_eq!(h.state().0.canvases.open, [first]);
     h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::T);
-    h.state_mut().0.canvases.reopen_wanted = true;
     h.run_steps(3);
     assert_eq!(h.state().0.canvases.open, [first, id]);
-    assert_eq!(h.state().0.canvases.cur, Some(first));
+    assert_eq!(h.state().0.canvases.cur, Some(id));
+}
+
+#[test]
+fn the_cross_on_a_canvas_deletes_it_and_leaves_the_list_open() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut h = bench(&gpu, &rs);
+    let id = new_canvas(&mut h);
+    h.state_mut().1.rename_texture(id, "Lantern");
+    h.run_steps(2);
+    h.get_by_label("Canvas list").click();
+    h.run_steps(4);
+    h.get_by_label("Delete Lantern").click();
+    h.run_steps(4);
+    let (paint, shared) = h.state();
+    assert!(shared.texture(id).is_none() && paint.canvases.trash.contains_key(&id));
+    assert!(h.query_by_label("New canvas…").is_some(), "the list is still open");
 }
 
 #[test]
@@ -98,7 +113,9 @@ fn the_list_restores_and_undo_puts_back() {
     h.run_steps(3);
     assert_eq!(h.state().0.canvases.cur, Some(id));
     delete(&mut h, &gpu, &rs);
-    h.get_by_label("New canvas, or open another one").click();
+    h.get_by_label("Canvas list").click();
+    h.run_steps(4);
+    h.get_by_label_contains("Deleted").click();
     h.run_steps(4);
     h.get_by_label("Restore").click();
     h.run_steps(4);
@@ -113,7 +130,7 @@ fn the_menus_in_the_list_open_and_leave_it_open() {
     let id = new_canvas(&mut h);
     h.state_mut().1.rename_texture(id, "Lantern");
     h.run_steps(2);
-    h.get_by_label("New canvas, or open another one").click();
+    h.get_by_label("Canvas list").click();
     h.run_steps(4);
     h.get_by_label_contains("Last used").click();
     h.run_steps(4);
@@ -123,7 +140,7 @@ fn the_menus_in_the_list_open_and_leave_it_open() {
     h.get_by_label("View: Tiles").click();
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("Stroke").next().is_some());
-    // The tile, which is drawn after the tab of the same name.
+    // The tile, which is drawn after anything else of the same name.
     h.get_all_by_label("Lantern").last().unwrap().click_secondary();
     h.run_steps(4);
     let count = h.state().1.textures.len();
@@ -154,13 +171,12 @@ fn shots_paint_canvas_list() {
             paint.canvases.used.insert(id, now - k as i64 * DAY);
         }
         let ids = paint.canvases.open.clone();
-        paint.canvases.open.truncate(3);
         paint.select_tex(ids[0]);
-        paint.take_out(&mut cx, vec![Gone { id: ids[6], tab: None }], false);
+        paint.take_out(&mut cx, vec![Gone { id: ids[6], tab: None }]);
         move |ui, gpu, rs| {
             let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
             paint.ui(ui, &mut cx);
-            // The menu of the +, held open.
+            // The menu of the canvas button, held open.
             egui::Area::new(egui::Id::unique("shot_canvas_list")).fixed_pos(pos2(420.0, 80.0)).order(egui::Order::Foreground).show(
                 ui.ctx(),
                 |ui| {

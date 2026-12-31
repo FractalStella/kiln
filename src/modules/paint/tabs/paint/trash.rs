@@ -12,7 +12,7 @@ pub(super) const PUT_BACK: &str = "put_back_canvases";
 const KEPT_DAYS: i64 = 30;
 const DAY: i64 = 24 * 60 * 60;
 
-/// A canvas to take out of the project, and its place among the tabs when it had one.
+/// A canvas to take out of the project, and its place in the order when it had one.
 pub(super) struct Gone {
     pub(super) id: u32,
     pub(super) tab: Option<usize>,
@@ -34,8 +34,6 @@ pub(super) struct About {
 
 pub(super) struct Deleted {
     pub(super) about: About,
-    /// Blank ones come back only with the Undo on their message: they are not in the list and not saved.
-    pub(super) blank: bool,
     /// The flat picture: its pixels, or the file it was saved as until it is needed.
     flat: Option<Arc<Vec<u8>>>,
     png: Arc<OnceLock<Vec<u8>>>,
@@ -50,7 +48,6 @@ pub(super) struct Deleted {
     /// Its place among the project's canvases.
     at: usize,
     tab: Option<usize>,
-    fresh: bool,
     /// It was the file's main picture (`Canvases::main`).
     main: bool,
 }
@@ -85,8 +82,8 @@ impl Deleted {
 }
 
 impl Paint {
-    /// Takes the canvases out of the project into the trash and says so, with an Undo. `blank`: nothing is on them.
-    pub(super) fn take_out(&mut self, cx: &mut TabCtx, gone: Vec<Gone>, blank: bool) {
+    /// Takes the canvases out of the project into the trash and says so, with an Undo.
+    pub(super) fn take_out(&mut self, cx: &mut TabCtx, gone: Vec<Gone>) {
         let mut taken = vec![];
         for Gone { id, tab } in gone {
             let Some(at) = cx.shared.textures.iter().position(|t| t.id == id) else { continue };
@@ -113,7 +110,6 @@ impl Paint {
                     role: self.joined.links.role(id),
                     when: crate::util::time::unix_now(),
                 },
-                blank,
                 flat: Some(t.rgba),
                 png: Default::default(),
                 rev: t.rev,
@@ -126,22 +122,17 @@ impl Paint {
                 anim: self.canvases.anims.remove(&id),
                 at,
                 tab,
-                fresh: self.canvases.fresh.remove(&id),
                 main: self.canvases.main == Some(id),
             };
             self.canvases.was_at.extend(self.board.board_pos.remove(&id).map(|place| (id, place)));
             self.rules.aid_check.forget();
             taken.push((id, deleted));
         }
-        let said = match (taken.as_slice(), blank) {
-            ([], _) => return,
-            ([(_, one)], true) => format!("Blank canvas removed: {}", one.about.name),
-            (more, true) => format!("{} blank canvases removed", more.len()),
-            ([(_, one)], false) => format!("Canvas deleted: {}", one.about.name),
-            (more, false) => format!("{} canvases deleted", more.len()),
+        let said = match taken.as_slice() {
+            [] => return,
+            [(_, one)] => format!("Canvas deleted: {}", one.about.name),
+            more => format!("{} canvases deleted", more.len()),
         };
-        // The blank ones of the message before have no Undo any more.
-        self.canvases.trash.retain(|_, t| !t.blank);
         self.canvases.undo_delete = taken.iter().map(|(id, _)| *id).collect();
         self.canvases.trash.extend(taken);
         crate::modules::notify_undo(said, super::actions::TAB, PUT_BACK);
@@ -154,7 +145,7 @@ impl Paint {
             let ids = std::mem::take(&mut self.canvases.undo_delete);
             let back: Vec<_> = ids.into_iter().rev().filter_map(|id| self.put_back(cx, id)).collect();
             let mut tabs: Vec<(usize, u32)> = back.into_iter().filter_map(|(tab, id)| Some((tab?, id))).collect();
-            // The places of the tabs are all from before the first one went: from the left, each is right again.
+            // The places are all from before the first one went: from the left, each is right again.
             tabs.sort_unstable();
             for (tab, id) in tabs {
                 self.open_at(tab, id);
@@ -169,12 +160,21 @@ impl Paint {
         }
     }
 
+    /// Restore deleted canvas (Ctrl+Shift+T): the one deleted last.
+    pub(super) fn restore_last(&mut self, cx: &mut TabCtx) {
+        match self.canvases.trash.iter().max_by_key(|(id, t)| (t.about.when, **id)).map(|(id, _)| *id) {
+            Some(id) => self.restore(cx, id),
+            None => crate::modules::notify_brief("No deleted canvas to restore"),
+        }
+    }
+
     pub(super) fn open_at(&mut self, tab: usize, id: u32) {
+        self.canvases.open.retain(|o| *o != id);
         self.canvases.open.insert(tab.min(self.canvases.open.len()), id);
         self.select_tex(id);
     }
 
-    /// Puts a deleted canvas back in the project, without a tab. Gives the place its tab had, if it had one, and
+    /// Puts a deleted canvas back in the project, without listing it. Gives the place it had in the list, if any, and
     /// its number now.
     fn put_back(&mut self, cx: &mut TabCtx, id: u32) -> Option<(Option<usize>, u32)> {
         let mut t = self.canvases.trash.remove(&id)?;
@@ -189,6 +189,7 @@ impl Paint {
         };
         cx.shared.next_id = cx.shared.next_id.max(new);
         cx.shared.textures.insert(t.at.min(cx.shared.textures.len()), texture);
+        self.canvases.own.insert(new);
         self.canvases.docs.extend(t.doc.map(|d| (new, Doc { id: new, ..d })));
         self.canvases.kept.extend(t.kept.map(|k| (new, k)));
         if !t.refs.is_empty() {
@@ -198,9 +199,6 @@ impl Paint {
         self.rules.aid_check.forget();
         self.lapse.timelapse.extend(t.rec.map(|r| (new, r)));
         self.canvases.anims.extend(t.anim.map(|a| (new, a)));
-        if t.fresh {
-            self.canvases.fresh.insert(new);
-        }
         if new != id
             && let Some(place) = self.canvases.was_at.remove(&id)
         {
@@ -214,16 +212,16 @@ impl Paint {
     }
 
     pub(super) fn trash_guides(&self) -> impl Iterator<Item = (u32, guides::Guides)> + '_ {
-        self.canvases.trash.iter().filter(|(_, t)| !t.blank).filter_map(|(id, t)| Some((*id, t.guides.clone()?)))
+        self.canvases.trash.iter().filter_map(|(id, t)| Some((*id, t.guides.clone()?)))
     }
 
     /// What the project file says of each deleted canvas.
     pub(super) fn trash_list(&self) -> std::collections::BTreeMap<u32, About> {
-        self.canvases.trash.iter().filter(|(_, t)| !t.blank).map(|(id, t)| (*id, t.about.clone())).collect()
+        self.canvases.trash.iter().map(|(id, t)| (*id, t.about.clone())).collect()
     }
 
     pub(super) fn trash_files(&self) -> LaterEntries {
-        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank);
+        let deleted = self.canvases.trash.iter();
         let files: Vec<_> = deleted.map(|(id, t)| (format!("trash/{id}.png"), t.picture_file())).collect();
         Box::new(move || files.into_iter().map(|(name, make)| (name, make())).collect())
     }
@@ -243,7 +241,6 @@ impl Paint {
                 crate::project::note_damage(format!("the deleted canvas “{}”", about.name));
             }
             let deleted = Deleted {
-                blank: false,
                 flat: None,
                 png: Arc::new(png.into()),
                 rev: 1,
@@ -256,7 +253,6 @@ impl Paint {
                 anim: self.canvases.anims.remove(&id),
                 at: usize::MAX,
                 tab: None,
-                fresh: false,
                 main: false,
                 about,
             };
@@ -268,7 +264,7 @@ impl Paint {
 
     /// Reads one picture of the list a frame: a saved one is a whole canvas.
     pub(super) fn trash_thumbs(&mut self, ctx: &eframe::egui::Context) {
-        let mut unread = self.canvases.trash.iter_mut().filter(|(_, t)| t.thumb.is_none() && !t.blank);
+        let mut unread = self.canvases.trash.iter_mut().filter(|(_, t)| t.thumb.is_none());
         if let Some((id, t)) = unread.next() {
             let tex = t.texture(*id);
             let (w, h, px) = tex.as_ref().map_or((1, 1, &[0; 4][..]), |t| (t.w as usize, t.h as usize, &t.rgba[..]));

@@ -510,6 +510,34 @@ fn shots_paint_own_colours() {
     });
 }
 
+/// Templates put on a page of the booklet, each with its picture worked out.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_templates() {
+    const WIDE: i32 = 150;
+    const HIGH: i32 = 620;
+    crate::test_support::shots::window("paint_templates", |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        for (row, name) in ["Night scene", "Comic print", "Three colour versions"].into_iter().enumerate() {
+            let t = templates::ready().iter().find(|r| r.template().name == name).unwrap().template();
+            let links = &mut paint.joined.links;
+            let at = [(row / 2) as i32 * 900, 700 + (row % 2) as i32 * HIGH];
+            let new = links.put_template(t, at, WIDE);
+            for (id, dot) in t.takes(&[Carries::Picture]) {
+                links.join(Arrow { into: dot, ..Arrow::new(End::Canvas(ids[1]), End::Node(new[&id])) }).unwrap();
+            }
+        }
+        move |ui, gpu, rs| {
+            drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            paint.view.zoom = 0.75;
+            let first = paint.joined.links.nodes[0].clone();
+            let corner = paint.view.canvas_rect.min + vec2(40.0, 60.0);
+            paint.view.pan += corner - paint.node_rect(&first).min;
+        }
+    });
+}
+
 /// The menu that adds a node, as a wire from a canvas's picture opens it: its groups, one of them open, and a search.
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
@@ -520,6 +548,7 @@ fn shots_paint_node_menu() {
         let Some(dir) = dir(size) else { return };
         for (name, group, words) in [
             ("groups", "", ""),
+            ("templates", "Templates", ""),
             ("colour", "Colour and light", ""),
             ("effects", "Effects", ""),
             ("make", "Make a picture", ""),

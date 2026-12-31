@@ -1560,8 +1560,10 @@ fn reopening_and_recovering_stay_inside_the_project() {
     let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
     let inner = r.app.ws.create("Inner", &outer, false).unwrap();
     let draw = |r: &mut Rig, name: &str, shade: u8| {
-        r.app.shared.add_texture(name, 4, 4, vec![shade; 64]);
+        let id = r.app.shared.add_texture(name, 4, 4, vec![shade; 64]);
+        r.app.shared.request_focus(id);
         r.app.shared.sync_events();
+        r.frames("paint", 1);
     };
     let names = |r: &Rig| -> Vec<String> { r.app.shared.textures.iter().map(|t| t.name.clone()).collect() };
     for (folder, name, shade) in [(&one, "from_one", 40u8), (&two, "from_two", 90), (&inner, "from_inner", 140)] {
