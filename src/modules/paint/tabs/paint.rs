@@ -744,6 +744,7 @@ impl Tab for Paint {
             self.scribbles_upkeep(d);
             self.frames_upkeep(d);
             self.animation_upkeep(&ctx, d);
+            self.wiggle_upkeep(&ctx, d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }

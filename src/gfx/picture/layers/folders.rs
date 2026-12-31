@@ -98,9 +98,10 @@ impl Stack {
     }
     /// True when a folder layer `k` is in is hidden, or another frame shows, so painting on it would not show.
     pub fn hidden_by_folder(&self, k: usize) -> bool {
-        if self.other_frame(k) {
-            return true;
-        }
+        self.other_frame(k) || self.in_hidden_folder(k)
+    }
+    /// True when a folder layer `k` is in is hidden, whichever frame shows.
+    pub(super) fn in_hidden_folder(&self, k: usize) -> bool {
         let mut parent = self.list[k].parent;
         for _ in 0..self.list.len() {
             let Some(p) = self.index_of(parent) else { return false };

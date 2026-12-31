@@ -1,5 +1,5 @@
 use super::super::buf::{PixBuf, Rect};
-use super::{BlendSpace, Layer, Look, Merge, Stack, mask, mix, tinted};
+use super::{BlendSpace, Layer, Look, Merge, Stack, Wiggle, mask, mix, tinted};
 use crate::gfx::fields::{blur, nearest};
 use std::sync::Arc;
 
@@ -95,6 +95,8 @@ pub struct Effects {
     pub outline: Outline,
     pub shadow: Shadow,
     pub glow: Glow,
+    /// Not a picture under the layer: the layer itself shakes (`wiggle.rs`).
+    pub wiggle: Wiggle,
 }
 
 impl Default for Effects {
@@ -104,11 +106,13 @@ impl Default for Effects {
             outline: Outline { on: false, rings: [FIRST_RING; MAX_RINGS], count: 1 },
             shadow: Shadow { on: false, colour: [0, 0, 0, 191], dx: 5, dy: 5, blur: 5 },
             glow: Glow { on: false, colour: [255, 255, 190, 191], size: 8 },
+            wiggle: Wiggle::default(),
         }
     }
 }
 
 impl Effects {
+    /// One of them is drawn under the layer. Shaking is not: `Stack::moves`.
     pub fn any(&self) -> bool {
         self.outline.on || self.shadow.on || self.glow.on
     }
@@ -135,6 +139,7 @@ impl Effects {
                 "rings": o.used().iter().map(|r| serde_json::json!({ "colour": r.colour, "size": r.size })).collect::<Vec<_>>() },
             "shadow": { "on": s.on, "colour": s.colour, "dx": s.dx, "dy": s.dy, "blur": s.blur },
             "glow": { "on": g.on, "colour": g.colour, "size": g.size },
+            "wiggle": self.wiggle.json(),
         })
     }
     /// Reads `json`'s output; anything missing keeps its default, so a file without effects has them all off.
@@ -161,6 +166,7 @@ impl Effects {
         e.glow.on = g["on"].as_bool().unwrap_or(false);
         e.glow.colour = colour(&g["colour"], e.glow.colour);
         e.glow.size = size(&g["size"], e.glow.size);
+        e.wiggle = Wiggle::from_json(&v["wiggle"]);
         e
     }
 }
