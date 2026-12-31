@@ -152,7 +152,7 @@ fn a_sheet_is_painted_where_its_material_is_and_the_rest_stands_in_front() {
     let work = Work::new(doc);
     let mut results = Results::default();
     results.update(work.doc(), None);
-    let found = painted(work.state(), &results, sheet);
+    let found = painted(work.state(), &results, sheet, None);
     assert_eq!((found.on.len(), found.others.len(), found.lines.len()), (8, 4, 16));
 }
 

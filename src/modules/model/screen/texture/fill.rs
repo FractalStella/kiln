@@ -41,7 +41,7 @@ impl Modelling {
                     let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
                     ui.painter().rect_filled(rect, theme::SPACE_XS, map_ink(value));
                     let slider = theme::slider(&mut value, 0.0..=1.0).max_decimals(2).named(map.name());
-                    let moved = theme::enabled_group(ui, on, "Tick it to fill it too", |ui| ui.add(slider).changed());
+                    let moved = theme::enabled_group(ui, on, "Tick it to fill it too", |ui| ui.add(slider).changed()).inner;
                     if moved || on != grey.is_some() {
                         *grey = on.then_some((value * 255.0).round() as u8);
                     }

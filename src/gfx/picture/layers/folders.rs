@@ -1,7 +1,6 @@
 //! Layer folders (QA-0149). `Stack::list` stays flat, bottom first; a folder sits right over its contents, which
 //! name it as their `parent`. These helpers keep that shape and read it as a tree.
 use super::super::buf::PixBuf;
-use super::settings::Meta;
 use super::{Layer, Stack};
 use std::collections::HashMap;
 use std::ops::Range;
