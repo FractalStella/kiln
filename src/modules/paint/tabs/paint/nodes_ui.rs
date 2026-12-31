@@ -341,7 +341,10 @@ impl Paint {
             cover.filter(|c| c.dragged_by(primary)).map(|c| (c.total_drag_delta().unwrap_or_default() * k, c.drag_delta() * k))
         };
         let sized = size.as_ref().is_some_and(egui::Response::dragged);
-        if node.kind == Kind::Note && sized && let Some(p) = size.as_ref().and_then(|s| s.interact_pointer_pos()) {
+        if node.kind == Kind::Note
+            && sized
+            && let Some(p) = size.as_ref().and_then(|s| s.interact_pointer_pos())
+        {
             let per = node.width as f32 / across(node);
             let (wide, values) = note_sized(per, (p - rect.min) / (self.view.zoom * per));
             if let Some(n) = self.joined.edit().node_mut(node.id) {

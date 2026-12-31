@@ -36,10 +36,7 @@ pub(super) fn gap(width: f32) -> f32 {
 pub(super) fn into_view(shown: ERect, view: ERect) -> egui::Vec2 {
     let shown = shown.expand(HEAD);
     let along = |from: f32, to: f32, lo: f32, hi: f32| (hi - to).min(0.0).max(lo - from);
-    vec2(
-        along(shown.left(), shown.right(), view.left(), view.right()),
-        along(shown.top(), shown.bottom(), view.top(), view.bottom()),
-    )
+    vec2(along(shown.left(), shown.right(), view.left(), view.right()), along(shown.top(), shown.bottom(), view.top(), view.bottom()))
 }
 
 /// A canvas's name tab: a strip `HEAD` tall standing on an edge of the canvas, turned with it.
