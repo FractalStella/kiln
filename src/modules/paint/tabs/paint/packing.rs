@@ -194,6 +194,6 @@ impl Paint {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "m-engine"))]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/packing/tests.rs"]
 mod tests;

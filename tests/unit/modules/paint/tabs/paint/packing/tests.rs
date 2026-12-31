@@ -1,7 +1,7 @@
 use super::*;
 
 /// A canvas with three layers and a mask, and one in the trash.
-fn bench<'a>(paint: &mut Paint, cx: &mut TabCtx<'a>) -> u32 {
+fn bench(paint: &mut Paint, cx: &mut TabCtx) -> u32 {
     let gone = paint.add_tex(cx, "gone", 16, 16, vec![9; 16 * 16 * 4]);
     let mut doc = paint.load_doc(cx, gone).unwrap();
     doc.stack.add(&mut doc.buf, Some([1, 2, 3, 255].repeat(16 * 16)), None);
@@ -23,7 +23,6 @@ fn sorted(mut all: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     all
 }
 
-#[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
 fn an_autosave_holds_what_a_save_holds_from_the_moment_it_began() {
@@ -47,7 +46,6 @@ fn an_autosave_holds_what_a_save_holds_from_the_moment_it_began() {
     assert!(sorted(autosaved) == sorted(saved));
 }
 
-#[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
 fn layers_are_copied_one_a_frame_before_an_autosave() {
@@ -88,7 +86,6 @@ fn layers_are_copied_one_a_frame_before_an_autosave() {
 }
 
 /// The picture for the other modules is composed some rows a frame, also while the drawing goes on.
-#[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
 fn a_picture_composed_in_parts_is_the_whole_picture() {
