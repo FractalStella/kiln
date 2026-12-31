@@ -193,6 +193,10 @@ window=(
   modules::paint::tabs::paint::tests::a_save_right_after_a_stroke_keeps_the_undo_history
   modules::paint::tabs::paint::tests::a_reset_logged_before_a_file_opened_leaves_its_layers
   modules::paint::tabs::paint::tests::every_open_canvas_has_its_own_picture_in_the_game
+  modules::paint::tabs::paint::packing::tests::an_autosave_holds_what_a_save_holds_from_the_moment_it_began
+  modules::paint::tabs::paint::packing::tests::layers_are_copied_one_a_frame_before_an_autosave
+  modules::paint::tabs::paint::packing::tests::a_picture_composed_in_parts_is_the_whole_picture
+  app::shell::dogfood::freezes::an_autosave_made_beside_the_window_can_be_recovered
   modules::paint::tabs::paint::aids::tests::guide_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported

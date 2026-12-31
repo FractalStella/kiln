@@ -58,6 +58,10 @@ mod window_input;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
+/// An autosave starts when no button or pen was down for this long, so it never lands in a stroke or right behind one.
+const AUTOSAVE_REST: Duration = Duration::from_millis(700);
+/// The longest an autosave that is due waits for such a moment.
+const AUTOSAVE_PATIENCE: Duration = Duration::from_secs(30);
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool) {
     theme::look::choice(p, r.shrink2(vec2(0.0, 1.0)), theme::look::State::row(on, hot));
 }
@@ -131,6 +135,8 @@ struct Toast {
 struct AutosaveJob {
     rx: mpsc::Receiver<anyhow::Result<()>>,
     handle: Option<std::thread::JoinHandle<()>>,
+    /// Everything was saved since it began.
+    outdated: bool,
 }
 
 /// The autosaves of Kilns that are gone, newest first: unsaved work that can be recovered.
@@ -299,9 +305,10 @@ pub struct Shell {
     prefs: Prefs,
     prefs_saved: Prefs,
     prefs_at: Instant,
-    prefs_warned: bool,
     autosave_at: Instant,
     autosave_job: Option<AutosaveJob>,
+    /// When a button or the pen was last down.
+    pressed_at: Instant,
     baseline: Option<u64>,
     baseline_frame: u64,
     tab_fp: Vec<u64>,
@@ -450,9 +457,9 @@ impl Shell {
             },
             prefs,
             prefs_at: Instant::now(),
-            prefs_warned: false,
             autosave_at: Instant::now(),
             autosave_job: None,
+            pressed_at: Instant::now(),
             baseline: None,
             baseline_frame: 0,
             tab_fp: vec![0; n_tabs()],

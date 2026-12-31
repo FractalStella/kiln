@@ -6,6 +6,14 @@ pub(super) fn holds(entry: &str, tab: &str) -> bool {
     own.split_once('/').is_some_and(|(id, _)| id == tab)
 }
 
+/// Slow entries of a tab, and what goes before their names.
+pub(super) type Later = (String, crate::modules::LaterEntries);
+
+/// Makes the slow entries. For the autosave's thread.
+pub(super) fn made_later(later: Vec<Later>) -> impl Iterator<Item = (String, Vec<u8>)> {
+    later.into_iter().flat_map(|(before, make)| make().into_iter().map(move |(name, bytes)| (format!("{before}{name}"), bytes)))
+}
+
 impl Shell {
     pub(super) fn dirty_modules(&mut self) -> Vec<&'static Module> {
         let mut out = vec![];
@@ -34,13 +42,23 @@ impl Shell {
     }
 
     pub(super) fn collect_for(&mut self, scope: &[usize]) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        self.collect_with(scope, None)
+    }
+
+    /// `collect_for`, with what the tabs leave for later in `later`, each with what goes before its names.
+    fn collect_with(&mut self, scope: &[usize], mut later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
         self.unsavable.clear();
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
         for &i in scope {
             let mut cx = cx!(self, 0.0);
             let id = self.tabs[i].id();
             let tab = &mut self.tabs[i];
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.save_entries(&mut cx))) {
+            cx.shared.autosave.later = later.is_some().then(Vec::new);
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.save_entries(&mut cx)));
+            if let (Some(all), Some(left)) = (later.as_deref_mut(), cx.shared.autosave.later.take()) {
+                all.extend(left.into_iter().map(|make| (format!("{id}/"), make)));
+            }
+            match made {
                 Ok(list) => {
                     for (n, b) in list {
                         entries.push((format!("{id}/{n}"), b));
@@ -182,7 +200,7 @@ impl Shell {
             self.remove_own_autosave();
             return;
         }
-        let (mut entries, texs) = self.autosave_entries();
+        let (mut entries, texs, later) = self.autosave_entries();
         if !self.unsavable.is_empty() {
             notify(
                 Level::Error,
@@ -200,25 +218,33 @@ impl Shell {
         let handle = std::thread::Builder::new()
             .name("kiln-autosave".into())
             .spawn(move || {
-                entries.extend(encode_shared(texs));
-                let _ = tx.send(project::save_single(&path, &entries).map_err(anyhow::Error::from));
+                let saved = crate::ui::background::aside(|| {
+                    entries.extend(encode_shared(texs));
+                    entries.extend(made_later(later));
+                    project::save_single(&path, &entries).map_err(anyhow::Error::from)
+                });
+                let _ = tx.send(saved);
             })
             .ok();
         if handle.is_none() {
             notify(Level::Error, "Autosave failed: could not start the worker thread");
             return;
         }
-        self.autosave_job = Some(AutosaveJob { rx, handle });
+        self.autosave_job = Some(AutosaveJob { rx, handle, outdated: false });
     }
 
-    pub(super) fn autosave_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+    /// The entries, the shared pictures still to be packed, and what the tabs left to be made on the autosave's thread.
+    pub(super) fn autosave_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng, Vec<Later>) {
         let mut copies: Vec<(&'static str, Vec<usize>)> =
             self.inst_tabs.iter().filter(|(id, _)| self.open.iter().any(|m| m.id == **id)).map(|(id, idx)| (*id, idx.clone())).collect();
         copies.sort_by_key(|c| c.0);
         let (mut extra, mut failed): (Vec<(String, Vec<u8>)>, Vec<String>) = (vec![], vec![]);
+        let mut later = vec![];
         for (id, idx) in copies {
             let prefixes: Vec<String> = idx.iter().map(|i| format!("{}/", self.tabs[*i].id())).collect();
-            let (more, _) = self.collect_for(&idx);
+            let mut left = vec![];
+            let (more, _) = self.collect_with(&idx, Some(&mut left));
+            later.extend(left.into_iter().map(|(before, make)| (format!("copy/{id}/{before}"), make)));
             failed.append(&mut self.unsavable);
             extra.extend(
                 more.into_iter()
@@ -227,11 +253,11 @@ impl Shell {
             );
         }
         let main: Vec<usize> = (0..n_tabs()).filter(|i| !self.tabs[*i].placeholder()).collect();
-        let (mut entries, textures) = self.collect_for(&main);
+        let (mut entries, textures) = self.collect_with(&main, Some(&mut later));
         self.unsavable.append(&mut failed);
         entries.append(&mut extra);
         entries.push((AUTOSAVE_PROJECT.into(), self.autosave_project()));
-        (entries, textures)
+        (entries, textures, later)
     }
 
     pub(super) fn recover_copies(&mut self, all: &HashMap<String, Vec<u8>>) {
@@ -275,7 +301,24 @@ impl Shell {
         if let Some(h) = j.handle.take() {
             let _ = h.join();
         }
+        let outdated = j.outdated;
         self.autosave_job = None;
+        // Also when something was drawn since: it holds less than the saved file.
+        if outdated {
+            self.remove_own_autosave();
+        }
+    }
+
+    /// After a save: takes the autosave away when it holds nothing unsaved any more. One still being written is
+    /// taken away once it is done (`poll_autosave`), as waiting for it would hold up the window.
+    pub(super) fn drop_autosave(&mut self) {
+        if !self.dirty_modules().is_empty() {
+            return;
+        }
+        match &mut self.autosave_job {
+            Some(j) => j.outdated = true,
+            None => self.remove_own_autosave(),
+        }
     }
 
     pub(super) fn request(&mut self, a: Act, ctx: &egui::Context) {

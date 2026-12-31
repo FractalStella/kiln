@@ -1,0 +1,190 @@
+//! How long the window stands still while Paint works beside it: after a stroke, while the usage counts are saved and
+//! during an autosave.
+use super::*;
+use std::time::{Duration, Instant};
+
+/// Kiln with Paint on a 2048 px canvas of 8 layers, its data in a folder of its own.
+struct Desk {
+    r: Rig,
+    now: f64,
+    data: tempfile::TempDir,
+}
+
+impl Desk {
+    fn new() -> Desk {
+        // SAFETY: these tests run alone, or with others that do not read it.
+        unsafe { std::env::set_var("KILN_PAINT_SPEED", "8") };
+        let mut r = rig();
+        r.app.switch_to(suite::module("paint"));
+        let i = r.idx("paint");
+        let g = r.app.gpu.clone();
+        let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+        r.app.tabs[i].test_scenario(&mut cx);
+        // SAFETY: as above.
+        unsafe { std::env::remove_var("KILN_PAINT_SPEED") };
+        theme::apply(&r.ctx);
+        let data = tempfile::tempdir().unwrap();
+        r.app.data_dir = Some(data.path().to_path_buf());
+        r.app.session = Session::start(data.path()).0;
+        let mut desk = Desk { r, now: 0.0, data };
+        for _ in 0..40 {
+            desk.frame(vec![]);
+        }
+        desk
+    }
+
+    /// One frame, and how long Kiln's own work in it took, in milliseconds.
+    fn frame(&mut self, events: Vec<egui::Event>) -> f64 {
+        self.now += 1.0 / 165.0;
+        let mut raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0))),
+            time: Some(self.now),
+            focused: true,
+            events,
+            ..Default::default()
+        };
+        let (app, ctx) = (&mut self.r.app, self.r.ctx.clone());
+        eframe::App::raw_input_hook(app, &ctx, &mut raw);
+        let began = Instant::now();
+        let mut out = ctx.run_ui(raw, |ui| eframe::App::ui(app, ui, &mut eframe::Frame::_new_kittest()));
+        let took = began.elapsed();
+        out.textures_delta.clear();
+        self.r.rs.queue.submit([]);
+        let _ = self.r.rs.device.poll(eframe::wgpu::PollType::Poll);
+        // The rest of the frame of a 165 Hz screen.
+        std::thread::sleep(Duration::from_millis(6).saturating_sub(took));
+        took.as_secs_f64() * 1000.0
+    }
+
+    fn at(k: usize) -> egui::Pos2 {
+        let f = k as f32;
+        egui::pos2(700.0 + (f * 0.021).sin() * 250.0, 540.0 + (f * 0.034).sin() * 250.0)
+    }
+
+    fn button(k: usize, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos: Self::at(k), button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }
+    }
+
+    fn stroke(&mut self, frames: usize) -> Vec<f64> {
+        self.frame(vec![egui::Event::PointerMoved(Self::at(0))]);
+        let mut all = vec![self.frame(vec![Self::button(0, true)])];
+        all.extend((1..frames).map(|k| self.frame(vec![egui::Event::PointerMoved(Self::at(k))])));
+        all.push(self.frame(vec![Self::button(frames, false)]));
+        all
+    }
+
+    fn rest(&mut self, frames: usize) -> Vec<f64> {
+        (0..frames).map(|_| self.frame(vec![])).collect()
+    }
+
+    fn autosave_due(&mut self) {
+        self.r.app.touched = true;
+        self.r.app.baseline = Some(0);
+        self.r.app.autosave_at = Instant::now() - AUTOSAVE_EVERY;
+    }
+
+    /// Frames until the autosave has begun, or until it has ended.
+    fn autosave(&mut self, begun: bool) -> Vec<f64> {
+        let since = Instant::now();
+        let mut all = vec![];
+        while self.r.app.autosave_job.is_some() != begun {
+            assert!(since.elapsed() < Duration::from_secs(60), "the autosave takes its time");
+            all.push(self.frame(vec![]));
+        }
+        all
+    }
+
+    fn autosaved(&self) -> PathBuf {
+        self.r.app.session.as_ref().unwrap().own.clone()
+    }
+}
+
+fn tell(what: &str, mut took: Vec<f64>) {
+    took.sort_by(f64::total_cmp);
+    let over = |ms: f64| took.iter().filter(|t| **t > ms).count();
+    println!(
+        "FREEZES {what:<34} {:>4} frames, median {:>5.1} ms, worst {:>6.1} ms, over 16 ms: {}, over 33 ms: {}",
+        took.len(),
+        took[took.len() / 2],
+        took[took.len() - 1],
+        over(16.0),
+        over(33.0)
+    );
+}
+
+/// `cargo test --profile quick --lib paint_freezes -- --ignored --nocapture`; the speed run of tests.yml has it too.
+#[test]
+#[ignore = "dev tool: a benchmark"]
+fn paint_freezes() {
+    let mut desk = Desk::new();
+    tell("during a stroke", desk.stroke(200));
+    tell("after a stroke", desk.rest(100));
+
+    // The counts are saved while the disk is busy with an autosave of 44 MB, as on the owner's PC.
+    crate::ui::usage::start(Some(desk.data.path()), true);
+    let mut saves = vec![];
+    for n in 0..5 {
+        desk.rest(3);
+        let to = desk.data.path().join(format!("big{n}"));
+        let big = std::thread::spawn(move || crate::util::files::save_file(to, vec![n; 44 << 20]).unwrap());
+        std::thread::sleep(Duration::from_millis(15));
+        let t = Instant::now();
+        crate::ui::usage::save();
+        saves.push(t.elapsed().as_secs_f64() * 1000.0);
+        big.join().unwrap();
+    }
+    tell("saving the usage counts", saves);
+    crate::ui::usage::set_on(false);
+
+    desk.autosave_due();
+    tell("until the first autosave begins", desk.autosave(true));
+    tell("while it is written", desk.autosave(false));
+    desk.stroke(60);
+    desk.rest(60);
+    desk.autosave_due();
+    tell("until an autosave after a stroke", desk.autosave(true));
+    // The worst case: drawing on, while the autosave packs and writes.
+    tell("a stroke while it is written", desk.stroke(200));
+    desk.autosave(false);
+}
+
+/// An autosave packs the layers on its own thread, from the pixels as they were when it began, and goes away once
+/// everything is saved.
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn an_autosave_made_beside_the_window_can_be_recovered() {
+    /// The pixels of each layer among Paint's entries, whose names begin with `before`.
+    fn layers<'a>(all: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>, before: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
+        let names = all.into_iter().filter_map(|(name, png)| Some((name.strip_prefix(before)?, png)));
+        let pictures = names.filter(|(name, _)| name.starts_with("layers/") && name.ends_with(".png"));
+        pictures.map(|(name, png)| (name.to_string(), crate::imgfmt::decode_rgba(png).unwrap().2)).collect()
+    }
+    let mut desk = Desk::new();
+    desk.stroke(20);
+    // The picture for the other modules is composed over several frames.
+    desk.rest(80);
+    let saved = |desk: &mut Desk| layers(desk.r.save("paint").iter().map(|(name, bytes)| (name, bytes)), "");
+    let want = saved(&mut desk);
+    assert_eq!(want.len(), 8);
+    desk.autosave_due();
+    desk.autosave(true);
+    // Drawn on while it is written: not part of it.
+    desk.stroke(20);
+    desk.autosave(false);
+    assert!(saved(&mut desk) != want);
+    let crash = desk.data.path().join("crash.kiln");
+    std::fs::copy(desk.autosaved(), &crash).unwrap();
+    assert!(layers(&crate::project::load_doc(&crash).unwrap(), "paint/") == want, "the layers are in it as they were when it began");
+
+    // Everything is saved while an autosave is still being written: that one must not stay behind.
+    desk.autosave_due();
+    desk.autosave(true);
+    desk.r.app.mark_clean_soon();
+    desk.r.app.drop_autosave();
+    desk.autosave(false);
+    assert!(!desk.autosaved().exists(), "nothing is unsaved, so nothing is left to recover");
+
+    let ctx = desk.r.ctx.clone();
+    assert!(desk.r.app.recover_all(&crash, &ctx).is_some());
+    assert!(saved(&mut desk) == want, "the recovered layers are the ones drawn");
+}

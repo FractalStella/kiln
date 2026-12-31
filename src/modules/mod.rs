@@ -114,7 +114,23 @@ pub struct Shared {
     /// This library's changes, for the modules that read it. Each `Shared` has its own: a process-wide log let a
     /// temporary one (a re-export, a test beside another) reset what modules keep for this one.
     pub(crate) events: Mutex<EvLog>,
+    pub(crate) autosave: Autosave,
 }
+
+/// Entries of a tab that take long to make, made on another thread. Their names are as in `Tab::save_entries`.
+pub type LaterEntries = Box<dyn FnOnce() -> Vec<(String, Vec<u8>)> + Send + Sync>;
+
+/// What the shell and the tabs agree on, so that an autosave never holds up the window.
+#[derive(Default)]
+pub(crate) struct Autosave {
+    /// An autosave comes next: a tab with big things to copy for it copies a part in each frame until then.
+    pub soon: bool,
+    /// Set in a frame by a tab that has more to copy: the autosave waits for another frame.
+    pub copying: bool,
+    /// There while an autosave collects its entries, and only then: a tab may put slow ones here instead.
+    pub later: Option<Vec<LaterEntries>>,
+}
+
 #[derive(Default)]
 pub(crate) struct EvLog {
     log: Vec<(u64, SharedEvent)>,
@@ -154,6 +170,19 @@ impl Shared {
             t.w = w;
             t.h = h;
             t.rgba = Arc::new(rgba);
+            t.rev += 1;
+        }
+    }
+    /// `update_texture` with a copy of `rgba`, written over the old picture where nobody else reads that one: a big
+    /// canvas is copied after every stroke, and new memory costs more than the copy.
+    pub fn copy_to_texture(&mut self, id: u32, w: u32, h: u32, rgba: &[u8]) {
+        if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
+            t.w = w;
+            t.h = h;
+            match Arc::get_mut(&mut t.rgba).filter(|old| old.len() == rgba.len()) {
+                Some(old) => crate::util::bytes::copy(rgba, old),
+                None => t.rgba = Arc::new(crate::util::bytes::copied(rgba)),
+            }
             t.rev += 1;
         }
     }
@@ -793,7 +822,8 @@ pub trait Tab {
     /// The tab's document as named entries: one JSON document plus binary files
     /// (build them with `project::entries::Entries`). The shell prefixes each name
     /// with the tab id and writes them into the document or project file. A panic
-    /// here is caught and the tab reported as not saved.
+    /// here is caught and the tab reported as not saved. During an autosave a tab may
+    /// put entries that are slow to make in `cx.shared.autosave.later` instead.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]
     }

@@ -1,4 +1,5 @@
 use super::*;
+mod freezes;
 mod input;
 pub(crate) mod screens;
 use crate::formats::dialogue::model::*;
@@ -1609,8 +1610,9 @@ fn reopening_and_recovering_stay_inside_the_project() {
     draw(&mut r, "unsaved_in_one", 200);
     r.app.new_instance(paint);
     let kept = r.app.module.unwrap().id;
-    let (mut entries, textures) = r.app.autosave_entries();
+    let (mut entries, textures, later) = r.app.autosave_entries();
     entries.extend(encode_shared(textures));
+    entries.extend(saving::made_later(later));
     assert!(entries.iter().any(|e| e.0.starts_with(&format!("copy/{kept}/paint/"))), "a second copy is autosaved under its own name");
     let crash = root.join("crash.kiln");
     crate::project::save_doc(&crash, &entries).unwrap();
