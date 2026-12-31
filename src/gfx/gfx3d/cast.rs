@@ -275,6 +275,10 @@ impl Look {
     pub fn size(&self) -> (i32, i32) {
         self.size
     }
+    /// What puts the scene on the view: another one is another camera.
+    pub fn through(&self) -> Mat4 {
+        self.through
+    }
     fn squares(&self) -> (i32, i32) {
         ((self.size.0 - 1) / CELL + 1, (self.size.1 - 1) / CELL + 1)
     }
@@ -409,6 +413,31 @@ impl Look {
         under.sort_unstable();
         under.dedup();
         under.par_iter().flat_map_iter(|k| self.of_triangle(sheet, *k as usize, lo, hi)).collect()
+    }
+    /// All texels of the triangles that `keep` picks, each once, with where they lie in the view, also those that something
+    /// hides or that lie beside it.
+    pub fn spots(&self, sheet: &Sheet, keep: impl Fn(usize) -> bool + Sync) -> Vec<(u32, Vec2)> {
+        let all = Vec2::splat(f32::INFINITY);
+        let of = |k: usize| {
+            let (corners, on) = (sheet.tris[k].at.map(|p| self.turned.transform_point3(p)), sheet.on_picture(k));
+            let mut out = vec![];
+            let mut take = |i: usize, s: Vec3| {
+                let c = self.through * (corners[0] * s.x + corners[1] * s.y + corners[2] * s.z).extend(1.0);
+                // Behind the camera there is no such place.
+                if c.w > 0.0 {
+                    out.push((i as u32, self.on_view(c)));
+                }
+            };
+            inside(&on, -all, all, |x, y, s| take(sheet.texel(x, y), s));
+            for (x, y) in &sheet.bleed[sheet.begins[k]..sheet.begins[k + 1]] {
+                take(sheet.texel(*x, *y), nearest(&on, Vec2::new(*x as f32 + 0.5, *y as f32 + 0.5)));
+            }
+            out
+        };
+        let mut spots: Vec<(u32, Vec2)> = (0..sheet.tris.len()).into_par_iter().filter(|k| keep(*k)).flat_map_iter(of).collect();
+        spots.par_sort_by_key(|s| s.0);
+        spots.dedup_by_key(|s| s.0);
+        spots
     }
     /// The corners of a triangle where they are looked at, and which way it faces.
     fn facing(&self, at: &[Vec3; 3]) -> ([Vec3; 3], Vec3) {

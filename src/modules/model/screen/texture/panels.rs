@@ -5,6 +5,7 @@ use crate::{
     gfx::{
         brush::{kiln, library, model::Brush, settings::key},
         picture::{
+            gradient,
             layers::{Layer, LayerKind},
             maps::{Map, Painting},
             panel,
@@ -206,6 +207,12 @@ impl Modelling {
                     theme::enabled_group(ui, !t.is_filled, "Untick Filled for a line", |ui| {
                         kit::slider_row(ui, "Line width", help, false, slider);
                     });
+                } else if matches!(t.does, Does::Text | Does::Decal) {
+                    t.placing_rows(ui);
+                } else if t.does == Does::Gradient {
+                    kit::prop_row(ui, "Ends", "", |ui| theme::segmented_icons(ui, &mut t.blend.fade, &gradient::PRESETS));
+                    kit::prop_row(ui, "Shape", "", |ui| theme::segmented_icons(ui, &mut t.blend.shape, &gradient::SHAPES));
+                    docks::note(ui, "Drag over an object: all of it that lies on this sheet gets the gradient");
                 } else if t.does == Does::Fill {
                     docks::note(ui, "Click an object to fill all of it that lies on this sheet");
                 } else {

@@ -232,3 +232,16 @@ fn a_change_goes_on_paint_of_another_strength() {
     // Under alpha lock the plain colour changes, however faint it is.
     assert_eq!(changed([10, 10, 10, 20], [50.0, 0.0, 250.0, 0.0], true), [60, 10, 255, 20]);
 }
+#[test]
+fn a_blend_gives_each_texel_its_own_colour_from_what_was_there() {
+    let mut p = painting([0, 0, 0, 255]);
+    p.live.px = [0, 0, 0, 255].repeat((SIZE * SIZE) as usize);
+    p.live.begin();
+    let spots = [(0, Vec2::new(0.0, 0.0)), (1, Vec2::new(1.0, 0.0))];
+    let inks = Inks { colour: true, ..Inks::default() };
+    // Twice, as a drag does: the second starts from what was there before.
+    for colour in [[9, 9, 9, 255], [200, 0, 0, 255]] {
+        inks.blend(&spots, |at| if at.x > 0.5 { colour } else { [0; 4] }, &mut p);
+    }
+    assert_eq!((p.live.get(0, 0), p.live.get(1, 0)), ([0, 0, 0, 255], [200, 0, 0, 255]));
+}

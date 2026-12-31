@@ -15,11 +15,15 @@ enum Screen {
     Home,
     /// A tab and whether it holds its example.
     Tab(&'static str, bool),
-    /// A tab with its example, after one of its actions.
+    /// A tab with its example, after some of its actions, one after another with a space between them.
     After(&'static str, &'static str),
 }
-/// Large parts of a tab that its example does not open: the tab, the action that does, and the name of the picture.
-const AREAS: [(&str, &str, &str); 2] = [("modelling", "uv_area", "modelling_uv"), ("modelling", "texture_area", "modelling_texture")];
+/// Large parts of a tab that its example does not open: the tab, the actions that do, and the name of the picture.
+const AREAS: [(&str, &str, &str); 3] = [
+    ("modelling", "uv_area", "modelling_uv"),
+    ("modelling", "texture_area", "modelling_texture"),
+    ("modelling", "texture_area paint_text", "modelling_text"),
+];
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
 fn open(screen: &Screen) -> Rig {
@@ -53,7 +57,7 @@ fn open(screen: &Screen) -> Rig {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx))).is_err() {
             println!("{id}: its example panicked");
         }
-        if let Some(action) = action {
+        for action in action.into_iter().flat_map(str::split_whitespace) {
             let found = tab.key_lists(&r.ctx).iter().find_map(|list| list.find(action));
             tab.run(found.expect("an action of the tab"), &mut cx);
         }

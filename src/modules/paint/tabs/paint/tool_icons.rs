@@ -100,16 +100,7 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.rect_stroke(sq(-7.0, -2.0, 8.5), 1.0, s, egui::StrokeKind::Middle);
             p.circle_stroke(c + vec2(2.5, -2.5), 4.5, s);
         }
-        Icon::Tool(Tool::Gradient) => {
-            for i in 0..4 {
-                p.rect_filled(
-                    ERect::from_min_size(c + vec2(-6.0 + i as f32 * 3.0, -6.0), vec2(3.0, 12.0)),
-                    0.0,
-                    col.gamma_multiply(1.0 - i as f32 * 0.28),
-                );
-            }
-            p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle);
-        }
+        Icon::Tool(Tool::Gradient) => crate::theme::glyph(p, "ramp", c, col),
         Icon::Tool(Tool::Pick) => crate::theme::glyph(p, "eyedropper", c, col),
         Icon::Tool(Tool::Lasso) => {
             // A rope loop with a trailing end (QA-0142).
