@@ -112,7 +112,7 @@ fn a_download_that_fails_can_be_tried_again() {
     click(&mut kiln, "Install update");
     assert!(comes(&mut kiln, "could not be downloaded"));
     click(&mut kiln, "Update to 0.2.0");
-    assert!(shows(&kiln, "The last try failed") && shows(&kiln, "Open the downloads page") && shows(&kiln, "Install update"));
+    assert!(shows(&kiln, "The last try failed") && shows(&kiln, "Open the downloads page") && shows(&kiln, "Try again"));
 }
 
 #[test]

@@ -1,11 +1,11 @@
 //! What the user sees of a new version of Kiln: a button in the top bar, a window that says what is new, and the restart.
 //! Finding a version, getting it and changing to it is in `kiln_updates`.
 use egui::{Context, Label, RichText, ScrollArea, Ui, vec2};
-use kiln_controls::{Answer, Button, Dialog, message};
+use kiln_controls::{Answer, Button, Dialog, message, tip};
 use kiln_downloads::get::{Progress, Result};
 use kiln_look::Icon;
 use kiln_look::colours::{TEXT, TEXT_SECONDARY};
-use kiln_look::sizes::{CONTROL, gap};
+use kiln_look::sizes::{CONTROL, gap, text};
 use kiln_system::background::{self, Job};
 use kiln_updates::list::{self, Release};
 use kiln_updates::update::{self, Update};
@@ -149,11 +149,11 @@ impl Updates {
                 let bar = ui.allocate_ui(vec2(PROGRESS_W, CONTROL), |ui| {
                     message::progress(ui, progress.fraction().unwrap_or(0.0), &how_far(progress));
                 });
-                bar.response.on_hover_text(format!("Downloading Kiln {}. You can go on working", new[0].version));
+                tip::titled(bar.response, &format!("Downloading Kiln {}", new[0].version), "You can go on working");
             }
             State::Ready(version) => {
                 let button = button("Restart to update".into(), Icon::Refresh);
-                if button.tip(format!("Starts Kiln {version}. Kiln asks to save your work first")).show(ui).clicked() {
+                if button.tip(format!("Starts Kiln {version}. Kiln asks about unsaved work first")).show(ui).clicked() {
                     kiln.ask(Request::Restart);
                 }
             }
@@ -180,38 +180,40 @@ fn how_far(progress: &Progress) -> String {
 
 /// Shows what is new since this Kiln, and asks whether to install it.
 fn show_new(ctx: &Context, new: &[Release], failed: Option<&str>, installed: Option<&Installed>) -> Answer {
-    let mut dialog = Dialog::new(format!("Update to Kiln {}", new[0].version)).main("Install update").icon(Icon::Import).cancel("Later");
+    let verb = if failed.is_some() { "Try again" } else { "Install update" };
+    let mut dialog = Dialog::new(format!("Update to Kiln {}", new[0].version)).main(verb).icon(Icon::Import).cancel("Later");
     if failed.is_some() {
         dialog = dialog.other("Open the downloads page", "To download it by hand");
     }
-    dialog.show(ctx, |ui, buttons| {
+    dialog.show(ctx, |ui, _| {
+        if let Some(why) = failed {
+            message::failure(ui, "The last try failed.", why);
+        }
         if let Some(Installed { kiln, .. }) = installed {
-            let words = format!("You have {}. Nothing is downloaded until you press Install update.", kiln.version);
+            let mut words = format!("You have {}.", kiln.version);
+            if failed.is_none() {
+                words += " Nothing is downloaded until you press Install update.";
+            }
             ui.add(Label::new(RichText::new(words).color(TEXT_SECONDARY)).wrap());
         }
         ScrollArea::vertical().max_height(NOTES).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = gap::S;
             for release in new {
                 ui.add_space(gap::S);
-                heading(ui, &format!("{}, {}", release.version, release.date));
+                let title = format!("{}, {}", release.version, release.date);
+                ui.add(Label::new(RichText::new(title).size(text::HEADING).color(TEXT)).wrap());
                 notes(ui, &release.notes);
             }
         });
-        if let Some(why) = failed {
-            buttons.error(format!("The last try failed: {why}"));
-        }
     })
 }
 
-fn heading(ui: &mut Ui, words: &str) {
-    ui.add(Label::new(RichText::new(words).strong().color(TEXT)).wrap());
-}
-
 /// Draws the notes of a version. They only have headings, points and plain lines.
-fn notes(ui: &mut Ui, text: &str) {
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+fn notes(ui: &mut Ui, words: &str) {
+    for line in words.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let bold = line.strip_prefix("**").and_then(|line| line.strip_suffix("**"));
         if let Some(title) = bold.or_else(|| line.strip_prefix('#').map(|line| line.trim_start_matches('#').trim())) {
-            heading(ui, title);
+            ui.add(Label::new(RichText::new(title).color(TEXT)).wrap());
         } else {
             let point = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).map(|line| format!("• {line}"));
             ui.add(Label::new(RichText::new(point.unwrap_or_else(|| line.into())).color(TEXT_SECONDARY)).wrap());
