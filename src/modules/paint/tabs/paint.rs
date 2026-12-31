@@ -700,6 +700,8 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                let tags = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map(|t| t.tags);
+                self.view.dpi = tags.unwrap_or_default().dpi;
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty

@@ -752,3 +752,4 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 - 2026-12-31 (QA-0288, Paint's wire menu and Layers panel): a picture wire let go over nothing offers a blank canvas or one with the picture, and a linked layer's line says where it is edited. Headless tests and pictures only, not tried by hand.
 - QA-0297 (a group grows round a node dragged within reach, board_groups.rs `stays_in`): not tried by hand or seen on screen.
 - QA-0296 (one click opens a node colour's picker, Alt+click paints with it): not tried by hand or seen on screen.
+- 2026-12-31 (Page guides, QA-0305, branch claude/project-thread-rmpidl): compiled on CI only, its test not run, never seen on screen. Try: View > Page guides on a 300 dpi canvas, change Bleed and Safe margin in Paint settings, snap a shape to the cut line.
