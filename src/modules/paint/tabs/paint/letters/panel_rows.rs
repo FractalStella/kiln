@@ -17,12 +17,10 @@ impl Paint {
         let picked = t.panel.is_some();
         let why = "Click a panel on the canvas first";
         theme::enabled_group(ui, picked, why, |ui| {
-            theme::enabled_group(ui, !t.lowest || !picked, "Put a layer under the panels first: the art goes below them", |ui| {
-                let tip = "A new layer under the panels, with this panel selected";
-                if theme::icon_text_button(ui, "brush", "Draw in panel", false, tip).clicked() {
-                    t.wants.push(Want::DrawInPanel);
-                }
-            });
+            let tip = "A new layer in this panel's folder: it shows only inside the panel";
+            if theme::icon_text_button(ui, "brush", "Draw in panel", false, tip).clicked() {
+                t.wants.push(Want::DrawInPanel);
+            }
             if theme::icon_text_button(ui, "select", "Select panel", false, "Selects the inside of the panel").clicked() {
                 t.wants.push(Want::SelectPanel);
             }

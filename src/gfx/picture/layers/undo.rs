@@ -11,6 +11,8 @@ pub(super) struct Change {
     after: Vec<Meta>,
     from: u32,
     to: u32,
+    /// Undone and redone together with the step before it (`Stack::join_step`).
+    pub(super) joined: bool,
 }
 
 impl Change {
@@ -137,6 +139,13 @@ pub(super) enum Step {
     /// Pixels and what is kept outside the layers changed together (a transform kept and its selection), on the layer or on its mask with this number (0 on
     /// the layer): one undo puts both back.
     Moved(u32, u32, Pair),
+}
+
+impl Step {
+    /// Whether it goes together with the step before it.
+    pub(super) fn joined(&self) -> bool {
+        matches!(self, Step::Layers(c) if c.joined)
+    }
 }
 
 /// Which picture of a layer a `Pic` is.
@@ -317,7 +326,7 @@ impl Stack {
         if !settled {
             return;
         }
-        let change = Change { before: last.clone(), after: now, from: self.last_active, to: self.list[self.active].uid };
+        let change = Change { before: last.clone(), after: now, from: self.last_active, to: self.list[self.active].uid, joined: false };
         self.resync();
         self.push(Step::Layers(Box::new(change)));
     }
@@ -329,6 +338,16 @@ impl Stack {
     pub fn wrote_moving(&mut self, before: impl Aside, after: impl Aside) {
         let uid = self.list[self.active].uid;
         self.push(Step::Moved(uid, self.edited_mask(), aside::pair(before, after)));
+    }
+    /// Makes the layer changes not yet filed part of the newest step, so one undo takes both back.
+    pub fn join_step(&mut self) {
+        let before = self.history.len();
+        self.track(true);
+        if self.history.len() > before
+            && let Some((Step::Layers(c), _)) = self.history.last_mut()
+        {
+            c.joined = true;
+        }
     }
     pub(super) fn push(&mut self, step: Step) {
         let len = self.history.len();
@@ -367,6 +386,8 @@ impl Stack {
         if n == 0 {
             return;
         }
+        // Never leave a joined step without the one it goes with.
+        let n = n + self.history[n..].iter().take_while(|(s, _)| s.joined()).count();
         self.history.drain(..n);
         self.merges.retain_mut(|m| match m.pos.checked_sub(n) {
             Some(p) => {
