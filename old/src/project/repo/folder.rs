@@ -366,15 +366,6 @@ pub fn godot_projects() -> Vec<PathBuf> {
     folders_with(&root(), crate::project::godot::GAME_FILE)
 }
 
-/// Kiln games and stock Godot games (project.godot, made a Kiln game by Import from Godot) in the projects folder.
-pub fn any_godot_games() -> Vec<PathBuf> {
-    let mut games = godot_projects();
-    games.extend(folders_with(&root(), crate::project::godot::GODOT_FILE));
-    games.sort();
-    games.dedup();
-    games
-}
-
 /// Folders one or two levels under `root` that hold `file`.
 pub fn folders_with(root: &Path, file: &str) -> Vec<PathBuf> {
     let mut out = vec![];

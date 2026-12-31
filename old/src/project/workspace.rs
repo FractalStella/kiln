@@ -34,7 +34,6 @@ pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
 
 pub enum Ask {
     Switch(Option<PathBuf>),
-    Import(PathBuf),
     Pin(PathBuf),
 }
 
@@ -114,44 +113,6 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             }
         });
     }
-    ui.separator();
-    if let Some(more) = menu_more(ui, ws) {
-        ask = Some(more);
-    }
-    ask
-}
-
-/// The rarer project actions: the end of the project menu, and the More menu beside Home's project list.
-pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
-    let mut ask = None;
-    crate::theme::kit::menu_button(ui, "Godot games found", |ui| {
-        let id = egui::Id::unique("kiln_found_games");
-        let found: Vec<PathBuf> = ui
-            .data(|d| d.get_temp::<(f64, Vec<PathBuf>)>(id))
-            .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)
-            .map(|c| c.1)
-            .unwrap_or_else(|| {
-                let list = crate::project::repo::folder::any_godot_games();
-                let now = ui.input(|i| i.time);
-                ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
-                list
-            });
-        let new: Vec<&PathBuf> = found.iter().filter(|g| !ws.projects.iter().any(|p| g.starts_with(&p.folder))).collect();
-        ui.set_min_width(240.0);
-        if new.is_empty() {
-            ui.label(egui::RichText::new("Every game found is already a project").color(crate::theme::TEXT_MUTED));
-        }
-        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-            for game in new {
-                let name =
-                    godot_name(game).unwrap_or_else(|| game.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
-                if crate::ui::menu::item(ui, "", &name).on_hover_text(game.display().to_string()).clicked() {
-                    ask = Some(Ask::Import(game.clone()));
-                    ui.close();
-                }
-            }
-        });
-    });
     ask
 }
 
