@@ -58,7 +58,7 @@ impl Paint {
                 board_rects: vec![],
                 all_rects: vec![],
                 bare: false,
-                seen: None,
+                box_high: vec![],
                 to_canvas: false,
                 esc_leaves: false,
                 board_acc: egui::Vec2::ZERO,

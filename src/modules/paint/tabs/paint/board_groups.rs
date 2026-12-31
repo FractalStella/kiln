@@ -90,9 +90,25 @@ impl Paint {
 
     /// How high against its width the picture of what lies in a group with canvases is, as they were arranged.
     fn box_inside(&self, g: &NodeGroup) -> Option<f32> {
+        if let Some((_, high)) = self.board.box_high.iter().find(|(members, _)| *members == g.members) {
+            return Some(*high);
+        }
         let place = self.joined.links.groups.iter().position(|x| x == g).filter(|_| holds_canvases(g))?;
         let all = self.things_in(Some(place)).into_iter().map(|t| t.1).reduce(|a, b| a.union(b))?;
         Some((all.height() / all.width()).clamp(INSIDE_LOW, INSIDE_HIGH))
+    }
+
+    /// Works out how high those pictures are, once a frame: every member's place on the board asks for it.
+    pub(super) fn measure_boxes(&mut self) {
+        self.board.box_high.clear();
+        let mut closed: Vec<NodeGroup> = self.joined.links.groups.iter().filter(|g| g.collapsed).cloned().collect();
+        // Those inside others first.
+        closed.sort_by_key(|g| g.members.len());
+        for g in closed {
+            if let Some(high) = self.box_inside(&g) {
+                self.board.box_high.push((g.members, high));
+            }
+        }
     }
 
     /// The node whose picture a collapsed group shows: the first that something goes out of.

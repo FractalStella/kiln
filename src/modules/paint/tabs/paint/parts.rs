@@ -27,10 +27,11 @@ pub(super) struct Board {
     pub(super) sel: super::board_select::Picked,
     /// Every open canvas's place, also of those out of sight.
     pub(super) all_rects: Vec<(u32, ERect)>,
+    /// How high the pictures on the boxes of closed groups are against their width, by the group's members.
+    pub(super) box_high: Vec<(Vec<u32>, f32)>,
     /// No canvas is in sight, only nodes and closed groups (inside.rs).
     pub(super) bare: bool,
-    /// The canvas worked on when the last frame began, and whether to go where it is.
-    pub(super) seen: Option<u32>,
+    /// Goes where the current canvas is: it was picked, or something on it has to be seen.
     pub(super) to_canvas: bool,
     /// Esc was pressed with nothing on the canvas for it to end.
     pub(super) esc_leaves: bool,

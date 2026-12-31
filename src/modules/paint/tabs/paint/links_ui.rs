@@ -215,7 +215,14 @@ impl Paint {
     pub(super) fn flush_links(&mut self, d: &mut Doc) {
         // A drag and a note being written are one step each. An edit that went to another canvas (a new page) is that
         // canvas's, where Undo is pressed next.
-        if self.joined.held || self.joined.writing.is_some() || self.canvases.cur != Some(d.id) {
+        if self.joined.held || self.joined.writing.is_some() {
+            return;
+        }
+        // Closing the group round this canvas is a step of the one that is worked on next.
+        if self.joined.before.is_some() {
+            self.stay_in_sight();
+        }
+        if self.canvases.cur != Some(d.id) {
             return;
         }
         if let Some((before, after)) = self.joined.before.take().and_then(|b| b.change(&self.joined.links)) {

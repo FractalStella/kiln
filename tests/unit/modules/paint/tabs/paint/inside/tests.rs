@@ -94,7 +94,8 @@ fn a_group_emptied_from_inside_stays() {
 fn another_canvas_brings_one_back_out() {
     with_board(|h, _| {
         go_in(h);
-        h.state_mut().0.board.seen = None;
+        let paint = &mut h.state_mut().0;
+        paint.select_tex(paint.canvases.cur.unwrap());
         h.run_steps(2);
         let paint = &h.state().0;
         assert!(paint.board.inside.is_empty() && !paint.board.bare);
@@ -236,14 +237,14 @@ fn shots_paint_canvas_group() {
             links.groups[0].name = "Characters".into();
             links.groups[0].collapsed = true;
             let mut frames = 0;
-            Box::new(move |ui: &mut egui::Ui| {
+            move |ui, gpu, rs| {
+                drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
                 frames += 1;
-                if inside && frames == 4 {
+                if inside && frames == 3 {
                     let g = paint.joined.links.groups[0].clone();
                     paint.go_inside(&g);
                 }
-                paint_ui(ui, &mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
-            })
+            }
         });
     }
 }

@@ -240,6 +240,7 @@ impl Paint {
             all.push((id, ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32))));
         }
         self.board.all_rects = all;
+        self.measure_boxes();
         self.see_canvases();
     }
 

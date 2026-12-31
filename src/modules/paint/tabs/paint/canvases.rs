@@ -234,7 +234,6 @@ impl Paint {
         self.board.board_pos.clear();
         self.joined = Default::default();
         self.board.inside.clear();
-        self.board.seen = None;
         self.preview.open = false;
         self.board.view_set = false;
         self.rules.guides.clear();
@@ -314,6 +313,7 @@ impl Paint {
     pub(super) fn select_tex(&mut self, id: u32) {
         // Also how a picture another module sends here ("Paint on it") becomes a canvas of this file.
         self.canvases.own.insert(id);
+        self.board.to_canvas = true;
         if self.canvases.cur != Some(id) {
             self.work_on(id);
             if self.board.board_on && self.board.view_set {

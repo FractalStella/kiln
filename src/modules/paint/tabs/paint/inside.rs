@@ -2,6 +2,8 @@
 //! Nothing is stored for it: the board is drawn as always, and what is in sight says how much of it. A group with
 //! canvases is a board like the artboards. With none in sight the board is bare: nodes and closed groups, in place of the
 //! canvas, and what comes from outside or goes there at the edges.
+use std::collections::BTreeSet;
+
 use egui::{Rect as ERect, Sense, vec2};
 
 use super::aids::Aid;
@@ -105,11 +107,18 @@ impl Paint {
     }
 
     pub(super) fn go_inside(&mut self, g: &NodeGroup) {
-        if self.live.is_some() || self.pick.xform.is_some() {
-            self.status = "Finish what is open on the canvas first".into();
-            return;
+        if !self.canvas_is_busy() {
+            self.enter(g);
         }
-        self.enter(g);
+    }
+
+    /// Whether a filter or transform is open, which has to end before one goes in or out; the status says so.
+    fn canvas_is_busy(&mut self) -> bool {
+        let busy = self.live.is_some() || self.pick.xform.is_some();
+        if busy {
+            self.status = "Finish what is open on the canvas first".into();
+        }
+        busy
     }
 
     fn enter(&mut self, g: &NodeGroup) {
@@ -137,7 +146,6 @@ impl Paint {
             self.work_on(id);
             // The place that was kept is that of the view with this canvas.
             self.view.pan = pan;
-            self.board.seen = Some(id);
             self.see_canvases();
         }
     }
@@ -165,10 +173,8 @@ impl Paint {
     /// was picked, or something that began on it has to be seen; else, once its group is closed or left, works on one that
     /// is in sight, if there is any.
     pub(super) fn follow_canvas(&mut self) {
-        let cur = self.canvases.cur;
-        let picked = std::mem::replace(&mut self.board.seen, cur) != cur;
-        let to_canvas = std::mem::take(&mut self.board.to_canvas) || picked || self.live.is_some() || self.pick.xform.is_some();
-        let Some(cur) = cur.filter(|_| self.board.board_on) else {
+        let to_canvas = std::mem::take(&mut self.board.to_canvas) || self.live.is_some() || self.pick.xform.is_some();
+        let Some(cur) = self.canvases.cur.filter(|_| self.board.board_on) else {
             self.come_out(0);
             return;
         };
@@ -179,17 +185,26 @@ impl Paint {
             };
             self.board.inside[n].group = self.joined.links.groups[k].clone();
         }
-        // A new canvas has no place yet, and gets one here (`place_on_board`).
-        if self.stands(cur | CANVAS) || !self.board.board_pos.contains_key(&cur) {
-            return;
+        if to_canvas && self.out_of_sight(cur) {
+            self.go_to_canvas(cur);
+        } else {
+            self.stay_in_sight();
         }
-        if to_canvas {
-            return self.go_to_canvas(cur);
+    }
+
+    /// A new canvas has no place yet, and gets one where one is (`place_on_board`).
+    fn out_of_sight(&self, canvas: u32) -> bool {
+        self.board.board_on && self.board.board_pos.contains_key(&canvas) && !self.stands(canvas | CANVAS)
+    }
+
+    /// Goes on with the last used canvas that is in sight, if there is any, when the current one no longer is.
+    pub(super) fn stay_in_sight(&mut self) {
+        if !self.canvases.cur.is_some_and(|c| self.out_of_sight(c)) || self.live.is_some() || self.pick.xform.is_some() {
+            return;
         }
         let there = self.canvases.open.iter().copied().filter(|id| self.stands(id | CANVAS));
         if let Some(id) = there.max_by_key(|id| self.canvases.used.get(id).copied()) {
             self.work_on(id);
-            self.board.seen = Some(id);
         }
     }
 
@@ -245,7 +260,7 @@ impl Paint {
         if std::mem::take(&mut self.board.esc_leaves) {
             back = back.or(levels.checked_sub(1));
         }
-        if let Some(n) = back {
+        if let Some(n) = back.filter(|_| !self.canvas_is_busy()) {
             self.go_out(n);
         }
         if back.is_some() || self.board.to_canvas {
