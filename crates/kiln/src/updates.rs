@@ -57,32 +57,44 @@ pub struct Updates {
     state: State,
     /// What is new is shown.
     open: bool,
+    /// The version that the user was told of.
+    told: Option<Version>,
 }
 
 impl Updates {
     /// Begins to look for a new version. With `betas` those count too. Without `installed` it never does anything.
     pub fn look(ctx: &Context, installed: Option<Installed>, betas: bool) -> Updates {
-        let job = installed.clone().map(|Installed { kiln, list }| {
-            let wake = ctx.clone();
-            let look = move || Ok(list::newer(list::read(&list)?, &kiln.version, betas));
-            background::start(move || wake.request_repaint(), look)
-        });
-        Updates { installed, betas, state: job.map_or(State::Nothing, |job| State::Looking(Some(job))), open: false }
+        let mut updates = Updates { installed, betas, state: State::Nothing, open: false, told: None };
+        updates.begin(ctx);
+        updates
+    }
+
+    /// Reads the list of versions on a thread.
+    fn begin(&mut self, ctx: &Context) {
+        let Some(Installed { kiln, list }) = self.installed.clone() else { return };
+        let (betas, wake) = (self.betas, ctx.clone());
+        let look = move || Ok(list::newer(list::read(&list)?, &kiln.version, betas));
+        self.state = State::Looking(Some(background::start(move || wake.request_repaint(), look)));
     }
 
     /// Hears how far the work is, and shows what is new when that was asked. Looks again when the user changed whether `betas`
     /// count, but not while one is downloaded or ready.
     pub fn go_on(&mut self, ctx: &Context, kiln: &mut Requests, betas: bool) {
         if betas != self.betas && matches!(self.state, State::Nothing | State::Looking(_) | State::Found(..)) {
-            *self = Updates::look(ctx, self.installed.take(), betas);
+            self.betas = betas;
+            self.open = false;
+            self.begin(ctx);
         }
         match &mut self.state {
             State::Looking(job) => {
                 let Some(answer) = background::take(job) else { return };
                 self.state = match answer {
                     Some(Ok(new)) if !new.is_empty() => {
-                        let words = format!("Kiln {} is here. The button at the top shows what is new", new[0].version);
-                        kiln.say(Level::Info, words);
+                        let version = &new[0].version;
+                        if self.told.as_ref() != Some(version) {
+                            kiln.say(Level::Info, format!("Kiln {version} is here. The button at the top shows what is new"));
+                            self.told = Some(version.clone());
+                        }
                         State::Found(new, None)
                     }
                     _ => State::Nothing,

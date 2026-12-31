@@ -14,7 +14,6 @@ pub struct Prefs {
     pub volume_down: f32,
     pub muted: bool,
     pub group_order: Vec<String>,
-    pub update_channel: Option<crate::update::Channel>,
     /// Feature usage counting (Settings > Privacy): None until the user answered the first-start question.
     pub usage: Option<bool>,
 }

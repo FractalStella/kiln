@@ -16,6 +16,8 @@ const NAMES: f32 = 280.0;
 pub struct About {
     pub name: &'static str,
     pub version: &'static str,
+    /// It is not a finished version.
+    pub is_beta: bool,
     /// The list of [`Part`]s as JSON, packed with gzip: the licences are long.
     pub parts: &'static [u8],
 }

@@ -104,17 +104,12 @@ impl Preferences {
 
     /// Whether the user hears of new betas, and not only of finished versions.
     pub fn hears_of_betas(&self) -> bool {
-        self.interface().betas.unwrap_or(self.is_beta())
-    }
-
-    /// Whether the Kiln that runs is one.
-    fn is_beta(&self) -> bool {
-        self.about.version.contains('-')
+        self.interface().betas.unwrap_or(self.about.is_beta)
     }
 
     /// Chooses that. What this Kiln does by itself is no choice.
     pub(crate) fn hear_of_betas(&self, ctx: &Context, betas: bool) -> Result<()> {
-        let chosen = (betas != self.is_beta()).then_some(betas);
+        let chosen = (betas != self.about.is_beta).then_some(betas);
         self.change(ctx, |interface| interface.betas = chosen)
     }
 

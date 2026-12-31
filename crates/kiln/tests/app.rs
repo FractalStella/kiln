@@ -127,7 +127,7 @@ fn the_gear_the_key_and_the_help_lead_to_the_settings() {
 
 #[test]
 fn everything_kiln_is_made_with_is_listed_with_its_licence() {
-    let parts = About { name: "", version: "", parts: PARTS }.parts().unwrap();
+    let parts = About { name: "", version: "", is_beta: false, parts: PARTS }.parts().unwrap();
     let text = |name: &str| parts.iter().find(|part| part.name.starts_with(name)).unwrap_or_else(|| panic!("{name}")).text.clone();
     assert!(parts.iter().all(|part| !part.name.is_empty() && !part.licence.is_empty()));
     for font in ["Inter", "Chakra Petch and JetBrains Mono", "Kiln Icons"] {

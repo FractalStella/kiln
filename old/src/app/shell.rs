@@ -20,7 +20,6 @@ impl Shell {
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 crate::sfx::play::set_volume(1.0 - prefs.volume_down);
                 crate::sfx::play::set_muted(prefs.muted);
-        crate::update::set_channel(s.prefs.update_channel);
         let updated = s.data_dir.is_some() && !cfg!(test) && s.ws.active().is_some_and(pinned_version::asks_first);
         if updated {
             s.ws.current = None;

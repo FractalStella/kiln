@@ -58,7 +58,7 @@ fn about() -> About {
     ]);
     let mut packed = GzEncoder::new(vec![], Compression::fast());
     packed.write_all(parts.to_string().as_bytes()).unwrap();
-    About { name: "Kiln Beta", version: "1.2.3-beta.4", parts: packed.finish().unwrap().leak() }
+    About { name: "Kiln Beta", version: "1.2.3-beta.4", is_beta: true, parts: packed.finish().unwrap().leak() }
 }
 
 pub fn open(folder: &TempDir, page: Page) -> Settings {

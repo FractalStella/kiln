@@ -49,16 +49,13 @@ fn start(folder: &Path, version: &str, list: String) -> (Kiln, Arc<AtomicBool>) 
     let (tools, settings) = (folders.tools.clone(), folders.settings.clone());
     let kiln = update::Kiln { version: version.parse().unwrap(), program: folder.join("kiln.exe"), tools, settings };
     std::fs::write(&kiln.program, "the old Kiln").unwrap();
-    // The program that is tested counts as a beta, whatever it says here.
-    std::fs::create_dir_all(&folders.settings).unwrap();
-    let choice = serde_json::json!({"betas": version.contains('-')});
-    std::fs::write(folders.settings.join("interface.json"), choice.to_string()).unwrap();
+    let is_beta = !kiln.version.pre.is_empty();
     let restarts = Arc::new(AtomicBool::new(false));
     let told = restarts.clone();
     let mut harness = Harness::builder().with_size(vec2(1300.0, 800.0)).with_step_dt(0.05).build_ui_state(
         move |ui, app: &mut Option<App>| {
             let installed = Installed { kiln: kiln.clone(), list: list.clone() };
-            let begin = || App::new(ui.ctx(), folders.clone(), &Arguments::default(), false, Some(installed)).restarts(told.clone());
+            let begin = || App::new(ui.ctx(), folders.clone(), &Arguments::default(), is_beta, Some(installed)).restarts(told.clone());
             app.get_or_insert_with(begin).show(ui, None);
         },
         None,

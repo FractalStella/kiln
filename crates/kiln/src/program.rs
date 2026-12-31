@@ -27,7 +27,7 @@ impl Kiln {
     /// With the modules of a beta or of a finished version. `installed` is the one that new versions replace. The second value is what went wrong, each in words and as the system said it.
     pub fn new(ctx: &Context, folders: &Folders, is_beta: bool, installed: Option<Installed>) -> (Kiln, Vec<(String, String)>) {
         let kinds = modules::all(is_beta);
-        let about = About { name: version::name(), version: version::VERSION, parts: PARTS };
+        let about = About { name: version::name(), version: version::VERSION, is_beta, parts: PARTS };
         let chapter = |kind: &&'static Kind| Chapter {
             id: kind.id,
             title: kind.name,
