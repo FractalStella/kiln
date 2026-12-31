@@ -75,3 +75,41 @@ fn a_colour_of_flat_colours_goes_on_to_the_steps_after_it() {
         .unwrap();
     assert_eq!(red, Some(vec![200, 40, 40, 255]));
 }
+
+#[test]
+fn every_variation_goes_through_the_switch_it_sets() {
+    let mut names = node(Kind::Variations);
+    names.text = "Day, Night, Rain".into();
+    let names = Step { node: names, inputs: vec![] };
+    let mut inputs: Vec<(Dot, Source)> = [10, 20, 30].map(|g| (Dot::Main, ready(g))).to_vec();
+    inputs.push((Dot::Set(0), Source::Step(0, Dot::Main)));
+    let switch = Step { node: node(Kind::Switch), inputs };
+    let batch = Batch { steps: vec![names, switch], last: Source::Step(1, Dot::Main), switch: Some((0, 3)) };
+    let mut seen = vec![];
+    batch
+        .run(|_, v| {
+            if let Some(Value::Picture(p)) = v {
+                seen.push(p.rgba[0]);
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(seen, [10, 20, 30]);
+}
+
+#[test]
+fn a_wire_that_says_what_a_switch_shows_is_none_of_its_pictures() {
+    let inputs = vec![(Dot::Set(0), Source::Missing), (Dot::Main, ready(10)), (Dot::Main, ready(20))];
+    let switch = Step { node: node(Kind::Switch), inputs };
+    let batch = Batch { steps: vec![switch], last: Source::Step(0, Dot::Main), switch: Some((0, 2)) };
+    let mut seen = vec![];
+    batch
+        .run(|_, v| {
+            if let Some(Value::Picture(p)) = v {
+                seen.push(p.rgba[0]);
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(seen, [10, 20]);
+}

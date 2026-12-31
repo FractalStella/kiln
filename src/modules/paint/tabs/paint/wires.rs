@@ -258,7 +258,7 @@ impl Paint {
                     self.joined.fed.made.insert(key, (source, None));
                     continue;
                 }
-                Value::Mask(_) | Value::Colours(_) | Value::Frames(_) => continue,
+                Value::Mask(_) | Value::Colours(_) | Value::Frames(_) | Value::Number(_) | Value::Truth(_) => continue,
             };
             let Some(mut linked) = d.stack.list[k].linked.clone() else { continue };
             // Asked every time: undo may have put an older name there. A layer the user named keeps its name.

@@ -174,7 +174,8 @@ impl Paint {
 
     /// The room of the rows of its dots.
     fn node_rows(&self, node: &Node) -> f32 {
-        let (out, into): (Vec<Spot>, Vec<Spot>) = self.node_dots(node).into_iter().filter(|d| !d.inside).partition(|d| d.way.goes_out());
+        let (out, into): (Vec<Spot>, Vec<Spot>) =
+            self.node_dots(node).into_iter().filter(|d| !d.inside && d.dot.setting().is_none()).partition(|d| d.way.goes_out());
         match node.kind {
             Kind::Layers => (into.len() + out.len()) as f32 * ROW,
             Kind::Flats => (into.len() as f32 * ROW).max(ROW + out.len().saturating_sub(1) as f32 * INK_ROW),
@@ -182,8 +183,14 @@ impl Paint {
         }
     }
 
+    /// How far down a node the middle of its setting `n` is, in its own units.
+    pub(super) fn setting_middle(&self, node: &Node, n: usize) -> f32 {
+        let in_form = self.joined.rows.get(&(node.id, n)).copied().unwrap_or((n as f32 + 0.5) * ROW);
+        HEAD + self.node_rows(node) + PAD + in_form
+    }
+
     fn body_height(&self, node: &Node) -> f32 {
-        if node.folded {
+        if node.folded || node.kind.is_its_settings() {
             return 0.0;
         }
         match (node.kind, self.joined.nodes.made(node.id)) {
@@ -311,7 +318,7 @@ impl Paint {
         if node.kind == Kind::Flats {
             self.ink_swatches(ui, &painter.with_clip_rect(under), node, k);
         }
-        if !node.folded {
+        if !node.folded && !node.kind.is_its_settings() {
             self.node_body(ui, &painter.with_clip_rect(under), node, inside, k);
         }
 

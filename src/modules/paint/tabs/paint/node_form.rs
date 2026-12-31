@@ -121,65 +121,108 @@ impl Paint {
         a.params.show_as(&kept);
     }
 
+    /// The settings of its kind. One that a wire sets shows what it is set to and takes no change; its own value stays for
+    /// when the wire is cut.
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {
-        let spec = node.kind.spec();
-        for (n, set) in spec.sets.iter().enumerate() {
-            match *set {
-                Set::Amount { name, least, most, unit, .. } => {
-                    let mut v = node.value(n);
-                    ui.add(BarSlider::new(&mut v, least..=most, name).suffix(unit).in_row());
-                    if v != node.value(n) {
-                        node.set(n, v);
+        for (n, set) in node.kind.spec().sets.iter().enumerate() {
+            let top = ui.min_rect().bottom();
+            match self.wire_sets(cx, node.id, n, set) {
+                None => self.setting_row(ui, cx, node, (n, set)),
+                Some(to) => {
+                    let mut shown = node.clone();
+                    if let Some(to) = to {
+                        shown.set(n, to);
                     }
+                    let why = "A wire sets this: right-click its dot to cut it";
+                    theme::enabled_group(ui, false, why, |ui| self.setting_row(ui, cx, &mut shown, (n, set)));
                 }
-                Set::Choice { name, of, .. } => {
-                    // The Switch lists what is wired to it.
-                    let wired: Vec<String> = if of.is_empty() { self.input_names(cx, node.id) } else { vec![] };
-                    let names: Vec<&str> = if of.is_empty() { wired.iter().map(String::as_str).collect() } else { of.to_vec() };
-                    let Some(last) = names.len().checked_sub(1) else { continue };
-                    let picked = node.picked(n).min(last);
-                    let row = menu::drop_down(ui, names[picked], |ui| {
-                        for (i, what) in names.iter().enumerate() {
-                            if menu::choice(ui, i == picked, what).clicked() {
-                                node.set(n, i as f32);
-                                ui.close();
-                            }
+            }
+            let gap = if n == 0 { 0.0 } else { ui.spacing().item_spacing.y };
+            let middle = (top + gap + ui.min_rect().bottom()) * 0.5;
+            if self.joined.rows.insert((node.id, n), middle) != Some(middle) {
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// Whether a wire sets setting `n` of a node, and to what, once something came through it.
+    fn wire_sets(&self, cx: &TabCtx, id: u32, n: usize, set: &Set) -> Option<Option<f32>> {
+        let at = links::End::Node(id);
+        let wire = self.joined.links.arrows.iter().find(|a| a.to == at && a.into.setting() == Some(n))?;
+        Some(self.value_out(cx, wire.from, wire.out).and_then(|v| set.read(&v.value)))
+    }
+
+    fn setting_row(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node, (n, set): (usize, &Set)) {
+        match *set {
+            Set::Amount { name, least, most, unit, .. } => {
+                let mut v = node.value(n);
+                ui.add(BarSlider::new(&mut v, least..=most, name).suffix(unit).in_row());
+                if v != node.value(n) {
+                    node.set(n, v);
+                }
+            }
+            Set::Number { name, .. } => {
+                let mut v = node.value(n);
+                let field = theme::drag_value(&mut v).speed(0.1).max_decimals(3).prefix(format!("{name}  ")).min_size(vec2(FORM_W, 0.0));
+                let field = ui.add(field);
+                theme::kit::name(ui, field, name).on_hover_text("Drag to change it, click to type");
+                if v != node.value(n) {
+                    node.set(n, v);
+                }
+            }
+            Set::Choice { name, of, .. } => {
+                // Without choices of its own it lists the node's names, or what is wired to it.
+                let own: Vec<String> = match node.kind {
+                    _ if !of.is_empty() => vec![],
+                    Kind::Variations => node.variations().into_iter().map(String::from).collect(),
+                    _ => self.input_names(cx, node.id),
+                };
+                let names: Vec<&str> = if of.is_empty() { own.iter().map(String::as_str).collect() } else { of.to_vec() };
+                let Some(last) = names.len().checked_sub(1) else { return };
+                let picked = node.picked(n).min(last);
+                let row = menu::drop_down(ui, names[picked], |ui| {
+                    for (i, what) in names.iter().enumerate() {
+                        if menu::choice(ui, i == picked, what).clicked() {
+                            node.set(n, i as f32);
+                            ui.close();
                         }
-                    });
-                    row.on_hover_text(name);
-                }
-                Set::Tick { name, .. } => {
-                    let mut on = node.ticked(n);
-                    // A canvas would change with every stroke on the picture the colours are from.
-                    let free = node.kind != Kind::Palette || !on || !self.joined.links.colours_a_canvas(node.id);
-                    let mut why = "A canvas takes these colours, so the palette keeps them";
-                    let mut free = free;
-                    if node.kind == Kind::Booklet && n == ONE_ZIP && BookFmt::ALL[node.picked(0).min(3)] != BookFmt::Pictures {
-                        (free, why) = (false, "Only PNG pages can go into a ZIP");
                     }
-                    if theme::enabled_group(ui, free, why, |ui| theme::kit::checkbox(ui, &mut on, name).changed()).inner {
-                        node.set(n, f32::from(u8::from(on)));
+                });
+                row.on_hover_text(name);
+            }
+            Set::Tick { name, .. } => {
+                let mut on = node.ticked(n);
+                // A canvas would change with every stroke on the picture the colours are from.
+                let mut free = node.kind != Kind::Palette || !on || !self.joined.links.colours_a_canvas(node.id);
+                let mut why = "A canvas takes these colours, so the palette keeps them";
+                if node.kind == Kind::Booklet && n == ONE_ZIP && BookFmt::ALL[node.picked(0).min(3)] != BookFmt::Pictures {
+                    (free, why) = (false, "Only PNG pages can go into a ZIP");
+                }
+                if theme::enabled_group(ui, free, why, |ui| theme::kit::checkbox(ui, &mut on, name).changed()).inner {
+                    node.set(n, f32::from(u8::from(on)));
+                }
+            }
+            Set::Words { name } => {
+                let own = match node.kind {
+                    Kind::Variations => node.variations().join(", "),
+                    _ => self.file_stem(cx, &Node { text: String::new(), ..node.clone() }),
+                };
+                let field = theme::kit::TextEdit::singleline(&mut node.text).hint_text(own).desired_width(f32::INFINITY);
+                let field = ui.add(field);
+                self.joined.naming |= field.has_focus();
+                theme::kit::name(ui, field, name).on_hover_text(name);
+            }
+            Set::Colour { name, .. } => {
+                ui.horizontal(|ui| {
+                    let mut c = node.ink(n);
+                    if crate::ui::colour::button(ui, &mut c).changed() {
+                        node.set(n, packed(c));
                     }
-                }
-                Set::Words { name } => {
-                    let own = self.file_stem(cx, &Node { text: String::new(), ..node.clone() });
-                    let field = theme::kit::TextEdit::singleline(&mut node.text).hint_text(own).desired_width(f32::INFINITY);
-                    let field = ui.add(field);
-                    self.joined.naming |= field.has_focus();
-                    theme::kit::name(ui, field, name).on_hover_text(name);
-                }
-                Set::Colour { name, .. } => {
-                    ui.horizontal(|ui| {
-                        let mut c = node.ink(n);
-                        if crate::ui::colour::button(ui, &mut c).changed() {
-                            node.set(n, packed(c));
-                        }
-                        ui.label(name);
-                        if theme::btn(ui, "Use brush colour").on_hover_text("Take the colour you paint with").clicked() {
-                            node.set(n, packed(self.col.c1));
-                        }
-                    });
-                }
+                    ui.label(name);
+                    if theme::btn(ui, "Use brush colour").on_hover_text("Take the colour you paint with").clicked() {
+                        node.set(n, packed(self.col.c1));
+                    }
+                });
             }
         }
     }
@@ -196,7 +239,8 @@ impl Paint {
 
     /// What is wired to a node, in the order it was.
     fn input_names(&self, cx: &TabCtx, id: u32) -> Vec<String> {
-        let into = self.joined.links.arrows.iter().filter(|a| a.to == links::End::Node(id));
+        let at = links::End::Node(id);
+        let into = self.joined.links.arrows.iter().filter(|a| a.to == at && a.into.setting().is_none());
         into.map(|a| self.output_name(a.from, a.out, cx)).collect()
     }
 }
