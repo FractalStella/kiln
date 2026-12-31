@@ -112,27 +112,21 @@ pub fn normals(picture: Picture, high: &[Face], reach: Reach, share: &AtomicU32,
     }
     let mut out: Vec<Option<[u8; 4]>> = sum.par_iter().map(|(n, _)| n.try_normalize().map(colour)).collect();
     // Where both lie, this model has it.
-    let is_taken = sum.iter().zip(&out).map(|((_, is_taken), px)| *is_taken && px.is_none()).collect();
-    go_on(&mut out, size, (w.max(h) / MARGIN).max(LEAST_MARGIN));
-    Some(Baked { px: out, is_taken })
+    let is_taken = sum.iter().zip(&out).map(|((_, is_taken), px)| *is_taken || px.is_some()).collect();
+    go_on(&mut out, is_taken, size, (w.max(h) / MARGIN).max(LEAST_MARGIN));
+    Some(Baked { px: out })
 }
 
 /// The normal map of one model, on a picture that others can be on too.
 pub struct Baked {
     px: Vec<Option<[u8; 4]>>,
-    /// Where another model lies.
-    is_taken: Vec<bool>,
 }
 impl Baked {
     /// The whole map. What `was` there stays where this model has nothing.
     pub fn onto(&self, was: Option<&[u8]>) -> Vec<u8> {
         let was = was.filter(|was| was.len() == self.px.len() * 4);
-        let mix = |(i, (px, is_taken)): (usize, (&Option<[u8; 4]>, &bool))| {
-            let old = was.map_or(FLAT, |was| [0, 1, 2, 3].map(|k| was[i * 4 + k]));
-            // Past the edge it covers what an earlier baking left there, but not another model.
-            px.filter(|_| !is_taken).unwrap_or(old)
-        };
-        self.px.iter().zip(&self.is_taken).enumerate().flat_map(mix).collect()
+        let old = |i: usize| was.map_or(FLAT, |was| [0, 1, 2, 3].map(|k| was[i * 4 + k]));
+        self.px.iter().enumerate().flat_map(|(i, px)| px.unwrap_or_else(|| old(i))).collect()
     }
 }
 
@@ -217,20 +211,21 @@ fn tangents(faces: &[(Face, [Vec2; 3])]) -> Vec<[Across; 3]> {
     ways.par_iter().enumerate().map(of).collect()
 }
 
-/// Lets the edge of what is there go on for `far` texels, so that no line shows where the picture is cut.
-fn go_on(px: &mut [Option<[u8; 4]>], (w, h): (i32, i32), far: i32) {
+/// Lets the edge of what is there go on for `far` texels, so that no line shows where the picture is cut. `is_taken`: where
+/// this or another model lies. Another one's edge goes on too, so between two each has the half beside it.
+fn go_on(px: &mut [Option<[u8; 4]>], mut is_taken: Vec<bool>, (w, h): (i32, i32), far: i32) {
     let around = |i: i32| {
         let (x, y) = (i % w, i / w);
         let beside = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)].map(|(dx, dy)| (x + dx, y + dy));
         beside.into_iter().filter(|(x, y)| (0..w).contains(x) && (0..h).contains(y)).map(|(x, y)| y * w + x)
     };
-    let mut edge: Vec<i32> = (0..w * h).filter(|i| px[*i as usize].is_some()).collect();
+    let mut edge: Vec<i32> = (0..w * h).filter(|i| is_taken[*i as usize]).collect();
     for _ in 0..far {
         let mut next = vec![];
         for i in edge {
             let colour = px[i as usize];
             for j in around(i) {
-                if px[j as usize].is_none() {
+                if !std::mem::replace(&mut is_taken[j as usize], true) {
                     px[j as usize] = colour;
                     next.push(j);
                 }

@@ -23,6 +23,8 @@ const FAINTEST: f32 = 0.05;
 const TRIES: usize = 6;
 
 pub type Refusal = &'static str;
+/// What of a mesh is as it is at the level shown, not on the simple mesh.
+const MARKS: &[Role] = &[Role::Mask, Role::FaceSet, Role::Hidden];
 const ADDED: Refusal = "Points were added or removed at a finer level: undo that, or apply the levels";
 
 #[derive(Clone, PartialEq, Debug)]
@@ -166,6 +168,9 @@ impl Levels {
     /// level now. One with other faces drops all detail.
     pub fn follow(&mut self, mesh: &Mesh, simple: &Mesh) -> Result<Mesh, Refusal> {
         self.take(mesh)?;
+        // Hiding works on the simple mesh too, and then that is the newest.
+        let hidden = |m: &Mesh| m.layer(HIDDEN, "").filter(|all| all.contains(&true)).map(<[bool]>::to_vec);
+        let has_hidden = hidden(simple) != hidden(&self.base);
         // The change is one of the form, whatever is being sculpted.
         let (level, active) = (std::mem::take(&mut self.level), std::mem::take(&mut self.active));
         self.ground = OnceLock::new();
@@ -173,7 +178,11 @@ impl Levels {
         (self.level, self.active) = (level.min(self.top), active.min(self.layers.len() - 1));
         self.ground = OnceLock::new();
         // Its mask, face sets and hidden faces are the newest ones at its own level.
-        self.show_again(if self.level == 0 { simple } else { mesh })
+        let mut shown = self.show_again(if self.level == 0 { simple } else { mesh })?;
+        if has_hidden {
+            carry(simple, 0, &mut shown, self.level, &[Role::Hidden]);
+        }
+        Ok(shown)
     }
     /// The same detail on the same mesh, moved, turned or stretched. What `mesh` shows must have been taken in.
     pub fn placed(&self, m: Mat4) -> Levels {
@@ -307,7 +316,7 @@ impl Levels {
             self.ground = OnceLock::new();
         }
         let mut new = self.build(self.level);
-        carry(mesh, was, &mut new, self.level);
+        carry(mesh, was, &mut new, self.level, MARKS);
         Ok(new)
     }
     /// Drops the levels that are finer than the one that shows.
@@ -409,7 +418,7 @@ impl Levels {
     }
     fn show_again(&self, mesh: &Mesh) -> Result<Mesh, Refusal> {
         let mut new = self.build(self.level);
-        carry(mesh, self.level, &mut new, self.level);
+        carry(mesh, self.level, &mut new, self.level, MARKS);
         Ok(new)
     }
 }
@@ -440,16 +449,19 @@ fn differences((under, frames): &Ground, over: &Mesh) -> Vec<Vec3> {
 }
 /// Brings the mask, the face sets and the hidden faces of `from`, which shows one level, over to `to`, which shows another.
 /// The points of a level are the first ones of every finer level, and the faces that one is cut into stand together.
-fn carry(from: &Mesh, was: usize, to: &mut Mesh, is: usize) {
+fn carry(from: &Mesh, was: usize, to: &mut Mesh, is: usize, what: &[Role]) {
     // What the simple mesh had of them may be older.
-    for role in [Role::Mask, Role::FaceSet, Role::Hidden] {
-        to.remove_layer(role, "");
+    for role in what {
+        to.remove_layer(*role, "");
     }
-    if from.layer(MASK, "").is_none() && from.layer(FACE_SET, "").is_none() && from.layer(HIDDEN, "").is_none() {
+    let has = |role| what.contains(&role);
+    let (mask, sets, hidden) = (has(Role::Mask), has(Role::FaceSet), has(Role::Hidden));
+    let is_there = mask && from.layer(MASK, "").is_some() || sets && from.layer(FACE_SET, "").is_some();
+    if !is_there && !(hidden && from.layer(HIDDEN, "").is_some()) {
         return;
     }
     let finer = (was..is).fold(Cow::Borrowed(from), |m, _| Cow::Owned(subdivision(&m)));
-    if let Some(mask) = finer.layer(MASK, "") {
+    if let Some(mask) = finer.layer(MASK, "").filter(|_| mask) {
         let count = to.points().len();
         to.layer_mut(MASK, "").copy_from_slice(&mask[..count]);
     }
@@ -457,10 +469,10 @@ fn carry(from: &Mesh, was: usize, to: &mut Mesh, is: usize) {
     // The first cut makes a face of every corner, the later ones four of every face.
     let first = |f: u32| if is == 0 && deep > 0 { to.corners(f).start << (2 * (deep - 1)) } else { (f as usize) << (2 * deep) };
     let of: Vec<usize> = (0..to.face_count() as u32).map(first).collect();
-    if let Some(sets) = finer.layer(FACE_SET, "") {
+    if let Some(sets) = finer.layer(FACE_SET, "").filter(|_| sets) {
         to.layer_mut(FACE_SET, "").iter_mut().zip(&of).for_each(|(to, f)| *to = sets[*f]);
     }
-    if let Some(hidden) = finer.layer(HIDDEN, "") {
+    if let Some(hidden) = finer.layer(HIDDEN, "").filter(|_| hidden) {
         to.layer_mut(HIDDEN, "").iter_mut().zip(&of).for_each(|(to, f)| *to = hidden[*f]);
     }
 }

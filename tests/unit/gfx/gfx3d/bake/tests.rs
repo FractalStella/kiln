@@ -75,6 +75,10 @@ fn another_model_on_the_picture_keeps_its_part_and_an_older_margin_goes() {
     let at = |px: &[u8], x: usize| px[(4 * 32 + x) * 4..][..4].to_vec();
     let px = baked(&beside);
     assert!(at(&px, 15) != was[..4] && at(&px, 16) == was[..4] && at(&px, 30) == was[..4]);
+    // Between two each margin has the half that is nearer.
+    let apart: Vec<[Vec2; 3]> = moved(Vec2::X * 0.5625).map(|(_, uv)| uv).collect();
+    let px = baked(&apart);
+    assert!(at(&px, 16) == at(&px, 15) && at(&px, 17) == was[..4]);
     // Alone, its margin covers what an earlier baking left past its edge.
     let px = baked(&[]);
     assert!(at(&px, 16) == at(&px, 15) && at(&px, 30) == was[..4]);

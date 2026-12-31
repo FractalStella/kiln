@@ -1,6 +1,6 @@
 //! The Sculpt area: the mesh of the active object as clay, under brushes that push, smooth and pull it. The strokes work on
 //! the detail level that shows (`doc::detail`); the scene and the game keep the simple mesh.
-use super::{Area, Modelling, keys};
+use super::{Area, Modelling, keys, view::View};
 use crate::{
     gfx::gfx3d::{
         mesh::{
@@ -544,11 +544,15 @@ impl Modelling {
         let rect = resp.rect;
         let mut drew = false;
         let events = tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone()));
+        let is_end = |e: &&Event| matches!(e, Event::PointerButton { button: PointerButton::Primary, pressed: false, .. });
+        let way = |view: &View, from: usize| -> Vec<Vec2> {
+            let moved = |e: &Event| if let Event::PointerMoved(pos) = e { Some(view.place(*pos)) } else { None };
+            events[from..].iter().take_while(|e| !is_end(e)).filter_map(moved).collect()
+        };
         if self.sculpt.going.is_some() {
-            let moved = |e: &Event| if let Event::PointerMoved(pos) = e { Some(self.view.place(*pos)) } else { None };
-            self.grow_under(&events.iter().filter_map(moved).collect::<Vec<Vec2>>());
+            self.grow_under(&way(&self.view, 0));
         }
-        for event in events {
+        for (i, event) in events.iter().cloned().enumerate() {
             match event {
                 Event::Touch { phase, force, .. } => self.sculpt.force = crate::modules::pen_force(self.sculpt.force, phase, force),
                 Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers, .. }
@@ -557,6 +561,7 @@ impl Modelling {
                     self.finish_field();
                     self.refused = None;
                     self.press_clay(self.view.place(pos), modifiers);
+                    self.grow_under(&way(&self.view, i));
                     drew = true;
                 }
                 Event::PointerMoved(pos) if self.sculpt.going.is_some() => {
@@ -647,14 +652,16 @@ impl Modelling {
     }
     /// Splits long edges where the mouse goes in this frame. All of it at once, because the clay is made again for it.
     fn grow_under(&mut self, way: &[Vec2]) {
-        if !self.sculpt.grows || self.why_not_grow().is_some() {
+        if way.is_empty() || !self.sculpt.grows || self.why_not_grow().is_some() {
             return;
         }
         let Some(Going { work: Work::Dabs { brush, last, drags, .. }, world, began, .. }) = &self.sculpt.going else { return };
         if matches!(brush.kind, Kind::Mask | Kind::FaceSet) {
             return;
         }
-        let (world, began, step) = (*world, *began, (self.sculpt.radius / 2.0).max(1.0));
+        let (world, began) = (*world, *began);
+        // Half the brush as the pen made it, on the screen.
+        let step = (brush.radius * size_of(world) / self.view.point_size(began) / 2.0).max(1.0);
         let (sides, mut from, mut places) = (brush.symmetry.sides(), last.0, Vec::from_iter(last.1));
         for to in way {
             let count = (from.distance(*to) / step).ceil().max(1.0) as usize;
