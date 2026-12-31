@@ -62,6 +62,13 @@ jobs:
         run: cargo fetch --locked
       - name: Unit tests
         run: for i in $(seq "${REPEAT:-1}"); do env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4 "$FILTER" || exit 1; done
+      # TEMPORARY: the slow window tests of what this branch changes.
+      - name: Temporary, the window tests
+        if: ${{ !cancelled() }}
+        run: |
+          export -n WAYLAND_DISPLAY DISPLAY
+          names=$(grep -oE '^  (modules::paint|app::shell::dogfood|app::shell::audit)::[a-z0-9_:]+' tools/test.sh | grep -v 'monkey\|hostile')
+          cargo test --profile quick --lib -- --ignored --exact --test-threads=2 $names
       - name: Kiln and the public boards server together
         run: env -u WAYLAND_DISPLAY -u DISPLAY tools/boards_server_test.sh
 
@@ -91,6 +98,11 @@ jobs:
           }
           build branch
           git checkout --detach origin/release
+          # TEMPORARY: release does not have this benchmark yet.
+          d=tests/unit/app/shell/dogfood
+          git checkout "$GITHUB_SHA" -- $d/freezes.rs src/modules/paint/tabs/paint/harness.rs
+          sed -i '/^\/\/\/ Ctrl+S writes the file beside/,$d' $d/freezes.rs
+          grep -q '^mod freezes;' $d/dogfood.rs || sed -i 's/^mod input;/mod freezes;\nmod input;/' $d/dogfood.rs
           build release
       - name: Measure
         run: |
