@@ -156,3 +156,36 @@ fn a_fill_covers_the_texels_of_the_triangles_it_is_given() {
     // The first half of the square lies on the right of the picture.
     assert_eq!((p.live.get(90, 64), p.live.get(20, 64)), ([9, 9, 9, 255], [0; 4]));
 }
+
+#[test]
+fn smudging_moves_the_paint_over_the_seam_and_leaves_the_rest_as_it_was() {
+    let sheet = sheet();
+    let look = look(&sheet, Mat4::IDENTITY);
+    // Red on the left of the view, blue on the right, with a grain finer than the view shows.
+    let grain = |x: i32, y: i32| 200 + ((x + y) % 2) as u8 * 20;
+    let px = (0..SIZE * SIZE).flat_map(|i| {
+        let (x, y) = (i % SIZE, i / SIZE);
+        if x > SIZE / 2 { [grain(x, y), 0, 0, 255] } else { [0, 0, grain(x, y), 255] }
+    });
+    let mut p = Painting::new(Stack::default(), PixBuf::new(SIZE, SIZE, px.collect()));
+    let was = p.live.px.clone();
+    let mut coat = Coat::on_paint(VIEW, &look.places(&sheet), &p);
+    let mut brush = crate::gfx::brush::kiln::find(crate::gfx::brush::kiln::SMUDGE).unwrap().clone();
+    brush.vals.set(crate::gfx::brush::settings::key::SIZE, 30.0);
+    assert!(Stroke::works_on_paint(&brush));
+    let mut s = Stroke::new(&brush, (80.0, 100.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut coat.over, (80.0, 100.0), 1.0, None);
+    for k in 1..=10 {
+        s.move_to(&mut coat.over, (80.0 + 4.0 * k as f32, 100.0), 1.0, None, false);
+        coat.lay(std::slice::from_ref(&look), &sheet, &mut p, &Inks::default());
+    }
+    p.end_stroke();
+    // The right half of the view begins at an eighth of the picture's left part.
+    let seam = (SIZE as f32 * 0.0625) as i32 + 2;
+    assert!(p.live.get(seam, SIZE / 2)[0] > 60, "red came over the seam: {:?}", p.live.get(seam, SIZE / 2));
+    let at = |px: &[u8], x: i32, y: i32| px[((y * SIZE + x) * 4) as usize..][..4].to_vec();
+    for x in 0..SIZE {
+        assert_eq!(at(&p.live.px, x, 20), at(&was, x, 20), "what the brush did not reach");
+    }
+    assert!(p.live.px.chunks(4).all(|c| c[3] >= 254), "nothing got see-through");
+}

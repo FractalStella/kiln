@@ -62,32 +62,9 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.line_segment([tip + vec2(0.0, -3.5), tip + vec2(0.0, 3.5)], EStroke::new(1.4, col));
             p.circle_filled(c + vec2(-1.0, -5.5), 1.0, col);
         }
-        Icon::Smudge => {
-            // A finger drag: a solid blob pulling a fading smear behind it (QA-0142).
-            p.circle_filled(c + vec2(3.5, 0.0), 3.4, col);
-            for (k, y) in [-3.5, 0.0, 3.5].into_iter().enumerate() {
-                let fade = 0.7 - k as f32 * 0.2;
-                p.line_segment([c + vec2(-6.5, y), c + vec2(1.0, y)], EStroke::new(1.8, col.gamma_multiply(fade)));
-            }
-        }
-        Icon::Blur => {
-            // A water drop (QA-0142).
-            let centre = c + vec2(0.0, 2.0);
-            let mut pts = vec![c + vec2(0.0, -6.5)];
-            let (from, to) = (58.0_f32.to_radians(), 302.0_f32.to_radians());
-            for i in 0..=16 {
-                let a = from + (to - from) * i as f32 / 16.0;
-                pts.push(centre + vec2(a.sin(), -a.cos()) * 4.6);
-            }
-            p.add(egui::Shape::convex_polygon(pts, col.gamma_multiply(0.45), s));
-        }
-        Icon::Clone => {
-            // A rubber stamp: knob, neck and a broad base over the ink line (QA-0188).
-            p.circle_filled(c + vec2(0.0, -5.0), 2.6, col);
-            p.line_segment([c + vec2(0.0, -3.0), c + vec2(0.0, 0.5)], EStroke::new(2.4, col));
-            p.rect_filled(ERect::from_center_size(c + vec2(0.0, 2.5), vec2(12.0, 4.0)), 1.0, col);
-            p.line_segment([c + vec2(-6.0, 6.5), c + vec2(6.0, 6.5)], EStroke::new(1.4, col.gamma_multiply(0.6)));
-        }
+        Icon::Smudge => crate::theme::glyph(p, "smudge", c, col),
+        Icon::Blur => crate::theme::glyph(p, "drop", c, col),
+        Icon::Clone => crate::theme::glyph(p, "stamp", c, col),
         Icon::Heal => {
             // A sticking plaster set at a slant, with two dots in its pad (QA-0188).
             let (u, v) = (vec2(0.78, -0.62), vec2(0.62, 0.78));
@@ -117,11 +94,7 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
                 p.circle_filled(c + vec2(x, y), 1.1, col);
             }
         }
-        Icon::Tool(Tool::Line) => {
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(6.0, -6.0)], s);
-            p.circle_filled(c + vec2(-6.0, 6.0), 1.8, col);
-            p.circle_filled(c + vec2(6.0, -6.0), 1.8, col);
-        }
+        Icon::Tool(Tool::Line) => crate::theme::glyph(p, "line", c, col),
         Icon::Tool(Tool::Shape) => {
             // A square and a circle: the tool draws either.
             p.rect_stroke(sq(-7.0, -2.0, 8.5), 1.0, s, egui::StrokeKind::Middle);

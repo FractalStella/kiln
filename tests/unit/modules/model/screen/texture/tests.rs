@@ -39,3 +39,19 @@ fn a_part_in_another_repeat_of_the_sheet_is_found_too() {
     let far = [Vec2::ZERO, Vec2::X, Vec2::Y].map(|p| p + Vec2::new(-2.0, 3.0));
     assert!(repeats(far, Vec2::splat(0.25)) && !repeats(far, Vec2::splat(0.75)));
 }
+#[test]
+fn shift_makes_lines_straight_and_shapes_even() {
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+    assert!(near(evened(Outline::Line, (10.0, 10.0), (20.0, 11.0)), (20.05, 10.0)));
+    assert!(near(evened(Outline::Rect, (10.0, 10.0), (4.0, 12.0)), (4.0, 16.0)));
+}
+#[test]
+fn every_tool_with_a_brush_takes_its_own() {
+    let t = Texturing::default();
+    for (does, id) in Does::ALL {
+        if let Some(k) = does.brush() {
+            assert!(does.takes(&t.brushes[k]), "{id}");
+        }
+    }
+    assert!(!Does::Paint.takes(&t.brushes[3]) && !Does::Clone.takes(&t.brushes[0]));
+}

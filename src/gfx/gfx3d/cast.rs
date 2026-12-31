@@ -315,6 +315,38 @@ impl Look {
         });
         front
     }
+    /// The place on the picture, in texels, that shows in the middle of every pixel; NaN where the sheet does not show.
+    pub fn places(&self, sheet: &Sheet) -> Vec<Vec2> {
+        let (w, h) = self.size;
+        let far = |at: &[Vec3; 3]| Vec3::from(at.map(|p| self.distance(self.turned.transform_point3(p))));
+        let shapes: Vec<(Vec<Cut>, Vec3, [Vec2; 3])> = (0..sheet.tris.len())
+            .into_par_iter()
+            .map(|k| (self.shape(&sheet.tris[k].at), far(&sheet.tris[k].at), sheet.on_picture(k)))
+            .collect();
+        let rows = (h as usize).div_ceil(rayon::current_num_threads().max(1) * 2).max(1);
+        let mut places = vec![Vec2::NAN; (w * h) as usize];
+        places.par_chunks_mut(rows * w as usize).enumerate().for_each(|(band, places)| {
+            let top = band * rows;
+            let lo = Vec2::new(0.0, top as f32);
+            let hi = Vec2::new(w as f32, (top + places.len() / w as usize) as f32);
+            for (shape, far, on) in &shapes {
+                for k in 2..shape.len() {
+                    let t = [shape[0], shape[k - 1], shape[k]];
+                    inside(&t.map(|c| self.on_view(c.0)), lo, hi, |x, y, s| {
+                        // The shares run evenly over the surface, which the view does not.
+                        let by = Vec3::from_array([0, 1, 2].map(|k| s[k] / t[k].0.w));
+                        let own = (t[0].1 * by.x + t[1].1 * by.y + t[2].1 * by.z) / (by.x + by.y + by.z);
+                        let far = far.dot(own);
+                        let slack = SLACK * if self.flat { self.pixel } else { self.pixel * far };
+                        if far <= self.front[y as usize * w as usize + x as usize] + slack {
+                            places[(y as usize - top) * w as usize + x as usize] = on[0] * own.x + on[1] * own.y + on[2] * own.z;
+                        }
+                    });
+                }
+            }
+        });
+        places
+    }
     /// Whether nothing stands in front of `p`, seen at `at`, on a surface that faces `normal`.
     fn shows(&self, p: Vec3, at: Vec2, normal: Vec3) -> bool {
         let far = self.distance(p);

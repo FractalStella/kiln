@@ -195,3 +195,28 @@ fn cast_speed() {
         time(&format!("{found} texels under {} pixels", 2.0 * r), t);
     }
 }
+
+#[test]
+fn every_pixel_knows_the_place_on_the_picture_that_shows_there() {
+    // Leaning away, so that the picture does not run evenly over the view.
+    let mut tris = square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE);
+    tris.iter_mut().for_each(|t| t.at.iter_mut().for_each(|p| p.z = -0.6 * p.x));
+    let sheet = Sheet::new(tris, (64, 64));
+    let hides = [[Vec3::new(-1.0, -1.0, 1.0), Vec3::new(0.0, -1.0, 1.0), Vec3::new(-1.0, 0.0, 1.0)]];
+    for flat in [true, false] {
+        let look = Look::new(&sheet, &hides, &front(flat), VIEW, Mat4::IDENTITY);
+        let places = look.places(&sheet);
+        let mut met = 0;
+        for t in all(&look, &sheet) {
+            let place = places[t.at.y as usize * 200 + t.at.x as usize];
+            if place.is_finite() {
+                let own = Vec2::new((t.i % 64) as f32 + 0.5, (t.i / 64) as f32 + 0.5);
+                // Half a pixel off at most, and no texel is smaller than a pixel here.
+                assert!(place.distance(own) < 1.0, "{flat}: {place} {own}");
+                met += 1;
+            }
+        }
+        assert!(met > 1500, "{met}");
+        assert!(places[190 * 200 + 40].is_nan(), "what stands in front hides it");
+    }
+}
