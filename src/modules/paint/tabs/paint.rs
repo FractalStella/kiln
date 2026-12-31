@@ -728,6 +728,7 @@ impl Tab for Paint {
         if let Some(d) = doc.as_mut() {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            d.stack.clip_panels(&mut d.buf);
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.scribbles_upkeep(d);
             self.frames_upkeep(d);
