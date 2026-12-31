@@ -186,13 +186,10 @@ impl Paint {
     pub(super) fn tool_tip_mut(&mut self) -> &mut super::tool_kit::Tip {
         self.kit.tip_mut(self.tool)
     }
+    /// How hard the brush presses. No reading means a mouse, which presses fully: a pen known to report pressure lands
+    /// with one, 0 if need be (`platform::tablet`).
     pub(super) fn force(&self) -> f32 {
         if self.pen.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }
-    }
-    /// The pressure for the first dab of a stroke. A pen's press arrives before its first reading: drawing that dab at
-    /// full size left a stray dot at the start of the line (QA-0077), so it starts light instead.
-    pub(super) fn start_force(&self) -> f32 {
-        if self.pen.pen_pressure && self.pen.pen_seen && self.pen.pressure.is_none() { 0.0 } else { self.force() }
     }
     /// After an undo or redo that changed the canvas from `size`: a canvas-wide step changes its size, so the
     /// selection goes and the view fits again.
