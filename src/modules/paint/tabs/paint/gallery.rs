@@ -1,5 +1,5 @@
-//! The list of the project's canvases, which the + of the canvas tabs opens: those with a tab, those put away, the blank
-//! ones and the deleted ones, each under its heading, with a search, an order and three views.
+//! The list of the file's canvases, which the canvas button opens: each with a ✕, then the blank ones and the deleted
+//! ones under their headings, with a search, an order and three views.
 use super::trash::Gone;
 use super::{Dialog, Doc, Paint};
 use crate::modules::{SharedTex, TabCtx};
@@ -48,8 +48,7 @@ pub(super) struct Gallery {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Part {
-    Open,
-    Away,
+    Drawn,
     Blank,
 }
 
@@ -119,11 +118,12 @@ impl Paint {
             _ => list_view::cells(mode, room, GAP),
         };
         let tall = {
-            let parts = [Part::Open, Part::Away, Part::Blank].map(|p| all.iter().filter(|s| s.part == p).count());
+            let parts = [Part::Drawn, Part::Blank].map(|p| all.iter().filter(|s| s.part == p).count());
             let rows: usize = parts.iter().map(|n| n.div_ceil(cells.cols)).sum();
-            let deleted = self.canvases.trash.values().filter(|t| !t.blank).count();
-            let headings = parts.iter().filter(|n| **n > 0).count() + usize::from(deleted > 0);
-            rows as f32 * (cells.cell.y + GAP) + headings as f32 * HEADING_H + deleted as f32 * (size::ROW_TALL + GAP)
+            let deleted = self.canvases.trash.len();
+            let headings = usize::from(parts[1] > 0) + usize::from(deleted > 0);
+            // Deleted starts folded: its rows scroll into the list once it is unfolded.
+            rows as f32 * (cells.cell.y + GAP) + headings as f32 * HEADING_H
         };
         let height = *self.canvases.gallery.height.get_or_insert(tall.min(MAX_H));
         // No taller than the window has room for, or the menu around it would scroll too.
@@ -137,26 +137,19 @@ impl Paint {
             ui.set_max_width(room);
             ui.spacing_mut().item_spacing = vec2(GAP, GAP);
             let mut found = false;
-            for (part, title) in [(Part::Open, "Open"), (Part::Away, "Put away"), (Part::Blank, "Blank")] {
+            for part in [Part::Drawn, Part::Blank] {
                 let list: Vec<&Shown> = all.iter().filter(|s| s.part == part && fits(&s.name)).collect();
                 if list.is_empty() {
                     continue;
                 }
                 found = true;
-                let open = heading(ui, title, list.len(), |ui| match part {
-                    Part::Blank => {
+                let open = part == Part::Drawn
+                    || heading(ui, "Blank", list.len(), false, |ui| {
                         let label = crate::util::text::pl(format!("Delete {} blank canvas(es)", list.len()));
                         if theme::btn(ui, &label).on_hover_text("Nothing is drawn on them").clicked() {
                             act = Some(Act::DeleteBlanks(list.iter().map(|s| s.id).collect()));
                         }
-                    }
-                    Part::Away => {
-                        if let Some(keys) = super::actions::REOPEN_CANVAS.keys_text(ui.ctx()) {
-                            theme::hint(ui, &format!("{keys} opens the last one closed"));
-                        }
-                    }
-                    Part::Open => {}
-                });
+                    });
                 if open {
                     for row in list.chunks(cells.cols) {
                         ui.horizontal(|ui| row.iter().for_each(|s| self.gallery_cell(ui, mode, cells.cell, s, &mut act)));
@@ -190,13 +183,9 @@ impl Paint {
                 if used(t.id) > 0 {
                     facts.push_str(&format!(" · {}", crate::util::time::ago(used(t.id), now)));
                 }
-                let part = if self.canvases.open.contains(&t.id) {
-                    Part::Open
-                } else if paper(t) && self.is_blank(cx, t.id) {
-                    Part::Blank
-                } else {
-                    Part::Away
-                };
+                // The one in front is never tucked away under Blank.
+                let blank = self.canvases.cur != Some(t.id) && paper(t) && self.is_blank(cx, t.id);
+                let part = if blank { Part::Blank } else { Part::Drawn };
                 Shown { id: t.id, name: t.name.clone(), facts, part }
             })
             .collect()
@@ -208,7 +197,9 @@ impl Paint {
         let thumb = self.canvases.thumbs.get(&s.id).map(|(_, thumb)| thumb);
         let renaming = self.canvases.gallery.rename.as_ref().is_some_and(|(id, _)| *id == s.id);
         let name = if renaming { "" } else { s.name.as_str() };
-        let at = list_view::picture_cell(ui.painter(), mode, r, look, thumb, name, &s.facts);
+        let cross = if mode == ListMode::Tiles { 0.0 } else { size::CONTROL };
+        let shown = r.with_max_x(r.right() - cross);
+        let at = list_view::picture_cell(ui.painter(), mode, shown, look, thumb, name, &s.facts);
         let recording = self.recording(s.id);
         if recording {
             theme::corner_badge(ui.painter(), at.picture, "record", theme::DANGER);
@@ -235,6 +226,13 @@ impl Paint {
         } else if resp.clicked() {
             *act = Some(Act::Pick(s.id));
         }
+        // Gone at once, with Undo on the message and 30 days under Deleted.
+        let corner = egui::Rect::from_min_size(r.right_top() - vec2(size::CONTROL, 0.0), egui::Vec2::splat(size::CONTROL));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
+            if theme::icon_btn(ui, "close", &format!("Delete {}", s.name)).clicked() {
+                *act = Some(Act::Delete(s.id));
+            }
+        });
         menu::right_click_in(ui, &resp, |ui| {
             if menu::item(ui, "open", "Open").clicked() {
                 *act = Some(Act::Open(s.id));
@@ -248,7 +246,7 @@ impl Paint {
                 *act = Some(Act::Duplicate(s.id));
                 menu::done(ui);
             }
-            if menu::item(ui, "delete", "Delete…").clicked() {
+            if menu::item(ui, "delete", "Delete").clicked() {
                 *act = Some(Act::Delete(s.id));
                 menu::done(ui);
             }
@@ -257,12 +255,12 @@ impl Paint {
 
     /// The deleted canvases, newest first. Gives whether there are any.
     fn deleted_rows(&self, ui: &mut egui::Ui, room: f32, fits: &impl Fn(&str) -> bool, act: &mut Option<Act>) -> bool {
-        let mut list: Vec<_> = self.canvases.trash.iter().filter(|(_, t)| !t.blank && fits(&t.about.name)).collect();
+        let mut list: Vec<_> = self.canvases.trash.iter().filter(|(_, t)| fits(&t.about.name)).collect();
         if list.is_empty() {
             return false;
         }
         list.sort_by_key(|(id, t)| (std::cmp::Reverse(t.about.when), **id));
-        let open = heading(ui, "Deleted", list.len(), |ui| {
+        let open = heading(ui, "Deleted", list.len(), true, |ui| {
             theme::hint(ui, "Kept for 30 days");
         });
         let now = crate::util::time::unix_now();
@@ -277,7 +275,7 @@ impl Paint {
                     if theme::icon_btn(ui, "delete", &format!("Delete {} for good", t.about.name)).clicked() {
                         *act = Some(Act::Forget(*id));
                     }
-                    if theme::btn_icon(ui, "reset", "Restore").on_hover_text("Put it back in the project and open it").clicked() {
+                    if theme::btn_icon(ui, "reset", "Restore").on_hover_text("Put it back in the project and show it").clicked() {
                         *act = Some(Act::Restore(*id));
                     }
                     theme::hint(ui, &format!("Deleted {}", crate::util::time::ago(t.about.when, now)));
@@ -305,12 +303,9 @@ impl Paint {
                 }
             }
             Act::Duplicate(id) => self.duplicate_any(cx, doc, id),
-            Act::Delete(id) => {
-                self.dialog = Some(Dialog::Delete { id });
-                ui.close();
-            }
+            Act::Delete(id) => self.delete_listed(cx, doc, vec![id]),
             // They can be restored as any other: something may use one.
-            Act::DeleteBlanks(ids) => self.take_out(cx, ids.into_iter().map(|id| Gone { id, tab: None }).collect(), false),
+            Act::DeleteBlanks(ids) => self.delete_listed(cx, doc, ids),
             Act::Restore(id) => {
                 self.restore(cx, id);
                 ui.close();
@@ -322,7 +317,15 @@ impl Paint {
         }
     }
 
-    /// Copies a canvas with its layers, whether it is open, loaded or only kept.
+    /// Deletes canvases from the list, which stays open.
+    fn delete_listed(&mut self, cx: &mut TabCtx, doc: &mut Option<Doc>, ids: Vec<u32>) {
+        let front = self.with_front(doc);
+        let gone = ids.into_iter().map(|id| Gone { id, tab: self.canvases.open.iter().position(|o| *o == id) }).collect();
+        self.take_out(cx, gone);
+        *doc = front.and_then(|id| self.canvases.docs.remove(&id));
+    }
+
+    /// Copies a canvas with its layers, whether it is in front, loaded or only kept.
     fn duplicate_any(&mut self, cx: &mut TabCtx, doc: &Option<Doc>, id: u32) {
         let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
         if let Some(d) = doc.as_ref().filter(|d| d.id == id) {
@@ -364,9 +367,9 @@ pub(super) fn rename(cx: &mut TabCtx, id: u32, typed: &str) {
 }
 
 /// The heading of a part of the list: it folds the part, and `add` draws at its right end. Gives whether it is open.
-fn heading(ui: &mut egui::Ui, title: &str, count: usize, add: impl FnOnce(&mut egui::Ui)) -> bool {
+fn heading(ui: &mut egui::Ui, title: &str, count: usize, folded: bool, add: impl FnOnce(&mut egui::Ui)) -> bool {
     let id = egui::Id::unique(("paint_canvas_part", title));
-    let mut open = !ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let mut open = !ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(folded);
     theme::section_row(ui, Sense::hover(), |ui| {
         let words = egui::RichText::new(format!("{title}  {count}"))
             .font(egui::FontId::new(theme::text::BODY, theme::semibold()))

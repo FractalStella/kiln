@@ -276,8 +276,7 @@ impl Paint {
         self.canvases.main.or(self.canvases.cur)
     }
 
-    /// The pictures of the open canvases for the game: `hero.png` for the main one, `hero sword.png` for a canvas "sword".
-    /// A closed canvas keeps the picture it has there.
+    /// The pictures of the canvases for the game: `hero.png` for the main one, `hero sword.png` for a canvas "sword".
     pub(super) fn game_pictures(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         use crate::auto_export::ForgeFile;
         self.canvases.main = self.main_canvas();

@@ -1,4 +1,4 @@
-//! The board (QA-0121): every open canvas laid out side by side on one surface, like artboards in other paint
+//! The board (QA-0121): every canvas laid out side by side on one surface, like artboards in other paint
 //! programs. One view (zoom and pan) covers them all. A click on a canvas makes it the one you draw on (strokes paint
 //! the canvas they start in and stop at its edge); a canvas moves on the board by dragging its header. Layers, undo and
 //! export stay per canvas. Only the open canvas is ever "current": the pointer maths everywhere else in Paint reads the
@@ -185,7 +185,7 @@ impl Paint {
         v.x.abs() <= h.x && v.y.abs() <= h.y
     }
 
-    /// Gives every open canvas a place (new ones go right of the others) and remembers their sizes for this frame.
+    /// Gives every canvas a place (new ones go right of the others) and remembers their sizes for this frame.
     pub(super) fn place_on_board(&mut self, cx: &TabCtx) {
         self.board.board_rects.clear();
         if !self.board.board_on {
@@ -315,7 +315,7 @@ impl Paint {
         }
     }
 
-    /// Centres the view on a canvas picked from its tab or by Next/Previous canvas when none of it is on screen.
+    /// Centres the view on a canvas picked from the list or by Next/Previous canvas when none of it is on screen.
     pub(super) fn board_reveal(&mut self, id: u32) {
         let Some(r) = self.board.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r) else { return };
         let s = self.board_bounds(r);
