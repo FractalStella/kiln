@@ -138,12 +138,9 @@ impl Shell {
                 Err(_) => self.unsavable.push(tab_title(tab.id()).to_string()),
             }
         }
-        let meta: Vec<serde_json::Value> = self
-            .shared
-            .textures
-            .iter()
-            .map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags}))
-            .collect();
+        let held = self.file_textures(scope);
+        let meta: Vec<serde_json::Value> =
+            held.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags})).collect();
         entries.push((
             "shared.json".into(),
             serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default(),
@@ -154,7 +151,14 @@ impl Shell {
             entries.extend(self.shared.file_entries());
         }
         entries.extend(crate::sfx::bank().save_entries());
-        (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
+        (entries, held.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
+    }
+
+    /// The shared textures that go into a file of `scope`'s tabs.
+    fn file_textures(&self, scope: &[usize]) -> Vec<&SharedTex> {
+        let own: Option<Vec<_>> = scope.iter().map(|&i| self.tabs[i].own_textures()).collect();
+        let own = own.filter(|_| !scope.is_empty());
+        self.shared.textures.iter().filter(|t| own.as_ref().is_none_or(|sets| sets.iter().any(|s| s.contains(&t.id)))).collect()
     }
 
     pub(super) fn current_fp(&mut self, full: bool) -> u64 {
@@ -187,7 +191,7 @@ impl Shell {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.tabs_fp(&scope, true).hash(&mut h);
         // Any module can rename a picture, and no tab counts that.
-        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+        for t in self.file_textures(&scope).into_iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
             (t.id, &t.name).hash(&mut h);
         }
         h.finish()
@@ -195,10 +199,10 @@ impl Shell {
 
     pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
         let mut h = self.tabs_fp(scope, full);
-        // Every file saves the shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
+        // A file saves its shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
         // The checkers a new model or level adds by itself are not work.
         use std::hash::{Hash, Hasher};
-        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+        for t in self.file_textures(scope).into_iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
             let mut one = std::collections::hash_map::DefaultHasher::new();
             (t.id, t.rev, &t.name).hash(&mut one);
             h = mix64(h, one.finish());

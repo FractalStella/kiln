@@ -56,6 +56,14 @@ struct ExportReq {
     /// The format `opts` was filled from, none before the first look at the list.
     filled: Option<usize>,
 }
+// Paint lists only the canvases of its own file, so a picture opened there is sent to it.
+fn open_in(tab: &str, key: Key, shared: &mut Shared) {
+    if let (Key::Tex(id), "paint") = (key, tab) {
+        shared.request_focus(id);
+    }
+    nav(tab);
+}
+
 impl ExportReq {
     fn new(scope: Scope) -> Self {
         ExportReq { scope, opts: ExportOpts::default(), format: 0, filled: None }
@@ -796,7 +804,7 @@ impl Library {
         });
     }
 
-    fn card(&mut self, ui: &mut egui::Ui, vi: usize, w: f32, h: f32, shared: &Shared) {
+    fn card(&mut self, ui: &mut egui::Ui, vi: usize, w: f32, h: f32, shared: &mut Shared) {
         let idx = self.view[vi];
         let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click_and_drag());
         if resp.drag_started() {
@@ -886,7 +894,8 @@ impl Library {
         }
         if resp.double_clicked() {
             let origin = self.items[idx].origin.clone();
-            nav(insight::made_in(&origin, kind).map(|m| m.0).unwrap_or(if kind == Kind::Tex { "paint" } else { "library" }));
+            let tab = insight::made_in(&origin, kind).map(|m| m.0).unwrap_or(if kind == Kind::Tex { "paint" } else { "library" });
+            open_in(tab, key, shared);
         }
     }
 
@@ -972,7 +981,7 @@ impl Library {
                 if let Some((tab, title)) = home
                     && crate::theme::btn_any(ui, RichText::new(format!("{title}  (made here)")).color(accent())).clicked()
                 {
-                    nav(tab);
+                    open_in(tab, it.key, cx.shared);
                 }
                 if matches!(it.key, Key::Tex(_)) {
                     for (tab, title, tip) in [
@@ -981,7 +990,7 @@ impl Library {
                         ("model", "Model", "Use it on a model"),
                     ] {
                         if home.map(|h| h.0) != Some(tab) && crate::theme::btn_any(ui, title).on_hover_text(tip).clicked() {
-                            nav(tab);
+                            open_in(tab, it.key, cx.shared);
                         }
                     }
                 }

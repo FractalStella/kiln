@@ -189,6 +189,7 @@ impl Paint {
         };
         cx.shared.next_id = cx.shared.next_id.max(new);
         cx.shared.textures.insert(t.at.min(cx.shared.textures.len()), texture);
+        self.canvases.own.insert(new);
         self.canvases.docs.extend(t.doc.map(|d| (new, Doc { id: new, ..d })));
         self.canvases.kept.extend(t.kept.map(|k| (new, k)));
         if !t.refs.is_empty() {
