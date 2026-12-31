@@ -552,7 +552,9 @@ pub fn group_frames(
                 picks.rename(k, groups);
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "select", "Select all in it").clicked() {
+            let filled = !groups[k].members.is_empty();
+            let select = crate::ui::menu::item_if(ui, filled, "select", "Select all in it");
+            if select.on_disabled_hover_text("The group is empty").clicked() {
                 picks.set = groups[k].members.iter().copied().collect();
                 ui.close();
             }
@@ -563,11 +565,11 @@ pub fn group_frames(
                 out.changed = true;
                 ui.close();
             }
-            let (words, tip) = match groups[k].members.is_empty() {
-                true => ("Delete group", "The empty group goes"),
-                false => ("Ungroup", "What is in it stays; only the group goes"),
+            let (icon, words, tip) = match groups[k].members.is_empty() {
+                true => ("delete", "Delete group", "The empty group goes"),
+                false => ("ungroup", "Ungroup", "What is in it stays; only the group goes"),
             };
-            if crate::ui::menu::item(ui, "ungroup", words).on_hover_text(tip).clicked() {
+            if crate::ui::menu::item(ui, icon, words).on_hover_text(tip).clicked() {
                 drop_group = Some(k);
                 ui.close();
             }

@@ -165,6 +165,24 @@ impl Paint {
         over.min_by(|a, b| a.1.area().total_cmp(&b.1.area()))
     }
 
+    /// A group made empty remembers where its things are, so it stays there however it loses the last of them. Not
+    /// during a drag, and no undo step of its own.
+    fn follow_homes(&mut self) {
+        if !self.board.sel.drag.is_empty() {
+            return;
+        }
+        for k in 0..self.joined.links.groups.len() {
+            let g = &mut self.joined.links.groups[k];
+            // A box of nothing would be drawn nowhere.
+            g.collapsed &= !g.members.is_empty();
+            let g = &self.joined.links.groups[k];
+            let rects = g.members.iter().filter_map(|m| self.member_board_rect(*m));
+            if let (Some(_), Some(r)) = (g.home, rects.reduce(|a, b| a.union(b))) {
+                self.joined.links.groups[k].home = Some([r.min.x as i32, r.min.y as i32, r.width() as i32, r.height() as i32]);
+            }
+        }
+    }
+
     /// Ends a drag: what was held joins the group it is let go over, and leaves the one it is let go outside of.
     pub(super) fn let_go_of_held(&mut self, at: Option<Pos2>) {
         if self.board.sel.drag.is_empty() {
@@ -174,17 +192,7 @@ impl Paint {
         let held = self.held_ids();
         let by_title = self.board.sel.by_title;
         let mut groups = self.joined.links.groups.clone();
-        // A group made empty that this drag empties stays where its things were.
-        for (k, g) in groups.iter_mut().enumerate() {
-            let emptied = !g.members.is_empty() && g.members.iter().all(|m| held.contains(m)) && !g.moves_whole(&held, by_title);
-            if g.home.is_some() && emptied && target != Some(k) {
-                let from = self.board.sel.drag.iter().filter(|h| g.members.contains(&h.0)).map(|h| h.1);
-                if let (Some(r), Some(home)) = (from.reduce(|a, b| a.union(b)), g.home.as_mut()) {
-                    *home = [r.min.x as i32, r.min.y as i32, r.width() as i32, r.height() as i32];
-                }
-            }
-        }
-        if at.is_some() && (nodekit::drop_into(&mut groups, &held, target, by_title) || groups != self.joined.links.groups) {
+        if at.is_some() && nodekit::drop_into(&mut groups, &held, target, by_title) {
             let canvases = held.iter().copied().filter(|m| m & CANVAS != 0).collect();
             self.joined.edit().groups = groups;
             // A canvas's place is not undone, so neither is the group it was dropped in or out of.
@@ -228,6 +236,7 @@ impl Paint {
 
     /// The frames' titles and the collapsed boxes; over the canvases, and before the nodes, which lie on top.
     pub(super) fn groups_ui(&mut self, ui: &mut egui::Ui) {
+        self.follow_homes();
         let (area, scale) = (self.view.canvas_rect, self.frame_scale());
         // Again over the canvases, so a title that takes the pointer is never hidden.
         let painter = ui.painter_at(area);
@@ -247,7 +256,7 @@ impl Paint {
         let mut picks = std::mem::take(&mut self.board.sel.nodes);
         let frames =
             nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|g, id| self.rect_of_member(g, id), scale, &|g| {
-                g.members.iter().all(|m| m & CANVAS == 0)
+                !g.members.is_empty() && g.members.iter().all(|m| m & CANVAS == 0)
             });
         // A group picked by its title may hold canvases, which are picked apart from the nodes.
         let canvases: std::collections::BTreeSet<u32> = picks.set.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS).collect();
@@ -345,11 +354,9 @@ impl Paint {
         if body.dragged_by(egui::PointerButton::Primary) {
             // With the rest of what is picked, as a node's drag.
             let step = self.board_step(body.drag_delta());
-            if step != [0, 0] {
-                self.take_hold(self.board.sel.nodes.set.iter().copied().collect());
-                self.board.sel.by_title = true;
-            }
             self.move_picked(step, self.canvases.cur);
+            // A box is dragged as its group, not out of it.
+            self.board.sel.by_title |= step != [0, 0];
         }
         if body.double_clicked() {
             self.set_group(g, |groups, k| groups[k].collapsed = false);
