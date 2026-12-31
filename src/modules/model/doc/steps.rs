@@ -161,8 +161,8 @@ impl Doc {
 #[derive(Default)]
 pub struct Results {
     done: BTreeMap<Id, (u64, Finished)>,
-    /// The lines of the collisions, by the mesh and the shape that they were made for.
-    collisions: BTreeMap<Id, ((u64, Collision), Vec<[Vec3; 2]>)>,
+    /// The lines of the collisions, by the mesh, the shape and the scale that they were made for.
+    collisions: BTreeMap<Id, ((u64, Collision, [u32; 3]), Vec<[Vec3; 2]>)>,
 }
 impl Results {
     /// `edited`: the object whose mesh is edited.
@@ -182,9 +182,11 @@ impl Results {
         self.collisions.retain(|id, _| doc.object(*id).is_some_and(|o| o.collision != Collision::None));
         for o in doc.objects().iter().filter(|o| o.collision != Collision::None) {
             let Some(body) = self.body_of(doc, o.id) else { continue };
-            let key = (body.key(), o.collision);
+            let (scale, ..) = doc.world(o.id).to_scale_rotation_translation();
+            let seen = if o.collision.is_round() { scale } else { Vec3::ONE };
+            let key = (body.key(), o.collision, seen.to_array().map(f32::to_bits));
             if self.collisions.get(&o.id).is_none_or(|(was, _)| *was != key) {
-                let lines = o.collision.lines(body);
+                let lines = o.collision.lines(body, seen);
                 self.collisions.insert(o.id, (key, lines));
             }
         }
