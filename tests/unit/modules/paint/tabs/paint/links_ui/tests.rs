@@ -377,7 +377,7 @@ fn shots_paint_node_menu() {
             let mut driver = Driver::themed(&rs, size);
             let mut frame = |ui: &mut egui::Ui| {
                 let at = pos2(size.0 as f32 * 0.2, size.1 as f32 * 0.25);
-                paint.joined.drop.get_or_insert(DropMenu { from, at, place: None, ready: false });
+                paint.joined.drop.get_or_insert(DropMenu { from: Some(from), at, place: None, ready: false });
                 paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
             };
             driver.run(8, vec![], &mut frame);

@@ -73,7 +73,7 @@ fn entered(words: &str) -> Option<&'static str> {
         let input = egui::RawInput { events, ..Default::default() };
         let _ = ctx.run_ui(input, |ui| {
             menu::at_point(ui.ctx(), egui::Id::unique("menu"), egui::pos2(10.0, 50.0), "Use this picture", |ui| {
-                found = found.or(node_menu::rows(ui, &[Carries::Picture], Way::Give).map(Offer::name));
+                found = found.or(node_menu::rows(ui, Some((&[Carries::Picture], Way::Give))).map(Offer::name));
             });
         });
     }
