@@ -340,8 +340,14 @@ impl Paint {
         self.open_tab(id);
     }
     pub(super) fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 {
-        let id = cx.shared.add_texture(name, w as u32, h as u32, px);
+        let id = self.new_tex(cx, name, w as u32, h as u32, px);
         self.select_tex(id);
+        id
+    }
+    /// Every canvas Paint makes goes through here, so what a new canvas starts with is set in one place.
+    pub(super) fn new_tex(&mut self, cx: &mut TabCtx, name: &str, w: u32, h: u32, px: Vec<u8>) -> u32 {
+        let id = cx.shared.add_texture(name, w, h, px);
+        self.timelapse_new(id);
         id
     }
     /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate

@@ -164,7 +164,6 @@ impl Paint {
                         self.canvases.docs.insert(id, self.doc_from(id, rev, stack, live));
                     }
                     self.canvases.fresh.insert(id);
-                    self.timelapse_new(id);
                     self.park(doc);
                 }
             },

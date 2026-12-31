@@ -15,7 +15,7 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
     PanelTab { glyph, name, colour }
 }
 
-/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects were floating
+/// Every panel, in the colours of the Docks menu's groups. Fill layer and Layer effects were floating
 /// windows; they are panels like the rest. Sliders are a section of Colour, Tool properties
 /// and the Library tab are gone (owner 2026-12-16): the brush settings open from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read

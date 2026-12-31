@@ -99,7 +99,7 @@ impl Paint {
         };
         let size = vec2(w as f32, h as f32);
         let at = self.place_joined(from, beside, way, size, place);
-        let id = cx.shared.add_texture(&name, w, h, vec![u8::MAX; w as usize * h as usize * 4]);
+        let id = self.new_tex(cx, &name, w, h, vec![u8::MAX; w as usize * h as usize * 4]);
         cx.shared.set_texture_tags(id, tags);
         let links = self.joined.edit();
         links.insert(beside, id, way);
@@ -134,14 +134,13 @@ impl Paint {
         let tags = cx.shared.texture(like).map(|t| t.tags);
         let name = self.name_after(cx, held.end, like, Role::Page);
         let fill = if held.way.goes_out() { u8::MAX } else { 0 };
-        let id = cx.shared.add_texture(&name, w, h, vec![fill; w as usize * h as usize * 4]);
+        let id = self.new_tex(cx, &name, w, h, vec![fill; w as usize * h as usize * 4]);
         if let Some(tags) = tags {
             cx.shared.set_texture_tags(id, tags);
         }
         if blank {
             // As one from the New canvas window: it goes with its tab when nothing was drawn on it.
             self.canvases.fresh.insert(id);
-            self.timelapse_new(id);
             if place.is_none() {
                 // No page of the canvas it was asked from, so it moves none: the board gives it a free place.
                 self.select_tex(id);

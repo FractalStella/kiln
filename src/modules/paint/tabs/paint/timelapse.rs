@@ -9,6 +9,9 @@ use rayon::prelude::*;
 
 /// The replay picture is never drawn wider than this in the window.
 const REPLAY_SIDE: f32 = 420.0;
+/// The height the window's other rows need: on a low screen the picture gives way to them, down to `REPLAY_LEAST`.
+const REPLAY_ROOM: f32 = 420.0;
+const REPLAY_LEAST: f32 = 160.0;
 /// A frame's longest side. Small canvases (pixel art) are scaled up by a whole number so their pixels stay sharp.
 pub const MAX_SIDE: u32 = 512;
 /// Past this many frames every other frame is dropped, so a long painting keeps a bounded recording (memory and
@@ -56,7 +59,7 @@ struct Meta {
     auto: bool,
 }
 
-/// What the Replay window shows.
+/// What the replay shows.
 pub struct Replay {
     pub id: u32,
     pub at: f32,
@@ -228,7 +231,7 @@ impl Paint {
         self.lapse.timelapse.get(&id).is_some_and(|r| r.on)
     }
 
-    /// The status bar's word on the current canvas's recording; a click opens the Timelapse panel.
+    /// The status bar's word on the current canvas's recording; a click opens the Timelapse window.
     pub(super) fn timelapse_status(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.canvases.cur else { return };
         let (ink, text, tip) = if self.recording(id) {
@@ -333,7 +336,7 @@ impl Paint {
             }
         });
         crate::theme::kit::switch(ui, &mut self.opts.record_new, "Record every new canvas", "")
-            .on_hover_text("Every canvas made from now on starts recording (off by default)");
+            .on_hover_text("Every canvas Paint makes in this project from now on starts recording (off by default)");
         let secs = length_secs(n, false);
         ui.label(egui::RichText::new(crate::util::text::pl(format!("{n} frame(s) · {secs:.0} s"))).color(crate::theme::TEXT_SECONDARY));
     }
@@ -397,12 +400,17 @@ impl Paint {
         );
     }
 
-    /// The recording played at `FPS`: Replay until it was pressed, then its picture, play or pause and a frame slider.
+    /// The recording played at `FPS` in a picture of fixed room: Replay until it was pressed, then play or pause and a slider.
     fn timelapse_player(&mut self, ui: &mut egui::Ui, id: u32) {
         let ctx = ui.ctx().clone();
         self.lapse.replay.take_if(|r| r.id != id);
         let recorded = self.lapse.timelapse.get(&id).filter(|r| r.frames.len() >= MIN_FRAMES);
-        let Some(mut rp) = self.lapse.replay.take().filter(|_| recorded.is_some()) else {
+        let mut replay = self.lapse.replay.take().filter(|_| recorded.is_some());
+        // The picture's room is always there, so the window neither grows nor cuts anything off when a replay starts.
+        let side = ui.available_width().min(REPLAY_SIDE).min(ctx.content_rect().height() - REPLAY_ROOM).max(REPLAY_LEAST);
+        let (area, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+        let (Some(rp), Some(rec)) = (replay.as_mut(), recorded) else {
+            crate::ui::canvas2d::checker(ui.painter(), area, 12.0);
             if crate::theme::enabled_group(ui, recorded.is_some(), NOTHING_RECORDED, |ui| crate::theme::btn_icon(ui, "play", "Replay"))
                 .inner
                 .clicked()
@@ -411,7 +419,6 @@ impl Paint {
             }
             return;
         };
-        let Some(rec) = recorded else { return };
         let n = rec.frames.len();
         if rp.playing {
             rp.at += ctx.input(|i| i.stable_dt).min(0.1) * FPS;
@@ -429,13 +436,13 @@ impl Paint {
             rp.tex = Some((k, ctx.load_texture("paint_timelapse_replay", img, egui::TextureOptions::NEAREST)));
         }
         let (fw, fh) = (rec.w.max(1) as f32, rec.h.max(1) as f32);
-        let side = ui.available_width().min(REPLAY_SIDE);
         let s = (side / fw).min(side / fh);
-        let (r, _) = ui.allocate_exact_size(vec2(fw * s, fh * s), Sense::hover());
+        let r = ERect::from_center_size(area.center(), vec2(fw * s, fh * s));
         crate::ui::canvas2d::checker(ui.painter(), r, 12.0);
         if let Some((_, t)) = &rp.tex {
             ui.painter().image(t.id(), r, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         }
+        let mut close = false;
         ui.horizontal(|ui| {
             let (icon, title) = if rp.playing { ("pause", "Pause") } else { ("play", "Play") };
             if crate::theme::icon_btn(ui, icon, title).clicked() {
@@ -444,6 +451,7 @@ impl Paint {
                 }
                 rp.playing = !rp.playing;
             }
+            close = crate::theme::icon_btn(ui, "close", "Close: stop the replay").clicked();
             let (mut f, of) = ((k + 1) as f32, format!(" / {n}"));
             let moved = ui.add(
                 crate::theme::BarSlider::new(&mut f, 1.0..=n.max(2) as f32, "Frame").icon("animate", crate::theme::GROUP_5).suffix(&of),
@@ -453,9 +461,8 @@ impl Paint {
                 rp.playing = false;
             }
         });
-        let close = crate::theme::icon_btn(ui, "close", "Close: stop the replay").clicked();
         if !close {
-            self.lapse.replay = Some(rp);
+            self.lapse.replay = replay;
         }
     }
 
