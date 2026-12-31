@@ -365,7 +365,7 @@ impl Links {
         for g in &mut self.groups {
             g.members.retain(|m| if m & CANVAS != 0 { there(m & !CANVAS) } else { self.nodes.iter().any(|n| n.id == *m) });
         }
-        self.groups.retain(|g| !g.members.is_empty());
+        self.groups.retain(NodeGroup::stays);
         let mut arrows = std::mem::take(&mut self.arrows);
         // Shades once held a canvas and a palette, and used the palette. Its dot holds one wire now, the last to come.
         // The others keep their order, which a Switch counts by.
