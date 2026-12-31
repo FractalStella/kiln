@@ -4,8 +4,8 @@ mod tool;
 mod zoom;
 
 pub use draw::{
-    checker, checker_with, guide_pos, guides, handle_box, marquee, nice_step, ruler_h, ruler_h_at, ruler_ticks, ruler_v, ruler_v_at,
-    source_mark, unit_grid,
+    checker, checker_with, guide_pos, guides, handle_box, marquee, nice_step, resize_cursor, ruler_h, ruler_h_at, ruler_ticks, ruler_v,
+    ruler_v_at, source_mark, unit_grid,
 };
 pub use tool::{Tool, ToolEvent, UndoHook};
 pub use zoom::{ZOOM_STEP, Zoom, zoom_about, zoom_buttons, zoom_row};
