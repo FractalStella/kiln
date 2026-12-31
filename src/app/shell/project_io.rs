@@ -8,7 +8,7 @@ impl Shell {
 
     pub(super) fn open_example(&mut self) {
         let Some(m) = self.module else { return };
-        self.poll_autosave(true);
+        self.finish_writing();
         self.reset_scope();
         self.forget_last_file(m.id);
         let i = self.cur;
@@ -426,6 +426,16 @@ impl Shell {
         }
     }
 
+    /// Save, as the person asks for it: a document that has a file is written beside the window.
+    pub(super) fn save_pressed(&mut self, ctx: &egui::Context) {
+        match self.project_path.clone() {
+            Some(path) => self.save_beside(path),
+            None => {
+                self.save_project(ctx, false);
+            }
+        }
+    }
+
     pub(super) fn save_project(&mut self, ctx: &egui::Context, as_new: bool) -> bool {
         match (&self.project_path, as_new) {
             (Some(p), false) => {
@@ -462,88 +472,97 @@ impl Shell {
         );
     }
 
+    /// Saves before it returns, for what needs the file right after. Save itself is `save_beside`.
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
-        let t = Instant::now();
-        let (mut entries, texs) = self.collect_entries();
-        entries.extend(encode_shared(texs));
-        if !self.unsavable.is_empty() {
-            notify(
-                Level::Error,
-                format!("Not saved: {} hit an internal error. The file on disk was left as it was", self.unsavable.join(", ")),
-            );
-            return false;
+        // The one that was asked for is this one.
+        if self.save_wanted.as_ref().is_some_and(|w| w.is_for(self.module, &path)) {
+            self.save_wanted = None;
+            self.shared.autosave.soon = false;
         }
-        if let (Some(known), Some(now)) = (self.live_seen.get(&path).copied(), crate::util::files::written_at(&path))
-            && known != now
-        {
-            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            let root = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-            match project::keep_copy(&root, &path) {
-                Ok(kept) => notify(
-                    Level::Warn,
-                    format!(
-                        "{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}",
-                        kept.display()
-                    ),
-                ),
-                Err(e) => {
-                    notify(
-                        Level::Error,
-                        format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"),
-                    );
-                    return false;
-                }
-            }
-        }
-        project::keep_backup(&path);
-        match project::save_doc(&path, &entries) {
-            Ok(_) => {
-                if let Some(t) = crate::util::files::written_at(&path) {
-                    self.live_seen.insert(path.clone(), t);
-                }
-                self.live_told.remove(&path);
-                if let Some(root) = self.ws.current.clone() {
-                    let _ = crate::auto_export::forget_missing(&root);
-                }
-                self.export_after_save(&path);
-                if !self.quiet_save {
-                    notify(
-                        Level::Success,
-                        format!(
-                            "Saved {} ({:.0} ms)",
-                            path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
-                            t.elapsed().as_secs_f64() * 1000.0
-                        ),
-                    );
-                }
-                if let Some(m) = self.module {
-                    self.remember_file(m.id, &path);
-                }
-                self.project_path = Some(path);
-                crate::modules::set_project_path(self.project_path.clone());
+        self.finish_save();
+        let began = Instant::now();
+        let Some(file) = self.file_to_save(path, false) else { return false };
+        match file.write() {
+            Ok(file) => {
                 self.mark_clean_soon();
-                self.thumb_at = self.frame + 2;
-                self.drop_autosave();
-                for i in self.scope() {
-                    let mut cx = cx!(self, 0.0);
-                    let tab = &mut self.tabs[i];
-                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() {
-                        notify(
-                            Level::Error,
-                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab_title(tab.id())),
-                        );
-                    }
-                }
+                let nothing_unsaved = self.dirty_modules().is_empty();
+                self.saved(file, began, nothing_unsaved);
                 true
             }
             Err(e) => {
-                notify(Level::Error, format!("Save failed: {e}"));
+                notify(Level::Error, e);
                 false
             }
         }
     }
 
+    /// Everything the current module's file is made of. None, and a message, when a tab could not give its part.
+    pub(super) fn file_to_save(&mut self, path: PathBuf, slow_later: bool) -> Option<saving::FileToSave> {
+        let (entries, textures, later) = if slow_later {
+            let mut later = vec![];
+            let scope = self.scope();
+            let (entries, textures) = self.collect_with(&scope, Some(&mut later));
+            (entries, textures, later)
+        } else {
+            let (entries, textures) = self.collect_entries();
+            (entries, textures, vec![])
+        };
+        if !self.unsavable.is_empty() {
+            notify(
+                Level::Error,
+                format!("Not saved: {} hit an internal error. The file on disk was left as it was", self.unsavable.join(", ")),
+            );
+            return None;
+        }
+        let known = self.live_seen.get(&path).copied();
+        let root = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        Some(saving::FileToSave { path, known, root, entries, textures, later })
+    }
+
+    /// What follows once the current module's file is on the disk. `nothing_unsaved`: no module had other work when the
+    /// save began.
+    pub(super) fn saved(&mut self, saving::SavedFile { path, at }: saving::SavedFile, began: Instant, nothing_unsaved: bool) {
+        if let Some(t) = at {
+            self.live_seen.insert(path.clone(), t);
+        }
+        self.live_told.remove(&path);
+        if let Some(root) = self.ws.current.clone() {
+            let _ = crate::auto_export::forget_missing(&root);
+        }
+        self.export_after_save(&path);
+        if !self.quiet_save {
+            notify(
+                Level::Success,
+                format!(
+                    "Saved {} ({:.0} ms)",
+                    path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
+                    began.elapsed().as_secs_f64() * 1000.0
+                ),
+            );
+        }
+        if let Some(m) = self.module {
+            self.remember_file(m.id, &path);
+        }
+        self.project_path = Some(path);
+        crate::modules::set_project_path(self.project_path.clone());
+        self.thumb_at = self.frame + 2;
+        if nothing_unsaved {
+            self.drop_autosave();
+        }
+        for i in self.scope() {
+            let mut cx = cx!(self, 0.0);
+            let tab = &mut self.tabs[i];
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() {
+                notify(
+                    Level::Error,
+                    format!("{}: post-save step failed (internal error) - the project itself was saved", tab_title(tab.id())),
+                );
+            }
+        }
+    }
+
     pub(super) fn open_project(&mut self, p: &Path, reset: bool) -> bool {
+        self.finish_save();
         let t = Instant::now();
         let _ = project::take_damage();
         let (mut all, version) = match project::pack::load(p) {

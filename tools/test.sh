@@ -197,6 +197,7 @@ window=(
   modules::paint::tabs::paint::packing::tests::layers_are_copied_one_a_frame_before_an_autosave
   modules::paint::tabs::paint::packing::tests::a_picture_composed_in_parts_is_the_whole_picture
   app::shell::dogfood::freezes::an_autosave_made_beside_the_window_can_be_recovered
+  app::shell::dogfood::freezes::ctrl_s_saves_what_was_there_and_says_when_it_could_not
   modules::paint::tabs::paint::aids::tests::guide_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported

@@ -680,7 +680,7 @@ impl Shell {
 
     fn save_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if file_row(ui, "save", "Save", "Ctrl+S") {
-            self.save_project(ctx, false);
+            self.save_pressed(ctx);
             ui.close();
         }
     }

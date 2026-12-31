@@ -1,5 +1,5 @@
 //! How long the window stands still while Paint works beside it: after a stroke, while the usage counts are saved and
-//! during an autosave.
+//! during an autosave or a save.
 use super::*;
 use std::time::{Duration, Instant};
 
@@ -77,6 +77,12 @@ impl Desk {
         (0..frames).map(|_| self.frame(vec![])).collect()
     }
 
+    /// The frame in which Ctrl+S is pressed.
+    fn press_save(&mut self) -> f64 {
+        let modifiers = egui::Modifiers::COMMAND;
+        self.frame(vec![egui::Event::Key { key: egui::Key::S, physical_key: None, pressed: true, repeat: false, modifiers }])
+    }
+
     fn autosave_due(&mut self) {
         self.r.app.touched = true;
         self.r.app.baseline = Some(0);
@@ -146,6 +152,64 @@ fn paint_freezes() {
     // The worst case: drawing on, while the autosave packs and writes.
     tell("a stroke while it is written", desk.stroke(200));
     desk.autosave(false);
+
+    desk.r.app.project_path = Some(desk.data.path().join("drawing.kpaint"));
+    desk.press_save();
+    desk.rest(400);
+    desk.stroke(60);
+    desk.rest(60);
+    let mut saving = vec![desk.press_save()];
+    saving.extend(desk.rest(300));
+    tell("Ctrl+S after a stroke", saving);
+    desk.stroke(60);
+    let mut saving = vec![desk.press_save()];
+    saving.extend(desk.rest(300));
+    tell("Ctrl+S right after a stroke", saving);
+}
+
+/// Ctrl+S writes the file beside the window, with the pixels as they were when it was pressed.
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn ctrl_s_saves_what_was_there_and_says_when_it_could_not() {
+    let mut desk = Desk::new();
+    let layers = |path: &std::path::Path| -> std::collections::BTreeMap<String, Vec<u8>> {
+        let all = crate::project::load_doc(path).unwrap();
+        all.into_iter().filter(|(name, _)| name.starts_with("paint/layers/") && name.ends_with(".png")).collect()
+    };
+    let file = desk.data.path().join("drawing.kpaint");
+    desk.r.app.project_path = Some(file.clone());
+    desk.stroke(20);
+    desk.rest(80);
+    let sync = desk.data.path().join("same.kpaint");
+    assert!(desk.r.app.save_to(sync.clone()));
+    desk.r.app.project_path = Some(file.clone());
+    desk.press_save();
+    let since = Instant::now();
+    while desk.r.app.save_job.is_none() {
+        assert!(since.elapsed() < Duration::from_secs(10), "the save begins");
+        desk.frame(vec![]);
+    }
+    // Drawn on, and asked to save again, while it is written.
+    desk.stroke(20);
+    desk.r.app.finish_save();
+    assert!(!desk.r.app.dirty_modules().is_empty(), "what was drawn meanwhile is unsaved");
+    assert!(layers(&file) == layers(&sync));
+    assert!(layers(&file).len() == 8);
+    desk.rest(80);
+    desk.press_save();
+    desk.press_save();
+    desk.r.app.finish_save();
+    assert!(layers(&file) != layers(&sync));
+    desk.rest(60);
+    assert!(desk.r.app.dirty_modules().is_empty(), "saved, so nothing is unsaved");
+
+    // A folder that is gone: the work stays unsaved.
+    desk.r.app.project_path = Some(desk.data.path().join("gone").join("drawing.kpaint"));
+    std::fs::write(desk.data.path().join("gone"), "in the way").unwrap();
+    desk.press_save();
+    desk.r.app.finish_save();
+    desk.rest(60);
+    assert!(!desk.r.app.dirty_modules().is_empty(), "a save that failed leaves the work unsaved");
 }
 
 /// An autosave packs the layers on its own thread, from the pixels as they were when it began, and goes away once

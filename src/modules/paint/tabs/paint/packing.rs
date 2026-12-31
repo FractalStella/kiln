@@ -163,6 +163,11 @@ impl Paint {
             copies.clear();
             return;
         }
+        // A save right after a stroke would compose the whole picture for the other modules in one frame (`sync` spreads it).
+        let previewing = self.live.as_ref().map(|l| l.doc);
+        if self.canvases.docs.values().any(|d| d.push_at.get().is_some() && previewing != Some(d.id)) {
+            cx.shared.autosave.copying = true;
+        }
         let pngs = lock(&self.canvases.pngs);
         let mut done = false;
         let deleted = self.canvases.trash.values().filter(|t| !t.blank).filter_map(|t| t.doc.as_ref());

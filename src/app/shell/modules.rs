@@ -289,6 +289,10 @@ impl Shell {
         if self.module.is_none() || self.unsaved.is_some() || !self.recover.is_empty() || self.saving_work.is_some() {
             return;
         }
+        // A save changes the file too, and says when only once it is done.
+        if self.save_job.is_some() {
+            return;
+        }
         let Some(path) = self.project_path.clone() else { return };
         if path.extension().and_then(|e| e.to_str()) != Some("kboard") {
             self.live_other(&path);

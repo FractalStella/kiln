@@ -14,6 +14,77 @@ pub(super) fn made_later(later: Vec<Later>) -> impl Iterator<Item = (String, Vec
     later.into_iter().flat_map(|(before, make)| make().into_iter().map(move |(name, bytes)| (format!("{before}{name}"), bytes)))
 }
 
+/// A document on its way to its file.
+pub(super) struct FileToSave {
+    pub(super) path: PathBuf,
+    /// When the file was written, as far as Kiln knows.
+    pub(super) known: Option<std::time::SystemTime>,
+    /// Where a version that someone else wrote is kept.
+    pub(super) root: PathBuf,
+    pub(super) entries: Vec<(String, Vec<u8>)>,
+    pub(super) textures: PendingPng,
+    pub(super) later: Vec<Later>,
+}
+
+pub(super) struct SavedFile {
+    pub(super) path: PathBuf,
+    pub(super) at: Option<std::time::SystemTime>,
+}
+
+impl FileToSave {
+    /// Packs and writes it, on any thread. The error is a message for the person.
+    pub(super) fn write(self) -> Result<SavedFile, String> {
+        let FileToSave { path, known, root, mut entries, textures, later } = self;
+        entries.extend(encode_shared(textures));
+        entries.extend(made_later(later));
+        if let (Some(known), Some(now)) = (known, crate::util::files::written_at(&path))
+            && known != now
+        {
+            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let kept = project::keep_copy(&root, &path)
+                .map_err(|e| format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"))?;
+            notify(
+                Level::Warn,
+                format!(
+                    "{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}",
+                    kept.display()
+                ),
+            );
+        }
+        project::keep_backup(&path);
+        project::save_doc(&path, &entries).map_err(|e| format!("Save failed: {e}"))?;
+        let at = crate::util::files::written_at(&path);
+        Ok(SavedFile { path, at })
+    }
+}
+
+/// See `Shell::save_beside`.
+pub(super) struct SaveJob {
+    module: &'static Module,
+    answer: crate::ui::background::Pending<Result<SavedFile, String>>,
+    began: Instant,
+    /// What the module held when its entries were collected.
+    held: u64,
+    nothing_unsaved: bool,
+}
+
+/// A save asked for that waits until the tabs have copied what they need for it, some in each frame, as an autosave does.
+pub(super) struct SaveWanted {
+    module: &'static Module,
+    path: PathBuf,
+    since: Instant,
+    told: bool,
+}
+
+impl SaveWanted {
+    pub(super) fn is_for(&self, module: Option<&'static Module>, path: &Path) -> bool {
+        module.is_some_and(|m| m.id == self.module.id) && self.path == path
+    }
+}
+
+/// A save begins after this long, also when a tab is still copying.
+const SAVE_PATIENCE: Duration = Duration::from_secs(1);
+
 impl Shell {
     pub(super) fn dirty_modules(&mut self) -> Vec<&'static Module> {
         let mut out = vec![];
@@ -46,7 +117,7 @@ impl Shell {
     }
 
     /// `collect_for`, with what the tabs leave for later in `later`, each with what goes before its names.
-    fn collect_with(&mut self, scope: &[usize], mut later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+    pub(super) fn collect_with(&mut self, scope: &[usize], mut later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
         self.unsavable.clear();
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
         for &i in scope {
@@ -91,7 +162,8 @@ impl Shell {
         self.fp_of(&scope, full)
     }
 
-    pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
+    /// What `scope`'s tabs hold, without the shared textures: those change by themselves shortly after a stroke.
+    fn tabs_fp(&mut self, scope: &[usize], full: bool) -> u64 {
         let mut h = 0xcbf29ce484222325u64;
         for &i in scope {
             if let Some(r) = self.tabs[i].revision() {
@@ -105,6 +177,24 @@ impl Shell {
             }
             h = mix64(h, self.tab_fp[i]);
         }
+        h
+    }
+
+    /// What the current module's file is made of, to tell whether it changed while it was written.
+    fn held_now(&mut self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let scope = self.scope();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.tabs_fp(&scope, true).hash(&mut h);
+        // Any module can rename a picture, and no tab counts that.
+        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+            (t.id, &t.name).hash(&mut h);
+        }
+        h.finish()
+    }
+
+    pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
+        let mut h = self.tabs_fp(scope, full);
         // Every file saves the shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
         // The checkers a new model or level adds by itself are not work.
         use std::hash::{Hash, Hasher};
@@ -132,6 +222,12 @@ impl Shell {
             .any(|m| self.tab_work(m));
         if !left {
             self.saving_work = None;
+            let saving = self.save_job.is_some() || self.save_wanted.is_some();
+            self.finish_save();
+            if saving && !self.dirty_modules().is_empty() {
+                // That save may have failed, and told so: nothing is closed over it.
+                return;
+            }
             if !matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) || self.dirty_modules().is_empty() {
                 self.perform(act, ctx);
             }
@@ -158,6 +254,13 @@ impl Shell {
         self.baseline = None;
         self.baseline_frame = self.frame + 30;
         self.touched = false;
+    }
+
+    /// The current module's work counts as unsaved until it is saved.
+    fn mark_unsaved(&mut self) {
+        self.baseline = Some(0);
+        self.baseline_frame = u64::MAX;
+        self.touched = true;
     }
 
     pub(super) fn module_dirty(&mut self, id: &str) -> bool {
@@ -189,9 +292,10 @@ impl Shell {
     pub(super) fn autosave_now(&mut self, force: bool) {
         let Some(path) = self.session.as_ref().map(|s| s.own.clone()) else { return };
         if force {
-            self.poll_autosave(true);
+            self.finish_writing();
         }
-        if self.autosave_job.is_some() {
+        // What is being saved counts as saved, so an autosave would leave it out, or go away, too early.
+        if self.autosave_job.is_some() || self.save_job.is_some() || self.save_wanted.is_some() {
             return;
         }
         let dirty = self.dirty_modules();
@@ -309,19 +413,103 @@ impl Shell {
         }
     }
 
-    /// After a save: takes the autosave away when it holds nothing unsaved any more. One still being written is
-    /// taken away once it is done (`poll_autosave`), as waiting for it would hold up the window.
+    /// After everything was saved: takes the autosave away. One still being written is taken away once it is done
+    /// (`poll_autosave`), as waiting for it would hold up the window.
     pub(super) fn drop_autosave(&mut self) {
-        if !self.dirty_modules().is_empty() {
-            return;
-        }
         match &mut self.autosave_job {
             Some(j) => j.outdated = true,
             None => self.remove_own_autosave(),
         }
     }
 
+    /// Saves the current module's file beside the window: only what changed is copied here, the packing and the disk
+    /// are for a thread. Asked for again meanwhile, it saves once more when that is done.
+    pub(super) fn save_beside(&mut self, path: PathBuf) {
+        let Some(module) = self.module else { return };
+        if self.save_wanted.as_ref().is_some_and(|w| w.module.id != module.id) {
+            self.finish_save();
+        }
+        self.save_wanted.get_or_insert(SaveWanted { module, path, since: Instant::now(), told: false });
+        crate::ui::files::repaint();
+    }
+
+    /// Begins the save that is wanted once the tabs are ready for it, or `now`.
+    fn begin_wanted(&mut self, now: bool) {
+        if self.save_job.is_some() {
+            return;
+        }
+        let Some(wanted) = &mut self.save_wanted else { return };
+        let copying = std::mem::take(&mut self.shared.autosave.copying);
+        if !now && wanted.since.elapsed() < SAVE_PATIENCE && (copying || !wanted.told) {
+            wanted.told = true;
+            self.shared.autosave.soon = true;
+            crate::ui::files::repaint();
+            return;
+        }
+        let Some(SaveWanted { module, path, since, .. }) = self.save_wanted.take() else { return };
+        self.with_module(module, |s| s.begin_save(module, path, since));
+        self.shared.autosave.soon = false;
+    }
+
+    fn begin_save(&mut self, module: &'static Module, path: PathBuf, began: Instant) {
+        let Some(file) = self.file_to_save(path, true) else { return };
+        let held = self.held_now();
+        self.mark_clean_soon();
+        let nothing_unsaved = self.dirty_modules().is_empty();
+        let saving = crate::ui::background::saving();
+        let answer = crate::ui::background::start(move || {
+            let _saving = saving;
+            crate::ui::background::aside(|| file.write())
+        });
+        self.save_job = Some(SaveJob { module, answer, began, held, nothing_unsaved });
+    }
+
+    /// Takes the answer of `save_beside`, with `wait` also when it is still at work.
+    pub(super) fn poll_save(&mut self, wait: bool) {
+        self.begin_wanted(wait);
+        let Some(job) = &self.save_job else { return };
+        let answer = if wait { job.answer.recv().map_err(|_| mpsc::TryRecvError::Disconnected) } else { job.answer.try_recv() };
+        if matches!(answer, Err(mpsc::TryRecvError::Empty)) {
+            return;
+        }
+        let Some(job) = self.save_job.take() else { return };
+        self.with_module(job.module, |s| match answer.unwrap_or_else(|_| Err("Save failed: the worker stopped unexpectedly".into())) {
+            Ok(file) => {
+                // Before `saved`: what a tab does after a save is not work.
+                let edited = s.held_now() != job.held;
+                // Told also when it ends inside a save that is quiet.
+                let quiet = std::mem::replace(&mut s.quiet_save, false);
+                s.saved(file, job.began, job.nothing_unsaved);
+                s.quiet_save = quiet;
+                if edited {
+                    s.mark_unsaved();
+                } else {
+                    s.mark_clean_soon();
+                }
+            }
+            Err(e) => {
+                notify(Level::Error, e);
+                s.mark_unsaved();
+            }
+        });
+    }
+
+    /// Waits for the files on their way to the disk, before the documents they belong to change or go away.
+    pub(super) fn finish_writing(&mut self) {
+        self.finish_save();
+        self.poll_autosave(true);
+    }
+
+    /// Waits for `save_beside`, also for the save asked for meanwhile.
+    pub(super) fn finish_save(&mut self) {
+        while self.save_job.is_some() || self.save_wanted.is_some() {
+            self.poll_save(true);
+        }
+    }
+
     pub(super) fn request(&mut self, a: Act, ctx: &egui::Context) {
+        // Whether it is saved is known only then.
+        self.finish_save();
         if self.unsaved.is_some() || !self.make_tab_for(&a, ctx) {
             return;
         }
@@ -338,9 +526,10 @@ impl Shell {
     }
 
     pub(super) fn perform(&mut self, a: Act, ctx: &egui::Context) {
+        self.finish_save();
         match a {
             Act::New => {
-                self.poll_autosave(true);
+                self.finish_writing();
                 self.reset_scope();
                 // Open replaces the shared textures in the same case; without this a new Paint file showed the canvases
                 // it was meant to put away.
@@ -367,7 +556,7 @@ impl Shell {
                 self.open_example();
             }
             Act::Open(p) => {
-                self.poll_autosave(true);
+                self.finish_writing();
                 if self.open_project(&p, true) {
                     // Another module may still have unsaved work, and this autosave is its only copy.
                     if self.dirty_modules().is_empty() {
@@ -379,7 +568,7 @@ impl Shell {
                 }
             }
             Act::Recover(p) => {
-                self.poll_autosave(true);
+                self.finish_writing();
                 if let Some(retired) = self.recover_all(&p, ctx) {
                     if !retired.is_empty() {
                         // The autosave is the only copy of that work, so it stays until the person discards it.

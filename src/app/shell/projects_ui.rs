@@ -162,8 +162,8 @@ impl Shell {
         self.shared.sync_events();
     }
     pub(super) fn switch_project(&mut self, to: Option<PathBuf>, ctx: &egui::Context) {
+        self.finish_writing();
         self.enter_project(to, ctx);
-        self.poll_autosave(true);
         self.remove_own_autosave();
         let back = self.ws.session(self.ws.current.as_deref());
         let mut seen = std::collections::HashSet::new();
@@ -346,6 +346,7 @@ impl Shell {
         if new.exists() {
             return Err(anyhow::anyhow!("A file with that name is already there"));
         }
+        self.finish_save();
         std::fs::rename(&old, &new).map_err(|e| anyhow::anyhow!("The file could not be renamed: {e}"))?;
         let (was, now) = (old.display().to_string(), new.display().to_string());
         for list in self.prefs.recent_by.values_mut() {
