@@ -147,17 +147,17 @@ impl Paint {
     }
 
     /// Notes what a drag has taken, once, before it first moves.
-    pub(super) fn take_hold(&mut self, ids: Vec<u32>) {
+    pub(super) fn take_hold(&mut self, ids: Vec<u32>, by_title: bool) {
         if self.board.sel.drag.is_empty() {
             let mut ids = ids;
             // An empty group inside one that moves whole goes along, though nothing can pick it.
             let groups = &self.joined.links.groups;
             let held = ids.iter().copied().collect();
-            for w in groups.iter().filter(|w| w.moves_whole(&held, false)) {
+            for w in groups.iter().filter(|w| w.moves_whole(&held, by_title)) {
                 let slots = w.members.iter().copied().filter(|m| m & nodekit::SLOT != 0);
                 ids.extend(slots.filter(|&m| nodekit::owner(groups, m).is_some_and(|k| groups[k].is_empty())));
             }
-            self.board.sel.by_title = false;
+            self.board.sel.by_title = by_title;
             self.board.sel.drag = ids.into_iter().filter_map(|id| Some((id, self.member_board_rect(id)?))).collect();
         }
     }
@@ -299,8 +299,7 @@ impl Paint {
         if let Some((members, by)) = frames.moves {
             let step = self.board_step(by);
             if step != [0, 0] {
-                self.take_hold(members.clone());
-                self.board.sel.by_title = true;
+                self.take_hold(members.clone(), true);
                 let nodes: Vec<u32> = members.iter().copied().filter(|m| m & (CANVAS | nodekit::SLOT) == 0).collect();
                 self.move_nodes(&nodes, step);
                 self.shift_homes(step);
@@ -376,9 +375,13 @@ impl Paint {
         if body.dragged_by(egui::PointerButton::Primary) {
             // With the rest of what is picked, as a node's drag.
             let step = self.board_step(body.drag_delta());
+            // A box is dragged as its group, not out of it, so it is taken as by a title.
+            if step != [0, 0] {
+                let nodes = self.board.sel.nodes.set.iter().copied();
+                let held = nodes.chain(self.board.sel.canvases.iter().map(|c| c | CANVAS)).collect();
+                self.take_hold(held, true);
+            }
             self.move_picked(step, self.canvases.cur);
-            // A box is dragged as its group, not out of it.
-            self.board.sel.by_title |= step != [0, 0];
         }
         if body.double_clicked() {
             self.set_group(g, |groups, k| groups[k].collapsed = false);

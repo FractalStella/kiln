@@ -464,7 +464,7 @@ impl Paint {
             if self.board.sel.canvases.contains(&id) {
                 self.move_picked([p[0] - from[0], p[1] - from[1]], picked.or(self.canvases.cur));
             } else {
-                self.take_hold(vec![id | links::CANVAS]);
+                self.take_hold(vec![id | links::CANVAS], false);
                 self.move_canvas(id, p, picked.or(self.canvases.cur));
             }
         }
