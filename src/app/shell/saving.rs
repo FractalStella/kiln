@@ -303,7 +303,8 @@ impl Shell {
         }
         let outdated = j.outdated;
         self.autosave_job = None;
-        if outdated && self.dirty_modules().is_empty() {
+        // Also when something was drawn since: it holds less than the saved file.
+        if outdated {
             self.remove_own_autosave();
         }
     }
@@ -311,10 +312,12 @@ impl Shell {
     /// After a save: takes the autosave away when it holds nothing unsaved any more. One still being written is
     /// taken away once it is done (`poll_autosave`), as waiting for it would hold up the window.
     pub(super) fn drop_autosave(&mut self) {
-        if let Some(j) = &mut self.autosave_job {
-            j.outdated = true;
-        } else if self.dirty_modules().is_empty() {
-            self.remove_own_autosave();
+        if !self.dirty_modules().is_empty() {
+            return;
+        }
+        match &mut self.autosave_job {
+            Some(j) => j.outdated = true,
+            None => self.remove_own_autosave(),
         }
     }
 

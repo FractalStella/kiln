@@ -116,7 +116,8 @@ impl Shell {
 
     /// Starts an autosave that is due once nothing is being drawn and the tabs have copied what they need for it.
     fn autosave_when_ready(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.pointer.any_down()) {
+        let windows = self.popped.iter().map(|p| pop_vid(p.m.id)).chain([egui::ViewportId::ROOT]);
+        if windows.into_iter().any(|w| ctx.input_for(w, |i| i.pointer.any_down())) {
             self.pressed_at = Instant::now();
         }
         let waited = self.autosave_at.elapsed() >= AUTOSAVE_EVERY + AUTOSAVE_PATIENCE;

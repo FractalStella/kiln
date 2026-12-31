@@ -150,9 +150,15 @@ impl Paint {
         let until = Instant::now() + PUBLISH_SLICE;
         for d in self.canvases.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
-                // Composing every layer of a big canvas is too much for one frame: `push_at` asks for the next one.
-                if !dragging && previewing != Some(d.id) && t.elapsed() >= PUBLISH_DELAY && d.refresh_view_until(until) {
+                if dragging || previewing == Some(d.id) {
+                    continue;
+                }
+                // Composing every layer of a big canvas is too much for one frame.
+                if t.elapsed() >= PUBLISH_DELAY && d.refresh_view_until(until) {
                     Self::publish(d, cx);
+                } else {
+                    // Also for a canvas that is not the one shown.
+                    crate::ui::files::repaint();
                 }
             }
         }
