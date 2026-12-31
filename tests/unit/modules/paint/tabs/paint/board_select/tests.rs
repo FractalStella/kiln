@@ -85,7 +85,7 @@ fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
     let mut links = super::super::links::Links::default();
     let id = links.add_node(Kind::Palette, [0, 0], 240);
     let before = links.clone();
-    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id], collapsed: false });
+    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id], collapsed: false, colour: 0 });
     links.node_mut(id).unwrap().folded = true;
     let (was, now) = before.change(&links).unwrap();
 
@@ -163,4 +163,27 @@ fn nodes_are_dragged_out_of_a_group_and_canvases_into_it() {
 
     h.state_mut().0.joined.links.remove_canvas(canvas.0);
     assert_eq!(members(&h), vec![second], "a canvas that goes leaves its group");
+}
+
+#[test]
+fn groups_go_inside_groups() {
+    use crate::ui::nodekit::{drop_into, group, inside};
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    group(&mut groups, &[1, 2, 3].into());
+    assert!(inside(&groups, 0, 1), "a group picked whole goes into the new one");
+    group(&mut groups, &[3, 4].into());
+    assert_eq!(groups[1].members, [1, 2], "one that had only some lets them go");
+    assert_eq!(group(&mut groups, &[2, 1].into()), Some(0), "a group is not made twice");
+
+    // A node let go in the inner group is in those round it too; let go outside, it is in none.
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    group(&mut groups, &[1, 2, 3].into());
+    assert!(drop_into(&mut groups, &[4].into(), Some(0)));
+    assert!(groups.iter().all(|g| g.members.contains(&4)));
+    assert!(drop_into(&mut groups, &[4].into(), Some(1)));
+    assert!(!groups[0].members.contains(&4) && groups[1].members.contains(&4));
+    assert!(drop_into(&mut groups, &[4].into(), None));
+    assert!(groups.iter().all(|g| !g.members.contains(&4)));
 }

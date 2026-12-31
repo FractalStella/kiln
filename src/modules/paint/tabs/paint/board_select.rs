@@ -216,7 +216,9 @@ impl Paint {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
         let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.members.iter().all(|m| self.board.sel.nodes.set.contains(m));
-        for r in self.joined.links.groups.iter().filter(whole).filter_map(|g| self.box_rect(g)) {
+        let groups = &self.joined.links.groups;
+        let shown = groups.iter().enumerate().filter(|(k, _)| !crate::ui::nodekit::hidden(groups, *k)).map(|(_, g)| g);
+        for r in shown.filter(whole).filter_map(|g| self.box_rect(g)) {
             painter.rect_stroke(r.expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
         for (_, r) in self.board.board_rects.iter().filter(|(id, _)| self.board.sel.canvases.contains(id)) {

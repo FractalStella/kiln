@@ -457,11 +457,14 @@ impl Links {
             self.right_to_left = rtl;
         }
         for (g, _) in part.groups.iter().filter(|(_, on)| !on) {
-            self.groups.retain(|x| x.members != g.members);
+            self.groups.retain(|x| x.members != g.members || x.name != g.name);
         }
         for (g, _) in part.groups.iter().filter(|(_, on)| *on) {
-            // A node is in one group.
-            self.groups.retain(|x| !x.members.iter().any(|m| g.members.contains(m)));
+            // Groups are apart or one inside the other: one made since that only overlaps gives way.
+            self.groups.retain(|x| {
+                let shared = x.members.iter().filter(|m| g.members.contains(m)).count();
+                shared == 0 || shared == x.members.len() || shared == g.members.len()
+            });
             self.groups.push(g.clone());
         }
         self.tidy(there);

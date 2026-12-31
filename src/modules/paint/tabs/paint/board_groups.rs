@@ -19,9 +19,10 @@ pub(super) const BOX_HEAD: f32 = HEAD;
 const BOX_WIDTH: f32 = 240.0;
 
 impl Paint {
-    /// The collapsed group `node` is put away in.
+    /// The outermost collapsed group `node` is put away in.
     pub(super) fn collapsed_group(&self, node: u32) -> Option<&NodeGroup> {
-        self.joined.links.groups.iter().find(|g| g.collapsed && g.members.contains(&node))
+        let holding = self.joined.links.groups.iter().filter(|g| g.collapsed && g.members.contains(&node));
+        holding.rev().max_by_key(|g| g.members.len())
     }
 
     /// The dots of a collapsed group: those of its nodes that have a wire to or from outside it.
@@ -89,13 +90,16 @@ impl Paint {
     fn rect_of_member(&self, id: u32) -> Option<ERect> {
         let held = &self.board.sel.drag;
         let taken = held.iter().find(|h| h.0 == id).filter(|_| {
-            let group = self.joined.links.groups.iter().find(|g| g.members.contains(&id));
-            group.is_some_and(|g| g.members.iter().any(|m| held.iter().all(|h| h.0 != *m)))
+            let mut groups = self.joined.links.groups.iter().filter(|g| g.members.contains(&id));
+            groups.any(|g| g.members.iter().any(|m| held.iter().all(|h| h.0 != *m)))
         });
         let at = match taken {
             Some((_, r)) => *r,
             None => self.member_board_rect(id)?,
         };
+        if let Some(g) = self.collapsed_group(id) {
+            return self.box_rect(g);
+        }
         if id & CANVAS != 0 {
             return Some(self.board_bounds(at).union(self.header_of(at).bounds()));
         }
@@ -125,13 +129,17 @@ impl Paint {
     fn drop_target(&self, p: Pos2) -> Option<(usize, ERect)> {
         let rect_of = |id| self.rect_of_member(id);
         let held = &self.board.sel.drag;
-        self.joined.links.groups.iter().enumerate().rev().find_map(|(k, g)| {
+        let groups = &self.joined.links.groups;
+        // The smallest frame under the pointer is the innermost.
+        let over = groups.iter().enumerate().filter_map(|(k, g)| {
             // A group dragged whole does not take itself, and a box holds no canvases: they would stay in sight.
             let own = g.members.iter().all(|m| held.iter().any(|h| h.0 == *m));
             let refused = g.collapsed && held.iter().any(|h| h.0 & CANVAS != 0);
-            let r = if g.collapsed { self.box_rect(g) } else { nodekit::frame_rect(g, self.frame_scale(), &rect_of) };
-            r.filter(|r| !own && !refused && r.contains(p)).map(|r| (k, r))
-        })
+            let hidden = nodekit::hidden(groups, k);
+            let r = if g.collapsed { self.box_rect(g) } else { nodekit::frame_rect(groups, k, self.frame_scale(), &rect_of) };
+            r.filter(|r| !own && !refused && !hidden && r.contains(p)).map(|r| (k, r))
+        });
+        over.min_by(|a, b| a.1.area().total_cmp(&b.1.area()))
     }
 
     /// Ends a drag: what was held joins the group it is let go over, and leaves the one it is let go outside of.
@@ -166,11 +174,14 @@ impl Paint {
     /// Whether a group's title or box takes the pointer at `p`.
     pub(super) fn over_group(&self, p: Pos2) -> bool {
         let rect_of = |id| self.rect_of_member(id);
-        let takes = |g: &NodeGroup| {
-            let rect = if g.collapsed { self.box_rect(g) } else { nodekit::frame_title(g, self.frame_scale(), &rect_of) };
+        let groups = &self.joined.links.groups;
+        let takes = |k: usize| {
+            let g = &groups[k];
+            let title = || nodekit::frame_title(groups, k, self.frame_scale(), &rect_of);
+            let rect = if g.collapsed { self.box_rect(g).filter(|_| !nodekit::hidden(groups, k)) } else { title() };
             rect.is_some_and(|r| r.contains(p))
         };
-        self.board.board_on && self.joined.links.groups.iter().any(takes)
+        self.board.board_on && (0..groups.len()).any(takes)
     }
 
     /// The frames, under the canvases.
@@ -183,11 +194,12 @@ impl Paint {
         let (area, scale) = (self.view.canvas_rect, self.frame_scale());
         // Again over the canvases, so a title that takes the pointer is never hidden.
         let painter = ui.painter_at(area);
-        for g in &self.joined.links.groups {
+        let all = &self.joined.links.groups;
+        for k in 0..all.len() {
             let rect_of = |id| self.rect_of_member(id);
-            if let Some(t) = nodekit::frame_title(g, scale, &rect_of) {
-                painter.rect_filled(t, 6.0 * scale, theme::DOCK.lerp_to_gamma(theme::TEXT_MUTED, 0.25));
-                nodekit::draw_title(&painter, g, scale, &rect_of);
+            if let Some(t) = nodekit::frame_title(all, k, scale, &rect_of) {
+                painter.rect_filled(t.shrink(2.0 * scale), 12.0 * scale, theme::DOCK);
+                nodekit::draw_title(&painter, all, k, scale, &rect_of);
             }
         }
         let mut groups = self.joined.links.groups.clone();
@@ -208,7 +220,9 @@ impl Paint {
         if let Some((members, by)) = frames.moves {
             let step = self.board_step(by);
             if step != [0, 0] {
-                self.move_nodes(&members, step);
+                self.take_hold(members.clone());
+                let nodes: Vec<u32> = members.iter().copied().filter(|m| m & CANVAS == 0).collect();
+                self.move_nodes(&nodes, step);
                 for id in members.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS) {
                     if let Some(p) = self.board.board_pos.get(&id) {
                         self.move_canvas(id, [p[0] + step[0], p[1] + step[1]], self.canvases.cur);
@@ -216,13 +230,14 @@ impl Paint {
                 }
             }
         }
-        for g in self.joined.links.groups.clone() {
-            if g.collapsed {
+        let groups = self.joined.links.groups.clone();
+        for (k, g) in groups.iter().enumerate() {
+            if g.collapsed && !nodekit::hidden(&groups, k) {
                 // Nodes out of sight are picked all together or not at all, so none is deleted or moved unseen.
                 if !g.members.iter().all(|m| self.board.sel.nodes.set.contains(m)) {
                     self.board.sel.nodes.set.retain(|m| !g.members.contains(m));
                 }
-                self.box_ui(ui, &g);
+                self.box_ui(ui, g);
             }
         }
     }
