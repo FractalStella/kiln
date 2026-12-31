@@ -3,7 +3,6 @@
 use super::*;
 use std::time::{Duration, Instant};
 
-const SIDE: f32 = 2048.0;
 
 /// Kiln with Paint on a 2048 px canvas of 8 layers, its data in a folder of its own.
 struct Desk {
