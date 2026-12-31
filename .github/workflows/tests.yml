@@ -92,7 +92,7 @@ jobs:
           build branch
           git checkout --detach origin/release
           # The branch's own timer on both sides, so a new measurement has a before too.
-          git checkout "$GITHUB_SHA" -- tests/unit/app/shell/dogfood/freezes.rs
+          git checkout "$GITHUB_SHA" -- tests/unit/app/shell/dogfood/freezes.rs src/modules/paint/tabs/paint/harness.rs
           build release
       - name: Measure
         run: |
@@ -100,6 +100,16 @@ jobs:
             for side in release branch; do
               echo "== $side, round $round"
               env -u WAYLAND_DISPLAY -u DISPLAY "/tmp/speed_$side" paint_frame_speed paint_freezes --ignored --nocapture --test-threads=1
+            done
+          done
+      - name: Measure ten canvases on a small computer (2 cores, 3 GB)
+        run: |
+          for round in 1 2; do
+            for side in release branch; do
+              echo "== small, $side, round $round"
+              sudo -E systemd-run --scope --quiet --uid="$(id -u)" -p MemoryMax=3G \
+                env -u WAYLAND_DISPLAY -u DISPLAY KILN_MEMORY_MB=3072 taskset -c 0,1 \
+                "/tmp/speed_$side" paint_many_canvases --ignored --nocapture --test-threads=1 || echo "== small, $side: ended with $?"
             done
           done
 
