@@ -107,7 +107,7 @@ impl Paint {
         // With grain: flat colour packs much faster than a drawing does.
         let grain = |i: u32| (i.wrapping_mul(2_654_435_761) >> 28) as u8;
         for _ in 1..layers {
-            let px = (0..n * n).flat_map(|i| [30 + grain(i), 60 + grain(i + 1), 90, 60 + grain(i / 7)]).collect();
+            let px = (0..(n * n) as u32).flat_map(|i| [30 + grain(i), 60 + grain(i + 1), 90, 60 + grain(i / 7)]).collect();
             doc.stack.add(&mut doc.buf, Some(px), None);
         }
         self.select_tool(Tool::Brush);
