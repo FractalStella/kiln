@@ -85,13 +85,7 @@ fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
     let mut links = super::super::links::Links::default();
     let id = links.add_node(Kind::Palette, [0, 0], 240);
     let before = links.clone();
-    links.groups.push(crate::ui::nodekit::NodeGroup {
-        name: "Colours".into(),
-        members: vec![id],
-        collapsed: false,
-        colour: None,
-        home: None,
-    });
+    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id], ..Default::default() });
     links.node_mut(id).unwrap().folded = true;
     let (was, now) = before.change(&links).unwrap();
 
@@ -128,8 +122,9 @@ fn a_collapsed_group_shows_only_the_wires_that_leave_it() {
     paint.joined.links.groups = groups;
 
     let dots = paint.box_dots(&paint.joined.links.groups[0]);
-    assert_eq!(dots.len(), 1, "the wire between the two is not shown");
-    assert!(dots[0].way.goes_out() && dots[0].end == End::Node(second));
+    let ends: Vec<_> = dots.iter().map(|d| (d.end, d.way.goes_out(), d.wire)).collect();
+    // The wire between the two is not shown; what the first takes is, though nothing is wired to it yet.
+    assert_eq!(ends, [(End::Node(second), true, None), (End::Node(first), false, None)]);
     paint.place_dots();
     let [inner, outer] = [paint.joined.links.arrows[0], paint.joined.links.arrows[1]];
     assert!(paint.dots_of(&inner).is_none() && paint.dots_of(&outer).is_some());

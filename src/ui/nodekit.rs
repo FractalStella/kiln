@@ -21,6 +21,26 @@ pub struct NodeGroup {
     /// group is kept until it is deleted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<[i32; 4]>,
+    /// The settings of its nodes that its box shows too, in their order there. Those of a node that left it are passed over.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shown: Vec<Shown>,
+}
+
+/// A setting of a node that the collapsed group round it shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shown {
+    pub node: u32,
+    pub set: Setting,
+}
+
+/// Which setting of a node.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Setting {
+    /// By its place among the node's settings.
+    Nth(u8),
+    /// By its key in the form of the node's filter or correction, which stays when its words change.
+    Key(String),
 }
 
 impl NodeGroup {
@@ -78,7 +98,7 @@ fn next_group(groups: &[NodeGroup], members: Vec<u32>, home: Option<[i32; 4]>) -
     let colours = crate::theme::GROUPS.len() as u8;
     let used = |c: u8| groups.iter().enumerate().any(|(i, g)| g.colour.unwrap_or(i as u8 % colours) == c);
     let colour = Some((0..colours).find(|c| !used(*c)).unwrap_or(groups.len() as u8 % colours));
-    NodeGroup { name: format!("Group {}", groups.len() + 1), members, collapsed: false, colour, home }
+    NodeGroup { name: format!("Group {}", groups.len() + 1), members, collapsed: false, colour, home, shown: vec![] }
 }
 
 /// A group with nothing in it yet, standing at `home`; its place in the list. `number` is one no group has had, so that
@@ -86,6 +106,16 @@ fn next_group(groups: &[NodeGroup], members: Vec<u32>, home: Option<[i32; 4]>) -
 pub fn add_empty(groups: &mut Vec<NodeGroup>, number: u32, home: [i32; 4]) -> usize {
     groups.push(next_group(groups, vec![SLOT | number], Some(home)));
     groups.len() - 1
+}
+
+/// Makes the group at `k` one that stays at `home` when it loses the last thing in it, as one made empty does. `number`
+/// is as for `add_empty`.
+pub fn make_lasting(groups: &mut [NodeGroup], k: usize, number: u32, home: [i32; 4]) {
+    let round: Vec<usize> = (0..groups.len()).filter(|&o| o == k || inside(groups, k, o)).collect();
+    for o in round {
+        groups[o].members.push(SLOT | number);
+    }
+    groups[k].home = Some(home);
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -165,6 +195,7 @@ pub fn group(groups: &mut Vec<NodeGroup>, members: &BTreeSet<u32>) -> Option<usi
 pub fn forget_member(groups: &mut Vec<NodeGroup>, id: u32) {
     for g in groups.iter_mut() {
         g.members.retain(|m| *m != id);
+        g.shown.retain(|s| s.node != id);
     }
     groups.retain(NodeGroup::stays);
 }

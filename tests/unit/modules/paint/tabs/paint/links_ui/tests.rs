@@ -372,7 +372,7 @@ fn shots_paint_story() {
 }
 
 /// Draws Paint and gives the nodes' workers time, so the pictures show what they made.
-fn drawn(paint: &mut Paint, ui: &mut egui::Ui, cx: &mut TabCtx) {
+pub(in crate::modules::paint::tabs::paint) fn drawn(paint: &mut Paint, ui: &mut egui::Ui, cx: &mut TabCtx) {
     paint.ui(ui, cx);
     std::thread::sleep(std::time::Duration::from_millis(250));
 }
