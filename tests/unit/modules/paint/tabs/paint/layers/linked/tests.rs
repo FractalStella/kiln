@@ -86,3 +86,29 @@ fn a_guide_is_seen_and_does_not_leave_the_canvas() {
     s.let_go(s.active);
     assert!(s.flat(&b).iter().all(|v| *v == 255), "nor without its wire");
 }
+
+#[test]
+fn an_unplugged_layer_goes_even_when_it_is_the_only_one() {
+    let (mut s, mut b) = Stack::with_background(8, 8, vec![255; 8 * 8 * 4]);
+    s.resync();
+    let l = linked((4, 4));
+    let px = l.picture(&picture(4), (4, 4), (8, 8));
+    s.add_linked(&mut b, l, "Boat", px);
+    let boat = s.list[s.active].uid;
+    let others: Vec<u32> = s.list.iter().map(|l| l.uid).filter(|uid| *uid != boat).collect();
+    let steps = s.steps().0.len();
+    s.unplug(&mut b, boat);
+    let left: Vec<u32> = s.list.iter().map(|l| l.uid).collect();
+    assert_eq!((left, s.steps().0.len()), (others.clone(), steps + 1));
+    s.undo(&mut b);
+    assert!(s.list.iter().any(|l| l.uid == boat && l.linked.is_some()), "one step brings back both");
+    s.remove_many(&mut b, &others);
+    s.track(true);
+    let steps = s.steps().0.len();
+    s.unplug(&mut b, boat);
+    assert!(s.list.len() == 1 && s.list[0].linked.is_none());
+    assert_eq!(s.seen(&b, 2, 2), [0; 4], "an empty layer is left");
+    assert_eq!(s.steps().0.len(), steps + 1);
+    s.undo(&mut b);
+    assert!(s.list.len() == 1 && s.list[0].uid == boat, "and one step takes it back");
+}

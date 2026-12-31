@@ -55,15 +55,13 @@ pub fn animation_names(path: &Path) -> Vec<String> {
 /// The JSON that says what is in a model file. The points and pictures after it in a .glb are left unread.
 fn description(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
-    // A .glb starts with 12 bytes about the file, then the length and the kind of its first part, 4 bytes each.
     let mut head = [0u8; 20];
     let mut file = std::fs::File::open(path).ok()?;
-    if file.read_exact(&mut head).is_err() || !head.starts_with(b"glTF") {
+    let Some(length) = file.read_exact(&mut head).ok().and_then(|()| crate::formats::glb::json_length(&head)) else {
         return std::fs::read(path).ok();
-    }
-    let length = u32::from_le_bytes([head[12], head[13], head[14], head[15]]);
+    };
     let mut json = vec![];
-    file.take(length.into()).read_to_end(&mut json).ok()?;
+    file.take(length as u64).read_to_end(&mut json).ok()?;
     Some(json)
 }
 
@@ -111,7 +109,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     for b in doc.buffers() {
         bufs.push(match b.source() {
             gltf::buffer::Source::Bin => g.blob.clone().ok_or_else(|| anyhow!("missing BIN chunk"))?,
-            gltf::buffer::Source::Uri(u) => crate::gfx::scene3d::import::load_uri(u, base)?,
+            gltf::buffer::Source::Uri(u) => crate::formats::glb::load_uri(u, base)?,
         });
     }
     let n = doc.nodes().len();
@@ -171,7 +169,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
                                 .get(view.buffer().index())
                                 .and_then(|b| b.get(view.offset()..view.offset() + view.length()))
                                 .map(|s| s.to_vec()),
-                            gltf::image::Source::Uri { uri, .. } => crate::gfx::scene3d::import::load_uri(uri, base).ok(),
+                            gltf::image::Source::Uri { uri, .. } => crate::formats::glb::load_uri(uri, base).ok(),
                         }?;
                         let r = crate::imgfmt::load(&data).ok()?.to_rgba8();
                         Some((r.width(), r.height(), r.into_raw()))
