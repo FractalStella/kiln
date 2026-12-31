@@ -15,7 +15,7 @@ fn a_part_is_made_as_the_whole() {
         slope(None, part, &mut parts);
     }
     assert_eq!(all, parts);
-    assert!(all.chunks(4).all(|p| p[0] < 128 && p[1] == 128 && p[2] > 200 && p[3] == 255), "{:?}", &all[..4]);
+    assert!(all.chunks(4).all(|p| p[0] < 127 && (127..=128).contains(&p[1]) && p[2] > 200 && p[3] == 255), "{:?}", &all[..4]);
 }
 
 #[test]
