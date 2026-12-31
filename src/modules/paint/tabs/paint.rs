@@ -299,8 +299,10 @@ enum ResizeMode {
 enum Dialog {
     /// Paint's own settings (`settings_page`).
     Settings,
-    /// The current canvas's timelapse (`timelapse_window`).
-    Timelapse,
+    /// The current canvas's name, size and timelapse (`canvas_settings`). `name` is the text typed for that canvas.
+    CanvasSettings {
+        name: Option<(u32, String)>,
+    },
     /// Make a palette from the canvas's colours.
     Extract,
     New(Box<new_texture::Form>),

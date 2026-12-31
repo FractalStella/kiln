@@ -26,6 +26,10 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
     });
 }
 
+/// The Canvas settings window: its settings beside the timelapse's picture.
+const SETTINGS_W: f32 = 820.0;
+const SETTINGS_COLUMN: f32 = 300.0;
+
 /// The Resize window's quick sizes, in percent of the canvas.
 const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
 /// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads. When the other
@@ -112,11 +116,23 @@ impl Paint {
                     next = Some(Dialog::Settings);
                 }
             }
-            Dialog::Timelapse => {
+            Dialog::CanvasSettings { mut name } => {
                 let Some(d) = doc.as_ref() else { return };
-                let form = dialog::Dialog::new("Timelapse").main("Done").cancel("").wide();
-                if form.show(ctx, |ui, _| self.timelapse_window(ui, d.id, cx)).waiting() {
-                    next = Some(Dialog::Timelapse);
+                let real = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
+                if name.as_ref().is_none_or(|(id, _)| *id != d.id) {
+                    name = Some((d.id, real.clone()));
+                }
+                let Some((id, mut typed)) = name else { return };
+                let mut named = false;
+                let form = dialog::Dialog::new("Canvas settings").main("Done").cancel("").width(SETTINGS_W);
+                let answer = form.show(ctx, |ui, _| named = self.canvas_settings(ui, d, cx, &mut typed));
+                // The name is taken when the field is left, or with the window.
+                if (named || !answer.waiting()) && typed != real {
+                    super::gallery::rename(cx, id, &typed);
+                    typed = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::CanvasSettings { name: Some((id, typed)) });
                 } else {
                     self.lapse.replay = None;
                 }
@@ -360,3 +376,31 @@ fn name_icon(ui: &mut egui::Ui) {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/dialogs/tests.rs"]
 mod tests;
+
+impl Paint {
+    /// Name, size and timelapse on the left; the replay and its export on the right. Gives whether the name field was
+    /// left.
+    fn canvas_settings(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx, name: &mut String) -> bool {
+        let mut named = false;
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(SETTINGS_COLUMN);
+                crate::theme::section(ui, "Canvas");
+                crate::theme::kit::form_row(ui, "Name", "", |ui| {
+                    named = ui.add(crate::theme::kit::TextEdit::singleline(name)).lost_focus();
+                });
+                crate::theme::kit::form_row(ui, "Size", "", |ui| {
+                    ui.label(format!("{} × {} px", d.buf.w, d.buf.h));
+                });
+                crate::theme::section(ui, "Timelapse");
+                self.timelapse_record(ui, d.id);
+                self.timelapse_others(ui, d.id, cx);
+            });
+            ui.vertical(|ui| {
+                self.timelapse_player(ui, d.id);
+                self.timelapse_exports(ui, d.id, cx);
+            });
+        });
+        named
+    }
+}
