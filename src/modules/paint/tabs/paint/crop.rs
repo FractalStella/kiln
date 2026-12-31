@@ -2,8 +2,9 @@
 //! shaded. Apply (Enter) in the tool bar cuts every layer to it, Cancel (Esc) drops it. Also Trim, which cuts to what
 //! is drawn. Both go through `crop_to`, like Crop to selection.
 use super::cursor::Look;
-use super::transform::{HANDLES, handle_box};
+use super::transform::HANDLES;
 use super::*;
+use crate::ui::canvas2d::handle_box;
 
 /// How close to a handle, on screen, a press takes it.
 const GRAB: f32 = 14.0;

@@ -140,7 +140,8 @@ impl<'a> Fold<'a> {
         self.plain = true;
         self
     }
-    /// Scrolls what a click opened into view, for a fold near the foot of a long page.
+    /// Scrolls what a click opened into view, for a fold near the foot of a long page. With only the heading (`head`,
+    /// `head_with`), the heading goes to the top.
     pub fn reveal(mut self) -> Self {
         self.reveal = true;
         self
@@ -216,15 +217,24 @@ impl<'a> Fold<'a> {
 
     /// Only the heading. True while it is open: the caller draws the body.
     pub fn head(self, ui: &mut Ui) -> bool {
-        self.header(ui).0.is_open()
+        self.only_header(ui).0
+    }
+
+    fn only_header(self, ui: &mut Ui) -> (bool, Response) {
+        let reveal = self.reveal;
+        let (state, resp) = self.header(ui);
+        if reveal && resp.clicked() && state.is_open() {
+            resp.scroll_to_me(Some(Align::TOP));
+        }
+        (state.is_open(), resp)
     }
 
     /// `head` with what `add` draws, from the right, over the end of the heading. The title keeps the rest.
     pub fn head_with(self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> bool {
         let width = heading_width(ui) * HEAD_END_PART;
-        let (state, resp) = self.room_right(width).header(ui);
+        let (open, resp) = self.room_right(width).only_header(ui);
         add(&mut heading_end(ui, resp.rect, width));
-        state.is_open()
+        open
     }
 
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> FoldResponse<R> {

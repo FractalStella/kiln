@@ -1,5 +1,5 @@
 use super::View2D;
-use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
+use eframe::egui::{Color32, CursorIcon, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub fn checker(p: &Painter, area: Rect, cell: f32) {
     checker_with(p, area, cell, crate::theme::SELECTED, crate::theme::SELECTED);
@@ -23,6 +23,17 @@ pub fn checker_with(p: &Painter, area: Rect, cell: f32, a: Color32, b: Color32) 
     }
 }
 
+/// Where a brush that copies takes its paint from: a ring with a cross.
+pub fn source_mark(p: &Painter, centre: Pos2, radius: f32) {
+    let r = radius.max(5.0);
+    let (across, down) = (vec2(r, 0.0) * 0.5, vec2(0.0, r) * 0.5);
+    for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, crate::theme::ACCENT)] {
+        p.circle_stroke(centre, r, Stroke::new(w, c));
+        p.line_segment([centre - across, centre + across], Stroke::new(w, c));
+        p.line_segment([centre - down, centre + down], Stroke::new(w, c));
+    }
+}
+
 pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, stroke: Stroke) {
     for x in 0..=cols {
         let px = area.left() + x as f32 * step;
@@ -32,6 +43,18 @@ pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, strok
         let py = area.top() + y as f32 * step;
         p.line_segment([pos2(area.left(), py), pos2(area.right(), py)], stroke);
     }
+}
+/// The pointer over a handle that resizes along `angle`, in radians.
+pub fn resize_cursor(angle: f32) -> CursorIcon {
+    let eighths = (angle / std::f32::consts::FRAC_PI_4).round() as i32;
+    [CursorIcon::ResizeHorizontal, CursorIcon::ResizeNwSe, CursorIcon::ResizeVertical, CursorIcon::ResizeNeSw]
+        [eighths.rem_euclid(4) as usize]
+}
+/// A square handle of a box, centred on `c`.
+pub fn handle_box(p: &Painter, c: Pos2) {
+    let r = Rect::from_center_size(c, Vec2::splat(14.0));
+    p.rect_filled(r, 2.0, crate::theme::TEXT);
+    p.rect_stroke(r, 2.0, Stroke::new(2.0, crate::theme::ACCENT), eframe::egui::StrokeKind::Outside);
 }
 
 pub fn marquee(p: &Painter, a: Pos2, b: Pos2, color: Color32) {

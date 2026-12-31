@@ -21,6 +21,8 @@ enum Tile {
     Menu(&'static str, &'static str, &'static [keys::Line]),
 }
 use Tile::{Do, Menu};
+/// In how many ways the strip of the Texture area is drawn: with all its groups, and without the last one to three.
+const PAINT_FOLDS: usize = 4;
 /// In groups; in a narrow window the last ones go into a menu.
 const EDIT_TOOLS: &[&[Tile]] = &[
     &[Do("extrude"), Do("inset"), Do("bevel"), Do("loop_cut"), Do("knife")],
@@ -181,15 +183,18 @@ impl Modelling {
         kit::segmented_icons(ui, &mut self.view.look, &looks);
         theme::icon_toggle(ui, &mut self.texture.shows_lines, "wire", "Lines of the UV map over the flat picture");
         let tip = keys::TEXTURE.tip("Paint both sides: a stroke shows mirrored on X of the selected object", "paint_mirror");
-        theme::icon_toggle(ui, &mut self.texture.mirror, "mirror", &tip);
+        let mut is_on = self.texture.mirror;
+        if theme::icon_toggle(ui, &mut is_on, "mirror", &tip).changed() {
+            self.run_named("paint_mirror");
+        }
     }
 
     /// The tools, each with its name.
     pub(super) fn strip(&mut self, ui: &mut egui::Ui) {
         if self.is_texturing() {
             theme::tool_strip(ui, "modelling_strip", |ui| {
-                theme::folding_bar(ui, "modelling_paint_strip", (), STRIP_HEIGHT, 1, |ui, end, _| match end {
-                    theme::End::Left => self.paint_tiles(ui),
+                theme::folding_bar(ui, "modelling_paint_strip", (), STRIP_HEIGHT, PAINT_FOLDS, |ui, end, fold| match end {
+                    theme::End::Left => self.paint_tiles(ui, fold),
                     theme::End::Right => self.paint_colours(ui),
                 });
             });
@@ -330,7 +335,7 @@ impl Modelling {
                     Mode::Edit => "Edit mode",
                 };
                 theme::fact(ui, "mode", now);
-                if let Some(words) = self.held_words() {
+                if let Some(words) = self.held_words().or_else(|| self.placing_words()) {
                     theme::message(ui, &words, theme::TEXT);
                 } else if let Some(why) = self.refused {
                     theme::message(ui, why, theme::WARNING);

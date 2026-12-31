@@ -3,12 +3,12 @@ use super::super::{Modelling, docks, keys};
 use super::{Does, WIDTHS, map_ink, map_tip};
 use crate::{
     gfx::{
-        brush::{kiln, library, live::Paints, model::Brush, settings::key},
+        brush::{kiln, library, model::Brush, settings::key},
         picture::{
+            gradient,
             layers::{Layer, LayerKind},
             maps::{Map, Painting},
             panel,
-            soft::Stroke,
         },
     },
     theme::{self, kit, size},
@@ -171,10 +171,12 @@ impl Modelling {
                         let name = t.brushes[at].name.clone();
                         menu::field(ui, &name, |ui| {
                             if t.library.as_ref().is_none_or(|(as_of, _)| *as_of != library::revision()) {
-                                t.library = Some((library::revision(), paint_brushes()));
+                                let own = library::list().into_iter().map(|(_, b)| b);
+                                t.library = Some((library::revision(), own.chain(kiln::builtins().iter().cloned()).collect()));
                             }
-                            let brushes = t.library.as_ref().map(|(_, all)| all.as_slice()).unwrap_or_default();
-                            if let Some(new) = pick_brush(ui, brushes) {
+                            let all = t.library.iter().flat_map(|(_, all)| all);
+                            let brushes: Vec<&Brush> = all.filter(|b| t.does.takes(b)).collect();
+                            if let Some(new) = pick_brush(ui, &brushes) {
                                 let width = t.brushes[at].vals.num(key::SIZE);
                                 t.brushes[at] = new;
                                 t.brushes[at].vals.set(key::SIZE, width);
@@ -193,6 +195,24 @@ impl Modelling {
                             vals.set(id, now);
                         }
                     }
+                    if t.does == Does::Clone {
+                        docks::note(ui, "Alt+click what to copy");
+                    }
+                } else if t.does.outline().is_some() {
+                    kit::prop_row(ui, "Filled", "Filled in, or only the line around the shape", |ui| {
+                        theme::named(ui.add(kit::Checkbox::without_text(&mut t.is_filled)), "Filled");
+                    });
+                    let slider = theme::slider(&mut t.outline, WIDTHS).max_decimals(0).suffix(" px");
+                    let help = "On the screen: come closer for a finer line";
+                    theme::enabled_group(ui, !t.is_filled, "Untick Filled for a line", |ui| {
+                        kit::slider_row(ui, "Line width", help, false, slider);
+                    });
+                } else if matches!(t.does, Does::Text | Does::Decal) {
+                    t.placing_rows(ui);
+                } else if t.does == Does::Gradient {
+                    kit::prop_row(ui, "Ends", "", |ui| theme::segmented_icons(ui, &mut t.blend.fade, &gradient::PRESETS));
+                    kit::prop_row(ui, "Shape", "", |ui| theme::segmented_icons(ui, &mut t.blend.shape, &gradient::SHAPES));
+                    docks::note(ui, "Drag over an object: all of it that lies on this sheet gets the gradient");
                 } else if t.does == Does::Fill {
                     docks::note(ui, "Click an object to fill all of it that lies on this sheet");
                 } else {
@@ -201,7 +221,12 @@ impl Modelling {
                 ui.add_space(size::GAP_M);
                 let title = if t.does == Does::Erase { "Takes away" } else { "Lays down" };
                 theme::section_title(ui, title);
-                theme::enabled_group(ui, t.does != Does::Pick, "Pick colour lays nothing down", |ui| {
+                let why_not = if t.does == Does::Pick {
+                    Some("Pick colour lays nothing down")
+                } else {
+                    t.works_on_paint().then_some("This brush works on the paint that is there, and leaves the maps alone")
+                };
+                theme::enabled_group(ui, why_not.is_none(), why_not.unwrap_or_default(), |ui| {
                     let shows_value = t.does != Does::Erase;
                     let tick = |ui: &mut egui::Ui, on: &mut bool, name| theme::named(ui.add(kit::Checkbox::without_text(on)), name);
                     let help = "The first of the two colours beside the tools";
@@ -223,16 +248,10 @@ impl Modelling {
     }
 }
 
-/// The brushes that paint with the colours here: those that take up what is under them need Paint.
-fn paint_brushes() -> Vec<Brush> {
-    let own = library::list().into_iter().map(|(_, b)| b);
-    let all = own.chain(kiln::builtins().iter().cloned());
-    all.filter(|b| Paints::of(b) == Paints::Colour && !Stroke::wants_flat(b)).collect()
-}
-fn pick_brush(ui: &mut egui::Ui, brushes: &[Brush]) -> Option<Brush> {
+fn pick_brush(ui: &mut egui::Ui, brushes: &[&Brush]) -> Option<Brush> {
     let names: Vec<&str> = brushes.iter().map(|b| b.name.as_str()).collect();
     match menu::find(ui, "Find a brush", "", &names, |ui, i| menu::item(ui, "", names[i]))? {
-        menu::Found::Row(i) => Some(brushes[i].clone()),
+        menu::Found::Row(i) => Some((*brushes[i]).clone()),
         menu::Found::Typed(_) => None,
     }
 }

@@ -229,7 +229,7 @@ impl Paint {
         // Gone at once, with Undo on the message and 30 days under Deleted.
         let corner = egui::Rect::from_min_size(r.right_top() - vec2(size::CONTROL, 0.0), egui::Vec2::splat(size::CONTROL));
         ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
-            if theme::icon_btn(ui, "close", &format!("Delete {}", s.name)).clicked() {
+            if theme::icon_btn(ui, "delete", &format!("Delete {}", s.name)).clicked() {
                 *act = Some(Act::Delete(s.id));
             }
         });
@@ -369,5 +369,6 @@ pub(super) fn rename(cx: &mut TabCtx, id: u32, typed: &str) {
 /// The heading of a part of the list: it folds the part, and `add` draws at its right end. Gives whether it is open.
 fn heading(ui: &mut egui::Ui, title: &str, count: usize, folded: bool, add: impl FnOnce(&mut egui::Ui)) -> bool {
     let fold = kit::Fold::new(format!("{title}  {count}")).id_salt(("paint_canvas_part", title)).default_open(!folded);
-    fold.head_with(ui, add)
+    // The list keeps its height, so what comes out may be below its edge.
+    fold.reveal().head_with(ui, add)
 }
