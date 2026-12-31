@@ -89,7 +89,7 @@ pub(super) const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 12] = [
+const MOUSE: [Action; 13] = [
     Action::gesture("size_drag", "Brush size (sideways) and opacity (up and down)", "Alt+right drag"),
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
@@ -102,6 +102,7 @@ const MOUSE: [Action; 12] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
     Action::new("board_more", "Pick more nodes or canvases on the artboards").mouse("Shift+click or Ctrl+click").not_in_palette(),
     Action::new("board_box", "Box pick on the artboards").mouse("Drag on the empty board with a painting tool").not_in_palette(),
+    Action::new("board_add", "Add a node or group on the artboards").mouse("Right-click the empty board").not_in_palette(),
 ];
 
 /// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).

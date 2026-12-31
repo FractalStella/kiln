@@ -48,7 +48,7 @@ pub(super) struct Joined {
     pub(super) writing: Option<u32>,
     /// The name of a File or Booklet node is being typed, which is one undo step.
     pub(super) naming: bool,
-    /// How high the settings of each node were when last drawn (node_form.rs).
+    /// How high the settings of each node (node_form.rs), or a note's words (nodes_ui.rs), were when last drawn.
     pub(super) forms: HashMap<u32, f32>,
     /// The linked layers (wires.rs).
     pub(super) fed: super::wires::Fed,
@@ -459,8 +459,7 @@ impl Paint {
         else {
             return;
         };
-        let on_canvas = self.board.board_rects.iter().any(|(_, r)| self.board_hit(*r, at));
-        if on_canvas || self.board_takes(at) || self.drag.is_some() || self.dialog.is_some() {
+        if !self.board.board_on || !self.off_paper(at) || self.board_takes(at) || self.drag.is_some() || self.dialog.is_some() {
             return;
         }
         let place = Some(self.board_point(at));
@@ -655,10 +654,14 @@ impl Paint {
         let outside = was_ready
             && pressed.is_some_and(|p| !shown.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l.order < egui::Order::Foreground));
         if let Some(offer) = node {
-            match (held, place) {
-                (Some(held), _) => self.add_node(offer, held, place),
-                (None, Some(place)) => self.add_loose_node(offer, place),
-                (None, None) => {}
+            // Without a wire it is as wide as one made from the current canvas.
+            let id = match held {
+                Some(held) => self.add_node(offer, held, place),
+                None => place.map(|p| self.put_node(offer, p, (self.cur_board_rect().width() * NODE_PART).round().max(1.0))),
+            };
+            // Put down inside a group, it is in the group.
+            if let Some(id) = id.filter(|_| place.is_some()) {
+                self.join_group_at(id, at);
             }
         }
         if group && let Some(p) = place {
@@ -680,26 +683,26 @@ impl Paint {
         self.board.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
     }
 
-    /// A node with no wire, at `place` on the board, as wide as one made from the current canvas.
-    fn add_loose_node(&mut self, offer: &Offer, place: Pos2) {
-        let width = (self.cur_board_rect().width() * NODE_PART).round().max(1.0);
+    /// Puts the node of `offer` on the board at `at`, `width` wide; a note is opened for writing.
+    fn put_node(&mut self, offer: &Offer, at: Pos2, width: f32) -> u32 {
         let links = self.joined.edit();
-        let id = links.add_node(offer.kind(), [place.x as i32, place.y as i32], width as i32);
+        let id = links.add_node(offer.kind(), [at.x as i32, at.y as i32], width as i32);
         if let Some(n) = links.node_mut(id) {
             offer.set_up(n, self.col.c1);
         }
         if offer.kind() == Kind::Note {
             self.joined.writing = Some(id);
         }
+        id
     }
 
-    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) {
+    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) -> Option<u32> {
         let from = held.end;
         let beside = match from {
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
         };
-        let Some(beside) = beside else { return };
+        let beside = beside?;
         let width = if matches!(from, End::Canvas(_)) { (beside.width() * NODE_PART).round() } else { beside.width() }.max(1.0);
         // From a click it stands under its canvas, after the nodes that are there.
         let at = place.unwrap_or_else(|| {
@@ -710,19 +713,12 @@ impl Paint {
             }
             r.min
         });
-        let links = self.joined.edit();
-        let id = links.add_node(offer.kind(), [at.x as i32, at.y as i32], width as i32);
-        if let Some(n) = links.node_mut(id) {
-            offer.set_up(n, self.col.c1);
-        }
+        let id = self.put_node(offer, at, width);
         // The menu offers only kinds that can be joined, and those that make a picture of nothing.
         match self.wire_to(held, End::Node(id), None) {
             Ok(new) if new.into == Dot::Palette => self.joined.wanted.push(Want::Link(new)),
             Ok(new) => _ = self.joined.edit().join(new),
             Err(_) => {}
-        }
-        if offer.kind() == Kind::Note {
-            self.joined.writing = Some(id);
         }
         // Made from a click it may be out of sight: the view slides to it and keeps its zoom (QA-0287).
         if place.is_none()
@@ -731,6 +727,7 @@ impl Paint {
             let to = into_view(self.node_rect(n), self.view.canvas_rect);
             self.view.pan += to;
         }
+        Some(id)
     }
 
     /// Does what the menus of this frame asked for, which takes the project's canvases.

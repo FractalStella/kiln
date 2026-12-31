@@ -89,13 +89,16 @@ impl Paint {
     /// board well off every canvas. The other tools (Move, selections, shapes) keep their drags that start off the paper.
     pub(super) fn band_starts(&self, p: Pos2) -> bool {
         let paints = matches!(self.tool, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Fill | Tool::Flats | Tool::Pick);
-        self.board.board_on
-            && paints
-            && !self.board.board_rects.iter().any(|(_, r)| {
-                let v = self.turn(p - self.board_centre(*r), -self.view.rot);
-                let h = r.size() * self.view.zoom * 0.5 + Vec2::splat(OFF_PAPER);
-                v.x.abs() <= h.x && v.y.abs() <= h.y
-            })
+        self.board.board_on && paints && self.off_paper(p)
+    }
+
+    /// Whether `p` is further from every canvas of the board than a stroke reaches in from.
+    pub(super) fn off_paper(&self, p: Pos2) -> bool {
+        !self.board.board_rects.iter().any(|(_, r)| {
+            let v = self.turn(p - self.board_centre(*r), -self.view.rot);
+            let h = r.size() * self.view.zoom * 0.5 + Vec2::splat(OFF_PAPER);
+            v.x.abs() <= h.x && v.y.abs() <= h.y
+        })
     }
 
     pub(super) fn begin_band(&mut self, from: Pos2, shift: bool) {

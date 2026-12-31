@@ -201,6 +201,15 @@ impl Paint {
         self.board.sel.drag.clear();
     }
 
+    /// Puts the new node `id` in the group whose frame or box is under `at` on screen, if any.
+    pub(super) fn join_group_at(&mut self, id: u32, at: Pos2) {
+        let Some((target, _)) = self.drop_target(at) else { return };
+        let mut groups = self.joined.links.groups.clone();
+        if nodekit::drop_into(&mut groups, &[id].into(), Some(target), false) {
+            self.joined.edit().groups = groups;
+        }
+    }
+
     /// An outline round the group that would take what is dragged.
     pub(super) fn draw_drop_target(&self, painter: &egui::Painter, at: Option<Pos2>) {
         if self.board.sel.drag.is_empty() {
