@@ -332,12 +332,15 @@ pub struct Job {
     pub wired: Vec<usize>,
     /// The colours Flat colours found the last time.
     pub had: Vec<[u8; 3]>,
+    /// And where their strokes were.
+    pub marks: flats::Marks,
 }
 
 /// The colours of Flat colours: those its dots stand for, in order, and those in its picture now.
 pub struct Inks {
     pub table: Vec<[u8; 3]>,
     pub found: Vec<[u8; 3]>,
+    pub marks: flats::Marks,
 }
 
 pub type Shares = Vec<([u8; 3], f32)>;
@@ -532,7 +535,12 @@ impl Nodes {
             }
         }
         job.read = self.read.get(&id).cloned();
-        job.had = self.inks.get(&id).map_or_else(Vec::new, |i| i.found.clone());
+        if let Some(inks) = self.inks.get(&id) {
+            // The node of this job was read before the last answer came in, while a colour is dragged, so its own list
+            // may be one behind.
+            job.node.kept.clone_from(&inks.table);
+            (job.had, job.marks) = (inks.found.clone(), inks.marks.clone());
+        }
         self.working.insert(id, (asked, Some(background::start(move || job.run())), Instant::now()));
     }
     /// Lets go of what nodes that are gone showed.

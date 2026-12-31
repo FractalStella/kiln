@@ -84,10 +84,12 @@ impl Job {
             Kind::Flats => {
                 let (lines, hints) = (self.picture(0)?, self.picture(1)?);
                 let rev = self.inputs.iter().find(|(dot, _)| *dot == Dot::nth(0)).map_or(0, |(_, v)| v.rev);
-                let (img, read, found) = flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
+                let flats::Flat { img, read, found, strokes } =
+                    flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
                 let wired = |n: usize| self.wired.contains(&(n + 1));
                 let held = |n: usize| wired(n) || node.held >> n & 1 == 1;
-                let table = flats::slots(&node.kept, &self.had, &found, held);
+                let table = flats::slots(&node.kept, &self.had, &found, &self.marks.now(&strokes, &found), held);
+                let marks = self.marks.read(&table, &strokes, &found);
                 // A picture only for the colours that are wired, as each takes as much memory as the whole.
                 let part = |(n, c): (usize, &[u8; 3])| {
                     let name = format!("{} {}", lines.name, rgb_hex(*c));
@@ -96,7 +98,7 @@ impl Job {
                 let parts: Vec<Option<Value>> = table.iter().enumerate().map(part).collect();
                 let mut worked = picture(lines.made(img));
                 worked.outs.extend(parts);
-                Worked { read: Some(read), inks: Some(Inks { table, found }), ..worked }
+                Worked { read: Some(read), inks: Some(Inks { table, found, marks }), ..worked }
             }
             Kind::Sheet => {
                 let sprites = self.inputs_of(0).flat_map(|v| match v {

@@ -152,7 +152,7 @@ fn a_guide_is_passed_on_to_nothing() {
 }
 
 #[test]
-fn a_cut_wire_leaves_the_picture_and_undo_brings_it_back() {
+fn a_cut_wire_takes_its_layer_and_undo_brings_both_back() {
     let (mut b, ids) = Bench::new(&[RED, WHITE]);
     b.wire(ids[0], ids[1]);
     let Dot::Layer(uid) = b.paint.joined.links.arrows[0].into else { panic!("a wire into a canvas goes to a layer") };
@@ -160,9 +160,9 @@ fn a_cut_wire_leaves_the_picture_and_undo_brings_it_back() {
     b.paint.unwire(&cx, &mut None, ids[1], Dot::Layer(uid));
     b.frames(1);
     assert!(b.paint.joined.links.arrows.is_empty());
-    assert!(b.kind(ids[1]) == LayerKind::Pixels);
+    assert!(b.doc(ids[1]).stack.list.iter().all(|l| l.uid != uid && l.linked.is_none()));
     b.fill(ids[0], BLUE);
-    assert_eq!(b.seen(ids[1]), RED);
+    assert_eq!(b.seen(ids[1]), WHITE);
     let d = b.doc(ids[1]);
     d.stack.undo(&mut d.buf);
     b.frames(4);
