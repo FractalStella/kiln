@@ -32,17 +32,22 @@ impl Clay {
     /// The faces whose box touches the ball around one of the places, found quickly.
     fn faces_near(&self, places: &[Vec3], reach: f32) -> BTreeSet<u32> {
         let near = |at: &Vec3| self.tree.touching(*at - reach, *at + reach);
-        places.iter().flat_map(near).map(|t| self.tris[t as usize][3]).collect()
+        let found: BTreeSet<u32> = places.iter().flat_map(near).map(|t| self.tris[t as usize][3]).collect();
+        // The tree gives some that only lie next to those, and each dab would split them again.
+        let touches = touching(&self.mesh, places, reach);
+        found.into_iter().filter(touches).collect()
     }
 }
 fn faces_near(mesh: &Mesh, places: &[Vec3], reach: f32) -> BTreeSet<u32> {
-    let touches = |f: &u32| {
+    (0..mesh.face_count() as u32).into_par_iter().filter(touching(mesh, places, reach)).collect()
+}
+fn touching<'a>(mesh: &'a Mesh, places: &'a [Vec3], reach: f32) -> impl Fn(&u32) -> bool + Sync + Send + 'a {
+    move |f: &u32| {
         let corners = || mesh.face(*f).iter().map(|p| mesh.point(*p));
         let (low, high) = corners().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(p), b.max(p)));
         let is_near = |at: &Vec3| low.cmple(*at + reach).all() && high.cmpge(*at - reach).all();
         places.iter().any(is_near) && !mesh.is_hidden(Element::Face, *f)
-    };
-    (0..mesh.face_count() as u32).into_par_iter().filter(touches).collect()
+    }
 }
 /// One round: faces with long edges become triangles, or edges that share no face are halved, the longest first. With the
 /// ends of each edge that got a point, in the order of those. None when nothing is too long.

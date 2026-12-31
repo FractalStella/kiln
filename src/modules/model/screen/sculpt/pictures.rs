@@ -55,8 +55,10 @@ fn sheet(is_rough: bool) -> Mesh {
 /// The clay after a stroke.
 fn stroked(does: Does) -> Clay {
     use Kind::{ClayThumb, Cloth, Fill, Flatten, Mask, Nudge, Pinch, Relax, Scrape, Smooth, SnakeHook};
-    let is_rough =
-        matches!(does, Does::Dab(Smooth | Flatten | Scrape | Fill | Relax | Pinch | Nudge | ClayThumb) | Does::Pull(Pull::Thumb));
+    let is_rough = matches!(
+        does,
+        Does::Dab(Smooth | Flatten | Scrape | Fill | Relax | Pinch | Nudge | ClayThumb) | Does::Pull(Pull::Thumb | Pull::Twist)
+    );
     let mut clay = Clay::new(sheet(is_rough));
     let kind = match does {
         Does::Pull(pull) => {

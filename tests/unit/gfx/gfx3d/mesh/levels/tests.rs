@@ -116,9 +116,10 @@ fn hidden_faces_stay_hidden_at_another_level() {
     open.layer_mut(HIDDEN, "").fill(false);
     assert_eq!((count(&levels.show(&fine, 0).unwrap()), levels.level()), (1, 0));
     levels.show(&simple, 2).unwrap();
-    assert_eq!(count(&levels.show(&open, 0).unwrap()), 0);
+    let low = levels.show(&open, 0).unwrap();
+    assert_eq!(count(&low), 0);
     // Hidden or shown on the simple mesh while a finer level is there.
-    let shown = levels.show(&open, 2).unwrap();
+    let shown = levels.show(&low, 2).unwrap();
     let mut other = cube();
     other.layer_mut(HIDDEN, "")[..2].fill(true);
     let shown = levels.follow(&shown, &other).unwrap();
