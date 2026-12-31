@@ -331,8 +331,8 @@ fn a_project_stays_in_the_list_when_the_user_stays_in_it() {
 /// Opens the menu of the project at the top and picks its settings.
 fn from_the_top_bar(kiln: &mut Kiln, name: &str) {
     use egui_kittest::kittest::Queryable;
-    let all = kiln.harness.query_all_by_label(name).map(|node| node.rect());
-    let at = all.rfind(|rect| rect.top() < 40.0).expect("it is in the top bar").center();
+    let all: Vec<_> = kiln.harness.query_all_by_label(name).map(|node| node.rect()).collect();
+    let at = all.iter().rfind(|rect| rect.top() < 40.0).expect("it is in the top bar").center();
     common::button(kiln, at, PointerButton::Primary, true);
     common::button(kiln, at, PointerButton::Primary, false);
     steps(kiln);
