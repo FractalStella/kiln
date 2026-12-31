@@ -335,7 +335,9 @@ impl Content for Bodies<'_, '_, '_> {
         match panel {
             "fill" => layer.is_some_and(|l| l.fill.is_some() || l.correction.is_some()),
             "effects" => layer.is_some_and(|l| {
-                l.rulers.is_none() && l.correction.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid))
+                l.rulers.is_none()
+                    && l.correction.is_none()
+                    && (l.effects.any() || l.effects.wiggle.on || self.paint.docks.effects_for == Some(l.uid))
             }),
             _ => true,
         }

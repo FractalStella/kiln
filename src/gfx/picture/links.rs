@@ -315,6 +315,12 @@ impl Links {
         self.next_node = number + 1;
         nodekit::add_empty(&mut self.groups, number, home)
     }
+    /// Keeps the group at `k` where it is, `home`, when the last of its nodes goes.
+    pub fn keep_group(&mut self, k: usize, home: [i32; 4]) {
+        let number = self.next_node.max(1);
+        self.next_node = number + 1;
+        nodekit::make_lasting(&mut self.groups, k, number, home);
+    }
     pub fn remove_node(&mut self, id: u32) {
         self.nodes.retain(|n| n.id != id);
         self.arrows.retain(|a| a.from != End::Node(id) && a.to != End::Node(id));
@@ -378,6 +384,7 @@ impl Links {
                     self.nodes.iter().any(|n| n.id == *m)
                 }
             });
+            g.shown.retain(|s| g.members.contains(&s.node));
         }
         self.groups.retain(NodeGroup::stays);
         let mut arrows = std::mem::take(&mut self.arrows);

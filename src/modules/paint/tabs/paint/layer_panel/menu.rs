@@ -64,6 +64,7 @@ pub(super) struct RowFacts {
     masked: bool,
     mask_on: bool,
     on_mask: bool,
+    panel_mask: bool,
     /// Why its settings page has nothing to set.
     settings: Option<&'static str>,
     guide: bool,
@@ -87,6 +88,7 @@ impl RowFacts {
             masked: l.masked(),
             mask_on: l.mask_on,
             on_mask,
+            panel_mask: d.stack.panel_mask(k),
             settings: match &l.correction {
                 Some(_) if l.linked.is_some() && l.wired => Some(FOLLOWS),
                 Some(c) if c.kind == Kind::Invert => Some("Invert has nothing to set"),
@@ -197,17 +199,18 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if rulers {
             // No mask entries: see above.
         } else if f.masked {
+            let (free, why) = (!f.panel_mask, "The panel's shape makes this mask");
             let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
             if !(paintless && f.on_mask) {
-                item(ui, true, "", edit_icon, edit, Menu::MaskEdit);
+                item(ui, free, why, edit_icon, edit, Menu::MaskEdit);
             }
             item(ui, true, "", "eye", if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
             item(ui, true, "", "select", "Select from the mask", Menu::MaskSelect);
             // A correction has no pixels to bake it into.
             if !paintless {
-                item(ui, true, "", "apply", "Apply mask", Menu::MaskApply);
+                item(ui, free, why, "apply", "Apply mask", Menu::MaskApply);
             }
-            item(ui, true, "", "delete", "Delete mask", Menu::MaskDelete);
+            item(ui, free, why, "delete", "Delete mask", Menu::MaskDelete);
         } else {
             item(ui, true, "", "mask", "Add mask: show all", Menu::MaskReveal);
             item(ui, true, "", "mask", "Add mask: hide all", Menu::MaskHide);
