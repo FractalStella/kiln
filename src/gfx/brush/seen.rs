@@ -1,6 +1,6 @@
-//! How far out a tip's stamp is plainly seen, for the brush cursor: a soft edge fades out well inside the brush's
-//! size (QA-0292).
-use super::engine::{round_fall, softness};
+//! The brush cursor's ring: how far out a tip's stamp is plainly seen. A soft edge fades out well inside the
+//! brush's size (QA-0292).
+use super::engine::{round_fall, softness, spike_reach};
 use super::model::Brush;
 use super::settings::key;
 
@@ -11,11 +11,30 @@ const RADIUS: f32 = 1000.0;
 /// Halvings of the search: finer than a pixel on the biggest brush.
 const STEPS: usize = 16;
 
-/// The share of the radius, 0 to 1, out to which one stamp of `brush` is plainly seen. 1 for a picture tip, whose
-/// outline is already its painted shape.
-pub fn seen_reach(brush: &Brush) -> f32 {
+/// Points on a round ring.
+const POINTS: usize = 48;
+
+/// The ring around `brush`'s tip as points of the unit square, before roundness and angle: where one stamp is
+/// plainly seen for a round tip, the painted shape's edge for a picture tip.
+pub fn ring(brush: &Brush) -> Vec<(f32, f32)> {
+    if brush.vals.pick(key::TIP_KIND) != 1 {
+        return brush.tip_outline();
+    }
+    let (reach, spikes) = (seen_reach(brush), brush.vals.num(key::TIP_SPIKES).round());
+    (0..POINTS)
+        .map(|i| {
+            let (sin, cos) = (i as f32 / POINTS as f32 * std::f32::consts::TAU).sin_cos();
+            let r = reach * spike_reach(cos, sin, spikes);
+            (cos * r, sin * r)
+        })
+        .collect()
+}
+
+/// The share of a round tip's radius, 0 to 1, out to which one stamp is plainly seen.
+fn seen_reach(brush: &Brush) -> f32 {
     let vals = &brush.vals;
-    if vals.pick(key::TIP_KIND) != 1 {
+    // A spray scatters its drops over the whole size, however soft each one is.
+    if vals.on(key::SPRAY_ON) {
         return 1.0;
     }
     let hard = vals.num(key::HARDNESS) / 100.0;
