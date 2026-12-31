@@ -4,6 +4,7 @@
 //! export stay per canvas. Only the open canvas is ever "current": the pointer maths everywhere else in Paint reads the
 //! board position of the current canvas through `board_offset`.
 use super::canvas::{self, DrawCb, U};
+use super::links;
 use super::*;
 
 /// The least room between canvases, in board pixels.
@@ -63,7 +64,7 @@ impl Header {
         (0.0..=self.width).contains(&v.x) && (-HEAD..=0.0).contains(&v.y)
     }
     /// The upright rectangle around it.
-    fn bounds(&self) -> ERect {
+    pub(super) fn bounds(&self) -> ERect {
         let corners = [self.point(0.0, 0.0), self.point(self.width, 0.0), self.point(self.width, HEAD), self.point(0.0, HEAD)];
         ERect::from_points(&corners)
     }
@@ -384,6 +385,7 @@ impl Paint {
         if !self.board.board_on {
             // A group's name half written is not waited for.
             self.board.sel.nodes.let_go();
+            self.board.sel.drag.clear();
             return;
         }
         let rect = self.view.canvas_rect;
@@ -462,8 +464,13 @@ impl Paint {
             if self.board.sel.canvases.contains(&id) {
                 self.move_picked([p[0] - from[0], p[1] - from[1]], picked.or(self.canvases.cur));
             } else {
+                self.take_hold(vec![id | links::CANVAS]);
                 self.move_canvas(id, p, picked.or(self.canvases.cur));
             }
+        }
+        // Before the nodes and wires, so the move and the change of group are one undo step.
+        if !down {
+            self.let_go_of_held(ui.ctx().input(|i| crate::ui::pointer::at_or_released(&i.pointer)));
         }
         self.groups_ui(ui);
         self.nodes_ui(ui, cx);

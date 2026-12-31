@@ -193,7 +193,7 @@ impl Imported {
             left_out.push(no_pictures());
         }
         if !tree.bones.is_empty() || file.animations().len() > 0 {
-            left_out.push("its bones and animations, as the new Model cannot rig yet".into());
+            left_out.push("its bones and animations".into());
         }
         if tree.lamps > 0 {
             left_out.push(pl(format!("{} light(s) and camera(s)", tree.lamps)));
@@ -207,7 +207,7 @@ impl Imported {
     }
 }
 fn no_pictures() -> String {
-    "the pictures of its materials, as the new Model has no textures yet".into()
+    "the pictures of its materials".into()
 }
 
 fn mesh_of(part: Part) -> Mesh {

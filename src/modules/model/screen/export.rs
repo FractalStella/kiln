@@ -36,7 +36,8 @@ impl Modelling {
         let saved_as = file_name(&set.saved_as, UNNAMED);
         let pressed = card.show(ui, |ui, end| {
             export_card::name_row(ui, &mut set.name, &saved_as);
-            let about = "Shapes, colours, UVs and collision, for every engine. What is hidden stays out";
+            let about =
+                "Shapes, colours and UVs for any engine or 3D program, and collision where the engine reads it. Hidden objects stay out";
             export_card::formats(ui, &mut set.format, &[Format::new("glb", "glTF (.glb)", about)]);
             end.main("Export .glb…");
         });

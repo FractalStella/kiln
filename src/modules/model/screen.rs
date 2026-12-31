@@ -161,8 +161,9 @@ impl Modelling {
         self.flat.forget();
         self.stand.set(None);
         self.work = Work::new(doc);
-        // They were for the scene that was here.
+        // These were for the scene that was here.
         self.importing = Default::default();
+        self.exporting = Default::default();
         self.to_frame = true;
     }
 }
@@ -184,7 +185,7 @@ impl Tab for Modelling {
         if self.work.doc().objects().is_empty() && self.held.is_none() {
             let key = keys::BOTH.label("add");
             let how = if key.is_empty() { key } else { format!("{key} adds one where the mouse is") };
-            if theme::empty_part(ui, rect, "Nothing here yet", &how, &["Add object"]).is_some() {
+            if theme::empty_state(ui, rect, "Nothing here yet", &how, &["Add object"]).is_some() {
                 self.run_named("add");
             }
         }

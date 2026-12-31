@@ -9,6 +9,9 @@ use crate::ui::nodekit::{self, NodeGroup};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Marks a canvas among a group's members: node and canvas numbers would clash without it.
+pub const CANVAS: u32 = 1 << 31;
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
@@ -42,7 +45,7 @@ pub struct Links {
     next_node: u32,
     /// The booklets read from right to left, as manga does.
     pub right_to_left: bool,
-    /// Titled frames round nodes, as the node graphs have them.
+    /// Titled frames round nodes, as the node graphs have them, and round canvases (marked `CANVAS`).
     pub groups: Vec<NodeGroup>,
 }
 
@@ -347,6 +350,7 @@ impl Links {
         let booklets: Vec<End> = self.arrows.iter().filter(|a| a.from == End::Canvas(id) && a.into == Dot::Page).map(|a| a.to).collect();
         self.arrows.retain(|a| a.from != End::Canvas(id) && a.to != End::Canvas(id));
         self.roles.remove(&id);
+        nodekit::forget_member(&mut self.groups, id | CANVAS);
         if let Some((from, to)) = before.zip(after) {
             let _ = self.connect(End::Canvas(from), End::Canvas(to));
         }
@@ -359,9 +363,9 @@ impl Links {
     pub fn tidy(&mut self, there: impl Fn(u32) -> bool) {
         self.roles.retain(|id, _| there(*id));
         for g in &mut self.groups {
-            g.members.retain(|m| self.nodes.iter().any(|n| n.id == *m));
+            g.members.retain(|m| if m & CANVAS != 0 { there(m & !CANVAS) } else { self.nodes.iter().any(|n| n.id == *m) });
         }
-        self.groups.retain(|g| !g.members.is_empty());
+        self.groups.retain(NodeGroup::stays);
         let mut arrows = std::mem::take(&mut self.arrows);
         // Shades once held a canvas and a palette, and used the palette. Its dot holds one wire now, the last to come.
         // The others keep their order, which a Switch counts by.
@@ -452,13 +456,24 @@ impl Links {
         if let Some(rtl) = part.right_to_left {
             self.right_to_left = rtl;
         }
+        // Canvases are moved without undo, so which group they are in stays as it is now too.
+        let same = |a: &NodeGroup, b: &NodeGroup| a.name == b.name && a.colour == b.colour;
+        let now = self.groups.clone();
         for (g, _) in part.groups.iter().filter(|(_, on)| !on) {
-            self.groups.retain(|x| x.members != g.members);
+            self.groups.retain(|x| !same(x, g));
         }
         for (g, _) in part.groups.iter().filter(|(_, on)| *on) {
-            // A node is in one group.
-            self.groups.retain(|x| !x.members.iter().any(|m| g.members.contains(m)));
-            self.groups.push(g.clone());
+            // Groups are apart or one inside the other: one made since that only overlaps gives way.
+            self.groups.retain(|x| {
+                let shared = x.members.iter().filter(|m| g.members.contains(m)).count();
+                shared == 0 || shared == x.members.len() || shared == g.members.len()
+            });
+            let mut g = g.clone();
+            if let Some(n) = now.iter().find(|n| same(n, &g)) {
+                g.members.retain(|m| m & CANVAS == 0);
+                g.members.extend(n.members.iter().filter(|m| *m & CANVAS != 0));
+            }
+            self.groups.push(g);
         }
         self.tidy(there);
     }
