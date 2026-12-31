@@ -750,6 +750,7 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 - QA-0283 Navigator rotate slider and QA-0284 tool icon off while drawing: not run on screen (no real pen).
 - Groups in groups, canvases in groups and dragging in and out of groups (board_groups.rs, ui/nodekit.rs): only compiled, its tests not run, not tried by hand or seen on screen. Node graphs (Texture, 3D materials) have no drag in or out.
 - 2026-12-31 (QA-0288, Paint's wire menu and Layers panel): a picture wire let go over nothing offers a blank canvas or one with the picture, and a linked layer's line says where it is edited. Headless tests and pictures only, not tried by hand.
+- 2026-12-31 (QA-0299, node templates in Paint's artboards): the Templates submenu, Save as template on a group, replacing and deleting one: compiled, not tried by hand. Try: each ready-made one on a real drawing (are the looks good at large sizes?), one at a wire pulled out of a canvas's Add a picture dot, and one of your own in another project.
 - QA-0297 (a group grows round a node dragged within reach, board_groups.rs `stays_in`): not tried by hand or seen on screen.
 - QA-0296 (one click opens a node colour's picker, Alt+click paints with it): not tried by hand or seen on screen.
 - 2026-12-31 (Page guides, QA-0305, branch claude/project-thread-rmpidl): compiled on CI only, its test not run, never seen on screen. Try: View > Page guides on a 300 dpi canvas, change Bleed and Safe margin in Paint settings, snap a shape to the cut line.
