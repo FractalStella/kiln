@@ -236,6 +236,11 @@ pub(super) fn menu_label(action: &Action) -> String {
     crate::ui::keymap::menu_label(TAB, action)
 }
 
+/// The same with other words than the action's own ("Rename 3 layers  F2").
+pub(super) fn menu_label_as(action: &Action, words: &str) -> String {
+    crate::ui::keymap::menu_label_as(TAB, action, words)
+}
+
 /// The keys alone, "" when none.
 pub(super) fn keys(action: &Action) -> String {
     crate::ui::keymap::keys_label(TAB, action).unwrap_or_default()

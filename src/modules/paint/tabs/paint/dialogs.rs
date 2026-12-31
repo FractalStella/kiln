@@ -226,10 +226,7 @@ impl Paint {
                     format!("Delete \"{nm}\"? Materials using it lose their texture. You can restore it from the canvas list for 30 days.");
                 let answer = dialog::confirm(ctx, "Delete canvas", question, "Delete");
                 if answer == Answer::Main {
-                    let front = self.with_front(doc);
-                    let tab = self.canvases.open.iter().position(|o| *o == id);
-                    self.take_out(cx, vec![super::trash::Gone { id, tab }]);
-                    *doc = front.and_then(|id| self.canvases.docs.remove(&id));
+                    self.delete_canvases(cx, doc, vec![id]);
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Delete { id });
@@ -237,9 +234,7 @@ impl Paint {
             }
             Dialog::DeleteTemplate { path, name } => {
                 let question = format!("Delete the template \"{name}\" for good? Nodes made from it stay on their boards.");
-                let answer = dialog::Dialog::new("Delete template").main("Delete for good").icon("delete").destroys().show(ctx, |ui, _| {
-                    ui.label(question);
-                });
+                let answer = dialog::confirm(ctx, "Delete template", question, "Delete for good");
                 if answer == Answer::Main
                     && let Err(e) = templates::remove(&path)
                 {
@@ -251,10 +246,7 @@ impl Paint {
             }
             Dialog::ReplaceTemplate(t) => {
                 let question = format!("You have a template called \"{}\". Replace it with this group? The old one is lost.", t.name);
-                let answer =
-                    dialog::Dialog::new("Replace template").main("Replace template").icon("replace").destroys().show(ctx, |ui, _| {
-                        ui.label(question);
-                    });
+                let answer = dialog::confirm(ctx, "Replace template", question, "Replace template");
                 if answer == Answer::Main {
                     self.keep_template(&t);
                 }
@@ -265,9 +257,7 @@ impl Paint {
             Dialog::Forget { id } => {
                 let Some(name) = self.canvases.trash.get(&id).map(|t| t.about.name.clone()) else { return };
                 let question = format!("Delete \"{name}\" for good? It cannot be restored.");
-                let answer = dialog::Dialog::new("Delete for good").main("Delete for good").icon("delete").destroys().show(ctx, |ui, _| {
-                    ui.label(question);
-                });
+                let answer = dialog::confirm(ctx, "Delete for good", question, "Delete for good");
                 if answer == Answer::Main {
                     self.canvases.trash.remove(&id);
                     self.canvases.used.remove(&id);

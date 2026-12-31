@@ -216,6 +216,13 @@ impl<'a> Fold<'a> {
         self.header(ui).0.is_open()
     }
 
+    /// `head` with what `add` draws, from the right, on the last `width` of the heading.
+    pub fn head_with(self, ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+        let (state, resp) = self.room_right(width).header(ui);
+        add(&mut heading_end(ui, resp.rect, width));
+        state.is_open()
+    }
+
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> FoldResponse<R> {
         let quiet = self.quiet(ui);
         let reveal = self.reveal;
@@ -247,6 +254,12 @@ impl<'a> Fold<'a> {
         }
         FoldResponse { header_response, body_returned: body.map(|b| b.inner) }
     }
+}
+
+/// The last `width` of a heading, to draw buttons over it from the right (`Fold::room_right`).
+pub fn heading_end(ui: &mut Ui, heading: Rect, width: f32) -> Ui {
+    let end = Rect::from_min_max(pos2(heading.right() - width, heading.top()), heading.max);
+    ui.new_child(egui::UiBuilder::new().max_rect(end).layout(Layout::right_to_left(Align::Center)))
 }
 
 /// `Fold::head` in one call: `if kit::fold(ui, "bones", "Bones", true) { ... }`.

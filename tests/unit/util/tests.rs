@@ -171,3 +171,9 @@ fn sizes_reach_gigabytes_and_a_past_moment_never_panics() {
     instant_ago(u64::MAX / 4);
     assert!(instant_ago(0).elapsed().as_secs() < 5);
 }
+
+#[test]
+fn a_short_number_drops_only_zeros_after_the_dot() {
+    let shown = [(1.5, 3), (2.0, 3), (100.0, 0), (-0.0004, 3), (0.1 + 0.2, 4)].map(|(v, places)| short_number(v, places));
+    assert_eq!(shown, ["1.5", "2", "100", "0", "0.3"]);
+}

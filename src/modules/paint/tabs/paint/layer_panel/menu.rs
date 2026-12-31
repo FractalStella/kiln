@@ -1,5 +1,5 @@
 //! The menu of a layer: right click on its row, and the Layer menu of the menu bar.
-use super::super::actions::{CLIP_LAYER, GROUP_NODES, MERGE_DOWN, NEW_LAYER, RENAME_LAYER, UNGROUP, keys, menu_label};
+use super::super::actions::{CLIP_LAYER, GROUP_NODES, MERGE_DOWN, NEW_LAYER, RENAME_LAYER, UNGROUP, menu_label, menu_label_as};
 use super::super::adjust::{CORRECTIONS, Kind};
 use super::super::{Doc, Paint, lasso, layers};
 use super::{FOLLOWS, for_picks, rename_layer, targets};
@@ -118,7 +118,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
                 ui.close();
             }
         };
-        item(ui, true, "", "plus", &format!("New layer above   {}", keys(&NEW_LAYER)), Menu::Above);
+        item(ui, true, "", "plus", &menu_label_as(&NEW_LAYER, "New layer above"), Menu::Above);
         item(ui, true, "", "plus", "New layer below", Menu::Below);
         item(ui, true, "", "bucket", "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", "New pattern layer", Menu::PatternFill);
@@ -153,13 +153,13 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if f.kind == LayerKind::Linked {
             item(ui, true, "", "pixels", "Rasterize linked layer", Menu::Rasterize);
         }
-        item(ui, true, "", "folder", &format!("{}   {}", for_picks("Group", f.picks, what), keys(&GROUP_NODES)), Menu::Group);
+        item(ui, true, "", "folder", &menu_label_as(&GROUP_NODES, &for_picks("Group", f.picks, what)), Menu::Group);
         if folder {
-            item(ui, true, "", "ungroup", &format!("Ungroup folder   {}", keys(&UNGROUP)), Menu::Ungroup);
+            item(ui, true, "", "ungroup", &menu_label_as(&UNGROUP, "Ungroup folder"), Menu::Ungroup);
         }
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
         let rename = if f.picks > 1 { for_picks("Rename", f.picks, what) } else { "Rename".into() };
-        item(ui, true, "", "rename", &format!("{rename}   {}", keys(&RENAME_LAYER)), Menu::Rename);
+        item(ui, true, "", "rename", &menu_label_as(&RENAME_LAYER, &rename), Menu::Rename);
         ui.separator();
         // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it. A correction
         // layer has none either, but it can be clipped and masked.
@@ -168,7 +168,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         let why = super::paintless(f.kind).unwrap_or_default();
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
-            item(ui, true, "", "clip", &format!("{clip}   {}", keys(&CLIP_LAYER)), Menu::Clip);
+            item(ui, true, "", "clip", &menu_label_as(&CLIP_LAYER, clip), Menu::Clip);
         }
         if !folder {
             item(ui, !paintless, why, "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
@@ -217,7 +217,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         // The key merges what the pointer's menu would: the picked layers when there are several.
         let (down, together) = (menu_label(&MERGE_DOWN), for_picks("Merge", f.picks.max(2), what));
         let (down, together) =
-            if f.picks > 1 { (MERGE_DOWN.label.to_string(), format!("{together}   {}", keys(&MERGE_DOWN))) } else { (down, together) };
+            if f.picks > 1 { (MERGE_DOWN.label.to_string(), menu_label_as(&MERGE_DOWN, &together)) } else { (down, together) };
         let tip = |why: Option<&str>| why.map(crate::util::text::capital).unwrap_or_default();
         item(ui, f.down.is_none(), &tip(f.down), "merge", &down, Menu::MergeDown);
         item(ui, f.together.is_none(), &tip(f.together), "merge", &together, Menu::MergePicked);

@@ -303,9 +303,9 @@ impl Paint {
                 }
             }
             Act::Duplicate(id) => self.duplicate_any(cx, doc, id),
-            Act::Delete(id) => self.delete_listed(cx, doc, vec![id]),
+            Act::Delete(id) => self.delete_canvases(cx, doc, vec![id]),
             // They can be restored as any other: something may use one.
-            Act::DeleteBlanks(ids) => self.delete_listed(cx, doc, ids),
+            Act::DeleteBlanks(ids) => self.delete_canvases(cx, doc, ids),
             Act::Restore(id) => {
                 self.restore(cx, id);
                 ui.close();
@@ -317,8 +317,8 @@ impl Paint {
         }
     }
 
-    /// Deletes canvases from the list, which stays open.
-    fn delete_listed(&mut self, cx: &mut TabCtx, doc: &mut Option<Doc>, ids: Vec<u32>) {
+    /// Deletes canvases, with an Undo on the message and 30 days under Deleted.
+    pub(super) fn delete_canvases(&mut self, cx: &mut TabCtx, doc: &mut Option<Doc>, ids: Vec<u32>) {
         let front = self.with_front(doc);
         let gone = ids.into_iter().map(|id| Gone { id, tab: self.canvases.open.iter().position(|o| *o == id) }).collect();
         self.take_out(cx, gone);
@@ -368,17 +368,7 @@ pub(super) fn rename(cx: &mut TabCtx, id: u32, typed: &str) {
 
 /// The heading of a part of the list: it folds the part, and `add` draws at its right end. Gives whether it is open.
 fn heading(ui: &mut egui::Ui, title: &str, count: usize, folded: bool, add: impl FnOnce(&mut egui::Ui)) -> bool {
-    let id = egui::Id::unique(("paint_canvas_part", title));
-    let mut open = !ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(folded);
-    theme::section_row(ui, Sense::hover(), |ui| {
-        let words = egui::RichText::new(format!("{title}  {count}"))
-            .font(egui::FontId::new(theme::text::BODY, theme::semibold()))
-            .color(theme::TEXT);
-        if theme::disclosure(ui, open, words).clicked() {
-            open = !open;
-            ui.ctx().data_mut(|d| d.insert_temp(id, !open));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
-    });
-    open
+    let half = ui.available_width() * 0.5;
+    let fold = kit::Fold::new(format!("{title}  {count}")).id_salt(("paint_canvas_part", title)).default_open(!folded);
+    fold.head_with(ui, half, add)
 }
