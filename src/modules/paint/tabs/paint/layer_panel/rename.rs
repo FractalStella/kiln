@@ -67,7 +67,7 @@ impl Paint {
         doc: Option<&mut Doc>,
     ) -> Option<Box<Form>> {
         let d = doc.filter(|d| d.id == form.doc)?;
-        let title = format!("Rename {} layers", form.rows.len());
+        let title = crate::util::text::pl(format!("Rename {} layer(s)", form.rows.len()));
         let window = dialog::Dialog::new(title).id("paint_rename_layers").main("Rename").wide();
         let answer = window.show(ctx, |ui, _| self.rename_rows(ui, d, &mut form));
         if answer == Answer::Main {
