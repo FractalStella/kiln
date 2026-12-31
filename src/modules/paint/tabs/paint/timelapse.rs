@@ -231,7 +231,7 @@ impl Paint {
         self.lapse.timelapse.get(&id).is_some_and(|r| r.on)
     }
 
-    /// The status bar's word on the current canvas's recording; a click opens the Timelapse window.
+    /// The status bar's word on the current canvas's recording; a click opens Canvas settings.
     pub(super) fn timelapse_status(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.canvases.cur else { return };
         let (ink, text, tip) = if self.recording(id) {

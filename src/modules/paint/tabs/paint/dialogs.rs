@@ -26,10 +26,6 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
     });
 }
 
-/// The Canvas settings window: its settings beside the timelapse's picture.
-const SETTINGS_W: f32 = 820.0;
-const SETTINGS_COLUMN: f32 = 300.0;
-
 /// The Resize window's quick sizes, in percent of the canvas.
 const RESIZE_PERCENTS: [i32; 3] = [25, 50, 200];
 /// The size typed as `now` (it was `before`) with the shape of a `was` canvas: the side that changed leads. When the other
@@ -124,7 +120,7 @@ impl Paint {
                 }
                 let Some((id, mut typed)) = name else { return };
                 let (mut resize, mut named) = (false, false);
-                let form = dialog::Dialog::new("Canvas settings").main("Done").cancel("").width(SETTINGS_W);
+                let form = dialog::Dialog::new("Canvas settings").main("Done").cancel("").wide();
                 let answer = form.show(ctx, |ui, _| (resize, named) = self.canvas_settings(ui, d, cx, &mut typed));
                 // The name is taken when the field is left, or with the window.
                 if (named || !answer.waiting() || resize) && typed != real {
@@ -413,13 +409,15 @@ impl Paint {
         let (mut resize, mut named) = (false, false);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(SETTINGS_COLUMN);
+                // As wide as a side dock, so its rows line up as a panel's do.
+                ui.set_width(crate::theme::size::DOCK_SIDE.min);
                 crate::theme::section(ui, "Canvas");
-                crate::theme::kit::form_row(ui, "Name", "", |ui| {
-                    named = ui.add(crate::theme::kit::TextEdit::singleline(name)).lost_focus();
+                crate::theme::kit::PropRow::new("Name").show(ui, |ui| {
+                    let field = crate::theme::kit::TextEdit::singleline(name).desired_width(f32::INFINITY);
+                    named = ui.add(field).lost_focus();
                 });
-                crate::theme::kit::form_row(ui, "Size", "", |ui| {
-                    ui.label(format!("{} × {} px", d.buf.w, d.buf.h));
+                crate::theme::kit::PropRow::new("Size").show(ui, |ui| {
+                    crate::theme::kit::shown_value(ui, &format!("{} × {} px", d.buf.w, d.buf.h), false);
                     resize = crate::theme::btn_icon(ui, "scale", "Resize…").on_hover_text("Resize every layer").clicked();
                 });
                 crate::theme::section(ui, "Timelapse");
