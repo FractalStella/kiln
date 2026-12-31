@@ -1,11 +1,13 @@
-//! What Kiln's windows hear besides what egui brings them: pens, and what is dropped.
+//! What Kiln's windows hear besides what egui brings them: pens, controllers, and what is dropped.
 //!
 //! eframe asks for it only for the main window ([`eframe::App::raw_input_hook`]). The others are reached by a plugin of egui.
 use eframe::wgpu::rwh::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use eframe::{CreationContext, window_surfaces};
 use egui::{Context, DroppedFile, DroppedFileHandle, Event, HoveredFile, RawInput, ViewportId};
+use kiln_commands::buttons::{self, Press};
 use kiln_saving::brought::{self, Failure};
 use kiln_settings::folders::Folders;
+use kiln_system::controllers;
 use kiln_system::drops::{Drag, Dropped, Drops};
 use kiln_system::pen::{PenFrame, Pens};
 use kiln_system::shutdown;
@@ -17,9 +19,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
+use std::time::{Duration, Instant};
 
 /// The most frames of a pen that wait for a window. One that is hidden does not draw, and takes none.
 const MOST_WAITING: usize = 512;
+/// A button that was pressed longer ago does nothing any more: the window was hidden, or busy.
+const TOO_OLD: Duration = Duration::from_millis(500);
 
 /// Reads the pens and the drops, and gives them to the windows.
 pub struct Input {
@@ -32,6 +37,8 @@ pub struct Input {
     over: Option<ViewportId>,
     /// The files of what was dropped, made beside the window.
     files: (Sender<Made>, Receiver<Made>),
+    /// The buttons of controllers, and when each went down or up. The window that the user is in takes them.
+    buttons: (Sender<Moved>, Receiver<Moved>),
     folder: PathBuf,
     failures: Vec<(ViewportId, Failure)>,
     is_watched: bool,
@@ -39,6 +46,9 @@ pub struct Input {
 
 /// The files of what was dropped on a window, or why there are none.
 type Made = (ViewportId, Result<Vec<PathBuf>, Failure>);
+
+/// A button that went down or up, and when.
+pub type Moved = (Press, Instant);
 
 /// What waits for a window.
 #[derive(Default)]
@@ -57,21 +67,36 @@ impl Input {
             waiting: HashMap::new(),
             over: None,
             files: channel(),
+            buttons: channel(),
             folder: folders.cache.join(brought::FOLDER),
             failures: vec![],
             is_watched: false,
         }
     }
 
-    /// Begins to read the pens and the drops, for all windows of this Kiln.
+    /// Begins to read the pens, the drops and the controllers, for all windows of this Kiln.
     pub fn start(folders: &Folders, cc: &CreationContext<'_>) -> Shared {
         let (screen, host) = (screen(cc), Arc::new(Windows(cc.egui_ctx.clone())));
         let mut input = Input::new(folders);
         input.pens = Pens::start(screen, host.clone());
         input.drops = Drops::start(screen, host);
+        let (to, ctx) = (input.buttons(), cc.egui_ctx.clone());
+        controllers::start(move |button, down| {
+            // Pressed in another program: Kiln does not even wake up.
+            let is_used = |window: &ViewportId| ctx.input_for(*window, |i| i.focused);
+            let Some((window, _)) = window_surfaces::all().into_iter().find(|(window, _)| is_used(window)) else { return };
+            // Nobody listens any more when this fails.
+            let _ = to.send((Press { button, down }, Instant::now()));
+            ctx.request_repaint_of(window);
+        });
         let folder = input.folder.clone();
         thread::spawn(move || brought::tidy(&folder, brought::KEPT));
         Shared::new(input, &cc.egui_ctx)
+    }
+
+    /// Where the buttons of controllers are told.
+    pub fn buttons(&self) -> Sender<Moved> {
+        self.buttons.0.clone()
     }
 
     /// Reads what the system says, and adds to `raw` what is for its window.
@@ -163,6 +188,9 @@ impl Input {
         raw.dropped_files.extend(files.into_iter().map(|file| Arc::new(OnDisk(file)) as DroppedFileHandle));
         steady_hover(ctx, raw, !pen.is_empty());
         absorb(ctx, raw);
+        let moved: Vec<Moved> = if raw.focused { self.buttons.1.try_iter().collect() } else { vec![] };
+        let is_new = |(press, at): Moved| (!press.down || at.elapsed() < TOO_OLD).then_some(press);
+        buttons::give(ctx, raw, moved.into_iter().filter_map(is_new));
     }
 
     /// What went wrong since the last call, and in which window.

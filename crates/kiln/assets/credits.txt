@@ -15,3 +15,6 @@ On Windows Kiln downloads it on first use into its own data folder and runs it a
 
 # winit's drop handler | Apache License 2.0
 Kiln's drop target on Windows (crates/system/src/drops/windows.rs) follows winit's drop_handler.rs, Apache License 2.0, (c) the winit contributors (https://github.com/rust-windowing/winit).
+
+# SDL_GameControllerDB | zlib License
+The list that says which button is which on game controllers, inside the crate gilrs. Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org> (https://github.com/mdqinc/SDL_GameControllerDB).

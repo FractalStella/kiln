@@ -4,7 +4,8 @@
 mod controls;
 pub use controls::*;
 
-use egui::{Context, Event, Key, KeyboardShortcut, Modifiers};
+use egui::{Context, Event, Key, KeyboardShortcut, Modifiers, RawInput};
+use kiln_commands::buttons::{self, Press};
 use kiln_commands::{Action, ActionList, Keys};
 
 pub const NONE: Modifiers = Modifiers::NONE;
@@ -63,4 +64,11 @@ pub fn up(which: Key) -> Vec<Event> {
 pub fn in_use(ctx: &Context) -> std::sync::Arc<Keys> {
     Keys::default().share(ctx);
     Keys::of(ctx)
+}
+
+/// Tells a window at a time, in seconds, that buttons went down or up. Gives the events that it hears besides.
+pub fn give_buttons(ctx: &Context, time: f64, moved: &[(&str, bool)]) -> Vec<Event> {
+    let mut raw = RawInput { time: Some(time), focused: true, ..RawInput::default() };
+    buttons::give(ctx, &mut raw, moved.iter().map(|(button, down)| Press { button: (*button).to_owned(), down: *down }));
+    raw.events
 }

@@ -64,6 +64,10 @@ jobs:
         with:
           # Each folder keeps its own, or they would overwrite one another.
           key: ${{ matrix.folder }}
+      # For the crate gilrs (controllers): it is built with the headers of libudev.
+      - name: Install what Linux needs
+        if: matrix.system == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - name: Build
         run: cargo test --locked --manifest-path "crates/${{ matrix.folder }}/Cargo.toml" --no-run 2>&1 | tee build.log
       - name: Test

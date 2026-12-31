@@ -221,7 +221,7 @@ fn an_import_changes_what_shows_and_can_be_undone() {
     other.click("Large");
     std::fs::create_dir_all(other.folders.library.join("brushes")).unwrap();
     std::fs::write(other.folders.library.join("brushes/soft"), "a brush").unwrap();
-    std::fs::write(other.folders.settings.join("shortcuts.json"), r#"{"draw": {"pen": "Q"}}"#).unwrap();
+    std::fs::write(other.folders.settings.join("shortcuts.json"), r#"{"draw": {"pen": {"keys": "Q"}}}"#).unwrap();
     let zip = from.path().join("mine.zip");
     other.click("Your settings");
     *other.files.lock().unwrap() = vec![zip.clone()];

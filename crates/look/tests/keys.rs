@@ -12,6 +12,7 @@ fn each_key_of_a_shortcut_gets_its_own_cap() {
     assert_eq!(keys::key_names("Ctrl K"), ["Ctrl", "K"]);
     assert_eq!(keys::key_names("Ctrl+Num +"), ["Ctrl", "Num", "+"]);
     assert_eq!(keys::key_names("Ctrl++"), ["Ctrl", "+"]);
+    assert_eq!(keys::key_names("Button Up"), ["Button Up"], "a button is one key");
     assert!(keys::key_names("").is_empty());
 }
 
@@ -32,7 +33,7 @@ fn the_caps_end_where_they_are_told_and_take_the_room_they_say() {
 
 #[test]
 fn keys_are_told_from_words() {
-    for keys in ["Ctrl+D", "Delete / Backspace", "F12", "[ ]", "Ctrl+Num +", "Ctrl+/", "Ctrl+Alt+PageUp", "Ctrl+-"] {
+    for keys in ["Ctrl+D", "Delete / Backspace", "F12", "[ ]", "Ctrl+Num +", "Ctrl+/", "Ctrl+Alt+PageUp", "Ctrl+-", "Ctrl+D / Button 12"] {
         assert!(kiln_look::keys::are_keys(keys), "{keys}");
     }
     for words in ["", "Space+drag", "Middle drag", "Ctrl+click", "Ctrl+D or drag", "F1st"] {

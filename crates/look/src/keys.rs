@@ -17,10 +17,15 @@ const CAP_OUTLINE_ALPHA: u8 = 140;
 
 /// Stands between shortcuts that do the same: "Delete / Backspace".
 pub const OR: &str = " / ";
+/// Begins the name of a button of a controller or a tablet: "Button A".
+pub const BUTTON: &str = "Button ";
 
 /// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G. A last "+" on its own is
-/// the plus key ("Ctrl+Num +", "Ctrl++").
+/// the plus key ("Ctrl+Num +", "Ctrl++"). A button of a controller is one key.
 pub fn key_names(keys: &str) -> Vec<&str> {
+    if keys.starts_with(BUTTON) {
+        return vec![keys];
+    }
     let plus = (keys.ends_with(" +") || keys.ends_with("++")).then_some("+");
     keys.split(['+', ' ']).filter(|k| !k.is_empty()).chain(plus).collect()
 }
@@ -59,7 +64,10 @@ pub fn are_keys(keys: &str) -> bool {
         let mut letters = word.chars();
         let one = letters.next().filter(|_| letters.next().is_none());
         let number = word.strip_prefix('F').and_then(|number| number.parse::<u8>().ok());
-        NAMED.contains(&word) || number.is_some() || one.is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || SIGNS.contains(c))
+        NAMED.contains(&word)
+            || word.starts_with(BUTTON)
+            || number.is_some()
+            || one.is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || SIGNS.contains(c))
     };
     keys.split(OR).all(|chord| {
         let names = key_names(chord);

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 /// What is not on the page, and why.
 const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("asks about the keyboard or moves it", &["keyboard::pressed", "keyboard::is_taken", "keyboard::select_from"]),
-    ("asks about the keys of an action", &["hear::is_held", "keys::is_recording", "keys::record"]),
+    ("asks about the keys of an action", &["hear::is_held", "buttons::give", "keys::is_recording", "keys::record"]),
     ("answers in place of the system, for tests", &["choose::answer_with"]),
     ("the search opened by typing", &["Search::with"]),
     ("what the code editor says about itself, on the page too", &["keyboard::types_in"]),

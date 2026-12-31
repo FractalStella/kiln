@@ -1,12 +1,14 @@
-//! Which actions the user asked for with the keyboard.
+//! Which actions the user asked for with the keyboard, or with a button of a controller or a tablet.
 //!
 //! **Space** has two jobs in every module: pressed and let go it plays, held with a drag it moves the view
 //! (`kiln_work::hand`). So what it runs waits until it is let go, and does not run when the mouse was pressed meanwhile. An
 //! action that cannot wait says so ([`Action::at_once`]).
 //!
 //! In a text field only keys with Ctrl or Alt and the F keys run something, and not those that mean something in the field.
-//! A control that was reached with Tab keeps Space, Enter and the arrows.
+//! A control that was reached with Tab keeps Space, Enter and the arrows. A button types
+//! nothing, so only a menu, or a field that waits for new keys, stops it.
 use crate::action::{Action, ActionList};
+use crate::buttons;
 use crate::keys::{Keys, is_recording, same};
 use egui::{Context, Event, Id, Key, KeyboardShortcut, Modifiers, Popup};
 use kiln_controls::keyboard;
@@ -67,11 +69,17 @@ fn is_function_key(key: Key) -> bool {
 fn find(keys: &Keys, lists: &[&ActionList], pressed: &KeyboardShortcut) -> Option<&'static Action> {
     lists.iter().find_map(|list| {
         let runs = |changed: bool| {
-            let mut actions = list.actions().filter(|action| !action.held && keys.is_changed(list.id, action) == changed);
+            let mut actions = list.actions().filter(|action| !action.held && keys.has_other_keys(list.id, action) == changed);
             actions.find(|action| keys.all(list.id, action).iter().any(|own| same(own, pressed)))
         };
         runs(true).or_else(|| runs(false))
     })
+}
+
+/// The action that a button runs.
+fn find_button(keys: &Keys, lists: &[&ActionList], pressed: &str) -> Option<&'static Action> {
+    let runs = |list: &ActionList, action: &Action| !action.held && keys.button(list.id, action).is_some_and(|own| own == pressed);
+    lists.iter().find_map(|list| list.actions().find(|action| runs(list, action)))
 }
 
 /// The actions of `lists` that the user asked for in this frame. Their keys are taken: nothing else hears them. Call it once
@@ -122,13 +130,21 @@ pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
         });
     });
     ctx.data_mut(|d| d.insert_temp(id, waits));
+    if has != Has::Menu {
+        for press in buttons::take(ctx) {
+            asked.extend(find_button(&keys, lists, &press.button).filter(|action| !press.repeat || action.repeats));
+        }
+    }
     asked
 }
 
-/// Whether the key of an action that is held ([`Action::held`]) is down now.
+/// Whether the key or the button of an action that is held ([`Action::held`]) is down now.
 pub fn is_held(ctx: &Context, list: &ActionList, id: &str) -> bool {
-    let own = Keys::of(ctx).all(list.id, list.get(id));
+    let (keys, action) = (Keys::of(ctx), list.get(id));
     let has = Has::now(ctx);
-    own.iter()
-        .any(|keys| has.leaves(&KeyboardShortcut::new(Modifiers::NONE, keys.logical_key)) && ctx.input(|i| i.key_down(keys.logical_key)))
+    let by_key = |own: &KeyboardShortcut| {
+        has.leaves(&KeyboardShortcut::new(Modifiers::NONE, own.logical_key)) && ctx.input(|i| i.key_down(own.logical_key))
+    };
+    keys.all(list.id, action).iter().any(by_key)
+        || has != Has::Menu && keys.button(list.id, action).is_some_and(|button| buttons::is_down(ctx, &button))
 }

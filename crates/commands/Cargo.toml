@@ -11,6 +11,7 @@ kiln_base = { path = "../base" }
 kiln_controls = { path = "../controls" }
 kiln_look = { path = "../look" }
 kiln_settings = { path = "../settings" }
+serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 egui_kittest = "0.38.1"

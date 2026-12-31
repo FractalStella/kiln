@@ -1,11 +1,13 @@
 //! The page of the settings where the user gives actions other keys: click the keys of an action, then press the new ones.
+//! A button of a controller or a tablet works as well, beside the keys. Kiln's own keys do not change; they can only get a button.
 use crate::action::{Action, ActionList};
-use crate::fixed;
+use crate::buttons;
+use crate::fixed::{self, Fixed};
 use crate::help::{self, Chapter};
-use crate::keys::{self, Keys, shown, shown_all};
+use crate::keys::{self, Keys, shown, shown_button};
 use egui::{Align, Context, Event, Id, Key, KeyboardShortcut, Label, Layout, Modifiers, Rect, RichText, Sense, Ui, vec2};
 use kiln_controls::dialog::{self, Answer};
-use kiln_controls::{Button, Field, Tick, by_hand, message, tip};
+use kiln_controls::{Button, Field, Fold, Tick, by_hand, message, tip};
 use kiln_look::colours::*;
 use kiln_look::sizes::{CONTROL, ROW, gap};
 use kiln_look::states::{self, State};
@@ -18,7 +20,9 @@ const KEYS: f32 = 150.0;
 /// The ticks and the buttons after the keys, so that all keys stand in one column.
 const TOOLS: f32 = 240.0;
 /// What stands in the keys while new ones are awaited.
-const WAITS: &str = "Press keys, Esc cancels";
+const WAITS: &str = "Press keys or a button";
+/// The same for Kiln's own.
+const WAITS_FOR_BUTTON: &str = "Press a button";
 
 /// The page.
 #[derive(Clone, Debug, Default)]
@@ -36,6 +40,14 @@ pub struct ChangeKeys {
     asks: bool,
     /// The frame it was drawn in last.
     drawn: u64,
+}
+
+/// A list of a module, or none for Kiln's own keys.
+type Whose = Option<&'static ActionList>;
+
+/// The id of a list in the user's choices.
+fn id_of(list: Whose) -> &'static str {
+    list.map_or(fixed::LIST, |list| list.id)
 }
 
 /// What the keys field of the row that waits covered in the last frame.
@@ -70,21 +82,22 @@ impl ChangeKeys {
             if help::pick_module(ui, &mut self.module, &with_keys) {
                 self.waits = None;
             }
-            let any = lists.iter().any(|list| keys.any_changed(list));
+            let any = lists.iter().any(|list| keys.any_changed(list))
+                || before.is_none() && fixed::everywhere().any(|action| keys.is_changed(fixed::LIST, action));
             let back = Button::icon(Icon::Reset, format!("Put back all keys of {whose}")).on_if(any).why_off("None was changed");
             if back.show(ui).clicked() {
                 (self.waits, self.asks) = (None, true);
             }
         });
         if self.asks {
-            let question = format!("Every key you gave to an action of {whose} goes back to the one it had.");
+            let question = format!("Every key you gave to an action of {whose} goes back to the one it had, and no button runs them.");
             match dialog::confirm(ui.ctx(), "Put back all keys", &question, Icon::Reset, "Put back") {
                 Answer::Waiting => {}
                 answer => {
                     self.asks = false;
                     if answer == Answer::Main {
-                        self.failed =
-                            keys.put_all_back(lists.iter().copied()).err().map(|why| format!("The keys could not be saved: {why}"));
+                        let ids = lists.iter().map(|list| list.id).chain(before.is_none().then_some(fixed::LIST));
+                        self.failed = keys.put_all_back(ids).err().map(|why| format!("The keys could not be saved: {why}"));
                     }
                 }
             }
@@ -94,26 +107,42 @@ impl ChangeKeys {
         }
         let typed = self.typed.trim().to_lowercase();
         let several = lists.len() > 1;
-        let mut any = false;
+        let own: Vec<_> = help::everywhere(&keys, &typed).collect();
+        let mut any = !own.is_empty();
+        if any {
+            // Folded over the keys that can change, but not over what was searched.
+            let open = !typed.is_empty();
+            Fold::new("Everywhere").id(("everywhere", open)).starts_open(open).show(ui, |ui| {
+                for action in own {
+                    self.row(ui, &keys, None, action);
+                }
+            });
+        }
         for list in lists {
             let rows: Vec<_> = help::rows(list, &keys, &typed).filter(|(_, action)| action.takes_keys()).collect();
             any |= !rows.is_empty();
-            help::groups(ui, list, several, rows.into_iter(), |ui, action| self.row(ui, &keys, list, action));
+            help::groups(ui, list, several, rows.into_iter(), |ui, action| self.row(ui, &keys, Some(list), action));
         }
         if !any {
             message::empty_note(ui, Icon::Search, "Nothing found", help::try_else(self.module));
         }
     }
 
-    /// Takes the keys that were pressed for the action that waits.
+    /// Takes the keys, or the button, that were pressed for the action that waits.
     fn listen(&mut self, ctx: &Context, keys: &Keys, modules: &[Chapter]) {
         let Some((list, id)) = self.waits else { return };
-        let known = modules.iter().flat_map(|m| m.lists.iter()).find(|l| l.id == list);
-        let Some(action) = known.and_then(|list| list.actions().find(|action| action.id == id)) else {
+        let is_own = list == fixed::LIST;
+        let known = modules.iter().flat_map(|m| m.lists.iter()).filter(|l| l.id == list).flat_map(|list| list.actions());
+        let Some(action) = known.chain(fixed::everywhere().filter(|_| is_own)).find(|action| action.id == id) else {
             self.waits = None;
             return;
         };
         keys::record(ctx);
+        if let Some(button) = buttons::take_new(ctx) {
+            self.waits = None;
+            self.give_button(keys, list, action, button);
+            return;
+        }
         let pressed = ctx.input_mut(|i| {
             let at = i.events.iter().position(|e| matches!(e, Event::Key { pressed: true, repeat: false, .. }))?;
             match i.events.remove(at) {
@@ -122,20 +151,37 @@ impl ChangeKeys {
             }
         });
         let Some(mut pressed) = pressed else { return };
-        self.waits = None;
         if pressed.logical_key == Key::Escape {
+            self.waits = None;
             return;
         }
+        if is_own {
+            return;
+        }
+        self.waits = None;
         if action.held {
             pressed.modifiers = Modifiers::NONE;
         }
         self.give(keys, list, action, pressed);
     }
 
+    /// Gives an action this button, unless it is one of Kiln's own.
+    fn give_button(&mut self, keys: &Keys, list: &'static str, action: &Action, new: String) {
+        match fixed::of_button(keys, &new) {
+            Some(fixed) if (list, action.id) != (fixed::LIST, fixed.action().id) => self.refuse(list, action, &shown_button(&new), fixed),
+            _ => self.keep(list, action, keys.give_button(list, action, Some(new))),
+        }
+    }
+
+    /// Says that Kiln itself has these keys, or this button.
+    fn refuse(&mut self, list: &'static str, action: &Action, shown: &str, fixed: Fixed) {
+        self.refused = Some((list, action.id, format!("{shown} is “{}” in all of Kiln", fixed.name())));
+    }
+
     /// Gives an action these keys, unless they are Kiln's own.
     fn give(&mut self, keys: &Keys, list: &'static str, action: &Action, new: KeyboardShortcut) {
         match fixed::of(&new) {
-            Some(fixed) => self.refused = Some((list, action.id, format!("{} is “{}” in all of Kiln", shown(&new), fixed.name()))),
+            Some(fixed) => self.refuse(list, action, &shown(&new), fixed),
             None => self.keep(list, action, keys.give(list, action, Some(new))),
         }
     }
@@ -146,11 +192,11 @@ impl ChangeKeys {
     }
 
     /// An action: its name, its keys, and what changes them.
-    fn row(&mut self, ui: &mut Ui, keys: &Keys, list: &'static ActionList, action: &'static Action) {
-        let own = shown_all(&keys.all(list.id, action));
+    fn row(&mut self, ui: &mut Ui, keys: &Keys, list: Whose, action: &'static Action) {
+        let own = keys.shown(id_of(list), action);
         let width = KEYS.max(caps::width(ui.painter(), &own) + 2.0 * gap::M);
         // Beside the name, where there is always room: a line of its own would move the rows.
-        let why = self.refused.as_ref().filter(|(l, a, _)| (*l, *a) == (list.id, action.id)).map(|(.., why)| why.clone());
+        let why = self.refused.as_ref().filter(|(l, a, _)| (*l, *a) == (id_of(list), action.id)).map(|(.., why)| why.clone());
         let name = |ui: &mut Ui, room: f32| {
             ui.allocate_ui_with_layout(vec2(room, ROW), Layout::left_to_right(Align::Center), |ui| {
                 ui.set_min_width(room);
@@ -172,8 +218,9 @@ impl ChangeKeys {
         }
     }
 
-    fn keys(&mut self, ui: &mut Ui, keys: &Keys, list: &'static ActionList, action: &'static Action, own: &str, width: f32) {
-        let this = Some((list.id, action.id));
+    fn keys(&mut self, ui: &mut Ui, keys: &Keys, list: Whose, action: &'static Action, own: &str, width: f32) {
+        let id = id_of(list);
+        let this = Some((id, action.id));
         let waits = self.waits == this;
         let resp = by_hand::area_chosen(ui, vec2(width, CONTROL), Sense::click(), &format!("Keys of {}", action.name), waits);
         states::control(ui.painter(), resp.rect, State::of(&resp, waits));
@@ -181,21 +228,35 @@ impl ChangeKeys {
         if waits {
             ui.data_mut(|d| d.insert_temp(waiting_place(), resp.rect));
             let font = egui::TextStyle::Small.resolve(ui.style());
-            ui.painter().text(resp.rect.center(), egui::Align2::CENTER_CENTER, WAITS, font, TEXT);
+            ui.painter().text(
+                resp.rect.center(),
+                egui::Align2::CENTER_CENTER,
+                if list.is_some() { WAITS } else { WAITS_FOR_BUTTON },
+                font,
+                TEXT,
+            );
         } else if own.is_empty() {
             let font = egui::TextStyle::Small.resolve(ui.style());
             ui.painter().text(resp.rect.right_center() - vec2(gap::M, 0.0), egui::Align2::RIGHT_CENTER, "None", font, TEXT_MUTED);
         } else {
             caps::draw(ui.painter(), resp.rect.right_center() - vec2(gap::M, 0.0), own, TEXT_SECONDARY);
         }
-        let about = if waits { "Press the keys for this action" } else { "Click, then press the new keys" };
+        let about = match (waits, list) {
+            (true, Some(_)) => "Press the keys for this action, or a button of a controller or a tablet. Esc cancels",
+            (true, None) => "Press a button of a controller or a tablet. Esc cancels",
+            (false, Some(_)) => "Click, then press the new keys, or a button of a controller or a tablet",
+            (false, None) => {
+                "These keys are the same in all of Kiln. Click, then press a button of a controller or a tablet to use it as well"
+            }
+        };
         if tip::titled(resp, action.name, about).clicked() {
             self.waits = if waits { None } else { this };
             self.refused = None;
         }
-        let all = keys.all(list.id, action);
+        let (all, button) = (keys.all(id, action), keys.button(id, action));
         // So that keys such as Alt+Tab, which the system takes, can be told without pressing them.
         let why_off = match all[..] {
+            _ if list.is_none() => "These keys are the same in all of Kiln",
             _ if action.held => "It runs while its key is down, whatever else is held",
             [_] => "",
             [] => "Give it a key first",
@@ -214,22 +275,35 @@ impl ChangeKeys {
         if let (true, [now]) = (changed, &all[..]) {
             let [command, alt, shift] = ticks;
             let modifiers = Modifiers { alt, shift, command, ..Modifiers::NONE };
-            self.give(keys, list.id, action, KeyboardShortcut::new(modifiers, now.logical_key));
+            self.give(keys, id, action, KeyboardShortcut::new(modifiers, now.logical_key));
         }
-        let remove = Button::icon(Icon::Delete, "Remove the keys").on_if(!all.is_empty()).why_off("It has none");
-        if remove.show(ui).clicked() {
-            self.keep(list.id, action, keys.give(list.id, action, None));
+        // Kiln's own keys stay: only their button goes.
+        let has_keys = list.is_some() && !all.is_empty();
+        let what = match (has_keys, button.is_some()) {
+            (true, true) => "Remove the keys and the button",
+            (false, true) => "Remove the button",
+            (false, false) if list.is_none() => "Remove the button",
+            _ => "Remove the keys",
+        };
+        if Button::icon(Icon::Delete, what).on_if(has_keys || button.is_some()).why_off("It has none").show(ui).clicked() {
+            let keys_gone = if list.is_some() { keys.give(id, action, None) } else { Ok(()) };
+            self.keep(id, action, keys_gone.and_then(|()| keys.give_button(id, action, None)));
         }
-        let back =
-            Button::icon(Icon::Reset, "Put back its own keys").on_if(keys.is_changed(list.id, action)).why_off("They were not changed");
+        let back = Button::icon(Icon::Reset, "Put back its own keys").on_if(keys.is_changed(id, action)).why_off("They were not changed");
         if back.show(ui).clicked() {
-            self.keep(list.id, action, keys.put_back(list.id, action));
+            self.keep(id, action, keys.put_back(id, action));
         }
-        let clashes: Vec<&str> = all.iter().flat_map(|own| keys.clashes(list, action, own)).map(|other| other.name).collect();
+        let Some(list) = list else { return };
+        let same_keys = all.iter().flat_map(|own| keys.clashes(list, action, own));
+        let same_button = button.iter().flat_map(|button| {
+            let of_kiln = fixed::of_button(keys, button).map(Fixed::action);
+            of_kiln.into_iter().chain(keys.button_clashes(list, action, button))
+        });
+        let clashes: Vec<&str> = same_keys.chain(same_button).map(|other| other.name).collect();
         if !clashes.is_empty() {
             let (rect, resp) = ui.allocate_exact_size(vec2(ROW, CONTROL), Sense::hover());
             Icon::Warning.draw(ui.painter(), rect.center(), WARNING);
-            tip::titled(resp, "The same keys", &format!("They also run: {}", clashes.join(", ")));
+            tip::titled(resp, "The same keys or button", &format!("They also run: {}", clashes.join(", ")));
         }
     }
 }

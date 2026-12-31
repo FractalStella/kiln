@@ -2,7 +2,7 @@
 //! Kiln), and the one that was picked beside it. One search covers both. Keys are only shown here; the settings change them.
 use crate::action::{Action, ActionList};
 use crate::fixed;
-use crate::keys::{Keys, shown_all};
+use crate::keys::Keys;
 use egui::{Align, Align2, Context, Label, Layout, Popup, Pos2, RichText, ScrollArea, Sense, Ui, vec2};
 use kiln_controls::list::row::Row;
 use kiln_controls::{Button, DropDown, Field, Fold, Window, message, section, window};
@@ -148,7 +148,7 @@ impl Help {
         let topics: Vec<Listed> = of.iter().copied().chain([kiln]).flat_map(listed).filter(|topic| topic.has(&typed)).collect();
         let keys = Keys::of(ui.ctx());
         let has_keys = typed.is_empty()
-            || everywhere(&typed).next().is_some()
+            || everywhere(&keys, &typed).next().is_some()
             || of.iter().any(|m| m.lists.iter().any(|list| rows(list, &keys, &typed).next().is_some()));
         if !has_keys && topics.is_empty() {
             message::empty_note(ui, Icon::Search, "Nothing found", try_else(self.module));
@@ -255,20 +255,20 @@ impl Listed<'_> {
 
 /// The keys of these modules, and those that are the same everywhere.
 fn show_keys(ui: &mut Ui, modules: &[&Chapter], keys: &Keys, typed: &str) {
-    let shared: Vec<_> = everywhere(typed).collect();
+    let shared: Vec<_> = everywhere(keys, typed).collect();
     if !shared.is_empty() {
         // Folded over the keys of one module, but not over what was searched.
         let open = modules.len() != 1 || !typed.is_empty();
         Fold::new("Everywhere").id(("everywhere", open)).starts_open(open).show(ui, |ui| {
-            for (name, keys) in &shared {
-                line(ui, keys, "", name);
+            for action in &shared {
+                line(ui, &keys.shown(fixed::LIST, action), "", action.name);
             }
         });
     }
     let several = modules.iter().map(|m| m.lists.len()).sum::<usize>() > 1;
     for list in modules.iter().flat_map(|m| m.lists.iter()) {
         groups(ui, list, several, rows(list, keys, typed), |ui, action| {
-            line(ui, &shown_all(&keys.all(list.id, action)), action.mouse.unwrap_or_default(), action.name);
+            line(ui, &keys.shown(list.id, action), action.mouse.unwrap_or_default(), action.name);
         });
     }
 }
@@ -277,7 +277,7 @@ fn show_keys(ui: &mut Ui, modules: &[&Chapter], keys: &Keys, typed: &str) {
 pub(crate) fn rows<'a>(list: &'a ActionList, keys: &'a Keys, typed: &'a str) -> impl Iterator<Item = (&'static str, &'static Action)> + 'a {
     let all = list.groups.iter().flat_map(|(group, actions)| actions.iter().map(move |action| (*group, action)));
     all.filter(move |(group, action)| {
-        has_words(typed, &[action.name, &shown_all(&keys.all(list.id, action)), action.mouse.unwrap_or_default(), group, list.title])
+        has_words(typed, &[action.name, &keys.shown(list.id, action), action.mouse.unwrap_or_default(), group, list.title])
     })
 }
 
@@ -298,8 +298,9 @@ pub(crate) fn groups(
     }
 }
 
-fn everywhere(typed: &str) -> impl Iterator<Item = (&'static str, String)> {
-    fixed::everywhere().filter(move |(name, keys)| has_words(typed, &[name, keys]))
+/// What a search finds of the keys that are the same in all of Kiln.
+pub(crate) fn everywhere(keys: &Keys, typed: &str) -> impl Iterator<Item = &'static Action> {
+    fixed::everywhere().filter(move |action| has_words(typed, &[action.name, &keys.shown(fixed::LIST, action)]))
 }
 
 /// Whether every word that was typed (in small letters) is in one of the texts.

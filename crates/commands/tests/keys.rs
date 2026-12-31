@@ -5,7 +5,7 @@ use common::*;
 use egui::{Key, Modifiers};
 use kiln_commands::fixed::{self, Fixed};
 use kiln_commands::keys::{same, shown, shown_all};
-use kiln_commands::{ActionList, Keys};
+use kiln_commands::{Action, ActionList, Keys};
 use kiln_settings::folders::Folders;
 
 fn has(keys: &Keys, list: &ActionList, id: &str) -> String {
@@ -24,7 +24,7 @@ fn an_action_has_its_own_keys_until_the_user_gives_others() {
     assert_eq!(has(&all, &DRAW, "duplicate"), "", "no keys is a choice too");
     all.put_back("draw", delete).unwrap();
     assert_eq!(has(&all, &DRAW, "delete"), "Delete / Backspace");
-    all.put_all_back([&DRAW]).unwrap();
+    all.put_all_back([DRAW.id]).unwrap();
     assert!(!all.any_changed(&DRAW));
 }
 
@@ -97,7 +97,7 @@ fn kilns_own_keys_are_known_and_none_does_two_things() {
     assert_eq!(fixed::of(&keys(Modifiers::CTRL, Key::S)), Some(Fixed::Save));
     assert_eq!(fixed::of(&keys(CTRL.plus(Modifiers::SHIFT), Key::S)), Some(Fixed::SaveAs));
     assert_eq!(fixed::of(&keys(CTRL, Key::D)), None);
-    let mut all: Vec<String> = fixed::everywhere().flat_map(|(_, keys)| keys.split(" / ").map(str::to_owned).collect::<Vec<_>>()).collect();
+    let mut all: Vec<String> = fixed::everywhere().flat_map(Action::own_keys).map(|keys| shown(&keys)).collect();
     let count = all.len();
     all.sort();
     all.dedup();

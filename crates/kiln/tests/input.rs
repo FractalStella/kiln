@@ -1,5 +1,7 @@
-//! Pens and drops reach the window they are for.
+//! Pens, drops and the buttons of controllers reach the window they are for.
 use egui::{Context, Event, Modifiers, PointerButton, RawInput, ViewportId};
+use kiln_commands::buttons::Press;
+use kiln_commands::{Fixed, Keys};
 use kiln_program::input::{Input, Shared};
 use kiln_settings::folders::Folders;
 use kiln_system::drops::{Drag, Dropped};
@@ -127,4 +129,25 @@ fn a_panel_hears_its_pen_in_its_own_window_until_kiln_closes() {
     shared.get().hear(&ctx, &windows(), vec![lifts, lands(PANEL)], vec![]);
     drop(shared);
     assert!(!clicks(panel()), "the readers must be gone by now");
+}
+
+#[test]
+fn a_button_reaches_the_window_the_user_is_in_and_not_when_it_is_old() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut input, ctx) = new(folder.path());
+    Keys::default().share(&ctx);
+    Keys::of(&ctx).give_button(kiln_commands::fixed::LIST, Fixed::Undo.action(), Some("A".into())).unwrap();
+    let buttons = input.buttons();
+    let press = || Press { button: "A".into(), down: true };
+    let mut in_window = |window: ViewportId, focused: bool| {
+        let mut raw = RawInput { focused, ..raw(window, &[ViewportId::ROOT, panel()]) };
+        input.give(&ctx, &mut raw);
+        raw.events.iter().any(|event| matches!(event, Event::Key { key: egui::Key::Z, pressed: true, .. }))
+    };
+    buttons.send((press(), Instant::now())).unwrap();
+    assert!(!in_window(ViewportId::ROOT, false));
+    assert!(in_window(panel(), true));
+    assert!(!in_window(panel(), true), "only once");
+    buttons.send((press(), Instant::now() - Duration::from_secs(5))).unwrap();
+    assert!(!in_window(panel(), true));
 }

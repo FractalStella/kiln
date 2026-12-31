@@ -1,5 +1,5 @@
 //! What a module can do, described once.
-use crate::keys::{Keys, shown_all};
+use crate::keys::{Keys, shown, shown_button};
 use egui::{Context, Key, KeyboardShortcut, Modifiers};
 use kiln_controls::Button;
 use kiln_controls::menu::Item;
@@ -134,9 +134,11 @@ impl ActionList {
         self.actions().find(|action| action.id == id).unwrap_or_else(|| panic!("{} has no action {id}", self.title))
     }
 
-    /// The keys to show where there is room for one shortcut ("Ctrl+D"), "" for none.
+    /// The keys to show where there is room for one shortcut ("Ctrl+D"): its button when it has no keys, "" for none.
     pub fn keys(&self, ctx: &Context, id: &str) -> String {
-        shown_all(Keys::of(ctx).all(self.id, self.get(id)).get(..1).unwrap_or_default())
+        let (keys, action) = (Keys::of(ctx), self.get(id));
+        let first = keys.all(self.id, action).first().map(shown);
+        first.or_else(|| keys.button(self.id, action).map(|button| shown_button(&button))).unwrap_or_default()
     }
 
     /// The row of a menu for an action.

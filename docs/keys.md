@@ -29,6 +29,9 @@ When a module moves out of `old/`, it gets its old keys with these changes. Its 
 ## 3D views
 W, E and R move, rotate and scale. Alt+left drag turns the view, middle drag pans, and the right button looks and flies (W A S D Q E), in Model, Level, Pose and Forge alike. Forge's choice to use the mouse as Godot or Blender does moves to the settings and counts for every 3D view.
 
+## Controllers and tablets
+A button of a controller, or of a tablet that the computer takes for one, runs an action beside its keys. No button does anything until the user gives it to an action (Settings, Keys). A module does nothing for this: `hear::heard` and `hear::is_held` know the buttons too. The user can also give one to Kiln's own keys, and none to two of those.
+
 ## Other keyboards
 Keys go by the letter that is printed on them. Only the flying keys, [ and ] (brush size) and the piano keys of Music go by their place, and the help shows what is printed there. Never tried on a French keyboard.
 

@@ -11,6 +11,9 @@ Each open file has its own undo and redo, which act in the one you are looking a
 # A module in its own window
 Click the small window button on its tab to move it into its own window, for example on a second screen. The same keys act there. Closing that window puts the module back with its work.
 
+# Controllers and tablet buttons
+A button of a game controller can run any action, and so can those of a graphics tablet that the computer takes for a controller. In Settings, Keys, click the keys of an action and press the button. It works beside the keys, while you are in a window of Kiln. Undo, Save and the other keys of Kiln itself are there under Everywhere.
+
 # Saving and recovery
 Kiln copies what is not saved every 2 minutes, and offers it back after a crash. A dot on a tab means it is not saved.
 

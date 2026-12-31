@@ -1,10 +1,12 @@
-//! Which keys run an action: its own, or those the user gave it. The choices are the same for all of Kiln and stay in one
+//! Which keys run an action: its own, or those the user gave it. A button of a controller or a tablet can run it as well,
+//! beside its keys ([`crate::buttons`]). The choices are the same for all of Kiln and stay in one
 //! file of the settings.
 use crate::action::{Action, ActionList};
 use egui::{Context, Id, Key, KeyboardShortcut, ModifierNames, Modifiers, ViewportId};
-use kiln_look::keys::OR;
+use kiln_look::keys::{BUTTON, OR};
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::{Kept, Loaded};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Result;
 use std::path::PathBuf;
@@ -13,8 +15,20 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The file in the folder of the settings.
 const FILE: &str = "shortcuts.json";
 
-/// The keys by the id of the list and that of the action, as text ("Ctrl+Shift+T"), or "" for none.
-type Choices = BTreeMap<String, BTreeMap<String, String>>;
+/// What the user chose, by the id of the list and that of the action.
+type Choices = BTreeMap<String, BTreeMap<String, Chosen>>;
+
+/// What the user chose for an action.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Chosen {
+    /// The keys as text ("Ctrl+Shift+T"), "" for none. Nothing leaves it its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    keys: Option<String>,
+    /// The name of a button, as `kiln_system::controllers` gives it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    button: Option<String>,
+}
 
 /// The keys the user chose.
 #[derive(Debug)]
@@ -74,11 +88,16 @@ impl Keys {
         Ok(())
     }
 
-    /// What the user chose for an action: nothing, no keys, or some. Text that says no keys counts as nothing.
+    /// The keys that the user chose for an action: nothing, no keys, or some. Text that says no keys counts as nothing.
     fn chosen(&self, list: &str, action: &Action) -> Option<Option<KeyboardShortcut>> {
         let choices = self.choices();
-        let text = choices.get(list)?.get(action.id)?;
+        let text = choices.get(list)?.get(action.id)?.keys.as_ref()?;
         if text.is_empty() { Some(None) } else { from_text(text).map(Some) }
+    }
+
+    /// The button that the user gave to an action.
+    pub fn button(&self, list: &str, action: &Action) -> Option<String> {
+        self.choices().get(list)?.get(action.id)?.button.clone()
     }
 
     /// Every shortcut that runs an action of the list `list`.
@@ -89,9 +108,20 @@ impl Keys {
         }
     }
 
-    /// Whether the user changed the keys of an action.
-    pub fn is_changed(&self, list: &str, action: &Action) -> bool {
+    /// The keys and the button of an action, as shown: "Ctrl+T / Button A".
+    pub fn shown(&self, list: &str, action: &Action) -> String {
+        let keys = self.all(list, action);
+        keys.iter().map(shown).chain(self.button(list, action).map(|button| shown_button(&button))).collect::<Vec<_>>().join(OR)
+    }
+
+    /// Whether the user gave an action other keys, or none.
+    pub(crate) fn has_other_keys(&self, list: &str, action: &Action) -> bool {
         self.chosen(list, action).is_some()
+    }
+
+    /// Whether the user changed the keys of an action, or gave it a button.
+    pub fn is_changed(&self, list: &str, action: &Action) -> bool {
+        self.has_other_keys(list, action) || self.button(list, action).is_some()
     }
 
     /// Whether the user changed any keys of a list.
@@ -107,29 +137,40 @@ impl Keys {
             ([one], Some(keys)) => same(one, keys),
             _ => false,
         };
-        if is_own {
-            return self.put_back(list, action);
-        }
-        let text = keys.as_ref().map(to_text).unwrap_or_default();
-        self.change(|all| drop(all.entry(list.to_owned()).or_default().insert(action.id.to_owned(), text)))
+        let text = (!is_own).then(|| keys.as_ref().map(to_text).unwrap_or_default());
+        self.set(list, action, |chosen| chosen.keys = text)
     }
 
-    /// Gives an action its own keys again.
+    /// Gives an action a button besides its keys, or takes it away.
+    pub fn give_button(&self, list: &str, action: &Action, button: Option<String>) -> Result<()> {
+        self.set(list, action, |chosen| chosen.button = button)
+    }
+
+    /// Gives an action its own keys again, and no button.
     pub fn put_back(&self, list: &str, action: &Action) -> Result<()> {
+        self.set(list, action, |chosen| *chosen = Chosen::default())
+    }
+
+    /// Changes what is chosen for an action. Nothing is kept of one that has no choice left.
+    fn set(&self, list: &str, action: &Action, change: impl FnOnce(&mut Chosen)) -> Result<()> {
         self.change(|all| {
-            let Some(of_list) = all.get_mut(list) else { return };
-            of_list.remove(action.id);
+            let of_list = all.entry(list.to_owned()).or_default();
+            let chosen = of_list.entry(action.id.to_owned()).or_default();
+            change(chosen);
+            if *chosen == Chosen::default() {
+                of_list.remove(action.id);
+            }
             if of_list.is_empty() {
                 all.remove(list);
             }
         })
     }
 
-    /// Gives every action of these lists its own keys again.
-    pub fn put_all_back<'a>(&self, lists: impl IntoIterator<Item = &'a ActionList>) -> Result<()> {
+    /// Gives every action of the lists with these ids its own keys again, and no button.
+    pub fn put_all_back<'a>(&self, lists: impl IntoIterator<Item = &'a str>) -> Result<()> {
         self.change(|all| {
             for list in lists {
-                all.remove(list.id);
+                all.remove(list);
             }
         })
     }
@@ -138,6 +179,12 @@ impl Keys {
     /// other's way.
     pub fn clashes(&self, list: &ActionList, action: &Action, keys: &KeyboardShortcut) -> Vec<&'static Action> {
         let runs = |other: &&Action| self.all(list.id, other).iter().any(|own| same(own, keys));
+        list.actions().filter(|other| other.id != action.id && other.held == action.held).filter(runs).collect()
+    }
+
+    /// The other actions of the list that `button` also runs.
+    pub fn button_clashes(&self, list: &ActionList, action: &Action, button: &str) -> Vec<&'static Action> {
+        let runs = |other: &&Action| self.button(list.id, other).is_some_and(|own| own == button);
         list.actions().filter(|other| other.id != action.id && other.held == action.held).filter(runs).collect()
     }
 }
@@ -185,6 +232,11 @@ pub fn shown(keys: &KeyboardShortcut) -> String {
     };
     let held = ModifierNames::NAMES.format(&keys.modifiers, false);
     if held.is_empty() { key.to_owned() } else { format!("{held}+{key}") }
+}
+
+/// A button as shown on the screen: "Button A".
+pub fn shown_button(name: &str) -> String {
+    format!("{BUTTON}{name}")
 }
 
 /// Several shortcuts that do the same: "Delete / Backspace".

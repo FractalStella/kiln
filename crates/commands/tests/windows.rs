@@ -373,3 +373,42 @@ fn a_module_opens_from_the_page_about_it() {
     test.run_steps(3);
     assert_eq!(test.state().1, Some(After::Open("draw")));
 }
+
+/// Clicks the keys of an action and presses a button.
+fn give_button(test: &mut Harness<ChangeKeys>, name: &str, button: &str) {
+    test.get_by_label(&format!("Keys of {name}")).click();
+    test.run_steps(3);
+    give_buttons(&test.ctx, 0.0, &[(button, true)]);
+    test.run_steps(3);
+}
+
+#[test]
+fn an_action_gets_the_button_that_is_pressed_beside_its_keys() {
+    let mut test = change(900.0);
+    let shown = |test: &Harness<ChangeKeys>, id: &str| Keys::of(&test.ctx).shown("draw", DRAW.get(id));
+    give_button(&mut test, "Duplicate", "A");
+    assert_eq!(shown(&test, "duplicate"), "Ctrl+D / Button A");
+    test.get_by_label("Remove the keys and the button").click();
+    test.run_steps(3);
+    assert_eq!(shown(&test, "duplicate"), "");
+}
+
+#[test]
+fn kilns_own_keys_get_a_button_and_no_other_keys() {
+    let mut test = change(900.0);
+    let undo = |test: &Harness<ChangeKeys>| Keys::of(&test.ctx).shown(kiln_commands::fixed::LIST, kiln_commands::Fixed::Undo.action());
+    test.get_by_label("Everywhere").click();
+    test.run_steps(3);
+    give(&mut test, "Undo", CTRL, Key::J);
+    assert_eq!(undo(&test), "Ctrl+Z");
+    // It still waits, so the first click here only ends that.
+    test.key_press(Key::Escape);
+    test.run_steps(3);
+    give_button(&mut test, "Undo", "A");
+    assert_eq!(undo(&test), "Ctrl+Z / Button A");
+    // No action can take it now.
+    give_button(&mut test, "Duplicate", "A");
+    assert_eq!(has(&test, "duplicate"), "Ctrl+D");
+    assert_eq!(Keys::of(&test.ctx).button("draw", DRAW.get("duplicate")), None);
+    test.get_by_label_contains("in all of Kiln");
+}

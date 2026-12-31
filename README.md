@@ -26,7 +26,7 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 They are in `crates/`. Each is a crate of its own and uses only the ones above it in this list.
 - `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, colours, files, geometry, JSON).
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
-- `system/`: everything that talks to the computer. Running other programs, finding and starting the user's code editor, the clipboard, work on threads of its own, pens, what is dropped on a window, and Windows shutting down. A window is only a number here (`crates/system/src/window.rs`).
+- `system/`: everything that talks to the computer. Running other programs, finding and starting the user's code editor, the clipboard, work on threads of its own, pens, the buttons of controllers and tablets (`crates/system/src/controllers.rs`), what is dropped on a window, and Windows shutting down. A window is only a number here (`crates/system/src/window.rs`).
 - `auth/`: signing in to GitHub, making a repository there, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
 - `git/`: runs the `git` program: it reads the state and the history of a project, and does every job on them (commits, undoing, branches, merging, stored changes, pulling and pushing, changing old commits). It knows nothing about the types of files: what is above it says how two versions of one become one (`crates/git/src/repo.rs`, `Files`).
 - `downloads/`: downloads that are checked, several at once with the time left, and the programs Kiln downloads, each version in a folder of its own.
@@ -45,7 +45,7 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `panels/`: the panels around the work of a module: docks that the user moves, folds, floats and puts in windows of their own, workspaces, what happens in a small window, and the bars, the column of tools and the tabs of open documents. A module gives a list of panels and draws what is in them (`Content` in `crates/panels/src/panel.rs`); it saves the layout itself.
 - `work/`: what the user works in: the canvas, the nodes, the timeline with its graph, curves, gradients, the history list and the undo buttons. The wheel, a touchpad and a pen are read in one place (`crates/work/src/hand.rs`, `pointer.rs`, `pen.rs`). It keeps no document: a module gives it what to show and gets back what the user did.
 - `code/`: the code editor: the text with its carets and its undo (which work without a screen), the words of each language (one table each, `crates/code/src/language.rs`), finding, folding, the small map, and how mistakes, tips and suggestions look. It reads no file, runs no git and knows no language server: a module gives it what to show (`crates/code/src/marks.rs`).
-- `commands/`: what a module can do, each action described once (`crates/commands/src/action.rs`): menus, buttons, tips, the search and the help read it there. It also has the keys the user gave, the keys that are the same in all of Kiln, which action a key runs, the search, the help window, and the page of the settings that changes keys.
+- `commands/`: what a module can do, each action described once (`crates/commands/src/action.rs`): menus, buttons, tips, the search and the help read it there. It also has the keys the user gave, the buttons of controllers and tablets that run actions (`crates/commands/src/buttons.rs`), the keys that are the same in all of Kiln, which action a key runs, the search, the help window, and the page of the settings that changes keys.
 - `saving/`: where files go: the system's own window to choose or save a file, the question where in the project something goes, and the Export button with its card. A module says what it saves and which kinds of folder suit it (`crates/saving/src/save_into.rs`). It also makes files of pictures and links that are dropped or pasted (`brought.rs`).
 - `window/`: the window of Kiln: the top bar, the tabs of modules and of files, modules in windows of their own, opening and saving files, what is not saved yet and the copies kept of it, and the messages. It knows no module: each one says what it is and does what the window asks (`Kind` and `Module` in `crates/window/src/module.rs`), and the program answers the rest (`Program` in `crates/window/src/window.rs`).
 - `backdrop/`: what is behind Kiln: the wallpapers (Kiln's in `pictures/`, the user's in their library), which module shows which, and on Home the patterns and the sparks. The choices are in `settings/backdrop.json`.
@@ -65,6 +65,8 @@ Some helpers of `old/` have no copy here, because a crate does the job. A piece 
 `docs/dependencies.md` lists every crate they use, with its licence and what it is for.
 
 ## Commands
+On Linux, install `libudev-dev` (Fedora: `systemd-devel`) and `pkg-config` first: Kiln is built with them to hear controllers.
+
 Run them in the root folder of the repository, on the `architecture` branch.
 
 | To | Run |
