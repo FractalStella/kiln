@@ -145,7 +145,6 @@ pub enum Do {
     Open(&'static suite::Module),
     OpenFile(&'static suite::Module, PathBuf),
     Pull,
-    CloseWelcome,
     OpenCode(PathBuf, u32),
     Project(workspace::Ask),
 }
@@ -160,7 +159,6 @@ pub struct Overview {
     fetched_at: Option<Instant>,
     pub relaxed: bool,
     pulling: Option<mpsc::Receiver<anyhow::Result<String>>>,
-    pub welcome: Option<PathBuf>,
     pub changed: u64,
     pub needs_sign_in: Option<String>,
     signed: u64,
@@ -585,65 +583,6 @@ impl Overview {
         }
         out.sort_by_key(|x| x.0);
         out.into_iter().map(|x| x.1).collect()
-    }
-
-    pub fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
-        let data = &self.data;
-        egui::Frame::new()
-            .fill(theme::DOCK)
-            .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
-            .corner_radius(10.0)
-            .inner_margin(egui::Margin::same(14))
-            .show(ui, |ui| {
-                ui.set_width(width - 30.0);
-                ui.label(
-                    RichText::new(format!("{name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
-                );
-                let found = match &data.game {
-                    None if !data.read => "Looking at what is in it".to_string(),
-                    Some((game, scenes, scripts)) if !crate::project::godot::is_game(game) => {
-                        crate::util::text::pl(format!("It is a Godot game with {scenes} scene(s) and {scripts} script(s)."))
-                    }
-                    Some((_, scenes, scripts)) => crate::util::text::pl(format!(
-                        "It is a game with {scenes} scene(s) and {scripts} script(s). Forge is loaded in the tabs above."
-                    )),
-                    None => {
-                        crate::util::text::pl(format!("It has {} file(s) Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()))
-                    }
-                };
-                ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    // Which buttons there are is known once the folder is read. Until then the row only keeps its place.
-                    if !data.read {
-                        ui.set_invisible();
-                    }
-                    let tip = match &data.game {
-                        Some((game, ..)) if !crate::project::godot::is_game(game) => "See what opening it in Kiln does",
-                        _ => "See scenes, scripts and press Play",
-                    };
-                    if (data.game.is_some() || !data.read)
-                        && theme::primary_button(ui, "open", "Open the game in Forge", tip).clicked()
-                        && let Some(m) = suite::module("engine")
-                    {
-                        acts.push(Do::Open(m));
-                    }
-                    if crate::theme::btn(ui, "Plan the work on Board").clicked()
-                        && let Some(m) = suite::module("board")
-                    {
-                        acts.push(Do::Open(m));
-                    }
-                    if data.git.is_some()
-                        && crate::theme::btn(ui, "See its history").clicked()
-                        && let Some(m) = suite::module("projects")
-                    {
-                        acts.push(Do::Open(m));
-                    }
-                    if theme::quiet_button(ui, "Got it", "Hide this card").clicked() {
-                        acts.push(Do::CloseWelcome);
-                    }
-                });
-            });
     }
 }
 

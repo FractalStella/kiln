@@ -62,7 +62,6 @@ impl Shell {
                 home::Act::SignIn => crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or("")),
                 home::Act::Pull => self.home.overview.pull(ctx),
                 home::Act::Widgets(hidden) => self.prefs.hidden_widgets = hidden,
-                home::Act::WelcomeSeen => self.home.overview.welcome = None,
                 home::Act::MoveGroup(group, step) => {
                     let mut order: Vec<String> = home::ordered_groups(&self.prefs.group_order).into_iter().map(String::from).collect();
                     if let Some(at) = order.iter().position(|g| g == group) {
