@@ -58,6 +58,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `Question` for a button that asks GitHub something in the background, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, `tight_body` when it can give way more before a dock of a short column folds, and `work_share` when a side panel is itself a place of work) | same |
 | Lettering: styled words with outlines, shadows, glow, depth, bends, speech bubbles, and comic panels | `gfx/lettering`: `Lettering` (`Block`, `Bubble`, `Sheet`), `draw` to pixels, `fonts` (bundled, system and Fonts-module fonts, with samples), `styles` (ready-made looks) | Paint |
+| A painted picture: layers with masks, effects, corrections, text, fills and undo, soft strokes, selection shapes, fills, gradients, warps, adjustments, the nodes that make pictures, and drawing the stack on the GPU | `gfx::picture`: `layers::Stack` with the live `buf::PixBuf`; what a screen keeps beside the layers but undoes with them implements `layers::Aside`; for a model, `maps::Painting` (rough, metal and bumps beside each layer, one history) and `coat::Coat` (a stroke over the 3D view laid on them, through `gfx3d::cast`) | Paint; the new Model's Texture area (not in the interface yet) |
 | Flat colours from line art and rough colour strokes | `gfx::flats`: `Lines::read` (the slow part, keep it while the lines stay the same), then `Lines::colour` after each stroke; no layers or interface in it | Paint's Scribble flats |
 | Distance to the nearest marked pixel, and a soft blur of a field | `gfx::fields` | Paint's selections and layer effects, `gfx::flats` |
 | Blur of a mask or a picture at any radius | `gfx::box_blur::blur`, with what lies beyond the edge | the brush engine, Paint's blur, feather, glow and shadow |
@@ -193,6 +194,7 @@ src/
     flats/     flat colours from messy line art and rough strokes: reading the lines, areas and how they touch, the best split (a minimum cut), clean edges
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
     gpu/       2D GPU layer compositor (layer.wgsl), shared by Rig 2D and Paint's canvas (Paint's layer colour as `tint_as_colour`, Paint's Dissolve hash)
+    picture/   a painted picture without a screen: layers, undo, strokes, fills, selections' shapes, adjustments, nodes (Paint is its screen)
     packing    rectangles side by side on square pages (the Forge's atlas, Paint's Sprite sheet node)
   audio/  formats/  platform/  project/  services/
   modules/

@@ -62,3 +62,7 @@ pub(super) fn rows(ui: &mut egui::Ui, wire: Option<(&[Carries], Way)>) -> Option
     });
     picked.or(found.map(|i| all[i]))
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/node_menu/tests.rs"]
+mod tests;

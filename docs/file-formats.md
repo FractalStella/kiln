@@ -170,7 +170,7 @@ A crash before 3 leaves the old document and unused records. On indexing, the *o
 
 ### 2.6 Pictures as tiles; change tracking
 
-- Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `paint/buf.rs` TILE). Fully transparent tiles are not stored.
+- Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `gfx/picture/buf.rs` TILE). Fully transparent tiles are not stored.
 - JSON per layer: `"tiles": [[x, y, "<hash>"], ...]` sorted by y then x.
 - **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Tiles and Fonts get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
 - A tile cache keeps (layer, tile) -> (hash, encoded bytes) so unchanged tiles are never encoded again.
