@@ -86,6 +86,7 @@ mod state;
 mod status_bar;
 mod strokes;
 mod symmetry_ui;
+mod thrift;
 mod timelapse;
 mod tip_cursor;
 mod tool_bar;

@@ -141,7 +141,7 @@ impl Painting {
             (false, false) => self.stack.push_aside(before, after),
             (false, true) => {}
         }
-        self.stack.fit_undo(&mut self.live);
+        self.stack.fit_undo(&mut self.live, super::buf::CANVAS_UNDO_BUDGET);
         self.stack.forget_lost(&self.live);
         let stack = &self.stack;
         self.maps.retain(|(_, uid), _| stack.may_show(*uid));
