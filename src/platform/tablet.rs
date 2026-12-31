@@ -171,7 +171,10 @@ pub fn absorb(raw: &mut egui::RawInput) {
             kept += 1;
             return true;
         }
-        mine.push(PenTouch { phase: *phase, force: *force, pos: *pos, at: kept });
+        // Windows' winit gives no force for a pressure of 0, which many a pen reports as it lands. Left out, the brushes
+        // took the pen for a mouse and pressed fully: a stray dot (QA-0291).
+        let force = force.or((*phase == egui::TouchPhase::Start).then_some(0.0));
+        mine.push(PenTouch { phase: *phase, force, pos: *pos, at: kept });
         false
     });
     // Each viewport's pass replaces only its own touches.
@@ -231,6 +234,9 @@ pub fn pen_events(st: &mut PenState, f: &PenFrame, zoom: f32, modifiers: egui::M
     }
     if f.tip == Some(false) && st.down {
         st.down = false;
+        // The next stroke starts light until its own reading comes, not with this one's last press (QA-0291). A pen
+        // that reports no pressure keeps none.
+        st.force = st.force.map(|_| 0.0);
         out.push(click(egui::PointerButton::Primary, false));
     }
     for &(b, pressed) in &f.buttons {
@@ -246,7 +252,8 @@ pub fn pen_events(st: &mut PenState, f: &PenFrame, zoom: f32, modifiers: egui::M
         }
         out.extend(st.held.iter().map(|&b| click(b, false)));
         out.push(egui::Event::PointerGone);
-        *st = PenState::default();
+        // The tool still is one that reports pressure when it comes back: its next landing starts light too.
+        *st = PenState { force: st.force.map(|_| 0.0), ..Default::default() };
     }
     out
 }

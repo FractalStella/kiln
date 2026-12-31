@@ -211,7 +211,7 @@ impl Paint {
             self.turn_view_to(0.0);
         }
         // The turned view's angle (QA-0175).
-        let degrees = self.view.rot.to_degrees().round().rem_euclid(360.0);
+        let degrees = super::view::shown_degrees(self.view.rot);
         let label = egui::RichText::new(format!("{degrees}°")).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY);
         ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
         let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
