@@ -758,14 +758,18 @@ impl Paint {
             Ok(new) => _ = self.joined.edit().join(new),
             Err(_) => {}
         }
-        // Made from a click it may be out of sight: the view slides to it and keeps its zoom (QA-0287).
-        if place.is_none()
-            && let Some(n) = self.joined.links.node(id)
-        {
-            let to = into_view(self.node_rect(n), self.view.canvas_rect);
-            self.view.pan += to;
+        if place.is_none() {
+            self.show_nodes(&[id]);
         }
         Some(id)
+    }
+
+    /// Made from a click nodes may be out of sight: the view slides to them and keeps its zoom (QA-0287).
+    fn show_nodes(&mut self, ids: &[u32]) {
+        let nodes = self.joined.links.nodes.iter().filter(|n| ids.contains(&n.id));
+        if let Some(all) = nodes.map(|n| self.node_rect(n)).reduce(|a, b| a.union(b)) {
+            self.view.pan += into_view(all, self.view.canvas_rect);
+        }
     }
 
     /// Does what the menus of this frame asked for, which takes the project's canvases.

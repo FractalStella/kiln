@@ -38,6 +38,22 @@ fn grouping_puts_the_picked_layers_in_a_new_folder_in_their_order() {
 }
 
 #[test]
+fn ungrouping_leaves_the_layers_where_the_folder_was() {
+    let (mut s, mut b) = three();
+    let picked = [s.list[0].uid, s.list[2].uid];
+    s.group(&mut b, &picked);
+    let folder = s.list[s.active].uid;
+    s.track(true);
+    assert!(s.ungroup(&mut b, &[folder]));
+    assert_eq!(names(&s), ["Layer 2", "Layer 1", "Layer 3"]);
+    assert!(s.list.iter().all(|l| l.parent == 0) && s.active == 2);
+    assert!(!s.ungroup(&mut b, &[s.list[0].uid]));
+    s.track(true);
+    assert!(s.undo(&mut b));
+    assert_eq!(names(&s), ["Layer 2", "Layer 1", "Layer 3", "Folder 1"]);
+}
+
+#[test]
 fn deleting_picked_layers_keeps_one_and_bring_back_returns_them_in_place() {
     let (mut s, mut b) = three();
     let picked = [s.list[0].uid, s.list[2].uid];

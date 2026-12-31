@@ -201,7 +201,7 @@ const ROWS: &[Row] = &[
         m.chain(&[small, few, clean, line]);
         m.feed(small, 0);
     }),
-    ("Check a drawing", "eye", "Values, shape and mirrored", "values silhouette flip mistakes review", |m| {
+    ("Check a drawing", "eye", "Values, silhouette, mirror view", "values silhouette flip mistakes review", |m| {
         // Three of the ways of Check view: value, silhouette and mirror.
         for (column, look) in [0.0, 4.0, 2.0].into_iter().enumerate() {
             let check = m.node(Kind::Check, [column as i32, 0], &[(0, look)]);

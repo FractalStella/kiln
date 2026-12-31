@@ -103,6 +103,9 @@ impl Paint {
             });
         };
         match dlg {
+            Dialog::RenameLayers(form) => {
+                next = self.rename_many_window(ctx, form, doc.as_mut()).map(Dialog::RenameLayers);
+            }
             Dialog::Settings => {
                 let form = dialog::Dialog::new("Paint settings").main("Done").cancel("");
                 if form.show(ctx, |ui, _| self.settings_page(ui)).waiting() {
@@ -249,7 +252,7 @@ impl Paint {
             }
             Dialog::ReplaceTemplate(t) => {
                 let question = format!("You have a template called \"{}\". Replace it with this group? The old one is lost.", t.name);
-                let answer = dialog::Dialog::new("Replace template").main("Replace template").icon("save").destroys().show(ctx, |ui, _| {
+                let answer = dialog::Dialog::new("Replace template").main("Replace template").icon("replace").destroys().show(ctx, |ui, _| {
                     ui.label(question);
                 });
                 if answer == Answer::Main {

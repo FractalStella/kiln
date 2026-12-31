@@ -75,6 +75,9 @@ impl Paint {
         let new: BTreeSet<u32> = new.into_values().collect();
         self.board.sel.clear();
         self.board.sel.nodes.set.extend(&new);
+        if held.is_some() && place.is_none() {
+            self.show_nodes(&new.iter().copied().collect::<Vec<_>>());
+        }
         new
     }
 

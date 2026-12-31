@@ -45,7 +45,7 @@ impl Fitting<'_> {
             Some(r) => (menu::told(ui, r.icon, &r.template().name, r.what), Pick::Ready(r)),
             None => {
                 let (at, t) = self.own[n - self.ready.len()];
-                (menu::told(ui, "group", &t.name, "Your template"), Pick::Own(at))
+                (menu::told(ui, "template", &t.name, "Your template"), Pick::Own(at))
             }
         };
         if resp.clicked() {
@@ -54,7 +54,7 @@ impl Fitting<'_> {
         resp
     }
     fn menu(&self, ui: &mut egui::Ui, picked: &mut Option<Pick>) {
-        menu::sub_told(ui, "assets", "Templates", "Ready-made looks, and your own", |ui| {
+        menu::sub_told(ui, "template", "Templates", "Ready-made looks, and your own", |ui| {
             for n in 0..self.len() {
                 if n == self.ready.len() && n > 0 {
                     ui.separator();

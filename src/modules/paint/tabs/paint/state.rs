@@ -157,6 +157,8 @@ impl Paint {
                 fx_drag: None,
                 under_pointer: false,
                 delete_wanted: false,
+                rename_wanted: None,
+                rename_backdrop: Default::default(),
             },
             brushes: parts::BrushPanel {
                 brushes_mine: brush_panel::load_mine(),
