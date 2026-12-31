@@ -29,7 +29,7 @@ fn families_cover_every_panel_once() {
 fn the_default_is_the_mockup() {
     let t = default_tree();
     assert!(t.edge(Side::Left).is_none());
-    let right = ["colour", "palettes", "gradient", "layers", "brushes", "history", "navigator", "timelapse", "fill", "effects"];
+    let right = ["colour", "palettes", "gradient", "layers", "brushes", "history", "navigator", "fill", "effects"];
     assert_eq!(t.edge(Side::Right).unwrap().names(), right);
     let Some(Node::Split { kids, .. }) = t.edge(Side::Right) else { panic!("one column") };
     assert_eq!(kids.len(), 2, "two docks");

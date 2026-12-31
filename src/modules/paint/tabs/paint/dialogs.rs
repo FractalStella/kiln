@@ -112,6 +112,30 @@ impl Paint {
                     next = Some(Dialog::Settings);
                 }
             }
+            Dialog::CanvasSettings { mut name } => {
+                let Some(d) = doc.as_ref() else { return };
+                let real = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
+                if name.as_ref().is_none_or(|(id, _)| *id != d.id) {
+                    name = Some((d.id, real.clone()));
+                }
+                let Some((id, mut typed)) = name else { return };
+                let (mut resize, mut named) = (false, false);
+                let form = dialog::Dialog::new("Canvas settings").main("Done").cancel("").wide();
+                let answer = form.show(ctx, |ui, _| (resize, named) = self.canvas_settings(ui, d, cx, &mut typed));
+                // The name is taken when the field is left, or with the window.
+                if (named || !answer.waiting() || resize) && typed != real {
+                    super::gallery::rename(cx, id, &typed);
+                    typed = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                }
+                if resize {
+                    self.lapse.replay = None;
+                    next = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
+                } else if answer.waiting() {
+                    next = Some(Dialog::CanvasSettings { name: Some((id, typed)) });
+                } else {
+                    self.lapse.replay = None;
+                }
+            }
             Dialog::Extract => {
                 let form = dialog::Dialog::new("Extract palette").main("Extract").tip("Replace the palette with these colours");
                 let answer = form.show(ctx, |ui, _| {
@@ -377,3 +401,40 @@ fn name_icon(ui: &mut egui::Ui) {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/dialogs/tests.rs"]
 mod tests;
+
+impl Paint {
+    /// Name, size and timelapse on the left; the replay and its export on the right. Gives whether Resize was pressed
+    /// and whether the name field was left.
+    fn canvas_settings(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx, name: &mut String) -> (bool, bool) {
+        let (mut resize, mut named) = (false, false);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                // As wide as a side dock, so its rows line up as a panel's do.
+                ui.set_width(crate::theme::size::DOCK_SIDE.min);
+                crate::theme::section(ui, "Canvas");
+                crate::theme::kit::PropRow::new("Name").show(ui, |ui| {
+                    let field = crate::theme::kit::TextEdit::singleline(name).desired_width(f32::INFINITY);
+                    named = ui.add(field).lost_focus();
+                });
+                crate::theme::kit::PropRow::new("Size").show(ui, |ui| {
+                    crate::theme::kit::shown_value(ui, &format!("{} × {} px", d.buf.w, d.buf.h), false);
+                });
+                crate::theme::kit::PropRow::new("").show(ui, |ui| {
+                    let width = ui.available_width();
+                    resize = crate::theme::btn_icon_wide(ui, "scale", "Resize…", width).on_hover_text("Resize every layer").clicked();
+                });
+                crate::theme::section(ui, "Timelapse");
+                self.timelapse_record(ui, d.id);
+                self.timelapse_others(ui, d.id, cx);
+            });
+            // Room for both columns' section bands, which reach INSET past their column.
+            ui.add_space(2.0 * crate::theme::size::INSET);
+            ui.vertical(|ui| {
+                crate::theme::section(ui, "Replay");
+                self.timelapse_player(ui, d.id);
+                self.timelapse_exports(ui, d.id, cx);
+            });
+        });
+        (resize, named)
+    }
+}

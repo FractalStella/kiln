@@ -5,7 +5,7 @@ use super::*;
 pub(super) struct Lapse {
     /// Timelapse recordings by canvas (QA-0205).
     pub(super) timelapse: HashMap<u32, timelapse::Rec>,
-    /// The recording being played back in the Timelapse dock.
+    /// The recording being played back in Canvas settings.
     pub(super) replay: Option<timelapse::Replay>,
     /// Timelapse export length: Short (spread frames) or Full.
     pub(super) timelapse_short: bool,

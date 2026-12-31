@@ -1,6 +1,6 @@
 //! Canvases with nothing on them: they are offered for deleting, under Blank in the canvas list (gallery.rs).
 use super::links::{CANVAS, End};
-use super::{Paint, layers};
+use super::{Paint, layers, timelapse};
 use crate::modules::{SharedTex, TabCtx};
 use std::hash::{Hash, Hasher};
 
@@ -17,7 +17,7 @@ impl Paint {
             || self.rules.guides.get(&id).is_some_and(|g| !g.is_empty())
             || self.rules.old_rulers.get(&id).is_some_and(|r| !r.is_empty());
         let moving = self.canvases.anims.contains_key(&id)
-            || self.lapse.timelapse.get(&id).is_some_and(|r| r.on || !r.frames.is_empty())
+            || self.lapse.timelapse.get(&id).is_some_and(|r| (r.on && !r.auto) || r.frames.len() >= timelapse::MIN_FRAMES)
             || self.live.as_ref().is_some_and(|l| l.doc == id);
         !(joined || aided || moving || self.canvases.linked == Some(id)) && self.nothing_drawn(t)
     }
