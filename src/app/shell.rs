@@ -307,6 +307,7 @@ pub struct Shell {
     prefs_at: Instant,
     autosave_at: Instant,
     autosave_job: Option<AutosaveJob>,
+    save_job: Option<saving::SaveJob>,
     /// When a button or the pen was last down.
     pressed_at: Instant,
     baseline: Option<u64>,
@@ -459,6 +460,7 @@ impl Shell {
             prefs_at: Instant::now(),
             autosave_at: Instant::now(),
             autosave_job: None,
+            save_job: None,
             pressed_at: Instant::now(),
             baseline: None,
             baseline_frame: 0,
@@ -593,6 +595,7 @@ impl eframe::App for Shell {
     }
     fn on_exit(&mut self) {
         crate::ui::usage::save();
+        self.finish_save();
         crate::auto_export::wait();
         crate::ui::background::wait();
         crate::project::repo::shelf::wait();
@@ -760,7 +763,7 @@ impl Shell {
                 if kss {
                     self.save_project(ctx, true);
                 } else if ks && self.save_linked().is_none() {
-                    self.save_project(ctx, false);
+                    self.save_pressed(ctx);
                 }
             }
             if self.module.is_some() && !crate::modules::back_is_undo(ctx) && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {

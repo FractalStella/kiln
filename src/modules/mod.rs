@@ -127,7 +127,7 @@ pub(crate) struct Autosave {
     pub soon: bool,
     /// Set in a frame by a tab that has more to copy: the autosave waits for another frame.
     pub copying: bool,
-    /// There while an autosave collects its entries, and only then: a tab may put slow ones here instead.
+    /// There while an autosave or a save beside the window collects its entries, and only then: a tab may put slow ones here instead.
     pub later: Option<Vec<LaterEntries>>,
 }
 
@@ -822,8 +822,9 @@ pub trait Tab {
     /// The tab's document as named entries: one JSON document plus binary files
     /// (build them with `project::entries::Entries`). The shell prefixes each name
     /// with the tab id and writes them into the document or project file. A panic
-    /// here is caught and the tab reported as not saved. During an autosave a tab may
-    /// put entries that are slow to make in `cx.shared.autosave.later` instead.
+    /// here is caught and the tab reported as not saved. During an autosave, or a save
+    /// beside the window, a tab may put entries that are slow to make
+    /// in `cx.shared.autosave.later` instead.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]
     }

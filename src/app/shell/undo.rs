@@ -102,10 +102,11 @@ impl Shell {
 
 impl Shell {
     pub(super) fn autosave_tick(&mut self, ctx: &egui::Context) {
+        self.poll_save(false);
         self.poll_autosave(false);
         // On Home no module is shown, so there is no baseline, but the open ones may hold unsaved work.
         let settled = self.module.is_none() || self.baseline.is_some() || !self.popped.is_empty();
-        if self.session.is_some() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
+        if self.session.is_some() && self.save_job.is_none() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
             self.autosave_when_ready(ctx);
         }
         // Kiln draws nothing while nobody touches it: without this, what was done last before a pause is never copied.
@@ -214,7 +215,7 @@ impl Shell {
                 if kss {
                     s.save_project(&ctx, true);
                 } else if ks {
-                    s.save_project(&ctx, false);
+                    s.save_pressed(&ctx);
                 }
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) {
@@ -304,14 +305,14 @@ impl Shell {
                                     .on_hover_text("Save this module's file (Ctrl+S here)")
                                     .clicked()
                                 {
-                                    s.save_project(&ctx, false);
+                                    s.save_pressed(&ctx);
                                 }
                             }
                             // No tab stands in this window, so these words are its one unsaved mark.
                             let words = top_bar::file_words(s.project_path.as_deref(), has_file, dirty);
                             let place = top_bar::quiet_place(ui, top_bar::file_width(full.width()), &words);
                             if place.is_some_and(|r| r.clicked()) && has_file && !busy {
-                                s.save_project(&ctx, false);
+                                s.save_pressed(&ctx);
                             }
                         });
                     });
