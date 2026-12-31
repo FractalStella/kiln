@@ -1,7 +1,7 @@
 //! Joining things on the board: wires pulled between the dots of canvases and nodes, and the menu that a wire let go
 //! over empty space opens. The rules are in links.rs, the dots on screen in dots_ui.rs, the nodes' look in nodes_ui.rs.
 use super::actions;
-use super::board::{HEAD as TAB, gap};
+use super::board::{HEAD as TAB, gap, into_view};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
@@ -48,7 +48,7 @@ pub(super) struct Joined {
     pub(super) writing: Option<u32>,
     /// The name of a File or Booklet node is being typed, which is one undo step.
     pub(super) naming: bool,
-    /// How high the settings of each node were when last drawn (node_form.rs).
+    /// How high the settings of each node (node_form.rs), or a note's words (nodes_ui.rs), were when last drawn.
     pub(super) forms: HashMap<u32, f32>,
     /// The linked layers (wires.rs).
     pub(super) fed: super::wires::Fed,
@@ -74,7 +74,8 @@ struct Pull {
 }
 
 struct DropMenu {
-    from: Held,
+    /// The dot it was asked from; None for a right-click on the empty board, which offers every node (owner, 2026-12-31).
+    from: Option<Held>,
     at: Pos2,
     /// Where the wire was let go, in board pixels; None when the dot was clicked.
     place: Option<Pos2>,
@@ -446,7 +447,23 @@ impl Paint {
         if !crate::ui::tip::left_at(ui, "paint_refused", at, why) {
             self.joined.refused = None;
         }
+        self.board_menu(ui);
         self.drop_menu(ui.ctx(), cx);
+    }
+
+    /// A right-click on the empty board opens the menu that adds a node there, as in the node graphs.
+    fn board_menu(&mut self, ui: &egui::Ui) {
+        let ctx = ui.ctx();
+        let click = ctx.input(|i| (i.pointer.secondary_clicked() && !i.modifiers.alt).then(|| i.pointer.interact_pos()).flatten());
+        let Some(at) = click.filter(|p| self.view.canvas_rect.contains(*p) && ctx.layer_id_at(*p).is_none_or(|l| l == ui.layer_id()))
+        else {
+            return;
+        };
+        if !self.board.board_on || !self.off_paper(at) || self.board_takes(at) || self.drag.is_some() || self.dialog.is_some() {
+            return;
+        }
+        let place = Some(self.board_point(at));
+        self.joined.drop = Some(DropMenu { from: None, at, place, ready: false });
     }
 
     fn dot_ui(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, cx: &TabCtx, dot: &Placed, held: Option<Held>) {
@@ -494,7 +511,7 @@ impl Paint {
         if resp.secondary_clicked() && !joined.is_empty() {
             joined.iter().for_each(|a| self.joined.rewire(Some(*a), None));
         } else if resp.clicked() {
-            self.joined.drop = Some(DropMenu { from: this, at: dot.at, place: None, ready: false });
+            self.joined.drop = Some(DropMenu { from: Some(this), at: dot.at, place: None, ready: false });
         } else if resp.drag_started_by(egui::PointerButton::Primary) {
             self.joined.drop = None;
             // A wire that comes in is taken off, as in node graphs; one that goes out is pulled anew.
@@ -549,7 +566,7 @@ impl Paint {
                 // Let go on its own dot, it was no pull.
                 None if start.at.distance(at) > DOT_HIT * 2.0 => {
                     let place = Some(self.board_point(at));
-                    self.joined.drop = Some(DropMenu { from, at, place, ready: false });
+                    self.joined.drop = Some(DropMenu { from: Some(from), at, place, ready: false });
                 }
                 None => {}
             },
@@ -560,28 +577,35 @@ impl Paint {
     fn drop_menu(&mut self, ctx: &egui::Context, cx: &TabCtx) {
         let Some(DropMenu { from, at, place, ready }) = &mut self.joined.drop else { return };
         let (held, at, place, was_ready) = (*from, *at, *place, *ready);
-        let Held { end: from, way, .. } = held;
         let pressed = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.latest_pos()).flatten());
         *ready = true;
-        let passes = self.passes(held);
+        let passes = held.map_or(&[][..], |h| self.passes(h));
         let links = &self.joined.links;
         let mut picked: Option<Want> = None;
         let mut node = None;
+        let mut group = false;
         let shown = menu::at_point(
             ctx,
             egui::Id::unique("paint_board_add"),
             at,
-            match (from, way) {
-                (End::Canvas(_), Way::Out) => "Next page",
-                (End::Canvas(_), Way::In) if passes.contains(&Carries::Picture) => "Add a picture",
-                (End::Canvas(_), Way::In) if passes == [Carries::Colours] => "Take colours from",
-                (End::Canvas(_), Way::In) => "Page before",
-                (End::Canvas(_), Way::Give) => "Use this picture",
-                (End::Node(_), Way::In) => "Join to this node",
-                (End::Node(_), _) if passes.contains(&Carries::Picture) => "Use this picture",
+            match held.map(|h| (h.end, h.way)) {
+                None => "Add a node",
+                Some((End::Canvas(_), Way::Out)) => "Next page",
+                Some((End::Canvas(_), Way::In)) if passes.contains(&Carries::Picture) => "Add a picture",
+                Some((End::Canvas(_), Way::In)) if passes == [Carries::Colours] => "Take colours from",
+                Some((End::Canvas(_), Way::In)) => "Page before",
+                Some((End::Canvas(_), Way::Give)) => "Use this picture",
+                Some((End::Node(_), Way::In)) => "Join to this node",
+                Some((End::Node(_), _)) if passes.contains(&Carries::Picture) => "Use this picture",
                 _ => "Add a node",
             },
             |ui| {
+                let Some(held @ Held { end: from, way, .. }) = held else {
+                    group = menu::item(ui, "group", "New group").clicked();
+                    ui.separator();
+                    node = super::node_menu::rows(ui, None);
+                    return;
+                };
                 if let End::Canvas(id) = from
                     && passes.contains(&Carries::Page)
                 {
@@ -624,15 +648,26 @@ impl Paint {
                         });
                     }
                 }
-                node = super::node_menu::rows(ui, passes, way);
+                node = super::node_menu::rows(ui, Some((passes, way)));
             },
         );
         let outside = was_ready
             && pressed.is_some_and(|p| !shown.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l.order < egui::Order::Foreground));
         if let Some(offer) = node {
-            self.add_node(offer, held, place);
+            // Without a wire it is as wide as one made from the current canvas.
+            let id = match held {
+                Some(held) => self.add_node(offer, held, place),
+                None => place.map(|p| self.put_node(offer, p, (self.cur_board_rect().width() * NODE_PART).round().max(1.0))),
+            };
+            // Put down inside a group, it is in the group.
+            if let Some(id) = id.filter(|_| place.is_some()) {
+                self.join_group_at(id, at);
+            }
         }
-        if picked.is_some() || node.is_some() || outside {
+        if group && let Some(p) = place {
+            self.new_empty_group([p.x as i32, p.y as i32]);
+        }
+        if picked.is_some() || node.is_some() || group || outside {
             self.joined.drop = None;
         }
         self.joined.wanted.extend(picked);
@@ -648,13 +683,26 @@ impl Paint {
         self.board.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
     }
 
-    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) {
+    /// Puts the node of `offer` on the board at `at`, `width` wide; a note is opened for writing.
+    fn put_node(&mut self, offer: &Offer, at: Pos2, width: f32) -> u32 {
+        let links = self.joined.edit();
+        let id = links.add_node(offer.kind(), [at.x as i32, at.y as i32], width as i32);
+        if let Some(n) = links.node_mut(id) {
+            offer.set_up(n, self.col.c1);
+        }
+        if offer.kind() == Kind::Note {
+            self.joined.writing = Some(id);
+        }
+        id
+    }
+
+    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) -> Option<u32> {
         let from = held.end;
         let beside = match from {
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
         };
-        let Some(beside) = beside else { return };
+        let beside = beside?;
         let width = if matches!(from, End::Canvas(_)) { (beside.width() * NODE_PART).round() } else { beside.width() }.max(1.0);
         // From a click it stands under its canvas, after the nodes that are there.
         let at = place.unwrap_or_else(|| {
@@ -665,24 +713,21 @@ impl Paint {
             }
             r.min
         });
-        let links = self.joined.edit();
-        let id = links.add_node(offer.kind(), [at.x as i32, at.y as i32], width as i32);
-        if let Some(n) = links.node_mut(id) {
-            offer.set_up(n, self.col.c1);
-        }
+        let id = self.put_node(offer, at, width);
         // The menu offers only kinds that can be joined, and those that make a picture of nothing.
         match self.wire_to(held, End::Node(id), None) {
             Ok(new) if new.into == Dot::Palette => self.joined.wanted.push(Want::Link(new)),
             Ok(new) => _ = self.joined.edit().join(new),
             Err(_) => {}
         }
-        if offer.kind() == Kind::Note {
-            self.joined.writing = Some(id);
+        // Made from a click it may be out of sight: the view slides to it and keeps its zoom (QA-0287).
+        if place.is_none()
+            && let Some(n) = self.joined.links.node(id)
+        {
+            let to = into_view(self.node_rect(n), self.view.canvas_rect);
+            self.view.pan += to;
         }
-        // Made from a click it may be out of sight.
-        if self.joined.links.node(id).is_some_and(|n| !self.view.canvas_rect.contains_rect(self.node_rect(n))) {
-            self.view.fit_pending = true;
-        }
+        Some(id)
     }
 
     /// Does what the menus of this frame asked for, which takes the project's canvases.

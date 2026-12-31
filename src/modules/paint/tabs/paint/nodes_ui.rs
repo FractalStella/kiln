@@ -32,6 +32,8 @@ const LINE: f32 = 18.0;
 const EMPTY: f32 = 44.0;
 /// How many characters of a note fit on a line, at least.
 const NOTE_LINE: usize = 26;
+/// How narrow a note can be made, in its own units.
+const NOTE_ACROSS: f32 = 128.0;
 const GRIP: f32 = 12.0;
 /// How much further in the layers of a folder stand.
 const INDENT: f32 = 12.0;
@@ -51,14 +53,35 @@ const SLOW: Duration = Duration::from_millis(400);
 /// How narrow and how wide a node can be made, in board pixels.
 const WIDTHS: [i32; 2] = [32, 8192];
 
-/// How many points on screen one of the node's own units is.
+/// How many points on screen one of a node's own units is, for a node or box `WIDTH` units across. A note can be
+/// made wider or narrower than that, see `unit_of`.
 pub(super) fn unit(node: ERect) -> f32 {
     node.width() / WIDTH
 }
 
-/// Whether a node is large enough on screen for its controls to work.
-pub(super) fn open(node: ERect) -> bool {
-    unit(node) >= WORKS_FROM
+/// How many of its own units a node is across. A note keeps its letters' size when it is sized, so it has its own
+/// number, the first of its values.
+pub(super) fn across(node: &Node) -> f32 {
+    let own = node.values.first().copied().filter(|a| node.kind == Kind::Note && *a >= NOTE_ACROSS);
+    own.unwrap_or(WIDTH)
+}
+
+/// `unit` of a node, which `rect` is on screen.
+pub(super) fn unit_of(node: &Node, rect: ERect) -> f32 {
+    rect.width() / across(node)
+}
+
+/// Whether a node is large enough on screen for its controls to work, with `k` points to its unit.
+pub(super) fn open(k: f32) -> bool {
+    k >= WORKS_FROM
+}
+
+/// A note sized so that its corner is `to` units from its upper left one: its width in board pixels and its values,
+/// which are how many units it is across and how tall its words have room at least. `per` is board pixels to a unit.
+fn note_sized(per: f32, to: egui::Vec2) -> (i32, [f32; 2]) {
+    let wide = ((to.x.max(NOTE_ACROSS) * per).round() as i32).max(WIDTHS[0]).min(WIDTHS[1]);
+    // Rounding to whole pixels must not take it under the least, which `across` would not read.
+    (wide, [(wide as f32 / per).max(NOTE_ACROSS), (to.y - HEAD - PAD * 2.0).max(0.0)])
 }
 
 /// The largest part of `free` that `over` leaves.
@@ -77,13 +100,13 @@ fn beside(free: ERect, over: ERect) -> ERect {
 }
 
 /// The title of a node on screen.
-pub(super) fn title(node: ERect) -> ERect {
-    ERect::from_min_size(node.min, vec2(node.width(), HEAD * unit(node)))
+pub(super) fn title(node: ERect, k: f32) -> ERect {
+    ERect::from_min_size(node.min, vec2(node.width(), HEAD * k))
 }
 
 /// The middle of the first row of dots.
-pub(super) fn first_row(node: ERect) -> f32 {
-    node.top() + (HEAD + PAD * 0.5 + ROW * 0.5) * unit(node)
+pub(super) fn first_row(node: ERect, k: f32) -> f32 {
+    node.top() + (HEAD + PAD * 0.5 + ROW * 0.5) * k
 }
 
 fn font(size: f32, k: f32) -> egui::FontId {
@@ -95,33 +118,47 @@ fn solid([r, g, b]: [u8; 3]) -> Color32 {
 }
 
 /// A node's box and title bar in its group's `colour`, brighter under the pointer.
-pub(super) fn node_frame(painter: &egui::Painter, rect: ERect, colour: Color32, hovered: bool) {
-    let k = unit(rect);
+pub(super) fn node_frame(painter: &egui::Painter, rect: ERect, k: f32, colour: Color32, hovered: bool) {
     let edge = theme::DOCK.lerp_to_gamma(colour, if hovered { 1.0 } else { EDGE_TINT });
     painter.rect(rect, ROUND * k, theme::DOCK, EStroke::new(1.0, edge), egui::StrokeKind::Inside);
     let corners = egui::CornerRadius { nw: (ROUND * k) as u8, ne: (ROUND * k) as u8, sw: 0, se: 0 };
-    painter.rect_filled(title(rect), corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
+    painter.rect_filled(title(rect, k), corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
 }
 
-/// The dots at the right of a title, drawn; the button they are when the node is large enough on screen.
+/// A button of a title, `place` from its right end, drawn; it takes the pointer when the node is large enough on screen.
+#[allow(clippy::too_many_arguments)]
+fn title_button(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    rect: ERect,
+    k: f32,
+    clip: ERect,
+    place: f32,
+    (works, ink): (bool, Color32),
+    (id, glyph, named, tip): (egui::Id, &str, &str, &str),
+) -> Option<egui::Response> {
+    let at = title(rect, k).right_center() - vec2(HEAD * k * (place + 0.5), 0.0);
+    let button = works.then(|| {
+        let spot = ERect::from_center_size(at, egui::Vec2::splat(HEAD * k)).intersect(clip);
+        let resp = ui.interact(spot, id, Sense::click());
+        theme::kit::name(ui, resp, named).on_hover_text(tip)
+    });
+    let hot = button.as_ref().is_some_and(egui::Response::hovered);
+    theme::glyph_sized(painter, glyph, at, if hot { theme::TEXT } else { ink }, theme::size::ICON * k);
+    button
+}
+
+/// The dots at the right of a title; the button they are when the node is large enough on screen.
 pub(super) fn more_button(
     ui: &mut egui::Ui,
     painter: &egui::Painter,
     rect: ERect,
+    k: f32,
     clip: ERect,
     id: egui::Id,
     named: &str,
 ) -> Option<egui::Response> {
-    let k = unit(rect);
-    let at = title(rect).right_center() - vec2(HEAD * k * 0.5, 0.0);
-    let button = open(rect).then(|| {
-        let spot = ERect::from_center_size(at, egui::Vec2::splat(HEAD * k)).intersect(clip);
-        let more = ui.interact(spot, id, Sense::click());
-        theme::kit::name(ui, more, named).on_hover_text("More")
-    });
-    let hot = button.as_ref().is_some_and(egui::Response::hovered);
-    theme::glyph_sized(painter, "dots", at, if hot { theme::TEXT } else { theme::TEXT_SECONDARY }, theme::size::ICON * k);
-    button
+    title_button(ui, painter, rect, k, clip, 0.0, (open(k), theme::TEXT_SECONDARY), (id, "dots", named, "More"))
 }
 
 /// How many squares of the checkerboard fit across a node's picture.
@@ -151,8 +188,11 @@ impl Paint {
         }
         match (node.kind, self.joined.nodes.made(node.id)) {
             (Kind::Note, _) => {
-                let lines: usize = node.text.lines().map(|l| l.chars().count() / NOTE_LINE + 1).sum();
-                (lines as f32 * LINE).max(EMPTY)
+                // As measured when it was drawn; until then by its letters.
+                let fit = (NOTE_LINE as f32 * across(node) / WIDTH) as usize;
+                let lines: usize = node.text.lines().map(|l| l.chars().count() / fit.max(1) + 1).sum();
+                let words = self.joined.forms.get(&node.id).copied().unwrap_or(lines as f32 * LINE);
+                words.max(node.values.get(1).copied().unwrap_or(0.0)).max(EMPTY)
             }
             (Kind::Layers, _) => {
                 if self.joined.links.listed(node.id).is_some() {
@@ -183,7 +223,7 @@ impl Paint {
     /// A node's place in board pixels.
     pub(super) fn node_board_rect(&self, node: &Node) -> ERect {
         let w = node.width as f32;
-        ERect::from_min_size(pos2(node.at[0] as f32, node.at[1] as f32), vec2(w, w * self.node_height(node) / WIDTH))
+        ERect::from_min_size(pos2(node.at[0] as f32, node.at[1] as f32), vec2(w, w * self.node_height(node) / across(node)))
     }
 
     /// A node on screen: upright, its middle where the turned board has it.
@@ -224,7 +264,7 @@ impl Paint {
 
     /// Draws one node, whose controls have `free` of it; true while it is dragged or sized.
     fn node_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &Node, rect: ERect, free: ERect) -> bool {
-        let k = unit(rect);
+        let k = unit_of(node, rect);
         let clip = self.view.canvas_rect;
         let painter = ui.painter_at(clip);
         let spec = node.kind.spec();
@@ -233,7 +273,7 @@ impl Paint {
         let (label, colour) = (file.as_deref().unwrap_or(node.label()), spec.used_for.colour());
         let body = ui.interact(rect.intersect(clip), egui::Id::unique(("paint_board_node", node.id)), Sense::click_and_drag());
         let body = theme::kit::name(ui, body, &format!("{} node", node.label()));
-        node_frame(&painter, rect, colour, body.hovered());
+        node_frame(&painter, rect, k, colour, body.hovered());
         // Where the board's files leave it, as Start says where a picture begins.
         if spec.used_for == theme::NodeUse::Export {
             let font = font(text::SMALL, k);
@@ -243,7 +283,7 @@ impl Paint {
             painter.rect_filled(tag, tall * 0.5, colour);
             painter.galley(tag.center() - said.size() * 0.5, said, theme::DOCK);
         }
-        let head = title(rect);
+        let head = title(rect, k);
         let icon = theme::size::ICON * k;
         let slow = self.joined.nodes.working_for(node.id).is_some_and(|t| {
             if t < SLOW {
@@ -254,7 +294,7 @@ impl Paint {
         // What it shows is from before a change: it says so when the new one takes its time.
         let label = if slow && self.joined.nodes.made(node.id).is_some() { format!("{label} · {WORKING}") } else { label.to_string() };
         let label = label.as_str();
-        let works = open(rect);
+        let works = open(k);
         if !works {
             let says = self.joined.nodes.made(node.id).is_none() && node.kind.has_preview();
             let tip = if says { format!("{label}\n{}", self.joined.nodes.says(node)) } else { label.to_string() };
@@ -262,9 +302,10 @@ impl Paint {
         }
         theme::glyph_sized(&painter, node.icon(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
         let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
-        let room = head.right() - at.x - HEAD * k;
+        let buttons = if node.kind.has_preview() { 2.0 } else { 1.0 };
+        let room = head.right() - at.x - HEAD * k * buttons;
         theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
-        let size = vec2(WIDTH - PAD * 2.0, self.body_height(node)) * k;
+        let size = vec2(across(node) - PAD * 2.0, self.body_height(node)) * k;
         let inside = ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size);
         let under = ERect::from_min_max(head.left_bottom(), rect.max).intersect(clip);
         if node.kind == Kind::Flats {
@@ -279,8 +320,11 @@ impl Paint {
         let cover = self.node_form(ui, cx, node, rect.min + vec2(PAD, rows) * k, k, free);
         let more_id = egui::Id::unique(("paint_board_node_more", node.id));
         let named = format!("More for this {} node", node.label().to_lowercase());
-        if let Some(more) = more_button(ui, &painter, rect, clip, more_id, &named) {
+        if let Some(more) = more_button(ui, &painter, rect, k, clip, more_id, &named) {
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
+        }
+        if node.kind.has_preview() {
+            self.eye_button(ui, &painter, node, rect, k);
         }
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
         if let Some(c) = &cover {
@@ -326,11 +370,26 @@ impl Paint {
             cover.filter(|c| c.dragged_by(primary)).map(|c| (c.total_drag_delta().unwrap_or_default() * k, c.drag_delta() * k))
         };
         let sized = size.as_ref().is_some_and(egui::Response::dragged);
-        if sized && let Some(p) = size.and_then(|s| s.interact_pointer_pos()) {
-            // The middle stays on the board when the view is turned, so the corner under the hand sets the width alone.
-            let wide = ((p.x - rect.left()) / self.view.zoom).round() as i32;
+        if let Some(s) = size.filter(|_| sized) {
+            // From its size at the press: a node is drawn upright about its middle, which moves as it grows when the view
+            // is turned or flipped, so its corner on screen says nothing.
+            let key = egui::Id::unique(("paint_board_node_sized", node.id));
+            let now = || {
+                let per = node.width as f32 / across(node);
+                (per, vec2(across(node), HEAD + self.body_height(node) + PAD * 2.0))
+            };
+            let start = ui.data(|d| d.get_temp::<(f32, egui::Vec2)>(key)).filter(|_| !s.drag_started());
+            let (per, from) = start.unwrap_or_else(now);
+            ui.data_mut(|d| d.insert_temp(key, (per, from)));
+            let to = from + s.total_drag_delta().unwrap_or_default() / (self.view.zoom * per);
+            let (wide, values) = note_sized(per, to);
             if let Some(n) = self.joined.edit().node_mut(node.id) {
-                n.width = wide.max(WIDTHS[0]).min(WIDTHS[1]);
+                if n.kind == Kind::Note {
+                    n.width = wide;
+                    n.values = values.to_vec();
+                } else {
+                    n.width = ((to.x * per).round() as i32).max(WIDTHS[0]).min(WIDTHS[1]);
+                }
             }
         } else if let Some((whole, last)) = moved {
             let step = |v: egui::Vec2| (self.from_view(v) / self.view.zoom).round();
@@ -538,18 +597,31 @@ impl Paint {
     }
 
     fn note_body(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, room: ERect, k: f32) {
-        let size = text::BODY * k;
-        if self.joined.writing != Some(node.id) {
-            let (words, ink) =
-                if node.text.is_empty() { (node.kind.spec().wants, theme::TEXT_MUTED) } else { (node.text.as_str(), theme::TEXT) };
-            let laid = painter.layout(words.to_string(), egui::FontId::proportional(size), ink, room.width());
+        let font = egui::FontId::proportional(text::BODY * k);
+        let writing = self.joined.writing == Some(node.id);
+        let (words, ink) =
+            if node.text.is_empty() { (node.kind.spec().wants, theme::TEXT_MUTED) } else { (node.text.as_str(), theme::TEXT) };
+        let laid = painter.layout(words.to_string(), font.clone(), ink, room.width());
+        // The node is as tall as its words, from the next frame on.
+        let tall = laid.size().y / k.max(f32::EPSILON);
+        if self.joined.forms.insert(node.id, tall).is_none_or(|was| (was - tall).abs() > 0.5) {
+            ui.ctx().request_repaint();
+        }
+        if !writing {
             painter.with_clip_rect(room.intersect(self.view.canvas_rect)).galley(room.min, laid, ink);
             return;
         }
         let mut words = node.text.clone();
         let id = egui::Id::unique(("paint_board_note", node.id));
-        // Written no smaller than it can be read, whatever the zoom.
-        let field = theme::kit::TextEdit::multiline(&mut words).id(id).font(egui::FontId::proportional(size.max(text::BODY)));
+        // The words are written where and as large as they are shown, so the field never leaves the node.
+        let field = theme::kit::TextEdit::multiline(&mut words)
+            .id(id)
+            .font(font)
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
+            .desired_rows(1)
+            .desired_width(room.width())
+            .hint_text(node.kind.spec().wants);
         let resp = ui.put(room, field);
         let resp = theme::kit::name(ui, resp, "Note");
         if words != node.text
@@ -573,7 +645,7 @@ impl Paint {
             let row = dot.dot.layer().and_then(|uid| self.row(canvas, uid));
             let left = rect.left() + (PAD + row.map_or(0, |r| r.depth) as f32 * INDENT) * k;
             let icon = theme::size::ICON * k;
-            if let Some(r) = row.filter(|r| r.folder && !open(rect)) {
+            if let Some(r) = row.filter(|r| r.folder && !open(unit(rect))) {
                 let shown = if node.open.contains(&r.uid) { "down" } else { "right" };
                 theme::glyph_sized(painter, shown, pos2(left + icon * 0.5, dot.at.y), theme::TEXT_SECONDARY, icon);
             } else if let Some(r) = row.filter(|r| r.folder) {
@@ -601,6 +673,26 @@ impl Paint {
                 Some(at) => _ = n.open.remove(at),
                 None => n.open.push(uid),
             }
+        }
+    }
+
+    /// The eye of a node's title, which puts its preview away or brings it back (QA-0286); with the node picked, those
+    /// of all picked nodes.
+    fn eye_button(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, rect: ERect, k: f32) {
+        let picked = &self.board.sel.nodes.set;
+        let have = |id: &&u32| self.joined.links.node(**id).is_some_and(|n| n.kind.has_preview());
+        let previews = if picked.contains(&node.id) { picked.iter().filter(have).count() } else { 1 };
+        let shown = if node.folded { "Show" } else { "Hide" };
+        let words = if previews > 1 { format!("{shown} {previews} previews") } else { format!("{shown} preview") };
+        // The icon says how the preview is now, as on `theme::eye_toggle`.
+        let (glyph, ink) = if node.folded { ("eye_off", theme::TEXT_MUTED) } else { ("eye", theme::TEXT_SECONDARY) };
+        let named = format!("{words} of this {} node", node.label().to_lowercase());
+        let id = egui::Id::unique(("paint_board_node_eye", node.id));
+        // At any zoom: it is the only way to the preview, and a zoomed out board is where one is tidied.
+        let button = title_button(ui, painter, rect, k, self.view.canvas_rect, 1.0, (true, ink), (id, glyph, &named, &words));
+        if button.is_some_and(|b| b.clicked()) {
+            self.take_node(node.id, false);
+            self.fold_picked(!node.folded);
         }
     }
 
@@ -658,17 +750,6 @@ impl Paint {
         let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
         let both =
             if picked.set.contains(&node.id) && !self.board.sel.canvases.is_empty() { many + self.board.sel.canvases.len() } else { 0 };
-        let have = |id: &u32| self.joined.links.node(*id).is_some_and(|n| n.kind.has_preview());
-        let previews = if many > 1 { picked.set.iter().filter(|id| have(id)).count() } else { usize::from(node.kind.has_preview()) };
-        let shown = if node.folded { "Show" } else { "Hide" };
-        let words = if previews > 1 { format!("{shown} {previews} previews") } else { format!("{shown} preview") };
-        let icon = if node.folded { "eye" } else { "eye_off" };
-        let item = menu::item_if(ui, previews > 0, icon, &words);
-        if item.on_disabled_hover_text("A note and a list of layers have no preview").clicked() {
-            self.take_node(node.id, false);
-            self.fold_picked(!node.folded);
-            ui.close();
-        }
         let grouped = match (both, many) {
             (0, 1) => "Group node".to_string(),
             (0, _) => pl(format!("Group {many} node(s)")),
