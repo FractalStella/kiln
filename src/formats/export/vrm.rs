@@ -1,6 +1,8 @@
 use anyhow::Context as _;
 use serde_json::{Value, json};
 
+use crate::formats::glb;
+
 const PRESETS: [&str; 18] = [
     "happy",
     "angry",

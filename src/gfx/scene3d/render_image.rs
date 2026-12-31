@@ -130,6 +130,7 @@ impl BuildTab {
             shading: 0,
             transparent,
             checker: false,
+            side_light: false,
             psx: self.view.psx,
             psx_res: self.view.psx_res,
             colors_on: self.view.colors_on,

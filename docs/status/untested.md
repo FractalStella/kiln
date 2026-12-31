@@ -1,11 +1,8 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
-<<<<<<< ours
 - 2026-12-30 (new Model, step 4, Into Forge): unit tests only. Never tried in Forge: that a saved model turns up in the game with its collision, and that the `.glb.import` beside it is taken. Never tried with files of other programs: opening glTF, VRM, FBX, .dae, OBJ, STL and PLY (FBX and .dae need Kiln's engine), and dropping one on the view. The old Model's OBJ, STL and PLY now go through the same readers.
-=======
 - 2026-12-30 (Paint froze with the pen, branch claude/project-thread-82t06h): unit tests only, not with a real pen. Try: draw and hover with the pen on Paint's canvas for a while, with timelapse on.
->>>>>>> theirs
 - 2026-12-30 (Board, Share publicly, and server/boards): tested against the server on one machine, never against boards.fractalstella.com, which is not set up yet (DNS, Caddy and Docker: server/boards/README.md). Try once it is: share a board with pictures, paste the HTML into a website, change a card and watch the page follow, stop sharing; share offline; a board over 5 MB; the same project on a second computer; the Discord webhook for reports; Windows.
 - 2026-12-30 (new Model, step 3d, UV): unit tests of the maths, of what a click or box takes and of the typed moves only. Never used by hand: the map beside the 3D view, the line between them, G R S, rip, stitch and pins on the map, an own selection on the map, the UV maps list, the stretch colours, and large meshes: unwrapping 40,000 faces in one part takes about a second on the window's thread, again for each step of a drag on its margin, and the map is drawn there too.
 - 2026-12-30 (new Model, step 3b, the hidden Model screen): only its parts without a window have tests. Never used by hand: G R S with axis locks and typed numbers, the handles, box select, loop cut, knife, soft falloff, brush select, isolate, the shortest way (Ctrl+click), snapping to vertices, edges and faces, dragging in the scene list, settings of the last action, a number typed during a move and then a click, repeating a loop cut, and whether the handles follow after an undo. The view cube moved into `gfx3d`: look at it in Forge too.
