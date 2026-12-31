@@ -105,13 +105,16 @@ impl Paint {
             return;
         }
         let Some(mut all) = layer.text.clone() else { return };
-        t.sheet.number();
+        t.sheet.number(d.stack.last_panel_id());
         let old: Vec<u32> = now.panels.iter().map(|p| p.id).collect();
         let new: Vec<u32> = t.sheet.panels.iter().map(|p| p.id).filter(|id| !old.contains(id)).collect();
         all.sheet = Some(t.sheet.clone());
         t.sheet_seen = Some(t.sheet.clone());
         d.stack.retext(&mut d.buf, all, std::mem::take(&mut t.fresh));
-        d.stack.add_panel_folders(&mut d.buf, &new);
+        if !new.is_empty() {
+            d.stack.add_panel_folders(&mut d.buf, &new);
+            d.stack.join_step();
+        }
         Self::mark_changed(d);
     }
 
@@ -120,7 +123,7 @@ impl Paint {
         if self.text.sheet_of.is_some() {
             return self.panel_sync(d);
         }
-        self.text.sheet.number();
+        self.text.sheet.number(d.stack.last_panel_id());
         let sheet = self.text.sheet.clone();
         let ids: Vec<u32> = sheet.panels.iter().map(|p| p.id).collect();
         d.stack.add_text(&mut d.buf, Lettering { sheet: Some(sheet.clone()), ..Lettering::default() });
@@ -152,10 +155,9 @@ impl Paint {
             Want::SelectPanel => self.panel_select(d),
             Want::DrawInPanel => {
                 let Some(n) = self.text.panel else { return };
-                // A page made before panels had folders numbers its panels now.
-                self.text.sheet.number();
+                // A change still waiting reaches the layer first.
                 self.panel_sync(d);
-                let Some(id) = self.text.sheet.panels.get(n).map(|p| p.id) else { return };
+                let Some(id) = self.text.sheet.panels.get(n).map(|p| p.id).filter(|id| *id != 0) else { return };
                 d.stack.add_panel_folders(&mut d.buf, &[id]);
                 let Some(folder) = d.stack.panel_folder(id) else { return };
                 self.panel_select(d);

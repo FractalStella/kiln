@@ -257,9 +257,9 @@ impl Sheet {
         let part = |k: f32| (side * k).round().max(1.0);
         Sheet { line: part(0.0035), gutter: [part(0.014), part(0.028)], margin: part(0.05), ..Sheet::default() }
     }
-    /// Gives every panel without one its own number.
-    pub fn number(&mut self) {
-        let mut next = self.panels.iter().map(|p| p.id).max().unwrap_or(0);
+    /// Gives every panel without one its own number, past `taken` so a folder never changes panels.
+    pub fn number(&mut self, taken: u32) {
+        let mut next = self.panels.iter().map(|p| p.id).max().unwrap_or(0).max(taken);
         for p in self.panels.iter_mut().filter(|p| p.id == 0) {
             next += 1;
             p.id = next;
@@ -273,6 +273,8 @@ impl Sheet {
     /// Puts a saved sheet in order.
     pub fn mend(&mut self) {
         self.panels.retain(|p| sound(&p.pts));
+        // Pages saved before panels had numbers get them on opening, so numbering is never an edit of its own.
+        self.number(0);
         let [across, down] = &mut self.gutter;
         for v in [&mut self.line, across, down, &mut self.margin, &mut self.round, &mut self.wobble] {
             *v = if v.is_finite() { v.max(0.0) } else { 0.0 };

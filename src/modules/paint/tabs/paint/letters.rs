@@ -65,7 +65,6 @@ pub(super) struct Letters {
     hold: Option<panel_canvas::Hold>,
     /// The canvas size the next page's measures were made for.
     sheet_size: (i32, i32),
-    /// The current layer has none under it to draw on.
     /// The user's own style (its place) that waits for a yes to be deleted.
     leaving: Option<usize>,
     /// The last change while typing was a setting, not words.

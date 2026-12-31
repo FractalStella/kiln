@@ -755,4 +755,4 @@ QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was 
 - QA-0297 (a group grows round a node dragged within reach, board_groups.rs `stays_in`): not tried by hand or seen on screen.
 - QA-0296 (one click opens a node colour's picker, Alt+click paints with it): not tried by hand or seen on screen.
 - 2026-12-31 (Page guides, QA-0305, branch claude/project-thread-rmpidl): compiled on CI only, its test not run, never seen on screen. Try: View > Page guides on a 300 dpi canvas, change Bleed and Safe margin in Paint settings, snap a shape to the cut line.
-- 2026-12-31 (Panel folders, QA-0303, branch claude/project-thread-rmpidl): compiled on CI only, its test not run, never seen on screen. Try: pick a layout, drag a layer into a panel's folder, cut and move panels, undo (after a cut the new folder is a second undo step), save and reopen.
+- 2026-12-31 (Panel folders, QA-0303, branch claude/project-thread-rmpidl): compiled on CI only, its test not run, never seen on screen. Try: pick a layout, drag a layer into a panel's folder, cut and move panels, undo and redo a cut, save and reopen, an old page with Draw in panel.

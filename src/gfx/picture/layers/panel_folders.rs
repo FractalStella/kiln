@@ -21,18 +21,33 @@ fn mask_of(sheet: &Sheet, n: usize, w: i32, h: i32) -> Vec<u8> {
 
 impl Stack {
     /// The Panels layer that folder `k` follows: the nearest one above it, beside it, that has its panel.
-    fn sheet_over(&self, k: usize) -> Option<(&Sheet, usize)> {
+    fn sheet_over(&self, k: usize) -> Option<(usize, &Sheet, usize)> {
         let folder = &self.list[k];
-        self.list[k + 1..].iter().filter(|l| l.parent == folder.parent).find_map(|l| {
+        if !folder.folder || folder.panel == 0 {
+            return None;
+        }
+        self.list.iter().enumerate().skip(k + 1).filter(|(_, l)| l.parent == folder.parent).find_map(|(at, l)| {
             let sheet = l.text.as_ref()?.sheet.as_ref()?;
-            Some((sheet, sheet.panels.iter().position(|p| p.id == folder.panel)?))
+            Some((at, sheet, sheet.panels.iter().position(|p| p.id == folder.panel)?))
         })
+    }
+
+    /// Whether layer `k`'s mask is a panel's shape: it follows the panel, so it is not painted, applied or deleted.
+    /// A folder whose panel is gone has an ordinary mask again.
+    pub fn panel_mask(&self, k: usize) -> bool {
+        self.list[k].masked() && self.sheet_over(k).is_some()
+    }
+
+    /// The highest panel number any folder or Panels layer holds; new panels are numbered past it.
+    pub fn last_panel_id(&self) -> u32 {
+        let sheets = self.list.iter().filter_map(|l| l.text.as_ref()?.sheet.as_ref());
+        let drawn = sheets.flat_map(|s| s.panels.iter().map(|p| p.id));
+        self.list.iter().map(|l| l.panel).chain(drawn).max().unwrap_or(0)
     }
 
     /// The folder of panel `id` of the current Panels layer.
     pub fn panel_folder(&self, id: u32) -> Option<usize> {
-        let sheet = &self.list[self.active];
-        (0..self.active).rev().find(|&k| self.list[k].folder && self.list[k].panel == id && self.list[k].parent == sheet.parent)
+        (0..self.active).rev().find(|&k| self.list[k].panel == id && self.sheet_over(k).is_some_and(|s| s.0 == self.active))
     }
 
     /// Makes a folder under the current Panels layer for each of its panels numbered in `ids` that has none, the first
@@ -43,13 +58,12 @@ impl Stack {
         let parent = self.list[self.active].parent;
         let mut folders = vec![];
         for (n, p) in sheet.panels.iter().enumerate().rev() {
-            if !ids.contains(&p.id) || self.panel_folder(p.id).is_some() {
+            if p.id == 0 || !ids.contains(&p.id) || self.panel_folder(p.id).is_some() {
                 continue;
             }
-            self.next += 1;
-            let mut folder = Layer::plain(self.next, format!("Panel {}", n + 1));
-            (folder.folder, folder.parent, folder.panel) = (true, parent, p.id);
-            folder.buf = Some(PixBuf::new(live.w, live.h, vec![0; live.px.len()]));
+            // Named by the panel's own number, which no other panel gets.
+            let mut folder = self.new_folder(live, format!("Panel {}", p.id), parent);
+            folder.panel = p.id;
             folder.give_mask(PixBuf::new(live.w, live.h, mask_of(&sheet, n, live.w, live.h)));
             folders.push(folder);
         }
@@ -62,15 +76,15 @@ impl Stack {
     }
 
     /// Makes the mask of every panel folder whose panel changed (moved, cut, reshaped, the canvas resized, or an undo).
-    pub fn clip_panels(&mut self, live: &mut PixBuf) {
+    pub fn clip_panels(&mut self, live: &mut PixBuf) -> bool {
         let (w, h) = (live.w, live.h);
+        let mut changed = false;
         for k in 0..self.list.len() {
             let l = &self.list[k];
-            // A mask being painted on waits until it is left.
-            if !l.folder || l.panel == 0 || !l.masked() || (k == self.active && self.editing_mask()) {
+            if !l.masked() {
                 continue;
             }
-            let Some((sheet, n)) = self.sheet_over(k) else { continue };
+            let Some((_, sheet, n)) = self.sheet_over(k) else { continue };
             let made = Made {
                 pts: sheet.panels[n].pts.clone(),
                 round: sheet.round,
@@ -90,8 +104,10 @@ impl Stack {
                 l.panel_made = Some(made);
                 live.dirty = Some(live.full());
                 live.version += 1;
+                changed = true;
             }
         }
+        changed
     }
 }
 

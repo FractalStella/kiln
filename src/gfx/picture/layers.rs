@@ -834,7 +834,12 @@ impl Stack {
             let (uid, mask) = match step {
                 Step::Layers(c) => {
                     self.step_layers(live, &c, back);
+                    let more = back && c.joined;
                     self.done(Step::Layers(c), at, back);
+                    // The step it goes with is undone in the same go.
+                    if more {
+                        continue;
+                    }
                     return true;
                 }
                 Step::Canvas(mut c) => {
@@ -909,6 +914,10 @@ impl Stack {
                 self.done(step, at, false);
             }
             self.resync();
+            // A redo goes on with the step joined to this one.
+            if !back && self.undone.last().is_some_and(|(s, _)| s.joined()) {
+                continue;
+            }
             return true;
         }
     }
@@ -946,7 +955,9 @@ impl Stack {
             let (glyph, text) = s.label(&self.list);
             StepRow { glyph, text, at: *at }
         };
-        (self.history.iter().map(row).collect(), self.undone.iter().rev().map(row).collect())
+        // A joined step has no row of its own.
+        let own = |s: &&(Step, i64)| !s.0.joined();
+        (self.history.iter().filter(own).map(row).collect(), self.undone.iter().rev().filter(own).map(row).collect())
     }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool {
         self.step(live, true)
