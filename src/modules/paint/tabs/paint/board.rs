@@ -139,7 +139,7 @@ impl Paint {
     }
 
     pub(super) fn cur_board_rect(&self) -> ERect {
-        let page = self.view.page_px / self.view.zoom.max(f32::EPSILON);
+        let page = self.view.page_px;
         let at = self.canvases.cur.and_then(|c| self.board.board_pos.get(&c)).map_or(Pos2::ZERO, |p| pos2(p[0] as f32, p[1] as f32));
         self.canvases
             .cur

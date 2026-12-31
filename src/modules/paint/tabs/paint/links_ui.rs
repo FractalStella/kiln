@@ -740,7 +740,7 @@ impl Paint {
     }
 
     /// How wide a node is that nothing is wired to: as one made from the current canvas.
-    fn free_width(&self) -> f32 {
+    pub(super) fn free_width(&self) -> f32 {
         if let Some(width) = self.inside_width() {
             return width;
         }

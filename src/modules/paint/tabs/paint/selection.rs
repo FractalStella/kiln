@@ -129,6 +129,9 @@ impl Paint {
         }
         // Edits waiting to be filed go first, so the undo takes them back and not the step before.
         self.flush_aids(doc);
+        if self.comes_out_for(doc, false) {
+            return;
+        }
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -146,6 +149,9 @@ impl Paint {
             return;
         }
         self.flush_aids(doc);
+        if self.comes_out_for(doc, true) {
+            return;
+        }
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc, size);

@@ -57,16 +57,22 @@ impl Paint {
                 this.export_button(form, cx, node.id);
             }
         });
-        if node.kind == Kind::Palette && to.ticked(KEEPS) != node.ticked(KEEPS) {
-            let now = self.joined.nodes.colours(node.id);
+        self.keep_settings(node, to);
+        cover
+    }
+
+    /// Keeps what a form made of the node that `was` there, when it changed something.
+    pub(super) fn keep_settings(&mut self, was: &Node, mut to: Node) {
+        if to == *was {
+            return;
+        }
+        if to.kind == Kind::Palette && to.ticked(KEEPS) != was.ticked(KEEPS) {
+            let now = self.joined.nodes.colours(to.id);
             to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
         }
-        if to != *node
-            && let Some(n) = self.joined.edit().node_mut(node.id)
-        {
+        if let Some(n) = self.joined.edit().node_mut(to.id) {
             *n = to;
         }
-        cover
     }
 
     /// Controls on the board that grow with the zoom, `add`ed from `at` on screen with `k` points to a unit, where `free`

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use egui::{Rect as ERect, Sense, vec2};
 
+use super::aids::Aid;
 use super::dots_ui::PORT_SIDE;
 use super::nodes::{Kind, Node};
 use super::nodes_ui::WIDTH;
@@ -31,6 +32,8 @@ pub(super) struct Level {
     rot: f32,
     flip: bool,
     settles: u8,
+    /// Undo wants to see the canvas from the next frame on.
+    leave: bool,
 }
 
 impl Paint {
@@ -99,6 +102,7 @@ impl Paint {
             rot: v.rot,
             flip: v.flip_view,
             settles: SETTLES,
+            leave: false,
         };
         self.board.inside.push(level);
         (self.view.rot, self.view.flip_view, self.view.flip_w) = (0.0, false, None);
@@ -110,7 +114,6 @@ impl Paint {
         let Some(back) = self.board.inside.drain(levels.min(self.board.inside.len())..).next() else { return };
         (self.view.zoom, self.view.pan, self.view.rot, self.view.flip_view) = (back.zoom, back.pan, back.rot, back.flip);
         self.view.flip_w = back.flip.then_some(self.view.page_px.x);
-        self.view.fit_pending = false;
         self.let_go_of_board();
     }
 
@@ -128,7 +131,7 @@ impl Paint {
     pub(super) fn is_inside(&mut self, open: bool) -> bool {
         let Some(first) = self.board.inside.first() else { return false };
         let other = first.canvas != self.canvases.cur;
-        if other || !open || !self.board.board_on || self.live.is_some() || self.pick.xform.is_some() {
+        if first.leave || other || !open || !self.board.board_on || self.live.is_some() || self.pick.xform.is_some() {
             self.go_out(0);
             if let Some(id) = self.canvases.cur.filter(|_| other) {
                 self.board_reveal(id);
@@ -145,6 +148,17 @@ impl Paint {
         !self.board.inside.is_empty()
     }
 
+    /// In a group a step on the canvas would be undone unseen: the first press comes out instead, and says so.
+    pub(super) fn comes_out_for(&mut self, doc: &Doc, redo: bool) -> bool {
+        let (Some(first), Some(step)) = (self.board.inside.first_mut(), doc.stack.next_aside(redo)) else { return false };
+        if matches!(step.and_then(Aid::of), Some(Aid::Links(_))) {
+            return false;
+        }
+        first.leave = true;
+        self.status = format!("The next {} is on the canvas: press again", if redo { "redo" } else { "undo" });
+        true
+    }
+
     /// The group one is in, in place of the canvases.
     pub(super) fn inside_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
         let mut back = theme::tool_row(ui, "paint_inside_bar", |ui| ui.horizontal(|ui| self.inside_bar(ui)).inner);
@@ -158,9 +172,14 @@ impl Paint {
         }
         self.inside_board(ui, cx, doc);
         self.board.board_rects = canvases;
+        if self.board.inside.first().is_some_and(|l| l.leave) {
+            ui.ctx().request_repaint();
+        }
         if let Some(n) = back {
             self.go_out(n);
         }
+        // A fit asked for in here was of the group.
+        self.view.fit_pending &= !self.board.inside.is_empty();
     }
 
     /// Where one is; the number of levels to go back to, when one of them was clicked.
@@ -254,7 +273,8 @@ impl Paint {
 
     pub(super) fn fit_inside(&mut self) {
         let area = self.view.canvas_rect.shrink2(vec2(PORT_SIDE + ROUND, ROUND));
-        let (Some(all), Some(width)) = (self.inside_board_rect(), self.inside_width()) else { return };
+        let Some(all) = self.inside_board_rect() else { return };
+        let width = self.free_width();
         let fits = (area.width() / all.width()).min(area.height() / all.height());
         self.view.zoom = fits.min(LARGEST * WIDTH / width).max(0.02);
         if let Some(shown) = self.inside_bounds() {

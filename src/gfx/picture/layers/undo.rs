@@ -325,6 +325,16 @@ impl Stack {
     pub fn push_aside(&mut self, before: impl Aside, after: impl Aside) {
         self.push(Step::Aside(aside::pair(before, after)));
     }
+    /// The next step of undo, or of `redo`: None without one, else what a `push_aside` step had before, None for a step of
+    /// the layers.
+    pub fn next_aside(&self, redo: bool) -> Option<Option<&dyn Aside>> {
+        let len = self.history.len();
+        let steps = if redo { &self.undone } else { &self.history };
+        match &steps.last()?.0 {
+            Step::Aside(pair) if redo || self.merges.iter().all(|m| m.pos < len) => Some(Some(&*pair.0)),
+            _ => Some(None),
+        }
+    }
     /// Pixels written with a change of the selection, as one step (a transform kept).
     pub fn wrote_moving(&mut self, before: impl Aside, after: impl Aside) {
         let uid = self.list[self.active].uid;

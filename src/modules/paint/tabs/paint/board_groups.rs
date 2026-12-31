@@ -572,10 +572,8 @@ impl Paint {
             }
         });
         for node in nodes {
-            if self.joined.links.node(node.id).is_some_and(|n| *n != node)
-                && let Some(n) = self.joined.edit().node_mut(node.id)
-            {
-                *n = node;
+            if let Some(was) = self.joined.links.node(node.id).cloned() {
+                self.keep_settings(&was, node);
             }
         }
         cover
