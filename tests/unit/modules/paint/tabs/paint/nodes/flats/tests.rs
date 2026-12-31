@@ -106,7 +106,7 @@ fn a_changed_colour_is_known_by_where_its_strokes_are() {
 #[test]
 fn a_wired_dot_takes_a_colour_before_one_without_a_wire() {
     let table = slots(&[RED, BLUE], &[RED, BLUE], &[BLUE], &[Some(BLUE), Some(BLUE)], |n| n == 0);
-    assert_eq!(table, [BLUE, RED]);
+    assert_eq!(table, [BLUE], "and the other goes");
 }
 
 #[test]
