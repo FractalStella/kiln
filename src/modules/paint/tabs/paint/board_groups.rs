@@ -174,6 +174,9 @@ impl Paint {
             return;
         }
         for k in 0..self.joined.links.groups.len() {
+            let g = &mut self.joined.links.groups[k];
+            // A box of nothing would be drawn nowhere.
+            g.collapsed &= !g.members.is_empty();
             let g = &self.joined.links.groups[k];
             let rects = g.members.iter().filter_map(|m| self.member_board_rect(*m));
             if let (Some(_), Some(r)) = (g.home, rects.reduce(|a, b| a.union(b))) {
@@ -255,7 +258,7 @@ impl Paint {
         let mut picks = std::mem::take(&mut self.board.sel.nodes);
         let frames =
             nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|g, id| self.rect_of_member(g, id), scale, &|g| {
-                g.members.iter().all(|m| m & CANVAS == 0)
+                !g.members.is_empty() && g.members.iter().all(|m| m & CANVAS == 0)
             });
         // A group picked by its title may hold canvases, which are picked apart from the nodes.
         let canvases: std::collections::BTreeSet<u32> = picks.set.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS).collect();
