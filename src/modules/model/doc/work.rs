@@ -156,12 +156,12 @@ impl State {
     }
     /// The memory that this state holds and the other does not.
     fn bytes_beside(&self, other: &State) -> usize {
-        let meshes = self.doc.bodies.iter().map(|(id, body)| match other.doc.bodies.get(id) {
-            Some(twin) => body.mesh.bytes_beside(&twin.mesh),
-            None => body.mesh.bytes_beside(&Default::default()),
-        });
+        let meshes = self.doc.bodies.iter().map(|(id, body)| body.bytes_beside(other.doc.body(*id)));
         let pictures = self.doc.pictures().filter(|(id, p)| other.doc.picture(*id).is_none_or(|twin| twin != *p));
         let pictures: usize = pictures.map(|(_, p)| p.bytes()).sum();
+        let baked = self.doc.sheets().iter().filter_map(|s| Some((s.id, s.under.as_ref()?)));
+        let baked = baked.filter(|(id, n)| other.doc.sheet(*id).and_then(|s| s.under.as_ref()) != Some(*n));
+        let pictures = pictures + baked.map(|(_, n)| n.px().len()).sum::<usize>();
         // A piece of a choice takes about as much as its number and its share of the tree.
         let choices = self.selection.choices.iter().filter(|(id, c)| other.selection.choices.get(id).is_none_or(|o| !Arc::ptr_eq(c, o)));
         let pieces: usize = choices.map(|(_, c)| c.pieces().len()).sum();
@@ -261,7 +261,7 @@ impl Work {
         // A mesh that was worked on and is as before is the one from before: that is no change.
         for (id, body) in &mut self.state.doc.bodies {
             let old = before.doc.bodies.get(id).filter(|old| old.key != body.key);
-            if let Some(old) = old.filter(|old| old.slots == body.slots && old.mesh.is_same(&body.mesh)) {
+            if let Some(old) = old.filter(|old| old.is_same(body)) {
                 *body = old.clone();
             }
         }

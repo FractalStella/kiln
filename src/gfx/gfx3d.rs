@@ -1,3 +1,4 @@
+pub mod bake;
 pub mod camera;
 pub mod cast;
 pub mod environment;

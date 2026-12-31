@@ -30,6 +30,7 @@ use std::{
 };
 
 pub mod collision;
+pub mod detail;
 mod file;
 pub mod flat;
 mod game;
@@ -129,12 +130,14 @@ pub struct Body {
     pub mesh: Mesh,
     /// The materials that the mesh's `MATERIAL` layer counts from.
     pub slots: Vec<Id>,
+    /// The finer levels and the sculpt layers, where it has any.
+    detail: Option<Arc<detail::Detail>>,
     /// Another one for every change, so that the picture is made again only then.
     key: u64,
 }
 impl Body {
     pub fn new(mesh: Mesh, slots: Vec<Id>) -> Body {
-        Body { mesh, slots, key: stamp() }
+        Body { mesh, slots, detail: None, key: stamp() }
     }
     pub fn key(&self) -> u64 {
         self.key
@@ -248,6 +251,9 @@ impl Doc {
     }
     pub fn body(&self, mesh: Id) -> Option<&Body> {
         self.bodies.get(&mesh).map(|b| &**b)
+    }
+    pub fn other_bodies(&self, mesh: Id) -> impl Iterator<Item = &Body> {
+        self.bodies.iter().filter(move |(id, _)| **id != mesh).map(|(_, b)| &**b)
     }
     /// To change a mesh or its slots. Everything that shows it changes along.
     pub fn body_mut(&mut self, mesh: Id) -> Option<&mut Body> {
@@ -363,8 +369,8 @@ impl Doc {
         made
     }
     fn copy_body(&mut self, mesh: Id) -> Option<Id> {
-        let body = self.body(mesh)?.clone();
-        Some(self.add_body(Body::new(body.mesh, body.slots)))
+        let body = Body { key: stamp(), ..self.body(mesh)?.clone() };
+        Some(self.add_body(body))
     }
     /// Gives an object a mesh of its own, so that its linked copies no longer change with it.
     pub fn unlink(&mut self, object: Id) {

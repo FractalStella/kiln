@@ -9,7 +9,7 @@ use crate::{
             mesh::{
                 Edge, Mesh,
                 choice::Choice,
-                layers::{COLOUR, MATERIAL, Role, UV},
+                layers::{COLOUR, FACE_SET, MASK, MATERIAL, Role, UV},
             },
             pick::{Bodies, MeshBvh, Shape},
             render::{
@@ -198,8 +198,26 @@ fn first(mesh: &Mesh, role: Role) -> Option<&str> {
 fn map_of<'a>(mesh: &'a Mesh, map: &str) -> Option<&'a [[f32; 2]]> {
     mesh.layer(UV, map).or_else(|| mesh.layer(UV, first(mesh, Role::Uv)?))
 }
+/// What a sculpted mesh shows besides its surface: the mask darker, and each face set in a tint of its own.
+struct Tints<'a> {
+    mask: Option<&'a [f32]>,
+    sets: Option<&'a [i32]>,
+}
+/// How dark the mask makes a surface.
+const MASKED: f32 = 0.35;
+/// How strong the tint of a face set is, and how far round the colours the next one lies.
+const TINT: f32 = 0.35;
+const NEXT_TINT: f32 = 0.618_034;
+impl Tints<'_> {
+    fn over(&self, colour: [f32; 3], point: u32, face: u32) -> [f32; 3] {
+        let dark = self.mask.map_or(1.0, |mask| 1.0 - (1.0 - MASKED) * mask[point as usize].clamp(0.0, 1.0));
+        let set = self.sets.map_or(0, |sets| sets[face as usize]);
+        let hue = [0.0, 1.0 / 3.0, 2.0 / 3.0].map(|part| (std::f32::consts::TAU * (set as f32 * NEXT_TINT - part)).cos() * 0.5 + 0.5);
+        [0, 1, 2].map(|k| dark * colour[k] * if set == 0 { 1.0 } else { 1.0 - TINT + TINT * hue[k] })
+    }
+}
 /// `map`: the UV map that shows, where the mesh has it.
-fn surface(mesh: &Mesh, map: &str, material: impl Fn(i32) -> u32) -> Surface {
+fn surface(mesh: &Mesh, map: &str, marks: Option<Tints>, material: impl Fn(i32) -> u32) -> Surface {
     let cut = mesh.triangles();
     let normals = mesh.corner_normals();
     let uv = map_of(mesh, map);
@@ -214,15 +232,16 @@ fn surface(mesh: &Mesh, map: &str, material: impl Fn(i32) -> u32) -> Surface {
         *start += group.count;
         Some(group)
     });
-    let vertex = |corner: u32| {
+    let vertex = |corner: u32, face: u32| {
         let c = corner as usize;
         let [u, v] = uv.map_or([0.0; 2], |uv| uv[c]);
         let [r, g, b, _] = colour.map_or([1.0; 4], |colour| colour[c]);
+        let [r, g, b] = marks.as_ref().map_or([r, g, b], |marks| marks.over([r, g, b], mesh.corner_point(corner), face));
         // Pictures count their rows from the top, UVs from the bottom.
         Vertex { pos: mesh.point(mesh.corner_point(corner)).to_array(), nrm: normals[c].to_array(), uv: [u, 1.0 - v], col: [r, g, b] }
     };
     let groups = groups.collect();
-    let vertices = order.par_iter().flat_map_iter(|t| cut.corners[*t as usize].map(vertex)).collect();
+    let vertices = order.par_iter().flat_map_iter(|t| cut.corners[*t as usize].map(|c| vertex(c, cut.face[*t as usize]))).collect();
     Surface { vertices, groups, skin: None }
 }
 
@@ -383,7 +402,9 @@ impl Scene for Seen<'_> {
             Kind::Mesh(mesh) => self.state.uv_map(mesh),
             _ => String::new(),
         };
-        surface(&body.mesh, &map, |slot| {
+        let is_sculpted = self.results.sculpted.as_ref().is_some_and(|(id, _)| *id == self.state.doc.objects()[i].id);
+        let marks = is_sculpted.then(|| Tints { mask: body.mesh.layer(MASK, ""), sets: body.mesh.layer(FACE_SET, "") });
+        surface(&body.mesh, &map, marks, |slot| {
             let id = usize::try_from(slot).ok().and_then(|slot| body.slots.get(slot));
             id.copied().filter(|id| self.materials.iter().any(|m| m.id == *id)).unwrap_or(NO_MATERIAL)
         })

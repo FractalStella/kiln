@@ -21,7 +21,7 @@ use crate::{
         },
         doc::{Kind, pictures::Shows, work::Mode},
     },
-    ui::menu,
+    ui::{key_list::KeyList, menu},
 };
 use eframe::egui;
 use glam::Vec3;
@@ -39,6 +39,7 @@ pub enum Menu {
     Look,
     Orientation,
     Pivot,
+    Brushes,
 }
 impl Menu {
     fn of(id: &str, mode: Mode) -> Option<Menu> {
@@ -50,6 +51,7 @@ impl Menu {
             ("look", _) => Menu::Look,
             ("orientation", _) => Menu::Orientation,
             ("pivot", _) => Menu::Pivot,
+            ("sculpt_brushes", _) => Menu::Brushes,
             _ => return None,
         })
     }
@@ -62,6 +64,7 @@ impl Menu {
             Menu::Look => "Shading",
             Menu::Orientation => "Orientation",
             Menu::Pivot => "Pivot",
+            Menu::Brushes => "Brushes",
         }
     }
 }
@@ -72,7 +75,11 @@ impl Modelling {
         self.give_up();
         self.refused = None;
         let mode = self.mode();
-        let is_done = if self.is_texturing() { self.run_texture(id) } else { self.run_flat(id) };
+        let is_done = match self.area {
+            Area::Texture => self.run_texture(id),
+            Area::Sculpt => self.run_sculpt(id),
+            Area::Model | Area::Uv => self.run_flat(id),
+        };
         if is_done {
             return;
         }
@@ -113,6 +120,7 @@ impl Modelling {
             "mode" => self.turn_mode(),
             "uv_area" => self.show_area(if self.area == Area::Uv { Area::Model } else { Area::Uv }),
             "texture_area" => self.show_area(if self.is_texturing() { Area::Model } else { Area::Texture }),
+            "sculpt_area" => self.show_area(if self.is_sculpting() { Area::Model } else { Area::Sculpt }),
             "points" => self.flat_by(Element::Point, false),
             "edges" => self.flat_by(Element::Edge, false),
             "faces" => self.flat_by(Element::Face, false),
@@ -316,13 +324,21 @@ impl Modelling {
         }
         is_chosen
     }
+    /// The keys of an area that answers alone.
+    pub(super) fn own_keys(&self) -> Option<&'static KeyList> {
+        match self.area {
+            Area::Texture => Some(&keys::TEXTURE),
+            Area::Sculpt => Some(&keys::SCULPT),
+            Area::Model | Area::Uv => None,
+        }
+    }
     /// The row of one action.
     pub(super) fn line(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
-        let own = Some(&keys::TEXTURE).filter(|list| self.is_texturing() && list.find(id).is_some());
+        let own = self.own_keys().filter(|list| list.find(id).is_some());
         let Some(list) = own.or_else(|| keys::list_of(self.mode(), id)) else { return false };
         let label = keys::label(list, id);
-        // What the Texture area only lends has no key there.
-        let row = if self.is_texturing() && own.is_none() { label.to_owned() } else { list.row(label, id) };
+        // What an area with keys of its own only lends has no key there.
+        let row = if self.own_keys().is_some() && own.is_none() { label.to_owned() } else { list.row(label, id) };
         let is_chosen = menu::item(ui, icon(id), &row).clicked();
         if is_chosen {
             self.run_named(id);
@@ -343,6 +359,7 @@ impl Modelling {
                 Menu::Apply => self.lines(ui, keys::APPLY),
                 Menu::Look => self.look_rows(ui),
                 Menu::Orientation => self.orientation_rows(ui),
+                Menu::Brushes => self.find_brush(ui),
                 Menu::Pivot => self.pivot_rows(ui),
             }
         });
@@ -459,6 +476,24 @@ pub(super) fn icon(id: &str) -> &'static str {
         "open_in_paint" => "open",
         "fill_layer" => "filled_layer",
         "rasterize_layer" => "pixels",
+        "sculpt_x" | "sculpt_y" | "sculpt_z" => "mirror",
+        "sculpt_brushes" => "search",
+        "add_level" | "add_sculpt_layer" => "plus",
+        "level_up" => "subdiv",
+        "level_down" => "minus",
+        "drop_levels" => "delete",
+        "reshape" => "fit_shape",
+        "remesh" => "grid",
+        "bake_bumps" => "image",
+        "filter_smooth" => "smooth",
+        "filter_relax" => "wind",
+        "mask_clear" | "clear_sets" => "clear",
+        "mask_fill" => "bucket",
+        "mask_invert" => "invert",
+        "mask_blur" => "droplet",
+        "mask_grow" => "grow",
+        "mask_shrink" => "shrink",
+        "show_sets" => "eye",
         _ => "",
     }
 }

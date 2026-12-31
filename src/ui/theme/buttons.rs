@@ -294,6 +294,33 @@ pub fn tool_button_drawn(
 
 /// `tool_button` for the main tools of a strip, with its name under the icon. Only the icon takes the ember.
 pub fn tool_tile(ui: &mut egui::Ui, id: &str, title: &str, selected: bool, shortcut: &str, desc: &str) -> egui::Response {
+    let draw = |p: &egui::Painter, c: Pos2, ink: Color32| _ = glyph(p, id, c, icon_ink(id, ink));
+    tile_of(ui, title, selected, (shortcut, desc), size::ICON, draw)
+}
+/// `tool_tile` with a picture in place of the icon, for tools that a picture of what they do tells apart better.
+pub fn picture_tile(
+    ui: &mut egui::Ui,
+    picture: egui::load::SizedTexture,
+    title: &str,
+    selected: bool,
+    shortcut: &str,
+    desc: &str,
+) -> egui::Response {
+    let draw = |p: &egui::Painter, c: Pos2, _: Color32| {
+        let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        p.image(picture.id, egui::Rect::from_center_size(c, picture.size), whole, super::NO_TINT);
+    };
+    tile_of(ui, title, selected, (shortcut, desc), picture.size.y, draw)
+}
+/// `draw` gets the middle of the place for the icon, `high` high, and its ink.
+fn tile_of(
+    ui: &mut egui::Ui,
+    title: &str,
+    selected: bool,
+    (shortcut, desc): (&str, &str),
+    high: f32,
+    draw: impl FnOnce(&egui::Painter, Pos2, Color32),
+) -> egui::Response {
     let font = egui::FontId::proportional(super::text::SMALL);
     let name = ui.painter().layout_no_wrap(title.to_owned(), font, Color32::PLACEHOLDER);
     let area = vec2((name.size().x + 2.0 * size::GAP_M).max(size::TOOL_TILE_W), size::TOOL_TILE_H);
@@ -303,8 +330,8 @@ pub fn tool_tile(ui: &mut egui::Ui, id: &str, title: &str, selected: bool, short
     look::tile(p, rect, state, Color32::TRANSPARENT);
     focus_ring(ui, &resp);
     // The icon and the name stand in the middle together.
-    let tall = size::ICON + size::GAP_S + name.size().y;
-    glyph(p, id, c + vec2(0.0, (size::ICON - tall) / 2.0), icon_ink(id, state.tool_ink()));
+    let tall = high + size::GAP_S + name.size().y;
+    draw(p, c + vec2(0.0, (high - tall) / 2.0), state.tool_ink());
     p.galley_with_override_text_color(c + vec2(-name.size().x / 2.0, tall / 2.0 - name.size().y), name, state.ink());
     steady_tip(resp, |ui| crate::ui::tip::card(ui, title, shortcut, desc))
 }

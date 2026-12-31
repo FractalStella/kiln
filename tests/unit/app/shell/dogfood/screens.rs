@@ -21,11 +21,12 @@ enum Screen {
 /// The tab of a panel that comes to the front before the picture of an area is taken.
 const FRONTS: [(&str, &str); 1] = [("modelling_fill", "Properties")];
 /// Large parts of a tab that its example does not open: the tab, the actions that do, and the name of the picture.
-const AREAS: [(&str, &str, &str); 4] = [
+const AREAS: [(&str, &str, &str); 5] = [
     ("modelling", "uv_area", "modelling_uv"),
     ("modelling", "texture_area", "modelling_texture"),
     ("modelling", "texture_area paint_text", "modelling_text"),
     ("modelling", "texture_area fill_layer", "modelling_fill"),
+    ("modelling", "sculpt_area add_level add_level add_level add_sculpt_layer", "modelling_sculpt"),
 ];
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.

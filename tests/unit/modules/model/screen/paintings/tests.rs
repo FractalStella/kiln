@@ -32,6 +32,28 @@ fn pixel(all: &Paintings, picture: Option<u32>, x: usize, y: usize) -> [u8; 4] {
     t.rgba[i..i + 4].try_into().unwrap()
 }
 
+/// Bumps that lean to the right everywhere.
+fn leaning() -> Normals {
+    Normals::new(Arc::new([218, 128, 218, 255].repeat(16 * 16)))
+}
+
+#[test]
+fn baked_bumps_lie_under_the_painted_ones_and_undo_takes_them_back() {
+    let (mut work, id) = scene();
+    let mut all = Paintings::default();
+    all.follow(work.doc());
+    work.change("Bake", |s| s.doc.sheet_mut(id).unwrap().under = Some(leaning()));
+    all.follow(work.doc());
+    let bumps = all.pictures_of(id)[2];
+    assert!(pixel(&all, bumps, 9, 9)[0] > 200);
+    stroke(&mut work, &mut all, id, None, Some((Map::Bumps, [255; 4])));
+    assert_ne!(pixel(&all, bumps, 6, 5), pixel(&all, bumps, 9, 9));
+    assert!(work.step(false) && work.step(false));
+    all.follow(work.doc());
+    // The map that the stroke opened stays, but says nothing.
+    assert!(pixel(&all, all.pictures_of(id)[2], 9, 9)[..2].iter().all(|v| v.abs_diff(128) <= 1));
+}
+
 #[test]
 fn an_empty_sheet_looks_like_its_material_and_paint_goes_over_that() {
     let (mut work, id) = scene();
@@ -93,6 +115,8 @@ fn a_file_brings_the_paintings_back() {
     let mut all = Paintings::default();
     all.follow(work.doc());
     stroke(&mut work, &mut all, id, Some([200, 0, 0, 255]), Some((Map::Rough, [50, 50, 50, 255])));
+    work.change("Bake", |s| s.doc.sheet_mut(id).unwrap().under = Some(leaning()));
+    all.follow(work.doc());
     let mut out = Entries::new();
     work.doc().save(&mut out);
     let pictures = all.save(work.doc())();
@@ -100,8 +124,8 @@ fn a_file_brings_the_paintings_back() {
     assert_eq!(names(&all.save(work.doc())()), names(&pictures), "kept files are written again");
     let files: HashMap<String, Vec<u8>> = out.into_vec().into_iter().chain(pictures).collect();
     let from = Loaded(&files);
-    let doc = Doc::load(&from).unwrap();
-    let mut again = Paintings::load(&doc, &from);
+    let mut doc = Doc::load(&from).unwrap();
+    let mut again = Paintings::load(&mut doc, &from);
     again.follow(&doc);
     assert_eq!(again.skins(&doc), all.skins(work.doc()));
 }

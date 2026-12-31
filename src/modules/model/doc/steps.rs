@@ -160,6 +160,8 @@ impl Doc {
 /// The finished meshes that are on the screen, made again only when something about them changes.
 #[derive(Default)]
 pub struct Results {
+    /// The object that is sculpted now, and its mesh as the brushes have it, without modifiers.
+    pub sculpted: Option<(Id, Body)>,
     done: BTreeMap<Id, (u64, Finished)>,
     /// The lines of the collisions, by the mesh, the shape and the scale that they were made for.
     collisions: BTreeMap<Id, ((u64, Collision, [u32; 3]), Vec<[Vec3; 2]>)>,
@@ -201,6 +203,9 @@ impl Results {
     }
     /// The mesh of an object as it is seen.
     pub fn body_of<'a>(&'a self, doc: &'a Doc, id: Id) -> Option<&'a Body> {
+        if let Some((_, body)) = self.sculpted.as_ref().filter(|(object, _)| *object == id) {
+            return Some(body);
+        }
         self.of(id).map(|done| &done.body).or_else(|| match doc.object(id)?.kind {
             Kind::Mesh(mesh) => doc.body(mesh),
             Kind::Picture(picture) => doc.picture(picture).map(|p| &p.body),

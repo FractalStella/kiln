@@ -18,8 +18,12 @@ pub fn subdivision(mesh: &Mesh) -> Mesh {
     let middle = |e: u32| (ends(e).0 + ends(e).1) / 2.0;
 
     let mut draft = Draft::new(mesh);
-    let halves: Vec<u32> = (0..mesh.edges().len() as u32).map(|e| draft.split_edge(e, &[0.5])[0]).collect();
-    for (e, half) in (0u32..).zip(halves) {
+    // Numbered by the points alone: the same mesh mirrored has its faces turned round, and sculpted detail must still find
+    // its points there.
+    let mut order: Vec<u32> = (0..mesh.edges().len() as u32).collect();
+    order.sort_unstable_by_key(|e| mesh.edges()[*e as usize]);
+    let halves: Vec<u32> = order.iter().map(|e| draft.split_edge(*e, &[0.5])[0]).collect();
+    for (e, half) in order.into_iter().zip(halves) {
         if let [a, b] = mesh.edge_faces(e).collect::<Vec<u32>>()[..] {
             let (p, q) = ends(e);
             let soft = (p + q + centres[a as usize] + centres[b as usize]) / 4.0;
@@ -38,7 +42,9 @@ pub fn subdivision(mesh: &Mesh) -> Mesh {
             from: Origin::middle(corners.iter().step_by(2).map(|c| &c.from)),
         };
         draft.remove_face(f);
-        for k in (0..corners.len()).step_by(2) {
+        let mut order: Vec<usize> = (0..corners.len()).step_by(2).collect();
+        order.sort_unstable_by_key(|k| corners[*k].point);
+        for k in order {
             let before = &corners[(k + corners.len() - 1) % corners.len()];
             draft.add_face(vec![corners[k].clone(), corners[k + 1].clone(), centre.clone(), before.clone()], Origin::Same(f));
         }

@@ -9,6 +9,7 @@ use crate::{
     },
     modules::model::doc::{
         Id, Kind, Object, Place,
+        detail::DETAILED,
         steps::Stage,
         work::{Mode, State},
     },
@@ -318,6 +319,10 @@ fn join(state: &mut State, ids: &[Id]) -> Result<(), Refusal> {
         return Err(TWO);
     }
     let back = state.doc.world(active).inverse();
+    let is_detailed = |id: &Id| state.doc.mesh_of(*id).and_then(|m| state.doc.body(m)).is_some_and(|b| b.is_detailed());
+    if is_detailed(&active) || others.iter().any(is_detailed) {
+        return Err(DETAILED);
+    }
     let body_of = |id: Id| state.doc.mesh_of(id).and_then(|m| state.doc.body(m));
     let parts: Vec<_> =
         std::iter::once(active).chain(others.iter().copied()).filter_map(|id| Some((body_of(id)?, back * state.doc.world(id)))).collect();
@@ -343,7 +348,7 @@ fn stand_at(state: &mut State, id: Id, world: Mat4) {
     // What it is really like now: a place can't hold a skew.
     let back = state.doc.world(id).inverse() * old;
     if let Some(body) = state.doc.mesh_of(id).and_then(|m| state.doc.body_mut(m)).filter(|_| back.is_finite()) {
-        body.mesh = body.mesh.placed(back);
+        body.place(back);
     }
     for (child, world) in children {
         state.doc.set_world(child, world);

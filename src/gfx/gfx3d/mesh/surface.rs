@@ -40,17 +40,15 @@ impl Mesh {
     /// The normal at every point, from the faces around it; the way out from the middle for a point without a face.
     pub fn point_normals(&self) -> Vec<Vec3> {
         let faces = self.face_normals();
-        let t = self.topology();
         let middle = self.points.iter().sum::<Vec3>() / self.points.len().max(1) as f32;
-        (0..self.points.len() as u32)
-            .into_par_iter()
-            .map(|p| {
-                let corners = t.point_corners.row(p).iter();
-                let sum: Vec3 =
-                    corners.map(|c| (*c, t.corner_face[*c as usize])).map(|(c, f)| faces[f as usize] * self.corner_angle(c, f)).sum();
-                sum.try_normalize().or_else(|| (self.point(p) - middle).try_normalize()).unwrap_or(Vec3::Y)
-            })
-            .collect()
+        let normal = |p: u32| self.point_normal(p, |f| faces[f as usize]).or_else(|| (self.point(p) - middle).try_normalize());
+        (0..self.points.len() as u32).into_par_iter().map(|p| normal(p).unwrap_or(Vec3::Y)).collect()
+    }
+    /// The normal at one point, from those of the faces around it. None where they give none.
+    pub(super) fn point_normal(&self, p: u32, of_face: impl Fn(u32) -> Vec3) -> Option<Vec3> {
+        let t = self.topology();
+        let corners = t.point_corners.row(p).iter().map(|c| (*c, t.corner_face[*c as usize]));
+        corners.map(|(c, f)| of_face(f) * self.corner_angle(c, f)).sum::<Vec3>().try_normalize()
     }
     /// Zero for a face without any area, so that it does not bend the normals around it.
     fn face_normals(&self) -> Vec<Vec3> {

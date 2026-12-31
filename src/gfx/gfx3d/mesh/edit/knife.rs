@@ -53,7 +53,7 @@ fn nearest(p: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
     (share, a.lerp(b, share).distance(p))
 }
 /// Where two lines cross, as a share of each.
-fn crossing(a: (Vec2, Vec2), b: (Vec2, Vec2)) -> Option<(f32, f32)> {
+pub fn crossing(a: (Vec2, Vec2), b: (Vec2, Vec2)) -> Option<(f32, f32)> {
     let (way, other, between) = (a.1 - a.0, b.1 - b.0, b.0 - a.0);
     let slant = way.perp_dot(other);
     if slant.abs() <= f32::EPSILON * way.length() * other.length() {

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       filter:
-        description: Only the unit tests whose name holds this text (empty runs them all, with the engine tests)
+        description: Only the unit tests whose name holds this text, or one of several with spaces between (empty runs them all, with the engine tests)
         default: ""
       repeat:
         description: Run the unit tests this many times in a row, stopping at the first failure (to catch rare crashes)
@@ -61,7 +61,7 @@ jobs:
       - name: Every crate (build/credits.rs runs cargo metadata offline)
         run: cargo fetch --locked
       - name: Unit tests
-        run: for i in $(seq "${REPEAT:-1}"); do env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4 "$FILTER" || exit 1; done
+        run: for i in $(seq "${REPEAT:-1}"); do env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4 $FILTER || exit 1; done
       - name: Kiln and the public boards server together
         run: env -u WAYLAND_DISPLAY -u DISPLAY tools/boards_server_test.sh
 
@@ -132,7 +132,7 @@ jobs:
       - name: Every crate (build/credits.rs runs cargo metadata offline)
         run: cargo fetch --locked
       - name: Unit tests
-        run: for i in $(seq "${REPEAT:-1}"); do cargo test --profile quick --lib -- --test-threads=4 "$FILTER" || exit 1; done
+        run: for i in $(seq "${REPEAT:-1}"); do cargo test --profile quick --lib -- --test-threads=4 $FILTER || exit 1; done
 
   # Forge, every e2e_* test and tools/*_test.sh, against an engine built on GitHub: the kiln-releases engines are built
   # on Bliss and need a newer glibc than GitHub's machines (engine_tests.yml, shared with beta.yml).

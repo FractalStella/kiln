@@ -43,7 +43,7 @@ const UV_TOOLS: &[&[Tile]] = &[
 /// How far the bar folds: every label; at the right that of the orientation alone, then none; then none at the left.
 const BAR_FOLDS: usize = 4;
 /// From here the right end has no labels, and from the next the left end has none.
-const NO_RIGHT_LABELS: usize = 2;
+pub(super) const NO_RIGHT_LABELS: usize = 2;
 const STRIP_HEIGHT: f32 = size::TOOL_TILE_H + 2.0 * size::GAP_S;
 /// One fact of the bottom line: a name for its place, and what it says.
 pub(super) type Fact = (&'static str, String);
@@ -59,6 +59,7 @@ impl Modelling {
                 theme::End::Left => self.bar_left(ui, mode, fold),
                 theme::End::Right if area == Area::Uv => self.bar_flat(ui, fold),
                 theme::End::Right if area == Area::Texture => self.bar_texture(ui, fold),
+                theme::End::Right if area == Area::Sculpt => self.bar_sculpt(ui, fold),
                 theme::End::Right => self.bar_right(ui, mode, pivot, fold),
             });
         });
@@ -70,12 +71,16 @@ impl Modelling {
             (Area::Model, "mesh", named("Model"), "Shape objects and their meshes"),
             (Area::Uv, "uv", named("UV"), "Lay the surface flat for pictures"),
             (Area::Texture, "paint3d", named("Texture"), "Paint the materials, on the model or flat"),
+            (Area::Sculpt, "sculpt", named("Sculpt"), "Shape the mesh with brushes, like clay"),
         ];
         if kit::segmented_icons(ui, &mut area, &areas) {
             self.show_area(area);
         }
         if self.is_texturing() {
             return self.menus(ui, keys::TEXTURE_MENUS);
+        }
+        if self.is_sculpting() {
+            return self.menus(ui, keys::SCULPT_MENUS);
         }
         let (glyph, name) = if mode == Mode::Object { ("cube", "Object mode") } else { ("edit", "Edit mode") };
         menu::pick(ui, glyph, named(name), false, &keys::BOTH.tip("What you work on: whole objects, or the mesh of one", "mode"), |ui| {
@@ -137,11 +142,7 @@ impl Modelling {
         kit::segmented_icons(ui, &mut self.view.look, &looks);
         let tip = keys::BOTH.tip("X-ray: see and pick through the surface", "xray");
         theme::icon_toggle(ui, &mut self.view.options.xray, "opacity", &tip);
-        menu::pick(ui, "layers", named("Overlays"), false, "What the view shows besides the scene", |ui| {
-            menu::check(ui, &mut self.view.options.grid, "Grid");
-            menu::check(ui, &mut self.view.options.wire, "Edges of every mesh");
-            menu::check(ui, &mut self.view.options.helpers, "Empties");
-        });
+        self.overlays(ui, named("Overlays"));
         theme::enabled_group(ui, mode == Mode::Edit, "Soft falloff works in Edit mode", |ui| {
             let tip = keys::BOTH.tip("Soft falloff: points near the chosen ones go along", "soft");
             menu::pick(ui, "radial", named("Falloff"), self.set.soft, &tip, |ui| self.falloff_rows(ui));
@@ -159,6 +160,14 @@ impl Modelling {
         let tip = keys::BOTH.tip("Orientation: the axes that things move along", "orientation");
         let orient = if fold < NO_RIGHT_LABELS { self.set.orient.label() } else { "" };
         menu::pick(ui, "axes", orient, false, &tip, |ui| _ = self.orientation_rows(ui));
+    }
+
+    pub(super) fn overlays(&mut self, ui: &mut egui::Ui, name: &str) {
+        menu::pick(ui, "layers", name, false, "What the view shows besides the scene", |ui| {
+            menu::check(ui, &mut self.view.options.grid, "Grid");
+            menu::check(ui, &mut self.view.options.wire, "Edges of every mesh");
+            menu::check(ui, &mut self.view.options.helpers, "Empties");
+        });
     }
 
     /// The right end of the bar in the UV area.
@@ -199,6 +208,16 @@ impl Modelling {
                 theme::folding_bar(ui, "modelling_paint_strip", (), STRIP_HEIGHT, PAINT_FOLDS, |ui, end, fold| match end {
                     theme::End::Left => self.paint_tiles(ui, fold.saturating_sub(1)),
                     theme::End::Right => self.paint_colours(ui, fold == 0),
+                });
+            });
+            return;
+        }
+        if self.is_sculpting() {
+            theme::tool_strip(ui, "modelling_strip", |ui| {
+                theme::folding_bar(ui, "modelling_sculpt_strip", (), STRIP_HEIGHT, super::sculpt::FOLDS, |ui, end, fold| {
+                    if matches!(end, theme::End::Left) {
+                        self.sculpt_tiles(ui, fold);
+                    }
                 });
             });
             return;
@@ -334,6 +353,7 @@ impl Modelling {
             |ui| {
                 let now = match mode {
                     _ if self.is_texturing() => "Texture",
+                    _ if self.is_sculpting() => "Sculpt",
                     Mode::Object => "Object mode",
                     Mode::Edit => "Edit mode",
                 };
@@ -346,18 +366,21 @@ impl Modelling {
                     theme::message(ui, &words, theme::TEXT);
                 } else if let Some(words) = self.importing.words(ui.ctx()) {
                     theme::message(ui, &words, theme::TEXT);
+                } else if let Some(words) = self.sculpt_words(ui.ctx()) {
+                    theme::message(ui, &words, theme::TEXT);
                 } else {
                     let is_flat = self.area == Area::Uv;
-                    let hint = match () {
+                    let hint = match self.area {
                         _ if self.has_decal_handles() => keys::decal_hint(),
-                        _ if self.is_texturing() => keys::texture_hint(),
-                        _ => keys::hint(mode, is_flat),
+                        Area::Texture => keys::texture_hint(),
+                        Area::Sculpt => keys::sculpt_hint(),
+                        Area::Model | Area::Uv => keys::hint(mode, is_flat),
                     };
                     theme::hint(ui, &hint);
                 }
             },
             |ui| {
-                if let Some(facts) = self.flat_facts().or_else(|| self.paint_facts()) {
+                if let Some(facts) = self.flat_facts().or_else(|| self.paint_facts()).or_else(|| self.sculpt_facts()) {
                     for (name, fact) in &facts {
                         theme::fact(ui, name, fact);
                     }

@@ -20,7 +20,7 @@ mod fewer;
 mod holes;
 mod pieces;
 mod repeat;
-mod round;
+pub(super) mod round;
 mod shade;
 mod solid;
 mod spin;
@@ -205,9 +205,6 @@ impl<O: Copy> Modifier<O> {
             Modifier::Boolean { op, with } => {
                 let other = with.and_then(|id| Some((others.body(id)?, others.place(id)?)));
                 let ((other, slots), place) = other.ok_or(Trouble::NoObject)?;
-                if mesh.corner_count() + other.corner_count() > solid::MOST_CORNERS {
-                    return Err(Trouble::TooBig);
-                }
                 solid::boolean(mesh, &other, place, &slots, *op)?
             }
             Modifier::Bevel { width, segments, shape, clamp, on } => {
@@ -265,6 +262,11 @@ impl Mesh {
         let [a, b] = self.edge_faces(edge).collect::<Vec<u32>>()[..] else { return None };
         Some(self.face_normal(a).dot(self.face_normal(b)).clamp(-1.0, 1.0).acos())
     }
+}
+
+/// The mesh without the part that lies in a closed body.
+pub(super) fn cut_away(mesh: &Mesh, body: &Mesh) -> Result<Mesh, Trouble> {
+    solid::boolean(mesh, body, Mat4::IDENTITY, &[], BoolOp::Subtract)
 }
 
 #[cfg(test)]

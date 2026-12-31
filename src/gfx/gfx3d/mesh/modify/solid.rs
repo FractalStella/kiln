@@ -18,11 +18,14 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// More takes too long to wait for at every change.
-pub const MOST_CORNERS: usize = 400_000;
+const MOST_CORNERS: usize = 400_000;
 /// Points nearer than this are one, and a point this near an edge is on it. In metres.
 const NEAR: f32 = 1e-4;
 
 pub fn boolean(mesh: &Mesh, other: &Mesh, place: Mat4, slots: &[i32], op: BoolOp) -> Result<Mesh, Trouble> {
+    if mesh.corner_count() + other.corner_count() > MOST_CORNERS {
+        return Err(Trouble::TooBig);
+    }
     // Edges and points without a face are no part of a solid.
     let faces = 0..other.face_count() as u32;
     let is_loose = |p: u32| other.point_faces(p).next().is_none();
@@ -120,12 +123,7 @@ fn tidy(of: &Mesh, parts: Vec<Piece>) -> Mesh {
             let far = |p: &u32| draft.point(*p).distance(at);
             let near = boxes.around(at).filter(|p| far(p) <= NEAR).min_by(|a, b| far(a).total_cmp(&far(b)));
             points.push(near.unwrap_or_else(|| {
-                let from = match of.corner_at(face, at) {
-                    Origin::Same(c) => Origin::like(of.corner_point(c)),
-                    Origin::Mix(parts) => Origin::Mix(parts.into_iter().map(|(c, share)| (of.corner_point(c), share)).collect()),
-                    Origin::New => Origin::New,
-                };
-                let p = draft.add_point(at, from);
+                let p = draft.add_point(at, of.point_at(face, at));
                 boxes.add(p, at);
                 p
             }));

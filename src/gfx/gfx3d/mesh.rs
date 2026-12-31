@@ -8,6 +8,9 @@
 //! - `surface`: normals and triangles.
 //! - `edit`: tools made from drafts.
 //! - `modify`: steps that change a mesh while the mesh itself stays as it was.
+//! - `levels`: detail levels and sculpt layers over a simple mesh.
+//! - `remesh`: even faces for a form, and its detail on finer levels of a simpler mesh.
+//! - `sculpt`: brushes that move the points of a mesh like clay.
 //! - `join`: several meshes as one.
 //! - `choice`: the points, edges or faces that are chosen.
 //! - `shapes`: ready shapes to start from.
@@ -30,8 +33,11 @@ pub mod edit;
 pub mod hide;
 pub mod join;
 pub mod layers;
+pub mod levels;
 pub mod modify;
 pub mod path;
+pub mod remesh;
+pub mod sculpt;
 pub mod shapes;
 pub mod surface;
 pub mod topology;

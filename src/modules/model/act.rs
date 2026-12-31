@@ -66,7 +66,8 @@ impl Action {
             Action::Mesh(t) => t.run(state),
             Action::Uv(t) => t.run(state),
             Action::Object(t) => t.run(state),
-        }
+        }?;
+        state.doc.check_detail()
     }
 }
 

@@ -1,7 +1,7 @@
 //! The sheets of a scene: the pictures that its materials are painted on. A sheet can serve several materials. The
 //! painting itself, with its layers and undo, is the screen's (`screen::paintings`); the scene knows how far it has come,
 //! so that one undo goes through both in the order things were done.
-use super::{Doc, Id, Material};
+use super::{Doc, Id, Material, stamp};
 use crate::gfx::gfx3d::render::material::AlphaMode;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
@@ -23,6 +23,38 @@ pub struct Sheet {
     /// How many steps of its painting are done (`Painting::at`). A file starts to count again.
     #[serde(skip)]
     pub painted: u64,
+    /// The bumps that the painted ones lie on: baked from sculpted detail, or those of an imported file. The painting saves
+    /// it, as a picture.
+    #[serde(skip)]
+    pub under: Option<Normals>,
+}
+
+/// A normal map as large as its sheet, four bytes for each pixel. Two are the same when neither was made anew.
+#[derive(Clone)]
+pub struct Normals {
+    key: u64,
+    px: Arc<Vec<u8>>,
+}
+impl Normals {
+    pub fn new(px: Arc<Vec<u8>>) -> Normals {
+        Normals { key: stamp(), px }
+    }
+    pub fn key(&self) -> u64 {
+        self.key
+    }
+    pub fn px(&self) -> &Arc<Vec<u8>> {
+        &self.px
+    }
+}
+impl PartialEq for Normals {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+impl std::fmt::Debug for Normals {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Normals {}", self.key)
+    }
 }
 
 fn white() -> [f32; 3] {
@@ -49,6 +81,9 @@ impl Doc {
     pub fn sheets(&self) -> &[Sheet] {
         &self.sheets
     }
+    pub fn sheets_mut(&mut self) -> &mut [Sheet] {
+        &mut self.sheets
+    }
     pub fn sheet(&self, id: Id) -> Option<&Sheet> {
         self.sheets.iter().find(|s| s.id == id)
     }
@@ -69,7 +104,17 @@ impl Doc {
         let id = self.next();
         let is_taken = |name: &str| self.sheets.iter().any(|s| s.name == name);
         let name = crate::util::text::numbered_name(&m.name, " ", is_taken);
-        self.sheets.push(Sheet { id, name, size, colour: m.colour, roughness: m.roughness, metal: m.metal, depth: one(), painted: 0 });
+        self.sheets.push(Sheet {
+            id,
+            name,
+            size,
+            colour: m.colour,
+            roughness: m.roughness,
+            metal: m.metal,
+            depth: one(),
+            painted: 0,
+            under: None,
+        });
         self.material_mut(material)?.sheet = Some(id);
         self.drop_unused_sheets();
         Some(id)

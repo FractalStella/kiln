@@ -259,6 +259,9 @@ impl Modelling {
         if (was == Area::Texture) != (area == Area::Texture) {
             self.texture_on(area == Area::Texture);
         }
+        if was == Area::Sculpt || area == Area::Sculpt {
+            self.sculpt_on(area == Area::Sculpt);
+        }
         if area == Area::Uv && self.mode() == Mode::Object {
             self.set_mode(Mode::Edit);
         }
@@ -269,7 +272,7 @@ impl Modelling {
         if self.area != Area::Uv {
             self.flat.is_over = false;
         }
-        if self.area == Area::Model {
+        if matches!(self.area, Area::Model | Area::Sculpt) {
             return rect;
         }
         let at = rect.left() + (rect.width() * self.flat.share).round();
