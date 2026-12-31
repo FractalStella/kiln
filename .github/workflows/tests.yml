@@ -102,7 +102,7 @@ jobs:
           for round in 1 2 3; do
             for side in release branch; do
               echo "== $side, round $round"
-              env -u WAYLAND_DISPLAY -u DISPLAY "/tmp/speed_$side" paint_f --ignored --nocapture --test-threads=1
+              env -u WAYLAND_DISPLAY -u DISPLAY "/tmp/speed_$side" paint_frame_speed paint_freezes --ignored --nocapture --test-threads=1
             done
           done
 
