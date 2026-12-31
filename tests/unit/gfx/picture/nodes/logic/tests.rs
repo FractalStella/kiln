@@ -46,7 +46,7 @@ fn numbers_are_compared_without_the_last_digits_of_fractions() {
     let asks = |how: &str, a: f32, b: f32| truth_of(&job(Kind::CompareNumbers, &[place(ASKS, how), a, b], vec![]));
     assert!(asks("A is B", 0.1 + 0.2, 0.3) && !asks("A is not B", 0.1 + 0.2, 0.3) && !asks("A is more than B", 0.1 + 0.2, 0.3));
     assert!(asks("A is more than B", 2.0, 1.0) && !asks("A is less than B", 2.0, 1.0));
-    assert!(asks("A is B or more", 1.0, 1.0) && asks("A is B or less", 1.0, 1.0));
+    assert!(asks("A is at least B", 1.0, 1.0) && asks("A is at most B", 1.0, 1.0));
 }
 
 #[test]

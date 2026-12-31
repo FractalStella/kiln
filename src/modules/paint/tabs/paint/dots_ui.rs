@@ -293,7 +293,7 @@ impl Paint {
         let r = self.node_rect(node);
         let k = nodes_ui::unit_of(node, r);
         // The dots keep their size, so their rows stop closing up where they would touch.
-        let (first, row) = (nodes_ui::first_row(r, k), (nodes_ui::ROW * k).max(TIGHT_ROW));
+        let (first, row) = (self.dots_from(node, r, k), (nodes_ui::ROW * k).max(TIGHT_ROW));
         let all = self.node_dots(node);
         let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out() && d.dot.setting().is_none());
         let room = r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD;

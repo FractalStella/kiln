@@ -33,7 +33,7 @@ const OPS: [fn(f32, f32) -> f32; SUMS.len()] = [
 ];
 
 /// What Compare numbers asks, in the order of `TESTS`.
-pub(super) const ASKS: &[&str] = &["A is B", "A is not B", "A is more than B", "A is less than B", "A is B or more", "A is B or less"];
+pub(super) const ASKS: &[&str] = &["A is B", "A is not B", "A is more than B", "A is less than B", "A is at least B", "A is at most B"];
 const TESTS: [fn(f32, f32) -> bool; ASKS.len()] = [
     |a, b| near(a, b),
     |a, b| !near(a, b),
@@ -99,6 +99,10 @@ impl Set {
 }
 
 impl Node {
+    /// Whether a Random number has a whole number between its ends: there is none from 1.2 to 1.8.
+    pub fn has_whole(&self) -> bool {
+        self.value(0).min(self.value(1)).ceil() <= self.value(0).max(self.value(1)).floor()
+    }
     /// The names a Variations node has, always one at least.
     pub fn variations(&self) -> Vec<&str> {
         let own: Vec<&str> = self.text.split(',').map(str::trim).filter(|n| !n.is_empty()).take(VARIATIONS).collect();
@@ -145,8 +149,7 @@ impl Job {
                 let (from, to) = (node.value(0).min(node.value(1)), node.value(0).max(node.value(1)));
                 let part = hash32(node.picked(2) as u32) as f32 / u32::MAX as f32;
                 let whole = |v: f32| (from.ceil() + (v * (to.floor() - from.ceil() + 1.0)).floor()).min(to.floor());
-                // Between 1.2 and 1.8 there is no whole number.
-                let whole_there = node.ticked(3) && from.ceil() <= to.floor();
+                let whole_there = node.ticked(3) && node.has_whole();
                 answer(number(if whole_there { whole(part) } else { from + (to - from) * part }))
             }
             Kind::Measure => measure(self.picture(0)?),

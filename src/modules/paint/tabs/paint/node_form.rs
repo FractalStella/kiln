@@ -163,9 +163,20 @@ impl Paint {
             }
             Set::Number { name, .. } => {
                 let mut v = node.value(n);
-                let field = theme::drag_value(&mut v).speed(0.1).max_decimals(3).prefix(format!("{name}  ")).min_size(vec2(FORM_W, 0.0));
-                let field = ui.add(field);
-                theme::kit::name(ui, field, name).on_hover_text("Drag to change it, click to type");
+                const HELP: &str = "Drag to change it, click to type";
+                let mut field = |ui: &mut egui::Ui, wide: f32| {
+                    let field = ui.add(theme::drag_value(&mut v).speed(0.1).max_decimals(3).min_size(vec2(wide, 0.0)));
+                    theme::kit::name(ui, field, name).on_hover_text(HELP);
+                };
+                // The title of a Number node says it already.
+                if node.label() == name {
+                    field(ui, FORM_W);
+                } else {
+                    theme::kit::prop_row(ui, name, HELP, |ui| {
+                        let wide = ui.spacing().slider_width;
+                        field(ui, wide);
+                    });
+                }
                 if v != node.value(n) {
                     node.set(n, v);
                 }
@@ -197,6 +208,11 @@ impl Paint {
                 let mut why = "A canvas takes these colours, so the palette keeps them";
                 if node.kind == Kind::Booklet && n == ONE_ZIP && BookFmt::ALL[node.picked(0).min(3)] != BookFmt::Pictures {
                     (free, why) = (false, "Only PNG pages can go into a ZIP");
+                }
+                let wired =
+                    |n: u8| self.joined.links.arrows.iter().any(|a| a.to == links::End::Node(node.id) && a.into == dots::Dot::Set(n));
+                if node.kind == Kind::Random && !node.has_whole() && !wired(0) && !wired(1) {
+                    (free, why) = (false, "There is no whole number between From and To");
                 }
                 if theme::enabled_group(ui, free, why, |ui| theme::kit::checkbox(ui, &mut on, name).changed()).inner {
                     node.set(n, f32::from(u8::from(on)));

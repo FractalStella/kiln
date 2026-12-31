@@ -843,7 +843,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Variations,
         label: "Variations",
-        glyph: "rows",
+        glyph: "variations",
         used_for: NodeUse::Logic,
         tip: "Names the variations of a design, such as Day and Night, and says which one shows. Wire it to Switch and If nodes, then change them all here",
         wants: "Pick a variation",
@@ -942,7 +942,7 @@ pub static SPECS: &[Spec] = &[
     Spec {
         kind: Kind::Maths,
         label: "Maths",
-        glyph: "plus",
+        glyph: "maths",
         used_for: NodeUse::Logic,
         tip: "Adds, multiplies, rounds and more. A and B can be typed or wired",
         wants: "Type two numbers",
@@ -955,11 +955,11 @@ pub static SPECS: &[Spec] = &[
         label: "Random number",
         glyph: "dice",
         used_for: NodeUse::Logic,
-        tip: "A number by chance that stays the same until its variation is changed",
+        tip: "A number by chance that stays the same until you change the seed",
         wants: "Type two numbers",
         takes: &[],
         gives: NUMBER_OUT,
-        sets: &[count("From", 1.0), count("To", 10.0), amount("Variation", [1.0, 100.0], 1.0, ""), tick("Whole numbers", true)],
+        sets: &[count("From", 1.0), count("To", 10.0), amount("Seed", [1.0, 100.0], 1.0, ""), tick("Whole numbers", true)],
     },
     Spec {
         kind: Kind::Measure,
