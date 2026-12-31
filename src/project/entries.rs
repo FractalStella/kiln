@@ -45,7 +45,7 @@ impl Entries {
     }
 }
 
-fn failed(name: &str, why: &str) {
+pub(crate) fn failed(name: &str, why: &str) {
     crate::modules::notify(
         crate::modules::Level::Error,
         format!(

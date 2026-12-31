@@ -20,7 +20,7 @@ struct Read {
     data: Vec<u8>,
 }
 fn read(doc: &Doc) -> Read {
-    let file = doc.glb("test").unwrap();
+    let file = doc.glb("test", &Default::default()).unwrap();
     let (root, rest) = glb::split(&file).unwrap();
     Read { root, data: rest.get(8..).unwrap_or_default().to_vec() }
 }

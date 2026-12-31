@@ -84,6 +84,8 @@ pub struct Material {
     pub normal: Option<(u32, f32)>,
     /// By `ROUGHNESS`, `METAL`, `OCCLUSION` and `HEIGHT`.
     pub maps: [Option<u32>; 4],
+    /// Instead of `maps`, one picture that has them already as `pack_maps` makes it.
+    pub packed: Option<u32>,
     pub color: [f32; 3],
     pub alpha: AlphaMode,
     pub cutoff: f32,
@@ -104,6 +106,7 @@ impl Material {
             texture,
             normal: None,
             maps: [None; 4],
+            packed: None,
             color: [1.0; 3],
             alpha: AlphaMode::Opaque,
             cutoff: 0.5,
@@ -117,9 +120,9 @@ impl Material {
             shader: None,
         }
     }
-    /// The base picture and the normal map; the other maps are packed into one of their own.
+    /// Every picture but `maps`, which are packed into one of their own.
     pub(super) fn plain_textures(&self) -> impl Iterator<Item = u32> {
-        self.texture.into_iter().chain(self.normal.map(|n| n.0))
+        self.texture.into_iter().chain(self.normal.map(|n| n.0)).chain(self.packed)
     }
 }
 

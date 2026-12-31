@@ -1,12 +1,9 @@
 //! The font picker: every font by name in its own letters, the project's own first, with a search and a way to open a file.
-use super::*;
-use crate::gfx::lettering::fonts::{Entry, Source, State};
+use crate::gfx::lettering::fonts::{self, Entry, Source, State};
 use crate::theme::{self, kit, size};
-use eframe::egui::{Rect, Sense, pos2, vec2};
+use eframe::egui::{self, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, pos2, vec2};
+use std::collections::HashMap;
 
-/// The key of the file dialog that opens a font.
-const PICK: &str = "paint_text_font";
-const WIDTH: f32 = 150.0;
 const LIST_W: f32 = 300.0;
 const LIST_H: f32 = 420.0;
 const ROW: f32 = 28.0;
@@ -37,40 +34,48 @@ fn found(all: Vec<Entry>, find: &str) -> Vec<Result<Entry, &'static str>> {
     out
 }
 
-impl Letters {
-    pub(super) fn font_picker(&mut self, ui: &mut egui::Ui) {
-        if let Some(path) = crate::ui::files::take(PICK) {
+#[derive(Default)]
+pub struct FontPicker {
+    find: String,
+    /// The last frame the list was open.
+    listed: u64,
+    /// The names in their own letters.
+    names: HashMap<String, TextureHandle>,
+}
+
+impl FontPicker {
+    /// The drop-down, which shows the font `now`; gives the one that was picked. `place` names the picker among all others.
+    /// Without a `width` it is as wide as the other choices of its panel.
+    pub fn show(&mut self, ui: &mut egui::Ui, place: &'static str, now: &str, width: Option<f32>) -> Option<String> {
+        let mut chosen = None;
+        if let Some(path) = crate::ui::files::take(place) {
             match fonts::add_file(&path) {
-                Ok(id) => self.restyle(|l| l.font = id.clone()),
+                Ok(id) => chosen = Some(id),
                 Err(e) => crate::modules::notify(crate::modules::Level::Warn, format!("Could not open the font: {e:#}")),
             }
         }
-        let now = self.look().font.clone();
-        let state = fonts::state(&now);
+        let state = fonts::state(now);
         let shown = match state {
-            State::Missing => format!("{} (missing)", fonts::name(&now)),
-            State::Ready | State::Coming => fonts::name(&now),
+            State::Missing => format!("{} (missing)", fonts::name(now)),
+            State::Ready | State::Coming => fonts::name(now),
         };
-        let mut chosen = None;
-        let resp = kit::ComboBox::from_id_salt("paint_text_font")
-            .width(WIDTH)
+        let resp = kit::ComboBox::from_id_salt(place)
+            .width(width.unwrap_or(ui.spacing().combo_width))
             .truncate()
             .height(LIST_H)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .selected_text(shown)
-            .show_ui(ui, |ui| chosen = self.font_list(ui, &now));
+            .show_ui(ui, |ui| chosen = self.list(ui, place, now).or(chosen.take()));
         resp.response.on_hover_text(if state == State::Missing {
             "This font is not on this computer: another one stands in for it"
         } else {
             "Font of the text: yours from the Fonts module, Kiln's, or any on this computer"
         });
-        if let Some(id) = chosen {
-            self.restyle(|l| l.font = id.clone());
-        }
+        chosen
     }
 
     /// The open list; gives the font that was picked.
-    fn font_list(&mut self, ui: &mut egui::Ui, now: &str) -> Option<String> {
+    fn list(&mut self, ui: &mut egui::Ui, place: &'static str, now: &str) -> Option<String> {
         let ctx = ui.ctx().clone();
         ui.set_width(LIST_W);
         let (mut chosen, mut entered) = (None, false);
@@ -86,7 +91,7 @@ impl Letters {
             }
             entered = theme::submitted(ui, &search);
             if theme::icon_btn(ui, "open", "Open a font file (TTF, OTF)").clicked() {
-                crate::ui::files::pick(PICK, || crate::ui::files::Dialog::new().add_filter("Fonts", &fonts::EXTS).outside_projects());
+                crate::ui::files::pick(place, || crate::ui::files::Dialog::new().add_filter("Fonts", &fonts::EXTS).outside_projects());
                 ui.close();
             }
         });
@@ -121,7 +126,7 @@ impl Letters {
                 let (r, resp) = kit::hand_drawn_selected(ui, vec2(ui.available_width(), ROW), Sense::click(), &e.name, picked);
                 theme::look::row(ui.painter(), r, theme::look::State::of(&resp, picked));
                 let clip = ui.painter().with_clip_rect(r.shrink2(vec2(size::GAP_M, 0.0)));
-                if let Some(t) = self.previews.name(&ctx, &e.id, NAME * scale) {
+                if let Some(t) = self.name(&ctx, &e.id, NAME * scale) {
                     let s = t.size_vec2() / scale;
                     let at = Rect::from_min_size(pos2(r.left() + size::GAP_M, r.center().y - s.y / 2.0), s);
                     clip.image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
@@ -143,8 +148,27 @@ impl Letters {
         }
         chosen
     }
+    /// The name of font `id` in its own letters, in the text colour; None until it is ready.
+    fn name(&mut self, ctx: &Context, id: &str, em: f32) -> Option<TextureHandle> {
+        /// More than this many go at once, when a long list was looked through.
+        const MOST: usize = 400;
+        if let Some(t) = self.names.get(id) {
+            return Some(t.clone());
+        }
+        let s = fonts::sample(id, em)?;
+        // In the text's colour here, so the picture is drawn untinted like every other.
+        let [r, g, b, _] = crate::theme::TEXT.to_array();
+        let px: Vec<u8> = s.cover.iter().flat_map(|c| [r, g, b, *c]).collect();
+        let image = ColorImage::from_rgba_unmultiplied([s.w, s.h], &px);
+        let t = ctx.load_texture(format!("font name {id}"), image, TextureOptions::LINEAR);
+        if self.names.len() >= MOST {
+            self.names.clear();
+        }
+        self.names.insert(id.to_string(), t.clone());
+        Some(t)
+    }
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/paint/tabs/paint/letters/font_picker/tests.rs"]
+#[path = "../../tests/unit/ui/font_picker/tests.rs"]
 mod tests;

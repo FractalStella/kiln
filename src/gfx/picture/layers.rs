@@ -264,6 +264,8 @@ pub struct Stack {
     last_active: u32,
     /// Layers an undo took out of the list, kept while a Redo can bring them back.
     limbo: Vec<Layer>,
+    /// How many steps are done, also those too old to undo.
+    at: u64,
     /// The last layers taken out (a deleted layer or folder with its contents, a merged layer), with the index the
     /// lowest one had, for "Bring back".
     pub removed: Vec<Vec<(usize, Vec<Layer>)>>,
@@ -358,6 +360,7 @@ impl Default for Stack {
             last: None,
             last_active: 0,
             limbo: vec![],
+            at: 0,
             removed: vec![],
             merges: vec![],
             mask_edit: false,
@@ -948,10 +951,22 @@ impl Stack {
         (self.history.iter().map(row).collect(), self.undone.iter().rev().map(row).collect())
     }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool {
-        self.step(live, true)
+        let done = self.step(live, true);
+        self.at = self.at.saturating_sub(u64::from(done));
+        done
     }
     pub fn redo(&mut self, live: &mut PixBuf) -> bool {
-        self.step(live, false)
+        let done = self.step(live, false);
+        self.at += u64::from(done);
+        done
+    }
+    /// How many steps are done.
+    pub fn at(&self) -> u64 {
+        self.at
+    }
+    /// How many of them can no longer be undone, as their pixels are gone.
+    pub fn oldest(&self) -> u64 {
+        self.at.saturating_sub(self.history.len() as u64)
     }
 }
 

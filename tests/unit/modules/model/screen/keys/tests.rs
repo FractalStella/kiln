@@ -24,6 +24,9 @@ fn every_row_of_a_menu_is_an_action() {
     for id in UV_MENUS.iter().flat_map(|(_, lines)| named(lines)).chain(named(UV_ALIGN)) {
         assert!(list_of(Mode::Edit, id).is_some(), "{id}, which is no action");
     }
+    for id in TEXTURE_MENUS.iter().flat_map(|(_, lines)| named(lines)) {
+        assert!(TEXTURE.find(id).is_some(), "{id}, which is no action");
+    }
     for id in [DELETE, MERGE].into_iter().flat_map(named) {
         assert!(mesh_tool(id, Vec3::ZERO).is_some(), "{id}");
     }
@@ -33,7 +36,7 @@ fn every_row_of_a_menu_is_an_action() {
 }
 #[test]
 fn no_two_actions_that_answer_together_share_keys_or_a_name() {
-    for together in [lists(Mode::Object), lists(Mode::Edit), IN_FLAT] {
+    for together in [lists(Mode::Object), lists(Mode::Edit), IN_FLAT, IN_TEXTURE] {
         let actions = || together.iter().flat_map(|l| l.actions());
         let mut names = HashSet::new();
         assert!(actions().all(|a| names.insert(a.id)), "{names:?}");

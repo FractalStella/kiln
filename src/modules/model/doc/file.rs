@@ -1,5 +1,5 @@
 //! A scene as entries of a saved file: the objects and materials as one JSON, each mesh as bytes of its own.
-use super::{Body, Doc, Id, Kind, Material, Object, pictures::Picture};
+use super::{Body, Doc, Id, Kind, Material, Object, pictures::Picture, sheets::Sheet};
 use crate::{
     gfx::gfx3d::mesh::Mesh,
     project::{
@@ -25,6 +25,7 @@ fn mesh_entry(id: Id) -> String {
 struct Written<'a> {
     objects: &'a [Object],
     materials: &'a [Material],
+    sheets: &'a [Sheet],
     meshes: Vec<(Id, &'a [Id])>,
     pictures: Vec<(Id, f32)>,
     last: Id,
@@ -34,6 +35,8 @@ struct Read {
     objects: Vec<Object>,
     #[serde(default)]
     materials: Vec<Material>,
+    #[serde(default)]
+    sheets: Vec<Sheet>,
     /// The numbers of the meshes, with the materials that each has.
     #[serde(default)]
     meshes: Vec<(Id, Vec<Id>)>,
@@ -48,7 +51,8 @@ impl Doc {
     pub fn save(&self, out: &mut Entries) {
         let meshes = self.bodies.iter().map(|(id, b)| (*id, b.slots.as_slice())).collect();
         let pictures = self.pictures().map(|(id, p)| (id, p.strength())).collect();
-        out.json(SCENE, &Written { objects: &self.objects, materials: &self.materials, meshes, pictures, last: self.last });
+        let Doc { objects, materials, sheets, last, .. } = self;
+        out.json(SCENE, &Written { objects, materials, sheets, meshes, pictures, last: *last });
         let bytes: Vec<(Id, Vec<u8>)> = self.bodies.par_iter().map(|(id, b)| (*id, b.mesh.to_bytes())).collect();
         for (id, bytes) in bytes {
             out.bytes(&mesh_entry(id), bytes);
@@ -79,7 +83,7 @@ impl Doc {
             Some((id, Arc::new(picture.or_else(|| Some(Picture::unread(id, file?, strength)))?)))
         };
         let pictures = read.pictures.into_par_iter().filter_map(look).collect();
-        let mut doc = Doc { objects: read.objects, bodies, materials: read.materials, pictures, last: read.last };
+        let mut doc = Doc { objects: read.objects, bodies, materials: read.materials, sheets: read.sheets, pictures, last: read.last };
         doc.mend();
         Some(doc)
     }
@@ -94,9 +98,13 @@ impl Doc {
         };
         self.objects.retain(|o| seen.insert(o.id) && has_all(o));
         self.mend_tree();
+        self.mend_sheets();
         self.drop_unused();
-        let numbers =
-            seen.into_iter().chain(self.bodies.keys().chain(self.pictures.keys()).copied()).chain(self.materials.iter().map(|m| m.id));
+        let numbers = seen
+            .into_iter()
+            .chain(self.bodies.keys().chain(self.pictures.keys()).copied())
+            .chain(self.materials.iter().map(|m| m.id))
+            .chain(self.sheets.iter().map(|s| s.id));
         self.last = numbers.fold(self.last, Id::max);
     }
 }

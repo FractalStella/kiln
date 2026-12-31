@@ -35,6 +35,7 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("select_all", &["select all", "pick all"]),
     ("deselect", &["deselect", "select none", "clear selection"]),
     ("open", &["open", "browse", "choose", "go to", "show in"]),
+    ("stamp", &["clone stamp"]),
     ("import", &["import", "load", "download", "install", "clone", "pull", "fetch"]),
     ("export", &["export", "publish", "share", "push", "send", "upload"]),
     ("commit", &["commit"]),

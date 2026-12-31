@@ -574,14 +574,8 @@ impl Paint {
         }
         // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the colour of the current tool (QA-0188).
         if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
-            let (centre, r) =
-                (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.view.zoom).max(5.0));
-            let col = crate::theme::ACCENT;
-            for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
-                painter.circle_stroke(centre, r, EStroke::new(w, c));
-                painter.line_segment([centre - egui::vec2(r, 0.0) * 0.5, centre + egui::vec2(r, 0.0) * 0.5], EStroke::new(w, c));
-                painter.line_segment([centre - egui::vec2(0.0, r) * 0.5, centre + egui::vec2(0.0, r) * 0.5], EStroke::new(w, c));
-            }
+            let r = self.tool_brush().vals.num(key::SIZE) * 0.5 * self.view.zoom;
+            crate::ui::canvas2d::source_mark(&painter, tp(sx as f32 + 0.5, sy as f32 + 0.5), r);
         }
         // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
         // changing; panning, zooming, turning and picking hide it. It follows the shared pointer sample: hover_pos is empty
