@@ -193,6 +193,7 @@ fn a_subgroup_dragged_whole_takes_its_frame_and_leaves_the_one_round_it() {
 #[ignore = "screenshots: tools/shots.sh"]
 fn shots_paint_groups() {
     use super::super::links::CANVAS;
+    use crate::modules::Tab as _;
     use crate::test_support::shots::{Driver, SIZES, dir, gpu};
     use crate::ui::nodekit::group;
     let (gpu, rs) = gpu();
