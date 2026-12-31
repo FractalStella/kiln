@@ -24,6 +24,7 @@ const NAMED_OUT: f32 = 104.0;
 /// What the dot that takes one more picture, or mask, is called.
 const ADDS: &str = "Add a picture";
 const ADDS_MASK: &str = "Add a mask";
+const ADDS_TRUTH: &str = "Add a yes or no";
 /// The name of a layer that was deleted while a wire leaves from it.
 pub(super) const GONE: &str = "Missing layer";
 /// The same where the only name is Picture.
@@ -53,6 +54,8 @@ impl Carries {
             Carries::Mask => Port::Mask,
             Carries::Correction => Port::Correction,
             Carries::Frames => Port::Frames,
+            Carries::Number => Port::Number,
+            Carries::Truth => Port::Switch,
         }
         .colour()
     }
@@ -64,6 +67,8 @@ impl Carries {
             Carries::Colours => &[[-1.3, 0.0], [0.0, -1.3], [1.3, 0.0], [0.0, 1.3]],
             Carries::Mask | Carries::Frames => &[[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]],
             Carries::Correction => &[[-0.9, -1.1], [1.3, 0.0], [-0.9, 1.1]],
+            Carries::Number => &[[-0.6, -1.3], [0.6, -1.3], [0.6, 1.3], [-0.6, 1.3]],
+            Carries::Truth => &[[-1.3, 0.0], [-0.6, -1.0], [0.6, -1.0], [1.3, 0.0], [0.6, 1.0], [-0.6, 1.0]],
             Carries::Picture => &[],
         };
         shape.iter().map(|[x, y]| at + (along * *x + across * *y) * r).collect()
@@ -235,6 +240,20 @@ impl Paint {
         dots
     }
 
+    /// The dots of a node's settings: those that always show, those that a wire sets, and while a wire is pulled those it
+    /// can set.
+    fn setting_dots(&self, node: &Node) -> impl Iterator<Item = Spot> {
+        let end = End::Node(node.id);
+        let pulled = self.pulled_out(end);
+        (0..node.kind.spec().sets.len()).filter_map(move |n| {
+            let (dot, takes) = (Dot::Set(n as u8), node.kind.set_takes(n));
+            let wire = self.joined.links.arrows.iter().find(|a| a.to == end && a.into == dot).copied();
+            let shows = wire.is_some() || node.kind.set_shows(n) || takes.iter().any(|w| pulled.contains(w));
+            let spot = Spot { wire, ..Spot::new(end, Way::In, dot, *takes.first()?) };
+            shows.then_some(spot)
+        })
+    }
+
     /// The dots of a node from the top, those that take wires first.
     pub(super) fn node_dots(&self, node: &Node) -> Vec<Spot> {
         let end = End::Node(node.id);
@@ -254,6 +273,7 @@ impl Paint {
                 dots.push(spot(wires.next(), false));
             }
         }
+        dots.extend(self.setting_dots(node));
         let wired = links.arrows.iter().filter(|a| a.from == end).filter_map(|a| a.out.place()).map(|n| n + 1).max().unwrap_or(0);
         // A colour of Flat colours that is gone keeps its dot only while a wire leaves it.
         let inks = self.joined.nodes.inks(node.id).filter(|_| node.kind == Kind::Flats);
@@ -273,9 +293,9 @@ impl Paint {
         let r = self.node_rect(node);
         let k = nodes_ui::unit_of(node, r);
         // The dots keep their size, so their rows stop closing up where they would touch.
-        let (first, row) = (nodes_ui::first_row(r, k), (nodes_ui::ROW * k).max(TIGHT_ROW));
+        let (first, row) = (self.dots_from(node, r, k), (nodes_ui::ROW * k).max(TIGHT_ROW));
         let all = self.node_dots(node);
-        let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out());
+        let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out() && d.dot.setting().is_none());
         let room = r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD;
         // The names of layers are drawn as a list (`node_body`), under the canvas they are of.
         let list = node.kind == Kind::Layers;
@@ -285,6 +305,13 @@ impl Paint {
         // As close as `node_rows` counts them, so none runs out of the node.
         let close = nodes_ui::INK_ROW * k;
         for spot in all {
+            if let Some(n) = spot.dot.setting() {
+                // Beside its control, which has its name.
+                let right = self.view.flip_view;
+                let at = pos2(if right { r.right() } else { r.left() }, r.top() + self.setting_middle(node, n) * k);
+                dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room: 0.0, words: text::SMALL * k });
+                continue;
+            }
             let n: &mut usize = &mut rows[usize::from(spot.way.goes_out())];
             let right = spot.way.goes_out() != self.view.flip_view;
             let ink = tight && spot.way.goes_out() && *n > 0;
@@ -366,8 +393,18 @@ impl Paint {
         if spot.dot.layer().is_some() {
             return self.layer_name(spot.end, spot.dot).unwrap_or(GONE.into());
         }
-        let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(spot.dot.place()) else { return String::new() };
+        let Some(node) = self.joined.links.node(id) else { return String::new() };
+        let kind = node.kind;
+        if let Some(n) = spot.dot.setting() {
+            return kind.spec().sets.get(n).map_or(String::new(), |s| s.name().into());
+        }
+        let Some(place) = spot.dot.place() else { return String::new() };
         if spot.way.goes_out() {
+            if kind == Kind::Variations
+                && let Some(n) = place.checked_sub(1)
+            {
+                return node.variations().get(n).map_or("Missing variation".into(), |v| (*v).into());
+            }
             if let Some(c) = self.ink_of(spot.end, spot.dot) {
                 let gone = self.joined.nodes.inks(id).is_some_and(|i| !i.found.contains(&c));
                 let hex = crate::util::color::rgb_hex(c);
@@ -378,9 +415,12 @@ impl Paint {
         let Some(takes) = kind.takes().get(place) else { return String::new() };
         match spot.wire.filter(|_| takes.many) {
             Some(wire) => self.output_name(wire.from, wire.out, cx),
-            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => {
-                if spot.carries == Carries::Mask { ADDS_MASK } else { ADDS }.into()
+            None if spot.adds && self.joined.links.arrows.iter().any(|a| a.to == spot.end && a.into == spot.dot) => match spot.carries {
+                Carries::Mask => ADDS_MASK,
+                Carries::Truth => ADDS_TRUTH,
+                _ => ADDS,
             }
+            .into(),
             None => takes.name.into(),
         }
     }

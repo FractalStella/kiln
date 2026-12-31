@@ -15,6 +15,9 @@ pub enum Carries {
     Correction,
     /// Pictures of one size, in order.
     Frames,
+    Number,
+    /// A yes or no.
+    Truth,
 }
 
 /// "a picture or a palette", for telling what a dot takes.
@@ -37,6 +40,8 @@ impl Carries {
             Carries::Mask => "a mask",
             Carries::Correction => "a correction",
             Carries::Frames => "frames",
+            Carries::Number => "a number",
+            Carries::Truth => "a yes or no",
         }
     }
     /// Whether a canvas takes it, as a layer.
@@ -61,6 +66,8 @@ pub enum Dot {
     Page,
     /// The dot of a canvas that takes its colours from a palette, which makes it an indexed canvas.
     Palette,
+    /// A setting of a node, by its place in `Spec::sets`: the wire sets it in place of its control.
+    Set(u8),
 }
 
 impl Dot {
@@ -74,11 +81,15 @@ impl Dot {
         match self {
             Dot::Main | Dot::Page => Some(0),
             Dot::Slot(n) => Some(n.into()),
-            Dot::Layer(_) | Dot::Palette => None,
+            Dot::Layer(_) | Dot::Palette | Dot::Set(_) => None,
         }
     }
     pub fn layer(self) -> Option<u32> {
         if let Dot::Layer(uid) = self { Some(uid) } else { None }
+    }
+    /// The setting it is of, by its place.
+    pub fn setting(self) -> Option<usize> {
+        if let Dot::Set(n) = self { Some(n.into()) } else { None }
     }
     /// Whether the canvas itself holds the wire into this dot, in a layer or with its colours, and not the board.
     pub fn is_held(self) -> bool {

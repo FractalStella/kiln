@@ -179,12 +179,11 @@ impl Links {
         if self.node(id).is_some_and(|n| n.kind == Kind::Booklet) && matches!((a.from, a.out), (End::Canvas(_), Dot::Main)) {
             return Arrow { into: Dot::Page, ..a };
         }
-        let takes = self.node(id).map_or(&[][..], |n| n.kind.takes());
-        let fits = |t: &super::dots::Takes| t.what.contains(&what);
-        if a.into.place().and_then(|p| takes.get(p)).is_some_and(fits) {
+        let Some(kind) = self.node(id).map(|n| n.kind) else { return a };
+        if kind.takes_at(a.into).0.contains(&what) {
             return a;
         }
-        Arrow { into: takes.iter().position(fits).map_or(a.into, Dot::nth), ..a }
+        Arrow { into: kind.ways_in().find(|(_, takes, _)| takes.contains(&what)).map_or(a.into, |d| d.0), ..a }
     }
     /// Whether `to` follows from `from` through arrows that are pages, or through the others. A guide is passed on to
     /// nothing, so nothing follows from it.
@@ -240,8 +239,8 @@ impl Links {
                 }
             }
             End::Node(id) => {
-                let dot = self.node(id).and_then(|n| n.kind.takes().get(a.into.place()?));
-                if !dot.zip(what).is_some_and(|(d, what)| d.what.contains(&what)) {
+                let takes = self.node(id).map_or(&[][..], |n| n.kind.takes_at(a.into).0);
+                if !what.is_some_and(|what| takes.contains(&what)) {
                     return Some(match a.from {
                         End::Canvas(_) => "This node takes no picture: drop the wire on a canvas or another node",
                         End::Node(_) => "These two dots do not fit: try another dot",
@@ -278,7 +277,7 @@ impl Links {
             self.arrows.retain(|a| !a.is_page() || (!next(a) && a.to != arrow.to));
         } else {
             let many = match arrow.to {
-                End::Node(id) => self.node(id).and_then(|n| n.kind.takes().get(arrow.into.place()?)).is_some_and(|t| t.many),
+                End::Node(id) => self.node(id).is_some_and(|n| n.kind.takes_at(arrow.into).1),
                 End::Canvas(_) => false,
             };
             // The same wire twice into a dot that holds many would count its canvas twice.
