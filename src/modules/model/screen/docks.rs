@@ -404,6 +404,7 @@ impl Modelling {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if self.is_texturing() {
                 self.fill_part(ui);
+                self.decal_part(ui);
                 self.sheet_part(ui);
             }
             let mut last = self.adjustable().cloned();

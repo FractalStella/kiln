@@ -155,6 +155,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if f.kind == LayerKind::Linked {
             item(ui, true, "", "pixels", "Rasterize linked layer", Menu::Rasterize);
         }
+        if f.kind == LayerKind::Decal {
+            item(ui, true, "", "pixels", "Rasterize layer", Menu::Rasterize);
+        }
         item(ui, true, "", "folder", &menu_label_as(&GROUP_NODES, &for_picks("Group", f.picks, what)), Menu::Group);
         if folder {
             item(ui, true, "", "ungroup", &menu_label_as(&UNGROUP, "Ungroup folder"), Menu::Ungroup);

@@ -235,44 +235,55 @@ pub struct Painted {
     /// The edges of the faces on the sheet, from its top left.
     pub lines: Vec<[Vec2; 2]>,
 }
-/// The objects whose surface shows.
-fn shown_surfaces<'a>(state: &'a State, results: &'a Results) -> impl Iterator<Item = (&'a doc::Object, Id, &'a doc::Body)> {
-    let is_drawn = |o: &&doc::Object| state.is_shown(o.id) && !o.is_unseen;
-    state.doc.objects().iter().filter(is_drawn).filter_map(|o| {
+/// Which surfaces `painted` finds.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Whose {
+    /// Those that show, and with a material only that one takes paint.
+    Shown(Option<Id>),
+    /// All of one object, also what is hidden.
+    One(Id),
+}
+fn surfaces<'a>(state: &'a State, results: &'a Results, whose: Whose) -> impl Iterator<Item = (&'a doc::Object, Id, &'a doc::Body)> {
+    let is_in = move |o: &&doc::Object| match whose {
+        Whose::Shown(_) => state.is_shown(o.id) && !o.is_unseen,
+        Whose::One(id) => o.id == id,
+    };
+    state.doc.objects().iter().filter(is_in).filter_map(|o| {
         let Kind::Mesh(mesh) = o.kind else { return None };
         Some((o, mesh, results.body_of(&state.doc, o.id)?))
     })
 }
-/// Whether paint on a sheet goes on a material of it. `only`: the one material that takes paint.
-fn takes_paint(state: &State, material: Id, sheet: Id, only: Option<Id>) -> bool {
+/// Whether paint on a sheet goes on a material of it.
+fn takes_paint(state: &State, material: Id, sheet: Id, whose: Whose) -> bool {
+    let only = if let Whose::Shown(only) = whose { only } else { None };
     state.doc.sheet_of(material).is_some_and(|s| s.id == sheet) && only.is_none_or(|only| only == material)
 }
 /// A number that changes with all that `painted` depends on.
-pub fn painted_key(state: &State, results: &Results, sheet: Id, only: Option<Id>) -> u64 {
+pub fn painted_key(state: &State, results: &Results, sheet: Id, whose: Whose) -> u64 {
     let mut key = u64::from(sheet) + 1;
     if let Some(s) = state.doc.sheet(sheet) {
         s.size.iter().for_each(|n| hash64(&mut key, u64::from(*n)));
     }
-    for (o, _, body) in shown_surfaces(state, results) {
+    for (o, _, body) in surfaces(state, results, whose) {
         hash64(&mut key, u64::from(o.id));
         hash64(&mut key, body.key());
         hash64(&mut key, map_number(state, o));
         state.doc.world(o.id).to_cols_array().iter().for_each(|x| hash64(&mut key, u64::from(x.to_bits())));
         for m in &body.slots {
-            hash64(&mut key, u64::from(takes_paint(state, *m, sheet, only)));
+            hash64(&mut key, u64::from(takes_paint(state, *m, sheet, whose)));
         }
     }
     key
 }
-/// What of the scene is painted on by a sheet, or by `only` one material of it, and what stands around that.
-pub fn painted(state: &State, results: &Results, sheet: Id, only: Option<Id>) -> Painted {
+/// What of the scene is painted on by a sheet, and what stands around that.
+pub fn painted(state: &State, results: &Results, sheet: Id, whose: Whose) -> Painted {
     let mut out = Painted { on: vec![], others: vec![], lines: vec![] };
-    for (o, id, body) in shown_surfaces(state, results) {
+    for (o, id, body) in surfaces(state, results, whose) {
         let (mesh, world) = (&body.mesh, state.doc.world(o.id));
-        let is_on: Vec<bool> = body.slots.iter().map(|m| takes_paint(state, *m, sheet, only)).collect();
+        let is_on: Vec<bool> = body.slots.iter().map(|m| takes_paint(state, *m, sheet, whose)).collect();
         let slots = mesh.layer(MATERIAL, "");
         let uv = map_of(mesh, &state.uv_map(id));
-        let hidden = mesh.hidden_faces();
+        let hidden = mesh.hidden_faces().filter(|_| matches!(whose, Whose::Shown(_)));
         let shows = |face: u32| hidden.is_none_or(|h| !h[face as usize]);
         let has_sheet = |face: u32| {
             let slot = slots.map_or(MATERIAL.plain, |s| s[face as usize]);
@@ -281,7 +292,11 @@ pub fn painted(state: &State, results: &Results, sheet: Id, only: Option<Id>) ->
         // Pictures count their rows from the top, UVs from the bottom.
         let place = |c: u32| uv.map_or(Vec2::ZERO, |uv| Vec2::new(uv[c as usize][0], 1.0 - uv[c as usize][1]));
         let cut = mesh.triangles();
+        // A mirrored object's triangles run the other way round: their outside is kept outside.
+        let is_mirrored = world.determinant() < 0.0;
         for (corners, face) in cut.corners.iter().zip(&cut.face).filter(|(_, face)| shows(**face)) {
+            let [a, b, c] = *corners;
+            let corners = if is_mirrored { [a, c, b] } else { [a, b, c] };
             let at = corners.map(|c| world.transform_point3(mesh.point(mesh.corner_point(c))));
             if has_sheet(*face) {
                 out.on.push((o.id, Tri { at, uv: corners.map(place) }));

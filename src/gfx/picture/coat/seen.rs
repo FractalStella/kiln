@@ -1,5 +1,4 @@
 //! The paint of a sheet as a view shows it, for brushes that work on the paint that is there.
-use super::super::maps::Painting;
 use super::{around, unweighed, weighed};
 use glam::Vec2;
 use rayon::prelude::*;
@@ -17,8 +16,11 @@ pub struct Seen {
     pub shows: Vec<bool>,
 }
 
+/// A picture as large as the sheet: its pixels and its size.
+pub type Paint<'a> = (&'a [u8], (i32, i32));
+
 /// `places` says which texel shows in each pixel of the view (`Look::places`).
-pub fn seen((w, h): (i32, i32), places: &[Vec2], painting: &Painting) -> Seen {
+pub fn seen((w, h): (i32, i32), places: &[Vec2], paint: Paint) -> Seen {
     let (w, h) = (w as usize, h as usize);
     let shows: Vec<bool> = places.iter().map(|p| p.is_finite()).collect();
     let mut px = vec![0; w * h * 4];
@@ -30,7 +32,7 @@ pub fn seen((w, h): (i32, i32), places: &[Vec2], painting: &Painting) -> Seen {
         };
         let across = step((x > 0).then(|| k - 1), (x + 1 < w).then(|| k + 1));
         let down = step((y > 0).then(|| k - w), (y + 1 < h).then(|| k + w));
-        px.copy_from_slice(&mean(painting, places[k], across, down));
+        px.copy_from_slice(&mean(paint, places[k], across, down));
     });
     if shows.contains(&false) {
         go_on(&mut px, &shows, w);
@@ -39,15 +41,15 @@ pub fn seen((w, h): (i32, i32), places: &[Vec2], painting: &Painting) -> Seen {
 }
 
 /// The mean of all that a pixel covers: its middle is at `at`, and the next ones lie `across` and `down` from there.
-fn mean(painting: &Painting, at: Vec2, across: Vec2, down: Vec2) -> [u8; 4] {
-    let (w, h) = painting.size();
+fn mean((px, (w, h)): Paint, at: Vec2, across: Vec2, down: Vec2) -> [u8; 4] {
     let samples = |step: Vec2| step.abs().max_element().ceil().clamp(1.0, MOST_SAMPLES) as usize;
     let (nx, ny) = (samples(across), samples(down));
     let part = |k: usize, n: usize| (k as f32 + 0.5) / n as f32 - 0.5;
     let mut sum = [0.0; 4];
     for (i, j) in (0..ny).flat_map(|j| (0..nx).map(move |i| (i, j))) {
         for (x, y, share) in around(at + across * part(i, nx) + down * part(j, ny)) {
-            let c = weighed(painting.live.get(x.rem_euclid(w), y.rem_euclid(h)));
+            let i = (y.rem_euclid(h) * w + x.rem_euclid(w)) as usize * 4;
+            let c = weighed([px[i], px[i + 1], px[i + 2], px[i + 3]]);
             (0..4).for_each(|k| sum[k] += c[k] * share);
         }
     }

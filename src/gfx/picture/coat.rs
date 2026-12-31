@@ -97,6 +97,24 @@ fn put(buf: &mut PixBuf, (x, y): (i32, i32), c: [u8; 4]) {
     }
 }
 
+/// A picture as large as the sheet, `paint`, as a view shows it: `places` is what `Look::places` found.
+pub fn shown(size: (i32, i32), places: &[Vec2], paint: seen::Paint) -> Vec<u8> {
+    seen::seen(size, places, paint).px
+}
+/// Makes a picture `px`, as part of a stroke.
+fn renew(buf: &mut PixBuf, px: &[u8]) {
+    buf.begin();
+    let wide = buf.w as usize * 4;
+    for (y, row) in px.chunks_exact(wide).enumerate() {
+        if buf.px[y * wide..][..wide] == *row {
+            continue;
+        }
+        for (x, c) in row.chunks_exact(4).enumerate() {
+            put(buf, (x as i32, y as i32), [c[0], c[1], c[2], c[3]]);
+        }
+    }
+}
+
 impl Inks {
     /// Fills whole texels of the current layer, by their places, as part of the open stroke.
     pub fn fill(&self, texels: &[u32], [r, g, b]: [u8; 3], painting: &mut Painting) {
@@ -175,7 +193,7 @@ impl Coat {
     /// Begins a stroke of a brush that works on the paint that is there, such as one that smudges, over one view of the
     /// sheet. `places` says which texel shows in each pixel of it (`Look::places`).
     pub fn on_paint(size: (i32, i32), places: &[Vec2], painting: &Painting) -> Coat {
-        Coat::over(size, seen::seen(size, places, painting))
+        Coat::over(size, seen::seen(size, places, (&painting.live.px, painting.size())))
     }
     /// As `on_paint`, over the flat picture itself.
     pub fn on_flat(painting: &Painting) -> Coat {
@@ -193,7 +211,14 @@ impl Coat {
     /// (`Stack::why_not` says why), and so does a painting of another size than the sheet. Not for a coat that began
     /// `on_paint`: see `lay_sides`.
     pub fn lay(&mut self, looks: &[Look], sheet: &Sheet, painting: &mut Painting, inks: &Inks) {
-        let Some(drawn) = self.over.dirty.take().filter(|_| painting.size() == sheet.size()) else { return };
+        if painting.size() == sheet.size() {
+            let paint = self.paint(looks, sheet);
+            inks.put_down(paint.iter().copied(), painting);
+        }
+    }
+    /// What was drawn since the last call, on the texels under it.
+    fn paint(&mut self, looks: &[Look], sheet: &Sheet) -> Vec<(u32, [f32; 4])> {
+        let Some(drawn) = self.over.dirty.take() else { return vec![] };
         let (lo, hi) = reach(drawn);
         let mut paint: Vec<(u32, [f32; 4])> = vec![];
         for (n, look) in looks.iter().enumerate() {
@@ -206,7 +231,40 @@ impl Coat {
                 paint.push((t.i, p));
             }
         }
-        inks.put_down(paint.iter().copied(), painting);
+        paint
+    }
+    /// Makes the current layer of `painting` anew from this coat alone, as part of the open stroke. `over` is what `lay`
+    /// takes; None for a coat of the flat picture. It does not ask whether the layer takes paint.
+    pub fn lay_alone(&mut self, over: Option<(&[Look], &Sheet)>, painting: &mut Painting, inks: &Inks) {
+        let size = painting.size();
+        let paint = match over {
+            Some((looks, sheet)) if sheet.size() == size => self.paint(looks, sheet),
+            None if self.size() == size => self.flat_paint(),
+            _ => return,
+        };
+        painting.stack.edit_mask(&mut painting.live, false);
+        let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+        let strong = |a: f32| byte(a * 255.0);
+        let texels = size.0 as usize * size.1 as usize;
+        let mut px = vec![0; texels * 4];
+        if inks.colour {
+            for (i, [r, g, b, a]) in &paint {
+                px[*i as usize * 4..][..4].copy_from_slice(&[byte(*r), byte(*g), byte(*b), strong(*a)]);
+            }
+        }
+        renew(&mut painting.live, &px);
+        for (map, grey) in Map::ALL.into_iter().zip(inks.greys) {
+            if grey.is_none() && !painting.is_open(map) {
+                continue;
+            }
+            px.fill(0);
+            if let Some(grey) = grey {
+                for (i, [.., a]) in &paint {
+                    px[*i as usize * 4..][..4].copy_from_slice(&[grey, grey, grey, strong(*a)]);
+                }
+            }
+            renew(painting.open(map), &px);
+        }
     }
     /// As `lay`, for a stroke drawn over the flat picture itself, pixel for pixel.
     pub fn lay_flat(&mut self, painting: &mut Painting, inks: &Inks) {
@@ -223,14 +281,25 @@ impl Coat {
             }
             return;
         }
+        inks.put_down(self.flat_part(area).iter().copied(), painting);
+    }
+    fn flat_paint(&mut self) -> Vec<(u32, [f32; 4])> {
+        let size = self.size();
+        self.over.dirty.take().map_or_else(Vec::new, |drawn| self.flat_part(drawn.clip(size.0, size.1)))
+    }
+    fn flat_part(&self, area: Rect) -> Vec<(u32, [f32; 4])> {
+        let takes = |i: usize| self.within.as_ref().is_none_or(|w| w[i]);
         let mut paint = Vec::with_capacity((area.w * area.h).max(0) as usize);
         for y in area.y..area.y + area.h {
-            for x in (area.x..area.x + area.w).filter(|x| takes(*x, y)) {
-                let [r, g, b, a] = self.over.get(x, y).map(f32::from);
-                paint.push(((y * size.0 + x) as u32, [r, g, b, a / 255.0]));
+            for x in area.x..area.x + area.w {
+                let i = (y * self.over.w + x) as usize;
+                if takes(i) {
+                    let [r, g, b, a] = self.over.get(x, y).map(f32::from);
+                    paint.push((i as u32, [r, g, b, a / 255.0]));
+                }
             }
         }
-        inks.put_down(paint.iter().copied(), painting);
+        paint
     }
     /// As `lay`, for a brush that works on the paint that is there: `sides` has a coat for each view, as each shows other
     /// paint. Adds to each texel what became of the paint over it, so that a texture finer than the view keeps what the

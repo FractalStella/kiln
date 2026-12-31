@@ -382,9 +382,12 @@ pub static TEXTURE: KeyList = KeyList::new(
                 key("swap_colours", "Swap the two colours", NONE, Key::X),
                 plain("paint_mirror", "Paint both sides"),
                 mouse("pick_now", "Pick the colour under the mouse, or what Clone stamp copies", "Alt+click"),
-                mouse("place_keep", "Keep the text or decal that waits", "Enter, or a click beside it"),
-                mouse("place_drop", "Take it away", "Esc"),
-                mouse("place_even", "Turn it in steps", "Shift+drag its knob"),
+                key("decal_move", "Move the decal", NONE, Key::G),
+                key("decal_size", "Size the decal", NONE, Key::S),
+                key("decal_turn", "Turn the decal", NONE, Key::R),
+                mouse("place_even", "Turn a decal in steps", "Hold Shift"),
+                mouse("place_keep", "Keep a decal where a key took it", "Click or Enter"),
+                mouse("place_give_up", "Put a decal back", "Right-click or Esc"),
                 mouse("straight", "Straight line or gradient, square or circle", "Shift+drag"),
             ],
         ),
@@ -454,6 +457,10 @@ pub fn hint(mode: Mode, is_flat: bool) -> String {
 /// The same for the Texture area.
 pub fn texture_hint() -> String {
     told(&["paint_brush", "paint_erase", "paint_pick", "brush_smaller", "brush_bigger", "swap_colours"], |_| Some(&TEXTURE))
+}
+/// The same while a decal can be changed.
+pub fn decal_hint() -> String {
+    told(&["decal_move", "decal_size", "decal_turn"], |_| Some(&TEXTURE))
 }
 fn told(ids: &[&str], list: impl Fn(&str) -> Option<&'static KeyList>) -> String {
     let of = |id: &&str| list(id).map(|list| (list.label(id), label(list, id)));

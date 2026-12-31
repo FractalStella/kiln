@@ -152,7 +152,7 @@ fn a_sheet_is_painted_where_its_material_is_and_the_rest_stands_in_front() {
     let work = Work::new(doc);
     let mut results = Results::default();
     results.update(work.doc(), None);
-    let found = painted(work.state(), &results, sheet, None);
+    let found = painted(work.state(), &results, sheet, Whose::Shown(None));
     assert_eq!((found.on.len(), found.others.len(), found.lines.len()), (8, 4, 16));
 }
 
@@ -169,10 +169,30 @@ fn one_material_alone_takes_the_paint_of_a_sheet_that_two_share() {
     let mut results = Results::default();
     results.update(work.doc(), None);
     let count = |only| {
-        let made = painted(work.state(), &results, sheet, only);
+        let made = painted(work.state(), &results, sheet, Whose::Shown(only));
         (made.on.len(), made.others.len())
     };
     assert_eq!([count(None), count(Some(red)), count(Some(blue))], [(12, 0), (8, 4), (4, 8)]);
-    let key = |only| painted_key(work.state(), &results, sheet, only);
+    let key = |only| painted_key(work.state(), &results, sheet, Whose::Shown(only));
     assert!(key(None) != key(Some(blue)) && key(Some(red)) != key(Some(blue)));
+}
+
+#[test]
+fn one_object_is_found_whole_also_while_it_is_hidden() {
+    let mut doc = Doc::default();
+    let red = doc.add_material("Red");
+    let sheet = doc.add_sheet(red, [16, 16]).unwrap();
+    let place = Place { scale: [-1.0, 1.0, 1.0], ..Place::default() };
+    let id = doc.add_mesh("Cube", cube(1.0), vec![red], None, place);
+    doc.object_mut(id).unwrap().is_unseen = true;
+    let work = Work::new(doc);
+    let mut results = Results::default();
+    results.update(work.doc(), None);
+    let count = |whose| painted(work.state(), &results, sheet, whose).on.len();
+    assert_eq!([count(Whose::Shown(None)), count(Whose::One(id)), count(Whose::One(id + 100))], [0, 12, 0]);
+    // The outside of a mirrored object is outside.
+    for (_, t) in painted(work.state(), &results, sheet, Whose::One(id)).on {
+        let normal = (t.at[1] - t.at[0]).cross(t.at[2] - t.at[0]);
+        assert!(normal.dot(t.at[0]) > 0.0);
+    }
 }

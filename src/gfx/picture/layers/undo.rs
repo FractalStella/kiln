@@ -2,7 +2,7 @@ use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
 use super::aside::{self, Aside, Pair};
 use super::settings::Meta;
-use super::{BlendSpace, Fill, Flats, Layer, Linked, Merge, Remap, RulerLayer, Slots, Stack, TextLayer};
+use super::{BlendSpace, Decal, Fill, Flats, Layer, Linked, Merge, Remap, RulerLayer, Slots, Stack, TextLayer};
 use std::sync::Arc;
 
 /// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
@@ -78,6 +78,8 @@ impl Change {
             ("bucket", format!("Fill of {}", a.name))
         } else if a.text != b.text {
             ("text", format!("Text of {}", a.name))
+        } else if a.decal != b.decal {
+            ("decal", format!("Decal {}", a.name))
         } else if a.rulers != b.rulers {
             ("measure", format!("Rulers of {}", a.name))
         } else if a.correction != b.correction {
@@ -172,6 +174,7 @@ struct Look {
     text: Option<TextLayer>,
     rulers: Option<RulerLayer>,
     linked: Option<Linked>,
+    decal: Option<Arc<Decal>>,
     /// The scribbles, and those the pixels were made from.
     flats: [Option<Arc<Flats>>; 2],
 }
@@ -184,6 +187,7 @@ impl Look {
             text: l.text.clone(),
             rulers: l.rulers.clone(),
             linked: l.linked.clone(),
+            decal: l.decal.clone(),
             flats: [l.flats.clone(), l.flats_made.clone()],
         }
     }
@@ -192,6 +196,7 @@ impl Look {
         std::mem::swap(&mut l.text, &mut self.text);
         std::mem::swap(&mut l.rulers, &mut self.rulers);
         std::mem::swap(&mut l.linked, &mut self.linked);
+        std::mem::swap(&mut l.decal, &mut self.decal);
         std::mem::swap(&mut l.flats, &mut self.flats[0]);
         std::mem::swap(&mut l.flats_made, &mut self.flats[1]);
     }
@@ -560,6 +565,7 @@ impl Stack {
         for l in self.every_layer().filter_map(|l| l.linked.as_mut()) {
             l.place(|p| place.at(p));
         }
+        self.every_layer().filter_map(|l| l.decal.as_mut()).for_each(|d| Decal::follow(d, &place));
         // The pixels went along, so they still are what the scribbles make: they are not made again, which on a cropped or
         // smaller picture could come out otherwise.
         for l in self.every_layer().filter(|l| l.flats.is_some()) {
@@ -669,9 +675,10 @@ impl Stack {
         let size = (live.w, live.h);
         let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
         let inside = |l: &Layer| uids.contains(&l.uid) && l.fill.is_none();
-        let made = |l: &Layer| l.text.is_some() || l.linked.is_some() || l.flats.is_some();
+        let made = |l: &Layer| l.text.is_some() || l.linked.is_some() || l.flats.is_some() || l.decal.is_some();
         let looks = self.list.iter().filter(|l| inside(l) && made(l)).map(|l| Look::of(l)).collect();
         let parked = self.park(live);
+        let place = Remap::framed((1.0, 1.0), (dx, dy));
         let mut pics = vec![];
         for l in self.list.iter_mut().filter(|l| inside(l)) {
             let uid = l.uid;
@@ -690,7 +697,10 @@ impl Stack {
             if let Some(l) = l.linked.as_mut() {
                 l.place(|(x, y)| (x + dx as f32, y + dy as f32));
             }
-            l.follow_flats(|f| f.moved(&Remap::framed((1.0, 1.0), (dx, dy))));
+            if let Some(d) = l.decal.as_mut() {
+                Decal::follow(d, &place);
+            }
+            l.follow_flats(|f| f.moved(&place));
         }
         self.unpark(live, parked);
         let slots = self.colours.clone();

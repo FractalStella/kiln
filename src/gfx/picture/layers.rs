@@ -6,6 +6,7 @@ mod aside;
 mod blend;
 mod copies;
 mod correction;
+mod decal;
 mod draw_plan;
 mod effects;
 mod fill_layer;
@@ -33,6 +34,7 @@ use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_
 pub use copies::{Copied, Shares, Taken};
 pub use correction::Correction;
 use correction::corrected;
+pub use decal::{Anchor, Decal, EM as DECAL_EM, Shows as DecalShows, Spot, Stamp, Words};
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::distance as edge_distance;
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE, render as effects_under};
@@ -40,7 +42,7 @@ pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind, paint as fille
 pub use flats_layer::{Flats, Ink, Scribble};
 pub use folders::Place;
 pub use frames::due as frame_due;
-pub use kind::{Edit, LayerKind};
+pub use kind::{Edit, FOLDER_HIDDEN, LayerKind};
 pub use linked::Linked;
 pub use mask::{mask_value, values_to_mask};
 pub use rulers::{Remap, RulerLayer};
@@ -130,6 +132,8 @@ pub struct Layer {
     pub flats: Option<std::sync::Arc<Flats>>,
     /// The scribbles its pixels were made from last.
     flats_made: Option<std::sync::Arc<Flats>>,
+    /// A decal layer's settings (`layers/decal.rs`).
+    pub decal: Option<std::sync::Arc<Decal>>,
     pub buf: Option<PixBuf>,
     /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
     /// between. The number of the one in use, 0 for none: `masks` holds its pixels, or the live buffer while it is
@@ -196,6 +200,7 @@ impl Layer {
             guide: false,
             wired: false,
             flats: None,
+            decal: None,
             flats_made: None,
             buf: None,
             mask_id: 0,
@@ -242,6 +247,7 @@ impl Layer {
             && self.linked.is_none()
             && !self.gives
             && self.flats.is_none()
+            && self.decal.is_none()
             && !self.keep_alpha
             && !self.lock_pixels
             && !self.lock_pos
@@ -309,7 +315,7 @@ struct Merge {
     low_mask: Option<(u32, u32)>,
     /// The layer whose effects the step baked in, with the effects it had.
     low_fx: Option<(u32, Effects)>,
-    /// The layer whose fill, text, wire or flats settings the step dropped (its pixels no longer match them), with what it had.
+    /// The layer whose fill, text, wire, flats or decal settings the step dropped (its pixels no longer match them), with what it had.
     low_set: Option<Dropped>,
     /// The merged layer's place and settings before and after: a merge bakes its look in and takes it out of the
     /// folders whose settings it baked.
@@ -317,7 +323,7 @@ struct Merge {
 }
 
 /// A layer (its uid) and the settings that made its pixels.
-type Dropped = (u32, Option<Fill>, Option<TextLayer>, Option<Linked>, Option<std::sync::Arc<Flats>>);
+type Dropped = (u32, Option<Fill>, Option<TextLayer>, Option<Linked>, Option<std::sync::Arc<Flats>>, Option<std::sync::Arc<Decal>>);
 
 impl Merge {
     fn took(&self, uid: u32) -> bool {

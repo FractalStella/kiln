@@ -43,8 +43,8 @@ fn a_part_in_another_repeat_of_the_sheet_is_found_too() {
 #[test]
 fn what_is_copied_is_found_on_a_sheet_that_repeats() {
     let places = [Vec2::NAN, Vec2::new(5.0, 5.0), Vec2::new(-28.0, 74.0)];
-    assert_eq!(nearest(&places, Vec2::new(100.0, 10.0), Vec2::new(128.0, 64.0)), Some(2));
-    assert_eq!(nearest(&places[..1], Vec2::ZERO, Vec2::splat(64.0)), None);
+    assert_eq!(clone::nearest(&places, Vec2::new(100.0, 10.0), Vec2::new(128.0, 64.0)), Some(2));
+    assert_eq!(clone::nearest(&places[..1], Vec2::ZERO, Vec2::splat(64.0)), None);
 }
 #[test]
 fn every_tool_with_a_brush_takes_its_own() {

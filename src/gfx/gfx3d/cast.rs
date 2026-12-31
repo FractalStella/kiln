@@ -3,6 +3,7 @@
 //! painted view, so a stroke runs on across the seams of the map without a gap.
 use super::camera::Cam;
 use crate::util::geom::nearest_on_segment;
+use glam::camera::rh::proj::directx::orthographic as ortho;
 use glam::{Mat4, Vec2, Vec3, Vec4};
 use rayon::prelude::*;
 
@@ -154,6 +155,17 @@ impl Sheet {
     pub fn tris(&self) -> &[Tri] {
         &self.tris
     }
+    /// How many texels there are to a metre of the triangles that `keep` picks, on the whole.
+    pub fn density(&self, keep: impl Fn(&Tri) -> bool) -> f32 {
+        let area = |k: usize| {
+            let ([a, b, c], [u, v, w]) = (self.tris[k].at, self.on_picture(k));
+            ((b - a).cross(c - a).length(), (v - u).perp_dot(w - u).abs())
+        };
+        let known =
+            (0..self.tris.len()).filter(|k| keep(&self.tris[*k])).map(area).filter(|(real, texels)| real.is_finite() && texels.is_finite());
+        let (real, texels) = known.fold((0.0, 0.0), |a: (f64, f64), b| (a.0 + f64::from(b.0), a.1 + f64::from(b.1)));
+        if real > 0.0 { (texels / real).sqrt() as f32 } else { 0.0 }
+    }
     /// The texels of the triangles that `keep` picks, by their number, with those past the edges that go with them.
     pub fn texels_of(&self, keep: impl Fn(usize) -> bool) -> Vec<u32> {
         let mut own = vec![false; self.size.0 as usize * self.size.1 as usize];
@@ -245,7 +257,7 @@ impl Look {
         let ahead = -side(2);
         let pixel = cam.pixel_scale(eye + ahead, size.1 as f32);
         let through = cam.view_proj(size.0 as f32 / size.1 as f32);
-        let mut look = Look {
+        let look = Look {
             through,
             turned,
             eye,
@@ -258,6 +270,35 @@ impl Look {
             front: vec![],
             cells: vec![],
         };
+        look.over(sheet, others)
+    }
+    /// From straight before a small part of the scene, for what is stamped on it. `from` has the way to the right and up, the
+    /// way back to the viewer, and the middle; it shows `half` to each side, and nothing further in or out than `deep`.
+    pub fn flat(sheet: &Sheet, from: Mat4, half: Vec2, deep: f32, size: (i32, i32), turned: Mat4) -> Look {
+        let size = (size.0.max(1), size.1.max(1));
+        let side = |k: usize| from.col(k).truncate().normalize_or_zero();
+        let eye = from.col(3).truncate() + side(2) * deep;
+        let view = Mat4::from_cols(from.col(0), from.col(1), from.col(2), eye.extend(1.0)).inverse();
+        // Not square where the scene is stretched.
+        let (wide, high) = (2.0 * half.x / size.0 as f32, 2.0 * half.y / size.1 as f32);
+        let look = Look {
+            through: ortho(-half.x, half.x, -half.y, half.y, 0.0, 2.0 * deep) * view,
+            turned,
+            eye,
+            ahead: -side(2),
+            across: side(0) * wide,
+            down: side(1) * -high,
+            flat: true,
+            pixel: wide.max(high),
+            size,
+            front: vec![],
+            cells: vec![],
+        };
+        look.over(sheet, &[])
+    }
+    /// Notes what lies where in it.
+    fn over(mut self, sheet: &Sheet, others: &[[Vec3; 3]]) -> Look {
+        let look = &mut self;
         let (across, down) = look.squares();
         look.cells = vec![vec![]; (across * down) as usize];
         for (k, t) in sheet.tris.iter().enumerate() {
@@ -270,7 +311,7 @@ impl Look {
             }
         }
         look.front = look.fronts(sheet, others);
-        look
+        self
     }
     pub fn size(&self) -> (i32, i32) {
         self.size

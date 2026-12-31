@@ -1,6 +1,6 @@
 //! A layer's settings in one place: copying a layer, undo, the unsaved check and the saved file all go through
 //! `Meta`. Its functions name every field, so a setting added here and forgotten in one of them does not compile.
-use super::{Correction, Effects, Fill, Flats, Layer, Linked, RulerLayer, TextLayer, default_tint};
+use super::{Correction, Decal, Effects, Fill, Flats, Layer, Linked, RulerLayer, TextLayer, default_tint};
 use crate::gfx::sprite_sheet::MS_RANGE;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -32,6 +32,7 @@ pub(super) struct Meta {
     pub(super) gives: bool,
     pub(super) guide: bool,
     pub(super) flats: Option<Arc<Flats>>,
+    pub(super) decal: Option<Arc<Decal>>,
     pub(super) effects: Effects,
     pub(super) mask_id: u32,
     pub(super) mask_on: bool,
@@ -65,6 +66,7 @@ impl Meta {
             gives: l.gives,
             guide: l.guide,
             flats: l.flats.clone(),
+            decal: l.decal.clone(),
             effects: l.effects,
             mask_id: l.mask_id,
             mask_on: l.mask_on,
@@ -98,6 +100,7 @@ impl Meta {
             gives,
             guide,
             flats,
+            decal,
             effects,
             mask_id,
             mask_on,
@@ -126,6 +129,7 @@ impl Meta {
         l.gives = *gives;
         l.guide = *guide;
         l.flats = flats.clone();
+        l.decal = decal.clone();
         l.effects = *effects;
         l.mask_id = *mask_id;
         l.mask_on = *mask_on;
@@ -159,6 +163,7 @@ impl Meta {
             gives,
             guide,
             flats,
+            decal,
             effects,
             mask_id,
             mask_on,
@@ -171,6 +176,7 @@ impl Meta {
         rulers.as_ref().map(|r| r.json().to_string()).hash(h);
         correction.as_ref().map(|c| c.mark()).hash(h);
         flats.as_ref().map(|f| f.mark()).hash(h);
+        decal.as_ref().map(|d| d.mark()).hash(h);
     }
     /// The settings as saved. `parent` is the folder's place in the saved list; the mask is saved as a picture, and
     /// its number says there is one.
@@ -200,6 +206,7 @@ impl Meta {
             gives,
             guide,
             flats,
+            decal,
             effects,
             mask_id: _,
             mask_on,
@@ -211,7 +218,7 @@ impl Meta {
             "folder": folder, "isolated": isolated, "frame": frame, "parent": parent, "fill": fill.as_ref().map(Fill::json),
             "text": text.as_ref().map(super::text_layer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
             "correction": correction.as_ref().map(|c| c.json()), "linked": linked, "gives": gives, "guide": guide,
-            "flats": flats.as_ref().map(|f| f.json()),
+            "flats": flats.as_ref().map(|f| f.json()), "decal": decal.as_deref(),
             "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on, "panel": panel,
         })
     }
@@ -246,6 +253,7 @@ impl Meta {
             gives: m["gives"].as_bool().unwrap_or(false),
             guide: m["guide"].as_bool().unwrap_or(false),
             flats: Flats::from_json(&m["flats"]),
+            decal: serde_json::from_value(m["decal"].clone()).ok().map(Arc::new),
             effects: Effects::from_json(&m["fx"]),
             // Set with the mask's picture.
             mask_id: 0,
