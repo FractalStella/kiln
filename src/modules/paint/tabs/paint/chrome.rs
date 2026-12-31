@@ -288,7 +288,7 @@ impl Paint {
     }
 
     /// Paint's File entries: new, import, then this canvas's own file actions. Export is in the top bar. The list of canvases is behind
-    /// the + of the canvas tabs.
+    /// the canvas button.
     fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         {
             if crate::ui::menu::item(ui, "plus", "New canvas…  Ctrl+N").on_hover_text("A new blank canvas").clicked() {
@@ -340,7 +340,7 @@ impl Paint {
         if crate::ui::menu::check(ui, &mut self.opts.tile, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
             self.view.fit_pending = true;
         }
-        let tip = "Lay every open canvas out side by side as artboards, and draw in any of them";
+        let tip = "Lay every canvas out side by side as artboards, and draw in any of them";
         if crate::ui::menu::check(ui, &mut self.board.board_on, "Artboards").on_hover_text(tip).clicked() {
             self.view.fit_pending = true;
             self.board.view_set = false;

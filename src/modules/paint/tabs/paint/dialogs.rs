@@ -154,7 +154,6 @@ impl Paint {
                         let (stack, live) = layers::Stack::with_background(w, h, fill);
                         self.canvases.docs.insert(id, self.doc_from(id, rev, stack, live));
                     }
-                    self.canvases.fresh.insert(id);
                     self.park(doc);
                 }
             },
@@ -229,7 +228,7 @@ impl Paint {
                 if answer == Answer::Main {
                     let front = self.with_front(doc);
                     let tab = self.canvases.open.iter().position(|o| *o == id);
-                    self.take_out(cx, vec![super::trash::Gone { id, tab }], false);
+                    self.take_out(cx, vec![super::trash::Gone { id, tab }]);
                     *doc = front.and_then(|id| self.canvases.docs.remove(&id));
                 }
                 if answer.waiting() {

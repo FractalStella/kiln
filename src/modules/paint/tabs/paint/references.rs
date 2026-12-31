@@ -297,7 +297,7 @@ impl Paint {
 
     /// Those of the deleted canvases too, which are saved to be restored.
     fn saved_references(&self) -> impl Iterator<Item = (&u32, &Vec<Reference>)> {
-        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank && !t.refs.is_empty()).map(|(id, t)| (id, &t.refs));
+        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.refs.is_empty()).map(|(id, t)| (id, &t.refs));
         self.canvases.refs.iter().chain(deleted)
     }
 
