@@ -120,7 +120,29 @@ pub(super) fn node_frame(painter: &egui::Painter, rect: ERect, k: f32, colour: C
     painter.rect_filled(title(rect, k), corners, theme::DOCK.lerp_to_gamma(colour, TITLE_TINT));
 }
 
-/// The dots at the right of a title, drawn; the button they are when the node is large enough on screen.
+/// A button of a title, `place` from its right end, drawn; it takes the pointer when the node is large enough on screen.
+#[allow(clippy::too_many_arguments)]
+fn title_button(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    rect: ERect,
+    k: f32,
+    clip: ERect,
+    place: f32,
+    (id, glyph, named, tip): (egui::Id, &str, &str, &str),
+) -> Option<egui::Response> {
+    let at = title(rect, k).right_center() - vec2(HEAD * k * (place + 0.5), 0.0);
+    let button = open(k).then(|| {
+        let spot = ERect::from_center_size(at, egui::Vec2::splat(HEAD * k)).intersect(clip);
+        let resp = ui.interact(spot, id, Sense::click());
+        theme::kit::name(ui, resp, named).on_hover_text(tip)
+    });
+    let hot = button.as_ref().is_some_and(egui::Response::hovered);
+    theme::glyph_sized(painter, glyph, at, if hot { theme::TEXT } else { theme::TEXT_SECONDARY }, theme::size::ICON * k);
+    button
+}
+
+/// The dots at the right of a title; the button they are when the node is large enough on screen.
 pub(super) fn more_button(
     ui: &mut egui::Ui,
     painter: &egui::Painter,
@@ -130,15 +152,7 @@ pub(super) fn more_button(
     id: egui::Id,
     named: &str,
 ) -> Option<egui::Response> {
-    let at = title(rect, k).right_center() - vec2(HEAD * k * 0.5, 0.0);
-    let button = open(k).then(|| {
-        let spot = ERect::from_center_size(at, egui::Vec2::splat(HEAD * k)).intersect(clip);
-        let more = ui.interact(spot, id, Sense::click());
-        theme::kit::name(ui, more, named).on_hover_text("More")
-    });
-    let hot = button.as_ref().is_some_and(egui::Response::hovered);
-    theme::glyph_sized(painter, "dots", at, if hot { theme::TEXT } else { theme::TEXT_SECONDARY }, theme::size::ICON * k);
-    button
+    title_button(ui, painter, rect, k, clip, 0.0, (id, "dots", named, "More"))
 }
 
 /// How many squares of the checkerboard fit across a node's picture.
@@ -277,7 +291,8 @@ impl Paint {
         }
         theme::glyph_sized(&painter, node.icon(), head.left_center() + vec2(PAD * k + icon * 0.5, 0.0), theme::TEXT, icon);
         let at = head.left_center() + vec2(PAD * k * 2.0 + icon, 0.0);
-        let room = head.right() - at.x - HEAD * k;
+        let buttons = if node.kind.has_preview() { 2.0 } else { 1.0 };
+        let room = head.right() - at.x - HEAD * k * buttons;
         theme::text_fit(&painter, at, egui::Align2::LEFT_CENTER, label, font(text::BODY, k), theme::TEXT, room, false);
         let size = vec2(across(node) - PAD * 2.0, self.body_height(node)) * k;
         let inside = ERect::from_min_size(rect.max - vec2(PAD, PAD) * k - size, size);
@@ -296,6 +311,9 @@ impl Paint {
         let named = format!("More for this {} node", node.label().to_lowercase());
         if let Some(more) = more_button(ui, &painter, rect, k, clip, more_id, &named) {
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
+        }
+        if node.kind.has_preview() {
+            self.preview_button(ui, &painter, node, rect, k);
         }
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
         if let Some(c) = &cover {
@@ -623,6 +641,25 @@ impl Paint {
         }
     }
 
+    /// The eye of a node's title, which puts its preview away or brings it back (QA-0286); with the node picked, those
+    /// of all picked nodes.
+    fn preview_button(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, rect: ERect, k: f32) {
+        let picked = &self.board.sel.nodes.set;
+        let have = |id: &&u32| self.joined.links.node(**id).is_some_and(|n| n.kind.has_preview());
+        let previews = if picked.contains(&node.id) { picked.iter().filter(have).count() } else { 1 };
+        let shown = if node.folded { "Show" } else { "Hide" };
+        let words = if previews > 1 { format!("{shown} {previews} previews") } else { format!("{shown} preview") };
+        // The icon says how the preview is now.
+        let glyph = if node.folded { "eye_off" } else { "eye" };
+        let named = format!("{words} of this {} node", node.label().to_lowercase());
+        let id = egui::Id::unique(("paint_board_node_eye", node.id));
+        let button = title_button(ui, painter, rect, k, self.view.canvas_rect, 1.0, (id, glyph, &named, &words));
+        if button.is_some_and(|b| b.clicked()) {
+            self.take_node(node.id, false);
+            self.fold_picked(!node.folded);
+        }
+    }
+
     /// The rows of a node's menu; true when the node is to go.
     fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> bool {
         let wants = node.kind.spec().wants;
@@ -662,17 +699,6 @@ impl Paint {
         let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
         let both =
             if picked.set.contains(&node.id) && !self.board.sel.canvases.is_empty() { many + self.board.sel.canvases.len() } else { 0 };
-        let have = |id: &u32| self.joined.links.node(*id).is_some_and(|n| n.kind.has_preview());
-        let previews = if many > 1 { picked.set.iter().filter(|id| have(id)).count() } else { usize::from(node.kind.has_preview()) };
-        let shown = if node.folded { "Show" } else { "Hide" };
-        let words = if previews > 1 { format!("{shown} {previews} previews") } else { format!("{shown} preview") };
-        let icon = if node.folded { "eye" } else { "eye_off" };
-        let item = menu::item_if(ui, previews > 0, icon, &words);
-        if item.on_disabled_hover_text("A note and a list of layers have no preview").clicked() {
-            self.take_node(node.id, false);
-            self.fold_picked(!node.folded);
-            ui.close();
-        }
         let grouped = match (both, many) {
             (0, 1) => "Group node".to_string(),
             (0, _) => pl(format!("Group {many} node(s)")),
