@@ -10,7 +10,11 @@ fn entered(words: &str) -> Option<&'static str> {
         let input = egui::RawInput { events, ..Default::default() };
         let _ = ctx.run_ui(input, |ui| {
             menu::at_point(ui.ctx(), egui::Id::unique("menu"), egui::pos2(10.0, 50.0), "Use this picture", |ui| {
-                found = found.or(rows(ui, Some((&[Carries::Picture], Way::Give))).map(Offer::name));
+                found = found.or(rows(ui, Some((&[Carries::Picture], Way::Give)), &[]).map(|p| match p {
+                    Pick::Node(o) => o.name(),
+                    Pick::Ready(r) => r.template().name.as_str(),
+                    Pick::Own(_) | Pick::Delete(_) => "",
+                }));
             });
         });
     }
@@ -31,6 +35,8 @@ fn the_search_finds_names_of_other_programs() {
         ("desaturate", "Hue, saturation, brightness"),
         ("quantize", "Index colours"),
         ("clouds", "Clouds"),
+        ("night", "Night scene"),
+        ("team colours costume", "Three colour versions"),
     ] {
         assert_eq!(entered(words), Some(name), "{words}");
     }

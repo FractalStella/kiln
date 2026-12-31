@@ -21,5 +21,6 @@ pub mod panel;
 pub mod slots;
 pub mod soft;
 pub mod symmetry;
+pub mod templates;
 pub mod warp;
 use ops::Img;

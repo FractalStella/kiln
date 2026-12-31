@@ -91,6 +91,8 @@ jobs:
           }
           build branch
           git checkout --detach origin/release
+          # The branch's own timer on both sides, so a new measurement has a before too.
+          git checkout "$GITHUB_SHA" -- tests/unit/app/shell/dogfood/freezes.rs
           build release
       - name: Measure
         run: |

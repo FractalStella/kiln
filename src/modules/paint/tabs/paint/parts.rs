@@ -146,6 +146,8 @@ pub(super) struct View {
     /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
     pub(super) fit_state: Option<(egui::Vec2, f32)>,
     pub(super) canvas_rect: ERect,
+    /// The open canvas's pixels per inch, for the page guides' millimetres (guides.rs).
+    pub(super) dpi: u32,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     pub(super) flip_view: bool,
     /// The view turned by this angle in radians about the page centre (QA-0143); only the drawing on screen.
