@@ -1,7 +1,7 @@
 //! Joining things on the board: wires pulled between the dots of canvases and nodes, and the menu that a wire let go
 //! over empty space opens. The rules are in links.rs, the dots on screen in dots_ui.rs, the nodes' look in nodes_ui.rs.
 use super::actions;
-use super::board::{HEAD as TAB, gap};
+use super::board::{HEAD as TAB, gap, into_view};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
@@ -674,9 +674,12 @@ impl Paint {
         if offer.kind() == Kind::Note {
             self.joined.writing = Some(id);
         }
-        // Made from a click it may be out of sight.
-        if self.joined.links.node(id).is_some_and(|n| !self.view.canvas_rect.contains_rect(self.node_rect(n))) {
-            self.view.fit_pending = true;
+        // Made from a click it may be out of sight: the view slides to it and keeps its zoom (QA-0287).
+        if place.is_none()
+            && let Some(n) = self.joined.links.node(id)
+        {
+            let to = into_view(self.node_rect(n), self.view.canvas_rect);
+            self.view.pan += to;
         }
     }
 

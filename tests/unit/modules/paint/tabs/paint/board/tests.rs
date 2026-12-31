@@ -83,3 +83,14 @@ fn a_turned_name_tab_is_dragged_from_its_edge() {
     assert_eq!(h.state().board.board_pos[&2], [500, 40]);
     assert_eq!((h.state().board.head_held, h.state().board.board_acc), (None, egui::Vec2::ZERO));
 }
+
+// QA-0287: a new node out of sight moves the view and leaves the zoom.
+#[test]
+fn a_view_moves_no_more_than_it_must() {
+    let area = |x: f32, y: f32, w: f32, h: f32| ERect::from_min_size(pos2(x, y), vec2(w, h));
+    let view = area(0.0, 0.0, 1000.0, 800.0);
+    assert_eq!(into_view(area(100.0, 100.0, 200.0, 200.0), view), vec2(0.0, 0.0), "already in sight");
+    assert_eq!(into_view(area(100.0, 900.0, 200.0, 200.0), view), vec2(0.0, -300.0 - HEAD), "below");
+    assert_eq!(into_view(area(-500.0, 100.0, 200.0, 200.0), view), vec2(500.0 + HEAD, 0.0), "to the left");
+    assert_eq!(into_view(area(100.0, 100.0, 200.0, 2000.0), view), vec2(0.0, -100.0 + HEAD), "too tall: its top");
+}
