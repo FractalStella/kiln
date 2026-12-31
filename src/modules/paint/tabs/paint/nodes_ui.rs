@@ -313,7 +313,7 @@ impl Paint {
             menu::of(&more).stays_open().show(|ui| gone |= self.node_menu(ui, node));
         }
         if node.kind.has_preview() {
-            self.preview_button(ui, &painter, node, rect, k);
+            self.eye_button(ui, &painter, node, rect, k);
         }
         menu::right_click(&body, |ui| gone |= self.node_menu(ui, node));
         if let Some(c) = &cover {
@@ -643,7 +643,7 @@ impl Paint {
 
     /// The eye of a node's title, which puts its preview away or brings it back (QA-0286); with the node picked, those
     /// of all picked nodes.
-    fn preview_button(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, rect: ERect, k: f32) {
+    fn eye_button(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, node: &Node, rect: ERect, k: f32) {
         let picked = &self.board.sel.nodes.set;
         let have = |id: &&u32| self.joined.links.node(**id).is_some_and(|n| n.kind.has_preview());
         let previews = if picked.contains(&node.id) { picked.iter().filter(have).count() } else { 1 };
