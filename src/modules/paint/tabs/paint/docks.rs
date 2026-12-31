@@ -22,7 +22,7 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 /// (`Host::load`, through `Tree::forget_unknown`). Brush settings, Symmetry and Filter are in no family and no
 /// template: pop-outs (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or
 /// adjustment is open. Gradients is a pop-out too while its tab beside Colour is away.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
+pub(super) const PANELS: [(&str, PanelTab<'static>); 17] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     (PALETTES, tab("chip", "Palettes", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
