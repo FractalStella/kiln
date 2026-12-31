@@ -885,15 +885,20 @@ impl Stack {
                 Step::Moved(_, _, c) => self.applied = Some(aside::wanted(c, back)),
                 _ => {}
             }
+            // The pixels marked what they changed: marking everything composed and copied a whole big canvas for one small
+            // stroke (QA-0294). Only layers that come or go with a merge change more.
+            let pos = self.history.len();
+            if self.merges.iter().any(|m| m.pos == pos) {
+                live.dirty = Some(live.full());
+            }
             if back {
                 self.done(step, at, true);
-                self.unmerge(live, self.history.len());
+                self.unmerge(live, pos);
             } else {
-                self.remerge(live, self.history.len());
+                self.remerge(live, pos);
                 self.done(step, at, false);
             }
             self.resync();
-            live.dirty = Some(live.full());
             return true;
         }
     }
