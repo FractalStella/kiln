@@ -161,6 +161,30 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     assert_eq!(b.paint().joined.links.chain(two), [two]);
 }
 
+/// "Same size" once brought the picture along (QA-0288): it is blank, and the picture comes only when asked for.
+#[test]
+fn a_picture_let_go_over_nothing_makes_a_blank_canvas_or_one_with_it() {
+    use egui_kittest::kittest::Queryable as _;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    for (row, wired) in [("New canvas, same size", false), ("New canvas with this picture", true)] {
+        let mut b = bench(&gpu, &rs);
+        let [_, two] = b.ids();
+        let menu = DropMenu { from: Some(picture_of(two)), at: pos2(500.0, 200.0), place: None, ready: false };
+        b.h.state_mut().0.joined.drop = Some(menu);
+        b.h.run_steps(3);
+        b.h.get_by_label(row).click();
+        b.h.run_steps(4);
+        let paint = b.paint();
+        let new = paint.canvases.cur.unwrap();
+        assert_ne!(new, two, "{row}");
+        assert_eq!(paint.board_rect(new).unwrap().size(), vec2(200.0, 300.0), "{row}");
+        let from: Vec<End> = paint.joined.links.arrows.iter().filter(|a| a.to == End::Canvas(new)).map(|a| a.from).collect();
+        assert_eq!(from, if wired { vec![End::Canvas(two)] } else { vec![] }, "{row}");
+        let layers = paint.canvases.docs[&new].stack.list.len();
+        assert_eq!(layers, 1 + usize::from(wired), "{row}");
+    }
+}
+
 #[test]
 fn a_pen_lifted_over_empty_space_opens_the_menu() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
@@ -239,6 +263,56 @@ fn joining_undoes_as_one_step_and_a_file_keeps_it() {
     b.h.state_mut().0.wanted_history = Some(true);
     b.h.run_steps(2);
     assert_eq!(b.paint().joined.links.chain(one), [one, two]);
+}
+
+#[test]
+fn a_canvas_made_from_another_goes_on_with_its_name() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, _] = b.ids();
+    let (paint, shared) = b.h.state_mut();
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    let mut made = |from: u32, role: Role| {
+        paint.add_page(&mut cx, from, Way::Out, role, None);
+        let new = paint.canvases.cur.unwrap();
+        (new, cx.shared.texture(new).unwrap().name.clone())
+    };
+    let (second, name) = made(one, Role::Page);
+    assert_eq!(name, "a 2");
+    assert_eq!(made(second, Role::Double).1, "a 3");
+    let (cover, name) = made(second, Role::Cover);
+    assert_eq!(name, "a cover");
+    assert_eq!(made(cover, Role::Page).1, "a 4", "a page after the cover is one of the pages");
+    assert_eq!(made(one, Role::BackCover).1, "a back cover");
+}
+
+/// A blank canvas asked for beside a page that has a next one is no page between them.
+#[test]
+fn a_blank_canvas_moves_no_page() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    let (paint, shared) = b.h.state_mut();
+    paint.joined.links.connect(End::Canvas(one), End::Canvas(two)).unwrap();
+    let before = [one, two].map(|id| paint.board.board_pos[&id]);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    paint.add_canvas(&mut cx, picture_of(one), None, true);
+    paint.place_on_board(&cx);
+    let new = paint.canvases.cur.unwrap();
+    assert_eq!([one, two].map(|id| paint.board.board_pos[&id]), before);
+    let (_, at) = *paint.board.board_rects.iter().find(|(id, _)| *id == new).unwrap();
+    assert!(paint.board.board_rects.iter().all(|(id, r)| *id == new || !r.intersects(at)));
+}
+
+/// What a node makes of nothing has no canvas to be named after.
+#[test]
+fn a_canvas_of_a_generated_picture_is_called_what_its_node_is() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let (paint, shared) = b.h.state_mut();
+    let node = End::Node(paint.joined.links.add_node(Kind::Generate, [0, 500], 100));
+    let cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    assert_eq!(paint.name_after(&cx, node, 0, Role::Page), paint.end_name(node, &cx));
 }
 
 /// Every letter of a note would else be a step, and push the canvas's strokes out of its history.
@@ -355,6 +429,42 @@ fn shots_paint_nodes() {
     }
 }
 
+/// Palette swap and Index colours with only a picture: their own colours, one of them changed.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_own_colours() {
+    const WIDE: i32 = 256;
+    const STEP: i32 = 290;
+    const TOP: i32 = 1200;
+    const CHANGED: [u8; 3] = [255, 0, 51];
+    crate::test_support::shots::window("paint_own_colours", |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        let nodes = [(Kind::Recolour, 2.0), (Kind::Index, 16.0)].map(|(kind, set)| {
+            let id = links.add_node(kind, [links.nodes.len() as i32 * STEP, TOP], WIDE);
+            links.node_mut(id).unwrap().set(0, set);
+            links.connect(End::Canvas(ids[1]), End::Node(id)).unwrap();
+            id
+        });
+        move |ui, gpu, rs| {
+            drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            for id in nodes {
+                let node = paint.joined.links.node(id).unwrap().clone();
+                if node.slots.is_none()
+                    && let Some(to) = paint.joined.nodes.slots(&node).and_then(|s| s.with_colour(0, CHANGED))
+                {
+                    paint.joined.links.node_mut(id).unwrap().hold(to);
+                }
+            }
+            paint.view.zoom = 1.0;
+            let first = paint.joined.links.node(nodes[0]).unwrap().clone();
+            let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+            paint.view.pan += corner - paint.node_rect(&first).min;
+        }
+    });
+}
+
 /// The menu that adds a node, as a wire from a canvas's picture opens it: its groups, one of them open, and a search.
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
@@ -377,7 +487,7 @@ fn shots_paint_node_menu() {
             let mut driver = Driver::themed(&rs, size);
             let mut frame = |ui: &mut egui::Ui| {
                 let at = pos2(size.0 as f32 * 0.2, size.1 as f32 * 0.25);
-                paint.joined.drop.get_or_insert(DropMenu { from, at, place: None, ready: false });
+                paint.joined.drop.get_or_insert(DropMenu { from: Some(from), at, place: None, ready: false });
                 paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
             };
             driver.run(8, vec![], &mut frame);
@@ -390,6 +500,51 @@ fn shots_paint_node_menu() {
                 driver.run(30, vec![], &mut frame);
             }
             driver.save(&dir.join(format!("window_paint_node_menu_{name}.png")));
+        }
+    }
+}
+
+/// Nodes with their preview shown and put away (the eye in the title), and the menu of a right-click on the empty board.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_board_menu() {
+    use crate::test_support::shots::{Driver, SIZES, dir, gpu};
+    const WIDE: i32 = 256;
+    const STEP: i32 = 290;
+    const TOP: i32 = 1200;
+    let (gpu, rs) = gpu();
+    for size in SIZES {
+        let Some(dir) = dir(size) else { return };
+        let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        let [flats, _, note] =
+            [(Kind::Flats, 0), (Kind::Recolour, 1), (Kind::Note, 2)].map(|(kind, n)| links.add_node(kind, [n * STEP, TOP], WIDE));
+        links.connect(End::Canvas(ids[1]), End::Node(flats)).unwrap();
+        links.node_mut(note).unwrap().text = "Flats go under the lines. The hair keeps its own colour on every page.".into();
+        let first = links.node(flats).unwrap().clone();
+        links.nodes.iter_mut().filter(|n| n.kind == Kind::Recolour).for_each(|n| n.folded = true);
+        let mut driver = Driver::themed(&rs, size);
+        let mut place = true;
+        let mut menu = false;
+        for _ in 0..2 {
+            let mut frame = |ui: &mut egui::Ui| {
+                if menu {
+                    let at = pos2(size.0 as f32 * 0.35, size.1 as f32 * 0.55);
+                    paint.joined.drop.get_or_insert(DropMenu { from: None, at, place: None, ready: false });
+                }
+                drawn(&mut paint, ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+                // Once it has fitted the board, the nodes in place of all of it.
+                if std::mem::take(&mut place) {
+                    paint.view.zoom = 1.0;
+                    let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+                    paint.view.pan += corner - paint.node_rect(&first).min;
+                }
+            };
+            driver.run(8, vec![], &mut frame);
+            let name = if menu { "menu" } else { "eyes" };
+            driver.save(&dir.join(format!("window_paint_board_{name}.png")));
+            menu = true;
         }
     }
 }

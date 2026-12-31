@@ -46,7 +46,8 @@ impl Paint {
                 thumbs: HashMap::new(),
                 loads: loading::Loads::default(),
                 imports: Default::default(),
-                pngs: Mutex::new(HashMap::new()),
+                pngs: Default::default(),
+                copies: Default::default(),
                 kept: HashMap::new(),
                 export_pick: (exporting::Out::File(file_formats::ExportFmt::Png), 90, file_formats::ExportColour::default(), 1),
                 export_lossless: false,
@@ -82,7 +83,6 @@ impl Paint {
             },
             tile_off: (0, 0),
             pen: parts::Pen {
-                pen_seen: false,
                 pen_at: None,
                 pressure: None,
                 pen_pressure: true,

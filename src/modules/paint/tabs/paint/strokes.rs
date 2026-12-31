@@ -303,7 +303,7 @@ impl Paint {
                 stroke.copy_from(s.clone());
             }
             stroke.clear_colours(a[3] == 0, o[3] == 0);
-            stroke.dab(&mut doc.buf, from, self.start_force(), sel);
+            stroke.dab(&mut doc.buf, from, self.force(), sel);
             if start != to {
                 stroke.follow(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
             }
@@ -647,7 +647,10 @@ impl Paint {
                 } else if doc.buf.end() {
                     // Carried pixels move the selection with them: one step holds both.
                     match d.mv.is_some().then(|| self.take_sel_edit(doc.id)).flatten() {
-                        Some(before) => doc.stack.wrote_moving(before, (self.pick.sel, self.pick.shape.clone())),
+                        Some(before) => {
+                            let after = (self.pick.sel, self.pick.shape.clone());
+                            doc.stack.wrote_moving(aids::Aid::Selection(before), aids::Aid::Selection(after));
+                        }
                         None => doc.stack.wrote(),
                     }
                     Self::mark_changed(doc);

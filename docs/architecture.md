@@ -58,6 +58,7 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Sign in to GitHub | `github_login`: `account` (sign in, or who is signed in with Sign out), `sign_in_note` where a page needs it, `ask_then` + `ready` to carry on afterwards, `Question` for a button that asks GitHub something in the background, `who` | Git Tracker, Settings, Team |
 | Docked or floating panel | `ui::dock::host::Host` with a `Content` (say each panel's `least_body`, `tight_body` when it can give way more before a dock of a short column folds, and `work_share` when a side panel is itself a place of work) | same |
 | Lettering: styled words with outlines, shadows, glow, depth, bends, speech bubbles, and comic panels | `gfx/lettering`: `Lettering` (`Block`, `Bubble`, `Sheet`), `draw` to pixels, `fonts` (bundled, system and Fonts-module fonts, with samples), `styles` (ready-made looks) | Paint |
+| A painted picture: layers with masks, effects, corrections, text, fills and undo, soft strokes, selection shapes, fills, gradients, warps, adjustments, the nodes that make pictures, and drawing the stack on the GPU | `gfx::picture`: `layers::Stack` with the live `buf::PixBuf`; what a screen keeps beside the layers but undoes with them implements `layers::Aside`; for a model, `maps::Painting` (rough, metal and bumps beside each layer, one history) and `coat::Coat` (a stroke over the 3D view laid on them, through `gfx3d::cast`) | Paint; the new Model's Texture area (not in the interface yet) |
 | Flat colours from line art and rough colour strokes | `gfx::flats`: `Lines::read` (the slow part, keep it while the lines stay the same), then `Lines::colour` after each stroke; no layers or interface in it | Paint's Scribble flats |
 | Distance to the nearest marked pixel, and a soft blur of a field | `gfx::fields` | Paint's selections and layer effects, `gfx::flats` |
 | Blur of a mask or a picture at any radius | `gfx::box_blur::blur`, with what lies beyond the edge | the brush engine, Paint's blur, feather, glow and shadow |
@@ -89,6 +90,8 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | 2D canvas: pan, zoom, grid, rulers, checkerboard, zoom buttons in a bar | `ui::canvas2d` (`zoom_buttons`, on Rig and Ref; `zoom_row` with a field to type in, on Paint; Fonts and Mind still have their own) | same |
 | 3D view: camera, gizmo, picking (a scene implements `pick::Bodies`), typed values, falloff and axes (`transform`), following the mouse with axis locks and snapping (`grab`), drawing (a scene implements `render::Scene`) | `gfx::gfx3d` | same |
 | 3D mesh: points, edges, faces, their neighbours and layers (UVs, colours, weights...); a new tool says what changes in a `mesh::draft::Draft` and the layers follow. Tools (extrude, inset, bevel, loop cut, bridge, knife...) in `mesh::edit`, ready shapes in `mesh::shapes`, what is chosen in `mesh::choice`, joining in `mesh::join`, modifiers in `mesh::modify` (mirror, array, Boolean, bevel, subdivision, decimate, displace...), the shortest way between two pieces in `mesh::path`, UV maps in `mesh::uv` (unwrapping with `gfx3d::flatten`, solved by `gfx3d::solve`, packing, projecting, straightening, stretch and overlaps), saving in `mesh::bytes` | `gfx::gfx3d::mesh`. Today's Model and Level still use `scene3d::emesh` until steps 8 and 9 of the new Model (docs/status/tasks.md) | the new Model |
+| glTF files | `formats::glb`: `Bin` puts one together, `split` and `json_of` take one apart, `load_uri` finds what it names, `godot_import` is the file that tells Godot how to read it | Model, Rig, VRM |
+| OBJ, STL and PLY files | `formats::mesh`: every reader gives `Part`s, every writer takes them, so a program's own mesh is turned into a `Part` and back in one place | Model |
 | The convex hull around points (collision shapes) | `gfx::gfx3d::hull` | the new Model |
 | Smooth noise in space | `gfx::gfx3d::noise` | Displace, geometry nodes |
 | Code editor | `ui::code`, `lang::ide`; a paused program (calls, Evaluate): `ui::code::debug` | same |
@@ -102,10 +105,10 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
-| Work beside the window (git, files, the network), its answer taken in a later frame | `ui::background`: `start`, then `done` once a frame; `saving` for what must end before Kiln closes; `project::auto_export::start` where it must take turns with the exports | Git Tracker, Forge's git panel, Board's live files; other modules still have threads of their own |
+| Work beside the window (git, files, the network), its answer taken in a later frame | `ui::background`: `start`, then `done` once a frame; `write` saves a file; `aside` around heavy parallel work, so that rayon's usual threads stay free for the window; `saving` for what must end before Kiln closes; `project::auto_export::start` where it must take turns with the exports | Git Tracker, Forge's git panel, Board's live files; other modules still have threads of their own |
 | History panel: the steps, Undo and Redo | `ui::history_list::show` | Paint, Model and Level |
 | Open and save dialogs, where files go | `ui::files` | same |
-| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to; `util::text::or_untitled` for something without a name; the first free name or number: `util::text::free_name`, `numbered_name`, for a file `ui::files::place::free_file` | same |
+| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to; `util::text::or_untitled` for something without a name; the first free name or number: `util::text::free_name`, `numbered_name`, the one after a name that may end in a number: `next_name`, for a file `ui::files::place::free_file` | same |
 | Messages to a language server or debugger (Content-Length and JSON) | `util::rpc` | same |
 | `file://` addresses and percent-encoding | `util::uri` | same |
 | A folder with a git history of its own, coming into a project | `ui::histories::Waiting` asks, `project::histories::settle` does it | Home, Forge |
@@ -191,6 +194,7 @@ src/
     flats/     flat colours from messy line art and rough strokes: reading the lines, areas and how they touch, the best split (a minimum cut), clean edges
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
     gpu/       2D GPU layer compositor (layer.wgsl), shared by Rig 2D and Paint's canvas (Paint's layer colour as `tint_as_colour`, Paint's Dissolve hash)
+    picture/   a painted picture without a screen: layers, undo, strokes, fills, selections' shapes, adjustments, nodes (Paint is its screen)
     packing    rectangles side by side on square pages (the Forge's atlas, Paint's Sprite sheet node)
   audio/  formats/  platform/  project/  services/
   modules/

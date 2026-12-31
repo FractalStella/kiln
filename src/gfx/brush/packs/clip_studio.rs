@@ -375,6 +375,7 @@ fn airbrushes() -> Vec<Make> {
             .on(key::TIP_GAUSS)
             .thins(0.05, 1.0)
             .on(key::BUILD_UP)
+            .narrows()
             .note("A soft cloud that builds up while you hold it"),
         round("Spray", AIR, 90.0, 100.0)
             .spacing(14.0)

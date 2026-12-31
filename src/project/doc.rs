@@ -16,7 +16,7 @@ pub type Hash = [u8; 16];
 
 pub const ENC_PNG: u8 = 1;
 pub const ENC_RAW: u8 = 2;
-/// Store tiles are a multiple of Paint's 64 px edit tiles (paint/buf.rs TILE).
+/// Store tiles are a multiple of Paint's 64 px edit tiles (gfx/picture/buf.rs TILE).
 pub const TILE: u32 = 256;
 /// Bigger blobs are cut in chunks so no store record comes near a pack's size.
 pub const CHUNK: usize = 8 << 20;

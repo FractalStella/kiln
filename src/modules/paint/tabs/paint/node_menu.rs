@@ -1,4 +1,5 @@
-//! The rows that add a node, in the menu of a wire let go over empty space (`Paint::drop_menu`): a search over everything
+//! The rows that add a node, in the menu of a wire let go over empty space or of a right-click there
+//! (`Paint::drop_menu`): a search over everything
 //! a node can do, and the groups until something is typed. What there is, is in nodes/offers.rs.
 use super::dots::Carries;
 use super::links::Way;
@@ -15,10 +16,11 @@ fn searched(o: &Offer) -> String {
     format!("{}{}{words} {american}", o.name(), menu::ALSO)
 }
 
-/// The nodes that take what the wire `passes`, or that give it when the wire comes in: the one picked. A node that takes
-/// nothing is put there without a wire.
-pub(super) fn rows(ui: &mut egui::Ui, passes: &[Carries], way: Way) -> Option<&'static Offer> {
+/// The one picked of the nodes on offer: all of them without a wire; with one, those that take what it `passes`, or that
+/// give it when the wire comes in, and those that take nothing, which are put there without it.
+pub(super) fn rows(ui: &mut egui::Ui, wire: Option<(&[Carries], Way)>) -> Option<&'static Offer> {
     let fits = |o: &&Offer| {
+        let Some((passes, way)) = wire else { return true };
         if way.goes_out() {
             // What makes a picture of nothing takes no wire, and is here too: it would be looked for in vain.
             let alone = o.kind().takes().is_empty() && passes.contains(&Carries::Picture);
@@ -60,3 +62,7 @@ pub(super) fn rows(ui: &mut egui::Ui, passes: &[Carries], way: Way) -> Option<&'
     });
     picked.or(found.map(|i| all[i]))
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/node_menu/tests.rs"]
+mod tests;

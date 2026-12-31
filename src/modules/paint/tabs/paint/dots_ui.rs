@@ -121,8 +121,11 @@ impl Paint {
         for node in self.joined.links.nodes.iter().filter(|n| self.collapsed_group(n.id).is_none()) {
             self.place_node_dots(node, &mut dots);
         }
-        for g in self.joined.links.groups.iter().filter(|g| g.collapsed) {
-            self.place_box_dots(g, &mut dots);
+        let groups = &self.joined.links.groups;
+        for (k, g) in groups.iter().enumerate().filter(|(_, g)| g.collapsed) {
+            if !crate::ui::nodekit::hidden(groups, k) {
+                self.place_box_dots(g, &mut dots);
+            }
         }
         self.joined.dots = dots;
     }
@@ -268,9 +271,9 @@ impl Paint {
 
     fn place_node_dots(&self, node: &Node, dots: &mut Vec<Placed>) {
         let r = self.node_rect(node);
-        let k = nodes_ui::unit(r);
+        let k = nodes_ui::unit_of(node, r);
         // The dots keep their size, so their rows stop closing up where they would touch.
-        let (first, row) = (nodes_ui::first_row(r), (nodes_ui::ROW * k).max(TIGHT_ROW));
+        let (first, row) = (nodes_ui::first_row(r, k), (nodes_ui::ROW * k).max(TIGHT_ROW));
         let all = self.node_dots(node);
         let both = all.iter().any(|d| d.way.goes_out()) && all.iter().any(|d| !d.way.goes_out());
         let room = r.width() * if both { 0.5 } else { 1.0 } - NAME_PAD;

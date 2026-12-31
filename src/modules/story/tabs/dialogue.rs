@@ -440,10 +440,7 @@ fn next_name<'a>(name: &str, taken: impl Iterator<Item = &'a str>) -> String {
     if !taken.contains(name) {
         return name.to_string();
     }
-    let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    let (stem, number) = name.split_at(name.len() - digits);
-    let (stem, from) = if stem.ends_with(' ') { (stem.trim_end(), number.parse().unwrap_or(1)) } else { (name, 1usize) };
-    crate::util::text::free_name(from.saturating_add(1), |n| format!("{stem} {n}"), |n| taken.contains(n))
+    crate::util::text::next_name(name, |n| taken.contains(n))
 }
 
 impl DialogueTab {

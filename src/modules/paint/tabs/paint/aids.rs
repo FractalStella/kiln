@@ -1,8 +1,9 @@
 //! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection, the guides and the
 //! reference images (drawing rulers live in ruler layers, card 229). Each change is recorded where it is made
-//! (`edit_aid`, with the state before it) and becomes one `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
+//! (`edit_aid`, with the state before it) and becomes one `Step::Aside` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
 //! change the selection goes through `deselect`, `reshape`, `join_sel` or a drag or transform, which record it.
 use super::guides::Guides;
+use super::layers::Aside;
 use super::selection::{SelState, same_shape};
 use super::*;
 
@@ -15,9 +16,9 @@ pub enum Aid {
     Links(super::links::Part),
 }
 
-impl Aid {
-    /// The History panel's icon and words for a step that turned `self` into `after`.
-    pub fn label(&self, after: &Aid) -> (&'static str, String) {
+impl Aside for Aid {
+    fn label(&self, after: &dyn Aside) -> (&'static str, String) {
+        let Some(after) = Aid::of(after) else { return ("undo", String::new()) };
         match after {
             Aid::Selection(s) => ("hole", if s.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
             Aid::Guides(_) => ("dashed", "Guides".to_string()),
@@ -27,6 +28,29 @@ impl Aid {
                 ("connector", what.to_string())
             }
         }
+    }
+    fn with_pixels(&self) -> (&'static str, &'static str) {
+        ("scale", "Transform")
+    }
+    /// Selection masks, and the reference images the step took off the canvas, which only it still holds.
+    fn weighs(&self, after: &dyn Aside) -> Vec<(usize, usize)> {
+        match (self, Aid::of(after)) {
+            (Aid::Selection(a), Some(Aid::Selection(b))) => {
+                [&a.1, &b.1].into_iter().flatten().map(|s| (std::sync::Arc::as_ptr(&s.bits) as usize, s.bits.len())).collect()
+            }
+            (Aid::References(before), Some(Aid::References(after))) => {
+                before.iter().filter(|r| !after.iter().any(|a| a.same(r))).map(|r| r.held()).collect()
+            }
+            _ => vec![],
+        }
+    }
+}
+
+impl Aid {
+    /// What the history held, as Paint's own.
+    pub fn of(aside: &dyn Aside) -> Option<&Aid> {
+        let any: &dyn std::any::Any = aside;
+        any.downcast_ref()
     }
     fn same(&self, other: &Aid) -> bool {
         match (self, other) {
@@ -158,7 +182,7 @@ impl Paint {
         for before in edits {
             let now = self.aid_now(d.id, &before);
             if !before.same(&now) {
-                d.stack.push_aid(before, now);
+                d.stack.push_aside(before, now);
             }
         }
         #[cfg(debug_assertions)]

@@ -2,7 +2,7 @@
 With artboards on, every canvas has a dot at its right for its picture. Pull it onto another canvas: it is a layer there and changes with the first one.
 [Drag a dot] Pull a wire
 [Click a dot] Add a canvas or a node
-[Drag a wired left dot] Take the wire off
+[Drag a wired left dot] Take the wire off, its layer too
 [Double-click a wire] Cut it
 
 # Dots and what fits
@@ -15,13 +15,13 @@ A wire goes only between dots of the same shape.
 [Gold pin] The next page
 
 # Linked layers and guides
-A picture wired into a canvas is a layer you can move, scale and blend, but only the first canvas changes its paint. As a guide it is on screen and never in the export.
+A picture wired into a canvas is a layer you can move, scale and blend, but only the first canvas changes its paint, and cutting its wire removes it. As a guide it is on screen and never in the export.
 
 # Layers as wires
 The dot button in the Layers panel gives a layer or folder its own dot beside the canvas. A Layers node has one for every layer.
 
 # Nodes
-A node reads pictures and never changes them. Wire what it gives into a canvas, or choose Make a canvas of it in its menu.
+A node never changes the pictures it reads: wire what it gives into a canvas, or choose Make a canvas of it in its menu. Palette swap and Index colours show the colours of their picture: double-click one to change it.
 [Scroll] Zoom in until its settings show
 [Drag its corner] Size
 [Del over a node] Delete

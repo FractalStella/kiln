@@ -8,6 +8,7 @@ use super::links::{Arrow, End, Links};
 use super::nodes::{self, Kind, Passed, Pic, Value};
 use super::slots::Slots;
 use super::*;
+use crate::util::color::rgb_hex;
 
 /// What a linked layer was last made from: whose picture, and which version of it.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -15,6 +16,21 @@ struct Source {
     from: End,
     out: Dot,
     rev: u64,
+}
+
+/// Where the picture of a linked layer comes from.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Origin {
+    /// The canvas to paint it on; None for what a node makes.
+    pub(super) canvas: Option<u32>,
+    pub(super) name: String,
+}
+
+impl Origin {
+    /// Says whose picture it is, and so where it can be changed (QA-0288).
+    pub(super) fn line(&self) -> String {
+        if self.canvas.is_some() { format!("Edited on {}", self.name) } else { format!("Made by {}", self.name) }
+    }
 }
 
 /// One layer's picture, for the wires that leave from it.
@@ -34,8 +50,8 @@ pub(super) struct Fed {
     made: HashMap<(u32, u32), (Source, Option<(Linked, (i32, i32))>)>,
     /// Canvases opened because a picture for them changed while they were closed: all their linked layers are made again.
     again: Vec<u32>,
-    /// What the linked layers come from, in words, by canvas and layer.
-    pub(super) from: HashMap<(u32, u32), String>,
+    /// What the linked layers come from, by canvas and layer.
+    pub(super) from: HashMap<(u32, u32), Origin>,
     /// The layers of each canvas that was open, top first.
     pub(super) rows: HashMap<u32, Vec<Row>>,
     /// The pictures of single layers that wires take, by canvas and layer.
@@ -54,6 +70,11 @@ fn read_into(links: &mut Links, canvas: u32, wires: &[Arrow]) -> Vec<bool> {
         return wires.iter().map(|a| links.join(*a).is_ok()).collect();
     }
     vec![true; wires.len()]
+}
+
+/// Whether a layer is still called after its colour, as `rgb_hex` writes it.
+fn is_hex(name: &str) -> bool {
+    name.strip_prefix('#').is_some_and(|n| n.len() == 6 && n.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 impl Paint {
@@ -164,8 +185,15 @@ impl Paint {
                 l.wired = wires.iter().zip(&held).any(|(a, held)| *held && a.into == Dot::Layer(l.uid));
             }
         }
-        let into =
-            |a: &Arrow| if let End::Canvas(to) = a.to { Some(((to, a.into.layer()?), self.output_name(a.from, a.out, cx))) } else { None };
+        let into = |a: &Arrow| {
+            let End::Canvas(to) = a.to else { return None };
+            // Of a canvas's layer only the canvas is told, as the line it stands in is short.
+            let origin = match self.joined.links.source_of(a.from, a.out) {
+                Some((c, _)) => Origin { canvas: Some(c), name: self.end_name(End::Canvas(c), cx) },
+                None => Origin { canvas: None, name: self.output_name(a.from, a.out, cx) },
+            };
+            Some(((to, a.into.layer()?), origin))
+        };
         self.joined.fed.from = self.joined.links.arrows.iter().filter_map(into).collect();
     }
 
@@ -195,6 +223,7 @@ impl Paint {
             let (End::Canvas(to), Dot::Layer(uid)) = (a.to, a.into) else { continue };
             let Some(t) = self.value_out(cx, a.from, a.out) else { continue };
             let source = Source { from: a.from, out: a.out, rev: t.rev };
+            let ink = self.ink_of(a.from, a.out).map(rgb_hex);
             let key = (to, uid);
             let had = self.joined.fed.made.get(&key);
             if !self.canvases.docs.contains_key(&to) {
@@ -232,6 +261,10 @@ impl Paint {
                 Value::Mask(_) | Value::Colours(_) | Value::Frames(_) => continue,
             };
             let Some(mut linked) = d.stack.list[k].linked.clone() else { continue };
+            // Asked every time: undo may have put an older name there. A layer the user named keeps its name.
+            if let Some(ink) = ink.filter(|ink| *ink != d.stack.list[k].name && is_hex(&d.stack.list[k].name)) {
+                d.stack.follow_name(k, ink);
+            }
             // A layer still empty takes the first picture, whatever it was made from.
             let waits = linked.waits();
             if waits {
@@ -305,7 +338,7 @@ impl Paint {
         let whole = self.joined.links.source_of(a.from, a.out).map(|(canvas, _)| (End::Canvas(canvas), Dot::Main));
         let now = self.picture_out(cx, a.from, a.out);
         let made = matches!(a.from, End::Node(_)).then(|| self.end_name(a.from, cx));
-        let ink = || self.ink_of(a.from, a.out).map(crate::util::color::rgb_hex);
+        let ink = || self.ink_of(a.from, a.out).map(rgb_hex);
         let of_canvas = || whole.and_then(|(end, out)| self.picture_out(cx, end, out)).map(|p| p.name);
         let named =
             self.layer_name(a.from, a.out).or_else(ink).or(made).or_else(|| now.as_ref().map(|p| p.name.clone())).or_else(of_canvas);
@@ -422,12 +455,12 @@ impl Paint {
         }
     }
 
-    /// Takes the wire off layer `dot`, which keeps the picture it has and can be painted on, or off the colours of the
-    /// canvas, which keeps them as its own.
+    /// Takes the wire `dot` off a canvas: a linked layer goes with its wire (QA-0289), the colours stay as its own.
     pub(super) fn unwire(&mut self, cx: &TabCtx, doc: &mut Option<Doc>, canvas: u32, dot: Dot) {
         self.on_canvas(cx, doc, canvas, |_, d| {
             if let Dot::Layer(uid) = dot {
-                d.stack.relink(uid, |l| *l = None);
+                d.stack.unplug(&mut d.buf, uid);
+                Self::touch_all(d);
             } else if let Some(was) = d.stack.colours.clone() {
                 let own = Slots::clone(&was).taken_from(None);
                 d.stack.repaint(&mut d.buf, ("cut", "Cut the wire of the palette"), Some(Arc::new(own)), |_| {});

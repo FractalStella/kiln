@@ -42,7 +42,7 @@ pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").ke
 pub(super) const RESIZE: Action = Action::new("brush_resize", "Resize brush: hold and move the pointer").held(Key::Q);
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
 pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
-pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked nodes").keys(M::COMMAND, Key::G);
+pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked").keys(M::COMMAND, Key::G);
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 /// Alt+Backspace too, as in other painting apps.
 pub(super) const FILL: Action =
@@ -89,7 +89,7 @@ pub(super) const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 12] = [
+const MOUSE: [Action; 13] = [
     Action::gesture("size_drag", "Brush size (sideways) and opacity (up and down)", "Alt+right drag"),
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
@@ -102,6 +102,7 @@ const MOUSE: [Action; 12] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
     Action::new("board_more", "Pick more nodes or canvases on the artboards").mouse("Shift+click or Ctrl+click").not_in_palette(),
     Action::new("board_box", "Box pick on the artboards").mouse("Drag on the empty board with a painting tool").not_in_palette(),
+    Action::new("board_add", "Add a node or group on the artboards").mouse("Right-click the empty board").not_in_palette(),
 ];
 
 /// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).
@@ -198,6 +199,15 @@ pub(super) fn with_keys(text: &str, action: &Action) -> String {
     match crate::ui::keymap::all_keys_label(TAB, action) {
         Some(keys) => format!("{text} ({keys})"),
         None => text.to_string(),
+    }
+}
+
+/// The same for a control that two actions drive, one each way: "Turn the view (, .)".
+pub(super) fn with_both_keys(text: &str, a: &Action, b: &Action) -> String {
+    let both = format!("{} {}", keys(a), keys(b));
+    match both.trim() {
+        "" => text.to_string(),
+        k => format!("{text} ({k})"),
     }
 }
 

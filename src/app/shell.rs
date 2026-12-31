@@ -58,6 +58,10 @@ mod window_input;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
+/// An autosave starts when no button or pen was down for this long, so it never lands in a stroke or right behind one.
+const AUTOSAVE_REST: Duration = Duration::from_millis(700);
+/// The longest an autosave that is due waits for such a moment.
+const AUTOSAVE_PATIENCE: Duration = Duration::from_secs(30);
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool) {
     theme::look::choice(p, r.shrink2(vec2(0.0, 1.0)), theme::look::State::row(on, hot));
 }
@@ -131,6 +135,8 @@ struct Toast {
 struct AutosaveJob {
     rx: mpsc::Receiver<anyhow::Result<()>>,
     handle: Option<std::thread::JoinHandle<()>>,
+    /// Everything was saved since it began.
+    outdated: bool,
 }
 
 /// The autosaves of Kilns that are gone, newest first: unsaved work that can be recovered.
@@ -299,9 +305,12 @@ pub struct Shell {
     prefs: Prefs,
     prefs_saved: Prefs,
     prefs_at: Instant,
-    prefs_warned: bool,
     autosave_at: Instant,
     autosave_job: Option<AutosaveJob>,
+    save_job: Option<saving::SaveJob>,
+    save_wanted: Option<saving::SaveWanted>,
+    /// When a button or the pen was last down.
+    pressed_at: Instant,
     baseline: Option<u64>,
     baseline_frame: u64,
     tab_fp: Vec<u64>,
@@ -450,9 +459,11 @@ impl Shell {
             },
             prefs,
             prefs_at: Instant::now(),
-            prefs_warned: false,
             autosave_at: Instant::now(),
             autosave_job: None,
+            save_job: None,
+            save_wanted: None,
+            pressed_at: Instant::now(),
             baseline: None,
             baseline_frame: 0,
             tab_fp: vec![0; n_tabs()],
@@ -586,6 +597,7 @@ impl eframe::App for Shell {
     }
     fn on_exit(&mut self) {
         crate::ui::usage::save();
+        self.finish_save();
         crate::auto_export::wait();
         crate::ui::background::wait();
         crate::project::repo::shelf::wait();
@@ -753,7 +765,7 @@ impl Shell {
                 if kss {
                     self.save_project(ctx, true);
                 } else if ks && self.save_linked().is_none() {
-                    self.save_project(ctx, false);
+                    self.save_pressed(ctx);
                 }
             }
             if self.module.is_some() && !crate::modules::back_is_undo(ctx) && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
@@ -791,6 +803,8 @@ impl Shell {
             self.toggle_help();
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            // Only then is it known whether everything is saved.
+            self.finish_save();
             if self.unsaved.is_some() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             } else if !self.dirty_modules().is_empty() {
@@ -1413,6 +1427,8 @@ fn acted(ctx: &egui::Context) -> bool {
                     egui::Event::Key { pressed: true, .. }
                         | egui::Event::Text(_)
                         | egui::Event::Paste(_)
+                        | egui::Event::PasteImage(_)
+                        | egui::Event::Cut
                         | egui::Event::PointerButton { pressed: true, .. }
                 )
             })

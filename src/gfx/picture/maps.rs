@@ -1,0 +1,179 @@
+//! A painting for a surface: Paint's layers for the colour, and beside each layer the pictures of how rough, how metal
+//! and how high it is there. The one `Stack` keeps the layers, so their order, opacity, masks and undo hold for every
+//! map at once; the other maps only keep pixels, by the layer's number.
+use super::buf::{PixBuf, Rect};
+use super::layers::{Aside, Source, Stack};
+use crate::util::color::BlendSpace;
+use std::any::Any;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// What a picture beside the colour says of the surface, in grey.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Map {
+    Rough,
+    Metal,
+    /// How high it stands out: middle grey is the surface itself.
+    Bumps,
+}
+
+impl Map {
+    pub const ALL: [Map; 3] = [Map::Rough, Map::Metal, Map::Bumps];
+    pub fn name(self) -> &'static str {
+        match self {
+            Map::Rough => "Rough",
+            Map::Metal => "Metal",
+            Map::Bumps => "Bumps",
+        }
+    }
+}
+
+type Tiles = Vec<(Rect, Vec<u8>)>;
+
+/// The maps' pixels on one side of a stroke, as the layers' history holds them.
+#[derive(Clone, Default)]
+pub struct Patch(Arc<Vec<(Map, u32, Tiles)>>);
+
+impl Aside for Patch {
+    fn label(&self, after: &dyn Aside) -> (&'static str, String) {
+        let any: &dyn Any = after;
+        let one = any.downcast_ref::<Patch>().and_then(|p| p.0.first());
+        ("brush", one.map_or("Paint".to_string(), |(map, ..)| format!("Paint {}", map.name().to_lowercase())))
+    }
+    fn with_pixels(&self) -> (&'static str, &'static str) {
+        ("brush", "Paint")
+    }
+    fn weighs(&self, after: &dyn Aside) -> Vec<(usize, usize)> {
+        let any: &dyn Any = after;
+        let both = any.downcast_ref::<Patch>().into_iter().chain([self]);
+        both.map(|p| (Arc::as_ptr(&p.0) as usize, p.0.iter().flat_map(|(.., t)| t).map(|(_, px)| px.len()).sum())).collect()
+    }
+}
+
+pub struct Painting {
+    pub stack: Stack,
+    /// The current layer's colour, as `Stack` wants it: apart from the list.
+    pub live: PixBuf,
+    maps: HashMap<(Map, u32), PixBuf>,
+    /// Where the colour and each map (in `Map::ALL`'s order) changed and nobody asked yet.
+    changed: [Option<Rect>; 4],
+}
+
+impl Painting {
+    pub fn new(stack: Stack, live: PixBuf) -> Painting {
+        Painting { stack, live, maps: HashMap::new(), changed: [None; 4] }
+    }
+    pub fn size(&self) -> (i32, i32) {
+        (self.live.w, self.live.h)
+    }
+    /// The current layer's picture for `map`, made when it has none yet.
+    pub fn open(&mut self, map: Map) -> &mut PixBuf {
+        let (w, h) = self.size();
+        let uid = self.stack.list[self.stack.active].uid;
+        self.maps.entry((map, uid)).or_insert_with(|| PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
+    }
+    /// Whether the current layer has a picture for `map`.
+    pub fn is_open(&self, map: Map) -> bool {
+        self.maps.contains_key(&(map, self.stack.list[self.stack.active].uid))
+    }
+    /// Every map's own pictures, to save them: the map, the layer's number and its pixels.
+    pub fn pictures(&self) -> impl Iterator<Item = (Map, u32, &PixBuf)> {
+        self.maps.iter().filter(|((_, uid), _)| self.stack.list.iter().any(|l| l.uid == *uid)).map(|((m, uid), b)| (*m, *uid, b))
+    }
+    /// Puts back a saved picture of a map; one of another size is left out.
+    pub fn put_picture(&mut self, map: Map, uid: u32, buf: PixBuf) {
+        if (buf.w, buf.h) == self.size() {
+            self.maps.insert((map, uid), buf);
+        }
+    }
+    /// Whether any layer says something of `map`.
+    pub fn has(&self, map: Map) -> bool {
+        self.pictures().any(|(m, ..)| m == map)
+    }
+    /// Ends the stroke on every picture it was laid on, as one undo step.
+    pub fn end_stroke(&mut self) {
+        let uid = self.stack.list[self.stack.active].uid;
+        let (mut before, mut after) = (vec![], vec![]);
+        for map in Map::ALL {
+            let Some(buf) = self.maps.get_mut(&(map, uid)) else { continue };
+            let was = buf.end_as_tiles();
+            if !was.is_empty() {
+                after.push((map, uid, was.iter().map(|(r, _)| (*r, buf.crop(*r).d)).collect()));
+                before.push((map, uid, was));
+            }
+        }
+        let (before, after) = (Patch(Arc::new(before)), Patch(Arc::new(after)));
+        match (self.live.end(), after.0.is_empty()) {
+            (true, true) => self.stack.wrote(),
+            (true, false) => self.stack.wrote_moving(before, after),
+            (false, false) => self.stack.push_aside(before, after),
+            (false, true) => {}
+        }
+        let stack = &self.stack;
+        self.maps.retain(|(_, uid), _| stack.may_show(*uid));
+    }
+    /// Drops the open stroke from every picture.
+    pub fn cancel_stroke(&mut self) {
+        self.live.cancel();
+        self.maps.values_mut().for_each(PixBuf::cancel);
+    }
+    pub fn undo(&mut self) -> bool {
+        self.end_stroke();
+        let done = self.stack.undo(&mut self.live);
+        self.put_back();
+        done
+    }
+    pub fn redo(&mut self) -> bool {
+        self.end_stroke();
+        let done = self.stack.redo(&mut self.live);
+        self.put_back();
+        done
+    }
+    fn put_back(&mut self) {
+        let Some(aside) = self.stack.applied.take() else { return };
+        let any: &dyn Any = &*aside;
+        let Some(Patch(parts)) = any.downcast_ref() else { return };
+        for (map, uid, tiles) in &**parts {
+            let Some(buf) = self.maps.get_mut(&(*map, *uid)) else { continue };
+            for (r, px) in tiles {
+                buf.put_tile(*r, px);
+            }
+        }
+    }
+    /// Where the shown picture of `map` (None: the colour) changed since this was last asked.
+    pub fn changed(&mut self, map: Option<Map>) -> Option<Rect> {
+        let (w, h) = self.size();
+        let mut add = |at: usize, r: Rect| {
+            let was = &mut self.changed[at];
+            *was = Some(was.map_or(r, |was| was.union(&r)));
+        };
+        if let Some(r) = self.live.dirty.take() {
+            add(0, r);
+            // A step on the layers themselves marks the whole colour, and what it does to them shows in every map; so
+            // does a mask.
+            if self.stack.editing_mask() || (r.w >= w && r.h >= h) {
+                (1..=Map::ALL.len()).for_each(|at| add(at, r));
+            }
+        }
+        for ((map, _), buf) in &mut self.maps {
+            if let Some(r) = buf.dirty.take() {
+                add(1 + *map as usize, r);
+            }
+        }
+        self.changed[map.map_or(0, |m| 1 + m as usize)].take()
+    }
+    /// Mixes the shown layers' pictures of `map` into `out` in `area`, by the layers' own opacity, masks and blend
+    /// modes. It stays see-through where no layer says anything.
+    pub fn compose_map(&self, map: Map, out: &mut [u8], area: Rect) {
+        // A picture left from before the canvas changed size says nothing any more.
+        let own = |uid: u32| self.maps.get(&(map, uid)).filter(|b| (b.w, b.h) == self.size());
+        let maps: Vec<Option<&PixBuf>> = self.stack.list.iter().map(|l| own(l.uid)).collect();
+        // The greys are amounts, not light: they mix as plain numbers.
+        let from = Source { live: &self.live, fx: &[], maps: Some(&maps), space: BlendSpace::Gamma };
+        self.stack.compose_from(&from, out, area);
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/picture/maps/tests.rs"]
+mod tests;

@@ -9,17 +9,9 @@ pub struct VrmInfo {
     pub expressions: Vec<String>,
 }
 
-fn json_of(glb: &[u8]) -> Option<serde_json::Value> {
-    if glb.len() < 20 || &glb[0..4] != b"glTF" {
-        return serde_json::from_slice(glb).ok();
-    }
-    let n = u32::from_le_bytes(glb[12..16].try_into().ok()?) as usize;
-    serde_json::from_slice(glb.get(20..20 + n)?).ok()
-}
-
 /// Reads the VRM extension of a .vrm / .glb: humanoid bone names -> node index, expression names, title and author. VRM 0.x and 1.0.
 pub fn parse(glb: &[u8]) -> Option<VrmInfo> {
-    let j = json_of(glb)?;
+    let j = crate::formats::glb::json_of(glb)?;
     let ext = j.get("extensions")?;
     let mut info = VrmInfo::default();
     if let Some(v) = ext.get("VRMC_vrm") {

@@ -168,6 +168,16 @@ fn badge_mark(p: &egui::Painter, c: Pos2, badge: Badge, col: Color32) {
     }
 }
 
+impl Look {
+    /// The same pointer with the tool's picture left off; the cross and the badge stay.
+    pub fn without_icon(self) -> Self {
+        match self {
+            Look::Tool { tool, cross, badge, .. } => Look::Tool { tool, cross, icon: false, badge },
+            other => other,
+        }
+    }
+}
+
 /// Draws `look` with its hotspot at `at`. `pic` stands in for the current tool's picture (a pinned brush's own).
 pub fn draw(p: &egui::Painter, at: Pos2, look: Look, pic: (Tool, Icon)) {
     match look {
@@ -334,7 +344,9 @@ impl Paint {
             let (shift, alt) = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
             look(self.tool, tip, shift, alt, self.pick.sel_mode)
         };
-        draw(p, at, look, (self.tool, pic));
+        // The tool's picture would sit on the line being drawn (QA-0284).
+        let drawing = matches!(self.drag, Some(Drag::Draw(_) | Drag::Scribble(_)));
+        draw(p, at, if drawing { look.without_icon() } else { look }, (self.tool, pic));
         if let Some(t) = self.tool_flash {
             let age = t.elapsed().as_secs_f32();
             if age < FLASH_SECS {

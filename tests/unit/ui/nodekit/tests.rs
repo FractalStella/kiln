@@ -115,3 +115,50 @@ fn the_map_needs_room() {
     let area = Rect::from_min_size(Pos2::ZERO, vec2(2000.0, 1200.0));
     assert!(area.contains_rect(canvas::map_place(area, 0.5).unwrap()));
 }
+
+#[test]
+fn groups_go_inside_groups() {
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    group(&mut groups, &[1, 2, 3].into());
+    assert!(inside(&groups, 0, 1), "a group picked whole goes into the new one");
+    group(&mut groups, &[3, 4].into());
+    assert_eq!(groups[1].members, [1, 2], "one that had only some lets them go");
+    assert_eq!(group(&mut groups, &[2, 1].into()), Some(0), "a group is not made twice");
+
+    // A node let go in the inner group is in those round it too; let go outside, it is in none.
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    group(&mut groups, &[1, 2, 3].into());
+    assert!(drop_into(&mut groups, &[4].into(), Some(0), false));
+    assert!(groups.iter().all(|g| g.members.contains(&4)));
+    assert!(drop_into(&mut groups, &[4].into(), Some(1), false));
+    assert!(!groups[0].members.contains(&4) && groups[1].members.contains(&4));
+    assert!(drop_into(&mut groups, &[4].into(), None, false));
+    assert!(groups.iter().all(|g| !g.members.contains(&4)));
+}
+
+#[test]
+fn a_group_made_empty_takes_things_and_stays_when_they_leave() {
+    let mut groups = vec![];
+    let k = add_empty(&mut groups, 1, [0, 0, 100, 100]);
+    assert!(drop_into(&mut groups, &[1].into(), Some(k), false));
+    assert_eq!(groups[0].things().collect::<Vec<_>>(), [1]);
+    assert!(drop_into(&mut groups, &[1].into(), None, false));
+    assert!(groups[0].is_empty());
+}
+
+#[test]
+fn an_empty_group_goes_inside_another_and_out_again() {
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    let k = add_empty(&mut groups, 1, [0, 0, 100, 100]);
+    let slot: BTreeSet<u32> = groups[k].members.iter().copied().collect();
+    assert!(drop_into(&mut groups, &slot, Some(0), true));
+    assert!(inside(&groups, k, 0));
+    assert!(drop_into(&mut groups, &slot, None, true));
+    assert!(!inside(&groups, k, 0) && groups.len() == 2);
+    drop_into(&mut groups, &slot, Some(0), true);
+    ungroup(&mut groups, k);
+    assert_eq!(groups[0].members, [1, 2], "its slot goes with it");
+}
