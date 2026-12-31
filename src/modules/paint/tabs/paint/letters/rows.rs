@@ -14,6 +14,8 @@ pub(in super::super) const TEXT: &str = "text";
 /// A style's or a shape's preview, in points.
 pub(super) const THUMB: egui::Vec2 = vec2(66.0, 46.0);
 
+/// The font's drop-down in the tool bar, in points.
+const FONT_W: f32 = 150.0;
 const BLACK: Ink = [0, 0, 0, 255];
 const WHITE: Ink = [255; 4];
 
@@ -78,7 +80,7 @@ impl Paint {
     pub(in super::super) fn text_values(&mut self, ui: &mut Ui) {
         let t = &mut self.text;
         let now = t.look().font.clone();
-        if let Some(id) = t.fonts.show(ui, "paint_text_font", &now) {
+        if let Some(id) = t.fonts.show(ui, "paint_text_font", &now, Some(FONT_W)) {
             t.restyle(|l| l.font = id.clone());
         }
         let mut size = t.look().size;

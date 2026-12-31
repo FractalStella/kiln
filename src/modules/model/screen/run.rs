@@ -447,7 +447,7 @@ pub(super) fn icon(id: &str) -> &'static str {
         "paint_ellipse" => "ellipse",
         "paint_text" => "text",
         "paint_decal" => "decal",
-        "paint_gradient" => "blend",
+        "paint_gradient" => "ramp",
         "paint_fill" => "bucket",
         "paint_pick" => "eyedropper",
         "paint_mirror" => "mirror",

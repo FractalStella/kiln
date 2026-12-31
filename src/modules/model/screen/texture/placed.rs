@@ -15,7 +15,11 @@ use crate::{
     },
     modules::model::doc::Id,
     theme::{self, kit},
-    ui::{canvas2d::handle_box, files, font_picker::FontPicker},
+    ui::{
+        canvas2d::{handle_box, resize_cursor},
+        files,
+        font_picker::FontPicker,
+    },
 };
 use eframe::egui::{self, Event, PointerButton, Pos2, Rect, Stroke as Line, vec2};
 use glam::{Mat4, Vec2};
@@ -34,6 +38,8 @@ const DECAL_PART: f32 = 0.3;
 const LINE_PART: f32 = 0.1;
 /// The least height it can be given, in pixels.
 const LEAST: f32 = 4.0;
+/// How many times wider or narrower than its picture it can be made.
+const WIDEST: f32 = 50.0;
 /// The longest side a decal keeps, in pixels.
 const MOST: u32 = 2048;
 /// How far from a corner and from the turning knob a press still counts, how large that knob is, and how far from its side,
@@ -75,17 +81,19 @@ impl Default for Placing {
     }
 }
 
-/// Where it is: its middle and height in pixels of what it is put on, and how far it is turned, in degrees.
+/// Where it is: its middle and height in pixels of what it is put on, how much wider it is than its picture, and how far
+/// it is turned, in degrees.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Spot {
     middle: Vec2,
     height: f32,
+    wide: f32,
     pub(super) turn: f32,
 }
 impl Spot {
     /// Its corners row by row: the upper two, then the lower two. `shape` is how wide it is for its height.
     fn corners(&self, shape: f32) -> [Vec2; 4] {
-        let half = Vec2::new(self.height * shape, self.height) / 2.0;
+        let half = Vec2::new(self.height * shape * self.wide, self.height) / 2.0;
         [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].map(|c| self.middle + self.turned(half * Vec2::from(c)))
     }
     fn turned(&self, way: Vec2) -> Vec2 {
@@ -94,9 +102,17 @@ impl Spot {
     /// Its place after a drag of `grip` from `from` to `to`.
     fn dragged(self, grip: Grip, from: Vec2, to: Vec2, is_even: bool) -> Spot {
         let (was, now) = (from - self.middle, to - self.middle);
+        // How much farther the mouse is from the middle than it was, along its own sides.
+        let along = Vec2::from_angle(-self.turn.to_radians());
+        let grown = along.rotate(now).abs() / along.rotate(was).abs().max(Vec2::ONE);
         match grip {
             Grip::Move => Spot { middle: self.middle + to - from, ..self },
             Grip::Size => Spot { height: (self.height * now.length() / was.length().max(1.0)).max(LEAST), ..self },
+            Grip::Wide => Spot { wide: (self.wide * grown.x).clamp(1.0 / WIDEST, WIDEST), ..self },
+            Grip::High => {
+                let height = (self.height * grown.y).max(LEAST);
+                Spot { height, wide: (self.wide * self.height / height).clamp(1.0 / WIDEST, WIDEST), ..self }
+            }
             Grip::Turn => {
                 let turn = self.turn + was.angle_to(now).to_degrees();
                 Spot { turn: (if is_even { (turn / STEP).round() * STEP } else { turn } + 180.0).rem_euclid(360.0) - 180.0, ..self }
@@ -108,6 +124,9 @@ impl Spot {
 enum Grip {
     Move,
     Size,
+    /// By a side, across or up.
+    Wide,
+    High,
     Turn,
 }
 
@@ -119,6 +138,11 @@ pub(super) struct Placed {
     pub(super) at: Spot,
     /// What is dragged: from where, and where it was then.
     grip: Option<(Grip, Vec2, Spot)>,
+    /// Where it was before each change that was let go, for undo, and what undo took back.
+    past: Vec<Spot>,
+    ahead: Vec<Spot>,
+    /// Where it was when the last change was let go.
+    settled: Spot,
     coat: Coat,
     /// What was drawn last, and the camera it was seen with.
     drawn: Option<(Spot, Inks)>,
@@ -128,10 +152,29 @@ impl Placed {
     fn shape(&self) -> f32 {
         self.image.w as f32 / self.image.h.max(1) as f32
     }
+    /// Makes a change that was let go a step of its own.
+    fn settle(&mut self) {
+        if self.at != self.settled {
+            self.past.push(std::mem::replace(&mut self.settled, self.at));
+            self.ahead.clear();
+        }
+    }
+    /// Takes the last change back, or makes it again. False when there is none.
+    fn step(&mut self, redo: bool) -> bool {
+        self.settle();
+        let (from, to) = if redo { (&mut self.ahead, &mut self.past) } else { (&mut self.past, &mut self.ahead) };
+        let Some(spot) = from.pop() else { return false };
+        to.push(self.at);
+        (self.at, self.settled, self.grip) = (spot, spot, None);
+        true
+    }
+    pub(super) fn can_redo(&self) -> bool {
+        !self.ahead.is_empty() && self.at == self.settled
+    }
     /// What tells one picture on the sheet from another: it is saved with the rest, so moving it is unsaved work.
     pub(super) fn mark(&self, inks: &Inks, to: &mut impl Hasher) {
-        let Spot { middle, height, turn } = self.at;
-        [middle.x, middle.y, height, turn].map(f32::to_bits).hash(to);
+        let Spot { middle, height, wide, turn } = self.at;
+        [middle.x, middle.y, height, wide, turn].map(f32::to_bits).hash(to);
         self.seen.to_cols_array().map(f32::to_bits).hash(to);
         (Arc::as_ptr(&self.image) as usize, inks).hash(to);
     }
@@ -161,16 +204,26 @@ impl Texturing {
     pub(super) fn placing_rows(&mut self, ui: &mut egui::Ui) {
         if self.does == Does::Decal {
             let name = self.placing.decal.as_ref().map_or("Open a picture…", |(name, _)| name.as_str());
+            let tip = self
+                .placing
+                .decal
+                .as_ref()
+                .map_or("The one a click puts on the model".into(), |(name, _)| format!("{name}: choose another"));
             kit::prop_row(ui, "Picture", "The one a click puts on the model", |ui| {
-                if theme::btn(ui, name).on_hover_text("Open a picture").clicked() {
+                if ui.add(kit::Button::new(name).truncate()).on_hover_text(tip).clicked() {
                     files::pick(OPENS, || files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS));
                 }
             });
         } else {
             let Placing { words, fonts, .. } = &mut self.placing;
-            theme::named(ui.add(kit::TextEdit::multiline(&mut words.words).desired_rows(2).desired_width(ui.available_width())), "Words");
+            theme::named(
+                ui.add(
+                    kit::TextEdit::multiline(&mut words.words).desired_rows(2).hint_text("Your words").desired_width(ui.available_width()),
+                ),
+                "Words",
+            );
             kit::prop_row(ui, "Font", "", |ui| {
-                if let Some(id) = fonts.show(ui, "modelling_text_font", &words.font) {
+                if let Some(id) = fonts.show(ui, "modelling_text_font", &words.font, None) {
                     words.font = id;
                 }
             });
@@ -185,7 +238,7 @@ impl Texturing {
         theme::enabled_group(ui, is_there, "Click where it goes first", |ui| {
             kit::slider_row(ui, "Turn", "", false, theme::slider(turn, -180.0..=180.0).max_decimals(0).suffix("°"));
         });
-        docks::note(ui, if is_there { "Enter or a click beside it keeps it. Esc takes it away" } else { "Click where it goes" });
+        docks::note(ui, if is_there { "It waits until you keep it" } else { "Click where it goes" });
     }
 }
 
@@ -262,12 +315,13 @@ impl Modelling {
             self.view.paintings.follow(self.work.doc());
             ctx.request_repaint();
         }
-        self.keep_placed(ui, resp, rect, is_flat);
+        self.keep_placed(ui.ctx(), is_flat);
     }
-    /// Draws what waits, with its handles. Also while the view turns or moves under it.
-    pub(in super::super) fn keep_placed(&mut self, ui: &egui::Ui, resp: &egui::Response, rect: Rect, is_flat: bool) {
-        if self.placed(is_flat).is_none() {
-            return;
+    /// Draws what waits. Also while the view turns or moves under it.
+    pub(in super::super) fn keep_placed(&mut self, ctx: &egui::Context, is_flat: bool) {
+        let Some(p) = self.placed(is_flat) else { return };
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused() {
+            p.settle();
         }
         self.renew_placed();
         let inks = self.texture.inks();
@@ -275,7 +329,23 @@ impl Modelling {
             g.inks = inks;
         }
         self.lay_going();
-        self.show_placed(ui, resp, rect, is_flat);
+    }
+    /// Undo or redo while something waits: its last change, and before the first one it is taken away.
+    pub(in super::super) fn step_placed(&mut self, redo: bool) -> bool {
+        let done = self.texture.going.as_mut().and_then(|g| g.placed.as_mut()).is_some_and(|p| p.step(redo));
+        if !done && !redo {
+            self.drop_stroke();
+        }
+        done || !redo
+    }
+    pub(in super::super) fn can_redo_placed(&self) -> bool {
+        self.texture.going.as_ref().and_then(|g| g.placed.as_ref()).is_some_and(Placed::can_redo)
+    }
+    /// What the bottom line says while something waits.
+    pub(in super::super) fn placing_words(&self) -> Option<String> {
+        let g = self.texture.going.as_ref().filter(|g| g.placed.is_some())?;
+        let does = if g.name == "Text" { "Placing text" } else { "Placing a decal" };
+        Some(format!("{does}   Enter or a click beside it keeps it   Esc takes it away   Shift turns in steps"))
     }
     /// A press takes hold of what waits, keeps it when it is beside it, or puts something new down.
     fn press_placed(&mut self, pos: Pos2, rect: Rect, is_flat: bool) {
@@ -305,8 +375,9 @@ impl Modelling {
         };
         let Some((over, size, seen)) = self.paper(sheet, is_flat) else { return };
         let height = if is_text { image.h as f32 / EM * LINE_PART } else { DECAL_PART } * size.1 as f32;
-        let at = Spot { middle: at, height: height.max(LEAST), turn: 0.0 };
-        let placed = Placed { image, made_of, at, grip: None, coat: Coat::new(size), drawn: None, seen };
+        let at = Spot { middle: at, height: height.max(LEAST), wide: 1.0, turn: 0.0 };
+        let placed =
+            Placed { image, made_of, at, grip: None, past: vec![], ahead: vec![], settled: at, coat: Coat::new(size), drawn: None, seen };
         let name = if is_text { "Text" } else { "Decal" };
         let inks = self.texture.inks();
         self.texture.going = Some(Going { sheet, parts: vec![], gradient: None, placed: Some(placed), works: false, over, inks, name });
@@ -334,7 +405,11 @@ impl Modelling {
             let line = p.at.height / p.image.h.max(1) as f32;
             // With no words it stays as it was, and gets the next ones.
             if let Some(image) = words.0.picture(words.1) {
-                p.at.height = image.h as f32 * line;
+                // Every step of it keeps its size of letters.
+                let grown = image.h as f32 * line / p.at.height;
+                for spot in [&mut p.at, &mut p.settled].into_iter().chain(&mut p.past).chain(&mut p.ahead) {
+                    spot.height *= grown;
+                }
                 (p.image, p.drawn) = (Arc::new(image), None);
             }
             p.made_of = Some(words);
@@ -367,13 +442,16 @@ impl Modelling {
             Grip::Turn
         } else if corners.iter().any(|c| c.distance(pos) <= NEAR) {
             Grip::Size
+        } else if let Some((_, grip)) = sides(corners).find(|(c, _)| c.distance(pos) <= NEAR) {
+            grip
         } else {
             let [a, b, c, d] = corners.map(|p| Vec2::new(p.x, p.y));
             let p = Vec2::new(pos.x, pos.y);
             return (super::holds([a, b, c], p) || super::holds([b, d, c], p)).then_some(Grip::Move);
         })
     }
-    fn show_placed(&mut self, ui: &egui::Ui, resp: &egui::Response, rect: Rect, is_flat: bool) {
+    /// Its box and handles, over the picture that is drawn already.
+    pub(in super::super) fn show_placed(&mut self, ui: &egui::Ui, resp: &egui::Response, rect: Rect, is_flat: bool) {
         let Some((corners, knob)) = self.on_screen(rect, is_flat) else { return };
         let p = ui.painter_at(rect);
         let line = Line::new(1.0, theme::ACCENT);
@@ -381,21 +459,29 @@ impl Modelling {
         for (from, to) in [(a, b), (b, d), (d, c), (c, a), (a + (b - a) / 2.0, knob)] {
             p.line_segment([from, to], line);
         }
-        for corner in corners {
-            handle_box(&p, corner);
+        for at in corners.into_iter().chain(sides(corners).map(|(at, _)| at)) {
+            handle_box(&p, at);
         }
         p.circle(knob, KNOB_SIZE, theme::TEXT, line);
         if let Some(pos) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer()) {
             let held = self.placed(is_flat).and_then(|p| p.grip).map(|g| g.0);
             let cursor = match held.or_else(|| self.grip_at(pos, rect, is_flat)) {
                 Some(Grip::Move) => egui::CursorIcon::Move,
-                Some(Grip::Size) => egui::CursorIcon::ResizeNwSe,
+                Some(Grip::Size | Grip::Wide | Grip::High) => resize_cursor((pos - (a + (d - a) / 2.0)).angle()),
                 Some(Grip::Turn) => egui::CursorIcon::Grab,
                 None => egui::CursorIcon::Default,
             };
             ui.ctx().set_cursor_icon(cursor);
         }
     }
+}
+/// The middles of its sides, with what a drag of each does. A small one has none, so that there is room to take hold of it.
+fn sides([a, b, c, d]: [Pos2; 4]) -> impl Iterator<Item = (Pos2, Grip)> {
+    let has_room = |a: Pos2, b: Pos2| a.distance(b) > 5.0 * NEAR;
+    [(a, b, Grip::High), (c, d, Grip::High), (a, c, Grip::Wide), (b, d, Grip::Wide)]
+        .into_iter()
+        .filter(move |(a, b, _)| has_room(*a, *b))
+        .map(|(a, b, grip)| (a + (b - a) / 2.0, grip))
 }
 fn read(path: &Path) -> Option<Img> {
     let image = crate::imgfmt::open(path).ok()?;

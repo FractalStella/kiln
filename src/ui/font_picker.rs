@@ -4,7 +4,6 @@ use crate::theme::{self, kit, size};
 use eframe::egui::{self, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, pos2, vec2};
 use std::collections::HashMap;
 
-const WIDTH: f32 = 150.0;
 const LIST_W: f32 = 300.0;
 const LIST_H: f32 = 420.0;
 const ROW: f32 = 28.0;
@@ -46,7 +45,8 @@ pub struct FontPicker {
 
 impl FontPicker {
     /// The drop-down, which shows the font `now`; gives the one that was picked. `place` names the picker among all others.
-    pub fn show(&mut self, ui: &mut egui::Ui, place: &'static str, now: &str) -> Option<String> {
+    /// Without a `width` it is as wide as the other choices of its panel.
+    pub fn show(&mut self, ui: &mut egui::Ui, place: &'static str, now: &str, width: Option<f32>) -> Option<String> {
         let mut chosen = None;
         if let Some(path) = crate::ui::files::take(place) {
             match fonts::add_file(&path) {
@@ -60,7 +60,7 @@ impl FontPicker {
             State::Ready | State::Coming => fonts::name(now),
         };
         let resp = kit::ComboBox::from_id_salt(place)
-            .width(WIDTH)
+            .width(width.unwrap_or(ui.spacing().combo_width))
             .truncate()
             .height(LIST_H)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)

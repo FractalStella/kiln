@@ -1,5 +1,5 @@
 use super::View2D;
-use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
+use eframe::egui::{Color32, CursorIcon, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub fn checker(p: &Painter, area: Rect, cell: f32) {
     checker_with(p, area, cell, crate::theme::SELECTED, crate::theme::SELECTED);
@@ -43,6 +43,12 @@ pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, strok
         let py = area.top() + y as f32 * step;
         p.line_segment([pos2(area.left(), py), pos2(area.right(), py)], stroke);
     }
+}
+/// The pointer over a handle that resizes along `angle`, in radians.
+pub fn resize_cursor(angle: f32) -> CursorIcon {
+    let eighths = (angle / std::f32::consts::FRAC_PI_4).round() as i32;
+    [CursorIcon::ResizeHorizontal, CursorIcon::ResizeNwSe, CursorIcon::ResizeVertical, CursorIcon::ResizeNeSw]
+        [eighths.rem_euclid(4) as usize]
 }
 /// A square handle of a box, centred on `c`.
 pub fn handle_box(p: &Painter, c: Pos2) {

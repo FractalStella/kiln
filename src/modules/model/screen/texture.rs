@@ -831,7 +831,7 @@ impl Modelling {
         if !is_moving || self.is_stroking() {
             self.paint_input(ui, &resp, rect, true);
         } else {
-            self.keep_placed(ui, &resp, rect, true);
+            self.keep_placed(ui.ctx(), true);
         }
         let paper = self.flat.view.content_rect(rect, WHOLE);
         let p = ui.painter_at(rect);
@@ -862,6 +862,7 @@ impl Modelling {
         let name = self.work.doc().sheet(sheet).map(|s| format!("{}, {} × {}", s.name, s.size[0], s.size[1]));
         super::view_text(&p, rect.min + vec2(theme::size::INSET, theme::size::GAP_M), &name.unwrap_or_default(), theme::TEXT);
         self.copies_mark(ui, rect, true);
+        self.show_placed(ui, &resp, rect, true);
         self.brush_ring(ui, &resp);
     }
     /// The sheet's colour as egui draws it. Only what changed is sent again.

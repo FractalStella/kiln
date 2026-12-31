@@ -234,6 +234,9 @@ impl Tab for Modelling {
         self.run_named(action.id);
     }
     fn undo_step(&mut self, redo: bool) -> bool {
+        if self.waiting().is_some() {
+            return self.step_placed(redo);
+        }
         self.give_up();
         loop {
             let was = self.work.state().clone();
@@ -248,8 +251,8 @@ impl Tab for Modelling {
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
         if let Some((name, _)) = self.waiting() {
-            // `undo_step` keeps it first, so that it is what is undone.
-            return if redo { UndoNext::Nothing } else { UndoNext::Step(name.to_owned()) };
+            let can = !redo || self.can_redo_placed();
+            return if can { UndoNext::Step(name.to_owned()) } else { UndoNext::Nothing };
         }
         self.work.next_step(redo).map_or(UndoNext::Nothing, |name| UndoNext::Step(name.to_owned()))
     }

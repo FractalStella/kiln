@@ -335,7 +335,7 @@ impl Modelling {
                     Mode::Edit => "Edit mode",
                 };
                 theme::fact(ui, "mode", now);
-                if let Some(words) = self.held_words() {
+                if let Some(words) = self.held_words().or_else(|| self.placing_words()) {
                     theme::message(ui, &words, theme::TEXT);
                 } else if let Some(why) = self.refused {
                     theme::message(ui, why, theme::WARNING);

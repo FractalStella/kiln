@@ -1193,6 +1193,13 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 st,
             ));
         }
+        "ramp" => {
+            for i in 0..4 {
+                let strip = Rect::from_min_size(pt(-6.0 + i as f32 * 3.0, -6.0), pt(-3.0, 6.0) - pt(-6.0, -6.0));
+                p.rect_filled(strip, 0.0, col.gamma_multiply(1.0 - i as f32 * 0.28));
+            }
+            p.rect_stroke(Rect::from_min_max(pt(-6.0, -6.0), pt(6.0, 6.0)), 0.0, thin, StrokeKind::Middle);
+        }
         "blend" => {
             p.circle_filled(pt(-2.5, 0.0), 4.8, a(col, 110));
             p.circle_stroke(pt(2.5, 0.0), 4.8, thin);
