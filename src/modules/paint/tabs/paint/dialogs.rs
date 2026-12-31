@@ -112,6 +112,15 @@ impl Paint {
                     next = Some(Dialog::Settings);
                 }
             }
+            Dialog::Timelapse => {
+                let Some(d) = doc.as_ref() else { return };
+                let form = dialog::Dialog::new("Timelapse").main("Done").cancel("").wide();
+                if form.show(ctx, |ui, _| self.timelapse_window(ui, d.id, cx)).waiting() {
+                    next = Some(Dialog::Timelapse);
+                } else {
+                    self.lapse.replay = None;
+                }
+            }
             Dialog::Extract => {
                 let form = dialog::Dialog::new("Extract palette").main("Extract").tip("Replace the palette with these colours");
                 let answer = form.show(ctx, |ui, _| {

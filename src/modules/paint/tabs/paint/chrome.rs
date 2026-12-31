@@ -201,7 +201,7 @@ impl Paint {
             let rows: [(&str, &str); 6] = [
                 ("Colour", "The colour wheel, Palettes and Gradients"),
                 ("Brushes", "Every brush: search, categories, favourites"),
-                ("Layers", "The layers of this canvas, History, Navigator, Timelapse, Fill layer and Layer effects"),
+                ("Layers", "The layers of this canvas, History, Navigator, Fill layer and Layer effects"),
                 ("Game preview", "The picture as the game shows it"),
                 ("Quick access", "Sets of the tools, brushes, colours and actions you use most"),
                 ("Frames", "The frames of an animation: draw, play and time them"),
@@ -218,14 +218,6 @@ impl Paint {
                 .clicked()
             {
                 self.show_panel("navigator");
-                ui.close();
-            }
-            let recording = self.canvases.cur.is_some_and(|id| self.recording(id));
-            if crate::ui::menu::item(ui, "record", if recording { "Timelapse (recording)" } else { "Timelapse" })
-                .on_hover_text("Record this canvas as you paint, play it back and export it")
-                .clicked()
-            {
-                self.show_panel("timelapse");
                 ui.close();
             }
             if crate::ui::menu::item(ui, "eye", "Show all docks").clicked() {

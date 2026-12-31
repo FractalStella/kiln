@@ -45,6 +45,14 @@ impl Paint {
                 }
             }
             ui.separator();
+            let label = if self.recording(d.id) { "Timelapse (recording)…" } else { "Timelapse…" };
+            if crate::ui::menu::item(ui, "record", label)
+                .on_hover_text("Record this canvas as you paint, play it back and export it")
+                .clicked()
+            {
+                self.open_timelapse();
+                ui.close();
+            }
             if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
                 self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
                 ui.close();

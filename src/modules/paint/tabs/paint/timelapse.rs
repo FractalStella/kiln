@@ -1,5 +1,5 @@
 //! Timelapse (QA-0205): while recording is on for a canvas, every change that settles (the same moment the canvas is
-//! published to the other modules) adds one small frame of the whole picture. The Timelapse dock records and replays them
+//! published to the other modules) adds one small frame of the whole picture. The Timelapse window records and replays them
 //! and exports them as MP4 (with ffmpeg), GIF or APNG through the shared encoder (`texgen::animenc`). Recording is per
 //! canvas and off until turned on; the frames are saved with the project.
 
@@ -7,8 +7,8 @@ use super::*;
 use crate::texgen::animenc::{self, Format};
 use rayon::prelude::*;
 
-/// The replay picture is never drawn wider than this in the dock.
-const REPLAY_SIDE: f32 = 360.0;
+/// The replay picture is never drawn wider than this in the window.
+const REPLAY_SIDE: f32 = 420.0;
 /// A frame's longest side. Small canvases (pixel art) are scaled up by a whole number so their pixels stay sharp.
 pub const MAX_SIDE: u32 = 512;
 /// Past this many frames every other frame is dropped, so a long painting keeps a bounded recording (memory and
@@ -232,14 +232,14 @@ impl Paint {
     pub(super) fn timelapse_status(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.canvases.cur else { return };
         let (ink, text, tip) = if self.recording(id) {
-            (crate::theme::DANGER, "Timelapse on", "This canvas is being recorded. Click for the Timelapse panel")
+            (crate::theme::DANGER, "Timelapse on", "This canvas is being recorded. Click for the Timelapse window")
         } else {
-            (crate::theme::TEXT_MUTED, "Timelapse off", "This canvas is not being recorded. Click for the Timelapse panel")
+            (crate::theme::TEXT_MUTED, "Timelapse off", "This canvas is not being recorded. Click for the Timelapse window")
         };
         let r = crate::theme::status_item(ui, "record", ink, text);
         let click = ui.interact(r.rect, r.id.with("open"), Sense::click());
         if crate::theme::kit::name(ui, click, text).on_hover_text(tip).clicked() {
-            self.show_panel("timelapse");
+            self.open_timelapse();
         }
     }
 
@@ -269,27 +269,21 @@ impl Paint {
         }
     }
 
-    /// The Timelapse dock: record the canvas, play the recording, export it.
-    pub(super) fn timelapse_page(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx) {
-        let id = d.id;
-        // The armed Clear goes back to safe when the dock was closed: it was not drawn last frame.
-        let frame = ui.ctx().cumulative_frame_nr();
-        let seen = egui::Id::unique("paint_timelapse_seen");
-        if ui.data(|m| m.get_temp::<u64>(seen)).is_none_or(|f| f + 1 < frame) {
-            self.lapse.timelapse_clear_armed = None;
-        }
-        ui.data_mut(|m| m.insert_temp(seen, frame));
-        crate::ui::dock::popout::scrolled(ui, |ui| {
-            super::docks::dock_form(ui, |ui| {
-                self.timelapse_which(ui, id, cx);
-                self.timelapse_record(ui, id);
-                self.timelapse_player(ui, id);
-                self.timelapse_exports(ui, id, cx);
-            });
-        });
+    /// Opens the Timelapse window, with Clear back to safe.
+    pub(super) fn open_timelapse(&mut self) {
+        self.lapse.timelapse_clear_armed = None;
+        self.dialog = Some(Dialog::Timelapse);
     }
 
-    /// The canvas the panel is about, and the others being recorded, each a click away.
+    /// The Timelapse window: record the canvas, play the recording, export it.
+    pub(super) fn timelapse_window(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
+        self.timelapse_which(ui, id, cx);
+        self.timelapse_record(ui, id);
+        self.timelapse_player(ui, id);
+        self.timelapse_exports(ui, id, cx);
+    }
+
+    /// The canvas the window is about, and the others being recorded, each a click away.
     fn timelapse_which(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
         let name = |id: u32| cx.shared.texture(id).map(|t| t.name.clone());
         let state = if self.recording(id) { "Recording" } else { "Not recording" };
@@ -338,6 +332,8 @@ impl Paint {
                 self.timelapse_clear(id);
             }
         });
+        crate::theme::kit::switch(ui, &mut self.opts.record_new, "Record every new canvas", "")
+            .on_hover_text("Every canvas made from now on starts recording (off by default)");
         let secs = length_secs(n, false);
         ui.label(egui::RichText::new(crate::util::text::pl(format!("{n} frame(s) · {secs:.0} s"))).color(crate::theme::TEXT_SECONDARY));
     }

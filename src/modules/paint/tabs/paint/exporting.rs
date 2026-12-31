@@ -112,7 +112,7 @@ impl Paint {
             // Why each timelapse file cannot be saved, when it cannot.
             let why = FORMATS.map(|f| {
                 if recorded < MIN_FRAMES {
-                    Some("Nothing recorded on this canvas yet: start it in the Timelapse panel, then paint".to_string())
+                    Some("Nothing recorded on this canvas yet: start it in the Timelapse window, then paint".to_string())
                 } else {
                     (!animenc::video_available(f))
                         .then(|| format!("{} needs ffmpeg with its encoder. {}", f.label(), crate::ffmpeg::install_hint()))
@@ -127,7 +127,7 @@ impl Paint {
                 })
                 .into();
             for ((f, name), why) in FORMATS.into_iter().zip(&names).zip(&why) {
-                let about = "The painting being made, as recorded in the Timelapse panel";
+                let about = "The painting being made, as recorded in the Timelapse window";
                 let row = Format::new(Out::Timelapse(f), name, about).group("Timelapse");
                 list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
             }
