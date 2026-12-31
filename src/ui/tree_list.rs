@@ -18,10 +18,20 @@ pub const PICTURE: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
 /// A row's small picture: the texture (its id and size) over a checker, its shape kept. With none the square is left
 /// bare, for a kind icon, so the names line up either way.
 pub fn picture(ui: &mut egui::Ui, texture: Option<(egui::TextureId, egui::Vec2)>) -> (Rect, egui::Response) {
+    picture_on(ui, texture, None)
+}
+
+/// `picture` over a flat `ground` in place of the checker.
+pub fn picture_on(ui: &mut egui::Ui, texture: Option<(egui::TextureId, egui::Vec2)>, ground: Option<Color32>) -> (Rect, egui::Response) {
     let (rect, resp) = ui.allocate_exact_size(vec2(PICTURE, PICTURE), Sense::hover());
     if let Some((id, size)) = texture {
         crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
-        crate::ui::canvas2d::checker_with(ui.painter(), rect, PICTURE / 6.0, theme::CONTROL, theme::DOCK);
+        match ground {
+            Some(ground) => {
+                ui.painter().rect_filled(rect, 2.0, ground);
+            }
+            None => crate::ui::canvas2d::checker_with(ui.painter(), rect, PICTURE / 6.0, theme::CONTROL, theme::DOCK),
+        }
         let at = Rect::from_center_size(rect.center(), size * (PICTURE / size.max_elem().max(1.0)));
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         ui.painter().image(id, at, uv, theme::NO_TINT);

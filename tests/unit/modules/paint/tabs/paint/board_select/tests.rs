@@ -188,6 +188,21 @@ fn a_subgroup_dragged_whole_takes_its_frame_and_leaves_the_one_round_it() {
 }
 
 #[test]
+fn a_node_still_touching_its_frame_grows_it() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut paint = Paint::new(&gpu, &rs);
+    let [a, b] = [0, 1].map(|n| paint.joined.links.add_node(Kind::Note, [n * 300, 0], 240));
+    crate::ui::nodekit::group(&mut paint.joined.links.groups, &[a, b].into());
+    let group = paint.joined.links.groups[0].clone();
+    let was = paint.rect_of_member(&group, b).unwrap();
+    paint.take_hold(vec![b], false);
+    paint.move_nodes(&[b], [100, 0]);
+    assert!(paint.rect_of_member(&group, b).unwrap().max.x > was.max.x, "the frame follows it out");
+    paint.move_nodes(&[b], [2000, 0]);
+    assert_eq!(paint.rect_of_member(&group, b).unwrap(), was, "dragged clear, the frame goes back");
+}
+
+#[test]
 fn an_empty_group_goes_with_a_box_of_one_node() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut paint = Paint::new(&gpu, &rs);
