@@ -52,6 +52,35 @@ fn undo_follows_the_order_you_worked_in_across_layers() {
     assert!(s.redo(&mut b));
     assert_eq!(b.get(1, 0), [1, 2, 3, 255]);
 }
+/// QA-0294: undoing a small stroke on a big canvas costs its size, not the canvas's; undoing a merge shows it all again.
+#[test]
+fn undoing_a_stroke_marks_only_what_it_changed() {
+    let mut b = PixBuf::new(256, 256, [200u8, 200, 200, 255].repeat(256 * 256));
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let paint = |s: &mut Stack, b: &mut PixBuf| {
+        b.begin();
+        b.put(70, 70, [1, 2, 3, 255]);
+        assert!(b.end());
+        s.wrote();
+    };
+    paint(&mut s, &mut b);
+    let mut shown = s.flat(&b);
+    let tile = Some(Rect::new(64, 64, 64, 64));
+    for back in [true, false] {
+        b.dirty = None;
+        assert!(if back { s.undo(&mut b) } else { s.redo(&mut b) });
+        assert_eq!(b.dirty, tile);
+        s.show_into(&b, &mut shown, b.dirty.unwrap());
+        assert_eq!(shown, s.flat(&b), "the marked part is all that changed");
+    }
+    s.merge_down(&mut b);
+    for back in [true, false] {
+        b.dirty = None;
+        assert!(if back { s.undo(&mut b) } else { s.redo(&mut b) });
+        assert_eq!(b.dirty, Some(b.full()));
+    }
+}
 #[test]
 fn merge_delete_restore_resize_and_saving() {
     let mut b = live();
