@@ -63,6 +63,8 @@ pub(super) struct SaveJob {
     module: &'static Module,
     answer: crate::ui::background::Pending<Result<SavedFile, String>>,
     began: Instant,
+    /// What the module held when its entries were collected.
+    held: u64,
     nothing_unsaved: bool,
     /// Save was asked for once more meanwhile.
     again: bool,
@@ -145,7 +147,8 @@ impl Shell {
         self.fp_of(&scope, full)
     }
 
-    pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
+    /// What `scope`'s tabs hold, without the shared textures: those change by themselves shortly after a stroke.
+    fn tabs_fp(&mut self, scope: &[usize], full: bool) -> u64 {
         let mut h = 0xcbf29ce484222325u64;
         for &i in scope {
             if let Some(r) = self.tabs[i].revision() {
@@ -159,6 +162,11 @@ impl Shell {
             }
             h = mix64(h, self.tab_fp[i]);
         }
+        h
+    }
+
+    pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
+        let mut h = self.tabs_fp(scope, full);
         // Every file saves the shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
         // The checkers a new model or level adds by itself are not work.
         use std::hash::{Hash, Hasher};
@@ -391,7 +399,8 @@ impl Shell {
         self.finish_save();
         let began = Instant::now();
         let Some(file) = self.file_to_save(path, true) else { return };
-        // From here on, so that what is done while it is written counts as unsaved.
+        let scope = self.scope();
+        let held = self.tabs_fp(&scope, true);
         self.mark_clean_soon();
         let nothing_unsaved = self.dirty_modules().is_empty();
         let saving = crate::ui::background::saving();
@@ -399,7 +408,7 @@ impl Shell {
             let _saving = saving;
             crate::ui::background::aside(|| file.write())
         });
-        self.save_job = Some(SaveJob { module, answer, began, nothing_unsaved, again: false });
+        self.save_job = Some(SaveJob { module, answer, began, held, nothing_unsaved, again: false });
     }
 
     /// Takes the answer of `save_beside`, with `wait` also when it is still at work.
@@ -413,9 +422,16 @@ impl Shell {
         self.with_module(job.module, |s| match answer.unwrap_or_else(|_| Err("Save failed: the worker stopped unexpectedly".into())) {
             Ok(file) => {
                 let path = file.path.clone();
+                // Before `saved`: what a tab does after a save is not work.
+                let scope = s.scope();
+                let edited = s.tabs_fp(&scope, true) != job.held;
+                // Told also when it ends inside a save that is quiet.
+                let quiet = std::mem::replace(&mut s.quiet_save, false);
                 s.saved(file, job.began, job.nothing_unsaved);
-                // What a tab does after a save is not work.
-                if !s.touched {
+                s.quiet_save = quiet;
+                if edited {
+                    s.mark_unsaved();
+                } else {
                     s.mark_clean_soon();
                 }
                 if job.again {
@@ -461,6 +477,7 @@ impl Shell {
     }
 
     pub(super) fn perform(&mut self, a: Act, ctx: &egui::Context) {
+        self.finish_save();
         match a {
             Act::New => {
                 self.finish_writing();

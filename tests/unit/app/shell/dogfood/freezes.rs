@@ -184,6 +184,7 @@ fn ctrl_s_saves_what_was_there_and_says_when_it_could_not() {
     // Drawn on, and asked to save again, while it is written.
     desk.stroke(20);
     desk.r.app.finish_save();
+    assert!(!desk.r.app.dirty_modules().is_empty(), "what was drawn meanwhile is unsaved");
     assert!(layers(&file) == layers(&sync));
     assert!(layers(&file).len() == 8);
     desk.rest(80);

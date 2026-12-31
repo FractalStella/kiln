@@ -801,6 +801,8 @@ impl Shell {
             self.toggle_help();
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            // Only then is it known whether everything is saved.
+            self.finish_save();
             if self.unsaved.is_some() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             } else if !self.dirty_modules().is_empty() {
