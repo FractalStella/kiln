@@ -12,17 +12,11 @@ pub fn load<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
 
 /// Writes `value` to file `name`; a failure is shown as a warning that names `what` ("the tool order").
 pub fn save<T: serde::Serialize>(name: &str, value: &T, what: &str) {
-    if let Err(e) = write(name, value) {
-        crate::modules::notify(crate::modules::Level::Warn, format!("Could not save {what}: {e:#}"));
+    let Some(path) = path(name) else { return };
+    let told = format!("Could not save {what}");
+    let warn = move |e: &dyn std::fmt::Display| crate::modules::notify(crate::modules::Level::Warn, format!("{told}: {e}"));
+    match serde_json::to_vec_pretty(value) {
+        Ok(bytes) => crate::ui::background::write(path, bytes, move |e| warn(&e)),
+        Err(e) => warn(&e),
     }
-}
-
-fn write<T: serde::Serialize>(name: &str, value: &T) -> anyhow::Result<()> {
-    use anyhow::Context;
-    let Some(path) = path(name) else { return Ok(()) };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
-    }
-    let bytes = serde_json::to_vec_pretty(value).context("writing JSON")?;
-    crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
 }

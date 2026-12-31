@@ -104,8 +104,11 @@ impl Paint {
         let n = 2048;
         let id = self.add_tex(cx, "speed_2048", n, n, vec![255; (n * n * 4) as usize]);
         let Some(mut doc) = self.load_doc(cx, id) else { return };
+        // With grain: flat colour packs much faster than a drawing does.
+        let grain = |i: u32| (i.wrapping_mul(2_654_435_761) >> 28) as u8;
         for _ in 1..layers {
-            doc.stack.add(&mut doc.buf, Some([30u8, 60, 90, 60].repeat((n * n) as usize)), None);
+            let px = (0..(n * n) as u32).flat_map(|i| [30 + grain(i), 60 + grain(i + 1), 90, 60 + grain(i / 7)]).collect();
+            doc.stack.add(&mut doc.buf, Some(px), None);
         }
         self.select_tool(Tool::Brush);
         Self::publish(&mut doc, cx);

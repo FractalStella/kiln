@@ -267,7 +267,7 @@ impl Shell {
             Cmd::New => self.request(Act::New, ctx),
             Cmd::Open => self.open_dialog(ctx),
             Cmd::Save => {
-                self.save_project(ctx, false);
+                self.save_pressed(ctx);
             }
             Cmd::SaveAs => {
                 self.save_project(ctx, true);

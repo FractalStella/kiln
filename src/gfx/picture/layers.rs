@@ -461,8 +461,13 @@ impl Stack {
     }
     /// The picture of every shown layer in `area`.
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
-        let area = area.clip(live.w, live.h);
-        self.compose_from(&self.source(live, &self.fx_images_in(live, Some(area))), out, area);
+        self.compose_part(live, out, area, area);
+    }
+    /// `compose_into` for a part of `changed`, which is where the live layer changed since the last time: its effects are
+    /// made again in all of that at once, as they keep no note of a part left out.
+    pub fn compose_part(&self, live: &PixBuf, out: &mut [u8], part: Rect, changed: Rect) {
+        let fx = self.fx_images_in(live, Some(changed.clip(live.w, live.h)));
+        self.compose_from(&self.source(live, &fx), out, part);
     }
     pub(super) fn compose_from(&self, from: &Source, out: &mut [u8], area: Rect) {
         let r = area.clip(from.live.w, from.live.h);

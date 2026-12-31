@@ -161,6 +161,30 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     assert_eq!(b.paint().joined.links.chain(two), [two]);
 }
 
+/// "Same size" once brought the picture along (QA-0288): it is blank, and the picture comes only when asked for.
+#[test]
+fn a_picture_let_go_over_nothing_makes_a_blank_canvas_or_one_with_it() {
+    use egui_kittest::kittest::Queryable as _;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    for (row, wired) in [("New canvas, same size", false), ("New canvas with this picture", true)] {
+        let mut b = bench(&gpu, &rs);
+        let [_, two] = b.ids();
+        let menu = DropMenu { from: Some(picture_of(two)), at: pos2(500.0, 200.0), place: None, ready: false };
+        b.h.state_mut().0.joined.drop = Some(menu);
+        b.h.run_steps(3);
+        b.h.get_by_label(row).click();
+        b.h.run_steps(4);
+        let paint = b.paint();
+        let new = paint.canvases.cur.unwrap();
+        assert_ne!(new, two, "{row}");
+        assert_eq!(paint.board_rect(new).unwrap().size(), vec2(200.0, 300.0), "{row}");
+        let from: Vec<End> = paint.joined.links.arrows.iter().filter(|a| a.to == End::Canvas(new)).map(|a| a.from).collect();
+        assert_eq!(from, if wired { vec![End::Canvas(two)] } else { vec![] }, "{row}");
+        let layers = paint.canvases.docs[&new].stack.list.len();
+        assert_eq!(layers, 1 + usize::from(wired), "{row}");
+    }
+}
+
 #[test]
 fn a_pen_lifted_over_empty_space_opens_the_menu() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
@@ -239,6 +263,56 @@ fn joining_undoes_as_one_step_and_a_file_keeps_it() {
     b.h.state_mut().0.wanted_history = Some(true);
     b.h.run_steps(2);
     assert_eq!(b.paint().joined.links.chain(one), [one, two]);
+}
+
+#[test]
+fn a_canvas_made_from_another_goes_on_with_its_name() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, _] = b.ids();
+    let (paint, shared) = b.h.state_mut();
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    let mut made = |from: u32, role: Role| {
+        paint.add_page(&mut cx, from, Way::Out, role, None);
+        let new = paint.canvases.cur.unwrap();
+        (new, cx.shared.texture(new).unwrap().name.clone())
+    };
+    let (second, name) = made(one, Role::Page);
+    assert_eq!(name, "a 2");
+    assert_eq!(made(second, Role::Double).1, "a 3");
+    let (cover, name) = made(second, Role::Cover);
+    assert_eq!(name, "a cover");
+    assert_eq!(made(cover, Role::Page).1, "a 4", "a page after the cover is one of the pages");
+    assert_eq!(made(one, Role::BackCover).1, "a back cover");
+}
+
+/// A blank canvas asked for beside a page that has a next one is no page between them.
+#[test]
+fn a_blank_canvas_moves_no_page() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    let (paint, shared) = b.h.state_mut();
+    paint.joined.links.connect(End::Canvas(one), End::Canvas(two)).unwrap();
+    let before = [one, two].map(|id| paint.board.board_pos[&id]);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    paint.add_canvas(&mut cx, picture_of(one), None, true);
+    paint.place_on_board(&cx);
+    let new = paint.canvases.cur.unwrap();
+    assert_eq!([one, two].map(|id| paint.board.board_pos[&id]), before);
+    let (_, at) = *paint.board.board_rects.iter().find(|(id, _)| *id == new).unwrap();
+    assert!(paint.board.board_rects.iter().all(|(id, r)| *id == new || !r.intersects(at)));
+}
+
+/// What a node makes of nothing has no canvas to be named after.
+#[test]
+fn a_canvas_of_a_generated_picture_is_called_what_its_node_is() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let (paint, shared) = b.h.state_mut();
+    let node = End::Node(paint.joined.links.add_node(Kind::Generate, [0, 500], 100));
+    let cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    assert_eq!(paint.name_after(&cx, node, 0, Role::Page), paint.end_name(node, &cx));
 }
 
 /// Every letter of a note would else be a step, and push the canvas's strokes out of its history.

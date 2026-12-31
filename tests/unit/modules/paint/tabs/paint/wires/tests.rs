@@ -131,7 +131,7 @@ fn a_canvas_that_is_closed_gets_the_new_picture_too() {
     b.paint.select_tex(ids[0]);
     b.paint.canvases.open.retain(|id| *id != ids[1]);
     let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
-    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
+    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
     b.frames(1);
     b.fill(ids[0], BLUE);
@@ -286,7 +286,7 @@ fn the_picture_arrives_once_the_node_has_one() {
     b.paint.select_tex(ids[0]);
     b.paint.canvases.open.retain(|id| *id != ids[1]);
     let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
-    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
+    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
     b.frames(1);
     b.paint.joined.links.join(Arrow { into: Dot::nth(1), ..Arrow::new(End::Canvas(ids[2]), End::Node(node)) }).unwrap();
@@ -341,7 +341,7 @@ fn a_wire_into_a_closed_canvas_is_cut() {
     b.paint.select_tex(ids[0]);
     b.paint.canvases.open.retain(|id| *id != ids[1]);
     let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
-    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf, None).unwrap().unwrap();
+    let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
     let cx = TabCtx { gpu: &b.gpu, rs: &b.rs, shared: &mut b.shared, dt: 0.016 };
     b.paint.unwire(&cx, &mut None, ids[1], Dot::Layer(uid));

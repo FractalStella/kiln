@@ -12,7 +12,12 @@ pub fn brushes() -> Vec<Make> {
             .fades(0.25, 0.6)
             .steady(20.0)
             .note("The plain tool for lines and flat colour"),
-        round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(25.0).thins(0.02, 1.0).note("A very soft edge, stronger as you press"),
+        round("Airbrush", AIR, 100.0, 0.0)
+            .spacing(5.0)
+            .flow(25.0)
+            .thins(0.02, 1.0)
+            .narrows()
+            .note("A very soft edge, stronger as you press"),
         paint("Brush", PAINT, 30.0, 85.0)
             .wet(75.0, 80.0)
             .by(key::WET_LOAD_DYN, press(0.25, 1.0))

@@ -10,11 +10,26 @@ fn the_mode_menu_offers_every_blend_mode_once() {
 #[test]
 fn the_line_under_a_name_says_how_the_layer_shows() {
     let mut s = layers::Stack::default();
-    assert_eq!(look_line(&s.list[0]).0, "100 % Normal");
+    assert_eq!(look_line(&s.list[0], None).0, "100 % Normal");
     (s.list[0].mode, s.list[0].opacity) = (1, 0.6);
-    assert_eq!(look_line(&s.list[0]).0, "60 % Multiply");
+    assert_eq!(look_line(&s.list[0], None).0, "60 % Multiply");
     (s.list[0].mode, s.list[0].opacity, s.list[0].folder) = (0, 1.0, true);
-    assert_eq!(look_line(&s.list[0]).0, "100 % Pass through");
+    assert_eq!(look_line(&s.list[0], None).0, "100 % Pass through");
+}
+
+#[test]
+fn the_line_of_a_linked_layer_says_where_it_is_edited() {
+    let mut s = layers::Stack::default();
+    let l = &mut s.list[0];
+    let from = super::super::links::End::Canvas(7);
+    (l.linked, l.wired) = (Some(layers::Linked::new(from, Default::default(), (4, 4), (4, 4))), true);
+    let line = |s: &layers::Stack, canvas| look_line(&s.list[0], Some(&Origin { canvas, name: "Sketch".into() })).0;
+    assert_eq!(line(&s, Some(7)), "Edited on Sketch · 100 % Normal");
+    assert_eq!(line(&s, None), "Made by Sketch · 100 % Normal");
+    s.list[0].guide = true;
+    assert_eq!(line(&s, Some(7)), "Guide · Edited on Sketch · 100 % Normal");
+    (s.list[0].guide, s.list[0].wired) = (false, false);
+    assert_eq!(look_line(&s.list[0], None).0, "Was linked · 100 % Normal", "its wire is gone");
 }
 
 #[test]

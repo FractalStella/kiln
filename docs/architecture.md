@@ -105,10 +105,10 @@ One kit, one piece per job (owner, 2026-12-22). The kit is `src/ui/`: `ui/theme/
 | Search for everything (Ctrl+K) | the shell's palette, fed by `Tab::key_lists` (2.20) | same |
 | **Data behind it** | | |
 | Undo steps | `ui::history::Steps` | same |
-| Work beside the window (git, files, the network), its answer taken in a later frame | `ui::background`: `start`, then `done` once a frame; `saving` for what must end before Kiln closes; `project::auto_export::start` where it must take turns with the exports | Git Tracker, Forge's git panel, Board's live files; other modules still have threads of their own |
+| Work beside the window (git, files, the network), its answer taken in a later frame | `ui::background`: `start`, then `done` once a frame; `write` saves a file; `aside` around heavy parallel work, so that rayon's usual threads stay free for the window; `saving` for what must end before Kiln closes; `project::auto_export::start` where it must take turns with the exports | Git Tracker, Forge's git panel, Board's live files; other modules still have threads of their own |
 | History panel: the steps, Undo and Redo | `ui::history_list::show` | Paint, Model and Level |
 | Open and save dialogs, where files go | `ui::files` | same |
-| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to; `util::text::or_untitled` for something without a name; the first free name or number: `util::text::free_name`, `numbered_name`, for a file `ui::files::place::free_file` | same |
+| Time ago, file sizes, number text | `util::time::ago`, `util::text::size_text` (2.16), a file name from a title: `util::text::file_name` for files people read, `slug` for names code refers to; `util::text::or_untitled` for something without a name; the first free name or number: `util::text::free_name`, `numbered_name`, the one after a name that may end in a number: `next_name`, for a file `ui::files::place::free_file` | same |
 | Messages to a language server or debugger (Content-Length and JSON) | `util::rpc` | same |
 | `file://` addresses and percent-encoding | `util::uri` | same |
 | A folder with a git history of its own, coming into a project | `ui::histories::Waiting` asks, `project::histories::settle` does it | Home, Forge |

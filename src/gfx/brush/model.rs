@@ -237,7 +237,7 @@ pub fn preset(name: &str) -> Brush {
             v.set(key::HARDNESS, 0.0);
             v.set(key::FLOW, 12.0);
             v.set(key::SPACING, 6.0);
-            v.d.insert("size_dyn".into(), dynp(0, 1.0));
+            v.d.insert("size_dyn".into(), dynp(1, super::kiln::PRESSURE_SIZE_MIN));
             v.d.insert("flow_dyn".into(), dynp(1, 0.0));
         }
         "Chalk" => {

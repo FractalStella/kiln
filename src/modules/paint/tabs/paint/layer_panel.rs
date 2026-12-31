@@ -1,5 +1,6 @@
 use super::actions::{MERGE_DOWN, with_keys};
 use super::adjust::{Kind, Params};
+use super::wires::Origin;
 use super::{Doc, Paint, lasso, layers};
 use crate::theme::size;
 use eframe::egui;
@@ -117,18 +118,19 @@ fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
 const FOLLOWS: &str = "This layer follows a node on the artboard: its settings are there";
 
 /// The quiet line over a layer's name, its look without a click (QA-0281): the opacity, then the blend mode.
-/// Ruler layers have neither.
-fn look_line(l: &layers::Layer) -> (String, egui::Color32) {
+/// Ruler layers have neither. A linked layer's says first where it comes from, as a narrow dock cuts the line's end.
+fn look_line(l: &layers::Layer, origin: Option<&Origin>) -> (String, egui::Color32) {
     if l.kind() == layers::LayerKind::Rulers {
         return (String::new(), crate::theme::TEXT_MUTED);
     }
-    let mode = match &l.linked {
-        _ if l.guide => format!("Guide · {}", mode_shown(l)),
-        Some(_) if l.wired => format!("Linked · {}", mode_shown(l)),
-        _ => mode_shown(l).to_string(),
+    let origin = match origin {
+        Some(o) => Some(o.line()),
+        // Its wire is gone: its last picture is an ordinary layer's now.
+        None if l.linked.is_some() && !l.wired => Some("Was linked".to_string()),
+        None => None,
     };
-    let pct = (l.opacity * 100.0).round();
-    let text = format!("{pct} % {mode}");
+    let look = format!("{} % {}", (l.opacity * 100.0).round(), mode_shown(l));
+    let text = [l.guide.then(|| "Guide".to_string()), origin, Some(look)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     (text, if l.mode == 0 || !l.shown { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
 }
 
@@ -229,10 +231,7 @@ impl Paint {
                 let mut row_pick = None;
                 let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
-                let comes_from = l.linked.as_ref().filter(|_| l.wired).and_then(|k| {
-                    let (from, _) = self.joined.links.source_of(k.from, k.out)?;
-                    Some((from, self.joined.fed.from.get(&(d.id, uid))?.clone()))
-                });
+                let origin = self.joined.fed.from.get(&(d.id, uid)).filter(|_| l.wired).cloned();
                 ui.push_id(l.uid, |ui| {
                     use crate::ui::tree_list::{Part, Row};
                     let edit_id = rename_id(l.uid);
@@ -245,7 +244,7 @@ impl Paint {
                     let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
                     let fold = l.folder.then_some(l.open);
                     let fold_tip = if l.open { "Collapse this folder" } else { "Expand this folder" };
-                    let (look, look_ink) = look_line(l);
+                    let (look, look_ink) = look_line(l, origin.as_ref());
                     let mut row = Row::new(egui::Id::unique(("paint_layer_grab", l.uid)), &name)
                         .depth(depth)
                         .inset(inset)
@@ -414,10 +413,10 @@ impl Paint {
                                 crate::theme::glyph(ui.painter(), glyph, r.center(), ink);
                                 resp.on_hover_text(tip);
                             }
-                            if let Some((from, name)) = &comes_from {
-                                let tip = format!("From {name}: click to go there");
+                            if let Some((from, o)) = origin.as_ref().and_then(|o| Some((o.canvas?, o))) {
+                                let tip = format!("{}: click to go there", o.line());
                                 if crate::theme::icon_btn(ui, "link", &tip).clicked() {
-                                    go_to = Some(*from);
+                                    go_to = Some(from);
                                 }
                             }
                         }

@@ -18,6 +18,21 @@ struct Source {
     rev: u64,
 }
 
+/// Where the picture of a linked layer comes from.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Origin {
+    /// The canvas to paint it on; None for what a node makes.
+    pub(super) canvas: Option<u32>,
+    pub(super) name: String,
+}
+
+impl Origin {
+    /// Says whose picture it is, and so where it can be changed (QA-0288).
+    pub(super) fn line(&self) -> String {
+        if self.canvas.is_some() { format!("Edited on {}", self.name) } else { format!("Made by {}", self.name) }
+    }
+}
+
 /// One layer's picture, for the wires that leave from it.
 struct Alone {
     key: u64,
@@ -35,8 +50,8 @@ pub(super) struct Fed {
     made: HashMap<(u32, u32), (Source, Option<(Linked, (i32, i32))>)>,
     /// Canvases opened because a picture for them changed while they were closed: all their linked layers are made again.
     again: Vec<u32>,
-    /// What the linked layers come from, in words, by canvas and layer.
-    pub(super) from: HashMap<(u32, u32), String>,
+    /// What the linked layers come from, by canvas and layer.
+    pub(super) from: HashMap<(u32, u32), Origin>,
     /// The layers of each canvas that was open, top first.
     pub(super) rows: HashMap<u32, Vec<Row>>,
     /// The pictures of single layers that wires take, by canvas and layer.
@@ -170,8 +185,15 @@ impl Paint {
                 l.wired = wires.iter().zip(&held).any(|(a, held)| *held && a.into == Dot::Layer(l.uid));
             }
         }
-        let into =
-            |a: &Arrow| if let End::Canvas(to) = a.to { Some(((to, a.into.layer()?), self.output_name(a.from, a.out, cx))) } else { None };
+        let into = |a: &Arrow| {
+            let End::Canvas(to) = a.to else { return None };
+            // Of a canvas's layer only the canvas is told, as the line it stands in is short.
+            let origin = match self.joined.links.source_of(a.from, a.out) {
+                Some((c, _)) => Origin { canvas: Some(c), name: self.end_name(End::Canvas(c), cx) },
+                None => Origin { canvas: None, name: self.output_name(a.from, a.out, cx) },
+            };
+            Some(((to, a.into.layer()?), origin))
+        };
         self.joined.fed.from = self.joined.links.arrows.iter().filter_map(into).collect();
     }
 

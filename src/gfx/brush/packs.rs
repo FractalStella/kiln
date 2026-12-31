@@ -159,6 +159,10 @@ impl Make {
     fn sized(self, min: f32, curve: f32) -> Make {
         self.by(key::SIZE_DYN, press(min, curve))
     }
+    /// An airbrush: a light press sprays narrower, as the Kiln pack's brushes do (QA-0292).
+    fn narrows(self) -> Make {
+        self.sized(super::kiln::PRESSURE_SIZE_MIN, 1.0)
+    }
     /// Pressure sets how much the whole stroke covers.
     fn fades(self, min: f32, curve: f32) -> Make {
         self.by(key::OPACITY_DYN, press(min, curve))

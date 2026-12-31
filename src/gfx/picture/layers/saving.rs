@@ -60,8 +60,12 @@ impl Stack {
     }
     /// The layers to keep beside the flat picture; None when the flat picture loses nothing. An error when a picture
     /// could not be encoded: an empty one in its place would lose that layer. `png` makes each layer's and mask's
-    /// picture (Paint keeps them by version, B9).
-    pub fn save_with(&self, live: &PixBuf, png: &mut dyn FnMut(&PixBuf) -> Result<Vec<u8>, String>) -> Result<Option<Kept>, String> {
+    /// picture (Paint keeps them by version, B9), or what makes it later (`packing.rs`).
+    pub fn save_with<T: From<Vec<u8>>>(
+        &self,
+        live: &PixBuf,
+        png: &mut dyn FnMut(&PixBuf) -> Result<T, String>,
+    ) -> Result<Option<(serde_json::Value, Vec<T>)>, String> {
         if self.flat_keeps_all() {
             return Ok(None);
         }
@@ -95,7 +99,7 @@ impl Stack {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
                 let kept = self.list[k].unread_mask().filter(|_| !b.drawn_on() && b.px.iter().all(|v| *v == 255));
                 masks.push(match kept {
-                    Some(bytes) => bytes.clone(),
+                    Some(bytes) => bytes.clone().into(),
                     None => png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?,
                 });
             }
@@ -105,13 +109,23 @@ impl Stack {
                 let b = self.pixels(k, live);
                 // What could not be read goes back as it was, unless the layer was drawn on since.
                 match self.list[k].unread.as_ref().filter(|_| !b.drawn_on() && b.px.iter().all(|v| *v == 0)) {
-                    Some(bytes) => Ok(bytes.clone()),
+                    Some(bytes) => Ok(bytes.clone().into()),
                     None => png(b).map_err(|e| format!("{}: {e}", self.list[k].name)),
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
         pictures.extend(masks);
         Ok(Some((meta, pictures)))
+    }
+    /// Every buffer a save packs, with its layer's place and whether it is the mask. Not those that could not be read:
+    /// their saved pictures go back as they are.
+    pub fn saved_bufs<'a>(&'a self, live: &'a PixBuf) -> impl Iterator<Item = (usize, bool, &'a PixBuf)> {
+        (0..self.list.len()).flat_map(move |k| {
+            let l = &self.list[k];
+            let own = l.unread.is_none().then(|| (k, false, self.pixels(k, live)));
+            let mask = self.mask_px(k, live).filter(|_| l.unread_mask().is_none()).map(|b| (k, true, b));
+            own.into_iter().chain(mask)
+        })
     }
     /// The saved layers and the current one's pixels. A picture that is missing, damaged or of another size loses only
     /// its own layer's or mask's pixels: that one comes back blank with the saved data beside it (`unread`). None when

@@ -1,8 +1,8 @@
 //! Deleted canvases: they wait here, whole, under Deleted in the canvas list (gallery.rs), and can be restored for
 //! `KEPT_DAYS`. They are saved with the project in the files they had (layers, references, recording), with their flat
 //! picture in `trash/`.
-use super::{Doc, Paint, QuickAnim, guides, layers, references, timelapse};
-use crate::modules::{PictureTags, SharedTex, TabCtx};
+use super::{Doc, Paint, QuickAnim, guides, layers, packing, references, timelapse};
+use crate::modules::{LaterEntries, PictureTags, SharedTex, TabCtx};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -38,11 +38,11 @@ pub(super) struct Deleted {
     pub(super) blank: bool,
     /// The flat picture: its pixels, or the file it was saved as until it is needed.
     flat: Option<Arc<Vec<u8>>>,
-    png: OnceLock<Vec<u8>>,
+    png: Arc<OnceLock<Vec<u8>>>,
     rev: u32,
     pub(super) thumb: Option<eframe::egui::TextureHandle>,
     pub(super) doc: Option<Doc>,
-    pub(super) kept: Option<layers::Kept>,
+    pub(super) kept: Option<Arc<layers::Kept>>,
     pub(super) refs: Vec<references::Reference>,
     pub(super) guides: Option<guides::Guides>,
     pub(super) rec: Option<timelapse::Rec>,
@@ -70,16 +70,17 @@ impl Deleted {
     }
 
     /// The mark its layers are saved with (`layers::picture_mark`).
-    pub(super) fn mark(&self) -> Option<u64> {
-        self.flat.as_ref().map(|px| layers::picture_mark(px))
+    pub(super) fn mark(&self) -> Option<packing::Mark> {
+        self.flat.clone().map(packing::Mark::Of)
     }
 
-    fn picture_file(&self) -> Vec<u8> {
-        let made = || {
-            let px = self.flat.as_ref().map_or(&[][..], |px| px.as_slice());
-            crate::imgfmt::png_tagged(self.about.w, self.about.h, px, self.about.tags).unwrap_or_default()
-        };
-        self.png.get_or_init(made).clone()
+    /// Makes the file of its flat picture, on any thread. It is kept for the next save.
+    fn picture_file(&self) -> impl FnOnce() -> Vec<u8> + Send + Sync + use<> {
+        let (png, flat, w, h, tags) = (self.png.clone(), self.flat.clone(), self.about.w, self.about.h, self.about.tags);
+        move || {
+            let made = || crate::imgfmt::png_tagged(w, h, flat.as_ref().map_or(&[][..], |px| &px[..]), tags).unwrap_or_default();
+            png.get_or_init(made).clone()
+        }
     }
 }
 
@@ -114,7 +115,7 @@ impl Paint {
                 },
                 blank,
                 flat: Some(t.rgba),
-                png: OnceLock::new(),
+                png: Default::default(),
                 rev: t.rev,
                 thumb: self.canvases.thumbs.remove(&id).map(|(_, thumb)| thumb),
                 doc,
@@ -221,8 +222,10 @@ impl Paint {
         self.canvases.trash.iter().filter(|(_, t)| !t.blank).map(|(id, t)| (*id, t.about.clone())).collect()
     }
 
-    pub(super) fn trash_files(&self) -> impl Iterator<Item = (String, Vec<u8>)> + '_ {
-        self.canvases.trash.iter().filter(|(_, t)| !t.blank).map(|(id, t)| (format!("trash/{id}.png"), t.picture_file()))
+    pub(super) fn trash_files(&self) -> LaterEntries {
+        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank);
+        let files: Vec<_> = deleted.map(|(id, t)| (format!("trash/{id}.png"), t.picture_file())).collect();
+        Box::new(move || files.into_iter().map(|(name, make)| (name, make())).collect())
     }
 
     /// Reads the deleted canvases, once everything kept by canvas was read: what is theirs moves over to them. Those
@@ -242,7 +245,7 @@ impl Paint {
             let deleted = Deleted {
                 blank: false,
                 flat: None,
-                png: png.into(),
+                png: Arc::new(png.into()),
                 rev: 1,
                 thumb: None,
                 doc: None,

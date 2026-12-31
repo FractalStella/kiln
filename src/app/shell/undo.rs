@@ -102,17 +102,48 @@ impl Shell {
 
 impl Shell {
     pub(super) fn autosave_tick(&mut self, ctx: &egui::Context) {
+        self.poll_save(false);
         self.poll_autosave(false);
         // On Home no module is shown, so there is no baseline, but the open ones may hold unsaved work.
         let settled = self.module.is_none() || self.baseline.is_some() || !self.popped.is_empty();
-        if self.session.is_some() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
-            self.autosave();
-            self.autosave_at = Instant::now();
+        if self.session.is_some()
+            && self.save_job.is_none()
+            && self.save_wanted.is_none()
+            && settled
+            && self.autosave_at.elapsed() >= AUTOSAVE_EVERY
+        {
+            self.autosave_when_ready(ctx);
         }
         // Kiln draws nothing while nobody touches it: without this, what was done last before a pause is never copied.
         if self.session.is_some() {
             ctx.request_repaint_after(AUTOSAVE_EVERY.saturating_sub(self.autosave_at.elapsed()).max(Duration::from_secs(1)));
         }
+    }
+
+    /// Starts an autosave that is due once nothing is being drawn and the tabs have copied what they need for it.
+    fn autosave_when_ready(&mut self, ctx: &egui::Context) {
+        let windows = self.popped.iter().map(|p| pop_vid(p.m.id)).chain([egui::ViewportId::ROOT]);
+        if windows.into_iter().any(|w| ctx.input_for(w, |i| i.pointer.any_down())) {
+            self.pressed_at = Instant::now();
+        }
+        let waited = self.autosave_at.elapsed() >= AUTOSAVE_EVERY + AUTOSAVE_PATIENCE;
+        let rest = AUTOSAVE_REST.saturating_sub(self.pressed_at.elapsed());
+        if !waited && !rest.is_zero() {
+            // What was copied for it is being drawn over.
+            self.shared.autosave.soon = false;
+            ctx.request_repaint_after(rest);
+            return;
+        }
+        let copying = std::mem::take(&mut self.shared.autosave.copying);
+        let told = self.shared.autosave.soon;
+        if !waited && (copying || !told) && (told || !self.dirty_modules().is_empty()) {
+            self.shared.autosave.soon = true;
+            ctx.request_repaint();
+            return;
+        }
+        self.autosave();
+        self.shared.autosave.soon = false;
+        self.autosave_at = Instant::now();
     }
 
     pub(super) fn popped_windows(&mut self, ctx: &egui::Context, dt: f32) {
@@ -189,7 +220,7 @@ impl Shell {
                 if kss {
                     s.save_project(&ctx, true);
                 } else if ks {
-                    s.save_project(&ctx, false);
+                    s.save_pressed(&ctx);
                 }
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) {
@@ -279,14 +310,14 @@ impl Shell {
                                     .on_hover_text("Save this module's file (Ctrl+S here)")
                                     .clicked()
                                 {
-                                    s.save_project(&ctx, false);
+                                    s.save_pressed(&ctx);
                                 }
                             }
                             // No tab stands in this window, so these words are its one unsaved mark.
                             let words = top_bar::file_words(s.project_path.as_deref(), has_file, dirty);
                             let place = top_bar::quiet_place(ui, top_bar::file_width(full.width()), &words);
                             if place.is_some_and(|r| r.clicked()) && has_file && !busy {
-                                s.save_project(&ctx, false);
+                                s.save_pressed(&ctx);
                             }
                         });
                     });
