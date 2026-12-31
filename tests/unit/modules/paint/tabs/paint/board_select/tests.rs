@@ -181,11 +181,25 @@ fn a_subgroup_dragged_whole_takes_its_frame_and_leaves_the_one_round_it() {
     crate::ui::nodekit::group(&mut paint.joined.links.groups, &[a, b].into());
     let [inner, outer] = [0, 1].map(|k| paint.joined.links.groups[k].clone());
     let was = paint.rect_of_member(&outer, a).unwrap();
-    paint.take_hold(vec![a]);
-    paint.board.sel.by_title = true;
+    paint.take_hold(vec![a], true);
     paint.move_nodes(&[a], [0, 500]);
     assert_eq!(paint.rect_of_member(&outer, a).unwrap(), was, "the frame it can leave stays");
     assert_ne!(paint.rect_of_member(&inner, a).unwrap(), was, "its own follows it");
+}
+
+#[test]
+fn an_empty_group_goes_with_a_box_of_one_node() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut paint = Paint::new(&gpu, &rs);
+    let node = paint.joined.links.add_node(Kind::Note, [0, 0], 240);
+    let k = paint.joined.links.add_empty_group([0, 400, 200, 100]);
+    let mut all: std::collections::BTreeSet<u32> = paint.joined.links.groups[k].members.iter().copied().collect();
+    all.insert(node);
+    let groups = &mut paint.joined.links.groups;
+    groups.push(crate::ui::nodekit::NodeGroup { members: all.into_iter().collect(), ..Default::default() });
+    paint.take_hold(vec![node], true);
+    paint.shift_homes([10, 20]);
+    assert_eq!(paint.joined.links.groups[k].home, Some([10, 420, 200, 100]));
 }
 
 /// A canvas and nodes in a group, with a group inside it.
