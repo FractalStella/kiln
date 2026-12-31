@@ -374,8 +374,13 @@ fn heading(ui: &mut egui::Ui, title: &str, count: usize, folded: bool, add: impl
         let words = egui::RichText::new(format!("{title}  {count}"))
             .font(egui::FontId::new(theme::text::BODY, theme::semibold()))
             .color(theme::TEXT);
-        if theme::disclosure(ui, open, words).clicked() {
+        let head = theme::disclosure(ui, open, words);
+        if head.clicked() {
             open = !open;
+            if open {
+                // The list keeps its height, so what comes out may be below its edge.
+                head.scroll_to_me(Some(egui::Align::TOP));
+            }
             ui.ctx().data_mut(|d| d.insert_temp(id, !open));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);

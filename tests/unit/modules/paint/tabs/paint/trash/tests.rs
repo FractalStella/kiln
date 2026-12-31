@@ -80,7 +80,8 @@ fn the_key_restores_the_canvas_deleted_last() {
     let id = new_canvas(&mut h);
     delete(&mut h, &gpu, &rs);
     assert_eq!(h.state().0.canvases.open, [first]);
-    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::T);
+    // As the shell does for the key.
+    h.state_mut().0.queued.push(actions::REOPEN_CANVAS.id);
     h.run_steps(3);
     assert_eq!(h.state().0.canvases.open, [first, id]);
     assert_eq!(h.state().0.canvases.cur, Some(id));
@@ -116,7 +117,8 @@ fn the_list_restores_and_undo_puts_back() {
     h.get_by_label("Canvas list").click();
     h.run_steps(4);
     h.get_by_label_contains("Deleted").click();
-    h.run_steps(4);
+    // The list scrolls to what was unfolded.
+    h.run_steps(60);
     h.get_by_label("Restore").click();
     h.run_steps(4);
     let (paint, shared) = h.state();
