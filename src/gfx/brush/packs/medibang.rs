@@ -59,7 +59,7 @@ pub fn brushes() -> Vec<Make> {
             .thins(0.5, 0.8)
             .follow()
             .note("Strong colour with brush marks"),
-        round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(15.0).thins(0.05, 1.0).note("Soft shading that builds up"),
+        round("Airbrush", AIR, 100.0, 0.0).spacing(5.0).flow(15.0).thins(0.05, 1.0).narrows().note("Soft shading that builds up"),
         blur("Blur", 44.0).note("Softens the picture under it"),
         smudge("Smudge", 32.0).note("Rubs colours together like a finger"),
         stamp("Sparkle", EFFECT, "Sparkle", 60.0)

@@ -911,3 +911,29 @@ fn lifting_the_pen_leaves_the_stroke_as_it_was() {
         assert!(most <= 2, "{} changed by {most} when the pen lifted", b.name);
     }
 }
+
+/// QA-0292: at a full press the cursor's ring is as wide as what the eraser plainly takes, with every soft brush of
+/// the Airbrush group (sprays scatter their drops, so they have no width to measure).
+#[test]
+fn the_ring_is_as_wide_as_what_a_soft_eraser_takes() {
+    let brushes = crate::gfx::brush::kiln::builtins().iter().filter(|b| b.group == "Airbrush" && !b.vals.on(key::SPRAY_ON));
+    for b in brushes {
+        for size in [80.0, 200.0] {
+            let mut b = b.clone();
+            b.vals.set(key::SIZE, size);
+            let (w, h) = (500, 260);
+            let mut c = BenchCanvas { w, h, px: [0, 0, 0, 255].repeat((w * h) as usize) };
+            let mut s = Stroke::new(&b, (110.0, 130.0), [0; 3], [0; 3], true, false, &Group::new());
+            s.dab(&mut c, (110.0, 130.0), 1.0, None);
+            for x in 1..=70 {
+                s.move_to(&mut c, (110.0 + x as f32 * 4.0, 130.0), 1.0, None, false);
+            }
+            s.finish(&mut c, None);
+            // Across the middle of the stroke, the pixels at least a quarter erased.
+            let taken = (0..h).filter(|&y| c.get(250, y)[3] <= 191).count() as f32;
+            let outline = crate::gfx::brush::seen::ring(&b);
+            let ring = size * outline.iter().map(|(x, y)| (x * x + y * y).sqrt()).sum::<f32>() / outline.len() as f32;
+            assert!((0.75..1.3).contains(&(taken / ring)), "{} at {size}: ring {ring}, erased {taken}", b.uuid);
+        }
+    }
+}

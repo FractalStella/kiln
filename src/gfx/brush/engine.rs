@@ -1345,7 +1345,7 @@ fn edge(signed: f32, minor: f32, hardness: f32) -> f32 {
 /// hardness stays crisp on big brushes (85 % on a 130 px brush was a 10 px blur before, QA-0008) and low hardness
 /// still fades all the way in.
 #[inline]
-fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
+pub(super) fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
     let h = 1.0 - hardness.clamp(0.0, 1.0);
     let band = minor * h * h;
     if band <= 1.0 {

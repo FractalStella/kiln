@@ -41,3 +41,12 @@ fn a_brush_from_before_the_packs_is_still_found() {
     }
     assert_eq!(kiln::default_brush().uuid, kiln::DEFAULT);
 }
+
+#[test]
+fn every_airbrush_narrows_under_a_light_press() {
+    let airbrushes: Vec<&Brush> = kiln::builtins().iter().filter(|b| b.name.to_lowercase().contains("airbrush")).collect();
+    assert!(!airbrushes.is_empty());
+    for b in airbrushes {
+        assert!(b.vals.dynm(crate::gfx::brush::settings::key::SIZE_DYN).src & crate::gfx::brush::settings::PRESS != 0, "{}", b.uuid);
+    }
+}

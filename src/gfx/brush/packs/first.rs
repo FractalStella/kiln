@@ -551,7 +551,7 @@ const DEFS: &[Def] = &[
         name: "Airbrush",
         group: "Airbrush",
         note: "Builds colour up slowly with a very soft edge",
-        soft: Soft { size: 80.0, hardness: 0.0, flow: 0.1, spacing: 0.06, steady: 0.1, pressure_size: false, pressure_flow: true, ..ROUND },
+        soft: Soft { size: 80.0, hardness: 0.0, flow: 0.1, spacing: 0.06, steady: 0.1, pressure_flow: true, ..ROUND },
         ..BASE
     },
     Def {
@@ -565,16 +565,7 @@ const DEFS: &[Def] = &[
         name: "Grainy airbrush",
         group: "Airbrush",
         note: "A soft spray of fine specks for gritty shading",
-        soft: Soft {
-            size: 70.0,
-            hardness: 0.0,
-            flow: 0.25,
-            spacing: 0.08,
-            steady: 0.1,
-            pressure_size: false,
-            pressure_flow: true,
-            ..ROUND
-        },
+        soft: Soft { size: 70.0, hardness: 0.0, flow: 0.25, spacing: 0.08, steady: 0.1, pressure_flow: true, ..ROUND },
         set: &[(key::SPECKLE, 75.0)],
         ..BASE
     },
