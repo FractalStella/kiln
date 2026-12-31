@@ -394,6 +394,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
             id
         });
         links.node_mut(slice).unwrap().values = vec![150.0, 140.0];
+        let yes = links.add_node(Kind::YesNo, [links.nodes.len() as i32 * STEP, 560], WIDE);
         for (n, kind) in kinds.iter().enumerate() {
             let id = links.add_node(*kind, [n as i32 * STEP, TOP], WIDE);
             for (n, takes) in kind.takes().iter().enumerate() {
@@ -403,6 +404,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
                     Carries::Colours => (End::Node(palette), Dot::Main),
                     Carries::Mask => (End::Node(light), Dot::nth(n % 3)),
                     Carries::Frames => (End::Node(slice), Dot::Main),
+                    Carries::Truth => (End::Node(yes), Dot::Main),
                     _ => (End::Canvas(ids[(n + 1) % 3]), Dot::Main),
                 };
                 links.join(Arrow { from, out, to: End::Node(id), into, guide: false }).unwrap();
