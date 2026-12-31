@@ -328,6 +328,18 @@ pub(super) struct Only {
     open_base: Option<usize>,
 }
 
+/// What the layers' pixels are read from while they are mixed.
+#[derive(Clone, Copy)]
+pub(super) struct Source<'a> {
+    pub live: &'a PixBuf,
+    /// Each layer's effects picture (`Stack::fx_images`), which goes under the layer.
+    pub fx: &'a [Option<std::sync::Arc<Vec<u8>>>],
+    /// Pictures to mix in place of the layers' own (`maps`), by layer; one without a picture adds nothing. The layers'
+    /// own pixels still say where a clipped layer shows, and what only recolours leaves these alone.
+    pub maps: Option<&'a [Option<&'a PixBuf>]>,
+    pub space: BlendSpace,
+}
+
 impl Default for Stack {
     fn default() -> Self {
         Stack {
@@ -442,14 +454,20 @@ impl Stack {
             return [v, v, v, 255];
         }
         let fx = self.fx_images_in(live, Some(changed.clip(live.w, live.h)));
-        encoded(self.seen_in(&self.tree(), live, i, &fx, CLEAR, None), self.blend)
+        encoded(self.seen_in(&self.tree(), &self.source(live, &fx), i, CLEAR, None), self.blend)
+    }
+    pub(super) fn source<'a>(&self, live: &'a PixBuf, fx: &'a [Option<std::sync::Arc<Vec<u8>>>]) -> Source<'a> {
+        Source { live, fx, maps: None, space: self.blend }
     }
     /// The picture of every shown layer in `area`.
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
-        let r = area.clip(live.w, live.h);
-        let w = live.w as usize;
+        let area = area.clip(live.w, live.h);
+        self.compose_from(&self.source(live, &self.fx_images_in(live, Some(area))), out, area);
+    }
+    pub(super) fn compose_from(&self, from: &Source, out: &mut [u8], area: Rect) {
+        let r = area.clip(from.live.w, from.live.h);
+        let w = from.live.w as usize;
         let tree = self.tree();
-        let fx = self.fx_images_in(live, Some(r));
         if r.is_empty() {
             return;
         }
@@ -459,7 +477,7 @@ impl Stack {
         rows.par_chunks_mut(w * 4).enumerate().for_each(|(j, row)| {
             let y = r.y as usize + j;
             for x in r.x as usize..(r.x + r.w) as usize {
-                row[x * 4..x * 4 + 4].copy_from_slice(&encoded(self.seen_in(&tree, live, (y * w + x) * 4, &fx, CLEAR, None), self.blend));
+                row[x * 4..x * 4 + 4].copy_from_slice(&encoded(self.seen_in(&tree, from, (y * w + x) * 4, CLEAR, None), from.space));
             }
         });
     }
@@ -467,17 +485,9 @@ impl Stack {
     /// contents are mixed on their own first, then the result is mixed in like one layer, so its opacity and blend
     /// mode act on the whole folder; a pass-through folder's contents mix straight onto what is under them and its
     /// opacity and mask fade that in. A correction layer recolours what is under it. A clipped layer shows only where its base shows, base opacity included.
-    /// `fx` holds each layer's effects picture (`fx_images`), which goes under the layer. `only` limits it to the
-    /// layers a merge takes.
-    pub(super) fn seen_in(
-        &self,
-        nodes: &[folders::Node],
-        live: &PixBuf,
-        i: usize,
-        fx: &[Option<std::sync::Arc<Vec<u8>>>],
-        under: Working,
-        only: Option<&Only>,
-    ) -> Working {
+    /// `only` limits it to the layers a merge takes.
+    pub(super) fn seen_in(&self, nodes: &[folders::Node], from: &Source, i: usize, under: Working, only: Option<&Only>) -> Working {
+        let (live, space) = (from.live, from.space);
         let mut seen = under;
         let mut base_alpha = 0.0f32;
         for (n, node) in nodes.iter().enumerate() {
@@ -503,15 +513,14 @@ impl Stack {
             {
                 let a = layer.opacity.clamp(0.0, 1.0) * self.mask_seen(k, live, i).unwrap_or(255) as f32 / 255.0;
                 if kept {
-                    seen = fade(seen, self.seen_in(inside, live, i, fx, seen, sub), a);
+                    seen = fade(seen, self.seen_in(inside, from, i, seen, sub), a);
                 }
                 if base_needed {
-                    let alone = self.seen_in(inside, live, i, fx, CLEAR, sub)[3];
+                    let alone = self.seen_in(inside, &Source { maps: None, ..*from }, i, CLEAR, sub)[3];
                     base_alpha = if open { 1.0 } else { alone * a };
                 }
                 continue;
             }
-            let space = self.blend;
             if let Some(c) = &layer.correction {
                 let mut cover = self.mask_seen(k, live, i).unwrap_or(255) as f32 / 255.0;
                 if layer.clipped {
@@ -519,31 +528,32 @@ impl Stack {
                 } else {
                     base_alpha = if open { 1.0 } else { cover * layer.opacity.clamp(0.0, 1.0) };
                 }
-                if kept {
+                if kept && from.maps.is_none() {
                     let place = (i / 4, live.w.max(0) as usize);
                     seen = corrected(seen, c.map(), cover, (layer.opacity, layer.mode), space, place);
                 }
                 continue;
             }
-            let mut top = match node {
-                folders::Node::Folder(_, inside) => self.seen_in(inside, live, i, fx, CLEAR, sub),
+            let own = |maps: Option<&[Option<&PixBuf>]>| match node {
+                folders::Node::Folder(_, inside) => self.seen_in(inside, &Source { maps, ..*from }, i, CLEAR, sub),
                 folders::Node::Layer(_) => {
-                    let px = self.pixels(k, live);
-                    decoded([px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]], space)
+                    let px = maps.map_or(Some(self.pixels(k, live)), |m| m[k]);
+                    px.map_or(CLEAR, |px| decoded([px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]], space))
                 }
             };
-            if let Some(m) = self.mask_seen(k, live, i) {
-                top[3] *= m as f32 / 255.0;
-            }
-            if layer.tint_on {
+            let mut top = own(from.maps);
+            let mask = self.mask_seen(k, live, i).map_or(1.0, |m| m as f32 / 255.0);
+            top[3] *= mask;
+            if layer.tint_on && from.maps.is_none() {
                 // The layer colour is defined on sRGB numbers (as the GPU applies it), whatever the blending space.
                 top = tinted_working(top, layer.tint, space);
             }
-            if let Some(Some(f)) = fx.get(k) {
+            if let Some(Some(f)) = from.fx.get(k) {
                 top = mix_working(decoded([f[i], f[i + 1], f[i + 2], f[i + 3]], space), top, 1.0, 0);
             }
             if !layer.clipped {
-                base_alpha = if open { 1.0 } else { top[3] * layer.opacity.clamp(0.0, 1.0) };
+                let shape = if from.maps.is_some() && base_needed { own(None)[3] * mask } else { top[3] };
+                base_alpha = if open { 1.0 } else { shape * layer.opacity.clamp(0.0, 1.0) };
                 if !kept {
                     continue;
                 }
@@ -558,10 +568,11 @@ impl Stack {
     pub(super) fn composed(&self, live: &PixBuf, nodes: &[folders::Node], only: Option<&Only>) -> Vec<u8> {
         use rayon::prelude::*;
         let fx = self.fx_images(live);
+        let from = self.source(live, &fx);
         let mut out = vec![0u8; live.px.len()];
         out.par_chunks_mut(4)
             .enumerate()
-            .for_each(|(p, o)| o.copy_from_slice(&encoded(self.seen_in(nodes, live, p * 4, &fx, CLEAR, only), self.blend)));
+            .for_each(|(p, o)| o.copy_from_slice(&encoded(self.seen_in(nodes, &from, p * 4, CLEAR, only), self.blend)));
         out
     }
     /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
@@ -577,7 +588,7 @@ impl Stack {
             if x < 0 || y < 0 || x >= live.w || y >= live.h {
                 return [0; 4];
             }
-            encoded(self.seen_in(&nodes, live, (y as usize * live.w as usize + x as usize) * 4, &fx, CLEAR, None), self.blend)
+            encoded(self.seen_in(&nodes, &self.source(live, &fx), (y as usize * live.w as usize + x as usize) * 4, CLEAR, None), self.blend)
         }
     }
     /// The topmost shown layer with paint at (x, y), folders and layers in hidden folders skipped: the layer the Move

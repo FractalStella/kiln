@@ -88,3 +88,46 @@ fn a_dropped_stroke_leaves_no_trace() {
     p.end_stroke();
     assert_eq!((p.live.get(0, 0), rough(&mut p)), ([200, 0, 0, 255], [0; 4]));
 }
+
+#[test]
+fn greys_mix_as_plain_numbers_whatever_the_colours_do() {
+    let mut p = painting();
+    assert_eq!(p.stack.blend, BlendSpace::Linear);
+    p.stack.switch(&mut p.live, 0);
+    stroke(&mut p, None, Some(0));
+    p.stack.switch(&mut p.live, 1);
+    stroke(&mut p, None, Some(255));
+    p.stack.list[1].opacity = 0.5;
+    assert!((127..=128).contains(&rough(&mut p)[0]), "{:?}", rough(&mut p));
+}
+
+#[test]
+fn a_clipped_layers_map_shows_where_the_colour_of_its_base_does() {
+    let mut p = painting();
+    stroke(&mut p, None, Some(200));
+    let k = p.stack.active;
+    p.stack.list[k].clipped = true;
+    // The base is painted all over and says nothing of how rough it is.
+    assert_eq!(rough(&mut p), [200, 200, 200, 255]);
+    p.stack.list[0].opacity = 0.5;
+    assert!((127..=128).contains(&rough(&mut p)[3]));
+    p.stack.list[0].shown = false;
+    assert_eq!(rough(&mut p), [0; 4]);
+}
+
+#[test]
+fn a_step_on_the_layers_changes_every_map_and_a_stroke_only_its_own() {
+    let mut p = painting();
+    stroke(&mut p, None, Some(200));
+    let whole = Rect::new(0, 0, SIZE, SIZE);
+    let ask = |p: &mut Painting| [None, Some(Map::Rough), Some(Map::Metal)].map(|m| p.changed(m));
+    ask(&mut p);
+    stroke(&mut p, None, Some(90));
+    assert_eq!(ask(&mut p), [None, Some(Rect::new(0, 0, 1, 1)), None]);
+    p.stack.remove(&mut p.live);
+    p.stack.track(true);
+    ask(&mut p);
+    assert!(p.undo());
+    assert_eq!(ask(&mut p), [Some(whole); 3]);
+    assert_eq!(rough(&mut p), [90, 90, 90, 255], "a deleted layer comes back with its maps");
+}

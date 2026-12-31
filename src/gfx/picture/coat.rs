@@ -1,10 +1,13 @@
 //! One stroke on a model. It is drawn over the view with any brush, as on a canvas, and from there laid on the pictures
 //! of the surface under it: the colour and, with the same shape, how rough, metal and high it is.
 use super::buf::PixBuf;
+use super::layers::Edit;
 use super::maps::{Map, Painting};
 use crate::gfx::brush::live::{erased, over};
 use crate::gfx::gfx3d::cast::{Look, Sheet, Texel};
+use crate::util::color::BlendSpace;
 use glam::Vec2;
+use std::collections::HashMap;
 
 /// What a stroke lays down.
 #[derive(Clone, Default)]
@@ -20,9 +23,27 @@ pub struct Inks {
 pub struct Coat {
     /// The stroke so far, over the view: always drawn as paint, also when it takes away (`Inks::erase`).
     pub over: PixBuf,
-    /// The strongest paint each texel that several places share got: one place's paint must not go when another place of
-    /// the same texel is looked at.
-    strongest: std::collections::HashMap<u32, f32>,
+    /// The paint on each place of the texels that several places share: such a texel shows the strongest of them.
+    places: HashMap<u32, Vec<(Place, [f32; 4])>>,
+}
+
+/// The look and the triangle a texel is seen through.
+type Place = (usize, u32);
+
+/// Notes that `place` of a texel now has `paint`, and says what the texel shows.
+fn strongest(places: &mut Vec<(Place, [f32; 4])>, place: Place, paint: [f32; 4]) -> [f32; 4] {
+    places.retain(|(p, _)| *p != place);
+    if paint[3] > 0.0 {
+        places.push((place, paint));
+    }
+    places.iter().map(|(_, p)| *p).max_by(|a, b| a[3].total_cmp(&b[3])).unwrap_or(paint)
+}
+
+/// Writes only what changes: a pixel written as it was would still count as painted.
+fn put(buf: &mut PixBuf, (x, y): (i32, i32), c: [u8; 4]) {
+    if buf.get(x, y) != c {
+        buf.put(x, y, c);
+    }
 }
 
 impl Coat {
@@ -31,31 +52,32 @@ impl Coat {
         let mut over = PixBuf::new(size.0, size.1, vec![0; (size.0 * size.1 * 4) as usize]);
         over.dirty = None;
         over.begin();
-        Coat { over, strongest: Default::default() }
+        Coat { over, places: HashMap::new() }
     }
     /// Lays what was drawn since the last call on the current layer of `painting`. Each of `looks` is a view of
     /// `sheet`: more than one paints with symmetry. Every texel is made again from what it was before the stroke, so
-    /// going over it twice in one stroke is as on a canvas.
+    /// going over it twice in one stroke is as on a canvas. A layer that takes no paint stays as it is
+    /// (`Stack::why_not` says why), and so does a painting of another size than the sheet.
     pub fn lay(&mut self, looks: &[Look], sheet: &Sheet, painting: &mut Painting, inks: &Inks) {
         let Some(drawn) = self.over.dirty.take() else { return };
+        if painting.size() != sheet.size() || painting.stack.why_not(Edit::Paint).is_some() {
+            return;
+        }
         // Texels between the pixels at its edge take a share of them.
         let lo = Vec2::new(drawn.x as f32, drawn.y as f32) - 1.0;
         let hi = Vec2::new((drawn.x + drawn.w) as f32, (drawn.y + drawn.h) as f32) + 1.0;
         let mut paint: Vec<(u32, [f32; 4])> = vec![];
-        for look in looks {
+        for (n, look) in looks.iter().enumerate() {
             for t in look.texels(sheet, lo, hi) {
-                let p = self.under(&t);
+                let mut p = self.under(&t);
                 // With symmetry, a texel near the middle lies under both sides of the stroke.
-                if looks.len() > 1 || sheet.is_shared(t.i) {
-                    let most = self.strongest.entry(t.i).or_default();
-                    if p[3] < *most {
-                        continue;
-                    }
-                    *most = p[3];
+                if (looks.len() > 1 || sheet.is_shared(t.i)) && (p[3] > 0.0 || self.places.contains_key(&t.i)) {
+                    p = strongest(self.places.entry(t.i).or_default(), (n, t.tri), p);
                 }
                 paint.push((t.i, p));
             }
         }
+        let is_empty = paint.iter().all(|(_, p)| p[3] <= 0.0);
         let w = painting.size().0;
         let mask = painting.stack.editing_mask();
         let layer = &painting.stack.list[painting.stack.active];
@@ -66,7 +88,7 @@ impl Coat {
                 let (x, y) = place(*i);
                 let was = painting.live.before(x, y);
                 let c = [*r, *g, *b].map(|v| v.round() as u8);
-                painting.live.put(x, y, if inks.erase { erased(was, *a) } else { over(was, c, *a, keep, space) });
+                put(&mut painting.live, (x, y), if inks.erase { erased(was, *a) } else { over(was, c, *a, keep, space) });
             }
         }
         if mask {
@@ -74,13 +96,16 @@ impl Coat {
         }
         for (map, grey) in Map::ALL.into_iter().zip(inks.greys) {
             let Some(grey) = grey else { continue };
+            if !painting.is_open(map) && (is_empty || inks.erase) {
+                continue;
+            }
             let buf = painting.open(map);
             for (i, [.., a]) in &paint {
                 let (x, y) = place(*i);
                 let was = buf.before(x, y);
                 // The greys are amounts, not light: they mix as plain numbers.
-                let plain = crate::util::color::BlendSpace::Gamma;
-                buf.put(x, y, if inks.erase { erased(was, *a) } else { over(was, [grey; 3], *a, false, plain) });
+                let grey = if inks.erase { erased(was, *a) } else { over(was, [grey; 3], *a, false, BlendSpace::Gamma) };
+                put(buf, (x, y), grey);
             }
         }
     }

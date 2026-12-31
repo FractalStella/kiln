@@ -351,6 +351,11 @@ impl Stack {
     fn needs(&self, uid: u32) -> bool {
         self.history.iter().chain(&self.undone).any(|(s, _)| s.uses(uid)) || self.merges.iter().any(|m| m.took(uid))
     }
+    /// Whether layer `uid` is here or can still come back.
+    pub fn may_show(&self, uid: u32) -> bool {
+        let removed = self.removed.iter().flatten().flat_map(|(_, g)| g);
+        self.list.iter().chain(&self.limbo).chain(removed).any(|l| l.uid == uid) || self.needs(uid)
+    }
     /// Whether no step needs the layers of removal `e` in "Bring back".
     fn spare(&self, e: &[(usize, Vec<Layer>)]) -> bool {
         !e.iter().flat_map(|(_, g)| g).any(|l| self.needs(l.uid))

@@ -336,7 +336,9 @@ impl Stack {
             for (n, a) in row.iter_mut().enumerate() {
                 let i = (y * w + win.x as usize + n) * 4;
                 let own = match &inside {
-                    Some(nodes) => (self.seen_in(nodes, live, i, fx, super::CLEAR, None)[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+                    Some(nodes) => {
+                        (self.seen_in(nodes, &self.source(live, fx), i, super::CLEAR, None)[3].clamp(0.0, 1.0) * 255.0).round() as u8
+                    }
                     None => src.px[i + 3],
                 };
                 *a = match mask {

@@ -94,3 +94,42 @@ fn symmetry_paints_both_sides_alike() {
     let (right, left) = (at(&p, 8 + 24), at(&p, 119 - 24));
     assert!(right > 120 && right.abs_diff(left) <= 1, "{right} {left}");
 }
+
+#[test]
+fn a_line_drawn_again_elsewhere_leaves_nothing_behind_with_symmetry() {
+    let sheet = sheet();
+    let looks = [look(&sheet, Mat4::IDENTITY), look(&sheet, Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)))];
+    let mut p = painting([0; 4]);
+    let mut coat = Coat::new(VIEW);
+    for row in [60, 140] {
+        coat.over.revert();
+        for x in 120..180 {
+            for y in row - 5..row + 5 {
+                coat.over.put(x, y, [255, 0, 0, 255]);
+            }
+        }
+        coat.lay(&looks, &sheet, &mut p, &Inks { colour: true, ..Inks::default() });
+    }
+    let row = |y: i32| (0..SIZE).filter(|x| p.live.get(*x, y)[3] > 0).count();
+    assert_eq!(row(60 * SIZE / 200), 0);
+    assert!(row(140 * SIZE / 200) > 50);
+}
+
+#[test]
+fn a_stroke_with_nothing_on_the_model_or_on_a_locked_layer_is_no_step() {
+    let sheet = sheet();
+    let looks = [look(&sheet, Mat4::IDENTITY)];
+    let inks = Inks { colour: true, greys: [Some(40), None, None], erase: false };
+    let mut p = painting([9, 9, 9, 255]);
+    p.stack.track(true);
+    let mut coat = Coat::new(VIEW);
+    // Over the model, but with nothing in it.
+    coat.over.dirty = Some(super::super::buf::Rect::new(50, 50, 50, 50));
+    coat.lay(&looks, &sheet, &mut p, &inks);
+    p.end_stroke();
+    assert!(!p.has(Map::Rough) && p.stack.steps().0.is_empty());
+    let k = p.stack.active;
+    p.stack.list[k].lock_pixels = true;
+    line(&looks, &sheet, &mut p, &inks, (30.0, 170.0));
+    assert_eq!((at(&p, 20), p.live.get(20, 64)[0], p.has(Map::Rough)), (255, 9, false));
+}

@@ -130,6 +130,44 @@ fn halves_that_share_a_map_are_told_from_neighbours() {
     assert!(sheet.is_shared(64 * 9 + 20) && !sheet.is_shared(64 * 9 + 40));
 }
 
+#[test]
+fn a_floor_under_the_camera_hides_nothing_above_its_edge() {
+    let wall = Sheet::new(square(Vec2::splat(-30.0), Vec2::splat(30.0), -20.0, WHOLE), (512, 512));
+    let corner = |x: f32, z: f32| Vec3::new(x, -1.0, z);
+    let (a, b, c, d) = (corner(-50.0, 50.0), corner(50.0, 50.0), corner(50.0, -9.0), corner(-50.0, -9.0));
+    let look = |others: &[[Vec3; 3]]| all(&Look::new(&wall, others, &front(false), VIEW, Mat4::IDENTITY), &wall);
+    // The floor ends 12 away from the camera, well below the middle of the view.
+    let (with, without) = (look(&[[a, b, c], [a, c, d]]), look(&[]));
+    let edge = without.iter().filter(|t| t.at.y < 105.0).count();
+    assert!(edge > 1000);
+    assert_eq!(with.iter().filter(|t| t.at.y < 105.0).count(), edge);
+    assert!(with.len() < without.len());
+}
+
+#[test]
+fn the_paint_past_an_edge_is_that_of_the_edge_beside_it() {
+    // Almost the whole picture: past its right edge lies the left one, of the same triangle.
+    let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, (Vec2::new(0.05, 0.0), Vec2::new(0.95, 1.0))), (128, 128));
+    let look = Look::new(&sheet, &[], &front(true), VIEW, Mat4::IDENTITY);
+    for t in all(&look, &sheet).iter().filter(|t| (20..108).contains(&(t.i / 128))) {
+        match t.i % 128 {
+            ..5 => assert!(t.at.x < 1.0, "{t:?}"),
+            123.. => assert!(t.at.x > 199.0, "{t:?}"),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn a_shirt_close_over_the_skin_keeps_paint_off_it() {
+    let lean = |p: Vec3| Vec3::new(p.x, p.y * 0.5, p.y * -0.866 + p.z);
+    let skin = square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE).into_iter().map(|t| Tri { at: t.at.map(lean), uv: t.uv }).collect();
+    let sheet = Sheet::new(skin, (64, 64));
+    // Two and a half pixels in front of it.
+    let shirt: Vec<[Vec3; 3]> = square(Vec2::splat(-1.1), Vec2::splat(1.1), 0.025, WHOLE).iter().map(|t| t.at.map(lean)).collect();
+    assert!(all(&Look::new(&sheet, &shirt, &front(true), VIEW, Mat4::IDENTITY), &sheet).is_empty());
+}
+
 /// What a stroke on a model costs: `cargo test --release --lib cast_speed -- --ignored --nocapture`
 #[test]
 #[ignore]

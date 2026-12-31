@@ -2,7 +2,8 @@
 //! and how high it is there. The one `Stack` keeps the layers, so their order, opacity, masks and undo hold for every
 //! map at once; the other maps only keep pixels, by the layer's number.
 use super::buf::{PixBuf, Rect};
-use super::layers::{Aside, Stack};
+use super::layers::{Aside, Source, Stack};
+use crate::util::color::BlendSpace;
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -54,11 +55,13 @@ pub struct Painting {
     /// The current layer's colour, as `Stack` wants it: apart from the list.
     pub live: PixBuf,
     maps: HashMap<(Map, u32), PixBuf>,
+    /// Where the colour and each map (in `Map::ALL`'s order) changed and nobody asked yet.
+    changed: [Option<Rect>; 4],
 }
 
 impl Painting {
     pub fn new(stack: Stack, live: PixBuf) -> Painting {
-        Painting { stack, live, maps: HashMap::new() }
+        Painting { stack, live, maps: HashMap::new(), changed: [None; 4] }
     }
     pub fn size(&self) -> (i32, i32) {
         (self.live.w, self.live.h)
@@ -68,6 +71,10 @@ impl Painting {
         let (w, h) = self.size();
         let uid = self.stack.list[self.stack.active].uid;
         self.maps.entry((map, uid)).or_insert_with(|| PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
+    }
+    /// Whether the current layer has a picture for `map`.
+    pub fn is_open(&self, map: Map) -> bool {
+        self.maps.contains_key(&(map, self.stack.list[self.stack.active].uid))
     }
     /// Every map's own pictures, to save them: the map, the layer's number and its pixels.
     pub fn pictures(&self) -> impl Iterator<Item = (Map, u32, &PixBuf)> {
@@ -102,6 +109,8 @@ impl Painting {
             (false, false) => self.stack.push_aside(before, after),
             (false, true) => {}
         }
+        let stack = &self.stack;
+        self.maps.retain(|(_, uid), _| stack.may_show(*uid));
     }
     /// Drops the open stroke from every picture.
     pub fn cancel_stroke(&mut self) {
@@ -109,11 +118,13 @@ impl Painting {
         self.maps.values_mut().for_each(PixBuf::cancel);
     }
     pub fn undo(&mut self) -> bool {
+        self.end_stroke();
         let done = self.stack.undo(&mut self.live);
         self.put_back();
         done
     }
     pub fn redo(&mut self) -> bool {
+        self.end_stroke();
         let done = self.stack.redo(&mut self.live);
         self.put_back();
         done
@@ -131,33 +142,35 @@ impl Painting {
     }
     /// Where the shown picture of `map` (None: the colour) changed since this was last asked.
     pub fn changed(&mut self, map: Option<Map>) -> Option<Rect> {
-        let Some(map) = map else { return self.live.dirty.take() };
-        let parts = self.maps.iter_mut().filter(|((m, _), _)| *m == map).filter_map(|(_, b)| b.dirty.take());
-        parts.reduce(|a, b| a.union(&b))
-    }
-    /// Mixes the shown layers' pictures of `map` into `out` in `area`, by the layers' own opacity, masks and blend
-    /// modes. It stays see-through where no layer says anything. The layers lend their places for it, so a map is
-    /// mixed by the same code as the colour; what only recolours (effects, layer colour) does not count.
-    pub fn compose_map(&mut self, map: Map, out: &mut [u8], area: Rect) {
-        let stack = &mut self.stack;
-        let on_live = (!stack.editing_mask()).then_some(stack.active);
-        let mut live = None;
-        let mut were = Vec::with_capacity(stack.list.len());
-        for (k, l) in stack.list.iter_mut().enumerate() {
-            let own = self.maps.remove(&(map, l.uid));
-            let was = (l.shown, std::mem::take(&mut l.effects), std::mem::take(&mut l.tint_on));
-            l.shown &= l.folder || own.is_some();
-            let buf = if on_live == Some(k) { std::mem::replace(&mut live, own) } else { std::mem::replace(&mut l.buf, own) };
-            were.push((was, buf));
-        }
-        stack.compose_into(live.as_ref().unwrap_or(&self.live), out, area);
-        for ((k, l), ((shown, effects, tint_on), buf)) in stack.list.iter_mut().enumerate().zip(were) {
-            (l.shown, l.effects, l.tint_on) = (shown, effects, tint_on);
-            let own = if on_live == Some(k) { live.take() } else { std::mem::replace(&mut l.buf, buf) };
-            if let Some(own) = own {
-                self.maps.insert((map, l.uid), own);
+        let (w, h) = self.size();
+        let mut add = |at: usize, r: Rect| {
+            let was = &mut self.changed[at];
+            *was = Some(was.map_or(r, |was| was.union(&r)));
+        };
+        if let Some(r) = self.live.dirty.take() {
+            add(0, r);
+            // A step on the layers themselves marks the whole colour, and what it does to them shows in every map; so
+            // does a mask.
+            if self.stack.editing_mask() || (r.w >= w && r.h >= h) {
+                (1..=Map::ALL.len()).for_each(|at| add(at, r));
             }
         }
+        for ((map, _), buf) in &mut self.maps {
+            if let Some(r) = buf.dirty.take() {
+                add(1 + *map as usize, r);
+            }
+        }
+        self.changed[map.map_or(0, |m| 1 + m as usize)].take()
+    }
+    /// Mixes the shown layers' pictures of `map` into `out` in `area`, by the layers' own opacity, masks and blend
+    /// modes. It stays see-through where no layer says anything.
+    pub fn compose_map(&self, map: Map, out: &mut [u8], area: Rect) {
+        // A picture left from before the canvas changed size says nothing any more.
+        let own = |uid: u32| self.maps.get(&(map, uid)).filter(|b| (b.w, b.h) == self.size());
+        let maps: Vec<Option<&PixBuf>> = self.stack.list.iter().map(|l| own(l.uid)).collect();
+        // The greys are amounts, not light: they mix as plain numbers.
+        let from = Source { live: &self.live, fx: &[], maps: Some(&maps), space: BlendSpace::Gamma };
+        self.stack.compose_from(&from, out, area);
     }
 }
 

@@ -168,7 +168,8 @@ impl Stack {
         let (w, h) = (live.w.max(0) as usize, live.h.max(0) as usize);
         let at: Vec<usize> = (0..h).step_by(step).flat_map(|y| (0..w).step_by(step).map(move |x| (y * w + x) * 4)).collect();
         use rayon::prelude::*;
-        let d = at.par_iter().flat_map_iter(|i| encoded(self.seen_in(&nodes, live, *i, &fx, CLEAR, None), self.blend)).collect();
+        let d =
+            at.par_iter().flat_map_iter(|i| encoded(self.seen_in(&nodes, &self.source(live, &fx), *i, CLEAR, None), self.blend)).collect();
         Img { w: w.div_ceil(step) as i32, h: h.div_ceil(step) as i32, d }
     }
 }
