@@ -123,3 +123,20 @@ fn capture(r: &mut Rec, cw: u32, ch: u32, rgba: &[u8]) -> bool {
     r.size_for(cw, ch);
     frame_png(cw, ch, rgba, r.w, r.h).is_some_and(|png| r.push(png))
 }
+
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_canvas_settings() {
+    crate::test_support::shots::window("paint_canvas_settings", |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), crate::modules::Shared::default());
+        let mut cx = TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 };
+        let id = paint.add_tex(&mut cx, "Rooftop portrait", 256, 256, vec![200; 256 * 256 * 4]);
+        let mut rec = Rec { on: true, ..Rec::default() };
+        for shade in [40, 110, 180] {
+            capture(&mut rec, 256, 256, &[shade, 90, 60, 255].repeat(256 * 256));
+        }
+        paint.lapse.timelapse.insert(id, rec);
+        paint.open_canvas_settings();
+        move |ui, gpu, rs| paint.ui(ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 })
+    });
+}
