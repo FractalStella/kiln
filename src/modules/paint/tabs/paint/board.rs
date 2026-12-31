@@ -356,6 +356,7 @@ impl Paint {
             | if self.opts.grid { canvas::F_GRID } else { 0 }
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
             | if self.view.flip_view { canvas::F_FLIP_X } else { 0 };
+        let flat = self.flat_on_board();
         for (n, (id, r)) in self.board.board_rects.clone().into_iter().enumerate() {
             if Some(id) == self.canvases.cur || !self.board_bounds(r).intersects(rect) {
                 continue;
@@ -364,7 +365,8 @@ impl Paint {
             let (centre, half) = (self.board_centre(r), r.size() * self.view.zoom * 0.5);
             let s = ERect::from_center_size(centre, half * 2.0);
             let Some(d) = self.canvases.docs.get_mut(&id) else { continue };
-            let (view, premul) = d.show(&gpu, self.opts.gpu_drawing);
+            let one = if flat.contains(&id) { d.show_flat(&gpu) } else { None };
+            let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
             let full = d.buf.full();
             let u = U {
                 canvas_origin: [s.min.x * ppp, s.min.y * ppp],

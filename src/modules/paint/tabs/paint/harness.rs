@@ -8,7 +8,13 @@ impl Paint {
             self.canvases.docs.insert(d.id, d);
         }
         if let Some(layers) = crate::dev_env("KILN_PAINT_SPEED").ok().and_then(|n| n.parse().ok()) {
-            self.speed_canvas(cx, layers);
+            let canvases = crate::dev_env("KILN_PAINT_CANVASES").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+            for _ in 0..canvases {
+                self.speed_canvas(cx, layers);
+                if canvases > 1 {
+                    self.busy_canvas(cx);
+                }
+            }
             return;
         }
         let id = self.add_tex(cx, "scenario_stone", 64, 64, {
@@ -115,6 +121,27 @@ impl Paint {
         self.canvases.docs.insert(id, doc);
         self.canvases.cur = Some(id);
         self.view.fit_pending = true;
+    }
+    /// The current canvas as it is after an hour's work: on the board beside the others, recording a timelapse, with 50
+    /// big strokes to undo.
+    fn busy_canvas(&mut self, cx: &mut TabCtx) {
+        let Some(id) = self.canvases.cur else { return };
+        let Some(d) = self.canvases.docs.get_mut(&id) else { return };
+        d.stack.track(true);
+        for n in 0..50 {
+            d.buf.begin();
+            d.buf.touch(Rect::new(n * 2, n * 25, 1800, 500));
+            d.buf.put(n, n, [200, 40, 40, 255]);
+            if d.buf.end() {
+                d.stack.wrote();
+            }
+        }
+        Self::publish(d, cx);
+        if !self.canvases.open.contains(&id) {
+            self.canvases.open.push(id);
+        }
+        self.board.board_on = true;
+        self.lapse.timelapse.entry(id).or_default().on = true;
     }
     pub(super) fn bench(&mut self, cx: &mut TabCtx) {
         let t0 = Instant::now();

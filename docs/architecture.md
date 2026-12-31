@@ -169,7 +169,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `audio/` | sound synthesis |
 | `lang/` | GDScript's checks and completion, the link to the Ember compiler, language servers |
 | `services/` | optional C# |
-| `platform/` | operating system and network: commands, git (`git`, `git_address`), GitHub (`github`, `github_login`), the accounts games are published with (`accounts`), the server of public boards (`shared_boards`), `steamcmd`, outside editors (`open_target`), secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
+| `platform/` | operating system and network: commands, git (`git`, `git_address`), GitHub (`github`, `github_login`), the accounts games are published with (`accounts`), the server of public boards (`shared_boards`), `steamcmd`, outside editors (`open_target`), how much memory the computer has (`memory`), secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree
