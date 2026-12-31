@@ -180,3 +180,36 @@ fn a_subgroup_dragged_whole_takes_its_frame_and_leaves_the_one_round_it() {
     assert_eq!(paint.rect_of_member(&outer, a).unwrap(), was, "the frame it can leave stays");
     assert_ne!(paint.rect_of_member(&inner, a).unwrap(), was, "its own follows it");
 }
+
+/// A canvas and nodes in a group, with a group inside it.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_groups() {
+    use super::super::links::CANVAS;
+    use crate::test_support::shots::{Driver, SIZES, dir, gpu};
+    use crate::ui::nodekit::group;
+    let (gpu, rs) = gpu();
+    for size in SIZES {
+        let Some(dir) = dir(size) else { return };
+        let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        paint.add_tex(&mut cx, "Line art", 300, 400, vec![255; 300 * 400 * 4]);
+        paint.board.board_on = true;
+        let [blur, tint, out] = [[450, 40], [450, 340], [820, 180]].map(|at| paint.joined.links.add_node(Kind::Note, at, 240));
+        let canvas = *paint.canvases.open.iter().next().expect("the canvas just added") | CANVAS;
+        let groups = &mut paint.joined.links.groups;
+        group(groups, &[blur, tint].into());
+        group(groups, &[blur, tint, canvas].into());
+        group(groups, &[out].into());
+        for (g, name) in groups.iter_mut().zip(["Effects", "Character", "Output"]) {
+            g.name = name.into();
+        }
+        let mut driver = Driver::themed(&rs, size);
+        let mut frame = |ui: &mut egui::Ui| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+        driver.run(4, vec![], &mut frame);
+        paint.fit_board();
+        let mut frame = |ui: &mut egui::Ui| paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+        driver.run(8, vec![], &mut frame);
+        driver.save(&dir.join("window_paint_groups.png"));
+    }
+}
