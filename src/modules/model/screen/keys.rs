@@ -563,6 +563,9 @@ pub const UV_MENUS: &[(&str, &[Line])] = &[
     ("UV", UV_MENU),
     ("Seams", &[Do("seam"), Do("not_seam")]),
 ];
+/// What the scene list offers for an object in the Texture area, where nothing is moved or shaped.
+pub const TEXTURE_OBJECT: &[Line] =
+    &[Do("duplicate"), Do("link_copy"), Do("own_mesh"), Gap, Do("rename"), Do("hide"), Do("hide_others"), Do("reveal"), Do("delete")];
 pub const TEXTURE_MENUS: &[(&str, &[Line])] = &[
     (
         "View",

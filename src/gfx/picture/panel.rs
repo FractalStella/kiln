@@ -1,7 +1,7 @@
 //! What every Layers panel shows of a picture's layers: how one mixes with those below it, and the small pictures of
 //! layers and masks.
 use super::buf::PixBuf;
-use super::layers::{self, Layer, Stack};
+use super::layers::{self, Layer, LayerKind, Stack};
 use super::ops;
 use crate::theme::size;
 use eframe::egui;
@@ -18,6 +18,16 @@ pub const MODE_GROUPS: [&[u8]; 6] =
 /// The blend mode as the panel names it: a folder that passes its contents through has none of its own.
 pub fn mode_shown(l: &Layer) -> &'static str {
     if l.passes_through() { "Pass through" } else { l.mode_name() }
+}
+
+/// Why paint tools, locks and pixel selection don't apply to a layer of this kind.
+pub fn paintless(kind: LayerKind) -> Option<&'static str> {
+    match kind {
+        LayerKind::Folder => Some("A folder has no pixels of its own"),
+        LayerKind::Correction => Some("A correction layer has no pixels of its own"),
+        LayerKind::Rulers => Some("A ruler layer has no pixels"),
+        _ => None,
+    }
 }
 
 /// The blend mode and the opacity of a layer; true when one of them changed.

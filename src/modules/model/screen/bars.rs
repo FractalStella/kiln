@@ -179,7 +179,7 @@ impl Modelling {
         let named = |label| if fold < NO_RIGHT_LABELS { label } else { "" };
         let looks = Look::PAINTED.map(|(look, glyph, label, tip)| (look, glyph, named(label), tip));
         kit::segmented_icons(ui, &mut self.view.look, &looks);
-        theme::icon_toggle(ui, &mut self.texture.shows_lines, "uv", "Lines of the UV map over the flat picture");
+        theme::icon_toggle(ui, &mut self.texture.shows_lines, "wire", "Lines of the UV map over the flat picture");
         let tip = keys::TEXTURE.tip("Paint both sides: a stroke shows mirrored on X of the selected object", "paint_mirror");
         theme::icon_toggle(ui, &mut self.texture.mirror, "mirror", &tip);
     }

@@ -44,7 +44,7 @@ const SHEETS: &str = "sheets";
 const LAYERS: &str = "layers";
 const BRUSH: &str = "brush";
 const PANELS: [(&str, PanelTab<'static>); 2] = [
-    (SCENE, PanelTab { glyph: "layers", name: "Scene", colour: theme::GROUP_2 }),
+    (SCENE, PanelTab { glyph: "cube", name: "Scene", colour: theme::GROUP_2 }),
     (PROPERTIES, PanelTab { glyph: "sliders", name: "Properties", colour: theme::GROUP_4 }),
 ];
 const HOST: Host<'static> =
@@ -345,7 +345,8 @@ impl Modelling {
                 ask = Some(Ask::Move { dragged: *dragged, under, before });
             }
         }
-        let list = super::keys::menus(Mode::Object).iter().find(|(name, _)| *name == "Object").map_or(&[][..], |(_, lines)| lines);
+        let of_object = || super::keys::menus(Mode::Object).iter().find(|(name, _)| *name == "Object");
+        let list = if self.is_texturing() { super::keys::TEXTURE_OBJECT } else { of_object().map_or(&[][..], |(_, lines)| lines) };
         if self.mode() == Mode::Object {
             menu::right_click(&row.row, |ui| self.lines(ui, list));
         }
@@ -401,6 +402,9 @@ impl Modelling {
 
     fn properties(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            if self.is_texturing() {
+                self.sheet_part(ui);
+            }
             let mut last = self.adjustable().cloned();
             let title = last.as_ref().map_or("Last action".to_owned(), |a| format!("Last action: {}", a.label()));
             kit::Fold::new(title).id_salt("modelling_last").default_open(true).show(ui, |ui| {

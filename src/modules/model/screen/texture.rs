@@ -558,7 +558,7 @@ impl Modelling {
             p.add(drawn.clone());
             self.texture.lines = Some((key, drawn));
         }
-        let name = self.work.doc().sheet(sheet).map(|s| format!("{}, {} x {}", s.name, s.size[0], s.size[1]));
+        let name = self.work.doc().sheet(sheet).map(|s| format!("{}, {} × {}", s.name, s.size[0], s.size[1]));
         super::view_text(&p, rect.min + vec2(theme::size::INSET, theme::size::GAP_M), &name.unwrap_or_default(), theme::TEXT);
         self.brush_ring(ui, &resp);
     }
@@ -610,9 +610,9 @@ impl Modelling {
         let [w, h] = sheet.size;
         // Laid out from the end.
         Some(vec![
-            ("Size", format!("{w} x {h}")),
+            ("Size", format!("{w} × {h}")),
             ("Layers", crate::util::text::pl(format!("{} layer(s)", stack.list.len()))),
-            ("Layer", format!("Layer {}", stack.list[stack.active].name)),
+            ("Layer", stack.list[stack.active].name.clone()),
         ])
     }
     pub(super) fn is_stroking(&self) -> bool {

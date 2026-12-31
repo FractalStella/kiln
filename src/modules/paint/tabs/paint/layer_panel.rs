@@ -1,8 +1,8 @@
-use super::actions::{MERGE_DOWN, with_keys};
+use super::actions::{MERGE_DOWN, NEW_LAYER, with_keys};
 use super::adjust::{Kind, Params};
 use super::wires::Origin;
 use super::{Doc, Paint, lasso, layers};
-use crate::gfx::picture::panel::{self, mode_shown};
+use crate::gfx::picture::panel::{self, mode_shown, paintless};
 use crate::theme::size;
 use eframe::egui;
 
@@ -10,6 +10,7 @@ mod clip;
 mod drag;
 mod menu;
 mod pages;
+pub(super) mod rename;
 use menu::{Menu, RowFacts, row_menu};
 pub(super) use pages::Under;
 
@@ -83,25 +84,15 @@ fn rename_id(uid: u32) -> egui::Id {
     egui::Id::unique(("paint_layer_name", uid))
 }
 
-/// The Delete key went down this frame, whoever took it since.
-pub(super) fn delete_pressed(ctx: &egui::Context) -> bool {
-    let is_delete = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Delete, pressed: true, .. });
-    ctx.input(|i| i.raw.events.iter().any(is_delete))
+/// The key `wanted` went down this frame, whoever took it since.
+pub(super) fn pressed(ctx: &egui::Context, wanted: egui::Key) -> bool {
+    let is_it = |e: &egui::Event| matches!(e, egui::Event::Key { key, pressed: true, .. } if *key == wanted);
+    ctx.input(|i| i.raw.events.iter().any(is_it))
 }
 
 /// Opens the name field in the row of the layer `uid`, the current one.
 pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
     ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));
-}
-
-/// Why paint tools, locks and pixel selection don't apply to a layer of this kind.
-fn paintless(kind: layers::LayerKind) -> Option<&'static str> {
-    match kind {
-        layers::LayerKind::Folder => Some("A folder has no pixels of its own"),
-        layers::LayerKind::Correction => Some("A correction layer has no pixels of its own"),
-        layers::LayerKind::Rulers => Some("A ruler layer has no pixels"),
-        _ => None,
-    }
 }
 
 /// Why a correction layer that is wired to a node has no settings of its own.
@@ -185,6 +176,9 @@ impl Paint {
             }
         }
         self.layer_actions(ui, d, &mut act);
+        if let Some(uid) = self.layer_list.rename_wanted.take() {
+            rename_layer(ui.ctx(), uid);
+        }
         let marks = self.picked(d);
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
         let list_h = ui.available_height().max(ROW_H);
@@ -623,7 +617,7 @@ impl Paint {
                 None => with_keys("Merge down into the layer below", &MERGE_DOWN),
             };
             let buttons: [(Act, bool, &str, String); 4] = [
-                (Act::Add, true, "plus", "New layer".into()),
+                (Act::Add, true, "plus", with_keys("New layer", &NEW_LAYER)),
                 (Act::AddFolder, true, "folder", "New folder".into()),
                 (Act::Duplicate, true, "duplicate", format!("Duplicate this {what}")),
                 (Act::Merge, merge.is_none(), "merge", merge_tip),

@@ -13,7 +13,7 @@ use crate::{
     },
     theme::{self, kit, size},
     ui::{
-        colour, menu,
+        menu,
         tree_list::{Part, Row},
     },
 };
@@ -24,7 +24,7 @@ const PREVIEW: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
 const PREVIEW_PIXELS: usize = PREVIEW as usize * 2;
 /// The sample of the brush.
 const SAMPLE: [usize; 2] = [280, 48];
-const SAMPLE_WIDTH: f32 = 24.0;
+const SAMPLE_WIDTH: f32 = 14.0;
 
 /// What a button or a row of the Layers panel does.
 #[derive(Clone, Copy, PartialEq)]
@@ -85,7 +85,7 @@ impl Ask {
 impl Modelling {
     pub(in super::super) fn layers_panel(&mut self, ui: &mut egui::Ui) {
         let Some(sheet) = self.sheet() else {
-            docks::note(ui, "The layers of a sheet show here");
+            docks::note(ui, "No sheet yet: New sheet in the Sheets panel makes one, and its layers show here");
             return;
         };
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
@@ -98,10 +98,19 @@ impl Modelling {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
                 let clip = "Clip to the layer below: only shows where the one below has paint";
                 has_new_mix |= theme::icon_toggle(ui, &mut l.clipped, "clip", clip).changed();
+                // Greyed, not gone, so the row stays put.
+                let why = panel::paintless(l.kind());
+                let mut lock = |ui: &mut egui::Ui, on: &mut bool, icon: &str, tip: &str| {
+                    has_new_mix |= match why {
+                        Some(why) => theme::icon_btn_if(ui, false, icon, why),
+                        None => theme::icon_toggle(ui, on, icon, tip),
+                    }
+                    .changed();
+                };
                 let alpha = "Alpha lock: paint only where this layer already has paint";
-                has_new_mix |= theme::icon_toggle(ui, &mut l.keep_alpha, "lock", alpha).changed();
+                lock(ui, &mut l.keep_alpha, "lock", alpha);
                 let pixels = "Lock pixels: no paint tool or fill changes this layer";
-                has_new_mix |= theme::icon_toggle(ui, &mut l.lock_pixels, "pixels", pixels).changed();
+                lock(ui, &mut l.lock_pixels, "pixels", pixels);
             });
             layer_buttons(ui, painting, &mut ask);
         });
@@ -174,12 +183,12 @@ impl Modelling {
                         });
                     });
                     let vals = &mut t.brushes[at].vals;
-                    for (label, id, range, help) in [
-                        ("Size", key::SIZE, WIDTHS, "On the screen: come closer for finer strokes"),
-                        ("Opacity", key::OPACITY, 0.0..=100.0, "The most one stroke covers, in percent"),
+                    for (label, id, range, unit, help) in [
+                        ("Size", key::SIZE, WIDTHS, " px", "On the screen: come closer for finer strokes"),
+                        ("Opacity", key::OPACITY, 0.0..=100.0, " %", "The most one stroke covers"),
                     ] {
                         let (was, mut now) = (vals.num(id), vals.num(id));
-                        kit::slider_row(ui, label, help, false, theme::slider(&mut now, range).max_decimals(0));
+                        kit::slider_row(ui, label, help, false, theme::slider(&mut now, range).max_decimals(0).suffix(unit));
                         if now != was {
                             vals.set(id, now);
                         }
@@ -194,15 +203,12 @@ impl Modelling {
                 theme::section_title(ui, title);
                 theme::enabled_group(ui, t.does != Does::Pick, "Pick colour lays nothing down", |ui| {
                     let shows_value = t.does != Does::Erase;
-                    ui.horizontal(|ui| {
-                        ui.add(kit::Checkbox::new(&mut t.lays_colour, "Colour"));
-                        if shows_value {
-                            colour::button(ui, &mut t.colour).on_hover_text("The colour the brush paints with");
-                        }
-                    });
+                    let tick = |ui: &mut egui::Ui, on: &mut bool, name| theme::named(ui.add(kit::Checkbox::without_text(on)), name);
+                    let help = "The first of the two colours beside the tools";
+                    kit::prop_row(ui, "Colour", help, |ui| tick(ui, &mut t.lays_colour, "Colour"));
                     for (map, lays) in Map::ALL.into_iter().zip(&mut t.lays) {
-                        ui.horizontal(|ui| {
-                            ui.add(kit::Checkbox::new(&mut lays.on, map.name())).on_hover_text(map_tip(map));
+                        kit::prop_row(ui, map.name(), map_tip(map), |ui| {
+                            tick(ui, &mut lays.on, map.name());
                             if shows_value {
                                 let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
                                 ui.painter().rect_filled(rect, theme::SPACE_XS, map_ink(lays.value));
@@ -235,6 +241,7 @@ fn layer_buttons(ui: &mut egui::Ui, painting: &Painting, ask: &mut Option<Ask>) 
     let stack = &painting.stack;
     theme::footer(ui, |ui| {
         let merge = stack.merge_down_why_not(stack.active).or_else(|| painting.merge_why_not());
+        let (can_up, can_down) = (stack.shift_target(true).is_some(), stack.shift_target(false).is_some());
         let is_masked = stack.list[stack.active].masked();
         for (what, on, icon, tip) in [
             (Ask::Add, true, "plus", keys::TEXTURE.tip("New layer", "add_layer")),
@@ -242,8 +249,8 @@ fn layer_buttons(ui: &mut egui::Ui, painting: &Painting, ask: &mut Option<Ask>) 
             (Ask::Duplicate, true, "duplicate", "Duplicate this layer".into()),
             (Ask::Merge, merge.is_none(), "merge", merge.map_or("Merge down into the layer below".into(), |why| format!("Merge: {why}"))),
             (Ask::AddMask, !is_masked, "mask", if is_masked { "Add mask: this layer has one" } else { "Add a layer mask" }.into()),
-            (Ask::Up, stack.shift_target(true).is_some(), "up", "Move this layer up".into()),
-            (Ask::Down, stack.shift_target(false).is_some(), "down", "Move this layer down".into()),
+            (Ask::Up, can_up, "up", if can_up { "Move this layer up" } else { "Move up: already at the top" }.into()),
+            (Ask::Down, can_down, "down", if can_down { "Move this layer down" } else { "Move down: already at the bottom" }.into()),
         ] {
             if theme::icon_btn_if(ui, on, icon, &tip).clicked() {
                 *ask = Some(what);
@@ -326,7 +333,7 @@ impl LayerRow {
                 }
                 if !self.maps.is_empty() {
                     let names: Vec<_> = self.maps.iter().map(|m| m.name().to_lowercase()).collect();
-                    marks.push(("layers", format!("Has {} too", names.join(", "))));
+                    marks.push(("swatches", format!("Has {} too", names.join(", "))));
                 }
                 for (glyph, tip) in marks {
                     let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());

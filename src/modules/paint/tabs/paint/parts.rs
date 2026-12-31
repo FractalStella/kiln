@@ -213,6 +213,10 @@ pub(super) struct LayerList {
     pub(super) under: Option<layer_panel::Under>,
     /// Delete was pressed over the panel: it takes the layer away when it is next drawn.
     pub(super) delete_wanted: bool,
+    /// The layer whose name field opens when the panel is next drawn (F2).
+    pub(super) rename_wanted: Option<u32>,
+    /// What the previews of the batch rename window stand on.
+    pub(super) rename_backdrop: layer_panel::rename::Backdrop,
 }
 
 /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
@@ -227,6 +231,8 @@ pub(super) struct Canvases {
     pub(super) open: Vec<u32>,
     /// Canvases made here and never drawn on, and those whose tab was just closed, with its place (blanks.rs).
     pub(super) fresh: std::collections::BTreeSet<u32>,
+    /// The shared textures that are this file's canvases: others belong to other files or modules.
+    pub(super) own: std::collections::BTreeSet<u32>,
     pub(super) closed: Vec<(u32, usize)>,
     /// Whether each canvas is blank, and the state of its layers when that was looked at.
     pub(super) looked: std::cell::RefCell<HashMap<u32, (u64, bool)>>,

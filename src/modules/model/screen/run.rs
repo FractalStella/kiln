@@ -318,9 +318,12 @@ impl Modelling {
     }
     /// The row of one action.
     pub(super) fn line(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
-        let list = if self.is_texturing() { Some(&keys::TEXTURE) } else { keys::list_of(self.mode(), id) };
-        let Some(list) = list else { return false };
-        let is_chosen = menu::item(ui, icon(id), &list.row(keys::label(list, id), id)).clicked();
+        let own = Some(&keys::TEXTURE).filter(|list| self.is_texturing() && list.find(id).is_some());
+        let Some(list) = own.or_else(|| keys::list_of(self.mode(), id)) else { return false };
+        let label = keys::label(list, id);
+        // What the Texture area only lends has no key there.
+        let row = if self.is_texturing() && own.is_none() { label.to_owned() } else { list.row(label, id) };
+        let is_chosen = menu::item(ui, icon(id), &row).clicked();
         if is_chosen {
             self.run_named(id);
             ui.close();

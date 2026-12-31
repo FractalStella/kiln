@@ -299,6 +299,7 @@ impl Modelling {
         if !self.is_stroking() {
             self.view.cube(ui);
         }
+        self.view_words(&ui.painter_at(resp.rect), resp.rect);
         self.brush_ring(ui, resp);
     }
     /// Clicks and drags with nothing held.
@@ -665,11 +666,15 @@ impl Modelling {
             }
             _ => {}
         }
+        self.view_words(&p, rect);
+    }
+    /// How the scene is seen, and the active object, in the corner of the view.
+    pub(super) fn view_words(&self, p: &egui::Painter, rect: egui::Rect) {
         let left = pos2(rect.left() + theme::size::INSET, rect.top() + theme::size::GAP_M);
         let isolated = if self.work.selection().is_isolated() { "   Isolated" } else { "" };
-        view_text(&p, left, &format!("{}{isolated}", self.view.mode_words()), theme::TEXT);
+        view_text(p, left, &format!("{}{isolated}", self.view.mode_words()), theme::TEXT);
         let name = self.work.selection().active().and_then(|id| self.work.doc().object(id)).map_or("", |o| o.name.as_str());
-        view_text(&p, left + egui::vec2(0.0, theme::size::ROW * WORDS_STEP), name, theme::TEXT_SECONDARY);
+        view_text(p, left + egui::vec2(0.0, theme::size::ROW * WORDS_STEP), name, theme::TEXT_SECONDARY);
     }
 
     /// What is going on now, for the bottom line; None when nothing is.

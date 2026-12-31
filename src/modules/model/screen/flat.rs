@@ -276,17 +276,20 @@ impl Modelling {
         let grip = Rect::from_center_size(pos2(at, rect.center().y), vec2(GRIP, rect.height()));
         let left = Rect::from_min_max(rect.min, pos2(at - SEAM / 2.0, rect.bottom()));
         let right = Rect::from_min_max(pos2(at + SEAM / 2.0, rect.top()), rect.max);
-        if self.area == Area::Texture {
-            self.flat_picture(ui, left)
+        // The model is what is painted, so it comes first there.
+        let model = if self.area == Area::Texture {
+            self.flat_picture(ui, right);
+            left
         } else {
-            self.flat_view(ui, left)
-        }
+            self.flat_view(ui, left);
+            right
+        };
         let resp = ui.interact(grip, ui.scope_id().with("modelling_views"), Sense::drag());
         let resp = kit::name(ui, resp, "The line between the two views").on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
         if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
             self.flat.share = ((p.x - rect.left()) / rect.width().max(1.0)).clamp(SHARES[0], SHARES[1]);
         }
-        right
+        model
     }
     fn flat_view(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let ctx = ui.ctx().clone();

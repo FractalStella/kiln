@@ -172,6 +172,7 @@ impl Paint {
             kit: Some(self.kit.clone()),
             open: self.canvases.open.clone(),
             fresh: self.canvases.fresh.clone(),
+            canvases: Some(self.canvases.own.clone()),
             was_at: self.canvases.was_at.clone(),
             used: self.canvases.used.clone(),
             trash: self.trash_list(),
@@ -314,6 +315,8 @@ enum Dialog {
         id: u32,
         name: String,
     },
+    /// Several layers at once (`layer_panel/rename.rs`).
+    RenameLayers(Box<layer_panel::rename::Form>),
     Delete {
         id: u32,
     },
@@ -356,6 +359,8 @@ struct Saved {
     open: Vec<u32>,
     /// Canvases made here and never drawn on (blanks.rs).
     fresh: std::collections::BTreeSet<u32>,
+    /// The file's canvases; None in a file saved before this was kept, whose pictures are all taken.
+    canvases: Option<std::collections::BTreeSet<u32>>,
     /// Where those put away lay on the board, when each was last in front, and the deleted ones (trash.rs).
     was_at: std::collections::BTreeMap<u32, [i32; 2]>,
     used: std::collections::BTreeMap<u32, i64>,
@@ -392,6 +397,7 @@ impl Default for Saved {
             kit: None,
             open: vec![],
             fresh: Default::default(),
+            canvases: None,
             was_at: Default::default(),
             used: Default::default(),
             trash: Default::default(),
@@ -607,8 +613,6 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        // Not while a pinned brush waits for keys: F2 is then one of them.
-        let rename = self.brushes.pin_recording.is_none() && crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
@@ -625,10 +629,6 @@ impl Tab for Paint {
         if let Some(id) = self.canvases.cur {
             self.canvases.used.insert(id, crate::util::time::unix_now());
         }
-        if rename && let Some(d) = &doc {
-            self.show_panel("layers");
-            layer_panel::rename_layer(&ctx, d.stack.list[d.stack.active].uid);
-        }
         self.sym_load(doc.as_ref());
         self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
@@ -636,8 +636,14 @@ impl Tab for Paint {
         self.refresh_nodes(&ctx, cx);
         self.xform_check(doc.as_mut());
         // Only the key itself means the layer or the node: from the palette or Quick access the action erases, wherever the pointer is.
-        if !layer_panel::delete_pressed(&ctx) {
-            (self.layer_list.under_pointer, self.joined.under_pointer) = (false, None);
+        // The same for Ctrl+G, which groups layers over the Layers panel.
+        let delete = layer_panel::pressed(&ctx, egui::Key::Delete);
+        let group = crate::ui::keymap::keys(actions::TAB, &actions::GROUP_NODES);
+        if !delete {
+            self.joined.under_pointer = None;
+        }
+        if !delete && !group.is_some_and(|k| layer_panel::pressed(&ctx, k.logical_key)) {
+            self.layer_list.under_pointer = false;
         }
         self.run_queued(doc.as_mut());
         self.run_pinned(&ctx, doc.as_mut());
@@ -762,12 +768,6 @@ impl Tab for Paint {
         }
     }
     fn started_new(&mut self, cx: &mut TabCtx) {
-        if !cx.shared.textures.is_empty() {
-            crate::modules::notify(
-                crate::modules::Level::Info,
-                "The canvases stay open: another open module uses them. Close it first for an empty file",
-            );
-        }
         self.new_dialog(cx);
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
@@ -826,6 +826,9 @@ impl Tab for Paint {
         let mut saved = self.saved();
         // What another module may hold by now is not known any more once the file is opened again.
         saved.fresh.retain(|id| !cx.shared.seen_elsewhere(*id));
+        if let Some(own) = &mut saved.canvases {
+            own.retain(|id| cx.shared.texture(*id).is_some() || self.canvases.trash.contains_key(id));
+        }
         let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank);
         let mut anims: Vec<serde_json::Value> = self
             .canvases
@@ -854,6 +857,7 @@ impl Tab for Paint {
         self.canvases.loads = Default::default();
         self.canvases.imports.clear();
         self.load_timelapse(e);
+        self.canvases.own = cx.shared.opened.iter().copied().collect();
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;
@@ -887,6 +891,9 @@ impl Tab for Paint {
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.canvases.open = s.open;
             self.canvases.fresh = s.fresh;
+            if let Some(own) = s.canvases {
+                self.canvases.own = own;
+            }
             self.canvases.was_at = s.was_at;
             self.canvases.used = s.used;
             trash = s.trash;
@@ -910,6 +917,9 @@ impl Tab for Paint {
         self.load_trash(trash, e, cx);
         // What was logged before this file came is about other canvases: a reset in it would empty what was just read.
         self.ev_cursor = cx.shared.cursor();
+    }
+    fn own_textures(&self) -> Option<&std::collections::BTreeSet<u32>> {
+        Some(&self.canvases.own)
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);

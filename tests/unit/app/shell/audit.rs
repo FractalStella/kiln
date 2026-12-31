@@ -526,7 +526,8 @@ fn opening_a_second_file_keeps_its_own_pictures() {
     let mut make = |app: &mut Shell, colour: u8, name: &str| -> std::path::PathBuf {
         app.reset_scope();
         app.shared.reset();
-        app.shared.add_texture(name, 4, 4, vec![colour; 64]);
+        let id = app.shared.add_texture(name, 4, 4, vec![colour; 64]);
+        app.shared.request_focus(id);
         app.shared.sync_events();
         app.project_path = None;
         for _ in 0..3 {
@@ -556,7 +557,12 @@ fn opening_a_second_file_keeps_its_own_pictures() {
     // Back to the first, for the other module to keep it beside the second.
     assert!(app.open_project(&first, true));
     let before = app.current_fp(true);
-    app.shared.add_texture("new", 4, 4, vec![9; 64]);
+    let id = app.shared.add_texture("other", 4, 4, vec![8; 64]);
+    assert_eq!(app.current_fp(true), before, "another module's picture is no work of this file");
+    app.shared.remove_texture(id);
+    let id = app.shared.add_texture("new", 4, 4, vec![9; 64]);
+    app.shared.request_focus(id);
+    let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| app.ui(ui, &mut frame));
     assert_ne!(app.current_fp(true), before, "an added texture must count as unsaved work");
     app.open.push(suite::module("model").unwrap());
     assert!(app.open_project(&second, true), "the second file did not open beside another module");
@@ -570,8 +576,34 @@ fn opening_a_second_file_keeps_its_own_pictures() {
     numbers.sort_unstable();
     numbers.dedup();
     assert_eq!(numbers.len(), app.shared.textures.len(), "two pictures share a number");
+    // What stays for the other module is no canvas of this file.
+    app.quiet_save = true;
+    assert!(app.save_to(second.clone()));
+    let saved = crate::project::pack::load(&second).expect("the saved file").entries;
+    let list: serde_json::Value = serde_json::from_slice(&saved["shared.json"]).expect("its textures");
+    assert_eq!(list["textures"].as_array().map(Vec::len), Some(1), "the save took the other file's canvas");
     assert_eq!(app.project_path.as_deref(), Some(second.as_path()));
     let _ = std::fs::remove_dir_all(dir);
+}
+#[test]
+fn an_autosave_keeps_the_canvases_of_a_second_paint() {
+    let (ctx, _rs, mut app, mut frame) = setup();
+    let paint = suite::module("paint").unwrap();
+    let input =
+        egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), ..Default::default() };
+    app.switch_to(Some(paint));
+    for (colour, name) in [(40u8, "grass"), (200, "stone")] {
+        if name == "stone" {
+            app.new_instance(paint);
+        }
+        let id = app.shared.add_texture(name, 4, 4, vec![colour; 64]);
+        app.shared.request_focus(id);
+        for _ in 0..3 {
+            let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| app.ui(ui, &mut frame));
+        }
+    }
+    let (_, pictures, _) = app.autosave_entries();
+    assert_eq!(pictures.len(), 2, "a canvas is missing from the autosave");
 }
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]

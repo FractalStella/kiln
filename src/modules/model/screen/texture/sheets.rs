@@ -13,11 +13,6 @@ use eframe::egui;
 /// The sides a new sheet can have, in pixels.
 const SIDES: [u32; 5] = [256, 512, 1024, 2048, 4096];
 
-enum Ask {
-    Pick(Id),
-    Rename(Id, String),
-}
-
 impl Modelling {
     /// Gives the material picked on the selected object a sheet, and the object a material when it has none.
     pub(in super::super) fn new_sheet(&mut self) {
@@ -57,17 +52,18 @@ impl Modelling {
 
     pub(in super::super) fn sheets_panel(&mut self, ui: &mut egui::Ui) {
         egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if theme::btn(ui, "New sheet").on_hover_text("For the material of the selected object").clicked() {
-                    self.new_sheet();
+            if theme::btn(ui, "New sheet").on_hover_text("For the material of the selected object").clicked() {
+                self.new_sheet();
+            }
+            let side = &mut self.texture.side;
+            let shown = |n: u32| format!("{n} × {n} px");
+            let now = shown(*side);
+            let field = menu::field(ui, &now, |ui| {
+                for n in SIDES {
+                    _ = menu::value(ui, side, n, &shown(n));
                 }
-                let side = &mut self.texture.side;
-                menu::field(ui, &format!("{side} px"), |ui| {
-                    for n in SIDES {
-                        _ = menu::value(ui, side, n, &format!("{n} x {n} pixels"));
-                    }
-                });
             });
+            field.on_hover_text("How large a new sheet is");
             ui.add_space(size::GAP_S);
             let now = self.sheet();
             let sheets: Vec<Sheet> = self.work.doc().sheets().to_vec();
@@ -90,36 +86,32 @@ impl Modelling {
                             }
                         });
                     if row.row.clicked() {
-                        ask = Some(Ask::Pick(s.id));
+                        ask = Some(s.id);
                     }
                 }
-                self.sheet_settings(ui, sheets.iter().find(|s| Some(s.id) == now), &mut ask);
             });
-            match ask {
-                Some(Ask::Pick(id)) => {
-                    self.give_up();
-                    self.texture.sheet = Some(id);
-                }
-                Some(Ask::Rename(id, name)) => self.change_field("Rename a sheet", |state| {
-                    if let Some(s) = state.doc.sheet_mut(id) {
-                        s.name = name;
-                    }
-                }),
-                None => {}
+            if let Some(id) = ask {
+                self.give_up();
+                self.texture.sheet = Some(id);
             }
         });
     }
-    /// What shows where nothing is painted, and how deep the bumps are.
-    fn sheet_settings(&mut self, ui: &mut egui::Ui, sheet: Option<&Sheet>, ask: &mut Option<Ask>) {
-        let Some(was) = sheet else { return };
+    /// The Sheet part of the properties: its name, what shows where nothing is painted, and how deep the bumps are.
+    pub(in super::super) fn sheet_part(&mut self, ui: &mut egui::Ui) {
+        let Some(was) = self.sheet().and_then(|id| self.work.doc().sheet(id)).cloned() else { return };
+        kit::Fold::new("Sheet").id_salt("modelling_sheet").default_open(true).show(ui, |ui| self.sheet_settings(ui, &was));
+    }
+    fn sheet_settings(&mut self, ui: &mut egui::Ui, was: &Sheet) {
         let mut new = was.clone();
-        ui.add_space(size::GAP_M);
         kit::prop_row(ui, "Name", "", |ui| ui.add(kit::TextEdit::singleline(&mut new.name)));
         if new.name != was.name {
-            *ask = Some(Ask::Rename(was.id, new.name.clone()));
-            return;
+            return self.change_field("Rename a sheet", |state| {
+                if let Some(s) = state.doc.sheet_mut(new.id) {
+                    s.name = new.name;
+                }
+            });
         }
-        kit::prop_row(ui, "Under it", "The colour where nothing is painted", |ui| {
+        kit::prop_row(ui, "Base colour", "The colour where nothing is painted", |ui| {
             crate::ui::colour::button(ui, &mut new.colour);
         });
         for (label, value, most, help) in [
