@@ -83,7 +83,6 @@ impl Paint {
             },
             tile_off: (0, 0),
             pen: parts::Pen {
-                pen_seen: false,
                 pen_at: None,
                 pressure: None,
                 pen_pressure: true,

@@ -121,8 +121,11 @@ impl Paint {
         for node in self.joined.links.nodes.iter().filter(|n| self.collapsed_group(n.id).is_none()) {
             self.place_node_dots(node, &mut dots);
         }
-        for g in self.joined.links.groups.iter().filter(|g| g.collapsed) {
-            self.place_box_dots(g, &mut dots);
+        let groups = &self.joined.links.groups;
+        for (k, g) in groups.iter().enumerate().filter(|(_, g)| g.collapsed) {
+            if !crate::ui::nodekit::hidden(groups, k) {
+                self.place_box_dots(g, &mut dots);
+            }
         }
         self.joined.dots = dots;
     }
