@@ -123,8 +123,8 @@ const ROWS: &[Row] = &[
         }
     }),
     ("Night scene", "fxlayer", "Blue shadows, glowing lights", "day for night moonlight dark", |m| {
-        let dark = m.correct(adjust::Kind::HueSat, [0, 0], |p| p.hsbc = [0.0, -35.0, -30.0, 10.0]);
-        let blue = m.correct(adjust::Kind::Balance, [1, 0], |p| p.balance = [[-20.0, -5.0, 45.0], [-15.0, 0.0, 30.0], [0.0, 0.0, 10.0]]);
+        let dark = m.correct(adjust::Kind::HueSat, [0, 0], |p| p.hsbc = [0.0, -30.0, -12.0, -10.0]);
+        let blue = m.correct(adjust::Kind::Balance, [1, 0], |p| p.balance = [[-10.0, -3.0, 22.0], [-12.0, 0.0, 22.0], [0.0, 0.0, 8.0]]);
         let glow = m.filter(adjust::Kind::Glow, [2, 0], |p| p.glow = [24.0, 70.0, 55.0]);
         let corners = m.filter(adjust::Kind::Vignette, [3, 0], |p| p.vignette = [55.0, 60.0]);
         m.chain(&[dark, blue, glow, corners]);
@@ -153,7 +153,7 @@ const ROWS: &[Row] = &[
         m.feed(soft, 0);
     }),
     ("Comic print", "effect", "Few colours under ink dots", "halftone pop art manga retro print", |m| {
-        let few = m.correct(adjust::Kind::Posterize, [0, 0], |p| p.steps = 4);
+        let few = m.correct(adjust::Kind::Posterize, [0, 0], |p| p.steps = 6);
         let dots = m.filter(adjust::Kind::Halftone, [0, 1], |p| {
             p.halftone = Halftone { cell: 7.0, ink: ToneInk::Mono, ..Halftone::default() };
         });
