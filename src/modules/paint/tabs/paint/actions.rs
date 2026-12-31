@@ -42,7 +42,7 @@ pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").ke
 pub(super) const RESIZE: Action = Action::new("brush_resize", "Resize brush: hold and move the pointer").held(Key::Q);
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
 pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
-pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked nodes").keys(M::COMMAND, Key::G);
+pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked").keys(M::COMMAND, Key::G);
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 /// Alt+Backspace too, as in other painting apps.
 pub(super) const FILL: Action =

@@ -152,6 +152,8 @@ pub struct Opt {
 pub struct Group {
     pub name: String,
     pub members: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<u8>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
