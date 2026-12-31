@@ -185,7 +185,7 @@ impl Shell {
         let has_file = !m.ext.is_empty();
         let words = file_words(self.project_path.as_deref(), has_file, self.dirty_shown);
         if quiet_place(ui, width, &words).is_some_and(|r| r.clicked()) && !busy {
-            self.save_project(ctx, false);
+            self.save_pressed(ctx);
         }
     }
 
