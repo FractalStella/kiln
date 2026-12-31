@@ -752,7 +752,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
         }
     }
     view.drawn = (drawn, wires_drawn);
-    if let Some(r) = g.playing().and_then(rect_of) {
+    if let Some(r) = g.playing().and_then(|id| place.get(&id).copied()) {
         draw_playing(ui, r, if names { 1.0 / scale } else { 1.0 });
     }
     if let Some((to, input)) = unplug {
