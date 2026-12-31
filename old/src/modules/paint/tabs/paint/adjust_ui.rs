@@ -4,9 +4,8 @@
 //! and takes paint: a stroke goes on the layer without the preview, which is then made again from the new picture. The
 //! preview stays out of the shared texture until Apply.
 use super::adjust::{self, ADJUSTMENTS, FILTERS, Kind};
+use super::adjust_form::{Picture, form};
 use super::*;
-use crate::ui::curve::CurveView;
-use crate::ui::gradient;
 
 pub(super) struct Live {
     pub kind: Kind,
@@ -28,13 +27,6 @@ pub(super) struct Live {
     pub act: Option<bool>,
 }
 
-/// The Levels, Threshold and Curves pictures.
-const GRAPH_H: f32 = 96.0;
-const CURVE_SIDE: f32 = 220.0;
-/// Levels' Auto leaves out this share of the darkest and of the lightest pixels, so a few stray ones do not hold the
-/// stretch back.
-const AUTO_CLIP: f32 = 0.001;
-
 impl Paint {
     /// The Image menu: the adjustments, then what changes the whole canvas.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
@@ -53,8 +45,11 @@ impl Paint {
                 }
             }
             ui.separator();
-            if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
-                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
+            if crate::ui::menu::item(ui, "gear", "Canvas settings…")
+                .on_hover_text("Name, size, Resize and timelapse of this canvas")
+                .clicked()
+            {
+                self.open_canvas_settings();
                 ui.close();
             }
             if crate::ui::menu::item(ui, "crop", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {
@@ -147,10 +142,7 @@ impl Paint {
         if crate::ui::menu::item(ui, "invert", "Invert colours").on_hover_text("Swap every colour for its opposite").clicked()
             && !self.refuse(d, layers::Edit::Filter)
         {
-            self.filter(d, false, |mut i| {
-                ops::invert(&mut i);
-                i
-            });
+            self.filter(d, false, |i| adjust::run(Kind::Invert, &adjust::Params::default(), i, 0, [0, 0]));
             ui.close();
         }
         if crate::ui::menu::item(ui, "rows", "15-bit colour")
@@ -215,6 +207,9 @@ impl Paint {
         let area = if kind.whole() { doc.buf.full() } else { self.pick.sel.unwrap_or(doc.buf.full()) }.clip(doc.buf.w, doc.buf.h);
         if area.is_empty() {
             return;
+        }
+        if kind.starts_neutral() {
+            self.adjust.reset(kind);
         }
         let before = doc.buf.crop(area);
         let hist = [0, 1, 2, 3].map(|c| adjust::histogram(&before, c));
@@ -382,239 +377,12 @@ impl Paint {
     }
 
     pub(super) fn adjust_body(&mut self, ui: &mut egui::Ui, kind: Kind) {
-        use crate::theme::BarSlider;
-        let tint = kind_tint(kind);
-        let hist = self.live.as_ref().map(|l| l.hist).unwrap_or([[0; 256]; 4]);
-        let (w, h) = self.live.as_ref().map_or((1.0, 1.0), |l| (l.area.w as f32, l.area.h as f32));
-        let brush = [self.col.c2, self.col.c1];
-        let p = &mut self.adjust;
-        let channels = [(0usize, "RGB", "All channels"), (1, "R", "Red"), (2, "G", "Green"), (3, "B", "Blue")];
-        match kind {
-            Kind::Levels => {
-                ui.horizontal(|ui| {
-                    crate::theme::segmented(ui, &mut p.channel, &channels);
-                    if crate::theme::btn_icon(ui, "sparkle", "Auto")
-                        .on_hover_text("Set the black and white points from the picture, so its tones fill the whole range")
-                        .clicked()
-                        && let Some((lo, hi)) = adjust::auto_levels(&hist[p.channel], AUTO_CLIP)
-                    {
-                        let l = &mut p.levels[p.channel];
-                        (l[0], l[1], l[2]) = (lo, 1.0, hi);
-                    }
-                });
-                let l = &mut p.levels[p.channel];
-                histogram_picture(ui, &hist[p.channel], &[l[0], gamma_point(l), l[2]]);
-                let [lo, g, hi, olo, ohi] = l;
-                ui.add(BarSlider::new(lo, 0.0..=254.0, "In black").icon("filter", tint).in_row());
-                ui.add(BarSlider::new(g, 0.1..=9.99, "Middle").icon("filter", tint).decimals(2).logarithmic().in_row());
-                ui.add(BarSlider::new(hi, 1.0..=255.0, "In white").icon("filter", tint).in_row());
-                ui.add(BarSlider::new(olo, 0.0..=255.0, "Out black").icon("light", tint).in_row());
-                ui.add(BarSlider::new(ohi, 0.0..=255.0, "Out white").icon("light", tint).in_row());
-                if *hi <= *lo {
-                    *hi = *lo + 1.0;
-                }
-            }
-            Kind::Curves => {
-                crate::theme::segmented(ui, &mut p.channel, &channels);
-                ui.horizontal_wrapped(|ui| {
-                    for (name, icon, tip, points) in adjust::CURVE_PRESETS {
-                        if crate::theme::icon_text_button(ui, icon, "", p.curves[p.channel] == points, &format!("{name}: {tip}")).clicked()
-                        {
-                            p.curves[p.channel] = points.to_vec();
-                        }
-                    }
-                });
-                let pts = &mut p.curves[p.channel];
-                let line: Vec<[f32; 2]> = adjust::curve_lut(pts).iter().enumerate().map(|(x, y)| [x as f32, *y as f32]).collect();
-                let (_, edit) = CurveView::new(0.0..=255.0, 0.0..=255.0, &line, CURVE_SIDE)
-                    .square(CURVE_SIDE)
-                    .points(pts)
-                    .keep_ends()
-                    .histogram(&hist[p.channel])
-                    .diagonal()
-                    .colour(channel_colour(p.channel))
-                    .show(ui);
-                if let Some(edit) = edit {
-                    crate::ui::curve::apply(pts, edit);
-                }
-            }
-            Kind::HueSat => {
-                let tip = "Colorize: every pixel takes the one hue and saturation, keeping how light it is (a tinted picture)";
-                if crate::theme::icon_text_button(ui, "paint", "Colorize", p.colorize, tip).clicked() {
-                    p.colorize = !p.colorize;
-                }
-                let hue_tip = if p.colorize { "The one hue every colour takes" } else { "Turn every colour round the wheel" };
-                for (i, (l, icon, tip, lo, hi, suffix)) in [
-                    ("Hue", "sparkle", hue_tip, -180.0, 180.0, "°"),
-                    ("Saturation", "fog", "How vivid the colours are", -100.0, 100.0, ""),
-                    ("Brightness", "light", "Lighter or darker", -100.0, 100.0, ""),
-                    ("Contrast", "mask", "Pull light and dark apart", -100.0, 100.0, ""),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    ui.add(BarSlider::new(&mut p.hsbc[i], lo..=hi, l).icon(icon, tint).suffix(suffix).in_row()).on_hover_text(tip);
-                }
-            }
-            Kind::Balance => {
-                crate::theme::segmented(
-                    ui,
-                    &mut p.tone,
-                    &[(0usize, "Shadows", "The dark tones"), (1, "Middle", "The middle tones"), (2, "Highlights", "The light tones")],
-                );
-                let b = &mut p.balance[p.tone];
-                ui.add(BarSlider::new(&mut b[0], -100.0..=100.0, "Cyan to red").icon("blend", crate::theme::GROUP_1).in_row());
-                ui.add(BarSlider::new(&mut b[1], -100.0..=100.0, "Magenta to green").icon("blend", crate::theme::GROUP_4).in_row());
-                ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6).in_row());
-                crate::theme::kit::switch(ui, &mut p.balance_luma, "Preserve luminosity", "")
-                    .on_hover_text("Keep each pixel as light as it was, so only its colour moves");
-            }
-            Kind::GradientMap => {
-                let view = gradient::Editor { stops: &p.gmap, preview: None, min: 2, ordered: false };
-                if let Some(edit) = gradient::editor(ui, egui::Id::unique("paint_gradient_map"), &view) {
-                    gradient::apply(&mut p.gmap, edit);
-                }
-                for s in p.gmap.iter_mut() {
-                    s.col[3] = 255;
-                }
-                ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, "Brush colours")
-                        .on_hover_text("Dark from the second colour, light from the brush colour")
-                        .clicked()
-                    {
-                        p.gmap = gradient::two(brush[0], brush[1]);
-                    }
-                });
-                gradient::preset_row(ui, &mut p.gmap);
-            }
-            Kind::Threshold => {
-                histogram_picture(ui, &hist[0], &[p.threshold]);
-                ui.add(BarSlider::new(&mut p.threshold, 1.0..=255.0, "Level").icon("mask", tint).in_row());
-            }
-            Kind::Blur => {
-                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
-            }
-            Kind::Lens => {
-                let l = &mut p.lens;
-                ui.add(BarSlider::new(&mut l.radius, 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
-                let mut blades = l.blades.max(2) as f32;
-                ui.add(BarSlider::new(&mut blades, 2.0..=10.0, "Blades").icon("scatter", tint).in_row())
-                    .on_hover_text("Corners of the iris; 2 is a round opening");
-                l.blades = blades.round() as i32;
-                ui.add(BarSlider::new(&mut l.turn, 0.0..=180.0, "Turn").icon("rotate", tint).suffix("°").in_row());
-                ui.add(BarSlider::new(&mut l.boost, 0.0..=100.0, "Highlights").icon("sparkle", tint).suffix(" %").in_row())
-                    .on_hover_text("Bright spots bloom into the shape of the iris");
-            }
-            Kind::Motion => {
-                ui.add(BarSlider::new(&mut p.motion[0], 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").in_row());
-                ui.add(BarSlider::new(&mut p.motion[1], 1.0..=200.0, "Distance").icon("move", tint).suffix(" px").in_row());
-            }
-            Kind::Radial => {
-                use super::blurs::Radial;
-                crate::theme::segmented(
-                    ui,
-                    &mut p.radial,
-                    &[(Radial::Spin, "Spin", "Turn round the centre"), (Radial::Zoom, "Zoom", "Streak away from the centre")],
-                );
-                let (max, suffix) = if p.radial == Radial::Spin { (90.0, "°") } else { (50.0, " %") };
-                p.radial_amt = p.radial_amt.min(max);
-                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("move", tint).suffix(suffix).in_row());
-            }
-            Kind::Sharpen => {
-                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
-                ui.add(BarSlider::new(&mut p.sharp_amt, 0.0..=500.0, "Amount").icon("nib", tint).suffix(" %").in_row());
-            }
-            Kind::HighPass => {
-                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("curve", tint).suffix(" px").decimals(1).in_row());
-            }
-            Kind::Pixelate => {
-                ui.add(BarSlider::new(&mut p.pixel_cell, 2.0..=128.0, "Size").icon("grid", tint).suffix(" px").logarithmic().in_row());
-            }
-            Kind::Emboss => {
-                ui.add(BarSlider::new(&mut p.emboss[0], 0.0..=360.0, "Light").icon("rotate", tint).suffix("°").in_row());
-                ui.add(BarSlider::new(&mut p.emboss[1], 0.0..=100.0, "Depth").icon("layers", tint).suffix(" %").in_row());
-            }
-            Kind::Edges => {
-                ui.add(BarSlider::new(&mut p.edge_amt, 0.0..=100.0, "Strength").icon("mask", tint).suffix(" %").in_row());
-            }
-            Kind::Glow => {
-                ui.add(BarSlider::new(&mut p.glow[0], 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).in_row());
-                ui.add(BarSlider::new(&mut p.glow[1], 0.0..=200.0, "Amount").icon("sparkle", tint).suffix(" %").in_row());
-                ui.add(BarSlider::new(&mut p.glow[2], 0.0..=99.0, "Threshold").icon("mask", tint).suffix(" %").in_row())
-                    .on_hover_text("Only parts lighter than this glow");
-            }
-            Kind::Vignette => {
-                ui.add(BarSlider::new(&mut p.vignette[0], -100.0..=100.0, "Amount").icon("fog", tint).suffix(" %").in_row())
-                    .on_hover_text("Below zero lightens the corners");
-                ui.add(BarSlider::new(&mut p.vignette[1], 5.0..=100.0, "Reach").icon("fit", tint).suffix(" %").in_row());
-            }
-            Kind::Chromatic => {
-                ui.add(BarSlider::new(&mut p.fringe, 0.0..=40.0, "Amount").icon("blend", tint).suffix(" px").decimals(1).in_row());
-            }
-            Kind::Noise => {
-                ui.add(BarSlider::new(&mut p.noise_amt, 0.0..=100.0, "Amount").icon("sparkle", tint).suffix(" %").in_row());
-            }
-            Kind::Quantize => {
-                let mut n = p.quant_cols as f32;
-                ui.add(BarSlider::new(&mut n, 2.0..=256.0, "Colours").icon("paint", tint).logarithmic().in_row());
-                p.quant_cols = n.round() as i32;
-            }
-            Kind::Dither | Kind::Posterize => {
-                let mut n = p.steps as f32;
-                ui.add(BarSlider::new(&mut n, 2.0..=16.0, "Levels").icon(kind.icon(), tint).in_row());
-                p.steps = n.round() as i32;
-            }
-            Kind::Halftone => {
-                use super::ops::{Dot, ToneInk};
-                let h = &mut p.halftone;
-                h.colour = brush[1];
-                crate::theme::segmented(
-                    ui,
-                    &mut h.ink,
-                    &[
-                        (ToneInk::Tone, "Tone", "Dots in the brush colour on a clear layer"),
-                        (ToneInk::Mono, "Black and white", "Black dots on white"),
-                        (ToneInk::Rgb, "Colour", "One screen each for red, green and blue"),
-                    ],
-                );
-                crate::theme::segmented(
-                    ui,
-                    &mut h.dot,
-                    &[
-                        (Dot::Round, "Round", "Round dots"),
-                        (Dot::Square, "Square", "Square dots"),
-                        (Dot::Diamond, "Diamond", "Diamond dots"),
-                        (Dot::Line, "Lines", "Parallel lines that thicken with the tone"),
-                    ],
-                );
-                ui.add(BarSlider::new(&mut h.cell, 3.0..=64.0, "Cell size").icon("grid", tint).suffix(" px").decimals(1).in_row())
-                    .on_hover_text("Distance between dots: smaller makes a finer screen");
-                ui.add(BarSlider::new(&mut h.angle, 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").in_row());
-                crate::theme::segmented(
-                    ui,
-                    &mut h.flat,
-                    &[
-                        (false, "From picture", "Darker parts get bigger dots"),
-                        (true, "Even tone", "Fill with one screentone at this density"),
-                    ],
-                );
-                if h.flat {
-                    ui.add(BarSlider::new(&mut h.density, 0.0..=100.0, "Density").icon("scatter", tint).suffix(" %").in_row());
-                }
-            }
-            Kind::Offset => {
-                let mut xy = p.off_xy.map(|v| v as f32);
-                ui.add(BarSlider::new(&mut xy[0], -w..=w, "X").icon("move", tint).suffix(" px").in_row());
-                ui.add(BarSlider::new(&mut xy[1], -h..=h, "Y").icon("move", tint).suffix(" px").in_row());
-                p.off_xy = xy.map(|v| v.round() as i32);
-                if crate::theme::btn(ui, "Half").on_hover_text("Slide by half the picture, so its edges meet in the middle").clicked() {
-                    p.off_xy = [w as i32 / 2, h as i32 / 2];
-                }
-            }
-            Kind::Seamless => {
-                ui.add(BarSlider::new(&mut p.seam_blend, 0.02..=0.5, "Blend").icon("patterns", tint).decimals(2).in_row());
-            }
-        }
+        let picture = Picture {
+            hist: self.live.as_ref().map_or([[0; 256]; 4], |l| l.hist),
+            size: self.live.as_ref().map_or([1.0; 2], |l| [l.area.w as f32, l.area.h as f32]),
+            brush: [self.col.c2, self.col.c1],
+        };
+        form(ui, kind, &mut self.adjust, &picture);
         if !kind.whole() && self.pick.sel.is_some() {
             ui.label(egui::RichText::new("Only the selection changes").color(crate::theme::TEXT_MUTED).size(crate::theme::text::SMALL));
         }
@@ -625,45 +393,12 @@ impl Paint {
 pub(super) fn kind_tint(kind: Kind) -> Color32 {
     match kind {
         Kind::Offset | Kind::Seamless => crate::theme::GROUP_8,
-        Kind::Quantize | Kind::Dither | Kind::Posterize => crate::theme::GROUP_7,
+        Kind::Quantize | Kind::Dither | Kind::Posterize | Kind::Invert => crate::theme::GROUP_7,
         Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => {
             crate::theme::GROUP_5
         }
+        Kind::Rays | Kind::Stars | Kind::Bend => crate::theme::GROUP_5,
         k if ADJUSTMENTS.contains(&k) => crate::theme::GROUP_2,
         _ => crate::theme::GROUP_6,
-    }
-}
-
-fn channel_colour(c: usize) -> Color32 {
-    [crate::theme::TEXT, crate::theme::GROUP_1, crate::theme::GROUP_4, crate::theme::GROUP_6][c.min(3)]
-}
-
-/// Where Levels' middle grey sits between black and white, on the 0 to 255 scale.
-fn gamma_point(l: &[f32; 5]) -> f32 {
-    l[0] + (l[2] - l[0]) * 0.5f32.powf(l[1].clamp(0.1, 9.99))
-}
-
-fn histogram_picture(ui: &mut egui::Ui, hist: &[u32; 256], marks: &[f32]) {
-    let rect = ui.allocate_exact_size(vec2(ui.available_width(), GRAPH_H), Sense::hover()).0;
-    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Preview);
-    let p = ui.painter();
-    p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
-    let top = hist.iter().copied().max().unwrap_or(0).max(1) as f32;
-    let bar = rect.width() / 256.0;
-    for (i, &n) in hist.iter().enumerate() {
-        if n == 0 {
-            continue;
-        }
-        let h = (n as f32 / top).sqrt() * (rect.height() - 2.0);
-        let x = rect.left() + i as f32 * bar;
-        p.rect_filled(
-            ERect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + bar.max(1.0), rect.bottom())),
-            0.0,
-            crate::theme::TEXT_MUTED,
-        );
-    }
-    for &m in marks {
-        let x = rect.left() + m / 255.0 * rect.width();
-        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], EStroke::new(1.0, crate::theme::TEXT));
     }
 }

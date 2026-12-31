@@ -1,2 +1,4 @@
-pub mod key_lists;
+pub mod act;
+pub mod doc;
+pub mod screen;
 pub mod tabs;

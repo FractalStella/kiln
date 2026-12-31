@@ -26,7 +26,7 @@ fn a_humanoid_skeleton_gets_the_vrm_extension_and_a_partial_one_is_refused() {
         )
     };
     let made = wrap(&glb(&file), "Hero", "", &role).unwrap();
-    let (back, _) = parts(&made).unwrap();
+    let (back, _) = glb::split(&made).unwrap();
     assert_eq!(back["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["leftHand"]["node"], 5);
     assert!(back["extensions"]["VRMC_vrm"]["expressions"]["preset"]["happy"].is_object());
     assert!(back["extensions"]["VRMC_vrm"]["expressions"]["custom"]["wink thing"].is_object());

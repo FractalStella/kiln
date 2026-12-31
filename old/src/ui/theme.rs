@@ -34,8 +34,8 @@ pub(crate) use keys::is_function_key;
 pub use keys::{OR, is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 pub mod bars;
 pub use bars::{
-    End, Slots, bar, chrome_scale, edge_bar, fact, fact_ink, folding_bar, footer, hint, inset_foot, inset_row, message, message_fresh,
-    module_bar, module_bar_slots, rail, rail_width, status_bar, tool_column, tool_row, tool_strip,
+    End, Slots, bar, chrome_scale, edge_bar, fact, fact_button, fact_ink, folding_bar, footer, hint, inset_foot, inset_row, message,
+    message_fresh, module_bar, module_bar_slots, rail, rail_width, status_bar, tool_column, tool_row, tool_strip,
 };
 mod widgets;
 #[allow(unused_imports)]

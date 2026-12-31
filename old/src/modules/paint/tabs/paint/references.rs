@@ -3,6 +3,7 @@
 //! one, drag the corner to resize it, click it to pick a colour from it.
 use super::Paint;
 use super::aids::Aid;
+use crate::modules::LaterEntries;
 use egui::{Sense, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
@@ -73,9 +74,10 @@ impl Reference {
     pub(super) fn same(&self, other: &Reference) -> bool {
         Arc::ptr_eq(&self.bytes, &other.bytes)
     }
-    /// The memory it holds: the file as picked, and the picture once it is read.
-    pub(super) fn held_bytes(&self) -> usize {
-        self.bytes.len() + self.picture.get().and_then(|p| p.as_ref()).map_or(0, |p| p.px.len())
+    /// Where its file lies in memory, and the bytes it holds: the file as picked, and the picture once it is read.
+    pub(super) fn held(&self) -> (usize, usize) {
+        let bytes = self.bytes.len() + self.picture.get().and_then(|p| p.as_ref()).map_or(0, |p| p.px.len());
+        (Arc::as_ptr(&self.bytes) as usize, bytes)
     }
 }
 
@@ -290,18 +292,24 @@ impl Paint {
 
     /// Place and size of every reference, by canvas. Cheap: `saved()` runs every frame for the unsaved check.
     pub(super) fn reference_metas(&self) -> std::collections::BTreeMap<u32, Vec<RefMeta>> {
-        self.canvases.refs.iter().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
+        self.saved_references().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
+    }
+
+    /// Those of the deleted canvases too, which are saved to be restored.
+    fn saved_references(&self) -> impl Iterator<Item = (&u32, &Vec<Reference>)> {
+        let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.refs.is_empty()).map(|(id, t)| (id, &t.refs));
+        self.canvases.refs.iter().chain(deleted)
     }
 
     /// The pictures themselves, only when the project is written.
-    pub(super) fn reference_files(&self) -> Vec<(String, Vec<u8>)> {
+    pub(super) fn reference_files(&self) -> LaterEntries {
         let mut files = vec![];
-        for (id, list) in &self.canvases.refs {
+        for (id, list) in self.saved_references() {
             for (k, r) in list.iter().enumerate() {
-                files.push((format!("refs/{id}_{k}.img"), r.bytes.to_vec()));
+                files.push((format!("refs/{id}_{k}.img"), r.bytes.clone()));
             }
         }
-        files
+        Box::new(move || files.into_iter().map(|(name, bytes)| (name, bytes.to_vec())).collect())
     }
 
     pub(super) fn load_references(

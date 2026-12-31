@@ -305,7 +305,7 @@ impl Paint {
     /// The + menu: the tool, brush and colour in use, and every action that is not a tool.
     fn quick_add_menu(&mut self, ui: &mut egui::Ui) -> Option<QuickAct> {
         let mut act = None;
-        let tool = self.tool.shown().then(|| self.tool.spec().action.id);
+        let tool = Some(self.tool.spec().action.id);
         if crate::theme::enabled_group(ui, tool.is_some() && !self.on_pinned_brush(), "The tool in use is a pinned brush", |ui| {
             crate::ui::menu::item(ui, "plus", "Add the tool in use")
         })
@@ -422,7 +422,7 @@ impl Paint {
 
 /// The tool a Quick access entry names, if Kiln shows it.
 fn entry_tool(id: &str) -> Option<Tool> {
-    SPECS.iter().find(|s| s.action.id == id && s.tool.shown()).map(|s| s.tool)
+    SPECS.iter().find(|s| s.action.id == id).map(|s| s.tool)
 }
 
 /// The action a Quick access entry names.

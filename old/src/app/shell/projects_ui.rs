@@ -16,6 +16,9 @@ pub(super) struct ProjectUi {
     pub(super) story_ready: Option<String>,
 }
 
+/// The height the "Updating the game's files" card takes in the bottom left corner.
+pub(super) const BUSY_ROOM: f32 = 48.0;
+
 impl Shell {
     pub(super) fn save_workspace(&self) {
         workspace::announce(&self.ws);
@@ -79,8 +82,8 @@ impl Shell {
         self.shared.sync_events();
     }
     pub(super) fn switch_project(&mut self, to: Option<PathBuf>, ctx: &egui::Context) {
+        self.finish_writing();
         self.enter_project(to, ctx);
-        self.poll_autosave(true);
         self.remove_own_autosave();
         let back = self.ws.session(self.ws.current.as_deref());
         let mut seen = std::collections::HashSet::new();
@@ -263,6 +266,7 @@ impl Shell {
         if new.exists() {
             return Err(anyhow::anyhow!("A file with that name is already there"));
         }
+        self.finish_save();
         std::fs::rename(&old, &new).map_err(|e| anyhow::anyhow!("The file could not be renamed: {e}"))?;
         let (was, now) = (old.display().to_string(), new.display().to_string());
         for list in self.prefs.recent_by.values_mut() {
@@ -427,6 +431,7 @@ impl Shell {
             }
         }
         if crate::auto_export::waiting() > 0 {
+            // Bottom left like the developer overlay, which keeps `BUSY_ROOM` clear for it.
             egui::Area::new(egui::Id::unique("kiln_export_busy"))
                 .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
                 .order(egui::Order::Foreground)
@@ -600,18 +605,6 @@ impl Shell {
                     }
                     if let Some(i) = self.tabs.iter().position(|t| t.id() == payload) {
                         self.cur = i;
-                    }
-                    continue;
-                }
-                "animate" => {
-                    let file = std::path::PathBuf::from(&payload);
-                    if let Some(m) = suite::module("model") {
-                        self.switch_to(Some(m));
-                    }
-                    if let Some(i) = self.tabs.iter().position(|t| t.id() == "model") {
-                        self.cur = i;
-                        self.open_path(file);
-                        notify(Level::Info, "The clip is in Model as a new figure. Press Animate to edit its keys");
                     }
                     continue;
                 }

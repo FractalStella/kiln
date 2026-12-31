@@ -33,6 +33,7 @@ pub mod scenes;
 pub mod scribe;
 pub mod scripting;
 pub mod settings;
+pub mod sheet_link;
 pub mod story;
 pub mod team;
 pub mod texture;
@@ -87,12 +88,35 @@ pub struct SharedFile {
 pub struct Shared {
     pub textures: Vec<SharedTex>,
     pub next_id: u32,
+    /// Numbers of deleted textures that a module still keeps something of (Paint's trash).
+    pub(crate) put_by: std::collections::BTreeSet<u32>,
+    /// The textures of the file opened last, for a tab that keeps to its own file's (`Tab::own_textures`).
+    pub(crate) opened: Vec<u32>,
     pub files: Vec<SharedFile>,
     /// Next free id in `files`; ids start at 1.
     pub next_file: u32,
+    /// This library's changes, for the modules that read it. Each `Shared` has its own: a process-wide log let a
+    /// temporary one (a re-export, a test beside another) reset what modules keep for this one.
+    pub(crate) events: Mutex<EvLog>,
+    pub(crate) autosave: Autosave,
 }
+
+/// Entries of a tab that take long to make, made on another thread. Their names are as in `Tab::save_entries`.
+pub type LaterEntries = Box<dyn FnOnce() -> Vec<(String, Vec<u8>)> + Send + Sync>;
+
+/// What the shell and the tabs agree on, so that an autosave never holds up the window.
 #[derive(Default)]
-struct EvLog {
+pub(crate) struct Autosave {
+    /// An autosave or a save comes next: a tab with big things to copy for it copies a part in each frame until then.
+    pub soon: bool,
+    /// Set in a frame by a tab that has more to copy: the autosave waits for another frame.
+    pub copying: bool,
+    /// There while an autosave or a save beside the window collects its entries, and only then: a tab may put slow ones here instead.
+    pub later: Option<Vec<LaterEntries>>,
+}
+
+#[derive(Default)]
+pub(crate) struct EvLog {
     log: Vec<(u64, SharedEvent)>,
     seq: u64,
     shadow: Vec<(u32, String, u32)>,
@@ -108,11 +132,10 @@ impl EvLog {
         }
     }
 }
-static EVENTS: Mutex<EvLog> = Mutex::new(EvLog { log: Vec::new(), seq: 0, shadow: Vec::new(), focus: None });
-fn evlog() -> std::sync::MutexGuard<'static, EvLog> {
-    EVENTS.lock().unwrap_or_else(|e| e.into_inner())
-}
 impl Shared {
+    fn evlog(&self) -> std::sync::MutexGuard<'_, EvLog> {
+        self.events.lock().unwrap_or_else(|e| e.into_inner())
+    }
     pub fn add_texture(&mut self, name: &str, w: u32, h: u32, rgba: Vec<u8>) -> u32 {
         self.next_id += 1;
         let id = self.next_id;
@@ -131,6 +154,19 @@ impl Shared {
             t.w = w;
             t.h = h;
             t.rgba = Arc::new(rgba);
+            t.rev += 1;
+        }
+    }
+    /// `update_texture` with a copy of `rgba`, written over the old picture where nobody else reads that one: a big
+    /// canvas is copied after every stroke, and new memory costs more than the copy.
+    pub fn copy_to_texture(&mut self, id: u32, w: u32, h: u32, rgba: &[u8]) {
+        if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
+            t.w = w;
+            t.h = h;
+            match Arc::get_mut(&mut t.rgba).filter(|old| old.len() == rgba.len()) {
+                Some(old) => crate::util::bytes::copy(rgba, old),
+                None => t.rgba = Arc::new(crate::util::bytes::copied(rgba)),
+            }
             t.rev += 1;
         }
     }
@@ -234,21 +270,21 @@ impl Shared {
     pub fn reset_textures(&mut self) {
         self.textures.clear();
         // next_id keeps counting: a new canvas with an old id picked up what modules still kept for the old one.
-        let mut l = evlog();
+        let mut l = self.evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
     }
     pub fn cursor(&self) -> u64 {
-        evlog().seq
+        self.evlog().seq
     }
     pub fn poll(&self, cursor: &mut u64) -> Vec<SharedEvent> {
-        let l = evlog();
+        let l = self.evlog();
         let v = l.log.iter().filter(|(n, _)| n > cursor).map(|(_, e)| e.clone()).collect();
         *cursor = l.seq;
         v
     }
     pub fn sync_events(&mut self) {
-        let mut l = evlog();
+        let mut l = self.evlog();
         let mut ev = vec![];
         for (id, name, rev) in &l.shadow {
             match self.textures.iter().find(|t| t.id == *id) {
@@ -283,10 +319,10 @@ impl Shared {
         }
     }
     pub fn request_focus(&mut self, id: u32) {
-        evlog().focus = Some(id);
+        self.evlog().focus = Some(id);
     }
     pub fn take_focus(&mut self) -> Option<u32> {
-        evlog().focus.take()
+        self.evlog().focus.take()
     }
     pub fn texture(&self, id: u32) -> Option<&SharedTex> {
         self.textures.iter().find(|t| t.id == id)
@@ -507,6 +543,8 @@ pub struct Notice {
     pub level: Level,
     pub msg: String,
     pub detail: Option<String>,
+    /// The toast has an Undo button, which sends this mail (`mailbox`): the tab and the kind.
+    pub undo: Option<(&'static str, &'static str)>,
 }
 static NOTES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
@@ -567,8 +605,14 @@ pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String
     }
     if let Ok(mut n) = NOTES.lock() {
         if n.len() < 64 {
-            n.push(Notice { level, msg: m, detail });
+            n.push(Notice { level, msg: m, detail, undo: None });
         }
+    }
+}
+/// Says what was done, with an Undo button that shows `tab` and sends it `mail`.
+pub fn notify_undo(msg: impl Into<String>, tab: &'static str, mail: &'static str) {
+    if let Ok(mut notes) = NOTES.lock() {
+        notes.push(Notice { level: Level::Info, msg: msg.into(), detail: None, undo: Some((tab, mail)) });
     }
 }
 static HINT: Mutex<Option<Notice>> = Mutex::new(None);
@@ -580,7 +624,7 @@ pub fn notify_brief(msg: impl Into<String>) {
         level @ (Level::Warn | Level::Error) => notify(level, msg),
         level => {
             if let Ok(mut hint) = HINT.lock() {
-                *hint = Some(Notice { level, msg, detail: None });
+                *hint = Some(Notice { level, msg, detail: None, undo: None });
             }
         }
     }
@@ -752,7 +796,9 @@ pub trait Tab {
     /// The tab's document as named entries: one JSON document plus binary files
     /// (build them with `project::entries::Entries`). The shell prefixes each name
     /// with the tab id and writes them into the document or project file. A panic
-    /// here is caught and the tab reported as not saved.
+    /// here is caught and the tab reported as not saved. During an autosave, or a save
+    /// beside the window, a tab may put entries that are slow to make
+    /// in `cx.shared.autosave.later` instead.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]
     }
@@ -784,6 +830,11 @@ pub trait Tab {
     /// steps return `Some(steps.revision())`. None lets the shell compare whole
     /// saves instead (correct, but slow for big documents).
     fn revision(&self) -> Option<u64> {
+        None
+    }
+    /// The shared textures that belong to this tab's file, when not all of them do: a file made only of such tabs
+    /// saves no others.
+    fn own_textures(&self) -> Option<&std::collections::BTreeSet<u32>> {
         None
     }
     /// The saved entries that hold only how the tab looks (which view is open, where the playhead is): they go into the
@@ -920,7 +971,6 @@ pub fn origin_label(id: &str) -> String {
         "brushes" => "Brushes",
         "ref" => "Ref",
         "tiles" => "Tiles",
-        "rooms" => "Rooms",
         "foley" => "Audio",
         "playtest" => "Playtest",
         "jams" => "Jams",

@@ -29,10 +29,14 @@ pub enum Tool {
     /// Selects every pixel of the clicked colour wherever it is, lines or not (QA-0259, like Clip Studio's Select
     /// Color Gamut).
     ColourRange,
-    /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
+    /// Turns the view, not the picture: drag round the middle of the canvas area, Shift snaps, double-click turns it upright (QA-0244).
     Rotate,
     /// Cuts the canvas to a frame that is dragged, then applied (crop.rs).
     Crop,
+    /// Comic panels: cuts, moves and draws them (letters/panel_canvas.rs).
+    Panel,
+    /// Rough colour strokes that become flat colours under the lines, on a flats layer (scribbles.rs).
+    Flats,
 }
 /// The picture a selection by colour reads (QA-0259, Clip Studio's "Refer multiple"). A reference layer, when one
 /// is set, is read instead of any of them, as Fill does.
@@ -68,6 +72,8 @@ pub enum ToolKind {
     View,
     /// Changes the canvas's size, never what is painted.
     Crop,
+    /// Strokes kept on a flats layer.
+    Flats,
 }
 
 impl ToolKind {
@@ -92,11 +98,10 @@ pub enum ToolGroup {
 /// The one switch for them: a hidden part has no button, key, palette entry or effect.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Hidden {
-    TextTool,
     HoldSnap,
 }
 
-pub const HIDDEN: &[Hidden] = &[Hidden::TextTool, Hidden::HoldSnap];
+pub const HIDDEN: &[Hidden] = &[Hidden::HoldSnap];
 
 pub const fn hidden(h: Hidden) -> bool {
     let mut n = 0;
@@ -125,8 +130,6 @@ pub struct ToolSpec {
     pub symmetry: bool,
     /// Has the Smooth switch (anti-aliased edges or hard pixels).
     pub smooth: bool,
-    /// Kept out of sight by this switch.
-    pub hidden_by: Option<Hidden>,
 }
 
 const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint: &'static str) -> ToolSpec {
@@ -138,10 +141,9 @@ const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint
         kind,
         group,
         click: matches!(kind, ToolKind::Fill),
-        lays_colour: matches!(kind, ToolKind::Brush | ToolKind::Pixel | ToolKind::Shape | ToolKind::Fill | ToolKind::Gradient),
+        lays_colour: paints || matches!(kind, ToolKind::Fill | ToolKind::Gradient | ToolKind::Flats),
         symmetry: paints,
         smooth: matches!(kind, ToolKind::Shape),
-        hidden_by: None,
     }
 }
 
@@ -159,17 +161,13 @@ impl ToolSpec {
         self.smooth = true;
         self
     }
-    const fn hidden(mut self, h: Hidden) -> ToolSpec {
-        self.hidden_by = Some(h);
-        self
-    }
 }
 
 use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 16] = [
+pub const SPECS: [ToolSpec; 18] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -246,6 +244,13 @@ pub const SPECS: [ToolSpec; 16] = [
         ToolGroup::Fill,
         "Drag from the brush colour to the second colour (dither optional)",
     ),
+    spec(
+        Tool::Flats,
+        Action::new("tool_flats", "Scribble flats"),
+        ToolKind::Flats,
+        ToolGroup::Fill,
+        "Scribble colours roughly over your lines: each shape fills with its colour, on a layer of its own",
+    ),
     spec(Tool::Line, Action::new("tool_line", "Line"), ToolKind::Shape, ToolGroup::Shapes, "Shift = 45 degree snap"),
     // The id is older than the name: users' own keys, column order and Quick access entries are kept by it.
     spec(
@@ -260,9 +265,15 @@ pub const SPECS: [ToolSpec; 16] = [
         Action::new("tool_text", "Text").keys(M::NONE, Key::T),
         ToolKind::Text,
         ToolGroup::Text,
-        "Click the canvas and type; click a text to edit it",
-    )
-    .hidden(Hidden::TextTool),
+        "Click and type, drag for a width. Click a text to move, size or edit it. Shift+click adds words to the same layer",
+    ),
+    spec(
+        Tool::Panel,
+        Action::new("tool_panel", "Panels").keys(M::SHIFT, Key::T),
+        ToolKind::Text,
+        ToolGroup::Text,
+        "Draw a line through a panel to cut it, drag an edge to move it, drag beside the panels for a new one",
+    ),
     spec(
         Tool::Pick,
         Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
@@ -275,7 +286,7 @@ pub const SPECS: [ToolSpec; 16] = [
         Action::new("tool_rotate", "Rotate view").keys(M::NONE, Key::H),
         ToolKind::View,
         ToolGroup::Picker,
-        "Drag round the canvas to turn the view, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture",
+        "Drag round the middle of the view to turn it, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture",
     ),
 ];
 
@@ -310,18 +321,14 @@ impl Tool {
     pub fn freehand(self) -> bool {
         matches!(self.kind(), ToolKind::Brush | ToolKind::Pixel)
     }
-    /// Has a tip whose size the user sets: freehand tools and shapes.
+    /// Has a tip whose size the user sets: freehand tools, shapes and scribbles.
     pub fn sized(self) -> bool {
-        self.freehand() || self.kind() == ToolKind::Shape
+        self.freehand() || matches!(self.kind(), ToolKind::Shape | ToolKind::Flats)
     }
     /// Places an edge or an end, so its points snap to guides.
     pub fn snaps(self) -> bool {
         matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text | ToolKind::Crop)
             || (self.selects() && !self.spec().click)
-    }
-    /// It has a button in the column and an action: not hidden by a switch.
-    pub fn shown(self) -> bool {
-        self.spec().hidden_by.is_none_or(|h| !hidden(h))
     }
 }
 
@@ -368,6 +375,9 @@ pub struct Opts {
     pub fill_gap: i32,
     /// How far a fill spreads past its region, under the lines, in pixels.
     pub fill_grow: i32,
+    /// What a stroke of Scribble flats does, and whether the scribbles show while the tool is in hand.
+    pub scribble: super::scribbles::Does,
+    pub show_scribbles: bool,
     pub wrap: bool,
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
@@ -380,6 +390,11 @@ pub struct Opts {
     pub layout_grid: bool,
     pub grid_step: i32,
     pub grid_colour: [u8; 4],
+    /// Print lines on every canvas (QA-0305): the bleed in from the edges, where the paper is cut, and the safe
+    /// margin in from that cut, both in millimetres at the canvas's own resolution.
+    pub page_guides: bool,
+    pub bleed_mm: f32,
+    pub margin_mm: f32,
     pub snap: bool,
     /// Strokes follow the drawing rulers (QA-0196, assist_ui.rs).
     pub assist: bool,
@@ -399,6 +414,8 @@ pub struct Opts {
     pub paper_depth: f32,
     /// Compose the layers on the GPU for the canvas (falls back to the CPU when the GPU cannot draw them).
     pub gpu_drawing: bool,
+    /// Start a timelapse recording on every new canvas (QA-0302).
+    pub record_new: bool,
 }
 
 impl Opts {
@@ -453,6 +470,7 @@ impl Default for Opts {
     fn default() -> Self {
         Self {
             gpu_drawing: true,
+            record_new: false,
             smooth: true,
             arrow: false,
             clone_aligned: true,
@@ -475,6 +493,8 @@ impl Default for Opts {
             warp_grid: 4,
             fill_gap: 0,
             fill_grow: 0,
+            scribble: Default::default(),
+            show_scribbles: true,
             wrap: false,
             hold_snap: false,
             grid: false,
@@ -484,6 +504,9 @@ impl Default for Opts {
             layout_grid: false,
             grid_step: 32,
             grid_colour: crate::theme::a(crate::theme::TEXT_MUTED, 90).to_srgba_unmultiplied(),
+            page_guides: false,
+            bleed_mm: 3.0,
+            margin_mm: 5.0,
             snap: true,
             assist: true,
             tile: false,
@@ -639,7 +662,7 @@ pub fn line_parts(arrow: bool, from: (f32, f32), to: (f32, f32), width: f32) -> 
 /// Draws `what` between two corners (or ends) with the tool's tip, in hard pixels.
 pub fn shape(b: &mut PixBuf, c: &mut Ctx, what: Outline, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
     if shift {
-        let r = ops::constrain(what == Outline::Line, x0, y0, x1, y1);
+        let r = ops::constrain_pixels(what == Outline::Line, (x0, y0), (x1, y1));
         x1 = r.0;
         y1 = r.1;
     }
@@ -880,6 +903,14 @@ fn fill_fringe(
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
+    if wrap && img.w <= b.w && img.h <= b.h {
+        // At most four whole pieces, one for each edge of the canvas it hangs over.
+        let (x, y) = (x0.rem_euclid(b.w), y0.rem_euclid(b.h));
+        for (x, y) in [(x, y), (x - b.w, y), (x, y - b.h), (x - b.w, y - b.h)] {
+            blit(b, img, x, y, blend, false);
+        }
+        return;
+    }
     if wrap {
         for j in 0..img.h {
             for i in 0..img.w {
@@ -898,9 +929,15 @@ pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool
     }
     b.touch(r);
     for y in r.y..r.y + r.h {
+        if !blend {
+            let (i, q) = (((y * b.w + r.x) * 4) as usize, (((y - y0) * img.w + (r.x - x0)) * 4) as usize);
+            let n = (r.w * 4) as usize;
+            b.px[i..i + n].copy_from_slice(&img.d[q..q + n]);
+            continue;
+        }
         for x in r.x..r.x + r.w {
             let q = (((y - y0) * img.w + (x - x0)) * 4) as usize;
-            if blend && img.d[q + 3] == 0 {
+            if img.d[q + 3] == 0 {
                 continue;
             }
             let i = ((y * b.w + x) * 4) as usize;

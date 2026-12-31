@@ -3,6 +3,7 @@
 //! Paint's rules it follows so Paint's GPU and CPU pictures agree: `DrawLayer::tint_as_colour` is Paint's layer
 //! colour (layers::tinted), and Dissolve's `dissolve_roll` must stay identical to Paint's `layers::dissolve_roll`
 //! (Rig 2D's Dissolve uses the same pattern).
+use crate::gfx::colour_map::Map;
 use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::sync::Arc;
@@ -85,6 +86,26 @@ pub fn write_rgba8_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, px: &[u8], row
     let start = ((y * row_w + x) * 4) as usize;
     let end = (((y + h - 1) * row_w + x + w) * 4) as usize;
     write_rect(queue, tex, &px[start..end], row_w * 4, rect);
+}
+impl Gpu {
+    /// Copies rectangle `rect` of the RGBA8 pixels `px`, rows `row_w` pixels wide, into the same place of a smaller
+    /// copy (mipmap) of `tex`, or into itself with `level` 0.
+    pub fn write_mip(&self, tex: &wgpu::Texture, level: u32, px: &[u8], row_w: u32, [x, y, w, h]: [u32; 4]) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: level,
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &px[((y * row_w + x) * 4) as usize..],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_w * 4), rows_per_image: Some(h) },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+    }
 }
 /// The part of box `a` inside box `b` (both [x0, y0, x1, y1]), None when they do not meet.
 pub fn cut(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
@@ -187,6 +208,9 @@ pub struct DrawLayer<'a> {
     pub color: &'a GpuTex,
     pub geo: &'a LayerGeo,
     pub positions: Vec<[f32; 2]>,
+    /// `geo` bends the picture: it is read between its pixels by their alpha, or paint would get dark edges where it
+    /// meets clear pixels.
+    pub smooth: bool,
     pub src: [f32; 4],
     pub opacity: f32,
     pub blend: Blend,
@@ -198,6 +222,9 @@ pub struct DrawLayer<'a> {
     pub rt_masks: Vec<Arc<GpuMask>>,
     pub fx: Option<crate::screenfx::FxPass>,
     pub grp: u8,
+    /// Not a picture: what is under it goes through this map, and `color` is its `Map::table`. Opacity, masks, clip
+    /// and blend mode act on the corrected colours.
+    pub correct: Option<&'a Map>,
 }
 
 #[repr(C)]
@@ -215,6 +242,7 @@ struct LayerU {
     clip: [f32; 4],
     flags: [u32; 4],
     shade: [f32; 4],
+    map: [[f32; 4]; 3],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -474,6 +502,9 @@ impl Compositor {
         if l.clip.is_some() {
             flags |= 8
         }
+        if l.smooth {
+            flags |= 16
+        }
         let u = LayerU {
             rect: l.src,
             stage: [w as f32, h as f32],
@@ -491,10 +522,12 @@ impl Compositor {
                 refr.is_some() as u32
                     | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1
                     | (l.tint_as_colour as u32) << 2
-                    | (self.linear as u32) << 3,
+                    | (self.linear as u32) << 3
+                    | l.correct.map_or(0, |m| 1 << 4 | m.index() << 5),
                 premul as u32,
             ],
             shade: l.shade,
+            map: l.correct.map_or([[0.0; 4]; 3], Map::uniform),
         };
         let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
@@ -729,6 +762,8 @@ impl Compositor {
                     let begin = &layers[b];
                     let (wf, hf) = (w as f32, h as f32);
                     let gl = DrawLayer {
+                        smooth: false,
+                        correct: None,
                         shade: [0.0; 4],
                         color: &pool[open.len() + 1].stage,
                         geo: &self.full_geo,

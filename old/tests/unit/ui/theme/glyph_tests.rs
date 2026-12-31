@@ -76,6 +76,7 @@ fn labels_pick_their_icon_and_colour() {
         ("Search  Ctrl K", "search"),
         ("Keyboard shortcuts", "keyboard"),
         ("Cancel", "close"),
+        ("Don't save", "delete"),
         ("Close other tabs", "close"),
         ("Clear-cut", ""),
         ("Additional words", ""),
@@ -176,7 +177,7 @@ fn a_label_and_its_icon_name_the_same_action() {
     let (mut wrong, mut pairs) = (vec![], 0);
     for (file, source) in sources() {
         // A key list writes an action's own id before its label, not an icon.
-        if ["icons.rs", "key_lists.rs", "keymap.rs"].iter().any(|name| file.ends_with(name)) {
+        if ["icons.rs", "key_lists.rs", "keymap.rs", "model/screen/keys.rs"].iter().any(|name| file.replace('\\', "/").ends_with(name)) {
             continue;
         }
         for (icon, label) in labelled(&source) {

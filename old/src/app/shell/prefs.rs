@@ -1,5 +1,7 @@
 use super::*;
 
+const PREFS: &str = "prefs.json";
+
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Prefs {

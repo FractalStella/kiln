@@ -85,7 +85,6 @@ fn weld_align_pin_and_relax() {
     weld(&mut m, &all_corners);
     assert_eq!(unwrap::uv_islands(&m, &f).len(), 1);
     assert!(stretch(&clean, 0) < 1e-3);
-    assert_eq!(checker_pixels(64).len(), 64 * 64 * 4);
     assert_ne!(heat(0.0), heat(1.0));
 }
 

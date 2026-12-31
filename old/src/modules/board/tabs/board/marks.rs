@@ -9,8 +9,8 @@ pub(super) const AVATAR: f32 = 18.0;
 pub(super) const MARK: f32 = 15.0;
 /// A square to click in the list of icons.
 const ICON_TILE: f32 = 28.0;
-/// Six icons beside each other.
-const TILES_W: f32 = 6.0 * ICON_TILE + 5.0 * theme::SPACE_XS;
+/// Six icons beside each other, with room to spare: an exact width wrapped early at 140 and 150 %.
+const TILES_W: f32 = 6.0 * ICON_TILE + 5.5 * theme::SPACE_XS;
 
 /// The icons of cards and boards. Files keep the letter at the left; Kiln draws the icon at the right.
 pub(super) const ICONS: [(&str, &str); 24] = [

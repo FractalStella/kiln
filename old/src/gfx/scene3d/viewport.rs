@@ -1,5 +1,6 @@
 use super::model_keys::{Cmd, Elem};
 use super::*;
+use crate::gfx::gfx3d::pick::ray_plane;
 use egui::Align2;
 use rayon::prelude::*;
 
@@ -147,7 +148,8 @@ impl BuildTab {
                 }
             }
         });
-        if ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
+        // A press or release without a touch is the mouse's: the pen's last reading is not its pressure.
+        if ctx.input(|i| i.pointer.button_pressed(PointerButton::Primary) || i.pointer.button_released(PointerButton::Primary))
             && !ctx.input(|i| crate::platform::tablet::merged(vp, &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. })))
         {
             self.sculpt.pen = None;
@@ -2633,15 +2635,6 @@ impl BuildTab {
         self.commit(scene, "paste");
     }
 }
-pub(super) fn ray_plane(ray: (Vec3, Vec3), p: Vec3, n: Vec3) -> Option<Vec3> {
-    let den = ray.1.dot(n);
-    if den.abs() < 1e-7 {
-        return None;
-    }
-    let t = (p - ray.0).dot(n) / den;
-    if t < 0.0 { None } else { Some(ray.0 + ray.1 * t) }
-}
-
 /// A key that the UV panel answers itself.
 pub(super) fn uv_key(k: Key) -> bool {
     use Key::*;

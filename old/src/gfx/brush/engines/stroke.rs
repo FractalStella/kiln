@@ -8,6 +8,7 @@ use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::key;
 
 /// The engine that draws a stroke in place of the stamps, if the brush picks one.
+#[derive(Clone)]
 pub enum Other {
     Particles(Particles),
     Sketch(Sketch),

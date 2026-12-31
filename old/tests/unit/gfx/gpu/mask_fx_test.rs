@@ -15,6 +15,8 @@ fn masked_effect_layer_only_shows_inside_its_mask() {
     let geo = LayerGeo::new(&g, 1, 1);
     let quad = || vec![[0.0, 0.0], [64.0, 0.0], [0.0, 64.0], [64.0, 64.0]];
     let base = || DrawLayer {
+        smooth: false,
+        correct: None,
         shade: [0.0; 4],
         grp: 0,
         color: &tex,
@@ -36,6 +38,8 @@ fn masked_effect_layer_only_shows_inside_its_mask() {
     let m: Vec<u8> = (0..64 * 64).map(|i| if i % 64 < 32 { 255 } else { 0 }).collect();
     let mask = Arc::new(GpuMask { tex: GpuTex::r8(&g, 64, 64, &m), x: 0, y: 0, init: 0.0 });
     let adj = |rt: Vec<Arc<GpuMask>>| DrawLayer {
+        smooth: false,
+        correct: None,
         shade: [0.0; 4],
         grp: 0,
         color: &tex,

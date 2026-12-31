@@ -251,11 +251,13 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::Select,
         Tool::Lasso,
         Tool::Text,
+        Tool::Panel,
         Tool::Move,
         Tool::Wand,
         Tool::ColourRange,
         Tool::Rotate,
         Tool::Crop,
+        Tool::Flats,
     ];
     assert_eq!(all.len(), SPECS.len());
     for t in all {
@@ -293,9 +295,7 @@ fn the_shape_tool_draws_what_the_bar_says() {
 
 #[test]
 fn hidden_parts_stay_out_of_sight() {
-    assert!(hidden(Hidden::TextTool) && !Tool::Text.shown());
     assert!(hidden(Hidden::HoldSnap));
-    assert!(Tool::Brush.shown());
     assert!(!Tool::Rotate.spec().symmetry && !Tool::Rotate.spec().lays_colour);
 }
 

@@ -9,6 +9,7 @@ struct U {
   clip: vec4<f32>,
   flags: vec4<u32>,
   shade: vec4<f32>,
+  map: array<vec4<f32>, 3>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var samp: sampler;
@@ -112,8 +113,85 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
   h = (h ^ (h >> 15u)) * 0x846CA68Bu;
   return f32((h ^ (h >> 16u)) & 0xFFFFu) / 65536.0;
 }
+// A correction layer: `gfx::colour_map::Map::at` on the colour under it. Both must stay the same, so Paint's GPU and CPU
+// pictures match: colours go in and come out in steps of 1/255, as the CPU's bytes do.
+fn bytes(c: vec3<f32>) -> vec3<f32> { return floor(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + 0.5) / 255.0; }
+fn luma3(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.299, 0.587, 0.114)); }
+fn row_at(v: f32) -> vec3<f32> { return textureLoad(color_tex, vec2<i32>(i32(floor(clamp(v, 0.0, 1.0) * 255.0 + 0.5)), 0), 0).rgb; }
+fn to_hsl(c: vec3<f32>) -> vec3<f32> {
+  let mx = max(c.r, max(c.g, c.b)); let mn = min(c.r, min(c.g, c.b));
+  let l = (mx + mn) / 2.0; let d = mx - mn;
+  if (d <= 0.0) { return vec3<f32>(0.0, 0.0, l); }
+  var s: f32; if (l > 0.5) { s = d / (2.0 - mx - mn); } else { s = d / (mx + mn); }
+  var h: f32;
+  if (mx == c.r) { h = (c.g - c.b) / d + select(0.0, 6.0, c.g < c.b); }
+  else if (mx == c.g) { h = (c.b - c.r) / d + 2.0; }
+  else { h = (c.r - c.g) / d + 4.0; }
+  return vec3<f32>(h * 60.0, s, l);
+}
+fn hue_part(p: f32, q: f32, turn: f32) -> f32 {
+  let t = turn - floor(turn / 360.0) * 360.0;
+  if (t < 60.0) { return p + (q - p) * t / 60.0; }
+  if (t < 180.0) { return q; }
+  if (t < 240.0) { return p + (q - p) * (240.0 - t) / 60.0; }
+  return p;
+}
+fn from_hsl(c: vec3<f32>) -> vec3<f32> {
+  var q: f32; if (c.z < 0.5) { q = c.z * (1.0 + c.y); } else { q = c.z + c.y - c.z * c.y; }
+  let p = 2.0 * c.z - q;
+  return vec3<f32>(hue_part(p, q, c.x + 120.0), hue_part(p, q, c.x), hue_part(p, q, c.x - 120.0));
+}
+fn correct(c: vec3<f32>, kind: u32) -> vec3<f32> {
+  switch kind {
+    case 0u: { return vec3<f32>(row_at(c.r).r, row_at(c.g).g, row_at(c.b).b); }
+    case 1u: { return row_at(luma3(c)); }
+    case 2u: {
+      var hue = u.map[0].x; var sat = u.map[0].y; let bri = u.map[0].z; let con = u.map[0].w;
+      var one = c;
+      if (u.map[1].x > 0.5) {
+        one = bytes(from_hsl(vec3<f32>(hue, clamp((sat + 100.0) / 200.0, 0.0, 1.0), to_hsl(c).z)));
+        hue = 0.0; sat = 0.0;
+      }
+      let k = to_hsl(one);
+      let turned = from_hsl(vec3<f32>(k.x + hue, clamp(k.y * (100.0 + sat) / 100.0, 0.0, 1.0), k.z));
+      let pull = (100.0 + con) / 100.0;
+      return bytes((((turned * 255.0 + bri * 2.55) - 128.0) * pull * pull + 128.0) / 255.0);
+    }
+    case 4u: {
+      let k = to_hsl(c);
+      // The numbers of colour_map.rs: 128 is as it was.
+      let at = clamp(k.x / 360.0 * 255.0, 0.0, 255.0); let low = floor(at);
+      let m = mix(round(row_at(low / 255.0) * 255.0), round(row_at((low + 1.0) / 255.0) * 255.0), at - low) - 128.0;
+      let l = clamp(k.z + m.z / 127.0 * 0.3 * k.y, 0.0, 1.0);
+      return bytes(from_hsl(vec3<f32>(k.x + m.x * 0.5, clamp(k.y * (1.0 + m.y / 127.0), 0.0, 1.0), l)));
+    }
+    default: {
+      let was = luma3(c);
+      let s = clamp((0.5 - was) * 2.0, 0.0, 1.0); let h = clamp((was - 0.5) * 2.0, 0.0, 1.0);
+      let push = s * u.map[0].xyz + (1.0 - s - h) * u.map[1].xyz + h * u.map[2].xyz;
+      var o = clamp(c + push / 255.0, vec3<f32>(0.0), vec3<f32>(1.0));
+      if (u.map[0].w > 0.5) { o = o + (was - luma3(o)); }
+      return bytes(o);
+    }
+  }
+}
+// The straight-alpha colour at uv, mixed from its four pixels by their alpha (DrawLayer::smooth).
+fn smooth_at(uv: vec2<f32>) -> vec4<f32> {
+  let dim = vec2<f32>(textureDimensions(color_tex));
+  let p = uv * dim - vec2<f32>(0.5); let b = floor(p); let f = p - b;
+  let last = vec2<i32>(dim) - vec2<i32>(1);
+  var sum = vec4<f32>(0.0);
+  for (var j = 0; j <= 1; j = j + 1) { for (var i = 0; i <= 1; i = i + 1) {
+    let t = textureLoad(color_tex, clamp(vec2<i32>(b) + vec2<i32>(i, j), vec2<i32>(0), last), 0);
+    let part = select(1.0 - f.x, f.x, i == 1) * select(1.0 - f.y, f.y, j == 1);
+    sum = sum + vec4<f32>(t.rgb * t.a, t.a) * part;
+  } }
+  if (sum.a <= 0.0) { return vec4<f32>(0.0); }
+  return vec4<f32>(sum.rgb / sum.a, sum.a);
+}
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   var c = textureSample(color_tex, samp, in.uv);
+  if ((u.flags.x & 16u) != 0u) { c = smooth_at(in.uv); }
   if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }
   // Linear blending (flags.z bit 8): every tweak to the source (emboss, tint) works on sRGB numbers, as Paint's CPU
   // path does, so a premultiplied input (flags.w, a stage target, already linear) is encoded first; the colour is
@@ -156,6 +234,16 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
   }
   let ab = bd.a;
   var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
+  // A correction (flags.z bit 16, its kind above): it recolours what is there, so what is clear under it stays clear.
+  if ((u.flags.z & 16u) != 0u) {
+    var amount = am;
+    if (u.mode == 26u) { amount = select(0.0, 1.0, dissolve_roll(in.doc) < am); }
+    var under = cb; if (lin) { under = to_srgb(cb); }
+    var to = correct(bytes(under), u.flags.z >> 5u); if (lin) { to = to_lin(to); }
+    var mixed = vec3<f32>(ch(cb.r, to.r, u.mode), ch(cb.g, to.g, u.mode), ch(cb.b, to.b, u.mode));
+    if (u.mode >= 20u && u.mode <= 25u) { mixed = nonsep(cb, to, u.mode); }
+    return vec4<f32>(clamp(mix(cb, mixed, amount), vec3<f32>(0.0), vec3<f32>(1.0)) * ab, ab);
+  }
   let src = c.rgb;
   var cs = src * u.tint.rgb;
   // Paint's layer colour (layers::tinted): dark parts take the tint, light parts fade to white.

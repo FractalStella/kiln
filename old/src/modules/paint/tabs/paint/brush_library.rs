@@ -3,7 +3,7 @@
 use super::Paint;
 use super::brush_panel::{FAVOURITES, MINE};
 use crate::gfx::brush::settings::key;
-use crate::gfx::brush::{kiln, library, model::Brush};
+use crate::gfx::brush::{kiln, library, model::Brush, packs};
 use crate::modules::{Level, notify};
 use crate::theme::size;
 use crate::ui::list_view::{self, ListMode};
@@ -14,7 +14,7 @@ use std::collections::HashSet;
 const DOCK: &str = "paint.brushes";
 /// The category drop-down in the header; the search field takes the rest of the row.
 const CATEGORY_W: f32 = 112.0;
-/// Previews made per frame, so opening the library never stalls a frame on 60 strokes.
+/// Previews made per frame, so opening the library never stalls a frame on hundreds of strokes.
 const PREVIEWS_PER_FRAME: usize = 4;
 /// How fast a dragged tile held at the list's top or bottom scrolls it, in points per second.
 const AUTOSCROLL: f32 = 600.0;
@@ -25,6 +25,9 @@ pub(super) enum Category {
     All,
     Favourites,
     Mine,
+    /// The built-in brushes of the pack with this id.
+    Pack(&'static str),
+    /// The built-in brushes of one kind, from every pack.
     Group(&'static str),
 }
 
@@ -34,13 +37,19 @@ impl Category {
             Category::All => "All brushes",
             Category::Favourites => FAVOURITES,
             Category::Mine => MINE,
+            Category::Pack(id) => packs::name_of(id),
             Category::Group(g) => g,
         }
     }
 }
 
-fn categories() -> Vec<Category> {
-    [Category::Favourites, Category::Mine].into_iter().chain(kiln::GROUPS.iter().map(|g| Category::Group(g))).collect()
+/// The drop-down's categories in blocks, a line between them: the painter's own ways in, the packs, the kinds.
+fn categories() -> [Vec<Category>; 3] {
+    [
+        vec![Category::All, Category::Favourites, Category::Mine],
+        packs::PACKS.iter().map(|p| Category::Pack(p.id)).collect(),
+        kiln::GROUPS.iter().map(|g| Category::Group(g)).collect(),
+    ]
 }
 
 /// Whether `b` belongs in `cat`; `mine` are the uuids of the painter's own brushes.
@@ -49,6 +58,7 @@ fn in_category(b: &Brush, cat: Category, shelf: &library::Shelf, mine: &HashSet<
         Category::All => true,
         Category::Favourites => shelf.is_favourite(&b.uuid),
         Category::Mine => mine.contains(&b.uuid),
+        Category::Pack(p) => !mine.contains(&b.uuid) && b.pack == p,
         Category::Group(g) => !mine.contains(&b.uuid) && b.group == g,
     }
 }
@@ -95,8 +105,11 @@ impl Paint {
             .into_iter()
             .cloned()
             .collect();
+        let query = view.query.clone();
         let mode = self.brush_header(ui, &mut view, &all, &shelf, &mine);
-        let act = self.tiles(ui, &view, mode, &shown, searching);
+        // A new search (or a cleared one) is a new list, read from its top (QA-0282).
+        let top = view.query != query;
+        let act = self.tiles(ui, &view, mode, &shown, searching, top);
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
@@ -135,16 +148,26 @@ impl Paint {
             mode = list_view::mode_button(ui, DOCK);
             let count = |cat: Category| all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
             let mut cat = view.category;
-            crate::theme::kit::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(
-                ui,
-                |ui| {
-                    for c in std::iter::once(Category::All).chain(categories()) {
-                        let n = count(c);
-                        crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
-                            .on_hover_text(crate::util::text::pl(format!("Show the {n} brush(es) in {}", c.name())));
+            // As tall as the window has room for, so the kinds at the end show without scrolling.
+            let list_h = ui.ctx().content_rect().height() - 2.0 * size::HEADER;
+            crate::theme::kit::ComboBox::from_id_salt("paint_brush_category")
+                .width(CATEGORY_W)
+                // A long kind's name is shortened, so the drop-down never grows over the search field.
+                .truncate()
+                .height(list_h)
+                .selected_text(cat.name())
+                .show_ui(ui, |ui| {
+                    for (k, block) in categories().into_iter().enumerate() {
+                        if k > 0 {
+                            ui.separator();
+                        }
+                        for c in block {
+                            let n = count(c);
+                            crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
+                                .on_hover_text(crate::util::text::pl(format!("Show the {n} brush(es) in {}", c.name())));
+                        }
                     }
-                },
-            );
+                });
             if cat != view.category {
                 view.category = cat;
                 view.query.clear();
@@ -157,7 +180,7 @@ impl Paint {
                         .desired_width(ui.available_width()),
                 )
                 .on_hover_text(crate::util::text::pl(format!(
-                    "Search the {} brush(es) by name, group and note. {}",
+                    "Search the {} brush(es) by name, pack, group and note. {}",
                     all.len(),
                     super::brush_panel::LIBRARY_HINT
                 )));
@@ -166,8 +189,8 @@ impl Paint {
         mode
     }
 
-    /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results.
-    fn tiles(&mut self, ui: &mut egui::Ui, view: &View, mode: ListMode, shown: &[Brush], searching: bool) -> Option<Act> {
+    /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results. `top` scrolls back up.
+    fn tiles(&mut self, ui: &mut egui::Ui, view: &View, mode: ListMode, shown: &[Brush], searching: bool, top: bool) -> Option<Act> {
         let ctx = ui.ctx().clone();
         let mut act = None;
         let mut budget = PREVIEWS_PER_FRAME;
@@ -181,7 +204,11 @@ impl Paint {
             crate::theme::empty_state(ui, rect, title, body, &[]);
             return None;
         }
-        egui::ScrollArea::vertical().id_salt("paint_library_tiles").auto_shrink([false, false]).show(ui, |ui| {
+        let mut scroll = egui::ScrollArea::vertical().id_salt("paint_library_tiles").auto_shrink([false, false]);
+        if top {
+            scroll = scroll.vertical_scroll_offset(0.0);
+        }
+        scroll.show(ui, |ui| {
             let room = ui.available_width();
             let list_view::Cells { cols, cell } = list_view::cells(mode, room, size::GAP_M);
             let grid = mode == ListMode::Tiles;
@@ -292,7 +319,19 @@ fn tile(
     let font = egui::FontId::proportional(crate::theme::text::BODY);
     let star_rect = Rect::from_center_size(at.trailing, vec2(size::CONTROL, size::CONTROL));
     // The name stops a gap before the star instead of running under it.
-    let name = crate::theme::elide(p, &b.name, &font, star_rect.left() - size::GAP_M - at.name_at.x, false);
+    let mut name_end = star_rect.left() - size::GAP_M;
+    // Packs share names such as Pencil, so a row of names says which pack it is from where both fit.
+    if mode == ListMode::Names {
+        let small = egui::FontId::proportional(crate::theme::text::SMALL);
+        let pack = p.layout_no_wrap(packs::name_of(&b.pack).into(), small, crate::theme::TEXT_MUTED);
+        let name_w = p.layout_no_wrap(b.name.clone(), font.clone(), crate::theme::TEXT).size().x;
+        let left = name_end - pack.size().x;
+        if at.name_at.x + name_w + size::GAP_M <= left {
+            p.galley(pos2(left, at.name_at.y - pack.size().y / 2.0), pack, crate::theme::TEXT_MUTED);
+            name_end = left - size::GAP_M;
+        }
+    }
+    let name = crate::theme::elide(p, &b.name, &font, name_end - at.name_at.x, false);
     p.text(at.name_at, egui::Align2::LEFT_CENTER, name, font, crate::theme::TEXT);
     let s = crate::theme::kit::name(ui, ui.interact(star_rect, r.id.with("star"), Sense::click()), "Star");
     let tint = if star {
@@ -303,13 +342,18 @@ fn tile(
         crate::theme::a(crate::theme::TEXT_MUTED, STAR_OFF_ALPHA)
     };
     crate::theme::glyph(ui.painter(), "star", at.trailing, tint);
-    let tip = if star { format!("Take {} out of Favourites", b.name) } else { format!("Keep {} in Favourites", b.name) };
+    let retired = kiln::is_retired(&b.uuid);
+    // Only the star or the tool column keeps such a brush in the list.
+    let leaves = if retired { ". It is from Kiln's earlier set and leaves this list unless it is pinned" } else { "" };
+    let tip = if star { format!("Take {} out of Favourites{leaves}", b.name) } else { format!("Keep {} in Favourites", b.name) };
     if s.on_hover_text(tip).clicked() {
         return Some(Act::Star(b.uuid.clone()));
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
     // The shared tip, as on the pinned brushes: it waits out a pen's shiver and keeps away while a button is down.
-    let tip = format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num(key::SIZE));
+    let from = if retired { "earlier set" } else { packs::name_of(&b.pack) };
+    let from = if from.is_empty() { String::new() } else { format!(" ({from})") };
+    let tip = format!("{}{from}: {what}. {} px. Click to paint with it", b.name, b.vals.num(key::SIZE));
     if crate::theme::steady_tip(r.clone(), |ui| {
         ui.label(tip);
     })

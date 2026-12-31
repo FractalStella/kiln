@@ -31,9 +31,29 @@ pub(super) fn paints_of(tool: Tool, brush: &Brush) -> soft::Paints {
     if tool == Tool::Brush { soft::Paints::of(brush) } else { soft::Paints::Colour }
 }
 
-/// The brush `uuid` as it is stored: in Mine, else built in.
+/// The brush `uuid` as it is stored: in Mine, else built in (also one from before the packs, `kiln::retired`).
 pub(super) fn stored(mine: &Mine, uuid: &str) -> Option<Brush> {
-    mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
+    mine.list.iter().map(|(_, b)| b).find(|b| b.uuid == uuid).or_else(|| kiln::find(uuid)).cloned()
+}
+
+/// The painter's own brushes (Mine), the built-in ones, then those from before the packs that the painter keeps in
+/// Favourites or in the tool column.
+fn listed(mine: &Mine, shelf: &library::Shelf) -> Vec<Brush> {
+    let kept = kiln::retired().iter().filter(|b| shelf.is_favourite(&b.uuid) || shelf.is_pinned(&b.uuid));
+    mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).chain(kept).cloned().collect()
+}
+
+/// `b` as a brush of the user's own, stored under `uuid` as `name`: nothing left of the pack it came from.
+fn own_brush(mut b: Brush, uuid: String, name: String) -> Brush {
+    b.uuid = uuid;
+    b.name = name;
+    b.pack.clear();
+    b.group.clear();
+    b.note.clear();
+    if b.author == "Kiln" {
+        b.author.clear();
+    }
+    b
 }
 
 pub fn load_mine() -> Mine {
@@ -60,9 +80,9 @@ impl Paint {
         }
     }
 
-    /// Every brush: the painter's own (Mine) then the built-in ones.
+    /// Every brush the Brushes dock lists.
     pub(super) fn all_brushes(&self) -> Vec<Brush> {
-        self.brushes.brushes_mine.list.iter().map(|(_, b)| b.clone()).chain(kiln::builtins().iter().cloned()).collect()
+        listed(&self.brushes.brushes_mine, &self.brushes.brush_shelf)
     }
 
     /// The end of the Brushes header, from the right: the menu of what is done to the current brush now and then, Save
@@ -98,6 +118,11 @@ impl Paint {
             if let Err(e) = shown {
                 notify(Level::Error, format!("Could not open {}: {e}", d.display()));
             }
+            ui.close();
+        }
+        ui.separator();
+        if let Some(row) = super::pinned::copy_rows(ui) {
+            self.run_brush_row(uuid.clone(), row);
             ui.close();
         }
         ui.separator();
@@ -163,17 +188,26 @@ impl Paint {
 
     fn save_brush(&mut self, same: Option<String>) {
         let name = self.brushes.brush_name.trim().to_string();
-        let mut b = self.kit.brush().clone();
-        b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
-        b.name = name;
-        b.group.clear();
-        b.note.clear();
-        if b.author == "Kiln" {
-            b.author.clear();
-        }
-        if self.keep_brush(b) {
+        let uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
+        if self.keep_brush(own_brush(self.kit.brush().clone(), uuid, name)) {
             self.brushes.brush_name.clear();
         }
+    }
+
+    /// Saves a copy of the brush `uuid` to Mine, as it draws here, and picks the copy. None when it could not.
+    pub(super) fn copy_brush(&mut self, uuid: &str) -> Option<Brush> {
+        let b = self.kit.held(uuid).cloned().or_else(|| self.brush_original(uuid))?;
+        let mine = &self.brushes.brushes_mine.list;
+        let name = crate::util::text::numbered_name(&format!("{} copy", b.name), " ", |n| mine.iter().any(|(_, m)| m.name == n));
+        let copy = own_brush(b, crate::gfx::brush::model::new_uuid(), name);
+        if let Err(e) = library::save(&copy) {
+            notify(Level::Error, format!("Could not copy the brush: {e:#}"));
+            return None;
+        }
+        self.brushes.brushes_mine = load_mine();
+        self.pick_brush(copy.clone());
+        self.status = format!("Copied to Mine as {}", copy.name);
+        Some(copy)
     }
 
     /// Writes `b` to Mine. False when that failed: the brush in use then still counts as changed, to save again.

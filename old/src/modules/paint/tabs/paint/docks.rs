@@ -15,30 +15,31 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
     PanelTab { glyph, name, colour }
 }
 
-/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects and Timelapse were floating
+/// Every panel, in the colours of the Docks menu's groups. Fill layer and Layer effects were floating
 /// windows; they are panels like the rest. Sliders are a section of Colour, Tool properties
 /// and the Library tab are gone (owner 2026-12-16): the brush settings open from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
 /// (`Host::load`, through `Tree::forget_unknown`). Brush settings, Symmetry and Filter are in no family and no
-/// template: two pop-outs (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or
+/// template: pop-outs (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or
 /// adjustment is open. Gradients is a pop-out too while its tab beside Colour is away.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 16] = [
+pub(super) const PANELS: [(&str, PanelTab<'static>); 17] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     (PALETTES, tab("chip", "Palettes", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
     ("history", tab("history", "History", GROUP_6)),
-    ("fill", tab("bucket", "Fill layer", GROUP_6)),
+    ("fill", tab("sliders", "Layer settings", GROUP_6)),
     ("effects", tab("sparkle", "Effects", GROUP_6)),
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
-    ("timelapse", tab("animate", "Timelapse", GROUP_5)),
     (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
     (super::frames_ui::PANEL, tab("animate", "Frames", GROUP_5)),
     (super::drops::BRUSH, tab("brush", "Brush settings", GROUP_1)),
     (super::drops::GRADIENT, tab("blend", "Gradients", GROUP_2)),
     (super::drops::SYMMETRY, tab("mirror", "Symmetry", GROUP_5)),
     (super::adjust_panel::PANEL, tab("filter", "Filter", GROUP_6)),
+    (super::letters::TEXT, tab("text", "Text settings", GROUP_1)),
+    (super::letters::PANELS, tab("columns", "Panel settings", GROUP_1)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
@@ -46,19 +47,14 @@ pub(super) const FAMILIES: [&[&str]; 6] = [
     &["colour", PALETTES, super::drops::GRADIENT],
     &["brushes"],
     &["layers", "history", "navigator", "fill", "effects"],
-    &["preview", "timelapse"],
+    &["preview"],
     &[super::quick_panel::PANEL],
     &[super::frames_ui::PANEL],
 ];
 
-/// Families by their index in FAMILIES, for the height shares.
-const BRUSHES: usize = 1;
 /// Animation stays out of the way (owner, 2026-12-23): no template shows the Frames dock and Show all docks leaves it
 /// out; its row in the Docks menu is the one way to open it.
 pub(super) const FRAMES: usize = 5;
-/// A column's height shares (the rest get 1). In a column too short for all of them the least share folds first
-/// (`host::open_order`): Brushes, a click away while Colour and Layers stay open.
-const BRUSHES_SHARE: f32 = 0.95;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DOCK_TOOLS;
 
@@ -66,32 +62,21 @@ fn family(k: usize) -> Node {
     Node::tabs(FAMILIES[k])
 }
 
-fn column(nodes: Vec<Node>, shares: &[f32]) -> Node {
+fn column(nodes: Vec<Node>) -> Node {
     if nodes.len() == 1 {
         return nodes.into_iter().next().unwrap_or(Node::tabs(&[]));
     }
-    let kids = nodes.into_iter().enumerate().map(|(i, n)| (shares.get(i).copied().unwrap_or(1.0), n)).collect();
-    let mut node = Node::Split { axis: Axis::Column, kids };
-    if let Node::Split { kids, .. } = &mut node {
-        let sum: f32 = kids.iter().map(|k| k.0).sum();
-        kids.iter_mut().for_each(|k| k.0 /= sum);
-    }
-    node
+    Node::split(Axis::Column, nodes)
 }
 
 /// A tree from left and right columns of families (indices into FAMILIES), floats and the families hidden.
 fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden: &[usize]) -> Tree {
     let mut t = Tree::default();
-    let share = |k: usize| match k {
-        BRUSHES => BRUSHES_SHARE,
-        _ => 1.0,
-    };
-    let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| share(*k)).collect() };
     if !left.is_empty() {
-        t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), crate::theme::size::DOCK_TOOLS.default);
+        t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect()), crate::theme::size::DOCK_TOOLS.default);
     }
     if !right.is_empty() {
-        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect(), &shares(right)), crate::theme::size::DOCK_SIDE.default);
+        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect()), crate::theme::size::DOCK_SIDE.default);
     }
     for (k, at) in floats {
         t.floats.push(Float { node: family(*k), rect: [at[0], at[1], crate::theme::size::DOCK_TOOLS.default, crate::theme::size::CARD_H] });
@@ -100,10 +85,18 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
     t
 }
 
-/// The mockup's layout (paint-redesign/docks/docks_after_1600.png): one right column of Colour, Brushes and Layers;
-/// the Game preview family, Quick access and Frames start hidden and come back from the Docks menu.
+/// The tabs of the lower dock in the default layout, Layers in front.
+const LOWER_TABS: [&str; 6] = ["layers", "brushes", "history", "navigator", "fill", "effects"];
+
+/// One right column of two docks (owner, 2026-12-30: four packed it at 150 %): Colour, and under it everything else
+/// as tabs. The Game preview, Quick access and Frames start hidden and come back from the Docks menu.
 pub(super) fn default_tree() -> Tree {
-    layout(&[], &[0, 1, 2], &[], &[3, 4, FRAMES])
+    let mut t = Tree::default();
+    let dock = column(vec![family(0), Node::tabs(&LOWER_TABS)]);
+    t.set_edge(Side::Right, dock, crate::theme::size::DOCK_SIDE.default);
+    let hidden = ["preview", FAMILIES[4][0], FAMILIES[FRAMES][0]];
+    t.hidden = hidden.iter().map(|p| p.to_string()).collect();
+    t
 }
 
 fn preset(name: &str, layout: Layout) -> Workspace {
@@ -152,14 +145,18 @@ fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
 
 /// Puts `panel` back where its family is (as a tab of the family's first shown panel), or on the right when none is.
 fn bring_back(t: &mut Tree, panel: &str) {
-    let family = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]);
+    let mut family = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]).to_vec();
+    // With none of its family left, a tab of the lower dock goes back to the others there, not into a dock of its own.
+    if LOWER_TABS.contains(&panel) {
+        family.extend(LOWER_TABS);
+    }
     // The frames are a strip: they go along the bottom.
     let (home, size) = if panel == super::frames_ui::PANEL {
         (Side::Bottom, crate::theme::size::DOCK_BOTTOM.default)
     } else {
         (Side::Right, crate::theme::size::DOCK_SIDE.default)
     };
-    t.bring_back(panel, family, home, size);
+    t.bring_back(panel, &family, home, size);
 }
 
 /// A layout kept by an older Kiln has never heard of Palettes: it, Gradients and the Navigator then get their tabs,
@@ -236,11 +233,11 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
 /// How many rows of its list a list dock keeps in view at its least (the squashed Layers and History lists of
 /// beta.19 came from docks with no least at all).
 const LEAST_LIST_ROWS: f32 = 3.0;
-/// Brushes keeps more: fewer than six of some sixty brushes is no list to choose from (PA-16).
+/// Brushes keeps more: fewer than six of some hundreds of brushes is no list to choose from (PA-16).
 const LEAST_BRUSH_ROWS: f32 = 6.0;
 /// In a column too short for every dock, few brushes in view beat a folded list.
 const TIGHT_BRUSH_ROWS: f32 = 3.0;
-/// The fixed rows above the Layers list: blend and opacity, then the switches.
+/// The fixed rows above the Layers list: blend and opacity, then the switches. The actions row is `size::FOOTER`.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The History hint above its list, in rows.
 const HISTORY_HINT_ROWS: f32 = 1.0;
@@ -275,6 +272,8 @@ impl Content for Bodies<'_, '_, '_> {
             super::adjust_panel::PANEL => return paint.adjust_panel(ui),
             super::drops::GRADIENT => return popout::scrolled(ui, |ui| paint.gradient_drop(ui)),
             super::drops::SYMMETRY => return popout::scrolled(ui, |ui| paint.symmetry_rows(ui)),
+            super::letters::TEXT => return popout::scrolled(ui, |ui| paint.text_drop(ui)),
+            super::letters::PANELS => return popout::scrolled(ui, |ui| paint.panel_drop(ui)),
             _ => {}
         }
         let Some(d) = self.doc.as_mut() else {
@@ -286,7 +285,7 @@ impl Content for Bodies<'_, '_, '_> {
             crate::theme::enabled_group(ui, false, "Apply or cancel the open adjustment first", |ui| match panel {
                 "layers" => paint.layer_panel(ui, d),
                 "history" => paint.history_panel(ui, d),
-                "fill" => paint.fill_page(ui, d),
+                "fill" => paint.layer_settings_page(ui, d),
                 super::frames_ui::PANEL => paint.frames_panel(ui, d),
                 _ => paint.effects_page(ui, d),
             });
@@ -295,9 +294,8 @@ impl Content for Bodies<'_, '_, '_> {
         match panel {
             "layers" => paint.layer_panel(ui, d),
             "history" => paint.history_panel(ui, d),
-            "fill" => paint.fill_page(ui, d),
+            "fill" => paint.layer_settings_page(ui, d),
             "effects" => paint.effects_page(ui, d),
-            "timelapse" => paint.timelapse_page(ui, d, self.cx),
             "preview" => paint.game_preview(ui, self.cx, d),
             "navigator" => paint.navigator_tab(ui, self.cx, d),
             super::frames_ui::PANEL => paint.frames_panel(ui, d),
@@ -330,13 +328,17 @@ impl Content for Bodies<'_, '_, '_> {
             _ => self.least_body(panel),
         }
     }
-    /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
+    /// The Layer settings tab only for a layer made from settings (fill, correction), Effects only for a layer with an effect on or whose Layer effects
     /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
     fn shows(&self, panel: &str) -> bool {
         let layer = self.doc.as_ref().and_then(|d| d.stack.list.get(d.stack.active));
         match panel {
-            "fill" => layer.is_some_and(|l| l.fill.is_some()),
-            "effects" => layer.is_some_and(|l| l.rulers.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid))),
+            "fill" => layer.is_some_and(|l| l.fill.is_some() || l.correction.is_some()),
+            "effects" => layer.is_some_and(|l| {
+                l.rulers.is_none()
+                    && l.correction.is_none()
+                    && (l.effects.any() || l.effects.wiggle.on || self.paint.docks.effects_for == Some(l.uid))
+            }),
             _ => true,
         }
     }

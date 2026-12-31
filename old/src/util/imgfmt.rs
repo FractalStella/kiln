@@ -6,8 +6,7 @@ use crate::util::colour_space::Space;
 /// channel (QA-0209). Linear data is never converted.
 pub fn png_in(w: u32, h: u32, rgba: &[u8], tags: crate::modules::PictureTags, space: Space, deep: bool) -> anyhow::Result<Vec<u8>> {
     use anyhow::Context;
-    // pHYs counts pixels per metre; an inch is 0.0254 m.
-    let per_metre = (tags.dpi as f64 / 0.0254).round() as u32;
+    let per_metre = per_metre(tags.dpi);
     let space = if tags.linear { Space::Srgb } else { space };
     let mut info = png::Info::with_size(w, h);
     info.color_type = png::ColorType::Rgba;
@@ -27,6 +26,60 @@ pub fn png_in(w: u32, h: u32, rgba: &[u8], tags: crate::modules::PictureTags, sp
     writer.write_image_data(&px).context("writing the PNG pixels")?;
     writer.finish().context("finishing the PNG")?;
     Ok(out)
+}
+/// The most colours a PNG palette holds.
+const PALETTE: usize = 256;
+
+/// An indexed PNG: a palette that begins with `slots`, in their order, and for each pixel its number in it. What the
+/// picture has besides (soft edges, colours a blend mode mixed) gets places after them; an error when those are too many.
+pub fn png_indexed(w: u32, h: u32, rgba: &[u8], slots: &[[u8; 3]], tags: crate::modules::PictureTags) -> anyhow::Result<Vec<u8>> {
+    use anyhow::Context;
+    // Putting the layers together may round a colour by one.
+    let near = |a: &[u8; 3], c: [u8; 3]| a.iter().zip(c).all(|(a, c)| a.abs_diff(c) <= 1);
+    let mut palette: Vec<[u8; 4]> = slots.iter().map(|[r, g, b]| [*r, *g, *b, u8::MAX]).collect();
+    let mut places: std::collections::HashMap<[u8; 4], usize> = palette.iter().enumerate().map(|(n, c)| (*c, n)).collect();
+    let mut numbers = Vec::with_capacity(rgba.len() / 4);
+    for p in rgba.chunks_exact(4) {
+        // Every clear pixel is the same one.
+        let p = if p[3] == 0 { [0; 4] } else { [p[0], p[1], p[2], p[3]] };
+        let n = *places.entry(p).or_insert_with(|| {
+            let slot = slots.iter().position(|s| p[3] == u8::MAX && near(s, [p[0], p[1], p[2]]));
+            slot.unwrap_or_else(|| {
+                palette.push(p);
+                palette.len() - 1
+            })
+        });
+        numbers.push(n as u8);
+    }
+    let count = palette.len();
+    anyhow::ensure!(
+        count <= PALETTE,
+        "with its soft edges and mixed colours this picture has {count} colours, and an indexed PNG holds {PALETTE}: turn Indexed colours off"
+    );
+    let per_metre = per_metre(tags.dpi);
+    let mut info = png::Info::with_size(w, h);
+    info.color_type = png::ColorType::Indexed;
+    info.bit_depth = png::BitDepth::Eight;
+    info.palette = Some(palette.iter().flat_map(|c| [c[0], c[1], c[2]]).collect::<Vec<u8>>().into());
+    if palette.iter().any(|c| c[3] < u8::MAX) {
+        info.trns = Some(palette.iter().map(|c| c[3]).collect::<Vec<u8>>().into());
+    }
+    info.pixel_dims = Some(png::PixelDimensions { xppu: per_metre, yppu: per_metre, unit: png::Unit::Meter });
+    if tags.linear {
+        info.source_gamma = Some(png::ScaledFloat::new(1.0));
+    } else {
+        info.srgb = Some(png::SrgbRenderingIntent::Perceptual);
+    }
+    let mut out = Vec::new();
+    let enc = png::Encoder::with_info(&mut out, info).context("writing the PNG header")?;
+    let mut writer = enc.write_header().context("writing the PNG header")?;
+    writer.write_image_data(&numbers).context("writing the PNG pixels")?;
+    writer.finish().context("finishing the PNG")?;
+    Ok(out)
+}
+/// A print resolution as pHYs has it: pixels per metre. An inch is 0.0254 m.
+fn per_metre(dpi: u32) -> u32 {
+    (f64::from(dpi) / 0.0254).round() as u32
 }
 /// sRGB RGBA as the bytes of a picture in `space`: 8-bit, or 16-bit big-endian (the order the png crate writes as is).
 fn colours_in(rgba: &[u8], space: Space, deep: bool) -> Vec<u8> {

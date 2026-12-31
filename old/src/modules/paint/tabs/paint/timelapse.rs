@@ -1,13 +1,14 @@
 //! Timelapse (QA-0205): while recording is on for a canvas, every change that settles (the same moment the canvas is
-//! published to the other modules) adds one small frame of the whole picture. The Timelapse dock records and replays them
+//! published to the other modules) adds one small frame of the whole picture. The Canvas settings window records and replays them
 //! and exports them as MP4 (with ffmpeg), GIF or APNG through the shared encoder (`texgen::animenc`). Recording is per
 //! canvas and off until turned on; the frames are saved with the project.
 
 use super::*;
 use crate::texgen::animenc::{self, Format};
+use rayon::prelude::*;
 
-/// The replay picture is never drawn wider than this in the dock.
-const REPLAY_SIDE: f32 = 360.0;
+/// One cell of the checker behind the replay picture.
+const CHECK: f32 = 12.0;
 /// A frame's longest side. Small canvases (pixel art) are scaled up by a whole number so their pixels stay sharp.
 pub const MAX_SIDE: u32 = 512;
 /// Past this many frames every other frame is dropped, so a long painting keeps a bounded recording (memory and
@@ -29,9 +30,11 @@ const NOTHING_RECORDED: &str = "Nothing recorded on this canvas yet: paint somet
 #[derive(Default)]
 pub struct Rec {
     pub on: bool,
+    /// Turned on by "Record every new canvas", not by hand: it alone does not keep an undrawn blank canvas.
+    pub auto: bool,
     pub w: u32,
     pub h: u32,
-    pub frames: Vec<Vec<u8>>,
+    pub frames: Vec<Arc<Vec<u8>>>,
     pub seen: Option<u32>,
     /// Changes per frame (0 counts as 1): doubled each time the frames are thinned, so the old and the new part of
     /// a long recording stay evenly spaced and play at one speed (B10).
@@ -49,9 +52,11 @@ struct Meta {
     h: u32,
     #[serde(default)]
     every: u32,
+    #[serde(default)]
+    auto: bool,
 }
 
-/// What the Replay window shows.
+/// What the replay shows.
 pub struct Replay {
     pub id: u32,
     pub at: f32,
@@ -76,15 +81,19 @@ pub fn frame_size(cw: u32, ch: u32) -> (u32, u32) {
 pub fn fit(cw: u32, ch: u32, rgba: &[u8], fw: u32, fh: u32) -> Vec<u8> {
     let (cw, ch, fw, fh) = (cw.max(1) as usize, ch.max(1) as usize, fw.max(1) as usize, fh.max(1) as usize);
     let mut out = vec![0u8; fw * fh * 4];
+    if rgba.len() < cw * ch * 4 {
+        return out;
+    }
     let s = (fw as f32 / cw as f32).min(fh as f32 / ch as f32);
     let dw = ((cw as f32 * s).round() as usize).clamp(1, fw);
     let dh = ((ch as f32 * s).round() as usize).clamp(1, fh);
     let (ox, oy) = ((fw - dw) / 2, (fh - dh) / 2);
     let px = |x: usize, y: usize| -> [u8; 4] {
         let i = (y * cw + x) * 4;
-        rgba.get(i..i + 4).map_or([0; 4], |p| [p[0], p[1], p[2], p[3]])
+        [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
     };
-    for y in 0..dh {
+    // Rows in parallel: a big canvas is millions of pixels for every frame.
+    out.par_chunks_mut(fw * 4).skip(oy).take(dh).enumerate().for_each(|(y, row)| {
         let (y0, y1) = (y * ch / dh, ((y + 1) * ch / dh).max(y * ch / dh + 1).min(ch));
         for x in 0..dw {
             let (x0, x1) = (x * cw / dw, ((x + 1) * cw / dw).max(x * cw / dw + 1).min(cw));
@@ -105,10 +114,10 @@ pub fn fit(cw: u32, ch: u32, rgba: &[u8], fw: u32, fh: u32) -> Vec<u8> {
                 }
                 if a == 0 { [0; 4] } else { [(r / a) as u8, (g / a) as u8, (b / a) as u8, (a / n.max(1)) as u8] }
             };
-            let o = ((oy + y) * fw + ox + x) * 4;
-            out[o..o + 4].copy_from_slice(&c);
+            let o = (ox + x) * 4;
+            row[o..o + 4].copy_from_slice(&c);
         }
-    }
+    });
     out
 }
 
@@ -146,6 +155,7 @@ pub fn length_secs(n: usize, short: bool) -> f32 {
 impl Rec {
     /// Adds a frame unless it is the same as the last one. Returns whether it was added.
     pub fn push(&mut self, png: Vec<u8>) -> bool {
+        let png = Arc::new(png);
         if self.frames.last() == Some(&png) {
             return false;
         }
@@ -175,7 +185,7 @@ impl Rec {
     pub fn capture_later(&mut self, cw: u32, ch: u32, rgba: std::sync::Arc<Vec<u8>>) {
         self.size_for(cw, ch);
         let (w, h) = (self.w, self.h);
-        self.making = Some(std::thread::spawn(move || frame_png(cw, ch, &rgba, w, h)));
+        self.making = Some(std::thread::spawn(move || crate::ui::background::aside(|| frame_png(cw, ch, &rgba, w, h))));
     }
     /// Adds the frame the worker finished, if it did; false while one is still being made.
     pub fn take_made(&mut self) -> bool {
@@ -200,7 +210,7 @@ pub fn frame_png(cw: u32, ch: u32, rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8
 }
 
 /// The recording as a clip at `FPS`: all frames or `SHORT_FRAMES` of them, then the last held for `HOLD_SECS`.
-pub fn clip(frames: &[Vec<u8>], w: u32, h: u32, short: bool) -> anyhow::Result<animenc::Clip> {
+pub fn clip(frames: &[Arc<Vec<u8>>], w: u32, h: u32, short: bool) -> anyhow::Result<animenc::Clip> {
     let want = if short { SHORT_FRAMES } else { frames.len() };
     let mut out = Vec::new();
     for i in pick(frames.len(), want) {
@@ -213,6 +223,33 @@ pub fn clip(frames: &[Vec<u8>], w: u32, h: u32, short: bool) -> anyhow::Result<a
 }
 
 impl Paint {
+    /// Whether the canvas `id` is being recorded: the canvas button, board name tab, list row and the status bar mark it.
+    pub(super) fn recording(&self, id: u32) -> bool {
+        self.lapse.timelapse.get(&id).is_some_and(|r| r.on)
+    }
+
+    /// The status bar's word on the current canvas's recording; a click opens Canvas settings.
+    pub(super) fn timelapse_status(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.canvases.cur else { return };
+        let (ink, text, tip) = if self.recording(id) {
+            (crate::theme::DANGER, "Timelapse on", "This canvas is being recorded. Click for Canvas settings")
+        } else {
+            (crate::theme::TEXT_MUTED, "Timelapse off", "This canvas is not being recorded. Click for Canvas settings")
+        };
+        let r = crate::theme::status_item(ui, "record", ink, text);
+        let click = ui.interact(r.rect, r.id.with("open"), Sense::click());
+        if crate::theme::kit::name(ui, click, text).on_hover_text(tip).clicked() {
+            self.open_canvas_settings();
+        }
+    }
+
+    /// Starts recording a canvas just made, when every new canvas is to be recorded.
+    pub(super) fn timelapse_new(&mut self, id: u32) {
+        if self.opts.record_new {
+            self.lapse.timelapse.insert(id, Rec { on: true, auto: true, ..Default::default() });
+        }
+    }
+
     /// Adds a frame to each recording canvas whose picture changed since its last frame.
     pub(super) fn timelapse_capture(&mut self, cx: &TabCtx) {
         for (id, rec) in &mut self.lapse.timelapse {
@@ -232,48 +269,70 @@ impl Paint {
         }
     }
 
-    /// The Timelapse dock: record the canvas, play the recording, export it.
-    pub(super) fn timelapse_page(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx) {
-        let id = d.id;
-        // The armed Clear goes back to safe when the dock was closed: it was not drawn last frame.
-        let frame = ui.ctx().cumulative_frame_nr();
-        let seen = egui::Id::unique("paint_timelapse_seen");
-        if ui.data(|m| m.get_temp::<u64>(seen)).is_none_or(|f| f + 1 < frame) {
-            self.lapse.timelapse_clear_armed = None;
+    /// Opens the Canvas settings window, where the timelapse is, with Clear back to safe.
+    pub(super) fn open_canvas_settings(&mut self) {
+        self.lapse.timelapse_clear_armed = None;
+        self.dialog = Some(Dialog::CanvasSettings { name: None });
+    }
+
+    /// The other canvases being recorded, each a click away.
+    pub(super) fn timelapse_others(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
+        let mut others: Vec<(u32, String)> = self
+            .lapse
+            .timelapse
+            .iter()
+            .filter(|(other, r)| r.on && **other != id)
+            .filter_map(|(other, _)| Some((*other, cx.shared.texture(*other)?.name.clone())))
+            .collect();
+        others.sort();
+        if others.is_empty() {
+            return;
         }
-        ui.data_mut(|m| m.insert_temp(seen, frame));
-        crate::ui::dock::popout::scrolled(ui, |ui| {
-            super::docks::dock_form(ui, |ui| {
-                self.timelapse_record(ui, id);
-                self.timelapse_player(ui, id);
-                self.timelapse_exports(ui, id, cx);
-            });
+        crate::theme::kit::PropRow::new("Also").help("Other canvases being recorded").show(ui, |ui| {
+            for (other, name) in others {
+                if crate::theme::btn_icon(ui, "record", &name).on_hover_text("Open this canvas").clicked() {
+                    self.open_tab(other);
+                    self.select_tex(other);
+                }
+            }
         });
     }
 
-    fn timelapse_record(&mut self, ui: &mut egui::Ui, id: u32) {
-        let (on, n) = self.lapse.timelapse.get(&id).map_or((false, 0), |r| (r.on, r.frames.len()));
-        ui.horizontal_wrapped(|ui| {
-            let (icon, label) = if on { ("stop", "Stop recording") } else { ("record", "Record timelapse") };
-            if crate::theme::btn_icon(ui, icon, label).on_hover_text("Adds a frame each time the picture changes").clicked() {
-                let rec = self.lapse.timelapse.entry(id).or_default();
-                rec.on = !rec.on;
-                // `seen` unset: the next frame's `timelapse_capture` takes the picture as recording starts.
-                rec.seen = None;
-                rec.skipped = rec.every;
-                self.lapse.timelapse_clear_armed = None;
-            }
-            let label = if self.lapse.timelapse_clear_armed == Some(id) { "Click again to clear" } else { "Clear recording" };
-            if crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| {
-                crate::theme::btn_icon(ui, "delete", label).on_hover_text("Delete every frame of this canvas's recording").clicked()
-            })
-            .inner
-            {
-                self.timelapse_clear(id);
-            }
+    pub(super) fn timelapse_record(&mut self, ui: &mut egui::Ui, id: u32) {
+        let (mut on, n) = self.lapse.timelapse.get(&id).map_or((false, 0), |r| (r.on, r.frames.len()));
+        let row = crate::theme::kit::PropRow::new("Record").show(ui, |ui| {
+            crate::theme::kit::switch(ui, &mut on, "This canvas", "").on_hover_text("Adds a frame each time the picture changes").changed()
+        });
+        if row.inner {
+            let rec = self.lapse.timelapse.entry(id).or_default();
+            rec.on = on;
+            rec.auto = false;
+            // `seen` unset: the next frame's `timelapse_capture` takes the picture as recording starts.
+            rec.seen = None;
+            rec.skipped = rec.every;
+            self.lapse.timelapse_clear_armed = None;
+        }
+        crate::theme::kit::PropRow::new("").show(ui, |ui| {
+            crate::theme::kit::switch(ui, &mut self.opts.record_new, "Every new canvas", "")
+                .on_hover_text("Every canvas Paint makes in this project from now on starts recording (off by default)");
         });
         let secs = length_secs(n, false);
-        ui.label(egui::RichText::new(crate::util::text::pl(format!("{n} frame(s) · {secs:.0} s"))).color(crate::theme::TEXT_SECONDARY));
+        crate::theme::kit::PropRow::new("Recorded").show(ui, |ui| {
+            crate::theme::kit::shown_value(ui, &crate::util::text::pl(format!("{n} frame(s) · {secs:.0} s")), false);
+        });
+        let label = if self.lapse.timelapse_clear_armed == Some(id) { "Click again to clear" } else { "Clear recording" };
+        let cleared = crate::theme::kit::PropRow::new("").show(ui, |ui| {
+            crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| {
+                // As wide as the column, so it does not change size when it asks again.
+                crate::theme::btn_icon_wide(ui, "delete", label, ui.available_width())
+                    .on_hover_text("Delete every frame of this canvas's recording")
+                    .clicked()
+            })
+            .inner
+        });
+        if cleared.inner {
+            self.timelapse_clear(id);
+        }
     }
 
     /// The first click arms it, the second clears.
@@ -289,7 +348,7 @@ impl Paint {
         self.lapse.timelapse_clear_armed = None;
     }
 
-    fn timelapse_exports(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
+    pub(super) fn timelapse_exports(&mut self, ui: &mut egui::Ui, id: u32, cx: &TabCtx) {
         let n = self.lapse.timelapse.get(&id).map_or(0, |r| r.frames.len());
         crate::theme::section(ui, "Export");
         crate::theme::enabled_group(ui, n >= MIN_FRAMES, NOTHING_RECORDED, |ui| {
@@ -298,7 +357,9 @@ impl Paint {
                 "At most {SHORT_FRAMES} frame(s) spread over the whole recording: {:.0} s",
                 length_secs(n, true)
             ));
-            crate::theme::segmented(ui, &mut self.lapse.timelapse_short, &[(false, "Full", &full), (true, "Short", &short)]);
+            crate::theme::kit::PropRow::new("Length").show(ui, |ui| {
+                crate::theme::segmented(ui, &mut self.lapse.timelapse_short, &[(false, "Full", &full), (true, "Short", &short)]);
+            });
             ui.horizontal_wrapped(|ui| {
                 for f in FORMATS {
                     let ok = animenc::video_available(f);
@@ -317,7 +378,7 @@ impl Paint {
     }
 
     /// Encodes the recording after the file is chosen, off the interface thread.
-    fn timelapse_export(&mut self, id: u32, name: &str, f: Format) {
+    pub(super) fn timelapse_export(&mut self, id: u32, name: &str, f: Format) {
         let Some(rec) = self.lapse.timelapse.get(&id) else { return };
         let (frames, w, h, short) = (rec.frames.clone(), rec.w, rec.h, self.lapse.timelapse_short);
         let file = format!("{name}_timelapse.{}", f.ext());
@@ -335,82 +396,79 @@ impl Paint {
         );
     }
 
-    /// The recording played at `FPS`: Replay until it was pressed, then its picture, play or pause and a frame slider.
-    fn timelapse_player(&mut self, ui: &mut egui::Ui, id: u32) {
+    /// The recording played at `FPS`: its picture, paused on the last frame until played, then play or pause and a slider.
+    pub(super) fn timelapse_player(&mut self, ui: &mut egui::Ui, id: u32) {
         let ctx = ui.ctx().clone();
-        self.lapse.replay.take_if(|r| r.id != id);
-        let recorded = self.lapse.timelapse.get(&id).filter(|r| r.frames.len() >= MIN_FRAMES);
-        let Some(mut rp) = self.lapse.replay.take().filter(|_| recorded.is_some()) else {
-            if crate::theme::enabled_group(ui, recorded.is_some(), NOTHING_RECORDED, |ui| crate::theme::btn_icon(ui, "play", "Replay"))
-                .inner
-                .clicked()
-            {
-                self.lapse.replay = Some(Replay { id, at: 0.0, playing: true, tex: None });
-            }
-            return;
-        };
-        let Some(rec) = recorded else { return };
-        let n = rec.frames.len();
+        // Never more than half the window's height, so the rows under it stay in view.
+        let side = ui.available_width().min(ctx.content_rect().height() / 2.0);
+        let (area, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+        let rec = self.lapse.timelapse.get(&id).filter(|r| !r.frames.is_empty());
+        let n = rec.map_or(0, |r| r.frames.len());
+        // Past the end: the last frame, also as more are recorded.
+        let mut rp = self.lapse.replay.take().filter(|r| r.id == id).unwrap_or(Replay { id, at: f32::MAX, playing: false, tex: None });
         if rp.playing {
             rp.at += ctx.input(|i| i.stable_dt).min(0.1) * FPS;
-            if rp.at >= (n - 1) as f32 {
-                rp.at = (n - 1) as f32;
+            if rp.at >= n.saturating_sub(1) as f32 {
+                rp.at = f32::MAX;
                 rp.playing = false;
             }
             ctx.request_repaint();
         }
-        let k = (rp.at as usize).min(n - 1);
-        if rp.tex.as_ref().is_none_or(|(i, _)| *i != k)
-            && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&rec.frames[k])
-        {
-            let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px);
-            rp.tex = Some((k, ctx.load_texture("paint_timelapse_replay", img, egui::TextureOptions::NEAREST)));
+        let k = (rp.at as usize).min(n.saturating_sub(1));
+        if let Some(rec) = rec {
+            if rp.tex.as_ref().is_none_or(|(i, _)| *i != k)
+                && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&rec.frames[k])
+            {
+                let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px);
+                rp.tex = Some((k, ctx.load_texture("paint_timelapse_replay", img, egui::TextureOptions::NEAREST)));
+            }
+            let (fw, fh) = (rec.w.max(1) as f32, rec.h.max(1) as f32);
+            let s = (side / fw).min(side / fh);
+            let r = ERect::from_center_size(area.center(), vec2(fw * s, fh * s));
+            crate::ui::canvas2d::checker(ui.painter(), r, CHECK);
+            if let Some((_, t)) = &rp.tex {
+                ui.painter().image(t.id(), r, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+            }
+        } else {
+            crate::ui::canvas2d::checker(ui.painter(), area, CHECK);
         }
-        let (fw, fh) = (rec.w.max(1) as f32, rec.h.max(1) as f32);
-        let side = ui.available_width().min(REPLAY_SIDE);
-        let s = (side / fw).min(side / fh);
-        let (r, _) = ui.allocate_exact_size(vec2(fw * s, fh * s), Sense::hover());
-        crate::ui::canvas2d::checker(ui.painter(), r, 12.0);
-        if let Some((_, t)) = &rp.tex {
-            ui.painter().image(t.id(), r, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-        }
-        ui.horizontal(|ui| {
-            let (icon, title) = if rp.playing { ("pause", "Pause") } else { ("play", "Play") };
-            if crate::theme::icon_btn(ui, icon, title).clicked() {
-                if !rp.playing && k + 1 >= n {
-                    rp.at = 0.0;
+        crate::theme::enabled_group(ui, n >= MIN_FRAMES, NOTHING_RECORDED, |ui| {
+            ui.horizontal(|ui| {
+                let (icon, title) = if rp.playing { ("pause", "Pause") } else { ("play", "Play") };
+                if crate::theme::icon_btn(ui, icon, title).clicked() {
+                    if !rp.playing && k + 1 >= n {
+                        rp.at = 0.0;
+                    }
+                    rp.playing = !rp.playing;
                 }
-                rp.playing = !rp.playing;
-            }
-            let (mut f, of) = ((k + 1) as f32, format!(" / {n}"));
-            let moved = ui.add(
-                crate::theme::BarSlider::new(&mut f, 1.0..=n.max(2) as f32, "Frame").icon("animate", crate::theme::GROUP_5).suffix(&of),
-            );
-            if moved.changed() {
-                rp.at = (f.round().max(1.0) - 1.0).min((n - 1) as f32);
-                rp.playing = false;
-            }
+                let (mut f, of) = ((k + 1) as f32, format!(" / {n}"));
+                let moved = ui.add(
+                    crate::theme::BarSlider::new(&mut f, 1.0..=n.max(2) as f32, "Frame").icon("animate", crate::theme::GROUP_5).suffix(&of),
+                );
+                if moved.changed() {
+                    rp.at = (f.round().max(1.0) - 1.0).min(n.saturating_sub(1) as f32);
+                    rp.playing = false;
+                }
+            });
         });
-        let close = crate::theme::icon_btn(ui, "close", "Close: stop the replay").clicked();
-        if !close {
-            self.lapse.replay = Some(rp);
-        }
+        self.lapse.replay = Some(rp);
     }
 
     /// The recordings as project files: `timelapse/<canvas>.json` and its frames `timelapse/<canvas>_<k>.png`.
-    pub(super) fn timelapse_files(&self) -> Vec<(String, Vec<u8>)> {
+    pub(super) fn timelapse_files(&self) -> LaterEntries {
         let mut out = Vec::new();
-        for (id, r) in &self.lapse.timelapse {
+        let deleted = self.canvases.trash.iter().filter_map(|(id, t)| Some((id, t.rec.as_ref()?)));
+        for (id, r) in self.lapse.timelapse.iter().chain(deleted) {
             if !r.on && r.frames.is_empty() {
                 continue;
             }
-            let meta = Meta { on: r.on, w: r.w, h: r.h, every: r.every };
-            out.push((format!("timelapse/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
+            let meta = Meta { on: r.on, w: r.w, h: r.h, every: r.every, auto: r.auto };
+            out.push((format!("timelapse/{id}.json"), Arc::new(serde_json::to_vec(&meta).unwrap_or_default())));
             for (k, f) in r.frames.iter().enumerate() {
                 out.push((format!("timelapse/{id}_{k}.png"), f.clone()));
             }
         }
-        out
+        Box::new(move || out.into_iter().map(|(name, bytes)| (name, bytes.to_vec())).collect())
     }
 
     pub(super) fn load_timelapse(&mut self, e: &HashMap<String, Vec<u8>>) {
@@ -421,16 +479,20 @@ impl Paint {
                 continue;
             };
             let Some(m) = crate::project::parse::<Meta>(bytes) else { continue };
-            let frames: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("timelapse/{id}_{k}.png")).cloned()).collect();
-            self.lapse.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, every: m.every, ..Default::default() });
+            let frames = (0..).map_while(|k| e.get(&format!("timelapse/{id}_{k}.png")).cloned().map(Arc::new)).collect();
+            self.lapse.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, every: m.every, auto: m.auto, ..Default::default() });
         }
     }
 
     /// What the unsaved check counts of the recordings.
     pub(super) fn timelapse_revision(&self, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
-        let mut ids: Vec<_> =
-            self.lapse.timelapse.iter().map(|(id, r)| (*id, r.on, r.w, r.h, r.frames.len(), r.frames.last().map(Vec::len))).collect();
+        let mut ids: Vec<_> = self
+            .lapse
+            .timelapse
+            .iter()
+            .map(|(id, r)| (*id, r.on, r.w, r.h, r.frames.len(), r.frames.last().map(|png| png.len())))
+            .collect();
         ids.sort();
         ids.hash(h);
     }

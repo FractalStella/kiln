@@ -110,6 +110,9 @@ fn counts(s: &Show, bd: &Bd, c: &Card, done: bool, kids: (usize, usize)) -> Vec<
     if s.talk && !c.comments.is_empty() {
         out.push(Count::new("dialogue", c.comments.len(), "Comments"));
     }
+    if c.hidden {
+        out.push(Count::new("eye_off", "", "Not on the public page"));
+    }
     out
 }
 
@@ -269,15 +272,19 @@ fn lines(widths: &[f32], room: f32) -> Vec<std::ops::Range<usize>> {
     out
 }
 
-/// The card a right click on card `id` is about, None when that is several picked ones. `here`: they are of its board.
-pub(super) fn alone(here: bool, picked: &[u32], id: u32) -> Option<u32> {
-    (!(here && picked.len() > 1 && picked.contains(&id))).then_some(id)
+/// The cards a right click on card `id` is about: the picked ones when it is one of them. `here`: they are of its board.
+pub(super) fn about(here: bool, picked: &[u32], id: u32) -> Vec<u32> {
+    if here && picked.contains(&id) { picked.to_vec() } else { vec![id] }
 }
 
-/// `one` is the card when the menu is about a single one (`alone`).
-pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, one: Option<u32>, acts: &mut Vec<Act>) {
+/// The words of label `name` for `all` cards of which `have` have it: how many, where only some do.
+pub(super) fn labelled(name: &str, have: usize, all: usize) -> String {
+    if have > 0 && have < all { format!("{name} (on {have})") } else { name.to_string() }
+}
+/// The right-click menu of the cards `ids` (`about`).
+pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, ids: &[u32], acts: &mut Vec<Act>) {
     let bd = &boards[b];
-    if let Some(id) = one
+    if let [id] = *ids
         && menu::item(ui, "open", "Open").clicked()
     {
         acts.push(Act::Open(b, id));
@@ -309,9 +316,14 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, one: Option<
     });
     if !bd.labels.is_empty() {
         menu::sub(ui, "tag", "Label", |ui| {
-            for (k, (n, c)) in bd.labels.iter().enumerate() {
-                if menu::thing(ui, "tag", rgb(*c), n).clicked() {
-                    acts.push(Act::Each(Edit::Label(k, true)));
+            let cards: Vec<&Card> = ids.iter().filter_map(|id| model::card(bd, *id)).collect();
+            for (k, (name, colour)) in bd.labels.iter().enumerate() {
+                // Ticked when every card the menu is about has it; a click then takes it off (QA-0275).
+                let have = cards.iter().filter(|c| c.labels.contains(&k)).count();
+                let on = have == cards.len();
+                let words = labelled(name, have, cards.len());
+                if fields::label_row(ui, &words, *colour, on).clicked() {
+                    acts.push(Act::Each(Edit::Label(k, !on)));
                     ui.close();
                 }
             }
@@ -326,6 +338,11 @@ pub(super) fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, one: Option<
                 }
             }
         });
+    }
+    let hidden = ids.iter().filter_map(|id| model::card(bd, *id)).all(|c| c.hidden);
+    if menu::tick(ui, hidden, "Hide from the public page").on_hover_text("For a board that is shared with Share publicly").clicked() {
+        acts.push(Act::Each(Edit::Hide(!hidden)));
+        ui.close();
     }
     ui.separator();
     keep_or_drop(ui, acts);

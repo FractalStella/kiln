@@ -5,11 +5,6 @@ use crate::gfx::brush::settings::key;
 /// How far, in points, an Alt + right press must move before it sizes the tip instead of picking a colour.
 const SIZE_DRAG_SLOP: f32 = 3.0;
 
-/// A canvas area smaller than this (in points) is the empty one from before the first frame.
-const HAD_AREA: f32 = 1.0;
-/// The least change of the canvas area's size that counts as a resize.
-const AREA_CHANGED: f32 = 0.5;
-
 /// The empty canvas's "Paste picture" button, by its place in the row.
 pub(super) const START_PASTE: usize = 2;
 
@@ -51,7 +46,21 @@ impl Paint {
         }
         let mut copied = false;
         let mut pasted = false;
+        let bare = self.board.bare;
         for e in &events {
+            // With no canvas in sight only Undo and Redo are left of its keys.
+            let undoes = match e {
+                egui::Event::Key { key: egui::Key::Z | egui::Key::Y, modifiers, .. } => modifiers.command,
+                egui::Event::Key { key: egui::Key::ArrowLeft, modifiers, .. } => modifiers.alt,
+                egui::Event::Key { key: egui::Key::BrowserBack | egui::Key::BrowserForward, .. } => true,
+                _ => false,
+            };
+            if bare && !undoes {
+                if matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)) {
+                    self.status = super::inside::OUT_FIRST.into();
+                }
+                continue;
+            }
             match e {
                 // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070);
                 // Forward redoes. Only over the canvas, as elsewhere they belong to what is under the pointer.
@@ -72,13 +81,16 @@ impl Paint {
                     self.clear_sel(doc);
                     copied = true;
                 }
-                egui::Event::Paste(_) if !pasted => {
+                // A picture alone on the clipboard, such as Paint's own copy, comes as PasteImage with no text (QA-0293).
+                egui::Event::Paste(_) | egui::Event::PasteImage(_) if !pasted => {
                     pasted = true;
                     self.finish_drag(doc);
                     self.paste(doc);
                 }
                 egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
-                    if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
+                    if !*repeat
+                        || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y))
+                        || matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight | egui::Key::ArrowUp | egui::Key::ArrowDown) =>
                 {
                     use egui::Key as K;
                     if modifiers.command {
@@ -86,12 +98,6 @@ impl Paint {
                             K::Z if modifiers.shift => self.redo(doc),
                             K::Z => self.undo(doc),
                             K::Y => self.redo(doc),
-                            // A picture alone on the clipboard sends no Paste text event, only the key.
-                            K::V if !modifiers.shift && !pasted => {
-                                pasted = true;
-                                self.finish_drag(doc);
-                                self.paste(doc);
-                            }
                             K::C if !modifiers.shift && !copied => self.copy_or_layer(doc),
                             K::X if !copied => {
                                 self.finish_drag(doc);
@@ -105,12 +111,20 @@ impl Paint {
                     match key {
                         // They closed or answered the open menu or drop-down.
                         K::Enter | K::Escape if self.keys_were.popup => {}
+                        K::Escape if self.hold.is_some() => self.hold_cancel(),
                         K::Enter if self.pick.xform.is_some() => self.xform_commit(doc),
                         K::Escape if self.pick.xform.is_some() => self.xform_cancel(doc),
                         K::Enter if self.pick.crop.is_some() => self.crop_commit(doc),
                         K::Escape if self.pick.crop.is_some() => self.pick.crop = None,
-                        K::Enter if !self.pick.outline.is_empty() => self.poly_close(doc),
+                        K::Enter if !self.pick.outline.is_empty() => {
+                            // A loop still being drawn is done as on release; what stays open after that is a polygon.
+                            self.finish_drag(doc);
+                            if !self.pick.outline.is_empty() {
+                                self.poly_close(doc);
+                            }
+                        }
                         K::Escape if !self.pick.outline.is_empty() => self.pick.outline.clear(),
+                        _ if !modifiers.alt && self.pick.xform.is_none() && self.lettering_key(doc, *key, modifiers.shift) => {}
                         // Alt+Backspace is Fill selection's, unless the user gave that other keys.
                         K::Backspace if self.pick.xform.is_some() || modifiers.alt => {}
                         K::Backspace => {
@@ -119,6 +133,7 @@ impl Paint {
                                 self.clear_sel(doc);
                             }
                         }
+                        K::Escape if self.pick.sel.is_none() => self.board.esc_leaves = true,
                         K::Escape => self.deselect(),
                         _ => {}
                     }
@@ -158,6 +173,15 @@ impl Paint {
         let (fx, fy) = self.to_texel_f(pos);
         (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
     }
+    /// A mouse's Back button undoes and its Forward button redoes.
+    pub(super) fn back_button(&mut self, d: &mut Doc, button: egui::PointerButton) {
+        match button {
+            egui::PointerButton::Extra1 => self.undo(d),
+            egui::PointerButton::Extra2 => self.redo(d),
+            _ => {}
+        }
+    }
+
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
         let before = std::mem::replace(&mut self.view.canvas_rect, rect);
@@ -167,19 +191,10 @@ impl Paint {
         // itself is cut out of it below.
         painter.rect_filled(rect, 0.0, crate::theme::back_fill());
         let Some(d) = doc.as_mut() else {
-            // Ctrl+V starts a canvas from a copied picture, such as a screenshot. A picture alone on the clipboard sends no
-            // Paste event, only the key.
+            // Ctrl+V starts a canvas from a copied picture, such as a screenshot, which comes as PasteImage with no text.
             let pasted = self.dialog.is_none()
                 && !ui.ctx().text_edit_focused()
-                && ui.input(|i| {
-                    i.events.iter().any(|e| match e {
-                        egui::Event::Paste(_) => true,
-                        egui::Event::Key { key: egui::Key::V, pressed: true, repeat: false, modifiers, .. } => {
-                            modifiers.command && !modifiers.shift
-                        }
-                        _ => false,
-                    })
-                });
+                && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_) | egui::Event::PasteImage(_))));
             let picked = crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import", "Paste picture"]);
             return picked.or(pasted.then_some(START_PASTE));
         };
@@ -189,12 +204,12 @@ impl Paint {
                 self.fit(d);
                 self.view.fit_pending = false;
             }
-        } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
+        } else if let Some(by) = self.view_resized(before) {
             // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
             if self.view.fit_state == Some((self.view.pan, self.view.zoom)) && self.pick.xform.is_none() {
                 self.fit(d);
             } else {
-                self.view.pan += (rect.size() - before.size()) * 0.5;
+                self.view.pan += by;
             }
         }
         self.view.flip_w = self.view.flip_view.then_some(d.buf.w as f32);
@@ -203,32 +218,27 @@ impl Paint {
         let pointer = crate::ui::pointer::Pointer::of(&ctx);
         self.pace = pointer.speed;
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
-        if resp.hovered() {
-            // A wheel zooms, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
-            let scroll = crate::ui::touchpad::Scroll::of(&ctx);
-            let zd = ctx.input(|i| i.zoom_delta());
-            self.view.pan += scroll.pan;
-            let hp = pointer.pos;
-            if let Some(p) = hp {
-                if scroll.wheel != 0.0 {
-                    self.zoom_at(p, (scroll.wheel * 0.004).exp());
-                }
-                if zd != 1.0 {
-                    self.zoom_at(p, zd);
-                }
-            }
+        // Also over what the board has on it (nodes, name tabs), which take the clicks.
+        if resp.contains_pointer() {
+            self.scroll_view(&ctx, pointer.pos);
         }
         self.back_undoes = resp.hovered() && self.dialog.is_none();
         crate::modules::set_back_is_undo(&ctx, self.back_undoes);
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
         let events = crate::platform::tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone()));
+        let free = self.dialog.is_none() && self.live.is_none() && !self.keys_were.field && !ctx.text_edit_focused();
+        self.hold_resize(&ctx, pointer.pos, resp.hovered(), free);
         for e in events {
+            // Nothing is painted or picked up while the key sizes the tip.
+            if self.hold.is_some() && matches!(e, egui::Event::PointerButton { pressed: true, .. }) {
+                continue;
+            }
             let mods = ctx.input(|i| i.modifiers);
             let guide_ok = match &e {
                 egui::Event::PointerButton { pos, pressed: true, .. } => {
                     rect.contains(*pos)
                         && own(*pos)
-                        && !self.over_header(*pos)
+                        && !self.board_takes(*pos)
                         && !space
                         && self.pick.xform.is_none()
                         && self.live.is_none()
@@ -239,7 +249,7 @@ impl Paint {
                 continue;
             }
             let inside = match &e {
-                egui::Event::PointerButton { pos, .. } => rect.contains(*pos) && own(*pos) && !self.over_header(*pos),
+                egui::Event::PointerButton { pos, .. } => rect.contains(*pos) && own(*pos) && !self.board_takes(*pos),
                 _ => false,
             };
             if self.frames_event(&e, inside) {
@@ -251,6 +261,12 @@ impl Paint {
                     egui::Event::PointerMoved(pos) if self.stray(*pos) => false,
                     _ => self.crop_event(&e, d, false, mods.shift),
                 };
+            let used = used
+                || match &e {
+                    egui::Event::PointerButton { pos, .. } => self.lettering_event(&e, d, inside && !space && !self.stray(*pos), mods),
+                    egui::Event::PointerMoved(pos) if self.stray(*pos) => false,
+                    _ => self.lettering_event(&e, d, false, mods),
+                };
             if used {
                 continue;
             }
@@ -258,7 +274,7 @@ impl Paint {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
                     if rect.contains(pos)
                         && own(pos)
-                        && !self.over_header(pos)
+                        && !self.board_takes(pos)
                         && !self.over_ruler(pos)
                         && self.drag.is_none()
                         && !matches!(button, egui::PointerButton::Extra1 | egui::PointerButton::Extra2)
@@ -270,23 +286,35 @@ impl Paint {
                     let ((x, y), fine) = self.snapped(d, (x, y), self.shifted_fine(pos), None);
                     self.fine = Some(fine);
                     self.shift_held = modifiers.shift;
-                    if space && modifiers.command && button == egui::PointerButton::Primary {
+                    let draws = button == egui::PointerButton::Primary && !space && self.pick.xform.is_none();
+                    let boxes = draws && !modifiers.alt && self.tool != Tool::Rotate && self.band_starts(pos);
+                    if draws && !boxes {
+                        // Back to the canvas: what was picked on the board is let go.
+                        self.board.sel.clear();
+                    }
+                    if boxes {
+                        let more = |m: egui::Modifiers| m.shift || m.command;
+                        let shift = more(modifiers) || ctx.input(|i| more(i.modifiers));
+                        self.begin_band(pos, shift);
+                    } else if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.view.zoom });
                     } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
                         && button == egui::PointerButton::Primary
                     {
-                        let centre = self.to_screen(self.view.page_px.x * 0.5, self.view.page_px.y * 0.5);
+                        let centre = self.view.canvas_rect.center();
                         let angle0 = (pos - centre).angle();
                         if let Some(s) = &mut self.spring {
                             s.2 = true;
                         }
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.view.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
-                        self.drag = Some(Drag::Pan { start: pos, pan0: self.view.pan });
+                        self.drag = Some(Drag::Pan { last: pos });
                     } else if button == egui::PointerButton::Secondary && modifiers.alt && self.pick.xform.is_none() && self.sizes_tip() {
                         let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
-                    } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
+                    } else if (button == egui::PointerButton::Primary
+                        // A right-click off the paper of the artboards opens their menu (`board_menu`), and draws nothing.
+                        || button == egui::PointerButton::Secondary && !(self.board.board_on && self.off_paper(pos)))
                         && self.pick.xform.is_none()
                     {
                         self.begin_draw(
@@ -300,8 +328,11 @@ impl Paint {
                     }
                     self.drag_button = self.drag.is_some().then_some(button);
                 }
-                egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
-                egui::Event::PointerButton { button: egui::PointerButton::Extra2, pressed: true, .. } if self.back_undoes => self.redo(d),
+                egui::Event::PointerButton {
+                    button: button @ (egui::PointerButton::Extra1 | egui::PointerButton::Extra2),
+                    pressed: true,
+                    ..
+                } if self.back_undoes => self.back_button(d, button),
                 // Only the button that started the drag ends it.
                 egui::Event::PointerButton { pos, button, pressed: false, .. }
                     if !self.stray(pos) && (self.drag.is_none() || self.drag_button.is_none_or(|b| b == button)) =>
@@ -329,7 +360,11 @@ impl Paint {
                     self.fine = Some(fine);
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
-                        Some(Drag::Pan { start, pan0 }) => self.view.pan = *pan0 + (pos - *start),
+                        Some(Drag::Pan { last }) => {
+                            // Step by step, so a turn, flip or zoom by key during the drag is kept.
+                            self.view.pan += pos - *last;
+                            self.drag = Some(Drag::Pan { last: pos });
+                        }
                         Some(Drag::Zoom { anchor, zoom0 }) => {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
                             self.zoom_at(anchor, goal / self.view.zoom);
@@ -341,13 +376,14 @@ impl Paint {
                                 let step = ROTATE_STEP;
                                 rot = (rot / step).round() * step;
                             }
-                            self.view.rot = rot.rem_euclid(std::f32::consts::TAU);
+                            self.turn_view_to(rot);
                         }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
                             self.pick_at(d, x, y, b);
                         }
-                        Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
+                        Some(Drag::Draw(_)) => self.follow_draw(d, x, y, shift),
+                        Some(Drag::Scribble(_)) => self.scribble_follow(fine.into()),
                         Some(Drag::Folder { from, .. }) => {
                             let from = *from;
                             self.drag = Some(Drag::Folder { from, to: (x, y) });
@@ -378,11 +414,11 @@ impl Paint {
                         self.pen.pen_at = Some((pos, std::time::Instant::now()));
                     }
                     self.pen.pressure = crate::modules::pen_force(self.pen.pressure, phase, force);
-                    self.pen.pen_seen |= force.is_some();
                 }
                 _ => {}
             }
         }
+        self.show_drawn(d);
         // A release that never came (let go outside the window, or the window lost the focus) still ends the drag.
         // While the pen is down its system mouse copy can report stray button changes, so then only focus counts.
         let pen_down = self.pen.pen_at.is_some();
@@ -409,12 +445,13 @@ impl Paint {
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }
+        self.text_ui(&ctx, d);
         // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
         if self.dialog.is_none() && self.live.is_none() {
             self.handle_keys(ui, d);
         }
         if self.tool == Tool::Rotate && resp.double_clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         let mut own_cursor = false;
         let (_, shown) = self.shown_tool();
@@ -439,8 +476,8 @@ impl Paint {
             });
         }
         self.xform_paint(d);
-        self.board_draw(&painter, ctx.pixels_per_point());
-        let (view, premul) = d.show(&self.gpu, self.opts.gpu_drawing);
+        self.board_draw(&painter);
+        let (view, premul) = self.show_canvas(d);
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.view.pan + self.board_offset();
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
@@ -499,13 +536,11 @@ impl Paint {
         self.assist_draw(&painter, d, &tp);
         if !self.pick.outline.is_empty() {
             let line: Vec<Pos2> = self.pick.outline.iter().map(|p| tp(p.0, p.1)).collect();
-            if self.opts.lasso_fill {
-                self.lasso_fill_preview(&painter, &line);
-            }
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
         self.guides_draw(&painter, d, &tp);
+        self.scribbles_draw(&painter, d);
         // Move on a folder: the canvas frame where its layers will land, shown until the release moves them (D19).
         if let Some(Drag::Folder { from, to }) = self.drag {
             let (dx, dy) = ((to.0 - from.0) as f32, (to.1 - from.1) as f32);
@@ -516,6 +551,8 @@ impl Paint {
         }
         self.xform_draw(&painter);
         self.crop_draw(&painter, d);
+        self.letter_draw(&painter, &ctx, d);
+        self.panel_draw(&painter);
         if let Some(s) = self.pick.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
             // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.
@@ -547,20 +584,14 @@ impl Paint {
         }
         // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the colour of the current tool (QA-0188).
         if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
-            let (centre, r) =
-                (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.view.zoom).max(5.0));
-            let col = crate::theme::ACCENT;
-            for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
-                painter.circle_stroke(centre, r, EStroke::new(w, c));
-                painter.line_segment([centre - egui::vec2(r, 0.0) * 0.5, centre + egui::vec2(r, 0.0) * 0.5], EStroke::new(w, c));
-                painter.line_segment([centre - egui::vec2(0.0, r) * 0.5, centre + egui::vec2(0.0, r) * 0.5], EStroke::new(w, c));
-            }
+            let r = self.tool_brush().vals.num(key::SIZE) * 0.5 * self.view.zoom;
+            crate::ui::canvas2d::source_mark(&painter, tp(sx as f32 + 0.5, sy as f32 + 0.5), r);
         }
         // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
         // changing; panning, zooming, turning and picking hide it. It follows the shared pointer sample: hover_pos is empty
         // while a pen or touch is down, which hid the outline mid-stroke.
-        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_)) | Some(Drag::Size { .. }));
-        if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
+        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_) | Drag::Scribble(_) | Drag::Size { .. }));
+        if let (Some((mx, my)), true) = (self.mouse, shows_outline && self.hold.is_none()) {
             if (resp.hovered() || self.drag.is_some()) && !space {
                 let round = if self.is_soft(self.tool) {
                     let vals = &self.tool_brush().vals;
@@ -570,6 +601,8 @@ impl Paint {
                     let held = self.pen.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
                     let factor = held.map_or(1.0, |p| crate::gfx::brush::engine::pressure_size_factor(vals.dynm(key::SIZE_DYN), p));
                     Some(vals.num(key::SIZE) * factor)
+                } else if self.tool == Tool::Flats {
+                    Some(self.tip_now().0)
                 } else {
                     None
                 };
@@ -608,6 +641,10 @@ impl Paint {
                     d.seen(sx, sy),
                 );
             }
+        }
+        if let Some(h) = self.hold {
+            let size = self.tip_now().0;
+            cursor::size_ring(&painter, h.centre, size * self.view.zoom * 0.5, size, None);
         }
         if let Some(Drag::Size { start, moved: true, .. }) = self.drag {
             let (size, opacity) = self.tip_now();

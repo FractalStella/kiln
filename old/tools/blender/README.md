@@ -7,7 +7,6 @@ Kiln is a separate, closed program. It starts Blender as its own process and han
 | Script | Does | Arguments after `--` |
 |---|---|---|
 | `kiln_convert.py` | converts models between glTF and USD or Alembic | `from to` |
-| `kiln_figure.py` | turns a .blend, .fbx or .dae figure into .glb | `from to` |
 | `kiln_bake_normal.py` | bakes a normal map | `folder size cage reach` |
 
 A release must ship this whole folder: `blender/` beside the program, or in Kiln's data folder.

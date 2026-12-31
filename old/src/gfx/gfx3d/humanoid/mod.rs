@@ -1,8 +1,6 @@
-// Humanoid figures: the standard bone names, which bone of an imported skeleton plays which role, and the
-// saved pose and clip library. Used by Pose, Model and Forge's cutscenes.
-use std::collections::HashMap;
-
-pub mod clips;
+// Humanoid figures: the standard bone names, which bone of a skeleton plays which role, and the saved poses. Used by
+// Model's VRM export and Forge's cutscenes.
+pub mod poses;
 
 pub const BONES: [&str; 17] = [
     "Hips",
@@ -61,13 +59,7 @@ pub fn bone_words(name: &str) -> Vec<String> {
         .collect()
 }
 
-pub static VRM_ROLES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (u8, i8)>>> =
-    std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
-
 pub fn bone_role(name: &str) -> Option<(u8, i8)> {
-    if let Some(r) = VRM_ROLES.lock().ok().and_then(|g| g.get(name).copied()) {
-        return Some(r);
-    }
     let tk = bone_words(name);
     let has = |w: &str| tk.iter().any(|t| t == w);
     let pre = |w: &str| tk.iter().any(|t| t.starts_with(w));

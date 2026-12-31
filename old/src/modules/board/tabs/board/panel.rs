@@ -383,11 +383,14 @@ impl Board {
         prop_row(ui, name, "", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
-                for (name, colour) in on.iter().filter_map(|k| bd.labels.get(*k)) {
-                    kit::chip(ui, name, rgb(*colour));
+                for (k, (name, colour)) in on.iter().filter_map(|k| Some((*k, bd.labels.get(*k)?))) {
+                    // The menu takes a label off too, but nothing on the card says so (QA-0275).
+                    if kit::chip_removable(ui, name, rgb(*colour), &format!("Take {name} off the card")) {
+                        found = Some(Found::Row(k));
+                    }
                 }
                 menu::icon(ui, "plus", "Labels", |ui| {
-                    found = fields::find_label(ui, &bd.labels, |k| on.contains(&k));
+                    found = found.take().or(fields::find_label(ui, &bd.labels, |k| on.contains(&k)));
                 });
             });
         });

@@ -5,6 +5,7 @@
 //! brush's full settings, the gradient's stops and the symmetry's settings drop down under their buttons (`drops.rs`).
 use super::drops::{BRUSH, GRADIENT, SYMMETRY};
 use super::lasso::SelMode;
+use super::letters::TEXT;
 use super::{Doc, Paint, Sample, Tool, actions, docks, soft};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, size};
@@ -144,6 +145,7 @@ impl Paint {
         } else {
             (shown.as_str(), crate::theme::ACCENT, pic)
         };
+        self.scribbles.there = doc.as_ref().is_some_and(|d| d.stack.flats_target().is_some());
         self.rules.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
@@ -196,17 +198,20 @@ impl Paint {
             self.apply_layout(ui.ctx(), &l);
         }
         ui.separator();
+        if self.board.board_on {
+            self.preview_button(ui);
+        }
         let flip =
             crate::theme::tool_button(ui, "mirror", self.view.flip_view, "Flip view", &actions::keys(&actions::FLIP), super::FLIP_TIP);
         if flip.clicked() {
-            self.view.flip_view = !self.view.flip_view;
+            self.mirror_view();
         }
         // Always drawn, greyed while upright, so the buttons beside it stay put.
         if crate::theme::icon_btn_if(ui, self.view.rot != 0.0, "undo", &actions::tip(&actions::ROTATE_RESET)).clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         // The turned view's angle (QA-0175).
-        let degrees = self.view.rot.to_degrees().round().rem_euclid(360.0);
+        let degrees = super::view::shown_degrees(self.view.rot);
         let label = egui::RichText::new(format!("{degrees}°")).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY);
         ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
         let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
@@ -214,7 +219,7 @@ impl Paint {
             self.rotate_view(super::ROTATE_STEP);
         }
         if turn.secondary_clicked() {
-            self.view.rot = 0.0;
+            self.turn_view_to(0.0);
         }
         ui.separator();
         let tips = [&actions::ZOOM_IN, &actions::ZOOM_OUT, &actions::FIT].map(actions::tip);
@@ -301,14 +306,17 @@ impl Paint {
         if tool.sized() {
             let cap = self.size_cap();
             let tip = format!(
-                "{} and {} change it; Alt + right drag sideways on the canvas",
+                "{} and {} change it; Alt + right drag sideways on the canvas{}",
                 actions::keys(&actions::SMALLER),
-                actions::keys(&actions::BIGGER)
+                actions::keys(&actions::BIGGER),
+                actions::hold_hint()
             );
             let t = self.tool_tip_mut();
             t.size = t.size.min(cap);
             pixels(ui, &mut t.size, 1..=cap, "Size", &tip);
-            crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            if tool != Tool::Flats {
+                crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            }
         }
         match tool {
             Tool::Shape => {
@@ -334,6 +342,7 @@ impl Paint {
                 pixels(ui, &mut self.opts.fill_grow, 0..=super::fill::MAX_REACH, "Grow", tip);
                 layers(ui, &mut self.opts.fill_all, ("Fill what this layer shows", "Lines on other layers stop the fill"));
             }
+            Tool::Flats => self.scribble_values(ui),
             Tool::Wand => {
                 self.tolerance(ui, PICK_TOLERANCE_TIP);
                 pixels(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, CLOSE_GAPS_TIP);
@@ -359,6 +368,7 @@ impl Paint {
                 }
             }
             Tool::Text => self.text_values(ui),
+            Tool::Panel => self.panel_values(ui),
             Tool::Pick => {
                 crate::theme::segmented_icons(
                     ui,
@@ -397,6 +407,10 @@ impl Paint {
                 n => format!("{n} stops ▾"),
             };
             (GRADIENT, text, "Colour stops: several colours, and preset gradients".to_string())
+        } else if self.tool == Tool::Text {
+            (TEXT, "Text settings ▾".to_string(), "Styles, outlines, effects, shape and speech bubble".to_string())
+        } else if self.tool == Tool::Panel {
+            (super::letters::PANELS, "Panel settings ▾".to_string(), "Layouts, gaps, paper and frames".to_string())
         } else if !self.is_soft(self.tool) {
             return;
         } else if self.tool == Tool::Eraser {
@@ -426,7 +440,8 @@ impl Paint {
                 continue;
             }
             let mut x = v.num(id);
-            if amount(ui, &mut x, range, name, unit, tip) {
+            let tip = if id == key::SIZE { format!("{tip}{}", actions::hold_hint()) } else { tip.to_string() };
+            if amount(ui, &mut x, range, name, unit, &tip) {
                 v.set(id, x);
             }
         }
@@ -461,6 +476,16 @@ impl Paint {
         }
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither: ordered, for pixel art"),
+            Tool::Flats => {
+                let rubbing = self.opts.scribble == super::scribbles::Does::Rub;
+                crate::theme::enabled_group(ui, !rubbing, "The scribbles always show while you rub them out", |ui| {
+                    switch(ui, &mut self.opts.show_scribbles, "eye", "Show the scribbles while this tool is in hand");
+                });
+                let tip = "Follow the lines again, after you changed them (a new scribble does it too)";
+                let update = |ui: &mut egui::Ui| crate::theme::icon_text_button(ui, "sync", "Update flats", false, tip).clicked();
+                self.scribbles.again |=
+                    crate::theme::enabled_group(ui, self.scribbles.there, "Scribble a colour over some lines first", update).inner;
+            }
             Tool::Move => {
                 let tip = "Auto-select layer: a press takes the topmost layer with paint under the pointer";
                 switch(ui, &mut self.opts.move_auto, "select", tip);

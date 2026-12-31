@@ -156,7 +156,6 @@ window=(
   app::shell::dogfood::opening_animate_is_not_unsaved_work
   app::shell::dogfood::reopening_and_recovering_stay_inside_the_project
   app::shell::dogfood::projects_keep_their_own_files_and_tabs
-  app::shell::audit::opening_a_second_file_keeps_its_own_pictures
   app::shell::audit::project_round_trip
   app::shell::audit::every_example_opens_with_its_work
   app::shell::audit::undo_gives_back_exactly_what_it_took
@@ -186,6 +185,7 @@ window=(
   modules::paint::tabs::paint::tests::lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast
   modules::paint::tabs::paint::tests::the_transform_box_resizes_cancels_and_places_imports
   modules::paint::tabs::paint::tests::new_file_opens_the_new_canvas_window
+  modules::paint::tabs::paint::scribbles::tests::scribbles_become_flats_through_the_real_tab
   modules::paint::tabs::paint::tests::a_new_canvas_leaves_the_selection_on_the_one_before
   modules::paint::tabs::paint::tests::switching_canvas_fits_the_new_one
   modules::paint::tabs::paint::tests::canvas_changes_keep_every_layer_and_one_undo_step
@@ -193,6 +193,11 @@ window=(
   modules::paint::tabs::paint::tests::a_save_right_after_a_stroke_keeps_the_undo_history
   modules::paint::tabs::paint::tests::a_reset_logged_before_a_file_opened_leaves_its_layers
   modules::paint::tabs::paint::tests::every_open_canvas_has_its_own_picture_in_the_game
+  modules::paint::tabs::paint::packing::tests::an_autosave_holds_what_a_save_holds_from_the_moment_it_began
+  modules::paint::tabs::paint::packing::tests::layers_are_copied_one_a_frame_before_an_autosave
+  modules::paint::tabs::paint::packing::tests::a_picture_composed_in_parts_is_the_whole_picture
+  app::shell::dogfood::freezes::an_autosave_made_beside_the_window_can_be_recovered
+  app::shell::dogfood::freezes::ctrl_s_saves_what_was_there_and_says_when_it_could_not
   modules::paint::tabs::paint::aids::tests::guide_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
   modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported
@@ -200,6 +205,8 @@ window=(
   modules::paint::tabs::paint::aids::tests::a_flip_and_its_guides_undo_together
   modules::paint::tabs::paint::layer_panel::tests::the_layer_menu_leaves_no_filter_preview_behind
   modules::paint::tabs::paint::layer_panel::tests::delete_over_the_layers_asks_for_the_layer_and_keeps_its_pixels
+  modules::paint::tabs::paint::letters::panel_canvas::tests::panels_are_cut_and_joined_on_their_layer
+  modules::paint::tabs::paint::sheets::tests::a_sheet_opens_with_its_layers_and_goes_back
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"

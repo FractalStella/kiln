@@ -878,7 +878,7 @@ impl BuildTab {
         if let Some(p) = pointer.filter(|p| rect.contains(*p)) {
             let ray = self.ray(rect, p);
             let start = head(scene, first);
-            if let Some(at) = viewport::ray_plane(ray, tail(scene, first), -self.cam.forward()) {
+            if let Some(at) = crate::gfx::gfx3d::pick::ray_plane(ray, tail(scene, first), -self.cam.forward()) {
                 reshape(scene, first, start, at);
                 if let Some(other) = made.get(1) {
                     let f = |p: Vec3| Vec3::new(-p.x, p.y, p.z);

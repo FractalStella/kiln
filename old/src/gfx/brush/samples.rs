@@ -25,9 +25,8 @@ impl Canvas for Picture {
         let i = ((y * self.w + x) * 4) as usize;
         [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
     }
-    fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
-        let i = ((y * self.w + x) * 4) as usize;
-        self.px[i..i + 4].copy_from_slice(&c);
+    fn open(&mut self, _: &[live::Span]) -> &mut [[u8; 4]] {
+        self.px.as_chunks_mut().0
     }
 }
 
@@ -47,12 +46,11 @@ pub fn stroke(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_max: f32)
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
-    if engine::carries_no_paint(&brush) {
-        for y in 0..h {
-            for x in 0..w {
-                let stripe = (y * 4 / h) % 2 == 0;
-                b.put(x as i32, y as i32, if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] });
-            }
+    // A filter brush gets them too, plain: Paint runs its filter, not the stroke.
+    if engine::carries_no_paint(&brush) || live::Paints::of(&brush) == live::Paints::Filter {
+        for (i, px) in b.px.as_chunks_mut().0.iter_mut().enumerate() {
+            let stripe = (i / w * 4 / h) % 2 == 0;
+            *px = if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] };
         }
     }
     let mut s = live::Stroke::new(&brush, point(0.0), colour, colour, false, false, &Group::new());
@@ -63,7 +61,7 @@ pub fn stroke(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_max: f32)
         s.lean(pressure(t), std::f32::consts::FRAC_PI_4 * 3.0);
         // The sample speeds up to the middle and slows down again, so a brush that follows speed shows it.
         s.pace(live::FAST_HAND * pressure(t));
-        s.move_to(&mut b, point(t), pressure(t), None, false);
+        s.follow(&mut b, point(t), pressure(t), None, false);
     }
     s.finish(&mut b, None);
     b

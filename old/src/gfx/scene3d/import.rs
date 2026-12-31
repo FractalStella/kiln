@@ -1,4 +1,8 @@
-use super::{emesh::*, model::*};
+use super::{emesh::*, formats::mesh_of, model::*};
+use crate::formats::{
+    glb::load_uri,
+    mesh::{obj, ply, stl},
+};
 use crate::gfx::scene3d::animate::clip::{self, Anim, Chan, Ease, Key};
 use crate::modules::Shared;
 use anyhow::{Result, anyhow};
@@ -44,20 +48,6 @@ pub fn srgb_enc(c: f32) -> f32 {
 }
 fn enc3(c: [f32; 3]) -> [f32; 3] {
     [srgb_enc(c[0]), srgb_enc(c[1]), srgb_enc(c[2])]
-}
-
-pub(crate) fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
-    if let Some(rest) = uri.strip_prefix("data:") {
-        let (_, data) = rest.split_once(',').ok_or_else(|| anyhow!("bad data uri"))?;
-        return crate::util::text::unb64(data).ok_or_else(|| anyhow!("bad base64"));
-    }
-    let dec = crate::util::uri::decode(uri).ok_or_else(|| anyhow!("bad file name {uri}"))?;
-    // glTF names files beside itself. A full path could be anything on this computer or another one.
-    if Path::new(&dec).components().any(|c| matches!(c, std::path::Component::Prefix(_) | std::path::Component::RootDir)) {
-        return Err(anyhow!("{dec}: not a file beside the model"));
-    }
-    let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec);
-    Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)
 }
 
 struct Built {
@@ -259,7 +249,7 @@ pub fn import_into(
         }
     }
     let mut mat_map: HashMap<usize, MatId> = HashMap::new();
-    let raw_json = super::matmore::gltf_json(bytes);
+    let raw_json = crate::formats::glb::json_of(bytes).unwrap_or_default();
     for m in doc.materials() {
         let Some(mi) = m.index() else { continue };
         let pbr = m.pbr_metallic_roughness();
@@ -638,11 +628,11 @@ pub fn import_file(scene: &mut BuildScene, shared: &mut Shared, p: &Path) -> Res
     match kind.as_str() {
         "obj" => return import_obj(scene, shared, p, &stem),
         "stl" => {
-            let m = super::formats::stl_in(&std::fs::read(p)?, 1.0).map_err(|e| anyhow::anyhow!(e))?;
+            let m = mesh_of(stl::read(&std::fs::read(p)?, 1.0)?);
             return Ok(placed(scene, &stem, m));
         }
         "ply" => {
-            let m = super::formats::ply_in(&std::fs::read(p)?).map_err(|e| anyhow::anyhow!(e))?;
+            let m = mesh_of(ply::read(&std::fs::read(p)?)?);
             return Ok(placed(scene, &stem, m));
         }
         k if super::formats::CONVERTED.contains(&k) => {
@@ -663,23 +653,16 @@ fn placed(scene: &mut BuildScene, name: &str, mesh: EMesh) -> (Report, Vec<ObjId
 }
 
 fn import_obj(scene: &mut BuildScene, shared: &mut Shared, p: &Path, stem: &str) -> Result<(Report, Vec<ObjId>)> {
-    let text = String::from_utf8_lossy(&std::fs::read(p)?).into_owned();
-    let (parts, libraries) = super::formats::obj_in(&text, stem).map_err(|e| anyhow::anyhow!(e))?;
+    let obj::File { parts, materials: defined, missing } = obj::open(p, stem)?;
     let folder = p.parent().unwrap_or_else(|| Path::new("."));
     let mut report = Report::default();
-    let mut defined = vec![];
-    for library in libraries {
-        match std::fs::read_to_string(folder.join(&library)) {
-            Ok(t) => defined.extend(super::formats::mtl_in(&t)),
-            Err(_) => report.warnings.push(format!("the material file {library} was not found")),
-        }
-    }
+    report.warnings.extend(missing.iter().map(|library| format!("the material file {library} was not found")));
     let mut textures: HashMap<String, u32> = HashMap::new();
     let mut load = |file: &str, shared: &mut Shared, report: &mut Report| -> Option<u32> {
         if let Some(t) = textures.get(file) {
             return Some(*t);
         }
-        let path = folder.join(file);
+        let path = crate::util::uri::beside(folder, file).unwrap_or_default();
         let made = std::fs::read(&path).ok().and_then(|b| crate::imgfmt::load(&b).ok()).map(|i| i.to_rgba8());
         let Some(picture) = made else {
             report.warnings.push(format!("the picture {file} could not be read"));
@@ -693,7 +676,7 @@ fn import_obj(scene: &mut BuildScene, shared: &mut Shared, p: &Path, stem: &str)
     };
     let mut materials: HashMap<String, MatId> = HashMap::new();
     let mut roots = vec![];
-    for mut part in parts {
+    for part in parts {
         let mut slots = vec![];
         for name in &part.materials {
             if name.is_empty() {
@@ -732,11 +715,12 @@ fn import_obj(scene: &mut BuildScene, shared: &mut Shared, p: &Path, stem: &str)
             report.materials += 1;
             slots.push(Some(id));
         }
-        for f in part.mesh.faces.iter_mut() {
+        let name = scene.unique_name(&part.name, None);
+        let mut mesh = mesh_of(part);
+        for f in mesh.faces.iter_mut() {
             f.m = f.m.and_then(|i| slots.get(i as usize).copied().flatten());
         }
-        let name = scene.unique_name(&part.name, None);
-        roots.push(scene.add_mesh_object(&name, part.mesh));
+        roots.push(scene.add_mesh_object(&name, mesh));
         report.meshes += 1;
         report.objects += 1;
     }

@@ -1,5 +1,5 @@
-use super::viewcube;
 use super::*;
+use crate::gfx::gfx3d::viewcube;
 use eframe::egui::{Rect, RichText, pos2, vec2};
 
 /// The tools of the scene, by `xf.tool`: their actions in `keymap::KEYS`.
@@ -103,7 +103,7 @@ impl Engine {
         let painter: egui::Painter = ui.painter().clone();
         if is3d {
             let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, theme::size::GAP_M), vec2(104.0, 130.0));
-            if let Some(axis) = viewcube::draw(ui, cube_area, &self.cam3) {
+            if let Some(axis) = viewcube::draw(ui, cube_area, &|axis| nav::project_axis(&self.cam3, axis)) {
                 nav::look_along(&mut self.cam3, axis);
                 self.send_cams();
             }

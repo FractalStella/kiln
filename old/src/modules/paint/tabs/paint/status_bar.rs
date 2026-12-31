@@ -13,8 +13,11 @@ impl Paint {
             self.status.clear();
         }
         let note = self.status == self.status_note;
-        let status = &self.status;
+        // The status text is taken for the frame, so the right side can change `self`.
+        let status = std::mem::take(&mut self.status);
         let lays = self.lays_colour();
+        let bare = self.board.bare;
+        let scribbling = doc.and_then(|d| self.scribbles.shows_in(d.id));
         crate::theme::status_bar(
             ui,
             "paint",
@@ -22,17 +25,26 @@ impl Paint {
                 if let Some(d) = doc {
                     fact(ui, "size", format!("{} × {} px", d.buf.w, d.buf.h));
                     // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
-                    fact(ui, "format", "RGBA 8-bit · sRGB");
+                    let format = match &d.stack.colours {
+                        Some(s) => crate::util::text::pl(format!("Indexed · {} colour(s)", s.colours.len())),
+                        None => "RGBA 8-bit · sRGB".into(),
+                    };
+                    fact(ui, "format", format);
                     if let Some(l) = d.stack.list.get(d.stack.active) {
                         fact(ui, "layer", format!("Layer: {}", l.name));
                     }
                 }
-                if status.is_empty() && doc.is_some() && lays {
+                if let Some(wait) = scribbling {
+                    ui.ctx().request_repaint_after(wait);
+                }
+                if scribbling == Some(Duration::ZERO) {
+                    crate::theme::hint(ui, "Working out the flat colours…");
+                } else if status.is_empty() && doc.is_some() && lays && !bare {
                     crate::theme::hint(ui, "Right button paints with the second colour");
                 }
                 if !status.is_empty() {
                     let ink = if note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
-                    crate::theme::message(ui, status, ink);
+                    crate::theme::message(ui, &status, ink);
                 }
             },
             |ui| {
@@ -49,8 +61,14 @@ impl Paint {
                 };
                 fact(ui, "at", at);
                 fact(ui, "colour", colour);
+                // Last, so it stands left of the two facts and its two widths move neither.
+                self.timelapse_status(ui);
             },
         );
+        // The click on the right may have left a message of its own.
+        if self.status.is_empty() {
+            self.status = status;
+        }
     }
 
     /// The Palettes panel: add and the palette's menu, the palette, then the ready-made ones.
@@ -77,52 +95,49 @@ impl Paint {
         .inner
         .clicked()
         {
-            let mut new = self.palette_shown(doc.as_deref());
-            if !new.contains(&self.col.c1) {
-                new.push(self.col.c1);
-                if doc.as_ref().is_some_and(|d| d.stack.colours.is_some()) {
-                    self.replace_palette(doc.as_deref_mut(), new);
-                } else {
-                    self.col.palette = new;
-                }
-            }
+            self.add_to_palette(doc.as_deref_mut());
         }
         self.palette_more(ui, doc);
     }
 
-    /// The palette under the row of values: a locked canvas's own row, then the swatches, sized so whole swatches fill
+    /// The palette under the row of values: an indexed canvas's own row, then the swatches, sized so whole swatches fill
     /// each row.
     pub(super) fn palette_rows(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         ui.add_space(colour_panel::PALETTE_GAP);
         let s = colour_panel::palette_swatch_size(ui.available_width());
         if let Some(d) = doc.as_deref_mut() {
-            self.locked_row(ui, d);
+            self.indexed_row(ui, d);
         }
         self.palette_swatches(ui, s, doc);
     }
 
     fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32, mut doc: Option<&mut Doc>) {
         let pal = self.palette_shown(doc.as_deref());
-        let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
+        let indexed = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.col.dragged = None;
+        }
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette. Add colours in the Palettes tab").color(crate::theme::TEXT_MUTED));
         } else {
-            match Swatches::new(&pal, size).second().removable().show(ui) {
+            // The slot the brush paints with.
+            let current = Some(self.col.c1).filter(|_| indexed && !self.col.clear[0]);
+            let more = if indexed { "Ctrl+click = give it the brush colour" } else { "" };
+            match Swatches::new(&pal, size).picked(current).second().removable().editable().more(more).show(ui) {
                 Some(Press::Pick(c)) => {
-                    let change = locked && ui.input(|i| i.modifiers.command);
-                    match (doc.as_deref_mut().filter(|_| change), pal.iter().position(|x| *x == c)) {
-                        (Some(d), Some(k)) => self.recolour(d, k),
-                        _ => self.set_color(1, c),
+                    let change = indexed && !self.col.clear[0] && ui.input(|i| i.modifiers.command);
+                    match pal.iter().position(|x| *x == c).filter(|_| change) {
+                        Some(k) => self.change_colour(doc.as_deref_mut(), k, self.col.c1, false),
+                        None => self.set_color(1, c),
                     }
                 }
                 Some(Press::Second(c)) => self.set_color(2, c),
-                Some(Press::Remove(i)) if locked => {
-                    let mut new = pal.clone();
-                    new.remove(i);
-                    self.replace_palette(doc.as_deref_mut(), new);
-                }
-                Some(Press::Remove(i)) => {
-                    self.col.palette.remove(i);
+                Some(Press::Remove(i)) => self.remove_colour(doc.as_deref_mut(), i),
+                Some(Press::Move(i, to)) => self.move_colour(doc.as_deref_mut(), i, to),
+                Some(Press::Change(i, c)) => {
+                    let more = self.col.dragged == Some(i);
+                    self.change_colour(doc.as_deref_mut(), i, c, more);
+                    self.col.dragged = Some(i);
                 }
                 None => {}
             }
@@ -144,9 +159,9 @@ impl Paint {
 
     fn palette_more(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         crate::ui::menu::more(ui, "Palette", |ui| {
-            // A locked canvas's palette changes are steps of its own history.
-            let locked = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
-            if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !locked)
+            // An indexed canvas's palette changes are steps of its own history.
+            let indexed = doc.as_ref().is_some_and(|d| d.stack.colours.is_some());
+            if let Some(n) = self.col.palette_before.as_ref().map(Vec::len).filter(|_| !indexed)
                 && crate::ui::menu::item(ui, "undo", "Undo the last palette change")
                     .on_hover_text(crate::util::text::pl(format!("Back to {n} colour(s) (again to redo)")))
                     .clicked()
@@ -173,7 +188,7 @@ impl Paint {
             }
             if let Some(d) = doc.as_deref_mut() {
                 ui.separator();
-                self.lock_menu(ui, d);
+                self.index_menu(ui, d);
             }
             ui.separator();
             if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| {

@@ -26,6 +26,14 @@ pub(super) const TABS: &[TabDef] = &[
         make: |g, rs| crate::modules::model::tabs::model::new(g, rs),
     },
     TabDef {
+        id: "modelling",
+        title: "Model (new)",
+        // Not `suite::built`: a hidden module is still drawn for pictures of it.
+        needs: None,
+        blurb: "3D modelling with Blender's keys",
+        make: |g, rs| crate::modules::model::screen::new(g, rs),
+    },
+    TabDef {
         id: "level",
         title: "Level",
         needs: Some("level"),
@@ -131,20 +139,6 @@ pub(super) const TABS: &[TabDef] = &[
         make: |_, _| crate::modules::refboard::tabs::refboard::new(),
     },
     TabDef { id: "tiles", title: "Tiles", needs: None, blurb: "2D tile maps", make: |_, _| crate::modules::tiles::tabs::tiles::new() },
-    TabDef {
-        id: "rooms",
-        title: "Rooms",
-        needs: None,
-        blurb: "Room backgrounds for visual novels",
-        make: |_, _| crate::modules::model::tabs::rooms::new(),
-    },
-    TabDef {
-        id: "pose",
-        title: "Pose",
-        needs: None,
-        blurb: "Posing stage with a mannequin",
-        make: |_, _| crate::modules::model::tabs::pose::new(),
-    },
     TabDef {
         id: "foley",
         title: "Sounds",

@@ -301,7 +301,7 @@ impl<'a> Script<'a> {
         }
         for g in &s.d.graphs[gi].groups {
             let members = g.members.iter().map(|m| s.numbers.of(m)).collect();
-            s.layout.groups.push(NodeGroup { name: g.name.clone(), members });
+            s.layout.groups.push(NodeGroup { name: g.name.clone(), members, colour: g.colour, ..Default::default() });
         }
         s
     }
@@ -327,6 +327,7 @@ impl<'a> Script<'a> {
         let links = self.links();
         let groups = self.layout.groups.iter().map(|g| Group {
             name: g.name.clone(),
+            colour: g.colour,
             members: g.members.iter().filter_map(|m| self.numbers.name(*m)).map(str::to_string).collect(),
         });
         self.d.graphs[self.gi].groups = groups.collect();

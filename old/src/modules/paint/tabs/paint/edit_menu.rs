@@ -123,9 +123,13 @@ impl Paint {
                 self.sel_invert(d);
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "select", "Select layer pixels")
-                .on_hover_text("Select the drawn part of the layer, as soft as its opacity")
-                .clicked()
+            let drawn = d.stack.list[d.stack.active].has_pixels();
+            if crate::theme::enabled_group(ui, drawn, "This layer has no pixels of its own", |ui| {
+                crate::ui::menu::item(ui, "select", "Select layer pixels")
+                    .on_hover_text("Select the drawn part of the layer, as soft as its opacity")
+            })
+            .inner
+            .clicked()
             {
                 let px = d.stack.pixels(d.stack.active, &d.buf);
                 let shape = lasso::Shape::from_alpha(&px.px, px.w, px.h);

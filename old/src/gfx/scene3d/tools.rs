@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::gfx3d::pick::line_plane;
 use egui::Pos2;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -103,13 +104,6 @@ fn unit_shape(key: &str) -> emesh::EMesh {
         *p = ((emesh::v3(*p) - c) / s).to_array();
     }
     m
-}
-fn on_plane(ray: (Vec3, Vec3), p: Vec3, n: Vec3) -> Option<Vec3> {
-    let den = ray.1.dot(n);
-    if den.abs() < 1e-7 {
-        return None;
-    }
-    Some(ray.0 + ray.1 * ((p - ray.0).dot(n) / den))
 }
 
 impl BuildTab {
@@ -324,7 +318,7 @@ impl BuildTab {
             let d = Vec2::new(p.x - md.start.x, p.y - md.start.y);
             if md.kind == DragKind::ExtrudeEdge {
                 let ray = self.ray(self.vp_rect, p);
-                if let Some(q) = on_plane(ray, md.plane, md.normal) {
+                if let Some(q) = line_plane(ray, md.plane, md.normal) {
                     let g = scene.grid;
                     let snap = self.snap;
                     let r = |v: f32| ops::snap(v, g, snap);
@@ -589,7 +583,7 @@ impl BuildTab {
                     let mut md = Modal::new(DragKind::ExtrudeEdge, base, p);
                     md.edges = self.sel.edges.clone();
                     md.normal = self.cam.forward();
-                    md.plane = on_plane(self.ray(rect, p), mid, md.normal).unwrap_or(mid);
+                    md.plane = line_plane(self.ray(rect, p), mid, md.normal).unwrap_or(mid);
                     md.inv = w.inverse();
                     self.painting = true;
                     self.modal = Some(md);
@@ -943,7 +937,7 @@ impl BuildTab {
         let Some(p) = ptr else { return };
         let ray = self.ray(rect, p);
         if let Some(mut d) = self.hole.drag.take() {
-            if let Some(q) = on_plane(ray, d.p, d.n) {
+            if let Some(q) = line_plane(ray, d.p, d.n) {
                 let v = q - d.p;
                 let b = d.t.cross(d.n);
                 if p.distance(d.start) > 4.0 {

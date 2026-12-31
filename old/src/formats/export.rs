@@ -1,4 +1,5 @@
 use crate::{
+    formats::glb::{self, Bin},
     gfx::rig2d::doc::*,
     gfx::rig2d::rig::{scene::CamView, *},
     gpu::*,
@@ -6,7 +7,6 @@ use crate::{
 use anyhow::{Result, bail};
 use rayon::prelude::*;
 use serde_json::{Value, json};
-pub mod fbx;
 mod gltf;
 pub mod vrm;
 pub use gltf::glb_for;
@@ -28,53 +28,6 @@ fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
     Ok(crate::util::imgfmt::png_small(w, h, rgba)?)
 }
 
-struct Bin {
-    data: Vec<u8>,
-    views: Vec<Value>,
-    accs: Vec<Value>,
-}
-impl Bin {
-    fn view(&mut self, bytes: &[u8], target: Option<u32>) -> usize {
-        while self.data.len() % 4 != 0 {
-            self.data.push(0);
-        }
-        let off = self.data.len();
-        self.data.extend_from_slice(bytes);
-        let mut v = json!({"buffer": 0, "byteOffset": off, "byteLength": bytes.len()});
-        if let Some(t) = target {
-            v["target"] = json!(t);
-        }
-        self.views.push(v);
-        self.views.len() - 1
-    }
-    fn acc(
-        &mut self,
-        bytes: &[u8],
-        target: Option<u32>,
-        comp: u32,
-        count: usize,
-        ty: &str,
-        minmax: Option<([f32; 3], [f32; 3])>,
-        _norm: bool,
-    ) -> usize {
-        let bv = self.view(bytes, target);
-        let mut a = json!({"bufferView": bv, "componentType": comp, "count": count, "type": ty});
-        if let Some((mn, mx)) = minmax {
-            let nc = match ty {
-                "SCALAR" => 1,
-                "VEC2" => 2,
-                _ => 3,
-            };
-            a["min"] = json!(&mn[..nc]);
-            a["max"] = json!(&mx[..nc]);
-        }
-        self.accs.push(a);
-        self.accs.len() - 1
-    }
-    fn f32s(&mut self, v: &[f32], ty: &str, count: usize, minmax: Option<([f32; 3], [f32; 3])>) -> usize {
-        self.acc(bytemuck::cast_slice(v), None, 5126, count, ty, minmax, false)
-    }
-}
 pub fn slug(s: &str) -> String {
     let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
     if r.is_empty() { "unnamed".into() } else { r }

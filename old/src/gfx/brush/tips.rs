@@ -1,4 +1,21 @@
+mod shapes;
 use serde::{Deserialize, Serialize};
+pub use shapes::cells;
+
+/// The whole number at or below `v`, and what is left. Not `floor`, which calls a function on processors as old as Kiln
+/// supports: far too slow for every pixel of a big stamp.
+#[inline]
+pub(super) fn floor_rest(v: f32) -> (i32, f32) {
+    let i = v as i32;
+    let i = i - i32::from(i as f32 > v);
+    (i, v - i as f32)
+}
+
+/// The whole number at or above `v`, without a function call either.
+#[inline]
+pub(super) fn ceil(v: f32) -> i32 {
+    -floor_rest(-v).0
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mask {
@@ -9,23 +26,53 @@ pub struct Mask {
 impl Mask {
     pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
         let (x, y) = (u * self.w as f32 - 0.5, v * self.h as f32 - 0.5);
-        let (x0, y0) = (x.floor(), y.floor());
-        let (fx, fy) = (x - x0, y - y0);
+        let ((x0, fx), (y0, fy)) = (floor_rest(x), floor_rest(y));
+        let (w, h) = (self.w as i32, self.h as i32);
         let at = |xi: i32, yi: i32| -> f32 {
-            let (xi, yi) = if wrap {
-                (xi.rem_euclid(self.w as i32), yi.rem_euclid(self.h as i32))
-            } else {
-                if xi < 0 || yi < 0 || xi >= self.w as i32 || yi >= self.h as i32 {
-                    return 0.0;
-                }
-                (xi, yi)
-            };
-            self.a[yi as usize * self.w + xi as usize] as f32 / 255.0
+            if xi < 0 || yi < 0 || xi >= w || yi >= h { 0.0 } else { self.a[yi as usize * self.w + xi as usize] as f32 / 255.0 }
         };
-        let (x0, y0) = (x0 as i32, y0 as i32);
-        let top = at(x0, y0) * (1.0 - fx) + at(x0 + 1, y0) * fx;
-        let bot = at(x0, y0 + 1) * (1.0 - fx) + at(x0 + 1, y0 + 1) * fx;
+        let next = |i: i32, n: i32| if wrap && i + 1 == n { 0 } else { i + 1 };
+        let (x0, y0) = if wrap { (x0.rem_euclid(w), y0.rem_euclid(h)) } else { (x0, y0) };
+        let (x1, y1) = (next(x0, w), next(y0, h));
+        let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
+        let bot = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
         top * (1.0 - fy) + bot * fy
+    }
+    /// Adds `share` of `sample` to each of `out`, evenly from `first` to `last` (u, v); nothing outside the picture.
+    fn add_row(&self, first: (f32, f32), last: (f32, f32), share: f32, out: &mut [f32]) {
+        let steps = (out.len().max(2) - 1) as f32;
+        let (du, dv) = ((last.0 - first.0) / steps, (last.1 - first.1) / steps);
+        let (w, h) = (self.w as f32, self.h as f32);
+        // Eight pixels at once: only reading the picture goes one by one.
+        for (n, out) in out.chunks_mut(8).enumerate() {
+            let along: [f32; 8] = std::array::from_fn(|k| (n * 8 + k) as i32 as f32);
+            let (u, v) = (along.map(|i| first.0 + du * i), along.map(|i| first.1 + dv * i));
+            let (x, y) = (u.map(|u| u * w - 0.5), v.map(|v| v * h - 0.5));
+            // Most pixels lie well inside, where nothing needs to be checked for each of the four read.
+            let inside = |k: usize| x[k] >= 0.0 && y[k] >= 0.0 && x[k] < w - 1.0 && y[k] < h - 1.0;
+            if out.len() == 8 && inside(0) && inside(7) {
+                let (ix, iy) = (x.map(|x| x as i32), y.map(|y| y as i32));
+                let mut four = [[0.0f32; 8]; 4];
+                for k in 0..8 {
+                    let at = iy[k] as usize * self.w + ix[k] as usize;
+                    if let (Some(&[a, b]), Some(&[c, d])) = (self.a[at..].first_chunk(), self.a[at + self.w..].first_chunk()) {
+                        [four[0][k], four[1][k], four[2][k], four[3][k]] = [a, b, c, d].map(|v| i32::from(v) as f32);
+                    }
+                }
+                let [a, b, c, d] = four;
+                for k in 0..8 {
+                    let (fx, fy) = (x[k] - ix[k] as f32, y[k] - iy[k] as f32);
+                    let (top, bottom) = (a[k] + (b[k] - a[k]) * fx, c[k] + (d[k] - c[k]) * fx);
+                    out[k] += (top + (bottom - top) * fy) * (share / 255.0);
+                }
+                continue;
+            }
+            for (k, out) in out.iter_mut().enumerate() {
+                if (0.0..=1.0).contains(&u[k]) && (0.0..=1.0).contains(&v[k]) {
+                    *out += self.sample(u[k], v[k], false) * share;
+                }
+            }
+        }
     }
     pub fn from_png(b: &[u8]) -> Option<Mask> {
         let (w, h, px) = crate::imgfmt::decode_rgba(b)?;
@@ -141,23 +188,48 @@ impl Mips {
     pub fn full(&self) -> &Mask {
         &self.levels[0]
     }
-    /// `Mask::sample` where one canvas pixel spans `texels` pixels of the full picture: between the two copies nearest
-    /// that size (trilinear), so the picture neither aliases when drawn small nor blurs when drawn at its size.
+    /// `Mask::sample` where one canvas pixel spans `texels` pixels of the full picture.
     pub fn sample(&self, u: f32, v: f32, wrap: bool, texels: f32) -> f32 {
+        self.drawn(texels).sample(u, v, wrap)
+    }
+    /// The picture as read where one canvas pixel spans `texels` pixels of it: between the two copies nearest that size
+    /// (trilinear), so it neither aliases when drawn small nor blurs when drawn at its size.
+    pub fn drawn(&self, texels: f32) -> Drawn<'_> {
         // Bilinear reading already blends 2 x 2 pixels, so a copy up to twice the drawn size does not alias yet; one
         // level sharper also keeps small sparse tips (splatter dots) from fading to a grey haze under Max blending.
-        let lod = ((texels.max(1.0).log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
+        if texels <= 2.0 {
+            return Drawn { near: self.full(), far: None };
+        }
+        let lod = ((texels.log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
         let i = lod.floor() as usize;
         let f = lod - i as f32;
-        let a = self.levels[i].sample(u, v, wrap);
-        if f < 0.01 || i + 1 >= self.levels.len() {
-            return a;
-        }
-        a + (self.levels[i + 1].sample(u, v, wrap) - a) * f
+        Drawn { near: &self.levels[i], far: self.levels.get(i + 1).filter(|_| f >= 0.01).map(|m| (m, f)) }
     }
 }
 
-/// How many levels sharper than the drawn size `Mips::sample` reads.
+/// A picture read at one size (`Mips::drawn`): worked out once for a stamp, then read for each of its pixels.
+#[derive(Clone, Copy)]
+pub struct Drawn<'a> {
+    near: &'a Mask,
+    /// The next smaller copy and how much of it to take.
+    far: Option<(&'a Mask, f32)>,
+}
+impl Drawn<'_> {
+    pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
+        let a = self.near.sample(u, v, wrap);
+        self.far.map_or(a, |(m, f)| a + (m.sample(u, v, wrap) - a) * f)
+    }
+    /// `sample` for each of `out`, evenly from `first` to `last` (u, v), and 0 outside the picture.
+    pub fn sample_row(&self, first: (f32, f32), last: (f32, f32), out: &mut [f32]) {
+        out.fill(0.0);
+        self.near.add_row(first, last, 1.0 - self.far.map_or(0.0, |(_, f)| f), out);
+        if let Some((m, f)) = self.far {
+            m.add_row(first, last, f, out);
+        }
+    }
+}
+
+/// How many levels sharper than the drawn size `Mips::sample` reads (`drawn` answers up to 2 to this power at once).
 const MIP_BIAS: f32 = 1.0;
 
 /// The longest side of an imported tip picture.
@@ -232,9 +304,36 @@ pub const TIPS: &[&str] = &[
     "Cloud",
     "Graphite",
     "Worn round",
+    "Heart",
+    "Lace heart",
+    "Fern",
+    "Ivy leaf",
+    "Petal",
+    "Bubble",
+    "Dotted ring",
+    "Sparkle",
+    "Ripples",
+    "Crackle",
+    "Strands",
+    "Scratches",
+    "Debris",
+    "Pitted",
+    "Worn square",
+    "Broken chalk",
+    "Machine parts",
+    "Blobs",
+    "Claws",
+    "Spines",
+    "Bloom",
+    "Scribble",
+    "Drops",
+    "Dapples",
+    "Hatch lines",
+    "Ridge",
 ];
-/// Tips drawn at 256 × 256 rather than 128: their fine detail (blades, leaves, crumbs) needs it on big stamps.
-const FINE_TIPS: &[&str] = &["Chalk stick", "Rake", "Grass", "Foliage", "Cloud", "Graphite", "Worn round"];
+/// The first tips are 128 × 128; the rest are 256 × 256, because their fine detail (blades, leaves, crumbs) needs it on
+/// big stamps.
+const SMALL_TIPS: usize = 15;
 pub const GRAINS: &[&str] = &[
     "Paper",
     "Canvas",
@@ -248,9 +347,15 @@ pub const GRAINS: &[&str] = &[
     "Gesso",
     "Hatching",
     "Coarse canvas",
+    "Screentone",
+    "Halftone",
+    "Blotches",
+    "Creases",
+    "Scale skin",
 ];
 
-fn hash(x: i32, y: i32, s: u32) -> f32 {
+/// 0 to 1 at random, the same each time for the same numbers.
+pub fn hash(x: i32, y: i32, s: u32) -> f32 {
     let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
     v ^= v >> 15;
     v = v.wrapping_mul(0x2C1B_3C6D);
@@ -266,7 +371,8 @@ fn vnoise(x: f32, y: f32, per: i32, s: u32) -> f32 {
     let b = h(x0, y0 + 1) + (h(x0 + 1, y0 + 1) - h(x0, y0 + 1)) * sx;
     t + (b - t) * sy
 }
-fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
+/// Soft noise from 0 to 1 that repeats every `per` cells: `oct` layers of it, each half as large.
+pub fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
     let (mut v, mut amp, mut f, mut tot) = (0.0, 1.0, 1.0, 0.0);
     for o in 0..oct {
         v += vnoise(x * f, y * f, per * f as i32, s + o) * amp;
@@ -278,7 +384,7 @@ fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
 }
 
 pub fn builtin_tip(name: &str) -> Mask {
-    let n = if FINE_TIPS.contains(&name) { 256usize } else { 128 };
+    let n = if TIPS.iter().position(|t| *t == name).is_some_and(|k| k >= SMALL_TIPS) { 256usize } else { 128 };
     let mut a = vec![0u8; n * n];
     for y in 0..n {
         for x in 0..n {
@@ -351,7 +457,7 @@ pub fn builtin_tip(name: &str) -> Mask {
                     let rr = r + (fbm(u * 2.5, v * 2.5 + 7.0, 64, 22, 3) - 0.5) * 0.35;
                     edge(rr, 0.18) * ((fbm(u * 40.0, v * 40.0, 512, 23, 2) - 0.2) * 1.9).clamp(0.0, 1.0)
                 }
-                _ => fine_tip(name, u, v, r).unwrap_or_else(|| edge(r, 0.03)),
+                _ => fine_tip(name, u, v, r).or_else(|| shapes::tip(name, u, v, r)).unwrap_or_else(|| edge(r, 0.03)),
             };
             a[y * n + x] = (c.clamp(0.0, 1.0) * 255.0) as u8;
         }
@@ -359,7 +465,7 @@ pub fn builtin_tip(name: &str) -> Mask {
     Mask { w: n, h: n, a }
 }
 
-/// The 256 px tips (`FINE_TIPS`) at (u, v) in -1..1, r from the middle; None for any other name.
+/// The first 256 px tips at (u, v) in -1..1, r from the middle; None for any other name.
 fn fine_tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
     let edge = |r: f32, w: f32| (1.0 - (r - (1.0 - w)) / w).clamp(0.0, 1.0);
     Some(match name {
@@ -501,10 +607,10 @@ pub fn builtin_grain(name: &str) -> Mask {
                     let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
                     (1.0 - d / 0.55).clamp(0.0, 1.0)
                 }
-                _ => {
+                _ => shapes::grain(name, u, v).unwrap_or_else(|| {
                     let f = fbm(u * 32.0, v * 32.0, 32, 61, 3);
                     ((f - 0.25) * 1.7).clamp(0.0, 1.0) * (0.8 + 0.2 * hash(xi, yi, 62))
-                }
+                }),
             };
             a[y * n + x] = (g.clamp(0.0, 1.0) * 255.0) as u8;
         }

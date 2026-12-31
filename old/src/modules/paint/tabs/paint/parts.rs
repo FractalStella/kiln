@@ -5,7 +5,7 @@ use super::*;
 pub(super) struct Lapse {
     /// Timelapse recordings by canvas (QA-0205).
     pub(super) timelapse: HashMap<u32, timelapse::Rec>,
-    /// The recording being played back in the Timelapse dock.
+    /// The recording being played back in Canvas settings.
     pub(super) replay: Option<timelapse::Replay>,
     /// Timelapse export length: Short (spread frames) or Full.
     pub(super) timelapse_short: bool,
@@ -13,34 +13,34 @@ pub(super) struct Lapse {
     pub(super) timelapse_clear_armed: Option<u32>,
 }
 
-/// Artboards: every open canvas side by side on one surface (board.rs).
+/// Artboards: every canvas side by side on one surface (board.rs).
 pub(super) struct Board {
     pub(super) board_on: bool,
     pub(super) board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
-    /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
+    /// The places on the board of the canvases in sight this frame, in board pixels, and the part of a header drag not yet applied.
     pub(super) board_rects: Vec<(u32, ERect)>,
     pub(super) board_acc: egui::Vec2,
+    /// The canvas whose name tab the press under way began on.
+    pub(super) head_held: Option<u32>,
     /// The view has been set once on the board, so opening another canvas does not move it.
     pub(super) view_set: bool,
-}
-
-/// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
-pub(super) struct TextTool {
-    /// The Text tool's next layer and the current text layer's look (text_edit.rs): size, font, alignment, line
-    /// spacing. `word_auto` keeps the size at a sixteenth of the canvas until the size is set by hand.
-    pub(super) word_size: f32,
-    pub(super) word_auto: bool,
-    pub(super) word_font: u8,
-    pub(super) word_align: layers::Align,
-    pub(super) word_gap: u32,
-    /// The uid of the text layer being typed in, the one the tool bar values were last read from, and whether the
-    /// tool bar changed a value, the next edit is an undo step, and the typing box takes focus.
-    pub(super) text_edit: Option<u32>,
-    pub(super) text_synced: Option<u32>,
-    pub(super) text_dirty: bool,
-    pub(super) text_fresh: bool,
-    pub(super) text_focus: bool,
-    pub(super) text_c1: [u8; 4],
+    pub(super) sel: super::board_select::Picked,
+    /// Every open canvas's place, also of those out of sight.
+    pub(super) all_rects: Vec<(u32, ERect)>,
+    /// How high the pictures on the boxes of closed groups are against their width, by the group's members.
+    pub(super) box_high: Vec<(Vec<u32>, f32)>,
+    /// The canvases drawn as one flat picture, for want of memory (`flat_on_board`).
+    pub(super) flat: Vec<u32>,
+    /// Until when those are composed this frame.
+    pub(super) flat_until: Instant,
+    /// No canvas is in sight, only nodes and closed groups (inside.rs).
+    pub(super) bare: bool,
+    /// Goes where the current canvas is: it was picked, or something on it has to be seen.
+    pub(super) to_canvas: bool,
+    /// Esc was pressed with nothing on the canvas for it to end.
+    pub(super) esc_leaves: bool,
+    /// The groups gone into, the outermost first (inside.rs).
+    pub(super) inside: Vec<super::inside::Level>,
 }
 
 /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
@@ -85,8 +85,6 @@ pub(super) struct KeysWere {
 
 /// The pen: pressure readings, its curve and calibration (pen_curve.rs).
 pub(super) struct Pen {
-    /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
-    pub(super) pen_seen: bool,
     pub(super) pen_at: Option<(Pos2, std::time::Instant)>,
     pub(super) pressure: Option<f32>,
     pub(super) pen_pressure: bool,
@@ -139,6 +137,8 @@ pub(super) struct Colours {
     pub(super) harmony: usize,
     /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
     pub(super) palette_before: Option<Vec<[u8; 3]>>,
+    /// The colour of the palette the pointer is dragging in its picker: the drag is one undo step.
+    pub(super) dragged: Option<usize>,
     pub(super) extract_n: i32,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     pub(super) wheel: crate::ui::colour::wheel::Shape,
@@ -162,9 +162,11 @@ pub(super) struct View {
     /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
     pub(super) fit_state: Option<(egui::Vec2, f32)>,
     pub(super) canvas_rect: ERect,
+    /// The open canvas's pixels per inch, for the page guides' millimetres (guides.rs).
+    pub(super) dpi: u32,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     pub(super) flip_view: bool,
-    /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
+    /// The view turned by this angle in radians about the page centre (QA-0143); only the drawing on screen.
     pub(super) rot: f32,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
     pub(super) flip_w: Option<f32>,
@@ -212,8 +214,7 @@ pub(super) struct Docks {
 
 /// What the Layers list keeps between frames: previews, picked and dragged layers (layer_panel.rs).
 pub(super) struct LayerList {
-    /// Layer previews by (canvas id, layer uid), with the pixel version they show and when they were made.
-    pub(super) layer_thumbs: HashMap<(u32, u32), layer_panel::Thumb>,
+    pub(super) layer_thumbs: crate::gfx::picture::panel::Thumbs,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     pub(super) layer_marks: std::collections::HashSet<u32>,
     /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
@@ -226,20 +227,42 @@ pub(super) struct LayerList {
     pub(super) fx_drag: Option<(u32, u32, layers::Effects)>,
     /// The pointer was over the Layers panel when it was last drawn. The Delete key then means the layer, not its pixels.
     pub(super) under_pointer: bool,
+    /// The histograms of what is under the correction layer whose settings show (layer_panel/pages.rs).
+    pub(super) under: Option<layer_panel::Under>,
     /// Delete was pressed over the panel: it takes the layer away when it is next drawn.
     pub(super) delete_wanted: bool,
+    /// The layer whose name field opens when the panel is next drawn (F2).
+    pub(super) rename_wanted: Option<u32>,
+    /// What the previews of the batch rename window stand on.
+    pub(super) rename_backdrop: layer_panel::rename::Backdrop,
 }
 
-/// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+/// The canvases: their pictures, their order, reference images and what is being loaded or saved (canvases.rs, loading.rs).
 pub(super) struct Canvases {
     /// Image > Duplicate canvas was picked: the menu cannot reach the project's canvases, so the next frame copies it.
     pub(super) copy_wanted: bool,
     pub(super) docs: HashMap<u32, Doc>,
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     pub(super) linked: Option<u32>,
+    /// The canvases that are the sheet of a model, until Kiln closes.
+    pub(super) sheets: HashMap<u32, sheets::Sheet>,
     pub(super) cur: Option<u32>,
-    /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
+    /// Every canvas of the file (canvas_button.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,
+    /// The shared textures that are this file's canvases: others belong to other files or modules.
+    pub(super) own: std::collections::BTreeSet<u32>,
+    /// Whether each canvas is blank, and the state of its layers when that was looked at.
+    pub(super) looked: std::cell::RefCell<HashMap<u32, (u64, bool)>>,
+    /// Restore deleted canvas was asked for.
+    pub(super) reopen_wanted: bool,
+    /// Where each deleted canvas lay on the board.
+    pub(super) was_at: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The Unix second each canvas was last in front.
+    pub(super) used: std::collections::BTreeMap<u32, i64>,
+    /// Deleted canvases, and those the Undo on the last message brings back (trash.rs).
+    pub(super) trash: HashMap<u32, trash::Deleted>,
+    pub(super) undo_delete: Vec<u32>,
+    pub(super) gallery: gallery::Gallery,
     /// The canvas whose picture in the game has the file's own name (`Paint::game_pictures`).
     pub(super) main: Option<u32>,
     pub(super) refs: HashMap<u32, Vec<references::Reference>>,
@@ -251,10 +274,23 @@ pub(super) struct Canvases {
     /// Import windows of read pictures, waiting for the open window to close.
     pub(super) imports: std::collections::VecDeque<Dialog>,
     /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
-    pub(super) pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
-    pub(super) kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
+    pub(super) pngs: packed::Pngs,
+    /// Pixels copied ahead for the autosave that comes next (`copy_for_autosave`).
+    pub(super) copies: Mutex<HashMap<packed::Key, Arc<Vec<u8>>>>,
+    /// The saved layers of canvases not opened yet.
+    pub(super) kept: HashMap<u32, Arc<layers::Kept>>,
     /// The file type, JPEG quality, colours and size the Export card opens with: the ones used last.
-    pub(super) export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour, u32),
+    pub(super) export_pick: (exporting::Out, u8, file_formats::ExportColour, u32),
+    /// Whether an exported booklet keeps every pixel, at the cost of a larger file.
+    pub(super) export_lossless: bool,
+    /// Whether a booklet's PNG pages go into one ZIP file.
+    pub(super) export_zip: bool,
     /// The name typed in the Export card, and the canvas it is for.
     pub(super) export_name: Option<(u32, String)>,
+}
+impl Canvases {
+    /// When canvas `id` was last in front, as a Unix second; 0 when it never was.
+    pub(super) fn used_at(&self, id: u32) -> i64 {
+        self.used.get(&id).copied().unwrap_or(0)
+    }
 }

@@ -504,7 +504,10 @@ impl Present {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
             }
             "pdf" => {
-                let b = export::pdf(&self.deck, &self.media, 1920);
+                let b = match export::pdf(&self.deck, &self.media, 1920) {
+                    Ok(b) => b,
+                    Err(e) => return crate::modules::notify(crate::modules::Level::Error, format!("Could not make the PDF: {e:#}")),
+                };
                 crate::ui::files::save_bytes(
                     move || {
                         crate::ui::files::Dialog::new()

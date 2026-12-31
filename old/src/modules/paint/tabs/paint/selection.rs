@@ -15,8 +15,8 @@ pub(super) fn same_shape(a: &Option<lasso::Shape>, b: &Option<lasso::Shape>) -> 
 impl Paint {
     /// After an undo or redo: an aid step puts its state back.
     fn apply_selection_step(&mut self, d: &mut Doc) {
-        if let Some(aid) = d.stack.applied.take() {
-            self.put_aid(d, aid);
+        if let Some(aid) = d.stack.applied.take().as_deref().and_then(aids::Aid::of) {
+            self.put_aid(d, aid.clone());
         }
     }
 
@@ -38,10 +38,12 @@ impl Paint {
         let sel = self.pick.sel;
         if let (Some(f), Some(at)) = (&self.pick.float, sel) {
             if f.doc == doc.id && f.layer == doc.stack.active && f.version == doc.buf.version && f.at == at && !self.opts.wrap {
-                return Mv { sx: at.x, sy: at.y, ..f.mv.clone() };
+                return Mv { sx: at.x, sy: at.y, lies: at, ..f.mv.clone() };
             }
         }
-        Mv::lift(&doc.buf, sel.unwrap_or(doc.buf.full()), self.active_shape(), copy)
+        // A whole layer is only as big as what is drawn on it: the empty rest need not be carried (QA-0270).
+        let from = sel.or_else(|| doc.buf.drawn_area()).unwrap_or_default();
+        Mv::lift(&doc.buf, from, self.active_shape(), copy)
     }
     /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D (as in painting apps; the
     /// module-scope rule in docs/design.md) and Edit > Deselect.
@@ -127,6 +129,9 @@ impl Paint {
         }
         // Edits waiting to be filed go first, so the undo takes them back and not the step before.
         self.flush_aids(doc);
+        if self.comes_out_for(doc, false) {
+            return;
+        }
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -144,6 +149,9 @@ impl Paint {
             return;
         }
         self.flush_aids(doc);
+        if self.comes_out_for(doc, true) {
+            return;
+        }
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -171,7 +179,11 @@ impl Paint {
     }
     /// Smooth shapes are drawn analytically (soft::smooth_shape), so they take the soft brush's size; hard-pixel tools stamp every pixel and stay at MAX_BRUSH.
     pub(super) fn size_cap(&self) -> i32 {
-        if self.tool.kind() == ToolKind::Shape && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
+        if (self.tool.kind() == ToolKind::Shape && self.opts.smooth) || self.tool == Tool::Flats {
+            MAX_SOFT_BRUSH as i32
+        } else {
+            MAX_BRUSH
+        }
     }
     /// The size and tip the current pixel or shape tool draws with: each keeps its own (`ToolKit`).
     pub(super) fn tool_tip(&self) -> super::tool_kit::Tip {
@@ -180,19 +192,16 @@ impl Paint {
     pub(super) fn tool_tip_mut(&mut self) -> &mut super::tool_kit::Tip {
         self.kit.tip_mut(self.tool)
     }
+    /// How hard the brush presses. No reading means a mouse, which presses fully: a pen known to report pressure lands
+    /// with one, 0 if need be (`platform::tablet`).
     pub(super) fn force(&self) -> f32 {
         if self.pen.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }
-    }
-    /// The pressure for the first dab of a stroke. A pen's press arrives before its first reading: drawing that dab at
-    /// full size left a stray dot at the start of the line (QA-0077), so it starts light instead.
-    pub(super) fn start_force(&self) -> f32 {
-        if self.pen.pen_pressure && self.pen.pen_seen && self.pen.pressure.is_none() { 0.0 } else { self.force() }
     }
     /// After an undo or redo that changed the canvas from `size`: a canvas-wide step changes its size, so the
     /// selection goes and the view fits again.
     pub(super) fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
         // Words typed after an undo are a new step, not part of the one that is now last.
-        self.text.text_fresh = true;
+        self.text.fresh = true;
         if (doc.buf.w, doc.buf.h) != size {
             self.drop_selection();
             self.pick.outline.clear();
@@ -219,6 +228,14 @@ impl Paint {
         let Some(why) = doc.stack.why_not(edit) else { return false };
         self.status = why.into();
         true
+    }
+    /// The same for moving only the selected part of a linked layer, which goes as a whole.
+    pub(super) fn refuse_part(&mut self, doc: &Doc) -> bool {
+        let part = self.pick.sel.is_some() && doc.stack.linked_here().is_some();
+        if part {
+            self.status = "A linked layer moves as a whole: deselect first".into();
+        }
+        part
     }
     /// Runs `f` on the current layer, or on the part of it under the selection. A filter never changes the canvas
     /// size: a picture of another size than it was given is not used (Rotate goes through `reshape`).
@@ -282,13 +299,14 @@ impl Paint {
         if self.refuse(doc, layers::Edit::Paint) {
             return;
         }
-        let keep_alpha = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
+        let keep_alpha = doc.stack.keeps_alpha();
         if let Some(s) = self.pick.sel {
             doc.buf.guard = None;
             doc.buf.begin();
+            let [r, g, b] = self.col.c2;
             match self.active_shape() {
                 // Keep alpha: the paint stays and takes the second colour, as in Photoshop (audit D28).
-                shape if keep_alpha => lasso::recolour(&mut doc.buf, s, shape.as_ref(), self.col.c2),
+                shape if keep_alpha => lasso::recolour(&mut doc.buf, s, shape.as_ref(), [r, g, b, 255]),
                 Some(shape) => lasso::clear(&mut doc.buf, s, Some(&shape)),
                 None => clear_rect(&mut doc.buf, s),
             }

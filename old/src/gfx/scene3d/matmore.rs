@@ -1,55 +1,5 @@
 use super::*;
 use anyhow::Context as _;
-use serde::{Deserialize, Serialize};
-
-fn half() -> f32 {
-    0.5
-}
-fn glass() -> f32 {
-    1.5
-}
-fn white() -> [f32; 3] {
-    [1.0; 3]
-}
-fn coat_rough() -> f32 {
-    0.03
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Coat {
-    #[serde(default)]
-    pub clearcoat: f32,
-    #[serde(default = "coat_rough")]
-    pub clearcoat_rough: f32,
-    #[serde(default)]
-    pub transmission: f32,
-    #[serde(default = "glass")]
-    pub ior: f32,
-    #[serde(default = "half")]
-    pub specular: f32,
-    #[serde(default = "white")]
-    pub specular_tint: [f32; 3],
-    #[serde(default)]
-    pub height_scale: f32,
-}
-impl Default for Coat {
-    fn default() -> Self {
-        Coat {
-            clearcoat: 0.0,
-            clearcoat_rough: 0.03,
-            transmission: 0.0,
-            ior: 1.5,
-            specular: 0.5,
-            specular_tint: [1.0; 3],
-            height_scale: 0.0,
-        }
-    }
-}
-impl Coat {
-    pub fn plain(&self) -> bool {
-        *self == Coat::default()
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MapKind {
@@ -205,89 +155,8 @@ pub fn coat_from_gltf(material: &serde_json::Value) -> Coat {
     c
 }
 
-pub fn gltf_json(bytes: &[u8]) -> serde_json::Value {
-    let text = if bytes.starts_with(b"glTF") {
-        let len = bytes.get(12..16).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
-        bytes.get(20..20 + len).unwrap_or(&[])
-    } else {
-        bytes
-    };
-    serde_json::from_slice(text).unwrap_or(serde_json::Value::Null)
-}
-
 pub fn channel(rgba: &[u8], k: usize) -> Vec<u8> {
     rgba.chunks_exact(4).flat_map(|c| [c[k], c[k], c[k], 255]).collect()
-}
-
-fn grey_at(t: &crate::modules::SharedTex, u: f32, v: f32) -> u8 {
-    let (x, y) = (((u * t.w as f32) as u32).min(t.w.saturating_sub(1)), ((v * t.h as f32) as u32).min(t.h.saturating_sub(1)));
-    let i = ((y * t.w + x) * 4) as usize;
-    t.rgba.get(i..i + 3).map_or(255, |c| ((u32::from(c[0]) * 54 + u32::from(c[1]) * 183 + u32::from(c[2]) * 19) / 256) as u8)
-}
-
-pub fn pack_maps(maps: [Option<&crate::modules::SharedTex>; 4]) -> Option<(u32, u32, Vec<u8>)> {
-    let [rough, metal, occlusion, height] = maps;
-    let w = maps.iter().flatten().map(|t| t.w).max()?.clamp(1, 2048);
-    let h = maps.iter().flatten().map(|t| t.h).max()?.clamp(1, 2048);
-    let mut out = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-            let read = |t: Option<&crate::modules::SharedTex>, otherwise: u8| t.map_or(otherwise, |t| grey_at(t, u, v));
-            out.extend_from_slice(&[read(occlusion, 255), read(rough, 255), read(metal, 255), read(height, 128)]);
-        }
-    }
-    Some((w, h, out))
-}
-
-pub fn harmonics(w: u32, h: u32, rgba: &[u8], strength: f32) -> [[f32; 4]; 9] {
-    let mut sum = [[0.0f32; 3]; 9];
-    let (sw, sh) = (w.clamp(1, 128), h.clamp(1, 64));
-    if rgba.len() < (w * h * 4) as usize {
-        return [[0.0; 4]; 9];
-    }
-    let mut total = 0.0;
-    for y in 0..sh {
-        let theta = (y as f32 + 0.5) / sh as f32 * std::f32::consts::PI;
-        let area = theta.sin();
-        for x in 0..sw {
-            let phi = ((x as f32 + 0.5) / sw as f32 - 0.5) * std::f32::consts::TAU;
-            let d = Vec3::new(theta.sin() * phi.sin(), theta.cos(), -theta.sin() * phi.cos());
-            let (px, py) = ((x * w / sw).min(w - 1), (y * h / sh).min(h - 1));
-            let i = ((py * w + px) * 4) as usize;
-            let c = [0, 1, 2].map(|k| render::srgb_to_lin(f32::from(rgba[i + k]) / 255.0));
-            for (j, b) in basis(d).iter().enumerate() {
-                for k in 0..3 {
-                    sum[j][k] += c[k] * b * area;
-                }
-            }
-            total += area;
-        }
-    }
-    let norm = 4.0 * std::f32::consts::PI / total.max(1e-6);
-    let band = [1.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 0.25, 0.25, 0.25, 0.25, 0.25];
-    let mut out = [[0.0; 4]; 9];
-    for j in 0..9 {
-        for k in 0..3 {
-            out[j][k] = sum[j][k] * norm * band[j] * strength;
-        }
-    }
-    out[0][3] = 1.0;
-    out
-}
-
-pub fn basis(d: Vec3) -> [f32; 9] {
-    [
-        0.282_095,
-        0.488_603 * d.y,
-        0.488_603 * d.z,
-        0.488_603 * d.x,
-        1.092_548 * d.x * d.y,
-        1.092_548 * d.y * d.z,
-        0.315_392 * (3.0 * d.z * d.z - 1.0),
-        1.092_548 * d.x * d.z,
-        0.546_274 * (d.x * d.x - d.y * d.y),
-    ]
 }
 
 pub fn read_hdr(bytes: &[u8]) -> anyhow::Result<(u32, u32, Vec<[f32; 3]>)> {

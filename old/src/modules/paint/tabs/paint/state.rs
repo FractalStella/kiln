@@ -1,6 +1,9 @@
 //! Building a Paint tab, and the colour and tool-option helpers it keeps.
 use super::*;
 
+/// Colours the history keeps: more than one row shows, so a wider dock has more to show.
+const RECENT_KEPT: usize = 32;
+
 impl Paint {
     pub(super) fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
@@ -26,6 +29,15 @@ impl Paint {
                 linked: None,
                 cur: None,
                 open: vec![],
+                own: Default::default(),
+                sheets: Default::default(),
+                looked: Default::default(),
+                reopen_wanted: false,
+                was_at: Default::default(),
+                used: Default::default(),
+                trash: HashMap::new(),
+                undo_delete: vec![],
+                gallery: Default::default(),
                 main: None,
                 refs: HashMap::new(),
                 refs_shown: s.refs_shown,
@@ -33,18 +45,34 @@ impl Paint {
                 thumbs: HashMap::new(),
                 loads: loading::Loads::default(),
                 imports: Default::default(),
-                pngs: Mutex::new(HashMap::new()),
+                pngs: Default::default(),
+                copies: Default::default(),
                 kept: HashMap::new(),
-                export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default(), 1),
+                export_pick: (exporting::Out::File(file_formats::ExportFmt::Png), 90, file_formats::ExportColour::default(), 1),
+                export_lossless: false,
+                export_zip: false,
                 export_name: None,
             },
             board: parts::Board {
                 board_on: false,
                 board_pos: Default::default(),
                 board_rects: vec![],
+                all_rects: vec![],
+                bare: false,
+                box_high: vec![],
+                flat: vec![],
+                flat_until: Instant::now(),
+                to_canvas: false,
+                esc_leaves: false,
                 board_acc: egui::Vec2::ZERO,
+                head_held: None,
                 view_set: false,
+                sel: Default::default(),
+                inside: vec![],
             },
+            joined: Default::default(),
+            scribbles: Default::default(),
+            preview: Default::default(),
             tool: s.tool,
             opts: s.opts,
             col: parts::Colours {
@@ -56,12 +84,12 @@ impl Paint {
                 palette: s.palette,
                 extract_n: 16,
                 palette_before: None,
+                dragged: None,
                 wheel: s.wheel,
                 wheel_hsv: crate::ui::colour::wheel::hsv_from_rgb(s.c1),
             },
             tile_off: (0, 0),
             pen: parts::Pen {
-                pen_seen: false,
                 pen_at: None,
                 pressure: None,
                 pen_pressure: true,
@@ -80,6 +108,7 @@ impl Paint {
                 fit_pending: true,
                 fit_state: None,
                 canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+                dpi: crate::modules::PictureTags::SCREEN_DPI,
                 flip_view: false,
                 rot: 0.0,
                 flip_w: None,
@@ -104,19 +133,7 @@ impl Paint {
                 clip: None,
                 clip_mark: None,
             },
-            text: parts::TextTool {
-                word_size: 64.0,
-                word_auto: true,
-                word_font: 0,
-                word_align: layers::Align::Left,
-                word_gap: 100,
-                text_edit: None,
-                text_synced: None,
-                text_dirty: false,
-                text_fresh: false,
-                text_focus: false,
-                text_c1: [0; 4],
-            },
+            text: Default::default(),
             tip_cursor: None,
             mouse: None,
             adjust: adjust::Params::default(),
@@ -140,13 +157,16 @@ impl Paint {
             },
             dialog: None,
             layer_list: parts::LayerList {
-                layer_thumbs: HashMap::new(),
+                layer_thumbs: Default::default(),
                 layer_marks: std::collections::HashSet::new(),
                 layer_marks_doc: None,
                 layer_drag: None,
+                under: None,
                 fx_drag: None,
                 under_pointer: false,
                 delete_wanted: false,
+                rename_wanted: None,
+                rename_backdrop: Default::default(),
             },
             brushes: parts::BrushPanel {
                 brushes_mine: brush_panel::load_mine(),
@@ -168,6 +188,7 @@ impl Paint {
             start: Instant::now(),
             ev_cursor: 0,
             spring: None,
+            hold: None,
             cursor_tool: String::new(),
             tool_flash: None,
             queued: Vec::new(),
@@ -191,7 +212,7 @@ impl Paint {
     pub(super) fn push_recent(&mut self, c: [u8; 3]) {
         self.col.recent.retain(|x| *x != c);
         self.col.recent.insert(0, c);
-        self.col.recent.truncate(14);
+        self.col.recent.truncate(RECENT_KEPT);
     }
     pub(super) fn swap_colors(&mut self) {
         let (a, b, clear) = (self.col.c1, self.col.c2, self.col.clear);

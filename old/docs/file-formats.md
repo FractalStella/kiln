@@ -10,17 +10,15 @@ Sizes are estimates from the code (no real projects in the repository), for a mi
 
 | File | Written by | Contents | Typical size | Problems |
 |---|---|---|---|---|
-| Module documents (.kpaint .krig .kmodel .klevel .ktex .kstory .kfont .kaudio .kassets .kscribe .kslides .kcut .kboard .knotes .kmind .kfx .kbrushes .kref .ktiles .kvector .kplay .kscenes .kdata; aliases .kbuild .kfoley .ksfx .kanim .kpose .kroom) | `project::write_zip` via shell/project_io.rs `save_to` | Stored zip: `<tab>/<doc>.json` per tab, binary entries (PNG, WAV, mesh .bin), `shared.json` + `shared/<id>.png`, `sounds.json` + `sounds/<key>.<ext>`, `manifest.json` `{"format":2,"kiln":ver}` | Text-only modules 10-500 KB; Paint 2-50 MB; Model/Level 1-30 MB | See A to F below |
+| Module documents (.kpaint .krig .kmodel .klevel .ktex .kstory .kfont .kaudio .kassets .kscribe .kslides .kcut .kboard .knotes .kmind .kfx .kbrushes .kref .ktiles .kvector .kplay .kscenes .kdata; aliases .kbuild .kfoley .ksfx .kanim; no longer opened, their data is kept: .kpose .kroom) | `project::write_zip` via shell/project_io.rs `save_to` | Stored zip: `<tab>/<doc>.json` per tab, binary entries (PNG, WAV, mesh .bin), `shared.json` + `shared/<id>.png`, `sounds.json` + `sounds/<key>.<ext>`, `manifest.json` `{"format":2,"kiln":ver}` | Text-only modules 10-500 KB; Paint 2-50 MB; Model/Level 1-30 MB | See A to F below |
 | Autosave `.kiln` | shell/saving.rs `autosave_now` | Same zip, whole session, plus `copy/<module>/...` | Sum of every open document | Rewritten whole on every autosave, re-encoding every shared texture each time |
 | .kbrush | gfx/brush/model.rs `to_zip`, library.rs | Deflated zip: `brush.json`, `pic0..2.png` | 5-200 KB | Own zip writer, no manifest, deflated (no git delta), not `save_with` |
 | .kbrushes | Brushes `save_entries` | Module zip holding `brush_NNN.kbrush`, each a deflated zip | 0.1-5 MB | Zip inside zip: merge and diff see one opaque blob per brush |
-| .kchar | modules/model/tabs/pose/look/library.rs `keep` | Pretty JSON `{"kiln_character":1,...}` + a sibling .png | 2-10 KB | Plain `std::fs::write` (not crash-safe), own version key |
 | .inkjson | Story export (dialogue/addon.rs), played by `KilnInk` in Kiln's engine | Ink's compiled JSON with Kiln's `"story"` beside it | 5-200 KB | `"kiln": "story/ink"`; replaced .kdlg (2026-12-25), which Story still imports |
 | Dialogue add-on zip | dialogue/addon.rs `write_zip` | Deflated zip of the add-on | small | Second zip writer, `File::create` (not crash-safe) |
 | project.kproject | project/workspace.rs | Pretty JSON `About` (name, jam, folders, kinds, kiln_version) | < 2 KB | No Kiln/format marker; only the file name says what it is |
 | workspace.json (Kiln data dir) | workspace.rs | Pretty JSON | < 50 KB | Not in git; fine, only needs the marker for consistency |
 | .kasset | Forge parts.rs | Deflated zip of part files + part.json; history `v<N>.zip` | 10 KB-10 MB | Third zip writer, `File::create`, deflated |
-| .khm / .rig (bundled in assets/humans) | build-time | Raw zlib stream | 200-700 KB | Internal, never in a user's repo; out of scope apart from the shared reader |
 | game.kgame | Godot (patched, godot/patches/project.patch) and Forge (by hand, about 15 files) | Godot text config (`ConfigFile`), Godot's own `; Engine configuration file.` header | 1-20 KB | Text, diffs and merges fine. Forge parses it by hand in many places; any first line we add is lost when the engine saves, because `_save_settings_text` writes its own header |
 
 ### Problems with today's module documents
@@ -172,7 +170,7 @@ A crash before 3 leaves the old document and unused records. On indexing, the *o
 
 ### 2.6 Pictures as tiles; change tracking
 
-- Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `paint/buf.rs` TILE). Fully transparent tiles are not stored.
+- Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `gfx/picture/buf.rs` TILE). Fully transparent tiles are not stored.
 - JSON per layer: `"tiles": [[x, y, "<hash>"], ...]` sorted by y then x.
 - **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Tiles and Fonts get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
 - A tile cache keeps (layer, tile) -> (hash, encoded bytes) so unchanged tiles are never encoded again.
@@ -230,7 +228,7 @@ kiln-store/**  binary
 
 - **.kbrush**: single-file pack (`brushes/brush`), it travels alone. **.kbrushes**: brushes as entries, not zips in a zip.
 - **.kasset**: single-file pack (`forge/asset`).
-- **.kchar, .inkjson, project.kproject**: canonical JSON, `"kiln"` first (`pose/character`, `story/ink`, `kiln/project`). `formats::dialogue::story_in` is the one reader of .inkjson; an old .kdlg (`story/dialogue`) only comes in through Story's import. Written through `save_with`.
+- **.inkjson, project.kproject**: canonical JSON, `"kiln"` first (`story/ink`, `kiln/project`). `formats::dialogue::story_in` is the one reader of .inkjson; an old .kdlg (`story/dialogue`) only comes in through Story's import. Written through `save_with`.
 - **game.kgame**: Godot text config. Engine patch: `_save_settings_text` writes `; Kiln game settings (game.kgame), format 1` as its header, so the marker survives engine saves (engine rebuild, task 6). `project::kgame` reads and writes it (sections, keys, Godot-text values, order); Godot drops other comments on its next save, so Kiln does not rely on them. Exported games use `project.binary`, where no header applies.
 
 ## 3. Options considered
@@ -265,7 +263,7 @@ kiln-store/**  binary
 6. Tiles and dirty tracking: Paint (64 px marks), then Tiles and Fonts; tile cache; blob chunking.
 7. Autosave split (project `.kiln/autosave/` + session file), Recover.
 8. git: `.gitattributes` block, drop `* merge=kiln`, merge driver with other-side records, commit checks on every path, seal before git operations, stash exclusion, revert restore, restore with tiles, 48 MiB push warning, batched first push, optional pre-commit hook, Rewrite store.
-9. Text files' identity (.kchar, .kdlg + Godot importer, project.kproject with project uuid).
+9. Text files' identity (.kdlg + Godot importer, project.kproject with project uuid).
 10. game.kgame header patch (engine rebuild) and `project::kgame`.
 
 ## 6. Settled

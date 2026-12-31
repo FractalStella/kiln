@@ -35,7 +35,6 @@ pub(super) fn made_in(origin: &str, kind: Kind) -> Option<(&'static str, &'stati
         "fonts" | "font" => ("font", "Fonts"),
         "dialogue" => ("dialogue", "Story"),
         "tiles" => ("tiles", "Tiles"),
-        "rooms" => ("rooms", "Rooms"),
         _ => match kind {
             Kind::Material | Kind::Model => ("model", "Model"),
             Kind::Shader => ("shaders", "Texture"),

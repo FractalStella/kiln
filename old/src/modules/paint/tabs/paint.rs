@@ -16,20 +16,24 @@ use std::{
 };
 
 pub(crate) mod actions;
-mod adjust;
+mod adjust_form;
 mod adjust_panel;
 mod adjust_ui;
 mod aids;
 mod anim;
 // app_file is `kiln_settings::kept` in `crates/` now.
 mod assist_ui;
-mod blurs;
+mod blanks;
 mod board;
+mod board_files;
+mod board_groups;
+mod board_select;
+mod booklet;
+mod booklet_ui;
 mod brush_library;
 mod brush_panel;
-mod buf;
 mod canvas;
-mod canvas_tabs;
+mod canvas_button;
 mod canvases;
 mod chrome;
 mod colour_panel;
@@ -39,32 +43,34 @@ mod cursor;
 mod dialogs;
 mod doc;
 mod docks;
+mod dots_ui;
 mod drops;
 mod edit_menu;
-mod effects;
 mod exporting;
-mod fields;
 mod file_formats;
-mod fill;
 mod filter_brush;
 mod float;
 mod frames_ui;
-mod gpu_stack;
-pub mod gradient;
+mod gallery;
 mod guides;
 mod harness;
 mod history_panel;
 mod import_menu;
+mod indexed_ui;
 mod input;
-pub mod lasso;
+mod inside;
 mod layer_panel;
-mod layers;
+mod letters;
+mod links_ui;
 mod loading;
 mod loads;
-mod locked_ui;
+mod loop_fill;
 mod navigator;
 pub(crate) mod new_texture;
-mod ops;
+mod node_form;
+mod node_menu;
+mod nodes_ui;
+mod packing;
 mod parts;
 mod pen_curve;
 mod pinned;
@@ -73,15 +79,15 @@ mod quick;
 mod quick_panel;
 mod quickshape;
 mod references;
+mod scribbles;
 mod sel_bar;
 mod selection;
-mod soft;
+mod sheets;
 mod state;
 mod status_bar;
 mod strokes;
-mod symmetry;
 mod symmetry_ui;
-mod text_edit;
+mod thrift;
 mod timelapse;
 mod tip_cursor;
 mod tool_bar;
@@ -90,8 +96,13 @@ mod tool_icons;
 mod tool_kit;
 mod tools;
 mod transform;
+mod trash;
 mod view;
-mod warp;
+mod wires;
+use crate::gfx::picture::{
+    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, packed, slots, soft, symmetry,
+    templates, warp,
+};
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -105,6 +116,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 }
 
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
+/// How much of a frame goes into composing the picture for the other modules, a part of the canvas a frame.
+const PUBLISH_SLICE: Duration = Duration::from_millis(3);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
 /// A canvas not drawn for this long lets go of its GPU layer stack (Board keeps one per canvas otherwise).
@@ -122,7 +135,7 @@ const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 const ROTATE_STEP: f32 = std::f32::consts::PI / 12.0;
 const ROTATE_TIP: &str =
     "Turn the view to draw at a comfortable angle; the picture does not change. Click turns it right, right-click turns it upright";
-const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
+const FLIP_TIP: &str = "See the view mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
     id: u32,
@@ -140,6 +153,8 @@ struct Doc {
     layers_gpu: Option<gpu_stack::GpuStack>,
     /// The last frame drew the GPU stack's picture, so `gpu`'s texture missed the changes since.
     shown_on_gpu: bool,
+    /// What the picture shown last has on top of the layers' own pixels (`show_peek`).
+    peek: Option<doc::Peek>,
     /// When `show` last drew this canvas (`drop_idle_gpu`).
     shown_at: Option<Instant>,
     /// The mark of the shared texture at a revision (`Doc::picture_mark`).
@@ -160,12 +175,17 @@ impl Paint {
             wheel: self.col.wheel,
             kit: Some(self.kit.clone()),
             open: self.canvases.open.clone(),
+            canvases: Some(self.canvases.own.clone()),
+            was_at: self.canvases.was_at.clone(),
+            used: self.canvases.used.clone(),
+            trash: self.trash_list(),
             main: self.main_canvas(),
             board_on: self.board.board_on,
             board_pos: self.board.board_pos.clone(),
+            links: self.joined.links.clone(),
             refs: self.reference_metas(),
             refs_shown: self.canvases.refs_shown,
-            guides: self.rules.guides.clone(),
+            guides: self.rules.guides.iter().map(|(id, g)| (*id, g.clone())).chain(self.trash_guides()).collect(),
             assist: self.rules.old_rulers.clone(),
         }
     }
@@ -184,6 +204,10 @@ struct Draw {
     o: [u8; 4],
     new_sel: bool,
     mv: Option<Mv>,
+    /// Where the carried piece goes next; it is put there once a frame (`carry_on`), however often the pointer moved.
+    mv_to: Option<(i32, i32)>,
+    /// How many points of a Lasso fill's loop the layer shows filled (`loop_fill.rs`).
+    filled: usize,
     path: Vec<(f32, f32)>,
     rest_at: (f32, f32),
     rest_since: std::time::Instant,
@@ -214,10 +238,12 @@ fn pressed(size: i32, pressure: Option<f32>) -> i32 {
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
-fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option<lasso::Shape> {
-    buf.revert();
-    // The layer as it was without the piece, so a piece carried again leaves no new hole behind it.
-    float::restore(buf, &m.base, Rect::new(m.sx, m.sy, m.fl.w, m.fl.h));
+fn place_moved(buf: &mut PixBuf, m: &mut Mv, nx: i32, ny: i32, wrap: bool) -> Option<lasso::Shape> {
+    // The layer as it was without the piece, so a piece carried again leaves no new hole behind it. Only where the piece
+    // lies now: everywhere else the layer is so already.
+    float::restore(buf, &m.base, m.lies);
+    let lies = Rect::new(nx, ny, m.fl.w, m.fl.h);
+    m.lies = if wrap && lies.clip(buf.w, buf.h) != lies { buf.full() } else { lies };
     if let Some((_, _, was)) = m.home.as_ref().filter(|(x, y, _)| (*x, *y) == (nx, ny)) {
         blit(buf, was, nx, ny, false, false);
         return m.shaped.as_ref().map(|s| s.moved_to(nx, ny));
@@ -240,15 +266,14 @@ enum Drag {
         to: (i32, i32),
     },
     Pan {
-        start: Pos2,
-        pan0: egui::Vec2,
+        last: Pos2,
     },
     /// Ctrl+Space drag (QA-0090): zooms about where the drag started, right to zoom in, left to zoom out.
     Zoom {
         anchor: Pos2,
         zoom0: f32,
     },
-    /// Shift+Space drag (QA-0175): turns the view about the middle of the canvas, following the pointer's angle.
+    /// Shift+Space drag (QA-0175): turns the view about the middle of the canvas area, following the pointer's angle.
     Turn {
         centre: Pos2,
         angle0: f32,
@@ -256,6 +281,7 @@ enum Drag {
     },
     Pick(u8),
     Draw(Draw),
+    Scribble(scribbles::Scribbling),
     /// Alt + right drag (QA-0177): sideways sizes the tip, up and down sets the brush's opacity. A press let go
     /// without moving still picks the second colour, as Alt + right click did before.
     Size {
@@ -276,6 +302,10 @@ enum ResizeMode {
 enum Dialog {
     /// Paint's own settings (`settings_page`).
     Settings,
+    /// The current canvas's name, size and timelapse (`canvas_settings`). `name` is the text typed for that canvas.
+    CanvasSettings {
+        name: Option<(u32, String)>,
+    },
     /// Make a palette from the canvas's colours.
     Extract,
     New(Box<new_texture::Form>),
@@ -292,7 +322,20 @@ enum Dialog {
         id: u32,
         name: String,
     },
+    /// Several layers at once (`layer_panel/rename.rs`).
+    RenameLayers(Box<layer_panel::rename::Form>),
     Delete {
+        id: u32,
+    },
+    /// One of the person's node templates goes for good.
+    DeleteTemplate {
+        path: std::path::PathBuf,
+        name: String,
+    },
+    /// A node template takes the place of the one with its name.
+    ReplaceTemplate(Box<templates::Template>),
+    /// A deleted canvas goes for good.
+    Forget {
         id: u32,
     },
     Import {
@@ -326,12 +369,20 @@ struct Saved {
     wheel: crate::ui::colour::wheel::Shape,
     /// What each tool draws with (`ToolKit`); None in a state saved before it, read by `ToolKit::from_old_state`.
     kit: Option<tool_kit::ToolKit>,
-    /// The canvases with a tab, in order (QA-0121).
+    /// Every canvas, in the order they came (QA-0121).
     open: Vec<u32>,
+    /// The file's canvases; None in a file saved before this was kept, whose pictures are all taken.
+    canvases: Option<std::collections::BTreeSet<u32>>,
+    /// Where those put away lay on the board, when each was last in front, and the deleted ones (trash.rs).
+    was_at: std::collections::BTreeMap<u32, [i32; 2]>,
+    used: std::collections::BTreeMap<u32, i64>,
+    trash: std::collections::BTreeMap<u32, trash::About>,
     main: Option<u32>,
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
     board_on: bool,
     board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The booklets and nodes on it (links.rs).
+    links: links::Links,
     /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
     refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
     refs_shown: bool,
@@ -357,9 +408,14 @@ impl Default for Saved {
             wheel: Default::default(),
             kit: None,
             open: vec![],
+            canvases: None,
+            was_at: Default::default(),
+            used: Default::default(),
+            trash: Default::default(),
             main: None,
             board_on: false,
             board_pos: Default::default(),
+            links: Default::default(),
             refs: Default::default(),
             refs_shown: true,
             guides: Default::default(),
@@ -372,10 +428,16 @@ pub struct Paint {
     wanted_history: Option<bool>,
     gpu: Gpu,
     srgb_target: bool,
-    /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+    /// The canvases: their pictures, their order, reference images and what is being loaded or saved (canvases.rs, loading.rs).
     canvases: parts::Canvases,
-    /// Artboards: every open canvas side by side on one surface (board.rs).
+    /// Artboards: every canvas side by side on one surface (board.rs).
     board: parts::Board,
+    /// What the board joins: booklets, arrows and nodes (links.rs, links_ui.rs).
+    joined: links_ui::Joined,
+    /// The joined canvases as a booklet on a table, in place of the canvas (booklet_ui.rs).
+    preview: booklet_ui::Slot,
+    /// The work on flats layers (scribbles.rs).
+    scribbles: scribbles::Scribbles,
     tool: Tool,
     opts: Opts,
     /// The brush colours, recent colours, the palette and the wheel (colours, palette).
@@ -398,8 +460,8 @@ pub struct Paint {
     drag: Option<Drag>,
     /// The selection, its outline, the floating piece and the clipboard (selection.rs, float.rs, lasso.rs).
     pick: parts::Pick,
-    /// The Text tool: the next layer's look and the layer being typed in (text_edit.rs).
-    text: parts::TextTool,
+    /// The Text and Panels tools: what is picked and what the next one starts with (letters.rs).
+    text: letters::Letters,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
@@ -431,6 +493,8 @@ pub struct Paint {
     start: Instant,
     ev_cursor: u64,
     spring: Option<(Tool, Instant, bool)>,
+    /// The tip being sized by its held key (`cursor.rs`).
+    hold: Option<cursor::HoldSize>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
     cursor_tool: String,
     tool_flash: Option<Instant>,
@@ -445,7 +509,7 @@ pub struct Paint {
 }
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
-type TipKey = (String, u64, usize, u32);
+type TipKey = (String, u64, usize, u32, (u32, bool, bool));
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
@@ -531,6 +595,9 @@ impl Tab for Paint {
     fn claims_new_key(&self) -> bool {
         true
     }
+    fn on_hide(&mut self, _ctx: &egui::Context) {
+        self.send_sheets();
+    }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.wanted_history = Some(redo);
         true
@@ -560,24 +627,37 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let rename = crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
         self.consume_shared_events(cx);
+        self.take_mail(cx);
+        if self.preview_tab(ui, cx) {
+            return;
+        }
         self.board_pick(ui);
+        self.follow_canvas();
+        self.copy_for_autosave(cx);
         let mut doc = self.sync(cx);
-        if rename && let Some(d) = &doc {
-            self.show_panel("layers");
-            layer_panel::rename_layer(&ctx, d.stack.list[d.stack.active].uid);
+        if let Some(id) = self.canvases.cur {
+            self.canvases.used.insert(id, crate::util::time::unix_now());
         }
         self.sym_load(doc.as_ref());
         self.pick.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
+        self.refresh_nodes(&ctx, cx);
         self.xform_check(doc.as_mut());
-        // Only the key itself means the layer: from the palette or Quick access the action erases, wherever the pointer is.
-        self.layer_list.under_pointer &= layer_panel::delete_pressed(&ctx);
+        // Only the key itself means the layer or the node: from the palette or Quick access the action erases, wherever the pointer is.
+        // The same for Ctrl+G, which groups layers over the Layers panel.
+        let delete = crate::ui::key_list::went_down(&ctx, egui::Key::Delete);
+        let group = crate::ui::keymap::keys(actions::TAB, &actions::GROUP_NODES);
+        if !delete {
+            self.joined.under_pointer = None;
+        }
+        if !delete && !group.is_some_and(|k| crate::ui::key_list::went_down(&ctx, k.logical_key)) {
+            self.layer_list.under_pointer = false;
+        }
         self.run_queued(doc.as_mut());
         self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
@@ -598,15 +678,17 @@ impl Tab for Paint {
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
+        if std::mem::take(&mut self.canvases.reopen_wanted) {
+            self.restore_last(cx);
+        }
         if std::mem::take(&mut self.canvases.copy_wanted)
             && let Some(d) = &doc
         {
             let name = cx.shared.texture(d.id).map_or("texture".into(), |t| t.name.clone());
             self.duplicate_canvas(cx, d, &format!("{name}_copy"));
         }
-        // Directly under Kiln's top bar, above the tool bar (the accepted picture): the bar's options belong to the canvas
-        // the tab shows.
-        self.canvas_tabs(ui, cx, &mut doc);
+        // Directly under Kiln's top bar, above the tool bar: the bar's options belong to the canvas the button names.
+        self.canvas_button(ui, cx, &mut doc);
         if doc.is_some() {
             crate::theme::tool_strip(ui, "paint_tool_bar", |ui| self.tool_bar(ui, &mut doc));
         }
@@ -623,28 +705,27 @@ impl Tab for Paint {
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
                 .resizable(false)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| self.tool_column(ui));
+                .show(ui, |ui| {
+                    crate::theme::enabled_group(ui, !self.board.bare, inside::OUT_FIRST, |ui| self.tool_column(ui));
+                });
         }
         // The docks stay with no canvas open: Colour and Brushes still work, the others say how to get a canvas.
         self.docks_ui(ui, cx, &mut doc, hidden);
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                let empty = self.canvas_ui(ui, &mut doc);
-                self.board_ui(ui, cx);
-                empty
+                let tags = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map(|t| t.tags);
+                self.view.dpi = tags.unwrap_or_default().dpi;
+                self.board_room(ui, cx, &mut doc)
             })
             .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
             Some(input::START_PASTE) => self.canvas_from_clipboard(cx),
-            Some(_) => crate::ui::files::pick("paint_img", || {
-                crate::ui::files::Dialog::new()
-                    .add_filter("Images", &crate::imgfmt::EXTS)
-                    .add_filter("Layered images", &file_formats::LAYERED)
-            }),
+            Some(_) => import_menu::pick(import_menu::PICK_CANVAS),
             None => {}
         }
+        self.run_links(cx, &mut doc);
         self.references_ui(&ctx);
         self.adjust_tick(&ctx, &mut doc);
         self.fx_drag_settle(&ctx, &mut doc);
@@ -654,15 +735,19 @@ impl Tab for Paint {
             self.xform_paint(d);
         }
         self.sel_bar(&ctx, &mut doc);
-        self.text_ui(&ctx, &mut doc);
         self.pen_curve_load(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            if d.stack.clip_panels(&mut d.buf) {
+                ctx.request_repaint();
+            }
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            self.scribbles_upkeep(d);
             self.frames_upkeep(d);
             self.animation_upkeep(&ctx, d);
+            self.wiggle_upkeep(&ctx, d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
@@ -701,12 +786,6 @@ impl Tab for Paint {
         }
     }
     fn started_new(&mut self, cx: &mut TabCtx) {
-        if !cx.shared.textures.is_empty() {
-            crate::modules::notify(
-                crate::modules::Level::Info,
-                "The canvases stay open: another open module uses them. Close it first for an empty file",
-            );
-        }
         self.new_dialog(cx);
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
@@ -717,7 +796,9 @@ impl Tab for Paint {
     fn revision(&self) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        serde_json::to_vec(&self.saved()).unwrap_or_default().hash(&mut h);
+        // Looking at a canvas is no change to save.
+        let saved = Saved { used: Default::default(), ..self.saved() };
+        serde_json::to_vec(&saved).unwrap_or_default().hash(&mut h);
         let mut anims: Vec<_> = self.canvases.anims.iter().collect();
         anims.sort_by_key(|(id, _)| **id);
         for (id, a) in anims {
@@ -732,7 +813,8 @@ impl Tab for Paint {
         self.timelapse_revision(&mut h);
         let mut kept: Vec<_> = self.canvases.kept.iter().collect();
         kept.sort_by_key(|(id, _)| **id);
-        for (id, (meta, pictures)) in kept {
+        for (id, kept) in kept {
+            let (meta, pictures) = &**kept;
             (id, meta.to_string(), pictures.iter().map(Vec::len).collect::<Vec<_>>()).hash(&mut h);
         }
         Some(h.finish().max(1))
@@ -744,7 +826,14 @@ impl Tab for Paint {
             if d.push_at.get().is_some() {
                 let flat = match (&d.view, held.get(&d.id)) {
                     (_, Some(b)) => d.stack.flat(b),
-                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() && !d.stack.shows_mask() => {
+                    (Some(view), None)
+                        if d.buf.dirty.is_none()
+                            && d.stale.is_none()
+                            && d.peek.is_none()
+                            && !d.stack.simple()
+                            && !d.stack.shows_mask()
+                            && !d.stack.has_guides() =>
+                    {
                         view.px.clone()
                     }
                     _ => d.stack.flat(&d.buf),
@@ -752,55 +841,30 @@ impl Tab for Paint {
                 d.share(cx, flat);
             }
         }
-        let saved = self.saved();
-        let ref_files = self.reference_files();
+        let mut saved = self.saved();
+        if let Some(own) = &mut saved.canvases {
+            own.retain(|id| cx.shared.texture(*id).is_some() || self.canvases.trash.contains_key(id));
+        }
+        let deleted = self.canvases.trash.iter();
         let mut anims: Vec<serde_json::Value> = self
             .canvases
             .anims
             .iter()
-            .filter_map(|(id, a)| {
-                Some(serde_json::json!({"tex": id, "name": cx.shared.texture(*id)?.name, "quick": a, "graph": a.graph_json()}))
-            })
+            .map(|(id, a)| (id, a, cx.shared.texture(*id).map(|t| t.name.clone())))
+            .chain(deleted.filter_map(|(id, t)| Some((id, t.anim.as_ref()?, Some(t.about.name.clone())))))
+            .filter_map(|(id, a, name)| Some(serde_json::json!({"tex": id, "name": name?, "quick": a, "graph": a.graph_json()})))
             .collect();
         anims.sort_by_key(|v| v["tex"].as_u64());
         let mut out = vec![
             ("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()),
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
         ];
-        out.extend(ref_files);
-        out.extend(self.timelapse_files());
-        let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
-            self.canvases.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
-        let mut used = std::collections::HashSet::new();
-        for (id, d) in &self.canvases.docs {
-            match Self::save_stack(&self.canvases.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
-                Ok(Some(mut made)) => {
-                    if let Some(mark) = cx.shared.texture(*id).and_then(|t| d.picture_mark(t)) {
-                        layers::put_mark(&mut made.0, mark);
-                    }
-                    all.insert(*id, made);
-                }
-                Ok(None) => {
-                    all.remove(id);
-                }
-                // No layers rather than wrong ones: an empty picture in place of one would lose that layer unseen.
-                Err(e) => {
-                    let name = cx.shared.texture(*id).map_or("a canvas", |t| t.name.as_str());
-                    crate::modules::notify(
-                        crate::modules::Level::Error,
-                        format!(
-                            "This save holds {name} as one flat picture: a layer could not be written ({e}). Keep Paint open and save again"
-                        ),
-                    );
-                }
-            }
-        }
-        self.canvases.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
-        for (id, (meta, pictures)) in all {
-            out.push((format!("layers/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
-            for (k, png) in pictures.into_iter().enumerate() {
-                out.push((format!("layers/{id}_{k}.png"), png));
-            }
+        // The rest is big: an autosave makes it on its own thread.
+        let aside = cx.shared.autosave.later.is_some();
+        let big = [self.reference_files(), self.timelapse_files(), self.trash_files(), self.layer_files(cx, &held, aside)];
+        match &mut cx.shared.autosave.later {
+            Some(later) => later.extend(big),
+            None => out.extend(big.into_iter().flat_map(|make| make())),
         }
         out
     }
@@ -809,6 +873,7 @@ impl Tab for Paint {
         self.canvases.loads = Default::default();
         self.canvases.imports.clear();
         self.load_timelapse(e);
+        self.canvases.own = cx.shared.opened.iter().copied().collect();
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;
@@ -822,8 +887,9 @@ impl Tab for Paint {
             while pictures.last().is_some_and(Vec::is_empty) {
                 pictures.pop();
             }
-            self.canvases.kept.insert(id, (meta, pictures));
+            self.canvases.kept.insert(id, Arc::new((meta, pictures)));
         }
+        let mut trash = Default::default();
         if let Some((s, raw)) =
             e.get("state.json").and_then(|b| Some((crate::project::parse::<Saved>(b)?, crate::project::parse::<serde_json::Value>(b)?)))
         {
@@ -840,9 +906,17 @@ impl Tab for Paint {
             self.col.wheel = s.wheel;
             self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.canvases.open = s.open;
+            if let Some(own) = s.canvases {
+                self.canvases.own = own;
+            }
+            self.canvases.was_at = s.was_at;
+            self.canvases.used = s.used;
+            trash = s.trash;
             self.canvases.main = s.main;
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
+            self.joined.load(s.links);
+            self.board.inside.clear();
             self.canvases.refs_shown = s.refs_shown;
             self.rules.guides = s.guides;
             self.rules.aid_check.forget();
@@ -856,8 +930,12 @@ impl Tab for Paint {
                 }
             }
         }
+        self.load_trash(trash, e, cx);
         // What was logged before this file came is about other canvases: a reset in it would empty what was just read.
         self.ev_cursor = cx.shared.cursor();
+    }
+    fn own_textures(&self) -> Option<&std::collections::BTreeSet<u32>> {
+        Some(&self.canvases.own)
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);

@@ -1107,19 +1107,9 @@ fn along_segment(ray: (Vec3, Vec3), a: Vec3, b: Vec3) -> Vec3 {
     a + e * t.clamp(0.0, 1.0)
 }
 
+/// A little wide, so that snapping does not slip through between two triangles.
 fn hit_triangle(ray: (Vec3, Vec3), a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
-    let (e1, e2) = (b - a, c - a);
-    let p = ray.1.cross(e2);
-    let det = e1.dot(p);
-    if det.abs() < 1e-9 {
-        return None;
-    }
-    let s = ray.0 - a;
-    let u = s.dot(p) / det;
-    let q = s.cross(e1);
-    let v = ray.1.dot(q) / det;
-    let t = e2.dot(q) / det;
-    (u >= -1e-5 && v >= -1e-5 && u + v <= 1.00001 && t > 0.0).then_some(t)
+    crate::gfx::gfx3d::pick::line_triangle(ray, &[a, b, c], 1e-5).filter(|t| *t > 0.0)
 }
 
 pub(super) fn snap_target(

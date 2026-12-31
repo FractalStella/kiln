@@ -125,3 +125,19 @@ fn old_hardware_offers_every_machine_at_its_screen_size() {
     assert_eq!((snes.w, snes.h, snes.unit), (256.0, 224.0, Unit::Px));
     assert!(HARDWARE.iter().all(|p| !p.name.is_empty()));
 }
+
+#[test]
+fn the_size_list_opens_on_the_kind_of_the_last_size() {
+    assert_eq!(Form::new("c".into(), Memory::default()).group, Group::Game);
+    let a4 = PRINT.iter().find(|p| p.name == "A4").unwrap().size(300).turned();
+    assert_eq!(Form::new("c".into(), Memory { last: Some(a4), ..Memory::default() }).group, Group::Print);
+    let odd = Size { w: 77.0, h: 33.0, unit: Unit::Px, dpi: 72 };
+    assert_eq!(Group::holding(odd), Group::Game);
+}
+
+#[test]
+fn the_preview_keeps_the_canvas_shape_inside_its_box() {
+    let room = Rect::from_min_size(egui::Pos2::ZERO, vec2(64.0, 64.0));
+    assert_eq!(preview_rect(room, 1920, 1080).size(), vec2(64.0, 36.0));
+    assert_eq!(preview_rect(room, 8, 8192).size(), vec2(2.0, 64.0));
+}

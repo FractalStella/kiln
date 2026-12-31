@@ -5,6 +5,7 @@ pub mod ffmpeg;
 pub mod git;
 pub mod github;
 pub mod github_login;
+pub mod memory;
 pub mod open_target;
 pub mod update;
 pub mod winsetup;

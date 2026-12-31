@@ -46,6 +46,20 @@ fn undo_reaches_the_live_file() {
 }
 
 #[test]
+fn a_file_without_the_field_does_not_show_hidden_cards() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut b, path) = followed(dir.path());
+    let mut other = b.doc.boards[0].clone();
+    other.name = "Theirs".into();
+    let id = other.columns[0].cards[0].id;
+    b.hide_cards(0, &[id], true);
+    crate::project::save_doc(&path, &files::own_file(other, 0, &HashMap::new())).unwrap();
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(SystemTime::now() + Duration::from_secs(60)).unwrap();
+    b.live_step(0);
+    assert_eq!((b.doc.boards[0].name.as_str(), b.doc.boards[0].columns[0].cards[0].hidden), ("Theirs", true));
+}
+
+#[test]
 fn undo_does_not_bring_a_live_file_back() {
     let dir = tempfile::tempdir().unwrap();
     let (mut b, _) = followed(dir.path());

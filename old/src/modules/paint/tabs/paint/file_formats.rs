@@ -1,14 +1,16 @@
-//! The picture file types Paint exports (PNG, JPEG, WebP, TIFF, layered PSD) and the layered PSD it opens. The
-//! encoders are `imgfmt` and `formats::psd`; the PSD reader is `formats::import::psd`. Here are only the choices of
+//! The picture file types Paint exports (PNG, JPEG, WebP, TIFF, layered PSD) and the layered files it opens (PSD,
+//! Clip Studio). The encoders are `imgfmt` and `formats::psd`; the readers are `formats::import`. Here are only the choices of
 //! type and the change between Paint's layer stack and the files' layer trees.
 use super::buf::PixBuf;
 use super::gpu_stack::{blend_of, mode_of};
-use super::layers::{self, Layer, Stack};
+use super::layers::{self, Layer, Slots, Stack};
+use crate::formats::import::groupclip::is_base_of_folder;
 use crate::formats::psd::Node;
-use crate::gfx::rig2d::model::{ImpDoc, ImpNode, Mask};
+use crate::gfx::rig2d::model::{ImpDoc, ImpNode, ImportOpts, Mask};
 use crate::gfx::sprite_sheet::{Frames, upscale};
 use crate::modules::PictureTags;
 use crate::util::colour_space::Space;
+use std::sync::Arc;
 
 /// The colour profile and depth of an exported file (QA-0209). Paint works in sRGB, 8 bits per channel; Display P3,
 /// Adobe RGB and Rec. 2020 are conversions on the way out.
@@ -16,6 +18,8 @@ use crate::util::colour_space::Space;
 pub struct ExportColour {
     pub space: Space,
     pub deep: bool,
+    /// An indexed canvas as a file with its palette, slot for slot.
+    pub indexed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,9 +89,16 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff | ExportFmt::Sheet)
     }
+    /// PNG can hold a palette and a number for each pixel.
+    pub fn has_palette(self) -> bool {
+        matches!(self, ExportFmt::Png | ExportFmt::Sheet)
+    }
     /// How many rows of its own this type has in the Export card.
-    fn rows(self) -> usize {
-        [self.has_quality(), self.has_times(), self.has_profile(), self.has_deep()].into_iter().filter(|has| *has).count()
+    pub(super) fn rows(self) -> usize {
+        [self.has_quality(), self.has_times(), self.has_profile(), self.has_deep(), self.has_palette()]
+            .into_iter()
+            .filter(|has| *has)
+            .count()
     }
     /// How many rows the longest type has more than this one: the card keeps them free, as it doesn't grow while it is open.
     pub fn rows_to_keep(self) -> usize {
@@ -97,7 +108,8 @@ impl ExportFmt {
     /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
     pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
         let layers = (self == ExportFmt::Psd || self.has_frames()).then(|| stack.copy(live));
-        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, layers, tags, quality, colour, times: 1 }
+        let slots = stack.colours.clone().filter(|_| self.has_palette() && colour.indexed);
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, layers, tags, quality, colour, slots, times: 1 }
     }
 }
 
@@ -112,6 +124,7 @@ pub struct ExportJob {
     tags: PictureTags,
     quality: u8,
     colour: ExportColour,
+    slots: Option<Arc<Slots>>,
     times: u32,
 }
 
@@ -124,20 +137,23 @@ impl ExportJob {
     /// The JSON file that goes beside a sprite sheet: where each frame is and how long it shows.
     pub fn beside(&self) -> Option<String> {
         let (stack, live) = self.layers.as_ref().filter(|_| self.fmt == ExportFmt::Sheet)?;
-        let ms = stack.frame_times();
+        let ms: Vec<u32> = stack.playing().iter().map(|s| s.ms).collect();
         (ms.len() > 1).then(|| Frames { w: live.w as u32, h: live.h as u32, pictures: vec![], ms }.json(self.times))
     }
     /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
     /// channel (QA-0209). Linear data is never converted. The print resolution goes in wherever the format holds one.
     pub fn encode(self) -> anyhow::Result<Vec<u8>> {
-        let ExportJob { fmt, w, h, flat, layers, tags, quality, colour, times } = self;
+        let ExportJob { fmt, w, h, flat, layers, tags, quality, colour, slots, times } = self;
         let frames = layers.as_ref().filter(|_| fmt.has_frames()).and_then(|(stack, live)| stack.animation(live));
         if fmt == ExportFmt::Gif {
-            return frames.ok_or_else(|| anyhow::anyhow!("this canvas has no frames"))?.gif(times);
+            return frames.ok_or_else(|| anyhow::anyhow!("this canvas does not move"))?.gif(times);
         }
         // A sprite sheet is its frames side by side.
         let (w, flat) = frames.map_or((w, flat), |f| (f.strip_w(), f.strip()));
         let (w, h, flat) = if times > 1 { (w * times, h * times, upscale(&flat, w, h, times)) } else { (w, h, flat) };
+        if let Some(slots) = slots {
+            return crate::imgfmt::png_indexed(w, h, &flat, &slots.colours, tags);
+        }
         let space = if fmt.has_profile() && !tags.linear { colour.space } else { Space::Srgb };
         let deep = fmt.has_deep() && colour.deep;
         match fmt {
@@ -193,7 +209,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
         let mut out = vec![];
         for (k, l) in stack.list.iter().enumerate() {
             // A ruler layer has no pixels and PSD has no rulers: it stays in Paint.
-            if l.parent != parent || l.rulers.is_some() {
+            if l.parent != parent || l.rulers.is_some() || l.guide {
                 continue;
             }
             if l.folder {
@@ -240,7 +256,14 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
             // masked and tinted, the effects under it, one layer. A layer of its own under it would take the opacity
             // and mode a second time and, under a clipped layer, break the clipping. The mask is in the pixels then,
             // since in Paint it does not cut the effects.
-            let pixels = stack.pixels(k, live);
+            // PSD readers would need the same maths for a correction: it goes out as a picture of what it makes of the
+            // layers under it, with its opacity, mode, mask and clipping.
+            let made = l.correction.as_ref().map(|c| {
+                let mut under = stack.picture_under(live, k, 1);
+                c.map().run(&mut under.d);
+                PixBuf::new(live.w, live.h, under.d)
+            });
+            let pixels = made.as_ref().unwrap_or(stack.pixels(k, live));
             let baked = fx.get(k).and_then(|f| f.as_ref()).map(|f| {
                 let mask = stack.mask_values(k, live);
                 let px = (0..(live.w * live.h) as usize)
@@ -353,7 +376,11 @@ fn placed(w: i32, h: i32, x: i32, y: i32, lw: u32, lh: u32, rgba: &[u8], masks: 
 /// masks are baked into the layers, a layer clipped to the one below keeps its clipping. The top layer is current.
 pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
     fn walk(nodes: &[ImpNode], parent: u32, uid: &mut u32, w: i32, h: i32, out: &mut Vec<Layer>) {
-        for n in nodes {
+        for (i, n) in nodes.iter().enumerate() {
+            // Paint clips to a folder itself.
+            if is_base_of_folder(i.checked_sub(1).map(|b| &nodes[b]), n) {
+                continue;
+            }
             match n {
                 ImpNode::Group { name, opacity, hidden, blend, children, isolated } => {
                     *uid += 1;
@@ -398,8 +425,8 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
     Stack::assembled(list, active)
 }
 
-/// The file types Paint opens as layers.
-pub const LAYERED: [&str; 2] = ["psd", "psb"];
+/// The file types Paint opens as layers: the same as Rig's, read by the same readers.
+pub use crate::formats::LAYERED;
 pub fn is_layered(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| LAYERED.iter().any(|l| l.eq_ignore_ascii_case(e)))
 }
@@ -407,7 +434,9 @@ pub fn is_layered(p: &std::path::Path) -> bool {
 /// before any layer is laid out at canvas size.
 pub fn open_layered(p: &std::path::Path) -> Result<(Stack, PixBuf), String> {
     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("The file");
-    let doc = crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).map_err(|_| format!("Could not read {name}"))?;
+    // A canvas keeps Clip Studio's paper, which a rig leaves out.
+    let opts = ImportOpts { paper: true, ..ImportOpts::default() };
+    let doc = crate::import::open(p, &opts).map_err(|_| format!("Could not read {name}"))?;
     let max = super::new_texture::MAX_SIDE;
     if doc.width > max as u32 || doc.height > max as u32 {
         return Err(format!("{name} is {} × {} px: Paint opens layered files up to {max} px a side", doc.width, doc.height));

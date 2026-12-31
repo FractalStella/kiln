@@ -8,7 +8,7 @@ use crate::gfx::brush::settings::key;
 use crate::gfx::pigment;
 
 /// The colour under a point as (r, g, b over white paper, coverage): what `Planner` is given to look at the picture.
-pub type Under<'a> = dyn Fn(f32, f32) -> [f32; 4] + 'a;
+pub type Under<'a> = dyn Fn(f32, f32) -> [f32; 4] + Sync + 'a;
 
 /// Paint on the bristles. Kept between strokes by a brush that is not cleaned.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,6 +45,7 @@ impl Flat {
     }
 }
 
+#[derive(Clone)]
 pub struct Wet {
     load: f32,
     drag: f32,

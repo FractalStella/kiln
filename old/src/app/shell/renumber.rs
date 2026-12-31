@@ -8,6 +8,7 @@ fn json_of(bytes: &[u8]) -> Option<Value> {
     serde_json::from_slice(bytes).ok()
 }
 
+// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference.
 fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) {
     let Some(list) = all.get("shared.json").and_then(|b| json_of(b)) else { return (vec![], 0) };
     let mut top: u32 = list["next_id"].as_u64().unwrap_or(0) as u32;
@@ -15,7 +16,12 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
     for entry in list["textures"].as_array().into_iter().flatten() {
         let id = entry["id"].as_u64().unwrap_or(0) as u32;
         top = top.max(id);
-        let Some(held) = shared.textures.iter().find(|t| t.id == id) else { continue };
+        let Some(held) = shared.textures.iter().find(|t| t.id == id) else {
+            if shared.put_by.contains(&id) {
+                out.push(id);
+            }
+            continue;
+        };
         let differs = all
             .get(&format!("shared/{id}.png"))
             .and_then(|b| crate::imgfmt::decode_rgba(b))
@@ -24,13 +30,20 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
             out.push(id);
         }
     }
-    top = top.max(shared.next_id).max(shared.textures.iter().map(|t| t.id).max().unwrap_or(0));
+    // Paint's deleted canvases have a number too, though they are no textures of the file.
+    let state = all.get("paint/state.json").and_then(|b| json_of(b));
+    let deleted = state.as_ref().and_then(|s| s["trash"].as_object()).into_iter().flat_map(|t| t.keys());
+    for id in deleted.filter_map(|key| key.parse::<u32>().ok()) {
+        top = top.max(id);
+        if shared.put_by.contains(&id) || shared.textures.iter().any(|t| t.id == id) {
+            out.push(id);
+        }
+    }
+    top = top
+        .max(shared.put_by.last().copied().unwrap_or(0))
+        .max(shared.next_id)
+        .max(shared.textures.iter().map(|t| t.id).max().unwrap_or(0));
     (out, top)
-}
-
-// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference.
-pub fn textures_clash(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> bool {
-    !clashing(shared, all).0.is_empty()
 }
 
 fn swap(value: &mut Value, numbers: &Numbers) -> bool {
@@ -126,7 +139,7 @@ fn scene(root: &mut Value, numbers: &Numbers) -> bool {
 fn paint_files(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
     let mut moved: Vec<(String, String)> = vec![];
     for name in all.keys() {
-        for folder in ["paint/layers/", "paint/refs/", "paint/timelapse/"] {
+        for folder in ["paint/layers/", "paint/refs/", "paint/timelapse/", "paint/trash/"] {
             let Some(rest) = name.strip_prefix(folder) else { continue };
             let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
             let Some(new) = digits.parse::<u32>().ok().and_then(|old| numbers.get(&old)) else { continue };
@@ -153,11 +166,13 @@ fn modules(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
     paint_files(all, numbers);
     rewrite(all, "paint/state.json", |v| {
         let mut changed = swap_at(v, "/cur", numbers) | swap_at(v, "/main", numbers);
-        for id in v.pointer_mut("/open").and_then(Value::as_array_mut).into_iter().flatten() {
-            changed |= swap(id, numbers);
+        for list in ["/open", "/fresh", "/canvases"] {
+            for id in v.pointer_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+                changed |= swap(id, numbers);
+            }
         }
         // What lies by canvas: places on the board, references, guides and rulers.
-        for part in ["board_pos", "refs", "guides", "assist"] {
+        for part in ["board_pos", "refs", "guides", "assist", "was_at", "used", "trash"] {
             changed |= v.get_mut(part).is_some_and(|by| swap_keys(by, numbers));
         }
         changed

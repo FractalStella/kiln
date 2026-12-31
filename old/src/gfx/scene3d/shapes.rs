@@ -338,63 +338,6 @@ impl BuildTab {
     }
 }
 
-pub fn triangulate(p: &[Vec2]) -> Vec<[usize; 3]> {
-    let n = p.len();
-    if n < 3 {
-        return vec![];
-    }
-    let area: f32 = (0..n)
-        .map(|i| {
-            let (a, b) = (p[i], p[(i + 1) % n]);
-            a.x * b.y - b.x * a.y
-        })
-        .sum::<f32>()
-        * 0.5;
-    let mut idx: Vec<usize> = (0..n).collect();
-    if area < 0.0 {
-        idx.reverse();
-    }
-    let mut out = vec![];
-    let mut guard = 0;
-    let cross = |a: Vec2, b: Vec2, c: Vec2| (b - a).perp_dot(c - a);
-    while idx.len() > 3 && guard < 10_000 {
-        guard += 1;
-        let m = idx.len();
-        let mut cut = None;
-        for i in 0..m {
-            let (ia, ib, ic) = (idx[(i + m - 1) % m], idx[i], idx[(i + 1) % m]);
-            let (a, b, c) = (p[ia], p[ib], p[ic]);
-            if cross(a, b, c) <= 1e-9 {
-                continue;
-            }
-            if idx.iter().any(|&k| {
-                k != ia && k != ib && k != ic && {
-                    let q = p[k];
-                    cross(a, b, q) >= 0.0 && cross(b, c, q) >= 0.0 && cross(c, a, q) >= 0.0
-                }
-            }) {
-                continue;
-            }
-            cut = Some(i);
-            out.push([ia, ib, ic]);
-            break;
-        }
-        match cut {
-            Some(i) => {
-                idx.remove(i);
-            }
-            None => {
-                let (a, b, c) = (idx[0], idx[1], idx[2]);
-                out.push([a, b, c]);
-                idx.remove(1);
-            }
-        }
-    }
-    if idx.len() == 3 {
-        out.push([idx[0], idx[1], idx[2]]);
-    }
-    out
-}
 pub fn inset_outline(p: &[Vec2], t: f32) -> Vec<Vec2> {
     let n = p.len();
     let area: f32 = (0..n).map(|i| p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y).sum::<f32>() * 0.5;
@@ -458,7 +401,7 @@ pub fn poly_room(pts: &[Vec3], h: f32, top: bool, wall: f32) -> Option<(EMesh, V
             push(&mut m, vec![i + n32, j + n32, j + 3 * n32, i + 3 * n32], Vec3::Y);
         }
     }
-    for tri in triangulate(&p2) {
+    for tri in crate::geom::triangulate(&p2) {
         let t3 = tri.map(|k| k as u32);
         push(&mut m, t3.to_vec(), Vec3::NEG_Y);
         push(&mut m, t3.iter().map(|k| k + 2 * n32).collect(), Vec3::Y);
@@ -505,7 +448,7 @@ pub fn poly_mesh(pts: &[Vec3], h: f32, room: bool, top: bool) -> Option<(EMesh, 
         let out = if area > 0.0 { Vec3::new(e.y, 0.0, -e.x) } else { Vec3::new(-e.y, 0.0, e.x) };
         push(&mut m, vec![i as u32, j as u32, (j + n) as u32, (i + n) as u32], out * flip);
     }
-    for t in triangulate(&p2) {
+    for t in crate::geom::triangulate(&p2) {
         push(&mut m, vec![t[0] as u32, t[1] as u32, t[2] as u32], Vec3::NEG_Y * flip);
         if top || !room {
             push(&mut m, vec![(t[0] + n) as u32, (t[1] + n) as u32, (t[2] + n) as u32], Vec3::Y * flip);

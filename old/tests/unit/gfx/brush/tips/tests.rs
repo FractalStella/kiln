@@ -61,7 +61,7 @@ fn every_built_in_tip_and_grain_makes_a_mask_with_some_paint_and_some_gap() {
 
 #[test]
 fn the_textured_presets_use_tips_and_grains_that_exist() {
-    for b in super::super::kiln::builtins() {
+    for b in super::super::kiln::builtins().iter().chain(super::super::kiln::retired()) {
         if b.vals.on(key::GRAIN_ON) {
             assert!(GRAINS.contains(&b.pics[1].builtin.as_str()), "{}: {}", b.name, b.pics[1].builtin);
         }
@@ -80,6 +80,26 @@ fn mips_halve_down_to_one_pixel_and_keep_the_average() {
     // its size), it is its average.
     assert_eq!(mips.sample(0.125, 0.25, false, 2.0), m.sample(0.125, 0.25, false));
     assert!((mips.sample(0.5, 0.5, true, 8.0) - 0.5).abs() < 0.01);
+}
+
+/// A stamp reads its tip a row at a time: the same as pixel by pixel, turned, at any size, and nothing past its border.
+#[test]
+fn a_row_of_a_tip_reads_as_its_pixels_do() {
+    let mips = Mips::new(Mask { w: 16, h: 12, a: (0..16 * 12).map(|i| (i * 53 % 256) as u8).collect() });
+    for texels in [0.1, 2.7] {
+        let tip = mips.drawn(texels);
+        for (first, last) in [((-0.3, 0.2), (1.4, 0.7)), ((1.1, 0.95), (0.1, -0.2))] {
+            let mut row = [9.0; 57];
+            tip.sample_row(first, last, &mut row);
+            for (i, got) in row.iter().enumerate() {
+                let t = i as f32 / 56.0;
+                let (u, v) = (first.0 + (last.0 - first.0) * t, first.1 + (last.1 - first.1) * t);
+                let inside = (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v);
+                let want = if inside { tip.sample(u, v, false) } else { 0.0 };
+                assert!((got - want).abs() < 1e-3, "{texels} {i}: {got} for {want}");
+            }
+        }
+    }
 }
 
 #[test]

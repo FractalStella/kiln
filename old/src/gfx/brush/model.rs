@@ -15,6 +15,9 @@ pub struct Brush {
     /// Where Paint's Brushes panel files it, and one line on what it is for (Kiln's built-in brushes).
     pub group: String,
     pub note: String,
+    /// The pack it comes with (`packs::PACKS`); empty for the user's own brushes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pack: String,
 }
 impl Default for Brush {
     fn default() -> Self {
@@ -30,6 +33,7 @@ impl Default for Brush {
             ],
             group: String::new(),
             note: String::new(),
+            pack: String::new(),
         }
     }
 }
@@ -72,8 +76,8 @@ impl Brush {
                 .all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
         close
             && dyns(self) == dyns(other)
-            && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note)
-                == (&other.name, &other.author, &other.uuid, &other.pics, &other.group, &other.note)
+            && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note, &self.pack)
+                == (&other.name, &other.author, &other.uuid, &other.pics, &other.group, &other.note, &other.pack)
     }
     pub fn num(&self, id: super::settings::Key) -> f32 {
         self.vals.num(id)
@@ -233,7 +237,7 @@ pub fn preset(name: &str) -> Brush {
             v.set(key::HARDNESS, 0.0);
             v.set(key::FLOW, 12.0);
             v.set(key::SPACING, 6.0);
-            v.d.insert("size_dyn".into(), dynp(0, 1.0));
+            v.d.insert("size_dyn".into(), dynp(1, super::kiln::PRESSURE_SIZE_MIN));
             v.d.insert("flow_dyn".into(), dynp(1, 0.0));
         }
         "Chalk" => {

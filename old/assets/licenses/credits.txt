@@ -16,14 +16,14 @@ Copyright (c) 2013-2022 Niels Lohmann (https://json.nlohmann.me). Part of inkcpp
 # spectral.js | MIT License
 By Ronald van Wijnen. Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in src/gfx/pigment (Paint's Pigment colour mixing).
 
-# Human Base Meshes v1.4.1 | CC0 1.0 Universal (public domain)
-By Blender Studio (blender.org). Used by Pose (assets/humans).
-
-# Universal Base Characters | CC0 1.0 Universal (public domain)
-By Quaternius (quaternius.com). Pose's stylised figures.
+# Krita's default brushes | CC0 1.0 Universal (public domain)
+By Timothée Giet, Ramon Miranda, David Revoy and others (https://krita.org). Sizes, pressure curves and spacing of Paint's Art studio brushes follow theirs (src/gfx/brush/packs/krita.rs); no picture of theirs is used.
 
 # SQLite | Public domain
 A C library built into Kiln (https://sqlite.org).
 
 # Symphonia | Mozilla Public License 2.0
 Reads sound files. Its source is available from its repository: https://github.com/pdeljanov/Symphonia
+
+# clip_to_psd | MIT License
+Copyright (c) 2024 dobrokot (https://github.com/dobrokot/clip_to_psd). Kiln reads Clip Studio files with its own code; where a moved layer and a solid layer are stored was learned from this project.

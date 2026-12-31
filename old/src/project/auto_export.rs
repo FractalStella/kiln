@@ -97,10 +97,12 @@ pub fn finished() -> Vec<Done> {
 fn run(mut job: Job) {
     let name = job.source.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        job.files = ForgeFile::expand(std::mem::take(&mut job.files))?;
-        for file in &mut job.files {
-            file.make();
-        }
+        let files = std::mem::take(&mut job.files);
+        job.files = crate::ui::background::aside(|| {
+            let mut files = ForgeFile::expand(files)?;
+            files.iter_mut().for_each(ForgeFile::make);
+            anyhow::Ok(files)
+        })?;
         job.files.retain(|f| !f.bytes.is_empty());
         apply(&job.project, &job.game, &job.source, &job.files, job.commit_outputs)
     }))
@@ -156,7 +158,7 @@ pub fn write_to_folders(files: Vec<ForgeFile>, tell: bool) {
                 );
                 continue;
             }
-            f.make();
+            crate::ui::background::aside(|| f.make());
             match crate::util::files::save_file(dir.join(&f.name), &f.bytes) {
                 Ok(()) => {
                     if !done.contains(&dir) {

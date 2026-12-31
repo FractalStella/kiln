@@ -54,7 +54,6 @@ fn painting_filling_and_godot_data() {
 }
 #[test]
 fn templates_and_tile_drawing() {
-    assert_eq!(blob_masks().len(), 47);
     assert_eq!(template_inside(2, 0, 0.5, 0.5), Some(true));
     assert_eq!(template_inside(2, 0, 0.5, 0.1), Some(false));
     assert_eq!(template_inside(1, 3, 0.9, 0.1), Some(true));

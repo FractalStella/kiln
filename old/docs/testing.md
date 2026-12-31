@@ -19,7 +19,7 @@ tests/unit mirrors src, and a test's name is its path (src/gfx/rig2d → `gfx::r
 - `cargo test --profile quick --lib <name>`.
 - Shared UI pieces: `tools/pieces.sh` (docs/tools.md); it needs no build.
 - With the engine: `env -u WAYLAND_DISPLAY -u DISPLAY HOME=target/testhome/one KILN_GODOT=../godot-src/bin/godot.linuxbsd.editor.x86_64 KILN_AUDIO=off cargo test --profile quick --lib <name> -- --include-ignored`.
-- The CI tests on a branch, by hand: `gh workflow run tests.yml --ref <branch>`. Inputs: `-f filter=gfx::` runs only tests whose name holds that text, `-f repeat=10` runs them 10 times after one build and stops at the first failure (to catch rare crashes).
+- The CI tests on a branch, by hand: `gh workflow run tests.yml --ref <branch>`. Inputs: `-f filter=gfx::` runs only tests whose name holds that text, `-f speed=true` only measures the brush (`paint_frame_speed`) and the freezes around strokes and autosaves (`paint_freezes`) against release on one machine, then ten busy canvases on two cores and 3 GB (`paint_many_canvases`), `-f repeat=10` runs them 10 times after one build and stops at the first failure (to catch rare crashes).
 
 ## Screens (no window)
 - Every module, menu, window and right-click menu at 1600x900 and 1024x700, before and after: `tools/shots.sh` after pushing (GitHub builds and shoots; the pictures land in target/shots, through a shots/<branch> branch that is removed when the pull request closes; never merge it). On GitHub, `before=false` skips the release's pictures and takes half as long. `tools/shots.sh here <dir>` shoots on this machine. `KILN_SHOT_TABS=paint,board` (or `home`, `pieces`) limits it. A module's dialog that no menu entry ending in "…" opens gets a `shots_*` test with `test_support::shots::window`.

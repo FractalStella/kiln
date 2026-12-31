@@ -172,42 +172,76 @@ fn paint_layout_rules() {
     assert!(fails.is_empty(), "{} layout rule(s) broken:\n{}", fails.len(), fails.join("\n"));
 }
 
-/// Paint in a small window (plan 2.6): the canvas keeps its share of the width, no dock is open under its header alone
-/// or runs off the window, and the open Colour dock shows its palette.
+/// Paint in a small window (plan 2.6) and at large interface sizes: the tool rail is as wide as its buttons, the right
+/// docks stay open with the canvas keeping its share, and no dock title is cut. A fresh layout, and one saved before
+/// the two-dock layout with its docks narrower than today's least.
 #[test]
 fn paint_fits_a_small_window() {
     use crate::theme::size;
+    use crate::ui::dock::tree::{Axis, Node, Side, Tree};
     use eframe::egui;
     let (gpu, rs) = crate::test_support::gpu::headless();
     let i = (0..crate::shell::n_tabs()).find(|i| crate::shell::make_tab(*i, &gpu, &rs).id() == "paint").expect("Paint tab");
-    let mut tab = crate::shell::make_tab(i, &gpu, &rs);
-    let mut shared = super::Shared::default();
-    tab.example(&mut super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
-    let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
-    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024.0, 700.0));
-    let mut shapes = Vec::new();
-    for f in 0..8 {
-        let input = egui::RawInput { screen_rect: Some(screen), time: Some(f as f64 * 0.016), ..Default::default() };
-        shapes = crate::theme::run_headless(&ctx, input, |ui| {
-            let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-            tab.ui(ui, &mut cx);
-        })
-        .shapes;
-    }
-    let probes = crate::theme::bars::PROBES.with_borrow(Vec::clone);
-    let colour = probes.iter().rev().find(|p| p.kind == "header" && p.id == "paint:colour").expect("the Colour dock");
-    let dock = colour.outer.left() - size::SPLIT;
-    let canvas = dock - crate::theme::rail_width(&ctx, "paint_tools");
-    assert!(canvas >= screen.width() * size::WORK_SHARE - 0.5, "the canvas is {canvas} px wide");
-    let find = |name: &str| {
-        shapes.iter().find_map(|c| match &c.shape {
-            egui::Shape::Text(t) if t.galley.text() == name && t.pos.x >= dock => Some((t.visual_bounding_rect(), c.clip_rect)),
-            _ => None,
-        })
-    };
-    for name in ["Colour", "Brushes", "Layers"] {
-        let (text, clip) = find(name).unwrap_or_else(|| panic!("{name} is not shown"));
-        assert!(clip.expand(0.5).contains_rect(text) && screen.contains_rect(text), "{name} is cut: {text:?} by {clip:?}");
+    // Window sizes in pixels and interface sizes: 1024x700 up to 1920x1080.
+    let windows = [(1024.0, 700.0), (1280.0, 720.0), (1600.0, 900.0), (1920.0, 1080.0)];
+    for (px, zoom, saved) in
+        windows.iter().flat_map(|w| [1.0, 1.25, 1.5, 2.0].map(|z| (*w, z))).flat_map(|(w, z)| [(w, z, false), (w, z, true)])
+    {
+        let at = format!("{}x{} at {zoom}, saved layout {saved}", px.0, px.1);
+        let mut tab = crate::shell::make_tab(i, &gpu, &rs);
+        let mut shared = super::Shared::default();
+        tab.example(&mut super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        ctx.set_zoom_factor(zoom);
+        if saved {
+            let column = [&["colour", "palettes"][..], &["brushes"], &["layers", "history"]].map(Node::tabs);
+            let mut tree = Tree::default();
+            tree.set_edge(Side::Right, Node::split(Axis::Column, column.into()), 256.0);
+            crate::ui::dock::host::write(&ctx, "paint", &tree);
+        }
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(px.0, px.1) / zoom);
+        let mut shapes = Vec::new();
+        let mut rails = Vec::new();
+        for f in 0..8 {
+            crate::theme::bars::PROBES.with_borrow_mut(Vec::clear);
+            let input = egui::RawInput { screen_rect: Some(screen), time: Some(f as f64 * 0.016), ..Default::default() };
+            shapes = crate::theme::run_headless(&ctx, input, |ui| {
+                let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+                tab.ui(ui, &mut cx);
+            })
+            .shapes;
+            rails.push(crate::theme::rail_width(&ctx, "paint_tools"));
+        }
+        let probes = crate::theme::bars::PROBES.with_borrow(Vec::clone);
+        let rail = rails[7];
+        assert!(rails[4..].iter().all(|w| *w == rail), "{at}: the rail's width keeps changing: {rails:?}");
+        // Two columns: the buttons stand side by side and fill the rail, none past its edge.
+        if let Some(p) = probes.iter().find(|p| p.kind == "rail_grid" && p.id == "paint_tools") {
+            let buttons = p.items[0].1;
+            assert!((buttons.width() - (rail - 2.0 * size::GAP_S)).abs() <= 1.0, "{at}: buttons {buttons:?} in a rail of {rail}");
+            assert!(p.outer.expand(0.5).x_range().contains(buttons.right()), "{at}: a tool is cut: {buttons:?} by {:?}", p.outer);
+        }
+        // Narrower than this the docks fold to icon strips by design.
+        let least = (rail + size::DOCK_SIDE.min) / (1.0 - size::WORK_SHARE);
+        if screen.width() < least + size::GAP_S {
+            continue;
+        }
+        let colour = probes.iter().rev().find(|p| p.kind == "header" && p.id == "paint:colour");
+        let colour = colour.unwrap_or_else(|| panic!("{at}: the Colour dock is folded"));
+        let dock = colour.outer.left() - size::SPLIT;
+        assert!(dock - rail >= screen.width() * size::WORK_SHARE - size::GAP_S, "{at}: the canvas is {} px wide", dock - rail);
+        let find = |name: &str| {
+            shapes.iter().find_map(|c| match &c.shape {
+                egui::Shape::Text(t) if t.galley.text() == name && t.pos.x >= dock => Some((t.visual_bounding_rect(), c.clip_rect)),
+                _ => None,
+            })
+        };
+        // In the two-dock layout Brushes is an icon tab beside Layers.
+        let names: &[&str] = if saved { &["Colour", "Brushes", "Layers"] } else { &["Colour", "Layers"] };
+        for name in names {
+            let (text, clip) = find(name).unwrap_or_else(|| panic!("{at}: {name} is not shown"));
+            assert!(clip.expand(0.5).contains_rect(text) && screen.contains_rect(text), "{at}: {name} is cut: {text:?} by {clip:?}");
+        }
     }
 }

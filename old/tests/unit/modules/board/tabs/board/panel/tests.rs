@@ -95,3 +95,29 @@ fn a_file_of_the_project_is_kept_from_its_folder() {
     assert_eq!(link_to(Some(folder), outside), outside.display().to_string());
     assert_eq!(link_to(None, &inside), inside.display().to_string());
 }
+
+/// QA-0275: a label goes with the x on it.
+#[test]
+fn the_x_on_a_label_takes_it_off_the_card() {
+    use egui_kittest::{Harness, kittest::Queryable};
+    let mut board = Board::fresh();
+    let id = board.new_card(0, 0, "Crane", 0, None);
+    card_mut(&mut board.doc.boards[0], id).unwrap().labels = vec![1];
+    let mut h = Harness::builder().with_size(vec2(400.0, 300.0)).build_ui_state(
+        |ui, board: &mut Board| {
+            theme::apply(ui.ctx());
+            let (col, i) = find(&board.doc.boards[0], id).expect("the card is there");
+            board.labels(ui, At { b: 0, col, i, id }, "Labels");
+        },
+        board,
+    );
+    h.run_steps(3);
+    let x = format!("Take {} off the card", h.state().doc.boards[0].labels[1].0);
+    h.get_by_label(&x).click();
+    h.run_steps(3);
+    let bd = &h.state().doc.boards[0];
+    let (col, i) = find(bd, id).unwrap();
+    assert!(bd.columns[col].cards[i].labels.is_empty());
+    assert!(bd.labels.len() > 1, "the board keeps the label");
+    assert!(h.query_by_label(&x).is_none());
+}

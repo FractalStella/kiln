@@ -30,6 +30,7 @@ impl Shell {
     // From `on_exit`.
     fn stop_the_rest(&mut self) {
         crate::ui::usage::save();
+        self.finish_save();
         crate::auto_export::wait();
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);

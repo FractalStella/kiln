@@ -51,6 +51,19 @@ impl Guides {
     }
 }
 
+/// The widest bleed or safe margin that can be set, in millimetres.
+pub const MOST_MM: f32 = 50.0;
+/// How dark the bleed is shaded.
+const BLEED_SHADE: u8 = 70;
+
+/// Where the paper is cut and where the safe area ends on a canvas, each as [left, top, right, bottom] in pixels.
+/// None where the lines would meet: the canvas is too small for that much.
+pub fn page_lines(size: (f32, f32), dpi: u32, bleed_mm: f32, margin_mm: f32) -> [Option<[f32; 4]>; 2] {
+    let px = |mm: f32| (mm.max(0.0) * super::new_texture::Unit::Mm.px_per(dpi)).round();
+    let inside = |by: f32| (2.0 * by < size.0.min(size.1)).then(|| [by, by, size.0 - by, size.1 - by]);
+    [inside(px(bleed_mm)), inside(px(bleed_mm) + px(margin_mm))]
+}
+
 /// The line nearest to `at` within `reach`.
 pub fn snap_axis(at: f32, lines: impl IntoIterator<Item = f32>, reach: f32) -> Option<f32> {
     lines.into_iter().map(|l| ((l - at).abs(), l)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, l)| l)
@@ -83,6 +96,36 @@ impl Paint {
     fn guides_of(&self, doc: u32) -> Guides {
         self.rules.guides.get(&doc).cloned().unwrap_or_default()
     }
+    fn page_lines_of(&self, doc: &Doc) -> [Option<[f32; 4]>; 2] {
+        if !self.opts.page_guides {
+            return [None, None];
+        }
+        page_lines((doc.buf.w as f32, doc.buf.h as f32), self.view.dpi, self.opts.bleed_mm, self.opts.margin_mm)
+    }
+    /// The bleed shaded, a solid line where the paper is cut and a dashed one round the safe area.
+    fn page_draw(&self, painter: &egui::Painter, doc: &Doc, tp: &dyn Fn(f32, f32) -> Pos2) {
+        let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+        let corners = |[l, t, r, b]: [f32; 4]| [tp(l, t), tp(r, t), tp(r, b), tp(l, b)];
+        let [trim, safe] = self.page_lines_of(doc);
+        let line = EStroke::new(crate::theme::BORDER_WIDTH, crate::theme::INFO);
+        if let Some(trim) = trim {
+            let (out, cut) = (corners([0.0, 0.0, w, h]), corners(trim));
+            let shade = crate::theme::a(crate::theme::SHADOW, BLEED_SHADE);
+            for i in 0..4 {
+                let j = (i + 1) % 4;
+                let strip = vec![out[i], out[j], cut[j], cut[i]];
+                painter.add(egui::Shape::convex_polygon(strip, shade, EStroke::NONE));
+            }
+            painter.add(egui::Shape::closed_line(cut.to_vec(), line));
+        }
+        if let Some(safe) = safe {
+            let mut ring = corners(safe).to_vec();
+            ring.push(ring[0]);
+            let dash = crate::theme::size::GAP_S;
+            painter.extend(egui::Shape::dashed_line(&ring, line, dash, dash));
+        }
+    }
+
     /// The rulers this frame, when they are on and the view is upright: (top strip, left strip).
     pub(super) fn ruler_strips(&self) -> Option<(ERect, ERect)> {
         if !self.opts.rulers || self.view.rot != 0.0 {
@@ -101,7 +144,11 @@ impl Paint {
     }
     /// The canvas point under the pointer after snapping, for the tools that snap: the pixel, and the exact point.
     pub(super) fn snapped(&self, doc: &Doc, at: (i32, i32), fine: (f32, f32), from: Option<(i32, i32)>) -> ((i32, i32), (f32, f32)) {
-        let g = self.guides_of(doc.id);
+        let mut g = self.guides_of(doc.id);
+        for r in self.page_lines_of(doc).into_iter().flatten() {
+            g.v.extend([r[0], r[2]]);
+            g.h.extend([r[1], r[3]]);
+        }
         let grid = self.opts.layout_grid.then_some(self.opts.grid_step as f32);
         if !self.opts.snap || !self.tool.snaps() {
             return (at, fine);
@@ -189,6 +236,7 @@ impl Paint {
                 }
             }
         }
+        self.page_draw(painter, doc, tp);
         let g = self.guides_of(doc.id);
         if self.opts.show_guides {
             let far = (w.max(h) + self.view.canvas_rect.size().max_elem() / self.view.zoom.max(0.01)) * 2.0;
@@ -232,14 +280,17 @@ impl Paint {
             let check = |ui: &mut egui::Ui, on: &mut bool, label: &str, tip: &str| {
                 crate::ui::menu::check(ui, on, label).on_hover_text(tip);
             };
-            use super::actions::{GRID, GUIDES, HARD_PIXELS, LAYOUT_GRID, RULERS, SNAP, menu_label};
+            use super::actions::{GRID, GUIDES, HARD_PIXELS, LAYOUT_GRID, PAGE_GUIDES, RULERS, SNAP, menu_label};
             let rulers_tip = "Rulers along the top and left; drag from one to pull out a guide";
             check(ui, &mut self.opts.rulers, &menu_label(&RULERS), rulers_tip);
             let guides_tip = "Show the guides. With Move, drag a guide to move it, or onto a ruler to take it away";
             check(ui, &mut self.opts.show_guides, &menu_label(&GUIDES), guides_tip);
             check(ui, &mut self.opts.layout_grid, &menu_label(&LAYOUT_GRID), "Lines every so many pixels, to lay out and snap to");
-            let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid and the canvas edges";
+            let snap_tip =
+                "Selections, shapes, lines, gradients and text snap to guides, the layout grid, page guides and the canvas edges";
             check(ui, &mut self.opts.snap, &menu_label(&SNAP), snap_tip);
+            let page_tip = "For printing: the bleed shaded, the cut line and the safe area. Sizes are in Paint settings";
+            check(ui, &mut self.opts.page_guides, &menu_label(&PAGE_GUIDES), page_tip);
             check(ui, &mut self.opts.grid, &menu_label(&GRID), "A line round every pixel, from 2x zoom");
             check(
                 ui,

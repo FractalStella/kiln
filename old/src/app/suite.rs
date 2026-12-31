@@ -65,10 +65,22 @@ pub const MODULES: &[Module] = &[
         group: "3d",
         title: "Model",
         tagline: "Model, rig, animate",
-        blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF. Pose figures for drawing references and render room backgrounds",
-        tabs: &["model", "pose", "rooms"],
+        blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF",
+        tabs: &["model"],
         ext: "kmodel",
         opens: &[formats::MESHES, formats::MORE_MESHES],
+        kit: &[],
+        reworked: false,
+    },
+    Module {
+        id: "modelling",
+        group: "3d",
+        title: "Model (new)",
+        tagline: "Shape 3D models",
+        blurb: "Shape 3D models for games: objects, meshes and their tools, with Blender's keys",
+        tabs: &["modelling"],
+        ext: "kmodelling",
+        opens: &[],
         kit: &[],
         reworked: false,
     },
@@ -403,6 +415,7 @@ pub const ALL_TABS: &[&str] = &[
     "customize",
     "rig2d",
     "model",
+    "modelling",
     "level",
     "paint",
     "generate",
@@ -425,8 +438,6 @@ pub const ALL_TABS: &[&str] = &[
     "brushes",
     "ref",
     "tiles",
-    "rooms",
-    "pose",
     "foley",
     "playtest",
     "jams",
@@ -449,6 +460,8 @@ pub fn is_panel(id: &str) -> bool {
 // Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
 // The one list: take an id out of it to show the module again.
 pub const HIDDEN: &[&str] = &[
+    // Takes the old Model's place once it can do as much (docs/status/tasks.md).
+    "modelling",
     "texture",
     "audio",
     "assets",
@@ -474,7 +487,7 @@ pub fn built(id: &str) -> bool {
     }
     match base_id(id) {
         "engine" => cfg!(feature = "m-engine"),
-        "foley" | "pose" | "rooms" => true,
+        "foley" => true,
         id => MODULES.iter().any(|m| m.id == id),
     }
 }
@@ -483,7 +496,7 @@ pub fn built(id: &str) -> bool {
 pub fn reachable(id: &str) -> bool {
     !hidden(id) && module(id).is_some_and(|m| built(m.id))
 }
-// A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
+// A module by its own id, or by the id of one of its tabs (foley is a tab of Audio).
 /// Built modules that open files of type `ext`, in catalogue order.
 pub fn opening(ext: &str) -> Vec<&'static Module> {
     let ext = ext.to_ascii_lowercase();
@@ -535,20 +548,40 @@ pub fn tab_ids() -> Vec<&'static str> {
 pub fn ext() -> &'static str {
     current().map_or("kiln", |m| m.ext)
 }
+/// Document types that are now another module's, and that module's own.
+const ALIASES: &[(&str, &str)] = &[("kbuild", "klevel"), ("kfoley", "kaudio"), ("ksfx", "kaudio"), ("kanim", "kmodel")];
 pub fn module_for(p: &Path) -> Option<&'static Module> {
     let e = p.extension()?.to_str()?.to_ascii_lowercase();
-    let e = match e.as_str() {
-        "kbuild" => "klevel".to_string(),
-        "kfoley" | "ksfx" => "kaudio".to_string(),
-        "kanim" | "kpose" | "kroom" => "kmodel".to_string(),
-        _ => e,
-    };
+    let e = ALIASES.iter().find(|(old, _)| *old == e).map_or(e.as_str(), |(_, now)| *now);
     MODULES.iter().find(|m| m.ext == e && built(m.id))
+}
+/// Tabs Kiln no longer has: their id (the folder of their work in an old document), their name and their file type.
+const RETIRED: &[(&str, &str, &str)] = &[("pose", "Pose", "kpose"), ("rooms", "Rooms", "kroom")];
+/// Every type of document a Kiln has written, also those of hidden modules and of tabs that are gone: the project's
+/// store must keep their data although this Kiln does not open them.
+pub fn document_types() -> Vec<&'static str> {
+    let own = MODULES.iter().map(|m| m.ext).filter(|ext| !ext.is_empty());
+    own.chain(ALIASES.iter().map(|(old, _)| *old)).chain(RETIRED.iter().map(|(_, _, ext)| *ext)).collect()
+}
+pub fn is_document(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| document_types().iter().any(|ext| ext.eq_ignore_ascii_case(e)))
+}
+/// The tab this file is from, when Kiln no longer has it.
+pub fn retired_file(p: &Path) -> Option<&'static str> {
+    let e = p.extension()?.to_str()?;
+    RETIRED.iter().find(|(_, _, ext)| ext.eq_ignore_ascii_case(e)).map(|(_, name, _)| *name)
+}
+/// The tabs Kiln no longer has whose work is in a document with these entries.
+pub fn retired_work<'a>(entries: impl Iterator<Item = &'a String> + Clone) -> Vec<&'static str> {
+    // An autosave keeps a module's second file under `copy/<module>/`.
+    let folder = |entry: &'a String| match entry.strip_prefix("copy/") {
+        Some(copy) => copy.split('/').nth(1),
+        None => entry.split('/').next(),
+    };
+    RETIRED.iter().filter(|(id, _, _)| entries.clone().any(|entry| folder(entry) == Some(*id))).map(|(_, name, _)| *name).collect()
 }
 pub fn tab_for(p: &Path) -> Option<&'static str> {
     match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "kpose" => Some("pose"),
-        "kroom" => Some("rooms"),
         "kanim" | "kmodel" => Some("model"),
         _ => None,
     }

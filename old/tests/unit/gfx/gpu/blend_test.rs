@@ -206,6 +206,8 @@ fn run(g: &Gpu, comp: &mut Compositor, mode: Blend, ab: f64, a: f64) -> Vec<u8> 
     let geo = LayerGeo::new(g, 1, 1);
     let quad = vec![[0.0, 0.0], [w as f32, 0.0], [0.0, h as f32], [w as f32, h as f32]];
     let dl = |t: &'static GpuTex, m: Blend| DrawLayer {
+        smooth: false,
+        correct: None,
         shade: [0.0; 4],
         grp: 0,
         color: unsafe { &*(t as *const GpuTex) },

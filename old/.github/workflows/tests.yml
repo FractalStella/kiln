@@ -20,9 +20,13 @@ on:
         description: With shots, also shoot the release the branch started from (about twice as long)
         type: boolean
         default: true
+      speed:
+        description: Only measure the brush (paint_frame_speed) and the freezes (paint_freezes), this branch against release on the same machine
+        type: boolean
+        default: false
 concurrency:
-  # A branch's screenshot run and its test run do not cancel each other.
-  group: ${{ inputs.shots && 'shots' || 'tests' }}-${{ github.head_ref || github.ref }}
+  # A branch's screenshot, speed and test runs do not cancel each other.
+  group: ${{ inputs.shots && 'shots' || inputs.speed && 'speed' || 'tests' }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
@@ -41,7 +45,7 @@ jobs:
       before: ${{ inputs.before }}
 
   linux:
-    if: ${{ !inputs.shots }}
+    if: ${{ !inputs.shots && !inputs.speed }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -58,9 +62,59 @@ jobs:
         run: cargo fetch --locked
       - name: Unit tests
         run: for i in $(seq "${REPEAT:-1}"); do env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4 "$FILTER" || exit 1; done
+      - name: Kiln and the public boards server together
+        run: env -u WAYLAND_DISPLAY -u DISPLAY tools/boards_server_test.sh
+
+  # The two builds take turns, so a slow spell of the machine meets both.
+  speed:
+    if: inputs.speed
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: System libraries
+        run: |
+          sudo apt-get update || echo "::warning::apt update had errors"
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Build this branch and release
+        run: |
+          build() {
+            cargo fetch --locked
+            bin=$(cargo test --profile quick --lib --no-run --message-format=json | jq -r 'select(.executable != null) | .executable' | tail -1)
+            cp "$bin" "/tmp/speed_$1"
+          }
+          build branch
+          git checkout --detach origin/release
+          # The branch's own timer on both sides, so a new measurement has a before too.
+          git checkout "$GITHUB_SHA" -- tests/unit/app/shell/dogfood/freezes.rs src/modules/paint/tabs/paint/harness.rs
+          build release
+      - name: Measure
+        run: |
+          for round in 1 2 3; do
+            for side in release branch; do
+              echo "== $side, round $round"
+              env -u WAYLAND_DISPLAY -u DISPLAY "/tmp/speed_$side" paint_frame_speed paint_freezes --ignored --nocapture --test-threads=1
+            done
+          done
+      - name: Measure ten canvases on a small computer (2 cores, 3 GB)
+        run: |
+          for round in 1 2; do
+            for side in release branch; do
+              echo "== small, $side, round $round"
+              sudo -E systemd-run --scope --quiet --uid="$(id -u)" -p MemoryMax=3G \
+                env -u WAYLAND_DISPLAY -u DISPLAY KILN_MEMORY_MB=3072 taskset -c 0,1 \
+                "/tmp/speed_$side" paint_many_canvases --ignored --nocapture --test-threads=1 || echo "== small, $side: ended with $?"
+            done
+          done
 
   windows:
-    if: ${{ !inputs.shots }}
+    if: ${{ !inputs.shots && !inputs.speed }}
     runs-on: windows-latest
     timeout-minutes: 150
     defaults:
@@ -83,7 +137,10 @@ jobs:
   # Forge, every e2e_* test and tools/*_test.sh, against an engine built on GitHub: the kiln-releases engines are built
   # on Bliss and need a newer glibc than GitHub's machines (engine_tests.yml, shared with beta.yml).
   engine:
-    if: ${{ !inputs.shots && inputs.filter == '' }}
+    if: ${{ !inputs.shots && !inputs.speed && inputs.filter == '' }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/engine_tests.yml
     with:
       group: engine

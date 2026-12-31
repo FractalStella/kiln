@@ -174,6 +174,8 @@ fn compositor_applies_effect_layer_and_layer_shader() {
     let geo = LayerGeo::new(&g, 1, 1);
     let quad = |x: f32, y: f32| vec![[x, y], [x + 32.0, y], [x, y + 32.0], [x + 32.0, y + 32.0]];
     let layer = |fx: Option<FxPass>| DrawLayer {
+        smooth: false,
+        correct: None,
         shade: [0.0; 4],
         grp: 0,
         color: &tex,
@@ -205,6 +207,8 @@ fn compositor_applies_effect_layer_and_layer_shader() {
     it.mask = 1;
     st.items[0] = it;
     let adj = DrawLayer {
+        smooth: false,
+        correct: None,
         shade: [0.0; 4],
         grp: 0,
         color: &tex,
@@ -225,6 +229,8 @@ fn compositor_applies_effect_layer_and_layer_shader() {
     assert!(at(&out, 30, 30)[2] > at(&base, 30, 30)[2] + 100, "blue added on content: {:?}", at(&out, 30, 30));
     assert_eq!(at(&out, 2, 2)[3], 0, "mask by content leaves empty pixels alone");
     let adj0 = DrawLayer {
+        smooth: false,
+        correct: None,
         shade: [0.0; 4],
         grp: 0,
         color: &tex,

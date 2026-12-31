@@ -1,5 +1,5 @@
 //! Paint's Navigator (QA-0173): a small view of the whole picture with the part on screen outlined. Drag inside it to
-//! pan; the zoom slider, Fit and Flip view sit under it. A tab beside Layers and History, which floats like any tab.
+//! pan; the zoom and rotate sliders, Fit and Flip view sit under it. A tab beside Layers and History, which floats like any tab.
 
 use super::*;
 use crate::theme::size;
@@ -10,8 +10,8 @@ const NAV_PIXELS_MAX: usize = 2048;
 const NAV_PIXELS_STEP: usize = 128;
 /// The least the picture is drawn at in a dock too small for it.
 const NAV_LEAST: f32 = 40.0;
-/// The height the zoom slider and the Fit / Flip buttons under the picture take.
-const NAV_CONTROLS_H: f32 = 2.0 * (size::CONTROL + size::GAP_S) + size::GAP_M;
+/// The height the two sliders and the Fit / Flip buttons under the picture take.
+const NAV_CONTROLS_H: f32 = 3.0 * (size::CONTROL + size::GAP_S) + size::GAP_M;
 
 /// The least height of the Navigator's body: a picture big enough to pan by, the controls under it and the gap above.
 pub(super) fn least_body() -> f32 {
@@ -76,6 +76,18 @@ impl Paint {
             let factor = (pct / 100.0) / self.view.zoom;
             self.zoom_at(r.center(), factor);
         }
+        // -179 to 180 (half a turn is one value), so upright sits in the middle of the bar.
+        let mut deg = super::view::shown_degrees(self.view.rot);
+        let before = deg;
+        ui.add(crate::theme::BarSlider::new(&mut deg, -179.0..=180.0, "Rotate").icon("rotate", crate::theme::GROUP_4).suffix("°").in_row())
+            .on_hover_text(actions::with_both_keys(
+                "Turn the view about the middle of the canvas",
+                &actions::ROTATE_LEFT,
+                &actions::ROTATE_RIGHT,
+            ));
+        if deg != before {
+            self.turn_view_to(deg.to_radians());
+        }
         ui.horizontal(|ui| {
             let half = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor();
             if crate::theme::btn_icon_wide(ui, "fit", "Fit", half).on_hover_text("Fit the whole picture on the canvas").clicked() {
@@ -83,7 +95,7 @@ impl Paint {
             }
             let tip = actions::with_keys("Mirror the view", &actions::FLIP);
             if crate::theme::btn_icon_wide(ui, "mirror", "Flip view", half).on_hover_text(tip).clicked() {
-                self.view.flip_view = !self.view.flip_view;
+                self.mirror_view();
             }
         });
     }

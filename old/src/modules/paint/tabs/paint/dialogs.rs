@@ -103,10 +103,37 @@ impl Paint {
             });
         };
         match dlg {
+            Dialog::RenameLayers(form) => {
+                next = self.rename_many_window(ctx, form, doc.as_mut()).map(Dialog::RenameLayers);
+            }
             Dialog::Settings => {
                 let form = dialog::Dialog::new("Paint settings").main("Done").cancel("");
                 if form.show(ctx, |ui, _| self.settings_page(ui)).waiting() {
                     next = Some(Dialog::Settings);
+                }
+            }
+            Dialog::CanvasSettings { mut name } => {
+                let Some(d) = doc.as_ref() else { return };
+                let real = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
+                if name.as_ref().is_none_or(|(id, _)| *id != d.id) {
+                    name = Some((d.id, real.clone()));
+                }
+                let Some((id, mut typed)) = name else { return };
+                let (mut resize, mut named) = (false, false);
+                let form = dialog::Dialog::new("Canvas settings").main("Done").cancel("").wide();
+                let answer = form.show(ctx, |ui, _| (resize, named) = self.canvas_settings(ui, d, cx, &mut typed));
+                // The name is taken when the field is left, or with the window.
+                if (named || !answer.waiting() || resize) && typed != real {
+                    super::gallery::rename(cx, id, &typed);
+                    typed = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                }
+                if resize {
+                    self.lapse.replay = None;
+                    next = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
+                } else if answer.waiting() {
+                    next = Some(Dialog::CanvasSettings { name: Some((id, typed)) });
+                } else {
+                    self.lapse.replay = None;
                 }
             }
             Dialog::Extract => {
@@ -126,7 +153,7 @@ impl Paint {
                     let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
                     let p = crate::util::color::main_colours(&seen.d, self.col.extract_n as usize);
                     if !p.is_empty() {
-                        self.replace_palette(Some(d), p);
+                        self.found_palette(d, p);
                     }
                 }
             }
@@ -210,10 +237,8 @@ impl Paint {
             }
             Dialog::Rename { id, mut name } => {
                 let answer = dialog::ask_text(ctx, "Rename canvas", &mut name, "Name", "Rename");
-                if answer == Answer::Main
-                    && let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id)
-                {
-                    t.name = name.trim().to_string();
+                if answer == Answer::Main {
+                    super::gallery::rename(cx, id, &name);
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Rename { id, name });
@@ -221,19 +246,49 @@ impl Paint {
             }
             Dialog::Delete { id } => {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                let question = format!("Delete \"{nm}\"? Materials using it lose their texture.");
+                let question =
+                    format!("Delete \"{nm}\"? Materials using it lose their texture. You can restore it from the canvas list for 30 days.");
                 let answer = dialog::confirm(ctx, "Delete canvas", question, "Delete");
                 if answer == Answer::Main {
-                    cx.shared.textures.retain(|t| t.id != id);
-                    self.canvases.docs.remove(&id);
-                    self.canvases.thumbs.remove(&id);
-                    self.canvases.anims.remove(&id);
-                    if doc.as_ref().is_some_and(|d| d.id == id) {
-                        *doc = None;
-                    }
+                    self.delete_canvases(cx, doc, vec![id]);
                 }
                 if answer.waiting() {
                     next = Some(Dialog::Delete { id });
+                }
+            }
+            Dialog::DeleteTemplate { path, name } => {
+                let question = format!("Delete the template \"{name}\" for good? Nodes made from it stay on their boards.");
+                let answer = dialog::confirm(ctx, "Delete template", question, "Delete for good");
+                if answer == Answer::Main
+                    && let Err(e) = templates::remove(&path)
+                {
+                    notify(Level::Error, format!("Could not delete the template: {e:#}"));
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::DeleteTemplate { path, name });
+                }
+            }
+            Dialog::ReplaceTemplate(t) => {
+                let question = format!("You have a template called \"{}\". Replace it with this group? The old one is lost.", t.name);
+                let answer = dialog::confirm(ctx, "Replace template", question, "Replace template");
+                if answer == Answer::Main {
+                    self.keep_template(&t);
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::ReplaceTemplate(t));
+                }
+            }
+            Dialog::Forget { id } => {
+                let Some(name) = self.canvases.trash.get(&id).map(|t| t.about.name.clone()) else { return };
+                let question = format!("Delete \"{name}\" for good? It cannot be restored.");
+                let answer = dialog::confirm(ctx, "Delete for good", question, "Delete for good");
+                if answer == Answer::Main {
+                    self.canvases.trash.remove(&id);
+                    self.canvases.used.remove(&id);
+                    self.canvases.was_at.remove(&id);
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::Forget { id });
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {
@@ -336,3 +391,40 @@ fn name_icon(ui: &mut egui::Ui) {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/dialogs/tests.rs"]
 mod tests;
+
+impl Paint {
+    /// Name, size and timelapse on the left; the replay and its export on the right. Gives whether Resize was pressed
+    /// and whether the name field was left.
+    fn canvas_settings(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx, name: &mut String) -> (bool, bool) {
+        let (mut resize, mut named) = (false, false);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                // As wide as a side dock, so its rows line up as a panel's do.
+                ui.set_width(crate::theme::size::DOCK_SIDE.min);
+                crate::theme::section(ui, "Canvas");
+                crate::theme::kit::PropRow::new("Name").show(ui, |ui| {
+                    let field = crate::theme::kit::TextEdit::singleline(name).desired_width(f32::INFINITY);
+                    named = ui.add(field).lost_focus();
+                });
+                crate::theme::kit::PropRow::new("Size").show(ui, |ui| {
+                    crate::theme::kit::shown_value(ui, &format!("{} × {} px", d.buf.w, d.buf.h), false);
+                });
+                crate::theme::kit::PropRow::new("").show(ui, |ui| {
+                    let width = ui.available_width();
+                    resize = crate::theme::btn_icon_wide(ui, "scale", "Resize…", width).on_hover_text("Resize every layer").clicked();
+                });
+                crate::theme::section(ui, "Timelapse");
+                self.timelapse_record(ui, d.id);
+                self.timelapse_others(ui, d.id, cx);
+            });
+            // Room for both columns' section bands, which reach INSET past their column.
+            ui.add_space(2.0 * crate::theme::size::INSET);
+            ui.vertical(|ui| {
+                crate::theme::section(ui, "Replay");
+                self.timelapse_player(ui, d.id);
+                self.timelapse_exports(ui, d.id, cx);
+            });
+        });
+        (resize, named)
+    }
+}

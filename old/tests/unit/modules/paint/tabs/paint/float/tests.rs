@@ -90,10 +90,44 @@ fn a_soft_piece_put_back_where_it_was_leaves_the_layer_as_it_was() {
     buf.end();
     let before = buf.px.clone();
     let shape = lasso::Shape::from_coverage(Rect::new(1, 1, 2, 1), vec![128, 255], 8, 4);
-    let m = Mv::lift(&buf, Rect::new(1, 1, 2, 1), shape, false);
+    let mut m = Mv::lift(&buf, Rect::new(1, 1, 2, 1), shape, false);
     buf.begin();
-    super::super::place_moved(&mut buf, &m, 5, 1, false);
+    super::super::place_moved(&mut buf, &mut m, 5, 1, false);
     assert_ne!(buf.px, before);
-    super::super::place_moved(&mut buf, &m, 1, 1, false);
+    super::super::place_moved(&mut buf, &mut m, 1, 1, false);
     assert_eq!(buf.px, before);
+}
+
+#[test]
+fn a_piece_carried_far_and_round_the_edge_leaves_nothing_on_the_way() {
+    for wrap in [false, true] {
+        let mut buf = layer();
+        buf.end();
+        let mut m = Mv::lift(&buf, Rect::new(1, 1, 2, 2), None, false);
+        let base = m.base.clone();
+        buf.begin();
+        for (x, y) in [(3, 1), (7, 3), (-1, -1), (5, 0)] {
+            super::super::place_moved(&mut buf, &mut m, x, y, wrap);
+        }
+        let mut want = PixBuf::new(8, 4, base.to_vec());
+        want.write_img(5, 0, &m.fl);
+        assert_eq!(buf.px, want.px, "wrap {wrap}");
+    }
+}
+
+/// Wrap lays a piece in up to four parts; each pixel still lands where counting round the canvas puts it.
+#[test]
+fn a_wrapped_piece_lands_round_every_edge() {
+    let img = Img { w: 5, h: 3, d: (0..15u8).flat_map(|i| [i + 1, 0, 0, if i % 4 == 0 { 0 } else { 255 }]).collect() };
+    for blend in [false, true] {
+        for (x0, y0) in [(0, 0), (6, 2), (-3, -1), (-19, 9)] {
+            let mut buf = PixBuf::new(8, 4, vec![7; 8 * 4 * 4]);
+            super::super::blit(&mut buf, &img, x0, y0, blend, true);
+            for (i, px) in img.d.chunks_exact(4).enumerate() {
+                let (x, y) = ((x0 + i as i32 % 5).rem_euclid(8), (y0 + i as i32 / 5).rem_euclid(4));
+                let want = if blend && px[3] == 0 { [7; 4] } else { [px[0], px[1], px[2], px[3]] };
+                assert_eq!(buf.get(x, y), want, "{i} at {x0}, {y0}, blend {blend}");
+            }
+        }
+    }
 }

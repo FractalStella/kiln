@@ -1,0 +1,24 @@
+services:
+  boards:
+    build: .
+    container_name: kiln-boards
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:8788:8788" # loopback only: the web server in front does HTTPS
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      BOARDS_URL: ${BOARDS_URL:-https://boards.fractalstella.com}
+      BOARDS_VISITOR_HEADER: CF-Connecting-IP # only right with the Caddy block of README.md
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }

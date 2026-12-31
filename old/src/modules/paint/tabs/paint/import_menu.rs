@@ -9,12 +9,15 @@ pub(super) const PICK_CANVAS: &str = "paint_img";
 const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
 
-fn pick(key: &'static str) {
-    crate::ui::files::pick(key, || {
-        crate::ui::files::Dialog::new()
-            .add_filter("Images", &crate::imgfmt::EXTS)
-            .add_filter("Layered images", &super::file_formats::LAYERED)
-    });
+// The menu and this file type name PSD and Clip Studio although docs/design.md keeps product names out of the UI: the
+// owner asked (2026-12-30), as people look for the format they have.
+/// Everything Paint can bring in, as one file type: PSD and Clip Studio files show without switching the list.
+pub(super) fn openable() -> Vec<&'static str> {
+    crate::imgfmt::EXTS.iter().chain(super::file_formats::LAYERED).copied().collect()
+}
+
+pub(super) fn pick(key: &'static str) {
+    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images, PSD, Clip Studio", &openable()));
 }
 
 impl Paint {
@@ -35,7 +38,9 @@ impl Paint {
                 pick(PICK_RESIZED);
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "plus", "Image as new canvas…").on_hover_text("Open a picture as a canvas of its own").clicked()
+            if crate::ui::menu::item(ui, "plus", "Image, PSD or Clip Studio as new canvas…")
+                .on_hover_text("Open a picture as a canvas of its own; PSD and Clip Studio files keep their layers")
+                .clicked()
             {
                 pick(PICK_CANVAS);
                 ui.close();

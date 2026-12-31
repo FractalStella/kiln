@@ -2,38 +2,10 @@
 use super::*;
 use crate::gfx::brush::settings::key;
 
-/// The most corners of an open Lasso fill loop drawn as a preview.
-const PREVIEW_POINTS: usize = 160;
 /// A brush value in percent that means all of it: Stabilizer holds the pen point still, Opacity paints the whole colour.
 pub(super) const BRUSH_FULL: f32 = 100.0;
 
 impl Paint {
-    /// The loop's fill as it will paint (the main colour at the brush's Opacity), drawn over the canvas while the loop
-    /// is still open, so Lasso fill shows what it fills as it goes. `line` is the loop in screen points.
-    pub(super) fn lasso_fill_preview(&self, painter: &egui::Painter, line: &[egui::Pos2]) {
-        // A long loop is thinned first: the preview needs the shape, not every point, and ear clipping grows with the square.
-        let step = line.len().div_ceil(PREVIEW_POINTS).max(1);
-        let mut pts: Vec<egui::Pos2> = line.iter().copied().step_by(step).collect();
-        // The thinning keeps the last point, so the preview follows the pointer.
-        if let (Some(last), Some(end)) = (line.last(), pts.last())
-            && last != end
-        {
-            pts.push(*last);
-        }
-        let flat: Vec<(f32, f32)> = pts.iter().map(|p| (p.x, p.y)).collect();
-        let c = self.paint_colour(1);
-        let alpha = (c[3] as f32 * self.kit.brush().vals.num(key::OPACITY) / BRUSH_FULL).round() as u8;
-        let colour = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha);
-        let mut mesh = egui::Mesh::default();
-        for p in &pts {
-            mesh.colored_vertex(*p, colour);
-        }
-        for t in lasso::triangulate(&flat) {
-            mesh.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
-        }
-        painter.add(egui::Shape::mesh(mesh));
-    }
-
     /// Where the lasso's pen point goes for the pointer at `at`: with Lasso fill on, the brush's Stabilizer value holds it
     /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
     /// it is the pointer itself.
@@ -45,13 +17,31 @@ impl Paint {
         }
     }
 
+    /// A wiggly brush (its Wiggle setting) paints on a layer that shakes: one is made when the current layer does not.
+    fn wiggle_begin(&mut self, doc: &mut Doc) {
+        if self.tool == Tool::Eraser || !self.is_soft(self.tool) || !self.lays_colour() || doc.stack.editing_mask() {
+            return;
+        }
+        let vals = &self.kit.brush_for(self.tool).vals;
+        let (amount, size) = (vals.num(key::WIGGLE).round() as u32, vals.num(key::WIGGLE_SIZE).round() as u32);
+        if amount == 0 {
+            return;
+        }
+        if doc.stack.wiggle_layer(&mut doc.buf, layers::Wiggle { on: true, amount, size }) {
+            let name = &doc.stack.list[doc.stack.active].name;
+            self.note(match self.wiggle_still(doc) {
+                Some(why) => format!("{name} is a wiggly layer. {why}"),
+                None => format!("Everything on {name} wiggles"),
+            });
+        }
+    }
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         if !self.adjust_yield(doc) {
             return;
         }
         // Any drag may move or change the selection; it is one step, filed once the drag ends (no step if unchanged).
         self.sel_edit();
-        // The Rotate tool turns the view (input.rs); a press it does not take, on a board or with the right button, paints nothing.
+        // The Rotate tool turns the view (input.rs); a press it does not take, such as the right button, paints nothing.
         if self.tool.kind() == ToolKind::View {
             return;
         }
@@ -65,9 +55,13 @@ impl Paint {
             }
             return;
         }
-        if self.tool == Tool::Text {
-            self.text_press(doc, x, y, button);
+        // The Text and Panels tools take their presses themselves (`letters`).
+        if self.tool.kind() == ToolKind::Text {
             return;
+        }
+        if self.tool == Tool::Flats {
+            let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+            return self.scribble_begin(doc, at.into(), button);
         }
         let (x, y) = self.assist_begin(doc, x, y);
         // Ctrl+click picks where to copy from (Alt stays the picker); it changes no pixels, so any layer will do.
@@ -110,10 +104,15 @@ impl Paint {
         if !self.tool.selects() && self.refuse(doc, edit) {
             return;
         }
+        if self.tool == Tool::Move && self.refuse_part(doc) {
+            return;
+        }
         if copies && self.clone_src.is_none() {
             self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
             return;
         }
+        // After every refusal, so a press that paints nothing makes no layer.
+        self.wiggle_begin(doc);
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         // A polygon being clicked out keeps the mode and the selection its first corner started with.
@@ -134,12 +133,15 @@ impl Paint {
             self.pick.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
-        doc.buf.lock_alpha =
-            doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() && !(tool.selects() || tool.kind() == ToolKind::Move);
+        // The eraser takes paint away on an alpha-locked layer too (QA-0274).
+        doc.buf.lock_alpha = doc.stack.keeps_alpha() && tool != Tool::Eraser && !(tool.selects() || tool.kind() == ToolKind::Move);
         doc.stack.lend_colours(&mut doc.buf);
-        // A locked canvas shows its own colour from the first dab, not only once the stroke ends.
+        // An indexed canvas shows its own colour from the first dab, not only once the stroke ends.
         let (a, o) = doc.buf.colours.as_ref().map_or((a, o), |l| (l.nearest(a), l.nearest(o)));
         doc.buf.begin();
+        if doc.buf.colours.is_some() {
+            doc.buf.inks = [a, o].iter().map(|c| [c[0], c[1], c[2]]).collect();
+        }
         let lays_colour = self.lays_colour() || (tool == Tool::Lasso && self.opts.lasso_fill);
         if a[3] != 0 && lays_colour {
             self.push_recent(if button == 2 { self.col.c2 } else { self.col.c1 });
@@ -162,6 +164,8 @@ impl Paint {
             o,
             new_sel: false,
             mv: None,
+            mv_to: None,
+            filled: 0,
             path: vec![at],
             rest_at: at,
             rest_since: std::time::Instant::now(),
@@ -212,7 +216,11 @@ impl Paint {
                     };
                     flood_seen(&mut doc.buf, seen, &c, x, y, a);
                 }
-                Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
+                Tool::Move => {
+                    // What of a linked layer is off the canvas is still there: it does not come in on the other side.
+                    d.eo.wrap &= doc.stack.linked_here().is_none();
+                    d.mv = Some(self.carry(doc, ctrl));
+                }
                 Tool::Wand | Tool::ColourRange => {
                     // The wand finds the touching area on the layer or the whole picture; Colour range the colour
                     // wherever it is, on the picture its options name (QA-0259).
@@ -223,12 +231,7 @@ impl Paint {
                         (false, false) => Sample::Layer,
                     };
                     let (w, h) = (doc.buf.w, doc.buf.h);
-                    // The picks belong to the canvas the layer panel last showed.
-                    let picked: Vec<u32> = if self.layer_list.layer_marks_doc == Some(doc.id) {
-                        self.layer_list.layer_marks.iter().copied().collect()
-                    } else {
-                        vec![]
-                    };
+                    let picked = self.picked(doc);
                     let src = doc.sampled(from, &picked);
                     let spans = if !range {
                         super::fill::region(&src, w, h, x, y, eo.tol, None, eo.fill_gap, 0)
@@ -277,7 +280,7 @@ impl Paint {
         o: [u8; 4],
     ) -> Vec<(symmetry::Aff, (f32, f32), soft::Stroke)> {
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let keep = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
+        let keep = doc.stack.keeps_alpha() && t != Tool::Eraser;
         let group = soft::Group::new();
         let lean = self.canvas_lean();
         let sel = self.pick.sel;
@@ -320,12 +323,13 @@ impl Paint {
                 stroke.copy_from(s.clone());
             }
             stroke.clear_colours(a[3] == 0, o[3] == 0);
-            stroke.dab(&mut doc.buf, from, self.start_force(), sel);
+            stroke.dab(&mut doc.buf, from, self.force(), sel);
             if start != to {
-                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
+                stroke.follow(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
             }
             out.push((flip, shift, stroke));
         }
+        soft::Stroke::show_together(out.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
         out
     }
     /// An airbrush brush (Build-up on) keeps adding paint while the pen rests; true while one is doing so, so the
@@ -341,7 +345,7 @@ impl Paint {
             on |= stroke.rest(&mut doc.buf, force, sel);
         }
         if on {
-            doc.buf.keep_inside_guard();
+            self.show_drawn(doc);
         }
         on
     }
@@ -378,12 +382,13 @@ impl Paint {
             d.raw = line[line.len() - 1];
             for p in &line[1..] {
                 for (flip, shifted, stroke) in &mut d.soft {
-                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
+                    stroke.follow(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
                     if sharp {
                         stroke.corner(&mut doc.buf, sel);
                     }
                 }
             }
+            soft::Stroke::show_together(d.soft.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
         } else {
             let mut shape_opts = eo.clone();
             shape_opts.fill_shape = false;
@@ -396,7 +401,36 @@ impl Paint {
         doc.buf.keep_inside_guard();
         self.note("Snapped to a shape");
     }
+    /// The pen moved, and the picture shows it.
     pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
+        self.follow_draw(doc, x, y, shift);
+        self.show_drawn(doc);
+    }
+    /// Draws and shows what the pointer did since the last frame, once, however many points the pen sent in it: the smooth
+    /// brush's points, the place of a carried piece, an open Lasso fill.
+    pub(super) fn show_drawn(&mut self, doc: &mut Doc) {
+        self.carry_on(doc);
+        self.fill_loop_on(doc);
+        let sel = self.pick.sel;
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        if d.snapped || d.soft.is_empty() {
+            return;
+        }
+        soft::Stroke::show_together(d.soft.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
+        doc.buf.keep_inside_guard();
+    }
+    /// Puts the carried piece where the pointer has taken it, with the selection round it.
+    fn carry_on(&mut self, doc: &mut Doc) {
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        let (Some(m), Some((x, y))) = (&mut d.mv, d.mv_to.take()) else { return };
+        if let Some(shape) = place_moved(&mut doc.buf, m, x, y, d.eo.wrap) {
+            self.pick.shape = Some(shape);
+        }
+        if self.pick.sel.is_some() {
+            self.pick.sel = Some(Rect::new(x, y, m.fl.w, m.fl.h)).filter(|r| !r.is_empty());
+        }
+    }
+    pub(super) fn follow_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let sel = self.pick.sel;
         let (lean_now, pace) = (self.canvas_lean(), self.pace);
         let force = self.force();
@@ -409,7 +443,7 @@ impl Paint {
         // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
         // thin it.
         d.tip.size = if d.tool.kind() == ToolKind::Shape { d.tip.size.max(now) } else { now };
-        let (wrap, tip) = (d.eo.wrap, d.tip);
+        let tip = d.tip;
         let eo = &d.eo;
         if d.snapped {
             return;
@@ -437,9 +471,8 @@ impl Paint {
                 stroke.lean(leaned(lean, *flip));
                 stroke.barrel(crate::platform::tablet::barrel());
                 stroke.pace(pace);
-                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
+                stroke.follow(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
-            doc.buf.keep_inside_guard();
             return;
         }
         let mut new_sel = None;
@@ -456,7 +489,7 @@ impl Paint {
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {
-                        let (ex, ey) = ops::constrain(what == soft::Outline::Line, d.x0, d.y0, x, y);
+                        let (ex, ey) = ops::constrain_pixels(what == soft::Outline::Line, (d.x0, d.y0), (x, y));
                         to = (ex as f32 + 0.5, ey as f32 + 0.5);
                     }
                     for (from, to) in line_parts(eo.arrow && what == soft::Outline::Line, d.from, to, tip.size as f32) {
@@ -498,23 +531,13 @@ impl Paint {
                         let r = Rect::new(ax, ay, d.x0.max(x) - ax + 1, d.y0.max(y) - ay + 1).clip(doc.buf.w, doc.buf.h);
                         new_sel = Some(r);
                     } else if let (Some(m), Some(_)) = (&d.mv, sel) {
-                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
-                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
-                            self.pick.shape = Some(shape);
-                        }
-                        new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
+                        d.mv_to = Some((m.sx + x - d.x0, m.sy + y - d.y0));
                     }
                 }
                 // The layer, or the selection when there is one; the selection follows it.
                 Tool::Move => {
                     if let Some(m) = &d.mv {
-                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
-                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
-                            self.pick.shape = Some(shape);
-                        }
-                        if sel.is_some() {
-                            new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
-                        }
+                        d.mv_to = Some((m.sx + x - d.x0, m.sy + y - d.y0));
                     }
                 }
                 _ => {}
@@ -575,6 +598,7 @@ impl Paint {
         self.join_sel(base, new);
     }
     pub(super) fn end_draw(&mut self, doc: &mut Doc) {
+        self.carry_on(doc);
         let Some(d) = self.drag.take() else { return };
         let mut loop_fill = None;
         match d {
@@ -588,6 +612,8 @@ impl Paint {
             Drag::Draw(mut d) => {
                 let carried = d.mv.is_some() || d.sel_from.is_some();
                 if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
+                    // The loop so far, shown while it was open, goes: the whole loop is one step of its own.
+                    doc.buf.cancel();
                     loop_fill = Some(self.lasso_loop(doc, d.eo.smooth));
                     self.pick.outline.clear();
                     self.pick.sel_base = None;
@@ -600,7 +626,7 @@ impl Paint {
                 if !d.soft.is_empty() {
                     let (force, sel) = (self.force(), self.pick.sel);
                     for (flip, shift, stroke) in &mut d.soft {
-                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
+                        stroke.follow(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
                     // Wet paper belongs to one canvas: another canvas starts dry.
                     if self.damp.0 != self.canvases.cur {
@@ -633,10 +659,18 @@ impl Paint {
                         self.join_sel(Some(base), new);
                     }
                 }
-                if doc.buf.end() {
+                let linked = d.mv.as_ref().filter(|_| doc.stack.linked_here().is_some());
+                if let Some((dx, dy)) = linked.map(|m| (m.lies.x - m.sx, m.lies.y - m.sy)) {
+                    doc.stack.place_linked(&mut doc.buf, |l| l.place(|(x, y)| (x + dx as f32, y + dy as f32)));
+                    Self::mark_changed(doc);
+                    d.mv = None;
+                } else if doc.buf.end() {
                     // Carried pixels move the selection with them: one step holds both.
                     match d.mv.is_some().then(|| self.take_sel_edit(doc.id)).flatten() {
-                        Some(before) => doc.stack.wrote_moving(before, (self.pick.sel, self.pick.shape.clone())),
+                        Some(before) => {
+                            let after = (self.pick.sel, self.pick.shape.clone());
+                            doc.stack.wrote_moving(aids::Aid::Selection(before), aids::Aid::Selection(after));
+                        }
                         None => doc.stack.wrote(),
                     }
                     Self::mark_changed(doc);
@@ -651,6 +685,7 @@ impl Paint {
                     _ => None,
                 };
             }
+            Drag::Scribble(s) => self.scribble_end(doc, s),
             // The colour let go on, not every colour passed on the way.
             Drag::Pick(button) => {
                 let n = usize::from(button == 2);

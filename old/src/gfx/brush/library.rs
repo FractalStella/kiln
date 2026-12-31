@@ -228,9 +228,9 @@ impl Shelf {
     }
 }
 
-/// Whether every word of `query` is in the brush's name, group or note, any case.
+/// Whether every word of `query` is in the brush's name, pack, group or note, any case.
 pub fn matches(b: &Brush, query: &str) -> bool {
-    let hay = format!("{} {} {}", b.name, b.group, b.note).to_lowercase();
+    let hay = format!("{} {} {} {}", b.name, super::packs::name_of(&b.pack), b.group, b.note).to_lowercase();
     query.to_lowercase().split_whitespace().all(|w| hay.contains(w))
 }
 

@@ -117,8 +117,9 @@ impl Board {
                     if resp.secondary_clicked() {
                         acts.push(Act::PickIfNot(b, c.id));
                     }
-                    let one = card::alone(self.pb == b, &self.picked, c.id);
-                    crate::ui::menu::right_click(&resp, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
+                    crate::ui::menu::right_click(&resp, |ui| {
+                        card_menu(ui, &self.doc.boards, b, &card::about(self.pb == b, &self.picked, c.id), acts)
+                    });
                 }
             });
         });

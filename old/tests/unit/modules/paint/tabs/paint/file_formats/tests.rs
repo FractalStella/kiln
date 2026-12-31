@@ -165,7 +165,7 @@ fn a_layered_file_past_the_largest_side_is_refused_before_any_layer_is_laid_out(
 #[test]
 fn linear_data_is_never_converted_and_every_format_keeps_the_print_size() {
     let (s, live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [200, 100, 50, 255])])).unwrap();
-    let wide = ExportColour { space: Space::AdobeRgb, deep: false };
+    let wide = ExportColour { space: Space::AdobeRgb, ..Default::default() };
     let data = PictureTags { dpi: 300, linear: true };
     for fmt in [ExportFmt::Jpeg, ExportFmt::Webp, ExportFmt::Tiff, ExportFmt::Png] {
         let b = fmt.prepare(&s, &live, s.flat(&live), data, 90, wide).encode().unwrap();
@@ -240,6 +240,32 @@ fn only_the_frame_that_shows_is_on_in_a_psd() {
 fn the_export_card_has_room_for_every_type() {
     let longest = ExportFmt::ALL.map(|f| f.rows() + f.rows_to_keep());
     assert!(longest.iter().all(|rows| *rows == longest[0]), "{longest:?}");
-    assert_eq!(ExportFmt::Psd.rows_to_keep(), 3, "a PSD has no size, colours or depth");
+    assert_eq!(ExportFmt::Psd.rows_to_keep(), 4, "a PSD has no size, profile, indexed colours or depth");
     assert_eq!(ExportFmt::Png.rows_to_keep(), 0);
+}
+
+#[test]
+fn a_clip_to_a_folder_is_kept_without_the_stand_in_layer_and_clip_files_count_as_layered() {
+    let inside = layer("in", 0, 0, 2, 2, [1, 1, 1, 255]);
+    let folder =
+        ImpNode::Group { name: "g".into(), opacity: 1.0, hidden: false, blend: Blend::Normal, isolated: true, children: vec![inside] };
+    let base = crate::formats::import::groupclip::union_alpha(&[layer("in", 0, 0, 2, 2, [1, 1, 1, 255])], "g").unwrap();
+    let mut shade = layer("shade", 0, 0, 4, 4, [2, 2, 2, 255]);
+    if let ImpNode::Layer { clip_base, .. } = &mut shade {
+        *clip_base = Some(1);
+    }
+    let (s, _) = stack_from(&doc(vec![folder, base, shade])).unwrap();
+    let names: Vec<_> = s.list.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["in", "g", "shade"]);
+    assert!(s.list[2].clipped);
+    assert_eq!(s.clip_base_of(2), Some(1));
+    assert!(is_layered(std::path::Path::new("a.CLIP")));
+}
+
+#[test]
+fn the_import_file_window_shows_layered_files_beside_pictures() {
+    let types = super::super::import_menu::openable();
+    for ext in ["png", "psd", "psb", "clip"] {
+        assert!(types.contains(&ext), "{ext}");
+    }
 }

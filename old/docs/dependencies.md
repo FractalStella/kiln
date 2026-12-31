@@ -34,7 +34,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
 | rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |
 | regex | 1.13 | MIT/Apache-2.0 | regular expressions | find and replace in the code editor; matching engine messages |
-| resvg | 0.45 | Apache-2.0/MIT | SVG renderer and parser | draws SVG pictures in Vector and Forge; reads SVG files into Vector (its text feature adds fontdb, rustybuzz and three unicode crates, all MIT/Apache) |
+| resvg | 0.45 | Apache-2.0/MIT | SVG renderer and parser | draws SVG pictures in Vector and Forge; its tiny_skia fills the shapes of Paint's lettering; reads SVG files into Vector (its text feature adds fontdb, rustybuzz and three unicode crates, all MIT/Apache) |
 | rfd | 0.17 | MIT | native file dialogs | native file dialogs |
 | roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reading Word files (Scribe) and XLIFF translations (Forge) |
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
@@ -48,7 +48,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | tempfile | 3 | MIT/Apache-2.0 | temporary files with unique names, deleted on failure | safe saves: the temporary file a save writes before swapping it in (util/files.rs) |
 | time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
 | tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview) |
-| ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
+| ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters, Paint's lettering) |
 | unicode-bidi | 0.3 | MIT/Apache-2.0 | order of right-to-left text | puts Arabic and Hebrew words in their order in text drawn into pictures; already came with resvg. Approved for direct use 2026-12-26 |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
@@ -72,9 +72,9 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 
 eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[patch.crates-io]` in Cargo.toml. Approved by the owner (Fractal, 2026-12-13: "cant we fork the library and fix that"; vendored instead of a GitHub fork so the build needs no extra repository).
 - Why: on Wayland, `platform/tablet.rs` reads the pen on Kiln's own connection and gets the `wl_surface` a pen is over, but eframe does not say which egui viewport (popped-out tab, presenter view, game window) owns which surface, so pen events could only go to the main window. `platform/drops` needs the same for drops, on Windows too (since 2026-12-26, for beta 32).
-- What changed (every spot is marked `KILN PATCH`): `src/lib.rs` gains `pub mod window_surfaces` (a table of viewport id to `wl_surface` pointer or Windows `HWND`, with `surface_of`, `viewport_of` and `all`); `src/native/wgpu_integration.rs` fills it when a window is created (root and `initialize_window`, via `note_surface`) and empties it when a viewport is pruned or its window recreated. Only the wgpu backend is patched (Kiln does not use glow). Nothing else differs from the crate (no `Cargo.lock`, no `Cargo.toml.orig` change).
+- What changed (every spot is marked `KILN PATCH`): `src/lib.rs` gains `pub mod window_surfaces` (a table of viewport id to `wl_surface` pointer or Windows `HWND`, with `surface_of`, `viewport_of` and `all`); `src/native/wgpu_integration.rs` fills it when a window is created (root and `initialize_window`, via `note_surface`) and empties it when a viewport is pruned or its window recreated. Only the wgpu backend is patched (Kiln does not use glow). `src/frame_ahead.rs` and its use in `src/native/run.rs` (2026-12-27): on Wayland a window may start its next frame one refresh after the last one began, with one of the compositor's answers still outstanding; upstream always waits for the answer, which halved the frame rate on a compositor that answers late. Only where the driver offers Mailbox, which `config_to_paint_ahead` in `src/native/wgpu_integration.rs` then sets: a Fifo driver can wait inside `present` for as long as the window is hidden. Tests: `tests/unit/platform/wayland/frame_ahead.rs`. Nothing else differs from the crate (no `Cargo.lock`, no `Cargo.toml.orig` change).
 - The patch is kept as `vendor/eframe.patch` (the diff against the crates.io release). Update with `tools/eframe.sh update 0.38.1`: it downloads that release from crates.io, re-applies the patch, moves eframe, egui, egui-wgpu and egui_kittest together in Cargo.toml and updates Cargo.lock. If a hunk no longer fits, it leaves `.rej` files in vendor/eframe: redo those spots by hand, delete the `.rej` files and run `tools/eframe.sh save`. After any hand edit in vendor/eframe, run `tools/eframe.sh save` so the patch file matches; `tools/eframe.sh diff` shows the current changes. Drop the patch if upstream exposes each viewport's window handle. The change is small and clean, so it could be offered upstream.
-- Not a git submodule or a GitHub fork: eframe builds against the other egui crates from crates.io, and a fork would mean patching the whole egui family to the fork and recursive clones in CI and installs, for a two-file change.
+- Not a git submodule or a GitHub fork: eframe builds against the other egui crates from crates.io, and a fork would mean patching the whole egui family to the fork and recursive clones in CI and installs, for a change of a few files.
 
 ### Patched egui (vendor/egui)
 
@@ -151,6 +151,17 @@ PulseAudio, Mesa EGL and the .NET SDK in beta.yml's test jobs: approved by the o
 | Mesa EGL and drivers (libegl1, libgl1-mesa-dri, mesa-vulkan-drivers; Ubuntu packages) | MIT | off-screen OpenGL and Vulkan without a GPU | beta.yml test job |
 | .NET SDK 10.0.404 (from Microsoft, SHA512 checked) | MIT | builds the C# engine's assemblies for the C# engine test | beta.yml csharp-linux job |
 | rsync, rrsync (on the site's server) | GPL-3.0 (separate programs, not part of Kiln) | file upload, limited to the site folder | tools/preview_deploy.sh |
+
+### Used only by the public boards server (server/boards, on the owner's machine, never shipped with Kiln)
+
+Owner, 2026-12-30: public boards for all Kiln users.
+
+| Program | Licence | What it is | What it does |
+|---|---|---|---|
+| Python 3.12 (Docker image `python:3.12-slim`), standard library only | PSF | language | runs the server |
+| Docker, Caddy (both already on that machine for Ember) | Apache-2.0 | containers, web server | keep it apart and running, HTTPS |
+| Cloudflare (already in front of that machine) | proprietary service | proxy | names the visitor, for the limits by address |
+| Discord webhook (optional, off until its address is set) | proprietary service | messages | tells the owner of a report |
 
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
 

@@ -39,6 +39,12 @@ fn encode_table() -> &'static [u8] {
     T.get_or_init(|| (0..=ENCODE_STEPS).map(|i| (linear_to_srgb(i as f32 / ENCODE_STEPS as f32) * 255.0).round() as u8).collect())
 }
 
+/// 0 to 1 as the nearest 8-bit code (`as` keeps it in range). Not `round`, which calls a function on processors as old as
+/// Kiln supports: far too slow for every pixel of a big stamp.
+pub fn to_byte(v: f32) -> u8 {
+    (v * 255.0 + 0.5) as u8
+}
+
 impl BlendSpace {
     /// The name kept in saved files.
     pub fn key(self) -> &'static str {
@@ -65,7 +71,7 @@ impl BlendSpace {
     pub fn encode(self, v: f32) -> u8 {
         match self {
             BlendSpace::Linear => encode_table()[(v.clamp(0.0, 1.0) * ENCODE_STEPS as f32 + 0.5) as usize],
-            BlendSpace::Gamma => (v * 255.0).round().clamp(0.0, 255.0) as u8,
+            BlendSpace::Gamma => to_byte(v),
         }
     }
     /// An sRGB-encoded 0..1 value (a brush colour) as a working value. Runs for every channel of every stamped
@@ -83,3 +89,43 @@ impl BlendSpace {
         }
     }
 }
+
+/// How far apart two colours look, from 0 to about 1: weighted by how the eye sees red, green and blue at that redness.
+pub fn apart(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let d = |k: usize| (f32::from(a[k]) - f32::from(b[k])) / 255.0;
+    let red = (f32::from(a[0]) + f32::from(b[0])) / 510.0;
+    let (r, g, b) = (d(0), d(1), d(2));
+    (((2.0 + red) * r * r + 4.0 * g * g + (3.0 - red) * b * b) / 9.0).sqrt()
+}
+
+/// Colours closer than this are one colour in a list of the main ones: the shades of paper, an edge that is smoothed.
+const SAME_COLOUR: f32 = 0.055;
+
+/// The at most `n` main colours of `rgba` that look different, each with the share of the picture it stands for, the
+/// largest first.
+pub fn main_colours_by_share(rgba: &[u8], n: usize) -> Vec<([u8; 3], f32)> {
+    // More than asked for: a large plain area takes several of them, which then become one.
+    let mut kept: Vec<[u8; 3]> = vec![];
+    for c in main_colours(rgba, n * 4) {
+        if kept.iter().all(|k| apart(*k, c) > SAME_COLOUR) {
+            kept.push(c);
+        }
+    }
+    let mut counts = vec![0usize; kept.len()];
+    let step = ((rgba.len() / 4) / 20000).max(1);
+    for p in rgba.chunks_exact(4).step_by(step).filter(|p| p[3] > 8) {
+        let c = [p[0], p[1], p[2]];
+        if let Some(k) = (0..kept.len()).min_by(|x, y| apart(kept[*x], c).total_cmp(&apart(kept[*y], c))) {
+            counts[k] += 1;
+        }
+    }
+    let all = counts.iter().sum::<usize>().max(1) as f32;
+    let mut out: Vec<([u8; 3], f32)> = kept.into_iter().zip(counts).filter(|(_, k)| *k > 0).map(|(c, k)| (c, k as f32 / all)).collect();
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out.truncate(n);
+    out
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/util/color/shares.rs"]
+mod share_tests;

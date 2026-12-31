@@ -30,7 +30,7 @@ What it does (.github/workflows/beta.yml):
    rebuilt when `godot/patches` changed since then (`engine` overrides it).
 2. **In parallel**: Linux build, Windows cross build with llvm-mingw (as on Bliss), when needed the Windows engine and the export templates (Linux, Windows, slim 2D and web; `export-templates`), and
    for the tests on every beta: the Linux engine with a Linux debug export template, and the Linux C# engine
-   (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`), in .github/workflows/engine_tests.yml, which tests.yml shares. These are built once per change of godot/patches or their build scripts and kept in GitHub's cache (nothing builds them on its own: after the engine patches change, run the `engine tests` workflow by hand on `release` with group `none` to build and cache them once; every branch then reads release's cache. A beta or test run on a cache miss builds them itself); otherwise the steps are skipped. Engines built on Bliss need a newer glibc than GitHub's machines,
+   (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`), in .github/workflows/engine_tests.yml, which tests.yml shares. These are built once per change of godot/patches or their build scripts and saved as GitHub artifacts for 90 days (tools/ci_shared_build.sh), which every branch reads; `release` and `main` take only what they built themselves. A run that finds none builds them; otherwise the steps are skipped. Engines built on Bliss need a newer glibc than GitHub's machines,
    so the tests always use these. The beta ships a new engine only when step 1 says so. Then every test
    (`tools/test.sh all`, engine tests 2 at a time, with a PulseAudio sound server, Mesa's EGL, the template and C# set
    up by Kiln's own installer).
@@ -46,7 +46,7 @@ Since 2026-12-17 the beta run does not wait for the tests: `skip_tests` defaults
 
 A **dry run** (the `dry_run` input; no workflow runs on its own, on pull requests or on merges) does steps 1 and 2 only. A failure anywhere
 before step 3 publishes nothing. Times on GitHub's 4-core machines: about two hours when the engine patches changed (the
-engines build from scratch), about 45 minutes (the Kiln builds and the tests) when the built engines are cached (estimates until measured; the scons caches
+engines build from scratch), about 45 minutes (the Kiln builds and the tests) when the built engines are saved (estimates until measured; the scons caches
 add up to about 10 GB, GitHub's limit per repository, so one may push another out).
 
 Fallback on Bliss: `tools/release.sh X.Y.Z-beta.N` (tools/release_preview.sh), same deploy script.

@@ -27,6 +27,61 @@ struct Row {
     first_child: i64,
     render_mip: i64,
     mask_mip: i64,
+    /// Where a moved layer's pixels and mask start on the canvas. Both are zero until the layer is moved.
+    at: (i32, i32),
+    mask_at: (i32, i32),
+    /// The colour of a solid layer (the paper, a fill layer): it has no pixels of its own.
+    fill: Option<[u8; 3]>,
+}
+
+/// An offset column of a row, in canvas pixels.
+fn column(r: &rusqlite::Row, i: usize) -> rusqlite::Result<i32> {
+    Ok(r.get::<_, Option<i64>>(i)?.unwrap_or(0).clamp(-(MAX_PIXELS as i64), MAX_PIXELS as i64) as i32)
+}
+/// The sum of two offset columns: a layer's own and that of its pixels.
+fn offset(r: &rusqlite::Row, a: usize, b: usize) -> rusqlite::Result<i32> {
+    Ok(column(r, a)?.saturating_add(column(r, b)?))
+}
+
+// Column meanings as documented by dobrokot/clip_to_psd (MIT). An older file may lack them: then the layers keep
+// their defaults.
+fn read_places(db: &Connection, layers: &mut HashMap<i64, Row>) -> Result<()> {
+    if let Ok(mut st) =
+        db.prepare("select MainId, LayerOffsetX, LayerRenderOffscrOffsetX, LayerOffsetY, LayerRenderOffscrOffsetY from Layer")
+    {
+        for r in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, offset(r, 1, 2)?, offset(r, 3, 4)?)))? {
+            let (id, x, y) = r?;
+            if let Some(l) = layers.get_mut(&id) {
+                l.at = (x, y);
+            }
+        }
+    }
+    if let Ok(mut st) = db.prepare("select MainId, LayerOffsetX, LayerMaskOffsetX, LayerMaskOffscrOffsetX, LayerOffsetY, LayerMaskOffsetY, LayerMaskOffscrOffsetY from Layer") {
+        for r in st.query_map([], |r| {
+            let x = offset(r, 1, 2)?.saturating_add(column(r, 3)?);
+            let y = offset(r, 4, 5)?.saturating_add(column(r, 6)?);
+            Ok((r.get::<_, i64>(0)?, x, y))
+        })? {
+            let (id, x, y) = r?;
+            if let Some(l) = layers.get_mut(&id) {
+                l.mask_at = (x, y);
+            }
+        }
+    }
+    if let Ok(mut st) = db.prepare("select MainId, DrawColorEnable, DrawColorMainRed, DrawColorMainGreen, DrawColorMainBlue from Layer") {
+        // Each channel is a 32-bit number; its top byte is the 8-bit value.
+        let part = |r: &rusqlite::Row, i: usize| r.get::<_, Option<i64>>(i).map(|v| (v.unwrap_or(0) >> 24) as u8);
+        for r in st.query_map([], |r| {
+            let on = r.get::<_, Option<i64>>(1)?.unwrap_or(0) != 0;
+            Ok((r.get::<_, i64>(0)?, on.then_some([part(r, 2)?, part(r, 3)?, part(r, 4)?])))
+        })? {
+            let (id, fill) = r?;
+            if let Some(l) = layers.get_mut(&id) {
+                l.fill = fill;
+            }
+        }
+    }
+    Ok(())
 }
 
 struct Tile {
@@ -132,12 +187,16 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                     first_child: r.get(10)?,
                     render_mip: r.get::<_, Option<i64>>(11)?.unwrap_or(0),
                     mask_mip: r.get::<_, Option<i64>>(12)?.unwrap_or(0),
+                    at: (0, 0),
+                    mask_at: (0, 0),
+                    fill: None,
                 })
             })? {
                 let r = r?;
                 layers.insert(r.id, r);
             }
         }
+        read_places(&db, &mut layers)?;
         let mut ext: HashMap<String, usize> = HashMap::new();
         for r in db
             .prepare("select ExternalID, Offset from ExternalChunk")?
@@ -217,8 +276,8 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             flate2::read::ZlibDecoder::new(z).take(cap as u64 + 1).read_to_end(&mut o).ok()?;
             Some(o)
         };
-        let decode_mask = |mip: i64| -> Option<Arc<Mask>> {
-            let o = offscreen(mip)?;
+        let decode_mask = |row: &Row| -> Option<Arc<Mask>> {
+            let o = offscreen(row.mask_mip)?;
             let mut a = vec![o.init; o.w * o.h];
             // A tile that cannot be read stays out; each of the others keeps its own place.
             let tiles: Vec<(&Tile, Vec<u8>)> = o
@@ -234,7 +293,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                 }
             }
             let _ = o.eo;
-            Some(Arc::new(Mask { x: 0, y: 0, w: o.w as u32, h: o.h as u32, a, init: o.init }))
+            Some(Arc::new(Mask { x: row.mask_at.0, y: row.mask_at.1, w: o.w as u32, h: o.h as u32, a, init: o.init }))
         };
         let decode_color = |mip: i64| -> Option<(Vec<u8>, i32, i32, u32, u32)> {
             let o = offscreen(mip)?;
@@ -289,6 +348,16 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             Some((rgba, cx0 as i32, cy0 as i32, cw as u32, chh as u32))
         };
 
+        let pixels = |row: &Row| -> Option<(Vec<u8>, i32, i32, u32, u32)> {
+            let Some([r, g, b]) = row.fill else {
+                let (rgba, x, y, w, h) = decode_color(row.render_mip)?;
+                return Some((rgba, x.saturating_add(row.at.0), y.saturating_add(row.at.1), w, h));
+            };
+            let (w, h) = (cw as usize, ch as usize);
+            let count = w.checked_mul(h).filter(|n| (1..=MAX_PIXELS).contains(n))?;
+            Some(([r, g, b, 255].repeat(count), 0, 0, w as u32, h as u32))
+        };
+
         let mut notes: Vec<String> = Vec::new();
         #[allow(clippy::too_many_arguments)]
         fn walk(
@@ -299,8 +368,8 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             layers: &HashMap<i64, Row>,
             opts: &ImportOpts,
             notes: &mut Vec<String>,
-            decode_mask: &dyn Fn(i64) -> Option<Arc<Mask>>,
-            decode_color: &dyn Fn(i64) -> Option<(Vec<u8>, i32, i32, u32, u32)>,
+            decode_mask: &dyn Fn(&Row) -> Option<Arc<Mask>>,
+            pixels: &dyn Fn(&Row) -> Option<(Vec<u8>, i32, i32, u32, u32)>,
         ) -> Vec<ImpNode> {
             let mut out: Vec<ImpNode> = Vec::new();
             let mut base: Option<usize> = None;
@@ -313,7 +382,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                 i = r.next;
                 let hidden = hidden_above || r.vis & 1 == 0;
                 let op = r.opacity as f32 / 256.0;
-                let own_mask = if opts.masks && r.mask_mip != 0 && r.masking & 1 != 0 { decode_mask(r.mask_mip) } else { None };
+                let own_mask = if opts.masks && r.mask_mip != 0 && r.masking & 1 != 0 { decode_mask(r) } else { None };
                 if r.folder & 1 != 0 {
                     if (hidden && !opts.hidden) || r.first_child == 0 || depth > 64 {
                         base = None;
@@ -323,7 +392,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                     if let Some(m) = own_mask {
                         sub.push(m);
                     }
-                    let kids = walk(r.first_child, hidden, &sub, depth + 1, layers, opts, notes, decode_mask, decode_color);
+                    let kids = walk(r.first_child, hidden, &sub, depth + 1, layers, opts, notes, decode_mask, pixels);
                     let next_clipped = opts.clip && layers.get(&r.next).is_some_and(|n| n.clip != 0 && n.folder & 1 == 0);
                     let clip_node = if next_clipped { super::groupclip::union_alpha(&kids, &r.name) } else { None };
                     let through = r.comp == 30;
@@ -365,7 +434,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                 if !clipped {
                     base_skipped = false;
                 }
-                let Some((rgba, x, y, w, h)) = decode_color(r.render_mip) else {
+                let Some((rgba, x, y, w, h)) = pixels(r) else {
                     if !clipped {
                         base = None;
                     }
@@ -400,8 +469,12 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             out
         }
         let root_row = layers.get(&root).ok_or_else(|| anyhow!("no root folder"))?;
-        let nodes = walk(root_row.first_child, false, &[], 0, &layers, opts, &mut notes, &decode_mask, &decode_color);
+        let nodes = walk(root_row.first_child, false, &[], 0, &layers, opts, &mut notes, &decode_mask, &pixels);
         Ok(ImpDoc { rig: None, width: cw as u32, height: ch as u32, nodes, notes })
     })();
     r
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/formats/import/clip/tests.rs"]
+mod tests;

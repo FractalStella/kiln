@@ -35,7 +35,7 @@ fn flipping_mirrors_what_is_seen_however_it_is_turned() {
 fn grey_and_contrast_change_the_pixels_and_keep_the_alpha() {
     let px = [200, 100, 50, 77];
     assert_eq!(adjusted(&px, false, 0.0).as_ref(), px);
-    assert_eq!(adjusted(&px, true, 0.0).as_ref(), [124, 124, 124, 77]);
+    assert_eq!(adjusted(&px, true, 0.0).as_ref(), [128, 128, 128, 77]);
     assert_eq!(adjusted(&px, false, 100.0).as_ref(), [255, 72, 0, 77]);
 }
 

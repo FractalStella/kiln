@@ -42,11 +42,10 @@ pub const PATHS: [Path; 6] = [
                 text: "Each box is a line. Drag from a box to add what comes next, and add choices to branch.",
             },
             Step {
-                module: "model",
-                title: "Make backgrounds",
-                text: "On the Rooms tab, choose Background shot, furnish a room and save a picture of it.",
+                module: "paint",
+                title: "Draw backgrounds and characters",
+                text: "One picture for each place, and one for each expression of a character.",
             },
-            Step { module: "paint", title: "Draw your characters", text: "One picture for each expression." },
             Step { module: "audio", title: "Add voice or music", text: "Record lines or compose a loop. Both are optional." },
             Step { module: "engine", title: "Put it together", text: "Make a game and add the dialogue package, then play it." },
         ],
@@ -55,11 +54,6 @@ pub const PATHS: [Path; 6] = [
         title: "A 3D level",
         blurb: "A place to walk through",
         steps: &[
-            Step {
-                module: "model",
-                title: "Plan the layout",
-                text: "On the Rooms tab, in Floor plan, draw rooms, doors and boxes. The level check tells you whether the player can get everywhere.",
-            },
             Step {
                 module: "level",
                 title: "Block it out",

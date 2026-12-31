@@ -283,8 +283,7 @@ impl Board {
                 if r.secondary_clicked() {
                     acts.push(Act::PickIfNot(b, c.id));
                 }
-                let one = card::alone(self.pb == b, &self.picked, c.id);
-                menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, one, acts));
+                menu::right_click(&r, |ui| card_menu(ui, &self.doc.boards, b, &card::about(self.pb == b, &self.picked, c.id), acts));
             }
         };
         let adding = matches!(&self.quick_add, Some((qb, qc, ql, _)) if *qb == b && *qc == ci && ql.as_deref() == lane);

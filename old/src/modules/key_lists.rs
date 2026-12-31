@@ -1,16 +1,16 @@
 //! Every module's keys and listed commands, in one table (docs/design.md, Shortcuts): what each tab lists for the F1 window, which shows
 //! them for all modules, open or not. A new module adds its line here; the lists themselves stand in the module.
+use super::model::screen::keys as modelling;
 use crate::gfx::scene3d::{key_lists as scene, search_commands};
 use crate::ui::key_list::KeyList;
 use crate::ui::search::Source;
 
 /// Tab id and its lists.
 static TABLE: &[(&str, &[&KeyList])] = &[
-    ("paint", &[&super::paint::tabs::paint::actions::KEYS]),
+    ("paint", &[&super::paint::tabs::paint::actions::KEYS, &super::paint::tabs::paint::actions::BOOKLET_KEYS]),
     ("rig2d", &[&super::rig::key_lists::RIG]),
     ("model", &[&scene::MODEL, &scene::UV, &scene::ANIMATE]),
-    ("pose", &[&super::model::key_lists::POSE]),
-    ("rooms", super::model::key_lists::ROOMS),
+    ("modelling", &[&modelling::BOTH, &modelling::OBJECT, &modelling::EDIT, &modelling::UV, &modelling::TEXTURE]),
     ("level", &[&scene::LEVEL]),
     ("dialogue", &[&super::story::key_lists::STORY]),
     ("font", &[&super::fonts::key_lists::FONTS]),

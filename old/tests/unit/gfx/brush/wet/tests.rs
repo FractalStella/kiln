@@ -22,13 +22,13 @@ impl Canvas for Pic {
     fn get(&self, x: i32, y: i32) -> [u8; 4] {
         self.px[(y * self.w + x) as usize]
     }
-    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
-        self.px[(y * self.w + x) as usize] = px;
+    fn open(&mut self, _: &[crate::gfx::brush::live::Span]) -> &mut [[u8; 4]] {
+        &mut self.px
     }
 }
 
 fn built_in(id: &str) -> Brush {
-    kiln::builtins().iter().find(|b| b.uuid == id).cloned().expect("built-in brush")
+    kiln::find(id).cloned().expect("built-in brush")
 }
 
 fn stroke(pic: &mut Pic, brush: &Brush, from: (f32, f32), to: (f32, f32)) -> Stroke {
@@ -324,7 +324,7 @@ fn a_brush_that_never_runs_out_keeps_its_load() {
 /// QA-0267: the Blending brush lays solid colour under a hard press and blends the canvas under a light one.
 #[test]
 fn the_blending_brush_covers_when_pressed_and_blends_when_light() {
-    let mut brush = kiln::builtins().iter().find(|b| b.name == "Blending brush").cloned().expect("Blending brush");
+    let mut brush = kiln::find("kiln-builtin-blending-brush").cloned().expect("Blending brush");
     brush.vals.set(key::SIZE, 10.0);
     brush.vals.set(key::STABILIZE, 0.0);
     let across = |pressure: f32| {

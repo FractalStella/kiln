@@ -7,14 +7,16 @@ fn is_frames_file(b: &[u8]) -> bool {
     use serde_json::Value;
     const KEYS: [&str; 5] = ["x", "y", "w", "h", "ms"];
     let Ok(Value::Object(file)) = serde_json::from_slice(b) else { return false };
-    let ours =
-        |f: &Value| f.as_object().is_some_and(|f| f.len() == KEYS.len() && KEYS.iter().all(|k| f.get(*k).is_some_and(Value::is_u64)));
+    let ours = |f: &Value| {
+        let known = |k: &String| KEYS.contains(&k.as_str()) || super::nodes::SPRITE_KEYS.contains(&k.as_str());
+        f.as_object().is_some_and(|f| f.keys().all(known) && KEYS.iter().all(|k| f.get(*k).is_some_and(Value::is_u64)))
+    };
     file.len() == 1 && file.get("frames").and_then(Value::as_array).is_some_and(|l| !l.is_empty() && l.iter().all(ours))
 }
 
 /// Whether a sprite sheet's frames may be written at `p`, which the save window did not ask about: nothing is there, or
 /// an earlier export of the same kind.
-fn may_replace(p: &std::path::Path) -> bool {
+pub(super) fn may_replace(p: &std::path::Path) -> bool {
     !p.exists() || std::fs::read(p).is_ok_and(|b| is_frames_file(&b))
 }
 

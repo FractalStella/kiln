@@ -1,4 +1,5 @@
 use super::*;
+mod freezes;
 mod input;
 pub(crate) mod screens;
 use crate::formats::dialogue::model::*;
@@ -829,7 +830,7 @@ fn dogfood_planning_modules() {
             doc(&root, m, &format!("keeper_{tab}"), saved);
         }
     }
-    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rooms", "pose", "rig2d", "model"] {
+    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rig2d", "model"] {
         let i = r.idx(tab);
         let g = r.app.gpu.clone();
         {
@@ -1559,8 +1560,10 @@ fn reopening_and_recovering_stay_inside_the_project() {
     let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
     let inner = r.app.ws.create("Inner", &outer, false).unwrap();
     let draw = |r: &mut Rig, name: &str, shade: u8| {
-        r.app.shared.add_texture(name, 4, 4, vec![shade; 64]);
+        let id = r.app.shared.add_texture(name, 4, 4, vec![shade; 64]);
+        r.app.shared.request_focus(id);
         r.app.shared.sync_events();
+        r.frames("paint", 1);
     };
     let names = |r: &Rig| -> Vec<String> { r.app.shared.textures.iter().map(|t| t.name.clone()).collect() };
     for (folder, name, shade) in [(&one, "from_one", 40u8), (&two, "from_two", 90), (&inner, "from_inner", 140)] {
@@ -1609,13 +1612,14 @@ fn reopening_and_recovering_stay_inside_the_project() {
     draw(&mut r, "unsaved_in_one", 200);
     r.app.new_instance(paint);
     let kept = r.app.module.unwrap().id;
-    let (mut entries, textures) = r.app.autosave_entries();
+    let (mut entries, textures, later) = r.app.autosave_entries();
     entries.extend(encode_shared(textures));
+    entries.extend(saving::made_later(later));
     assert!(entries.iter().any(|e| e.0.starts_with(&format!("copy/{kept}/paint/"))), "a second copy is autosaved under its own name");
     let crash = root.join("crash.kiln");
     crate::project::save_doc(&crash, &entries).unwrap();
     r.app.request(Act::Project(Some(two.clone())), &ctx);
-    assert!(r.app.recover_all(&crash, &ctx));
+    assert!(r.app.recover_all(&crash, &ctx).is_some());
     assert_eq!(r.app.ws.current.as_ref(), Some(&one), "recovered work goes back to the project it came from");
     assert!(r.app.open.iter().any(|m| suite::is_instance(m.id)), "the second copy comes back");
     r.app.switch_to(Some(paint));
@@ -1655,6 +1659,7 @@ fn paint_brush(r: &mut Rig) -> String {
 /// reported a click.
 fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
     use crate::platform::tablet::{PenFrame, PenState, pen_events};
+    use crate::ui::dock::tree::{Node, Side, Tree};
     use egui_kittest::{Harness, kittest::Queryable};
     let mut r = rig();
     r.app.switch_to(suite::module("paint"));
@@ -1670,7 +1675,13 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
         // One pass per 60 Hz frame: at kittest's default step a tap held for four passes lasts a second, past
         // egui's longest click, and becomes a drag.
         .with_step_dt(1.0 / 60.0)
-        .with_context_setup(|ctx| theme::apply(ctx))
+        .with_context_setup(|ctx| {
+            theme::apply(ctx);
+            // Layers lies in front of Brushes in Paint's own layout.
+            let mut docks = Tree::default();
+            docks.set_edge(Side::Right, Node::tabs(&["brushes"]), theme::size::DOCK_SIDE.default);
+            crate::ui::dock::host::write(ctx, "paint", &docks);
+        })
         .allow_missing_glyphs()
         .with_accessibility_check(false)
         .build_ui_state(
@@ -1714,6 +1725,7 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
         gone: false,
         tool: 0,
         viewport: egui::ViewportId::ROOT,
+        at: None,
     };
     let button =
         |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
@@ -1794,4 +1806,111 @@ fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
         }
     }
     assert!(failed.is_empty(), "these taps on a tile did not pick its brush: {failed:?}");
+}
+
+/// What one frame of drawing with a pen costs in the whole app, on a 2048 px canvas: Kiln's own work on the UI thread
+/// (every pass), egui's tessellation, and how many passes a frame took. No drawing on the GPU is timed.
+/// `cargo test --profile quick --lib paint_app_frame_speed -- --ignored --nocapture`
+#[test]
+#[ignore = "dev tool: a benchmark"]
+fn paint_app_frame_speed() {
+    const FRAMES: usize = 180;
+    /// A 200 Hz pen on a 60 Hz screen.
+    const MOVES: usize = 3;
+    for (layers, draws, counting) in [(1, false, false), (1, true, false), (8, false, false), (8, true, false), (1, true, true)] {
+        // SAFETY: the benchmark runs alone (one test, by hand).
+        unsafe { std::env::set_var("KILN_PAINT_SPEED", layers.to_string()) };
+        let mut r = rig();
+        crate::ui::usage::set_on(counting);
+        r.app.switch_to(suite::module("paint"));
+        let i = r.idx("paint");
+        let g = r.app.gpu.clone();
+        let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+        r.app.tabs[i].test_scenario(&mut cx);
+        let ctx = r.ctx.clone();
+        theme::apply(&ctx);
+        let mut now = 0.0;
+        let mut frame = |r: &mut Rig, events: Vec<egui::Event>| {
+            now += 1.0 / 60.0;
+            let mut raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0))),
+                time: Some(now),
+                focused: true,
+                events,
+                ..Default::default()
+            };
+            eframe::App::raw_input_hook(&mut r.app, &ctx, &mut raw);
+            let mut passes = 0;
+            let t = std::time::Instant::now();
+            let mut out = ctx.run_ui(raw, |ui| {
+                passes += 1;
+                eframe::App::ui(&mut r.app, ui, &mut eframe::Frame::_new_kittest());
+            });
+            let ui_ms = t.elapsed().as_secs_f64() * 1000.0;
+            out.textures_delta.clear();
+            let t = std::time::Instant::now();
+            let shapes = out.shapes.len();
+            let prims = ctx.tessellate(out.shapes, out.pixels_per_point);
+            let tess_ms = t.elapsed().as_secs_f64() * 1000.0;
+            r.rs.queue.submit([]);
+            let _ = r.rs.device.poll(eframe::wgpu::PollType::Poll);
+            (ui_ms, tess_ms, passes, shapes, prims.len())
+        };
+        for _ in 0..30 {
+            frame(&mut r, vec![]);
+        }
+        let at = |k: usize| {
+            let f = k as f32 / (FRAMES * MOVES) as f32;
+            egui::pos2(700.0 + f * 500.0, 540.0 + (f * 25.0).sin() * 200.0)
+        };
+        let touch = |k: usize| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(0),
+            phase: egui::TouchPhase::Move,
+            pos: at(k),
+            force: Some(0.6),
+        };
+        let button = |k: usize, pressed| egui::Event::PointerButton {
+            pos: at(k),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(&mut r, vec![egui::Event::PointerMoved(at(0))]);
+        if draws {
+            frame(&mut r, vec![touch(0), button(0, true)]);
+        }
+        let mut all = vec![];
+        for n in 0..FRAMES {
+            let mut events = vec![];
+            for k in n * MOVES..(n + 1) * MOVES {
+                if draws {
+                    events.push(touch(k));
+                }
+                events.push(egui::Event::PointerMoved(at(k)));
+            }
+            all.push(frame(&mut r, events));
+        }
+        let lift = if draws { frame(&mut r, vec![button(FRAMES * MOVES, false)]).0 } else { 0.0 };
+        // The frames after the stroke publish the picture to the other modules.
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let after = (0..5).map(|_| frame(&mut r, vec![]).0).fold(0.0, f64::max);
+        let mean = |f: &dyn Fn(&(f64, f64, i32, usize, usize)) -> f64| all.iter().map(f).sum::<f64>() / all.len() as f64;
+        let mut ui: Vec<f64> = all.iter().map(|a| a.0).collect();
+        ui.sort_by(f64::total_cmp);
+        println!(
+            "SPEED {layers} layers, {}{}: ui {:.2} ms (median {:.2}, 95% {:.2}, worst {:.2}), tessellate {:.2} ms, {:.2} passes, {:.0} shapes, {:.0} meshes, lift {lift:.1} ms, after {after:.1} ms",
+            if draws { "drawing" } else { "hovering" },
+            if counting { ", counting usage" } else { "" },
+            mean(&|a| a.0),
+            ui[ui.len() / 2],
+            ui[ui.len() * 95 / 100],
+            ui[ui.len() - 1],
+            mean(&|a| a.1),
+            mean(&|a| a.2 as f64),
+            mean(&|a| a.3 as f64),
+            mean(&|a| a.4 as f64),
+        );
+    }
+    crate::ui::usage::set_on(false);
 }

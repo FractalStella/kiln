@@ -1,4 +1,5 @@
 use super::{emesh::*, model::*, render::lin3};
+use crate::formats::glb::{self as file, Bin};
 use crate::modules::Shared;
 use anyhow::Result;
 use glam::Vec3;
@@ -156,33 +157,6 @@ pub(super) fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> {
     Ok(crate::util::imgfmt::png_small(w, h, px)?)
 }
 
-struct Bin {
-    data: Vec<u8>,
-    views: Vec<Value>,
-    accs: Vec<Value>,
-}
-impl Bin {
-    fn view(&mut self, bytes: &[u8]) -> usize {
-        while self.data.len() % 4 != 0 {
-            self.data.push(0);
-        }
-        let off = self.data.len();
-        self.data.extend_from_slice(bytes);
-        self.views.push(json!({"buffer": 0, "byteOffset": off, "byteLength": bytes.len()}));
-        self.views.len() - 1
-    }
-    fn f32s(&mut self, v: &[f32], ty: &str, count: usize, mm: Option<([f32; 3], [f32; 3])>) -> usize {
-        let bv = self.view(bytemuck::cast_slice(v));
-        let mut a = json!({"bufferView": bv, "componentType": 5126, "count": count, "type": ty});
-        if let Some((mn, mx)) = mm {
-            a["min"] = json!(mn);
-            a["max"] = json!(mx);
-        }
-        self.accs.push(a);
-        self.accs.len() - 1
-    }
-}
-
 pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
     export_glb_for(scene, shared, true)
 }
@@ -215,7 +189,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
         return export_glb_for(&s, shared, godot);
     }
     let names = if godot { export_names(scene) } else { plain_names(scene) };
-    let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
+    let mut bin = Bin::default();
     let mut nodes: Vec<Value> = vec![];
     let mut meshes = vec![];
     let mut materials: Vec<Value> = vec![];
@@ -263,7 +237,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
         {
             use super::matmore::MapKind;
             let maps = [MapKind::Roughness, MapKind::Metal, MapKind::Occlusion].map(|k| m.map(k).and_then(|t| shared.texture(t)));
-            if let Some((w, h, px)) = super::matmore::pack_maps([maps[0], maps[1], maps[2], None]) {
+            if let Some((w, h, px)) = crate::gfx::gfx3d::render::material::pack_maps([maps[0], maps[1], maps[2], None]) {
                 let opaque: Vec<u8> = px.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
                 if let Ok(bytes) = png(w, h, &opaque) {
                     let bv = bin.view(&bytes);
@@ -422,7 +396,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
         nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}}));
         roots.push(me);
     }
-    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": scene.file_name(), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
+    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": scene.file_name(), "nodes": roots}], "nodes": nodes, "materials": materials});
     if !meshes.is_empty() {
         root["meshes"] = json!(meshes);
     }
@@ -453,11 +427,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
             for ch in &c.channels {
                 let n = ch.times.len();
                 let tmax = ch.times.iter().cloned().fold(0.0f32, f32::max);
-                let input = {
-                    let bv = bin.view(bytemuck::cast_slice(&ch.times));
-                    bin.accs.push(json!({"bufferView": bv, "componentType": 5126, "count": n, "type": "SCALAR", "min": [ch.times.first().copied().unwrap_or(0.0)], "max": [tmax]}));
-                    bin.accs.len() - 1
-                };
+                let input = bin.f32s(&ch.times, "SCALAR", n, Some(([ch.times.first().copied().unwrap_or(0.0); 3], [tmax; 3])));
                 let output = bin.f32s(
                     &ch.values,
                     match (ch.path, ch.stride) {
@@ -478,9 +448,6 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
             anims.push(json!({"name": if godot { c.name.clone() } else { c.name.trim_end_matches("-loop").to_string() }, "samplers": samplers, "channels": chans}));
         }
         root["animations"] = json!(anims);
-        root["accessors"] = json!(bin.accs);
-        root["bufferViews"] = json!(bin.views);
-        root["buffers"] = json!([{"byteLength": bin.data.len()}]);
     }
     let mut used = vec![];
     if !lights.is_empty() {
@@ -497,28 +464,8 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
     if !used.is_empty() {
         root["extensionsUsed"] = json!(used);
     }
-    let mut js = serde_json::to_vec(&root)?;
-    while js.len() % 4 != 0 {
-        js.push(b' ');
-    }
-    let mut b = bin.data;
-    while b.len() % 4 != 0 {
-        b.push(0);
-    }
-    let total = 12 + 8 + js.len() + 8 + b.len();
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(b"glTF");
-    out.extend_from_slice(&2u32.to_le_bytes());
-    out.extend_from_slice(&(total as u32).to_le_bytes());
-    out.extend_from_slice(&(js.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"JSON");
-    out.extend_from_slice(&js);
-    out.extend_from_slice(&(b.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"BIN\0");
-    out.extend_from_slice(&b);
-    Ok(out)
+    Ok(bin.pack(root)?)
 }
-
 fn build_mesh_json(
     o: &Object,
     bin: &mut Bin,
@@ -598,9 +545,7 @@ fn build_mesh_json(
                     });
                 }
             }
-            let bv = bin.view(bytemuck::cast_slice(&jv));
-            bin.accs.push(json!({"bufferView": bv, "componentType": 5123, "count": count, "type": "VEC4"}));
-            attrs["JOINTS_0"] = json!(bin.accs.len() - 1);
+            attrs["JOINTS_0"] = json!(bin.numbers(bytemuck::cast_slice(&jv), file::SHORT, count, "VEC4"));
             attrs["WEIGHTS_0"] = json!(bin.f32s(&wv, "VEC4", count, None));
         }
         let mut prim =
@@ -855,12 +800,8 @@ pub fn material_godot(
         files,
     )
 }
-fn glb_import(res: &str, base: &str, lightmaps: bool) -> String {
-    format!(
-        "[remap]\n\nimporter=\"scene\"\nimporter_version=1\ntype=\"PackedScene\"\n\n[deps]\n\nsource_file=\"{res}/{base}.glb\"\n\n[params]\n\ngltf/embedded_image_handling=3\n{}",
-        if lightmaps { "meshes/light_baking=2\nmeshes/lightmap_texel_size=0.25\n" } else { "" }
-    )
-}
+/// Godot lays out a second UV map for baked light.
+const LIGHT_MAPS: &str = "meshes/light_baking=2\nmeshes/lightmap_texel_size=0.25\n";
 pub(super) fn png_import(res: &str, rel: &str) -> String {
     format!(
         "[remap]\n\nimporter=\"texture\"\ntype=\"CompressedTexture2D\"\n\n[deps]\n\nsource_file=\"{res}/{rel}\"\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=false\ndetect_3d/compress_to=0\n"
@@ -1168,7 +1109,10 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
         ext.extend(x_ext);
     }
     nodes += editable;
-    files.push((format!("{base}.glb.import"), glb_import(res, &base, full.bake_gi).into_bytes()));
+    files.push((
+        format!("{base}.glb.import"),
+        file::godot_import(&format!("{res}/{base}.glb"), if full.bake_gi { LIGHT_MAPS } else { "" }).into_bytes(),
+    ));
     files.push((
         format!("{base}.tscn"),
         format!(

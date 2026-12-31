@@ -146,7 +146,7 @@ impl Paint {
         };
         for spot in spots {
             let c = self.to_screen(spot.0, spot.1);
-            handle_box(painter, c);
+            crate::ui::canvas2d::handle_box(painter, c);
         }
         for k in CORNERS {
             let t = x.turn_handle(k, TURN_OUT / self.view.zoom);
@@ -203,18 +203,17 @@ impl Paint {
             x.dirty = true;
         }
         let mut mode = x.mode;
-        if crate::theme::segmented_icons(
-            ui,
-            &mut mode,
-            &[
-                (Mode::Free, "scale", "", "Free: resize, move and turn the box"),
-                (Mode::Skew, "edge", "", "Skew: slide a side along itself to slant the piece"),
-                (Mode::Distort, "vertex", "", "Distort: drag a corner or a side anywhere"),
-                (Mode::Perspective, "camview", "", "Perspective: drag a corner and its neighbours move the other way"),
-                (Mode::Warp, "grid", "", "Warp: bend the piece by dragging the points of a grid"),
-                (Mode::Liquify, "liquid", "", "Liquify: push, twirl, pinch or bloat the pixels with a brush"),
-            ],
-        ) {
+        let modes = [
+            (Mode::Free, "scale", "", "Free: resize, move and turn the box"),
+            (Mode::Skew, "edge", "", "Skew: slide a side along itself to slant the piece"),
+            (Mode::Distort, "vertex", "", "Distort: drag a corner or a side anywhere"),
+            (Mode::Perspective, "camview", "", "Perspective: drag a corner and its neighbours move the other way"),
+            (Mode::Warp, "grid", "", "Warp: bend the piece by dragging the points of a grid"),
+            (Mode::Liquify, "liquid", "", "Liquify: push, twirl, pinch or bloat the pixels with a brush"),
+        ];
+        // The last two bend the piece, which a linked layer has no way to keep.
+        let fit = if x.whole { &modes[..4] } else { &modes[..] };
+        if crate::theme::segmented_icons(ui, &mut mode, fit) {
             x.mode = mode;
         }
         if x.mode == Mode::Warp {

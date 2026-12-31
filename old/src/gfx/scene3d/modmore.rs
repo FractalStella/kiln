@@ -312,20 +312,10 @@ fn screw_up(m: &mut EMesh, angle: f32, screw: f32, steps: u32, iterations: u32, 
 fn ray_hits(m: &EMesh, from: Vec3, toward: Vec3) -> Option<(f32, Vec3)> {
     let mut best: Option<(f32, Vec3)> = None;
     for t in m.triangles() {
-        let (a, b, c) = (v3(m.verts[t.1 as usize]), v3(m.verts[t.2 as usize]), v3(m.verts[t.3 as usize]));
-        let (e1, e2) = (b - a, c - a);
-        let h = toward.cross(e2);
-        let det = e1.dot(h);
-        if det.abs() < 1e-10 {
-            continue;
-        }
-        let s = from - a;
-        let u = s.dot(h) / det;
-        let q = s.cross(e1);
-        let v = toward.dot(q) / det;
-        let d = e2.dot(q) / det;
-        if u >= -1e-5 && v >= -1e-5 && u + v <= 1.00001 && best.is_none_or(|x| d.abs() < x.0.abs()) {
-            best = Some((d, e1.cross(e2).normalize_or_zero()));
+        let corners = [t.1, t.2, t.3].map(|v| v3(m.verts[v as usize]));
+        let hit = crate::gfx::gfx3d::pick::line_triangle((from, toward), &corners, 1e-5);
+        if let Some(d) = hit.filter(|d| best.is_none_or(|x| d.abs() < x.0.abs())) {
+            best = Some((d, (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero()));
         }
     }
     best

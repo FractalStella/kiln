@@ -214,6 +214,7 @@ impl Board {
             ui.separator();
             row(ui, "open", &actions::LIVE_OPEN);
             row(ui, "sync", &actions::LIVE_SAVE);
+            row(ui, "globe", &actions::SHARE);
             if linked && menu::item(ui, "stop", live::STOP).clicked() {
                 self.todo.push("liveoff");
                 ui.close();
@@ -260,7 +261,7 @@ impl Board {
         self.active = k;
     }
 
-    pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         const DOING: u8 = 2;
         const DONE: u8 = 3;
         let Some(board) = self.doc.boards.get(self.active) else { return };
@@ -270,6 +271,7 @@ impl Board {
         };
         let open = board.columns.iter().filter(|c| c.state < DONE).flat_map(|c| &c.cards).filter(|c| !c.archived);
         let late = open.filter(|c| is_late(&c.due, &today)).count();
+        let mut opens_page = false;
         theme::status_bar(
             ui,
             "board",
@@ -278,6 +280,9 @@ impl Board {
                 theme::fact(ui, "doing", format!("{} in progress", cards(Some(DOING)).count()));
                 theme::fact(ui, "done", format!("{} done", cards(Some(DONE)).count()));
                 theme::fact_ink(ui, "late", format!("{late} late"), if late > 0 { theme::DANGER } else { theme::TEXT_SECONDARY });
+                if let Some((words, ink, tip)) = self.page_state(board) {
+                    opens_page = theme::fact_button(ui, "public", words, ink).on_hover_text(tip).clicked();
+                }
                 if !self.coming.is_empty() {
                     theme::fact(ui, "opening", crate::util::text::pl(format!("Opening {} file(s)…", self.coming.len())));
                 }
@@ -291,5 +296,8 @@ impl Board {
                 .on_hover_text("The estimates of the cards in progress, added up");
             },
         );
+        if opens_page {
+            self.shares.open(self.active);
+        }
     }
 }

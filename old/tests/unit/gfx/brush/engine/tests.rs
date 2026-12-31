@@ -34,7 +34,7 @@ fn a_small_kiln_tip_covers_its_true_area() {
         let mut sum = 0.0;
         for y in -4..=4 {
             for x in -4..=4 {
-                sum += tip_cover(x as f32 + 0.3, y as f32 + 0.1, radius, 1.0, 0.0, 1.0);
+                sum += tip_cover(x as f32 + 0.3, y as f32 + 0.1, radius, 1.0, (0.0, 1.0), 1.0);
             }
         }
         let area = std::f32::consts::PI * radius * radius;
@@ -43,22 +43,55 @@ fn a_small_kiln_tip_covers_its_true_area() {
 }
 
 #[test]
+fn the_sure_parts_of_a_tip_agree_with_its_true_cover() {
+    for (r, round, hard) in [
+        (0.5f32, 0.4f32, 1.0f32),
+        (3.0, 1.0, 1.0),
+        (13.0, 0.4, 1.0),
+        (30.0, 0.05, 1.0),
+        (20.0, 0.6, 0.5),
+        (36.0, 0.018, 0.38),
+        (30.0, 0.9995, 1.0),
+    ] {
+        let turn = 0.7f32.sin_cos();
+        let sure = SureParts::of(r, round, 0.0, hard);
+        for i in 0..200 * 200 {
+            let (dx, dy) = ((i % 200) as f32 * 0.37 - 37.0, (i / 200) as f32 * 0.37 - 37.0);
+            let cover = tip_cover(dx, dy, r, round, turn, hard);
+            assert!(cover == 0.0 || dx.abs() <= sure.half_row(dy), "{r} {round} at {dx}, {dy} is out of its row");
+            match sure.at(dx, dy, turn) {
+                Some(true) => assert_eq!(cover, 1.0, "{r} {round} at {dx}, {dy}"),
+                Some(false) => assert_eq!(cover, 0.0, "{r} {round} at {dx}, {dy}"),
+                None => {}
+            }
+        }
+    }
+}
+
+#[test]
 fn a_flat_kiln_tip_is_thin_across_its_angle() {
-    assert!(tip_cover(6.0, 0.0, 8.0, 0.25, 0.0, 1.0) > 0.9, "long along its angle");
-    assert_eq!(tip_cover(0.0, 4.0, 8.0, 0.25, 0.0, 1.0), 0.0, "thin across it");
-    assert!(tip_cover(0.0, 6.0, 8.0, 0.25, std::f32::consts::FRAC_PI_2, 1.0) > 0.9);
+    assert!(tip_cover(6.0, 0.0, 8.0, 0.25, (0.0, 1.0), 1.0) > 0.9, "long along its angle");
+    assert_eq!(tip_cover(0.0, 4.0, 8.0, 0.25, (0.0, 1.0), 1.0), 0.0, "thin across it");
+    assert!(tip_cover(0.0, 6.0, 8.0, 0.25, (1.0, 0.0), 1.0) > 0.9);
 }
 
 #[test]
 fn kiln_paint_draws_every_preset_too() {
-    let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
-    for b in super::super::kiln::builtins() {
-        // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
+    let look = Look { main: [0.1, 0.4, 0.9], second: [0.9, 0.3, 0.2], bg: 2 };
+    let (w, h) = (160, 80);
+    // Coloured stripes, not white paper: a brush that only brightens (Dodge, Lighten) shows on them too.
+    let paper: Vec<u8> = (0..w * h)
+        .flat_map(|i| background(look.bg, (i % w) as f32, (i / w) as f32, w as f32, h as f32))
+        .map(|v| (v * 255.0) as u8)
+        .collect();
+    for b in super::super::kiln::builtins().iter().chain(super::super::kiln::retired()) {
+        // Smudge and Blur carry no paint of their own: here they lay down only what they were given.
         if carries_no_paint(b) {
             continue;
         }
-        let px = render(b, 160, 80, &look);
-        assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing", b.name);
+        let px = render(b, w, h, &look);
+        let most = px.chunks_exact(4).zip(paper.chunks_exact(3)).flat_map(|(c, p)| [0, 1, 2].map(|k| c[k].abs_diff(p[k]))).max();
+        assert!(most > Some(8), "{} drew nothing", b.name);
     }
 }
 
@@ -643,4 +676,40 @@ fn lock_and_fan_steer_the_direction_the_tip_follows() {
     b.vals.set(key::ANGLE_FAN, 95.0);
     let fanned = last_angle(&b);
     assert!((free - fanned).abs() > 0.05, "a fanned tip trails the line, got {free} and {fanned}");
+}
+
+/// A small hard tip covers the share of a pixel's points that lie inside it, and `pixels` leaves none of them out.
+#[test]
+fn a_small_tip_counts_the_points_inside() {
+    for (radius, round, angle) in [(0.4f32, 1.0f32, 0.0f32), (1.7, 1.0, 0.5), (2.2, 0.3, 0.9), (6.0, 0.2, 2.5)] {
+        let (sin, cos) = angle.sin_cos();
+        let tip = SmallTip::of(radius, round, (sin, cos), 1.0).expect("small and hard");
+        let (cx, cy) = (8.37, 8.81);
+        for y in 0..17 {
+            let inside = tip.row(cx, y as f32 + 0.5 - cy);
+            for x in 0..17 {
+                let points = (0..SAMPLES * SAMPLES).filter(|i| {
+                    let at = |n: usize, k: i32, c: f32| k as f32 + (n as f32 + 0.5) / SAMPLES as f32 - c;
+                    let (dx, dy) = (at(i % SAMPLES, x, cx), at(i / SAMPLES, y, cy));
+                    (dx * cos + dy * sin).powi(2) + ((dy * cos - dx * sin) / round).powi(2) < radius * radius
+                });
+                let share = points.count() as f32 / (SAMPLES * SAMPLES) as f32;
+                assert_eq!(inside.share(x), share, "{radius} {round} at {x}, {y}");
+                assert!(share == 0.0 || inside.pixels().contains(&x), "{radius} {round} at {x}, {y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_row_of_a_round_tip_is_its_pixels() {
+    for (round, hard) in [(1.0, 0.2), (0.5, 1.0), (0.5, 0.0)] {
+        let turn = 0.6f32.sin_cos();
+        let mut row = [9.0; 80];
+        tip_cover_row((-40.3, 7.2), 30.0, round, turn, hard, &mut row);
+        for (i, got) in row.iter().enumerate() {
+            let want = tip_cover(-40.3 + i as f32, 7.2, 30.0, round, turn, hard);
+            assert!((got - want).abs() < 1e-5, "{round} {hard} {i}: {got} for {want}");
+        }
+    }
 }

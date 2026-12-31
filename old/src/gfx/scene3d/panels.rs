@@ -1648,7 +1648,7 @@ impl BuildTab {
             self.solved_key = (scene.sgen, scene.xgen);
         }
         if (scene.sgen, scene.xgen) != self.key && self.edit.is_none() && !self.step_waiting() {
-            // The Library, Pose and Rooms change the scene too.
+            // The Library changes the scene too.
             self.push_snap(scene, "change from another module");
             self.sel.validate(scene);
         }
@@ -1668,7 +1668,7 @@ impl BuildTab {
 }
 
 impl Tab for BuildTab {
-    /// The scene outlives the tab (Pose and Rooms share it): without this, the new tab still showed the old file's.
+    /// The scene outlives the tab (the Library shares it): without this, the new tab still showed the old file's.
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         *self.handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::new_for(self.kind);
         false

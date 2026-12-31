@@ -27,6 +27,7 @@ impl Tip {
     fn first(tool: Tool) -> Tip {
         match tool {
             Tool::Eraser => Tip { size: ERASER_SIZE, round: false },
+            Tool::Flats => Tip { size: SCRIBBLE_SIZE, round: true },
             _ => Tip::default(),
         }
     }
@@ -34,6 +35,8 @@ impl Tip {
 
 /// The pixel eraser's first size.
 const ERASER_SIZE: i32 = 8;
+/// The first width of a scribble: it needs no aim, only to be seen.
+const SCRIBBLE_SIZE: i32 = 16;
 
 /// See the file's doc.
 #[derive(Clone, Serialize, Deserialize)]
@@ -186,6 +189,11 @@ impl ToolKit {
             self.tweaks.remove(&b.uuid);
             self.brush = b;
         }
+    }
+
+    /// The brush `uuid` with the changes made to it here, if it has any or is the current one.
+    pub fn held(&self, uuid: &str) -> Option<&Brush> {
+        if self.brush.uuid == uuid { Some(&self.brush) } else { self.tweaks.get(uuid) }
     }
 
     /// The current brush was stored as `b` (saved over itself, or as a new brush): it is now the stored version.

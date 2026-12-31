@@ -7,6 +7,16 @@ impl Paint {
         if let Some(d) = self.sync(cx) {
             self.canvases.docs.insert(d.id, d);
         }
+        if let Some(layers) = crate::dev_env("KILN_PAINT_SPEED").ok().and_then(|n| n.parse().ok()) {
+            let canvases = crate::dev_env("KILN_PAINT_CANVASES").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+            for _ in 0..canvases {
+                self.speed_canvas(cx, layers);
+                if canvases > 1 {
+                    self.busy_canvas(cx);
+                }
+            }
+            return;
+        }
         let id = self.add_tex(cx, "scenario_stone", 64, 64, {
             let mut px = Vec::with_capacity(64 * 64 * 4);
             for y in 0..64 {
@@ -70,8 +80,8 @@ impl Paint {
             self.canvases.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
         }
         if crate::dev_env("KILN_PAINT_ADJ").is_ok() {
-            self.adjust.hsbc = [30.0, 20.0, 0.0, 10.0];
             self.adjust_open(d, super::adjust::Kind::HueSat);
+            self.adjust.hsbc = [30.0, 20.0, 0.0, 10.0];
         }
         if crate::dev_env("KILN_PAINT_LAYERS").is_ok() {
             // A see-through Multiply layer of squares over the drawing, so the shot shows the GPU layer stack.
@@ -93,6 +103,45 @@ impl Paint {
         }
         self.canvases.cur = Some(id);
         self.view.fit_pending = true;
+    }
+    /// A 2048 px canvas with `layers` see-through layers over its white one, fitted: what the `paint_app_frame_speed` benchmark
+    /// draws on.
+    fn speed_canvas(&mut self, cx: &mut TabCtx, layers: usize) {
+        let n = 2048;
+        let id = self.add_tex(cx, "speed_2048", n, n, vec![255; (n * n * 4) as usize]);
+        let Some(mut doc) = self.load_doc(cx, id) else { return };
+        // With grain: flat colour packs much faster than a drawing does.
+        let grain = |i: u32| (i.wrapping_mul(2_654_435_761) >> 28) as u8;
+        for _ in 1..layers {
+            let px = (0..(n * n) as u32).flat_map(|i| [30 + grain(i), 60 + grain(i + 1), 90, 60 + grain(i / 7)]).collect();
+            doc.stack.add(&mut doc.buf, Some(px), None);
+        }
+        self.select_tool(Tool::Brush);
+        Self::publish(&mut doc, cx);
+        self.canvases.docs.insert(id, doc);
+        self.canvases.cur = Some(id);
+        self.view.fit_pending = true;
+    }
+    /// The current canvas as it is after an hour's work: on the board beside the others, recording a timelapse, with 50
+    /// big strokes to undo.
+    fn busy_canvas(&mut self, cx: &mut TabCtx) {
+        let Some(id) = self.canvases.cur else { return };
+        let Some(d) = self.canvases.docs.get_mut(&id) else { return };
+        d.stack.track(true);
+        for n in 0..50 {
+            d.buf.begin();
+            d.buf.touch(Rect::new(n * 2, n * 25, 1800, 500));
+            d.buf.put(n, n, [200, 40, 40, 255]);
+            if d.buf.end() {
+                d.stack.wrote();
+            }
+        }
+        Self::publish(d, cx);
+        if !self.canvases.open.contains(&id) {
+            self.canvases.open.push(id);
+        }
+        self.board.board_on = true;
+        self.lapse.timelapse.entry(id).or_default().on = true;
     }
     pub(super) fn bench(&mut self, cx: &mut TabCtx) {
         let t0 = Instant::now();

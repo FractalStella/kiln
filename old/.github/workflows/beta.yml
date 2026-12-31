@@ -188,6 +188,9 @@ jobs:
   test:
     needs: prepare
     if: inputs.deploy_run == '' && (!inputs.skip_tests || needs.prepare.outputs.engine == 'yes')
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/engine_tests.yml
     with:
       group: ${{ inputs.skip_tests && 'none' || 'all' }}

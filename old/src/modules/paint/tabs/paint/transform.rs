@@ -9,17 +9,11 @@ use super::lasso;
 use super::ops::Img;
 use super::warp::{self, Field, Liq, MESH_LEN};
 use super::{Doc, Paint, Tool};
-use eframe::egui::{self, Pos2, vec2};
+use eframe::egui::{self, Pos2};
 use std::rc::Rc;
 
 /// The eight handles: which side each one pulls, as (x, y) in -1, 0 or 1.
 pub(super) const HANDLES: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
-/// A square handle of a box on the canvas (Transform, Crop), centred on `c`.
-pub(super) fn handle_box(painter: &egui::Painter, c: Pos2) {
-    let r = egui::Rect::from_center_size(c, vec2(14.0, 14.0));
-    painter.rect_filled(r, 2.0, crate::theme::TEXT);
-    painter.rect_stroke(r, 2.0, egui::Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
-}
 const CORNERS: [(i32, i32); 4] = [(-1, -1), (1, -1), (1, 1), (-1, 1)];
 /// The four sides as the pair of corners each joins (top, right, bottom, left).
 const EDGES: [(usize, usize); 4] = [(0, 1), (1, 2), (2, 3), (3, 0)];
@@ -119,15 +113,10 @@ pub struct Xform {
     /// the selection the transform leaves.
     mask: Img,
     hist: Hist,
+    /// The piece is a linked layer: only its four corners are kept, so it can't be bent.
+    whole: bool,
     /// How the piece is flipped now (left to right, top to bottom), so undo can flip it back.
     flipped: (bool, bool),
-}
-
-/// The part of `a` inside `b` (empty when they do not meet).
-fn meet(a: Rect, b: Rect) -> Rect {
-    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
-    let (x1, y1) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
-    Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
 }
 
 /// The box as one undo step sees it.
@@ -364,6 +353,21 @@ impl Xform {
         }
         out
     }
+    /// The box is not as it was opened.
+    fn moved(&self) -> bool {
+        let still = |a: Rect| self.c == (a.x as f32 + a.w as f32 / 2.0, a.y as f32 + a.h as f32 / 2.0);
+        !self.untransformed() || self.flipped != (false, false) || !self.area.is_some_and(still)
+    }
+    /// Where the box takes the canvas point `p`, for a piece lifted from `area`.
+    fn carried(&self, area: Rect, p: (f32, f32)) -> (f32, f32) {
+        let part = |p: f32, from: i32, size: i32, flipped: bool| {
+            let t = (p - from as f32) / size.max(1) as f32;
+            if flipped { 1.0 - t } else { t }
+        };
+        let at = self.corners();
+        let (u, v) = (part(p.0, area.x, area.w, self.flipped.0), part(p.1, area.y, area.h, self.flipped.1));
+        warp::quad_at(lasso::square_to_quad(at), at, u, v)
+    }
     pub fn is_plain(&self) -> bool {
         self.quad == NO_QUAD
     }
@@ -584,7 +588,7 @@ impl Paint {
         if self.pick.xform.is_some() {
             self.xform_commit(doc);
         }
-        if self.refuse(doc, super::layers::Edit::Transform) {
+        if self.refuse(doc, super::layers::Edit::Transform) || self.refuse_part(doc) {
             return;
         }
         self.sel_edit();
@@ -666,6 +670,7 @@ impl Paint {
             bounds: Rect::new(0, 0, 0, 0),
             mask,
             hist: Hist::default(),
+            whole: area.is_some() && doc.stack.linked_here().is_some(),
             flipped: (false, false),
         });
         self.pick.sel = None;
@@ -686,7 +691,7 @@ impl Paint {
         {
             // Put back the layer under the dab's part, clear it as the lift did, and lay that part of the piece.
             let (bx, by) = (x.bounds.x, x.bounds.y);
-            let r = meet(Rect::new(bx + b.0, by + b.1, b.2 - b.0, b.3 - b.1), doc.buf.full());
+            let r = Rect::new(bx + b.0, by + b.1, b.2 - b.0, b.3 - b.1).meet(&doc.buf.full());
             for y in r.y..r.y + r.h {
                 for xx in r.x..r.x + r.w {
                     let p = doc.buf.before(xx, y);
@@ -694,7 +699,7 @@ impl Paint {
                 }
             }
             if let Some(area) = x.area {
-                lasso::clear(&mut doc.buf, meet(area, r), x.shape.as_ref());
+                lasso::clear(&mut doc.buf, area.meet(&r), x.shape.as_ref());
             }
             let mut part = Img::new(r.w.max(0), r.h.max(0));
             for y in 0..part.h {
@@ -737,6 +742,22 @@ impl Paint {
     pub(super) fn xform_commit(&mut self, doc: &mut Doc) {
         self.xform_paint(doc);
         let Some(x) = self.pick.xform.take() else { return };
+        if let Some(area) = x.area.filter(|_| x.whole) {
+            // Its picture is laid anew where the box is, from the canvas it comes from.
+            // The pixels were put back when the box is where it was opened.
+            if x.moved() {
+                doc.stack.place_linked(&mut doc.buf, |l| {
+                    l.smooth = x.smooth;
+                    l.place(|p| x.carried(area, p));
+                });
+                Self::mark_changed(doc);
+            }
+            doc.buf.end_quiet();
+            // Nothing was selected before the box opened.
+            self.take_sel_edit(doc.id);
+            self.status.clear();
+            return;
+        }
         let wrote = doc.buf.end();
         // The selection as it was before the box opened (its edit, recorded when the box opened): with pixels
         // written it rides on the transform's own step, otherwise it is filed as a selection step.
@@ -745,7 +766,7 @@ impl Paint {
         let shape = x.moved_shape((doc.buf.w, doc.buf.h));
         let after: super::selection::SelState = (shape.as_ref().map(|s| s.area), shape.clone());
         if wrote {
-            doc.stack.wrote_moving(before, after);
+            doc.stack.wrote_moving(super::aids::Aid::Selection(before), super::aids::Aid::Selection(after));
             Self::mark_changed(doc);
         } else if let Some(before) = pending {
             self.edit_aid(doc.id, super::aids::Aid::Selection(before));
