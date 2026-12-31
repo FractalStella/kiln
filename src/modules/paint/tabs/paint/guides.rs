@@ -280,7 +280,8 @@ impl Paint {
             let guides_tip = "Show the guides. With Move, drag a guide to move it, or onto a ruler to take it away";
             check(ui, &mut self.opts.show_guides, &menu_label(&GUIDES), guides_tip);
             check(ui, &mut self.opts.layout_grid, &menu_label(&LAYOUT_GRID), "Lines every so many pixels, to lay out and snap to");
-            let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid, page guides and the canvas edges";
+            let snap_tip =
+                "Selections, shapes, lines, gradients and text snap to guides, the layout grid, page guides and the canvas edges";
             check(ui, &mut self.opts.snap, &menu_label(&SNAP), snap_tip);
             let page_tip = "For printing: the bleed shaded, the cut line and the safe area. Sizes are in Paint settings";
             check(ui, &mut self.opts.page_guides, &menu_label(&PAGE_GUIDES), page_tip);
