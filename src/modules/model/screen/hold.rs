@@ -31,6 +31,7 @@ use crate::{
         },
         doc::{
             Id,
+            detail::DETAILED,
             work::{Mode, State},
         },
     },
@@ -58,7 +59,7 @@ const CURSOR_RING: f32 = 7.0;
 const CURSOR_LINES: [f32; 2] = [4.0, 12.0];
 /// The corners of the line of a cut.
 const DOT: f32 = 3.0;
-const TOOL_LINE: f32 = 1.5;
+pub(super) const TOOL_LINE: f32 = 1.5;
 /// How solid the inside of a selection box is, of 255.
 const BOX_FILL: u8 = 24;
 /// From the top of one line of words in the view to that of the next, in rows.
@@ -119,6 +120,7 @@ impl Modelling {
             self.work.cancel();
         }
         self.end_stroke();
+        self.end_shaping();
         self.end_refill();
         self.end_decal();
         self.finish_field();
@@ -246,6 +248,9 @@ impl Modelling {
         let over = resp.contains_pointer();
         if self.is_texturing() {
             return self.painted_view(ui, &resp);
+        }
+        if self.is_sculpting() {
+            return self.sculpted_view(ui, &resp);
         }
         let was_held = self.held.is_some();
         // The wheel is the size of what is held then, and the lines drawn over the view belong to where it was.
@@ -560,8 +565,12 @@ impl Modelling {
                     self.refused = Some("The line cuts nothing");
                     return;
                 };
+                let Some((_, id)) = self.work.state().edited() else { return };
+                if self.work.doc().body(id).is_some_and(|b| b.is_detailed()) {
+                    self.refused = Some(DETAILED);
+                    return;
+                }
                 self.work.change("Knife", |state| {
-                    let Some((_, id)) = state.edited() else { return };
                     if let Some(body) = state.doc.body_mut(id) {
                         body.mesh = made.done.mesh;
                     }

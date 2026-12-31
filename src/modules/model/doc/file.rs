@@ -20,6 +20,14 @@ fn picture_entry(id: Id) -> String {
 fn mesh_entry(id: Id) -> String {
     format!("shape/{id}.bin")
 }
+/// The levels and layers sculpted on a mesh.
+fn detail_entry(id: Id) -> String {
+    format!("sculpt/{id}.bin")
+}
+/// The mesh of the level that shows, with its mask and its face sets.
+fn marked_entry(id: Id) -> String {
+    format!("sculpt/{id}-marked.bin")
+}
 
 #[derive(Serialize)]
 struct Written<'a> {
@@ -53,15 +61,20 @@ impl Doc {
         let pictures = self.pictures().map(|(id, p)| (id, p.strength())).collect();
         let Doc { objects, materials, sheets, last, .. } = self;
         out.json(SCENE, &Written { objects, materials, sheets, meshes, pictures, last: *last });
-        let bytes: Vec<(Id, Vec<u8>)> = self.bodies.par_iter().map(|(id, b)| (*id, b.mesh.to_bytes())).collect();
-        for (id, bytes) in bytes {
-            out.bytes(&mesh_entry(id), bytes);
+        let bytes: Vec<_> = self.bodies.par_iter().map(|(id, b)| (*id, b.mesh.to_bytes(), b.detail_bytes())).collect();
+        for (id, mesh, detail) in bytes {
+            out.bytes(&mesh_entry(id), mesh);
+            if let Some((levels, marked)) = detail {
+                out.bytes(&detail_entry(id), levels);
+                marked.map(|marked| out.bytes(&marked_entry(id), marked));
+            }
         }
         for (id, picture) in self.pictures() {
             out.bytes(&picture_entry(id), (*picture.file).clone());
         }
     }
-    /// None when the file holds no scene of this Model. A mesh that cannot be read is reported and comes back empty.
+    /// None when the file holds no scene of this Model. A mesh that cannot be read is reported and comes back empty, and
+    /// one whose detail cannot be read comes back without.
     pub fn load(from: &Loaded) -> Option<Doc> {
         let read: Read = from.json(SCENE)?;
         let load = |(id, slots): (Id, Vec<Id>)| {
@@ -70,7 +83,12 @@ impl Doc {
                 note_damage(name);
                 Mesh::default()
             });
-            (id, Arc::new(Body::new(mesh, slots)))
+            let mut body = Body::new(mesh, slots);
+            let name = detail_entry(id);
+            if from.bytes(&name).is_some_and(|levels| !body.read_detail(levels, from.bytes(&marked_entry(id)))) {
+                note_damage(name);
+            }
+            (id, Arc::new(body))
         };
         let bodies = read.meshes.into_par_iter().map(load).collect();
         let look = |(id, strength): (Id, f32)| {

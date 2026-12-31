@@ -6,6 +6,7 @@ use crate::{
         act::Setting,
         doc::{
             Doc, Id, Object,
+            detail::DETAILED,
             steps::{Modifier, Step},
         },
     },
@@ -226,6 +227,10 @@ impl Modelling {
                 let above = self.work.doc().object(id).is_some_and(|o| o.steps[..i].iter().any(|s| s.on_screen));
                 // What was chosen of the old mesh has no place in the new one.
                 let mut doc = self.work.doc().clone();
+                if doc.mesh_of(id).and_then(|m| doc.body(m)).is_some_and(|b| b.is_detailed()) {
+                    self.refused = Some(DETAILED);
+                    return;
+                }
                 match doc.apply_step(id, i) {
                     Ok(()) => {
                         self.work.change("Apply a modifier", |state| {

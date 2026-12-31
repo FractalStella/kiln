@@ -39,6 +39,7 @@ mod materials;
 mod paintings;
 mod run;
 mod scene;
+mod sculpt;
 mod select;
 mod snap;
 mod steps;
@@ -54,6 +55,8 @@ enum Area {
     Uv,
     /// The pictures of the materials, on the model and flat.
     Texture,
+    /// The active mesh as clay.
+    Sculpt,
 }
 /// The action done last.
 struct Last {
@@ -131,6 +134,7 @@ pub struct Modelling {
     area: Area,
     flat: flat::Flat,
     texture: texture::Texturing,
+    sculpt: sculpt::Sculpting,
     /// Where the mouse is on the UV map.
     flat_mouse: Vec2,
     exporting: export::Exporting,
@@ -158,6 +162,7 @@ pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dy
         area: Area::default(),
         flat: Default::default(),
         texture: Default::default(),
+        sculpt: Default::default(),
         flat_mouse: Vec2::ZERO,
         exporting: Default::default(),
         importing: Default::default(),
@@ -177,6 +182,7 @@ impl Modelling {
         self.counted = None;
         self.flat.forget();
         self.texture.forget();
+        self.sculpt.forget();
         self.stand.set(None);
         self.work = Work::new(doc);
         // These were for the scene that was here.
@@ -199,6 +205,9 @@ impl Tab for Modelling {
         self.take_decal();
         self.take_painted();
         self.take_imports();
+        self.take_baked();
+        self.take_rebuilt();
+        self.follow_sculpt();
         self.view.paintings.shows = self.shown_maps();
         self.view.paintings.follow(self.work.doc());
         self.bar(ui);
@@ -230,8 +239,9 @@ impl Tab for Modelling {
     fn key_lists(&self, _ctx: &egui::Context) -> &'static [&'static KeyList] {
         // The keys of a drag are its own: X is an axis then, and does not delete.
         match self.mode() {
-            _ if self.held.is_some() => keys::WHILE_HELD,
+            _ if self.held.is_some() || self.is_shaping() => keys::WHILE_HELD,
             _ if self.is_texturing() => keys::IN_TEXTURE,
+            _ if self.is_sculpting() => keys::IN_SCULPT,
             Mode::Edit if self.flat.has_keys() => keys::IN_FLAT,
             mode => keys::lists(mode),
         }
@@ -272,8 +282,8 @@ impl Tab for Modelling {
     }
     fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let from = Loaded(entries);
-        if let Some(doc) = Doc::load(&from) {
-            let paintings = paintings::Paintings::load(&doc, &from);
+        if let Some(mut doc) = Doc::load(&from) {
+            let paintings = paintings::Paintings::load(&mut doc, &from);
             self.show(doc, paintings);
         }
     }

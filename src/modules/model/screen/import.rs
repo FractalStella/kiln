@@ -7,7 +7,7 @@ use crate::{
     },
     modules::{
         Level,
-        model::doc::{import::Imported, work::Mode},
+        model::doc::{import::Imported, sheets::Normals, work::Mode},
         notify, notify_brief, notify_detail,
     },
     ui::{
@@ -141,6 +141,9 @@ impl Modelling {
             for (theirs, skin) in &read.skins {
                 if let Some(id) = new.sheets.get(theirs) {
                     paintings.add(*id, skin);
+                    if let Some(sheet) = state.doc.sheet_mut(*id) {
+                        sheet.under = skin.normal.clone().map(Normals::new);
+                    }
                 }
             }
             if is_waited_for {

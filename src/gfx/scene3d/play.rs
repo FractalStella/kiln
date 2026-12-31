@@ -75,7 +75,7 @@ impl Tris {
     }
 }
 pub fn closest_on_tri(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
-    super::voxel::nearest_on_triangle(p, t[0], t[1], t[2])
+    crate::gfx::gfx3d::pick::nearest_on_triangle(p, t)
 }
 pub fn collision_tris(scene: &BuildScene) -> (Vec<[Vec3; 3]>, bool) {
     let (w, vis) = (scene.world_matrices(), scene.effective_visible());

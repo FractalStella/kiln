@@ -16,8 +16,9 @@ const BLEED_PART: i32 = 256;
 const CELL: i32 = 32;
 /// Paint fades out on what is seen this edge-on: a texel there covers so little of the view that it would smear.
 const EDGE_ON: (f32, f32) = (0.08, 0.25);
-/// A triangle over more repeats of the picture than this takes no paint: it would take a moment for each stroke.
-const MOST_REPEATS: f32 = 16.0;
+/// A triangle over more repeats of the picture than this takes no paint and no baking: it would take a moment for each
+/// stroke.
+pub(super) const MOST_REPEATS: f32 = 16.0;
 /// The share of every corner above which a texel is surely inside a triangle and not on its edge.
 const WELL_IN: f32 = 1e-3;
 /// How far outside a triangle the middle of a texel or pixel still counts as on its edge, in texels or pixels: one on
@@ -81,7 +82,7 @@ fn nearest(t: &[Vec2; 3], p: Vec2) -> Vec3 {
 
 /// Calls `f` with each whole place whose middle lies in `t` within `lo..=hi`, and the shares of the corners there.
 /// A triangle without an area has none.
-fn inside(t: &[Vec2; 3], lo: Vec2, hi: Vec2, mut f: impl FnMut(i32, i32, Vec3)) {
+pub(super) fn inside(t: &[Vec2; 3], lo: Vec2, hi: Vec2, mut f: impl FnMut(i32, i32, Vec3)) {
     let low = t[0].min(t[1]).min(t[2]).max(lo) - 0.5;
     let high = t[0].max(t[1]).max(t[2]).min(hi) - 0.5;
     let whole = cross(t[1] - t[0], t[2] - t[0]);

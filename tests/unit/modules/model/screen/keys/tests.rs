@@ -36,7 +36,7 @@ fn every_row_of_a_menu_is_an_action() {
 }
 #[test]
 fn no_two_actions_that_answer_together_share_keys_or_a_name() {
-    for together in [lists(Mode::Object), lists(Mode::Edit), IN_FLAT, IN_TEXTURE] {
+    for together in [lists(Mode::Object), lists(Mode::Edit), IN_FLAT, IN_TEXTURE, IN_SCULPT] {
         let actions = || together.iter().flat_map(|l| l.actions());
         let mut names = HashSet::new();
         assert!(actions().all(|a| names.insert(a.id)), "{names:?}");

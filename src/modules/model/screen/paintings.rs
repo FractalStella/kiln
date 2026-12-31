@@ -15,7 +15,7 @@ use crate::{
         LaterEntries, PictureTags, SharedTex,
         model::doc::{
             Doc, Id,
-            sheets::{Sheet, Skin, Skins},
+            sheets::{Normals, Sheet, Skin, Skins},
         },
         sheet_link::Lent,
     },
@@ -85,20 +85,27 @@ struct Base {
     metal: f32,
     depth: f32,
     is_solid: bool,
+    /// Which bumps the painted ones lie on.
+    under: Option<u64>,
 }
 impl Base {
     fn of(doc: &Doc, sheet: &Sheet) -> Base {
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         let Sheet { roughness, metal, depth, .. } = *sheet;
-        Base { colour: sheet.colour.map(byte), roughness, metal, depth, is_solid: doc.is_solid(sheet.id) }
+        Base {
+            colour: sheet.colour.map(byte),
+            roughness,
+            metal,
+            depth,
+            is_solid: doc.is_solid(sheet.id),
+            under: sheet.under.as_ref().map(Normals::key),
+        }
     }
 }
 
 struct Painted {
     painting: Painting,
     lent: Lent,
-    /// The normal map of the file it came from, which the painted bumps lie on.
-    normal: Option<(Key, Arc<Vec<u8>>)>,
     /// As of the last pictures.
     base: Option<Base>,
     colour: Shown,
@@ -118,14 +125,11 @@ fn mix(under: f32, over: &[u8]) -> f32 {
 }
 
 impl Painted {
-    fn new(id: Id, painting: Painting, normal: Option<Arc<Vec<u8>>>) -> Painted {
+    fn new(id: Id, painting: Painting) -> Painted {
         let colour = Shown::new(id, painting.size(), false);
-        // No buffer has a length of 0, so its name is its own.
-        let normal = normal.map(|px| ((usize::MAX, 0, crate::modules::model::doc::stamp()), px));
         Painted {
             painting,
             lent: Lent::default(),
-            normal,
             base: None,
             colour,
             surface: None,
@@ -146,10 +150,10 @@ impl Painted {
             }
         }
         painting.stack.track(true);
-        Painted::new(id, painting, skin.normal.clone())
+        Painted::new(id, painting)
     }
     /// Makes its pictures again where the painting or what the scene says of it changed.
-    fn refresh(&mut self, base: Base) {
+    fn refresh(&mut self, base: Base, under: Option<&Normals>) {
         let id = self.colour.picture.id;
         let (w, h) = self.painting.size();
         let whole = Rect::new(0, 0, w, h);
@@ -196,7 +200,7 @@ impl Painted {
         } else {
             self.surface = None;
         }
-        if self.painting.has(Map::Bumps) || self.normal.is_some() {
+        if self.painting.has(Map::Bumps) || under.is_some() {
             let shown = self.bumps.get_or_insert_with(|| Shown::new(id | NORMAL, (w, h), true));
             let is_there = shown.touched.area != [0; 4];
             self.heights.resize(w as usize * h as usize, LEVEL);
@@ -215,7 +219,7 @@ impl Painted {
                     let i = y.clamp(0, h - 1) as usize * w as usize + x.clamp(0, w - 1) as usize;
                     f32::from(heights[i]) / 255.0
                 };
-                let under = self.normal.as_ref().map(|(_, n)| n.as_slice());
+                let under = under.map(|n| n.px().as_slice()).filter(|px| px.len() == w as usize * h as usize * 4);
                 shown.write(around, |px| bumps::normals(height, base.depth, under, px, w, around));
             }
         } else {
@@ -294,6 +298,10 @@ pub struct Paintings {
 }
 
 const NORMAL_FILE: &str = "normal.png";
+/// No buffer has a length of 0, so this name is no other picture's.
+fn normals_key(n: &Normals) -> Key {
+    (usize::MAX, 0, n.key())
+}
 fn folder(id: Id) -> String {
     format!("sheet/{id}/")
 }
@@ -319,7 +327,7 @@ impl Paintings {
         let mut stack = Stack::default();
         stack.track(true);
         let live = PixBuf::new(w, h, vec![0; w as usize * h as usize * 4]);
-        self.painted.insert(sheet.id, Painted::new(sheet.id, Painting::new(stack, live), None));
+        self.painted.insert(sheet.id, Painted::new(sheet.id, Painting::new(stack, live)));
     }
     /// Brings every painting to the step that the scene has it at, and makes the pictures that changed. Call it before
     /// the scene is drawn. One whose sheet is gone stays, as undo can bring that back.
@@ -333,7 +341,7 @@ impl Paintings {
             while p.painting.at() < sheet.painted && p.painting.redo() {}
             let base = Base::of(doc, sheet);
             let is_new = p.base != Some(base);
-            p.refresh(base);
+            p.refresh(base, sheet.under.as_ref());
             p.refresh_alone(self.shows, is_new);
         }
     }
@@ -395,7 +403,7 @@ impl Paintings {
                 made.map_or_else(|| Picture::Pixels { key, w, h, px: px() }, Picture::Packed)
             };
             let flat = picture(p.painting.flat_key(), &|| Arc::new(p.painting.flat()));
-            let normal = p.normal.as_ref().map(|(key, px)| picture(*key, &|| px.clone()));
+            let normal = sheet.under.as_ref().map(|n| picture(normals_key(n), &|| n.px().clone()));
             let layers = p.painting.save(flat, &mut |b| Ok(picture(packed::key(b), &|| Arc::new(crate::util::bytes::copied(&b.px)))));
             match layers {
                 Ok(mut files) => {
@@ -420,9 +428,10 @@ impl Paintings {
             out.into_vec()
         })
     }
-    pub fn load(doc: &Doc, from: &Loaded) -> Paintings {
+    /// Reads the paintings, and gives the sheets of the scene the bumps under them.
+    pub fn load(doc: &mut Doc, from: &Loaded) -> Paintings {
         let mut out = Paintings::default();
-        for sheet in doc.sheets() {
+        for sheet in doc.sheets_mut() {
             let folder = folder(sheet.id);
             let name = |file: &str| format!("{folder}{file}");
             let read = Painting::load(|file| from.bytes(&name(file)));
@@ -433,7 +442,8 @@ impl Paintings {
             };
             let normal = Some(name(NORMAL_FILE)).filter(|n| from.has(n)).and_then(|n| from.picture(&n));
             let normal = normal.filter(|(w, h, _)| (*w as i32, *h as i32) == painting.size());
-            out.painted.insert(sheet.id, Painted::new(sheet.id, painting, normal.map(|(.., px)| Arc::new(px))));
+            sheet.under = normal.map(|(.., px)| Normals::new(Arc::new(px)));
+            out.painted.insert(sheet.id, Painted::new(sheet.id, painting));
         }
         out
     }

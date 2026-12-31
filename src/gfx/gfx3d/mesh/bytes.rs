@@ -18,26 +18,40 @@ struct Header {
 }
 
 /// Reads what `Writer` wrote. None once the bytes run out.
-struct Reader<'a>(&'a [u8]);
+pub(super) struct Reader<'a>(pub &'a [u8]);
 impl<'a> Reader<'a> {
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+    /// What `put_header` wrote.
+    pub fn header<T: serde::de::DeserializeOwned>(&mut self) -> Option<T> {
+        let size = *self.whole(1)?.first()?;
+        serde_json::from_slice(self.take(size as usize)?).ok()
+    }
+    pub fn take(&mut self, count: usize) -> Option<&'a [u8]> {
         let (now, rest) = self.0.split_at_checked(count)?;
         self.0 = rest;
         Some(now)
     }
-    fn many<const N: usize, T>(&mut self, count: usize, of: impl Fn([[u8; 4]; N]) -> T) -> Option<Vec<T>> {
+    pub fn many<const N: usize, T>(&mut self, count: usize, of: impl Fn([[u8; 4]; N]) -> T) -> Option<Vec<T>> {
         let (bytes, _) = self.take(count.checked_mul(4 * N)?)?.as_chunks::<4>();
         Some(bytes.as_chunks::<N>().0.iter().map(|b| of(*b)).collect())
     }
-    fn whole(&mut self, count: usize) -> Option<Vec<u32>> {
+    pub fn whole(&mut self, count: usize) -> Option<Vec<u32>> {
         self.many(count, |[b]| u32::from_le_bytes(b))
     }
-    fn real<const N: usize>(&mut self, count: usize) -> Option<Vec<[f32; N]>> {
+    pub fn real<const N: usize>(&mut self, count: usize) -> Option<Vec<[f32; N]>> {
         self.many(count, |b| b.map(f32::from_le_bytes))
     }
 }
+/// The start of the bytes: how much of everything there is.
+pub(super) fn put_header(out: &mut Vec<u8>, header: &impl Serialize) {
+    let header = serde_json::to_vec(header).expect("numbers and names always make JSON");
+    put_whole(out, [header.len() as u32]);
+    out.extend(header);
+}
 fn put_real<const N: usize>(out: &mut Vec<u8>, values: &[[f32; N]]) {
     out.extend(values.iter().flatten().flat_map(|v| v.to_le_bytes()));
+}
+pub(super) fn put_places(out: &mut Vec<u8>, places: &[Vec3]) {
+    out.extend(places.iter().flat_map(|p| p.to_array()).flat_map(|v| v.to_le_bytes()));
 }
 fn put_whole(out: &mut Vec<u8>, values: impl IntoIterator<Item = u32>) {
     out.extend(values.into_iter().flat_map(|v| v.to_le_bytes()));
@@ -52,11 +66,9 @@ impl Mesh {
             corners: self.corner_count(),
             layers: self.layers.iter().map(|l| (l.role, l.name.clone())).collect(),
         };
-        let header = serde_json::to_vec(&header).expect("numbers and names always make JSON");
         let mut out = vec![];
-        put_whole(&mut out, [header.len() as u32]);
-        out.extend(header);
-        out.extend(self.points.iter().flat_map(|p| p.to_array()).flat_map(|v| v.to_le_bytes()));
+        put_header(&mut out, &header);
+        put_places(&mut out, &self.points);
         put_whole(&mut out, self.edges.iter().flat_map(|e| [e.0, e.1]));
         put_whole(&mut out, self.face_start.windows(2).map(|w| w[1] - w[0]));
         put_whole(&mut out, self.corner_point.iter().copied());
@@ -76,8 +88,7 @@ impl Mesh {
     /// None when these are not the bytes of a sound mesh.
     pub fn from_bytes(bytes: &[u8]) -> Option<Mesh> {
         let mut from = Reader(bytes);
-        let size = *from.whole(1)?.first()?;
-        let header: Header = serde_json::from_slice(from.take(size as usize)?).ok()?;
+        let header: Header = from.header()?;
         let points: Vec<Vec3> = from.real(header.points)?.into_iter().map(Vec3::from_array).collect();
         let edges: Vec<Edge> = from.many(header.edges, |[a, b]| (u32::from_le_bytes(a), u32::from_le_bytes(b)))?;
         let sizes = from.whole(header.faces)?;
@@ -123,6 +134,13 @@ impl Mesh {
         from.0.is_empty().then_some(mesh)
     }
 
+    /// Whether two meshes have the same edges and faces on the same points, wherever those are.
+    pub fn is_shaped_as(&self, other: &Mesh) -> bool {
+        self.points.len() == other.points.len()
+            && self.edges == other.edges
+            && self.face_start == other.face_start
+            && self.corner_point == other.corner_point
+    }
     /// Whether two meshes have the same points, faces and layers.
     pub fn is_same(&self, other: &Mesh) -> bool {
         let layers = |m: &Mesh| m.layers.len();

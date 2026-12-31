@@ -43,6 +43,7 @@ const PROPERTIES: &str = "properties";
 const SHEETS: &str = "sheets";
 const LAYERS: &str = "layers";
 const BRUSH: &str = "brush";
+const DETAIL: &str = "detail";
 const PANELS: [(&str, PanelTab<'static>); 2] = [
     (SCENE, PanelTab { glyph: "cube", name: "Scene", colour: theme::GROUP_2 }),
     (PROPERTIES, PanelTab { glyph: "sliders", name: "Properties", colour: theme::GROUP_4 }),
@@ -58,6 +59,12 @@ const PAINT_PANELS: [(&str, PanelTab<'static>); 5] = [
     PANELS[1],
 ];
 const PAINT_HOST: Host<'static> = Host { module: "modelling_texture", panels: &PAINT_PANELS, ..HOST };
+/// So has the Sculpt area.
+const SCULPT_PANELS: [(&str, PanelTab<'static>); 4] =
+    [PANELS[0], PAINT_PANELS[3], (DETAIL, PanelTab { glyph: "subdiv", name: "Detail", colour: theme::GROUP_6 }), PANELS[1]];
+const SCULPT_HOST: Host<'static> = Host { module: "modelling_sculpt", panels: &SCULPT_PANELS, ..HOST };
+/// How much of a long name the marks in the scene list leave, at least.
+const LEAST_NAME: f32 = 90.0;
 const RENAME: &str = "modelling_rename";
 /// What one point of a drag on a number is worth: metres and sizes, degrees, percent.
 const FINE_DRAG: f64 = 0.01;
@@ -77,13 +84,25 @@ fn paint_tree() -> Tree {
     t.set_edge(Side::Right, right, size::DOCK_SIDE.default);
     t
 }
+fn sculpt_tree() -> Tree {
+    let mut t = Tree::default();
+    t.set_edge(Side::Left, Node::tabs(&[SCENE]), size::DOCK_NARROW.default);
+    // The settings of the brush fit without scrolling.
+    let kids = vec![(0.6, Node::tabs(&[BRUSH])), (0.4, Node::tabs(&[DETAIL, PROPERTIES]))];
+    t.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, size::DOCK_SIDE.default);
+    t
+}
 /// Where a hidden panel comes back when the place it had is gone.
 fn home(_: &Tree, panel: &str) -> Drop {
     Drop::Edge(if matches!(panel, SCENE | SHEETS) { Side::Left } else { Side::Right })
 }
 /// The panels of an area, and where they are at first.
 fn host(area: Area) -> (Host<'static>, fn() -> Tree) {
-    if area == Area::Texture { (PAINT_HOST, paint_tree) } else { (HOST, default_tree) }
+    match area {
+        Area::Texture => (PAINT_HOST, paint_tree),
+        Area::Sculpt => (SCULPT_HOST, sculpt_tree),
+        Area::Model | Area::Uv => (HOST, default_tree),
+    }
 }
 /// The rows of a menu that shows and hides the panels.
 pub(super) fn show_rows(ui: &mut egui::Ui, area: Area) {
@@ -171,13 +190,28 @@ enum Ask {
     Menu(&'static str),
 }
 
+/// The field that a name in a list is typed in. `had`: whether it has had the keyboard yet. Returns whether it is done, and
+/// whether the new name is kept: Esc gives the old one back.
+pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String, had: &mut bool) -> (bool, bool) {
+    let field = ui.add(kit::TextEdit::singleline(name).id(egui::Id::unique(RENAME)));
+    if !std::mem::replace(had, true) {
+        field.request_focus();
+        return (false, false);
+    }
+    let done = field.lost_focus();
+    let is_esc = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. });
+    (done, done && !ui.input(|i| i.events.iter().any(is_esc)))
+}
+
 impl Content for Modelling {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         match panel {
             SCENE => self.scene_panel(ui),
             SHEETS => self.sheets_panel(ui),
             LAYERS => self.layers_panel(ui),
+            BRUSH if self.is_sculpting() => self.sculpt_brush_panel(ui),
             BRUSH => self.brush_panel(ui),
+            DETAIL => self.detail_panel(ui),
             _ => self.properties(ui),
         }
     }
@@ -295,22 +329,18 @@ impl Modelling {
                 }
                 Part::Name => {
                     if let Some((_, name, had)) = &mut renaming {
-                        let field = ui.add(kit::TextEdit::singleline(name).id(egui::Id::unique(RENAME)));
-                        if !*had {
-                            field.request_focus();
-                            *had = true;
-                        } else {
-                            done = field.lost_focus();
-                            let is_esc = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. });
-                            kept = done && !ui.input(|i| i.events.iter().any(is_esc));
-                        }
+                        (done, kept) = name_field(ui, name, had);
                     }
                 }
                 Part::Marks => {
-                    if !o.steps.is_empty() {
+                    // In a narrow panel the name comes first.
+                    let named =
+                        ui.painter().layout_no_wrap(o.name.clone(), egui::TextStyle::Body.resolve(ui.style()), theme::TEXT).size().x;
+                    let fits = |ui: &egui::Ui| ui.available_width() >= named.min(LEAST_NAME) + size::ICON + size::GAP_S * 2.0;
+                    if !o.steps.is_empty() && fits(ui) {
                         mark(ui, "wrench", "It has modifiers");
                     }
-                    if matches!(o.kind, Kind::Mesh(mesh) if shared.contains(&mesh)) {
+                    if matches!(o.kind, Kind::Mesh(mesh) if shared.contains(&mesh)) && fits(ui) {
                         mark(ui, "link", "It shares its mesh with others");
                     }
                 }
@@ -346,7 +376,7 @@ impl Modelling {
             }
         }
         let of_object = || super::keys::menus(Mode::Object).iter().find(|(name, _)| *name == "Object");
-        let list = if self.is_texturing() { super::keys::TEXTURE_OBJECT } else { of_object().map_or(&[][..], |(_, lines)| lines) };
+        let list = if self.own_keys().is_some() { super::keys::TEXTURE_OBJECT } else { of_object().map_or(&[][..], |(_, lines)| lines) };
         if self.mode() == Mode::Object {
             menu::right_click(&row.row, |ui| self.lines(ui, list));
         }

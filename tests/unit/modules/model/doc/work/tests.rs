@@ -165,3 +165,23 @@ fn isolated_things_are_on_view_with_what_is_under_them() {
     work.step(false);
     assert_eq!(shown(&work), [true; 4], "undo shows everything again");
 }
+#[test]
+fn what_is_only_sculpted_is_a_step_too() {
+    let (mut w, [_, body, _]) = work();
+    let id = w.doc().mesh_of(body).unwrap();
+    let mesh = |w: &Work| w.doc().body(id).unwrap().sculpted();
+    let simple = mesh(&w);
+    w.change("Add a level", |s| s.doc.body_mut(id).unwrap().change_levels(|levels, mesh| levels.add_level(mesh)).unwrap());
+    let fine = mesh(&w);
+    assert!(fine.face_count() > simple.face_count() && w.doc().body(id).unwrap().is_detailed());
+    let mut stroked = fine.clone();
+    stroked.points_mut()[10].y += 0.5;
+    w.change("Draw", |s| s.doc.body_mut(id).unwrap().set_sculpted(stroked.clone()));
+    assert!(mesh(&w).is_same(&stroked));
+    assert!(w.step(false) && mesh(&w).is_same(&fine));
+    assert!(w.step(false) && mesh(&w).is_same(&simple));
+    assert!(w.step(true) && w.step(true) && mesh(&w).is_same(&stroked));
+    let revision = w.revision();
+    w.change("Draw", |s| s.doc.body_mut(id).unwrap().set_sculpted(stroked));
+    assert_eq!(w.revision(), revision, "the same clay is no change");
+}

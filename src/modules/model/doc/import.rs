@@ -510,7 +510,7 @@ impl Doc {
         }
         for (theirs, body) in other.bodies {
             let slots = body.slots.iter().map(|m| now.get(m).copied().unwrap_or(super::NO_MATERIAL)).collect();
-            now.insert(theirs, self.add_body(super::Body::new(body.mesh.clone(), slots)));
+            now.insert(theirs, self.add_body(super::Body { slots, key: super::stamp(), ..(*body).clone() }));
         }
         // A parent can stand behind its children in the list.
         for o in &other.objects {

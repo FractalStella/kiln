@@ -100,3 +100,10 @@ fn a_line_meets_a_triangle_behind_it_and_a_little_beside() {
     assert_eq!(tri_hit(&t, up(0.25).0, Vec3::Y), None);
     assert_eq!((line_triangle(up(-5e-6), &t, 0.0), line_triangle(up(-5e-6), &t, 1e-5)), (None, Some(-1.0)));
 }
+#[test]
+fn the_nearest_place_is_found_from_inside_and_far_away() {
+    let mesh = crate::gfx::gfx3d::mesh::shapes::Shape::Cube { size: 2.0 }.mesh().pick_surface();
+    for (from, to) in [(Vec3::new(50.0, 0.0, 0.0), Vec3::X), (Vec3::new(0.0, 0.6, 0.0), Vec3::Y), (Vec3::splat(3.0), Vec3::ONE)] {
+        assert!(mesh.nearest(from).unwrap().0.distance(to) < 1e-4, "{from}");
+    }
+}

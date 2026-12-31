@@ -30,6 +30,9 @@ use glam::Vec3;
 /// Until the new Model takes the place of the old one (docs/status/tasks.md).
 pub const TAB: &str = "modelling";
 
+mod sculpt;
+pub use sculpt::{IN_SCULPT, SCULPT, SCULPT_MENUS, sculpt_hint};
+
 const NONE: M = M::NONE;
 const CTRL: M = M::COMMAND;
 const ALT: M = M::ALT;
@@ -99,6 +102,7 @@ pub static BOTH: KeyList = KeyList::new(
                 key("mode", "Object or Edit mode", NONE, Key::Tab),
                 plain("uv_area", "Show or hide the UV map"),
                 plain("texture_area", "Paint the materials, or go back"),
+                plain("sculpt_area", "Sculpt the mesh, or go back"),
                 key("frame", "Frame selected", SHIFT, Key::F),
                 key("frame_all", "Frame all", NONE, Key::Home),
                 key("isolate", "Isolate the selected objects, or show all", NONE, Key::Slash),
@@ -463,7 +467,12 @@ pub fn decal_hint() -> String {
     told(&["decal_move", "decal_size", "decal_turn"], |_| Some(&TEXTURE))
 }
 fn told(ids: &[&str], list: impl Fn(&str) -> Option<&'static KeyList>) -> String {
-    let of = |id: &&str| list(id).map(|list| (list.label(id), label(list, id)));
+    // One without a key says what the mouse does.
+    let mouse = |list: &KeyList, id: &str| list.find(id).and_then(|a| a.mouse).unwrap_or_default().to_owned();
+    let of = |id: &&str| {
+        let list = list(id)?;
+        Some((Some(list.label(id)).filter(|key| !key.is_empty()).unwrap_or_else(|| mouse(list, id)), label(list, id)))
+    };
     let known = ids.iter().filter_map(of).filter(|(key, _)| !key.is_empty());
     known.map(|(key, label)| format!("{key} {label}")).collect::<Vec<_>>().join("   ")
 }

@@ -821,10 +821,7 @@ impl Modelling {
             return;
         }
         let p = ui.painter_at(resp.rect);
-        let ring = self.texture.width() / 2.0;
-        // Dark beside light shows on every colour.
-        p.circle_stroke(at, ring + 1.0, egui::Stroke::new(1.0, theme::DOCK));
-        p.circle_stroke(at, ring, egui::Stroke::new(1.0, theme::TEXT));
+        ring(&p, at, self.texture.width() / 2.0);
     }
 
     /// The flat picture of the sheet, with the UV map of what is on it.
@@ -923,6 +920,12 @@ impl Modelling {
     }
 }
 
+/// The ring of a brush.
+pub(super) fn ring(p: &egui::Painter, at: Pos2, radius: f32) {
+    // Dark beside light shows on every colour.
+    p.circle_stroke(at, radius + 1.0, egui::Stroke::new(1.0, theme::DOCK));
+    p.circle_stroke(at, radius, egui::Stroke::new(1.0, theme::TEXT));
+}
 /// How a map's value shows beside its name.
 fn map_ink(value: f32) -> Color32 {
     Color32::from_gray((value.clamp(0.0, 1.0) * 255.0).round() as u8)

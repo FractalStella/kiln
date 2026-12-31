@@ -11,6 +11,7 @@ fn the_icon_of_an_action_is_that_of_its_label() {
         .flat_map(keys::lists)
         .chain(keys::IN_FLAT)
         .chain(keys::IN_TEXTURE)
+        .chain(keys::IN_SCULPT)
         .flat_map(|list| list.actions())
     {
         let (shown, named) = (icon(a.id), crate::theme::action_icon(a.label));

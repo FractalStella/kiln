@@ -1,4 +1,5 @@
 use super::emesh::*;
+use crate::gfx::gfx3d::pick::nearest_on_triangle;
 use anyhow::Context as _;
 use glam::Vec3;
 use rayon::prelude::*;
@@ -84,7 +85,7 @@ impl Field {
         for t in &tris {
             let lo = t[0].min(t[1]).min(t[2]) - Vec3::splat(step * 2.0);
             let hi = t[0].max(t[1]).max(t[2]) + Vec3::splat(step * 2.0);
-            field.lower_near(lo, hi, |p| p.distance(nearest_on_triangle(p, t[0], t[1], t[2])));
+            field.lower_near(lo, hi, |p| p.distance(nearest_on_triangle(p, t)));
         }
         let mut columns: Vec<Vec<f32>> = vec![vec![]; field.size[1] * field.size[2]];
         for t in &tris {
@@ -236,38 +237,6 @@ pub fn retopology(m: &EMesh, target_faces: usize) -> anyhow::Result<EMesh> {
     Ok(made)
 }
 
-pub fn nearest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
-    let (ab, ac, ap) = (b - a, c - a, p - a);
-    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
-    if d1 <= 0.0 && d2 <= 0.0 {
-        return a;
-    }
-    let bp = p - b;
-    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
-    if d3 >= 0.0 && d4 <= d3 {
-        return b;
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-        return a + ab * (d1 / (d1 - d3).max(1e-20));
-    }
-    let cp = p - c;
-    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
-    if d6 >= 0.0 && d5 <= d6 {
-        return c;
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-        return a + ac * (d2 / (d2 - d6).max(1e-20));
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
-        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)).max(1e-20));
-    }
-    let denom = 1.0 / (va + vb + vc).max(1e-20);
-    a + ab * (vb * denom) + ac * (vc * denom)
-}
-
 pub struct Nearest {
     tris: Vec<[Vec3; 3]>,
     cell: f32,
@@ -311,7 +280,7 @@ impl Nearest {
         let mut best: Option<(f32, Vec3, u32)> = None;
         let consider = |best: &mut Option<(f32, Vec3, u32)>, i: u32| {
             let t = &self.tris[i as usize];
-            let q = nearest_on_triangle(p, t[0], t[1], t[2]);
+            let q = nearest_on_triangle(p, t);
             let d = q.distance_squared(p);
             if best.is_none_or(|b| d < b.0) {
                 *best = Some((d, q, i));

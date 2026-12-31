@@ -169,7 +169,7 @@ impl Values {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     pub role: Role,
     pub name: String,

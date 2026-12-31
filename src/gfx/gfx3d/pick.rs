@@ -115,6 +115,38 @@ impl Bvh {
         }
         out
     }
+    /// Follows things that moved inside `region`, which holds where they were and where they are; `of` is the box of each.
+    /// The tree gets no better by it: build it again now and then.
+    pub fn refit(&mut self, region: (Vec3, Vec3), of: &impl Fn(u32) -> (Vec3, Vec3)) {
+        if !self.nodes.is_empty() {
+            self.refit_at(0, region, of);
+        }
+    }
+    fn refit_at(&mut self, at: usize, (low, high): (Vec3, Vec3), of: &impl Fn(u32) -> (Vec3, Vec3)) {
+        let n = self.nodes[at];
+        if !(n.min.cmple(high).all() && n.max.cmpge(low).all()) {
+            return;
+        }
+        let (min, max) = if n.count == 0 {
+            let [a, b] = [n.a as usize, n.b as usize].map(|next| {
+                self.refit_at(next, (low, high), of);
+                self.nodes[next]
+            });
+            (a.min.min(b.min), a.max.max(b.max))
+        } else {
+            let boxes = self.prims[n.a as usize..(n.a + n.count) as usize].iter().map(|p| of(*p));
+            boxes.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((n.min, n.max))
+        };
+        (self.nodes[at].min, self.nodes[at].max) = (min, max);
+    }
+    /// How much a ray has to look through: the surface of all the boxes.
+    pub fn cost(&self) -> f32 {
+        let area = |n: &Node| {
+            let s = n.max - n.min;
+            s.x * s.y + s.y * s.z + s.z * s.x
+        };
+        self.nodes.iter().map(area).sum()
+    }
     pub fn closest(&self, o: Vec3, d: Vec3, mut tmax: f32, mut test: impl FnMut(u32, f32) -> Option<f32>) -> Option<(u32, f32)> {
         if self.nodes.is_empty() {
             return None;
@@ -149,6 +181,35 @@ impl Bvh {
     }
 }
 
+impl Bvh {
+    /// The thing nearest to a place, by the square of the distance that `far` gives.
+    fn nearest(&self, at: Vec3, far: impl Fn(u32) -> f32) -> Option<(u32, f32)> {
+        let to_box = |n: &Node| (at - at.clamp(n.min, n.max)).length_squared();
+        let mut best: Option<(u32, f32)> = None;
+        let mut open: Vec<(u32, f32)> = self.nodes.first().map(|n| (0, to_box(n))).into_iter().collect();
+        while let Some((i, distance)) = open.pop() {
+            if best.is_some_and(|b| b.1 <= distance) {
+                continue;
+            }
+            let n = &self.nodes[i as usize];
+            if n.count > 0 {
+                for p in &self.prims[n.a as usize..(n.a + n.count) as usize] {
+                    let distance = far(*p);
+                    if best.is_none_or(|b| distance < b.1) {
+                        best = Some((*p, distance));
+                    }
+                }
+                continue;
+            }
+            let mut next = [n.a, n.b].map(|k| (k, to_box(&self.nodes[k as usize])));
+            // The nearer one comes off last in, first out.
+            next.sort_by(|a, b| b.1.total_cmp(&a.1));
+            open.extend(next);
+        }
+        best
+    }
+}
+
 /// A mesh's triangles, ready for rays.
 pub struct MeshBvh {
     bvh: Bvh,
@@ -171,6 +232,15 @@ impl MeshBvh {
     pub fn bounds(&self) -> (Vec3, Vec3) {
         self.bvh.nodes.first().map_or((Vec3::ZERO, Vec3::ZERO), |n| (n.min, n.max))
     }
+    pub fn triangles(&self) -> &[[Vec3; 3]] {
+        &self.tris
+    }
+    /// The place of the surface that is nearest to another place, and its face.
+    pub fn nearest(&self, to: Vec3) -> Option<(Vec3, u32)> {
+        let on = |i: u32| nearest_on_triangle(to, &self.tris[i as usize]);
+        let (i, _) = self.bvh.nearest(to, |i| on(i).distance_squared(to))?;
+        Some((on(i), self.face[i as usize]))
+    }
     pub fn raycast(&self, o: Vec3, d: Vec3, tmax: f32) -> Option<Hit> {
         let tris = &self.tris;
         self.bvh.closest(o, d, tmax, |p, tm| tri_hit(&tris[p as usize], o, d).filter(|t| *t < tm)).map(|(p, t)| {
@@ -178,6 +248,44 @@ impl MeshBvh {
             Hit { t, face: self.face[p as usize], normal: (tr[1] - tr[0]).cross(tr[2] - tr[0]).normalize_or_zero() }
         })
     }
+}
+/// The place on a triangle that is nearest to another place.
+pub fn nearest_on_triangle(p: Vec3, &[a, b, c]: &[Vec3; 3]) -> Vec3 {
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return a;
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return b;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return a + ab * (d1 / (d1 - d3).max(1e-20));
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return c;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return a + ac * (d2 / (d2 - d6).max(1e-20));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)).max(1e-20));
+    }
+    let denom = 1.0 / (va + vb + vc).max(1e-20);
+    a + ab * (vb * denom) + ac * (vc * denom)
+}
+/// How much each corner of a triangle counts at a place on it.
+pub fn corner_shares([a, b, c]: &[Vec3; 3], at: Vec3) -> Vec3 {
+    let whole = (*b - *a).cross(*c - *a);
+    let part = |a: &Vec3, b: &Vec3| (*a - at).cross(*b - at).dot(whole) / whole.length_squared();
+    Vec3::new(part(b, c), part(c, a), part(a, b))
 }
 /// How far along the ray it meets the triangle, in front of its start.
 pub fn tri_hit(t: &[Vec3; 3], o: Vec3, d: Vec3) -> Option<f32> {

@@ -52,6 +52,14 @@ impl Mesh {
         let parts: Vec<(u32, f32)> = parts.filter(|(share, _)| *share != 0.0).map(|(share, c)| (c as u32, share)).collect();
         if let [(only, _)] = parts.as_slice() { Origin::Same(*only) } else { Origin::Mix(parts) }
     }
+    /// The same for the values on points, of which a face's points have their share.
+    pub fn point_at(&self, face: u32, at: Vec3) -> Origin {
+        match self.corner_at(face, at) {
+            Origin::Same(c) => Origin::like(self.corner_point(c)),
+            Origin::Mix(parts) => Origin::Mix(parts.into_iter().map(|(c, share)| (self.corner_point(c), share)).collect()),
+            Origin::New => Origin::New,
+        }
+    }
 }
 
 #[cfg(test)]
