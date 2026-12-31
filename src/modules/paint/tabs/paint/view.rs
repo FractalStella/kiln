@@ -5,6 +5,8 @@ use super::*;
 const HAD_AREA: f32 = 1.0;
 /// The least change of the canvas area's size that counts as a resize.
 const AREA_CHANGED: f32 = 0.5;
+/// How far the view zooms out and in: screen points for one pixel of the canvas.
+pub(super) const ZOOMS: [f32; 2] = [0.02, 128.0];
 
 impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
@@ -15,7 +17,7 @@ impl Paint {
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.view.canvas_rect;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
+        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(ZOOMS[0]);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.view.pan = vec2((r.width() - w * self.view.zoom) / 2.0, (r.height() - h * self.view.zoom) / 2.0);
         self.view.fit_state = Some((self.view.pan, self.view.zoom));
@@ -112,7 +114,7 @@ impl Paint {
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
     /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.
     pub(super) fn zoom_at(&mut self, p: Pos2, f: f32) {
-        let nz = (self.view.zoom * f).clamp(0.02, 128.0);
+        let nz = (self.view.zoom * f).clamp(ZOOMS[0], ZOOMS[1]);
         let o = self.view.canvas_rect.min + self.view.pan + self.board_offset();
         let t = (self.turn(p - o - self.half_page(), -self.view.rot) + self.half_page()) / self.view.zoom;
         self.view.zoom = nz;

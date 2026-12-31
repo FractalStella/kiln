@@ -27,6 +27,9 @@ fn heading_font(ui: &Ui) -> FontId {
     FontId::new(egui::TextStyle::Body.resolve(ui.style()).size, semibold())
 }
 
+/// How much of a heading `Fold::head_with` gives to what stands at its end: a button of a few words in a menu's heading.
+const HEAD_END_PART: f32 = 0.6;
+
 /// The room for a heading. A menu's available width is the whole screen: a full-width heading would stretch it.
 fn heading_width(ui: &Ui) -> f32 {
     if is_in_menu(ui) { ui.available_width().min(MENU_SECTION_MAX_W) } else { ui.available_width() }
@@ -137,7 +140,8 @@ impl<'a> Fold<'a> {
         self.plain = true;
         self
     }
-    /// Scrolls what a click opened into view, for a fold near the foot of a long page.
+    /// Scrolls what a click opened into view, for a fold near the foot of a long page. With only the heading (`head`,
+    /// `head_with`), the heading goes to the top.
     pub fn reveal(mut self) -> Self {
         self.reveal = true;
         self
@@ -213,7 +217,24 @@ impl<'a> Fold<'a> {
 
     /// Only the heading. True while it is open: the caller draws the body.
     pub fn head(self, ui: &mut Ui) -> bool {
-        self.header(ui).0.is_open()
+        self.only_header(ui).0
+    }
+
+    fn only_header(self, ui: &mut Ui) -> (bool, Response) {
+        let reveal = self.reveal;
+        let (state, resp) = self.header(ui);
+        if reveal && resp.clicked() && state.is_open() {
+            resp.scroll_to_me(Some(Align::TOP));
+        }
+        (state.is_open(), resp)
+    }
+
+    /// `head` with what `add` draws, from the right, over the end of the heading. The title keeps the rest.
+    pub fn head_with(self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> bool {
+        let width = heading_width(ui) * HEAD_END_PART;
+        let (open, resp) = self.room_right(width).only_header(ui);
+        add(&mut heading_end(ui, resp.rect, width));
+        open
     }
 
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> FoldResponse<R> {
@@ -247,6 +268,12 @@ impl<'a> Fold<'a> {
         }
         FoldResponse { header_response, body_returned: body.map(|b| b.inner) }
     }
+}
+
+/// The last `width` of a heading, to draw buttons over it from the right (`Fold::room_right`).
+pub fn heading_end(ui: &mut Ui, heading: Rect, width: f32) -> Ui {
+    let end = Rect::from_min_max(pos2(heading.right() - width, heading.top()), heading.max);
+    ui.new_child(egui::UiBuilder::new().max_rect(end).layout(Layout::right_to_left(Align::Center)))
 }
 
 /// `Fold::head` in one call: `if kit::fold(ui, "bones", "Bones", true) { ... }`.

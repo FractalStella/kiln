@@ -222,7 +222,11 @@ pub fn shown_value(ui: &mut Ui, text: &str, differs: bool) -> Response {
         .fill(HOVER)
         .corner_radius(size::GAP_S)
         .inner_margin(egui::Margin::symmetric(size::GAP_M as i8, SPACE_XS as i8))
-        .show(ui, |ui| ui.add(egui::Label::new(RichText::new(text).monospace().color(ink))))
+        .show(ui, |ui| {
+            // As tall as the controls beside it.
+            ui.set_min_height(ui.spacing().interact_size.y - 2.0 * SPACE_XS);
+            ui.add(egui::Label::new(RichText::new(text).monospace().color(ink)))
+        })
         .response
 }
 

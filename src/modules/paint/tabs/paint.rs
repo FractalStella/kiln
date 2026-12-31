@@ -301,6 +301,10 @@ enum ResizeMode {
 enum Dialog {
     /// Paint's own settings (`settings_page`).
     Settings,
+    /// The current canvas's name, size and timelapse (`canvas_settings`). `name` is the text typed for that canvas.
+    CanvasSettings {
+        name: Option<(u32, String)>,
+    },
     /// Make a palette from the canvas's colours.
     Extract,
     New(Box<new_texture::Form>),
@@ -642,12 +646,12 @@ impl Tab for Paint {
         self.xform_check(doc.as_mut());
         // Only the key itself means the layer or the node: from the palette or Quick access the action erases, wherever the pointer is.
         // The same for Ctrl+G, which groups layers over the Layers panel.
-        let delete = layer_panel::pressed(&ctx, egui::Key::Delete);
+        let delete = crate::ui::key_list::went_down(&ctx, egui::Key::Delete);
         let group = crate::ui::keymap::keys(actions::TAB, &actions::GROUP_NODES);
         if !delete {
             self.joined.under_pointer = None;
         }
-        if !delete && !group.is_some_and(|k| layer_panel::pressed(&ctx, k.logical_key)) {
+        if !delete && !group.is_some_and(|k| crate::ui::key_list::went_down(&ctx, k.logical_key)) {
             self.layer_list.under_pointer = false;
         }
         self.run_queued(doc.as_mut());

@@ -407,7 +407,7 @@ impl Paint {
         // Board pixels to a unit of a node.
         let per = self.free_width() / WIDTH;
         let fits = (area.width() / all.width()).min(area.height() / all.height()).min(LARGEST / per);
-        self.view.zoom = if large { fits.max(WORKS_FROM / per) } else { fits.max(0.02) };
+        self.view.zoom = if large { fits.max(WORKS_FROM / per) } else { fits.max(super::view::ZOOMS[0]) };
         if let Some(shown) = self.seen_bounds() {
             let mut to = area.center() - shown.size() * 0.5;
             to = to.max(area.min);

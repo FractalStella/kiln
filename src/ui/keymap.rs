@@ -156,9 +156,14 @@ pub fn tooltip(tab: &str, action: &Action) -> String {
 
 /// A menu label with the keys after two spaces ("Transform  Ctrl+T"), drawn as key caps by the kit.
 pub fn menu_label(tab: &str, action: &Action) -> String {
+    menu_label_as(tab, action, action.label)
+}
+
+/// `menu_label` for a row that calls the action something else ("Rename 3 layers").
+pub fn menu_label_as(tab: &str, action: &Action, words: &str) -> String {
     match keys_label(tab, action) {
-        Some(k) => format!("{}  {k}", action.label),
-        None => action.label.to_string(),
+        Some(k) => format!("{words}  {k}"),
+        None => words.to_string(),
     }
 }
 

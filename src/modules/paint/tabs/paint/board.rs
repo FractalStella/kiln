@@ -294,7 +294,7 @@ impl Paint {
         self.view.zoom = 1.0;
         let Some(all) = self.seen_bounds() else { return };
         let area = self.view.canvas_rect.size() - vec2(80.0, 80.0 + HEAD);
-        let z = (area.x / all.width()).min(area.y / all.height()).max(0.02);
+        let z = (area.x / all.width()).min(area.y / all.height()).max(super::view::ZOOMS[0]);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         if let Some(all) = self.seen_bounds() {
             self.view.pan += self.view.canvas_rect.center() + vec2(0.0, HEAD / 2.0) - all.center();

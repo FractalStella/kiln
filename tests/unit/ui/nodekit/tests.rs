@@ -162,3 +162,15 @@ fn an_empty_group_goes_inside_another_and_out_again() {
     ungroup(&mut groups, k);
     assert_eq!(groups[0].members, [1, 2], "its slot goes with it");
 }
+
+#[test]
+fn a_new_group_never_takes_the_name_of_another() {
+    let mut groups = vec![];
+    for n in 1..=3 {
+        group(&mut groups, &[n].into());
+    }
+    groups.remove(0);
+    group(&mut groups, &[4].into());
+    let names: std::collections::BTreeSet<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names.len(), groups.len(), "{names:?}");
+}

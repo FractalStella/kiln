@@ -784,8 +784,7 @@ impl Paint {
             (0, _) => pl(format!("Group {many} node(s)")),
             _ => format!("Group {both} picked"),
         };
-        let keys = actions::keys(&actions::GROUP_NODES);
-        if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
+        if menu::item(ui, "group", &actions::menu_label_as(&actions::GROUP_NODES, &grouped)).clicked() {
             self.take_node(node.id, false);
             self.group_picked();
             ui.close();

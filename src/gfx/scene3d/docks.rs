@@ -333,8 +333,7 @@ pub(super) fn grid_label(grid: f32) -> String {
 }
 
 fn trim_number(v: f32) -> String {
-    let s = format!("{v:.3}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+    crate::util::text::short_number(v, 3)
 }
 
 /// The panels' bodies, with what they work on.
