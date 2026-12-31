@@ -19,7 +19,7 @@ enum Screen {
     After(&'static str, &'static str),
 }
 /// Large parts of a tab that its example does not open: the tab, the actions that do, and the name of the picture.
-const AREAS: [(&str, &str, &str); 3] = [
+const AREAS: [(&str, &str, &str); 4] = [
     ("modelling", "uv_area", "modelling_uv"),
     ("modelling", "texture_area", "modelling_texture"),
     ("modelling", "texture_area paint_text", "modelling_text"),

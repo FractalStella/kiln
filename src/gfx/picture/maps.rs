@@ -98,7 +98,7 @@ impl Painting {
     /// Every map's own pictures, to save them: the map, the layer's number and its pixels.
     pub fn pictures(&self) -> impl Iterator<Item = (Map, u32, &PixBuf)> {
         let layers = self.stack.list.iter().map(|l| (l.uid, self.owner(l.uid)));
-        layers.flat_map(|(uid, owner)| Map::ALL.into_iter().filter_map(move |m| Some((m, uid, self.maps.get(&(m, owner))?))))
+        layers.flat_map(move |(uid, owner)| Map::ALL.into_iter().filter_map(move |m| Some((m, uid, self.maps.get(&(m, owner))?))))
     }
     /// Puts back a saved picture of a map; one of another size is left out.
     pub fn put_picture(&mut self, map: Map, uid: u32, buf: PixBuf) {

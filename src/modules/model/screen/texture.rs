@@ -29,7 +29,6 @@ use eframe::egui::{self, Color32, Event, PointerButton, Pos2, Rect, Sense, Strok
 use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
 use std::{
-    collections::HashMap,
     ops::RangeInclusive,
     sync::{Arc, OnceLock},
 };
