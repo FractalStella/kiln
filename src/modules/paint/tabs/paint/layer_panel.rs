@@ -1,4 +1,4 @@
-use super::actions::{MERGE_DOWN, with_keys};
+use super::actions::{MERGE_DOWN, NEW_LAYER, with_keys};
 use super::adjust::{Kind, Params};
 use super::wires::Origin;
 use super::{Doc, Paint, lasso, layers};
@@ -669,7 +669,7 @@ impl Paint {
                 None => with_keys("Merge down into the layer below", &MERGE_DOWN),
             };
             let buttons: [(Act, bool, &str, String); 4] = [
-                (Act::Add, true, "plus", "New layer".into()),
+                (Act::Add, true, "plus", with_keys("New layer", &NEW_LAYER)),
                 (Act::AddFolder, true, "folder", "New folder".into()),
                 (Act::Duplicate, true, "duplicate", format!("Duplicate this {what}")),
                 (Act::Merge, merge.is_none(), "merge", merge_tip),

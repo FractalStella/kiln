@@ -1,8 +1,7 @@
 //! Rename several layers at once (QA-0301): a name pattern and find and replace over the picked layers, each shown
 //! with its preview on a white, grey or black backdrop. A name typed in a row beats the pattern.
 use super::super::{Dialog, Doc, Paint};
-use super::PREVIEW;
-use crate::theme::{kit, size};
+use crate::theme::kit;
 use crate::ui::dialog::{self, Answer};
 use eframe::egui;
 
@@ -15,15 +14,9 @@ pub(in super::super) enum Backdrop {
     Black,
 }
 
-impl Backdrop {
-    fn colour(self) -> egui::Color32 {
-        egui::Color32::from_gray(match self {
-            Backdrop::White => 255, // not a role: picture backdrop
-            Backdrop::Grey => 128,
-            Backdrop::Black => 0,
-        })
-    }
-}
+/// White, grey and black, in the order of `Backdrop`.
+// not a role: picture
+const GROUNDS: [egui::Color32; 3] = [egui::Color32::from_gray(255), egui::Color32::from_gray(128), egui::Color32::from_gray(0)];
 
 /// The window while it is open.
 pub(in super::super) struct Form {
@@ -100,10 +93,10 @@ impl Paint {
                 .on_hover_text("The new name for every layer: # is its number, * its old name. Empty keeps the names");
         });
         kit::form_row(ui, "Find", "", |ui| {
-            ui.add(kit::TextEdit::singleline(&mut form.find).desired_width(ui.available_width()));
+            ui.add(kit::TextEdit::singleline(&mut form.find).hint_text("Layer").desired_width(ui.available_width()));
         });
         kit::form_row(ui, "Replace with", "", |ui| {
-            ui.add(kit::TextEdit::singleline(&mut form.replace).desired_width(ui.available_width()));
+            ui.add(kit::TextEdit::singleline(&mut form.replace).hint_text("Arm").desired_width(ui.available_width()));
         });
         kit::form_row(ui, "Preview on", "", |ui| {
             let choices = [
@@ -120,26 +113,27 @@ impl Paint {
             for (i, (uid, old, typed)) in form.rows.iter_mut().enumerate() {
                 let Some(k) = d.stack.list.iter().position(|l| l.uid == *uid) else { continue };
                 ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(egui::vec2(size::ROW_TALL, size::ROW_TALL), egui::Sense::hover());
                     let l = &d.stack.list[k];
-                    if l.folder || l.correction.is_some() {
+                    let flat = l.folder || l.correction.is_some();
+                    let pixels = if k == d.stack.active && !d.stack.editing_mask() { Some(&d.buf) } else { l.buf.as_ref() };
+                    let version = pixels.map_or(0, |b| b.version);
+                    let texture = if flat { None } else { self.layer_preview(&ctx, d, k, *uid, version) };
+                    let ground = GROUNDS[self.layer_list.rename_backdrop as usize];
+                    let shown = texture.as_ref().map(|t| (t.id(), t.size_vec2()));
+                    let (rect, _) = crate::ui::tree_list::picture_on(ui, shown, Some(ground));
+                    if flat {
                         crate::theme::glyph(ui.painter(), l.kind().icon(), rect.center(), l.kind().colour());
-                    } else {
-                        ui.painter().rect_filled(rect, 2.0, self.layer_list.rename_backdrop.colour());
-                        let pixels = if k == d.stack.active && !d.stack.editing_mask() { Some(&d.buf) } else { l.buf.as_ref() };
-                        let version = pixels.map_or(0, |b| b.version);
-                        if let Some(t) = self.layer_preview(&ctx, d, k, *uid, version) {
-                            let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
-                            let at = egui::Rect::from_center_size(rect.center(), fit);
-                            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                            ui.painter().image(t.id(), at, uv, crate::theme::NO_TINT);
-                        }
                     }
                     let mut name = typed.clone().unwrap_or_else(|| new_name(old, count - i, &form.pattern, &form.find, &form.replace));
                     let width = ui.available_width();
                     let field = ui.add(kit::TextEdit::singleline(&mut name).desired_width(width));
-                    if field.on_hover_text(format!("Was: {old}")).changed() {
+                    let field = field.on_hover_text(format!("Was: {old}"));
+                    if field.changed() {
                         *typed = Some(name);
+                    }
+                    // A row left empty follows the pattern again.
+                    if field.lost_focus() && typed.as_ref().is_some_and(|t| t.trim().is_empty()) {
+                        *typed = None;
                     }
                 });
             }

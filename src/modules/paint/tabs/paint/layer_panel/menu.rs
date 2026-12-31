@@ -155,7 +155,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         }
         item(ui, true, "", "folder", &format!("{}   {}", for_picks("Group", f.picks, what), keys(&GROUP_NODES)), Menu::Group);
         if folder {
-            item(ui, true, "", "layers", &format!("Ungroup folder   {}", keys(&UNGROUP)), Menu::Ungroup);
+            item(ui, true, "", "ungroup", &format!("Ungroup folder   {}", keys(&UNGROUP)), Menu::Ungroup);
         }
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
         let rename = if f.picks > 1 { for_picks("Rename", f.picks, what) } else { "Rename".into() };
@@ -230,6 +230,15 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
     }
 }
 
+/// Clips the layers `uids` to the ones below, or unclips them when every one already is. Ruler layers stay as they are.
+fn clip_layers(d: &mut Doc, uids: &[u32]) {
+    let takes = |l: &layers::Layer| uids.contains(&l.uid) && l.kind() != layers::LayerKind::Rulers;
+    let on = d.stack.list.iter().any(|l| takes(l) && !l.clipped);
+    for l in d.stack.list.iter_mut().filter(|l| takes(l)) {
+        l.clipped = on;
+    }
+}
+
 impl Paint {
     /// The menu bar's Layer menu: the current layer's own menu (the same entries as its right-click menu).
     pub(in super::super) fn layer_bar_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
@@ -285,12 +294,7 @@ impl Paint {
             d.stack.add(&mut d.buf, None, None);
         } else {
             let picked = if picked.is_empty() { vec![uid] } else { picked };
-            // All one way: unclip only when every one of them is clipped.
-            let on = d.stack.list.iter().any(|l| picked.contains(&l.uid) && !l.clipped);
-            let rulers = layers::LayerKind::Rulers;
-            for l in d.stack.list.iter_mut().filter(|l| picked.contains(&l.uid)) {
-                l.clipped = on && l.kind() != rulers;
-            }
+            clip_layers(d, &picked);
         }
         Self::touch_all(d);
     }
@@ -399,7 +403,7 @@ impl Paint {
             Menu::Ungroup => {
                 d.stack.ungroup(&mut d.buf, &picked);
             }
-            Menu::Clip => d.stack.list[k].clipped = !d.stack.list[k].clipped,
+            Menu::Clip => clip_layers(d, &picked),
             Menu::Lock => d.stack.list[k].lock_pixels = !d.stack.list[k].lock_pixels,
             Menu::Isolate => d.stack.list[k].isolated = !d.stack.list[k].isolated,
             Menu::SelectPixels => {

@@ -609,8 +609,6 @@ impl Tab for Paint {
         self.shell_bar_end(ui, cx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        // Not while a pinned brush waits for keys: F2 is then one of them.
-        let rename = self.brushes.pin_recording.is_none() && crate::theme::rename_key(ui.ctx());
         let ctx = ui.ctx().clone();
         // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
         crate::theme::chrome_scale(ui.style_mut());
@@ -626,10 +624,6 @@ impl Tab for Paint {
         let mut doc = self.sync(cx);
         if let Some(id) = self.canvases.cur {
             self.canvases.used.insert(id, crate::util::time::unix_now());
-        }
-        if rename && let Some(d) = &doc {
-            self.show_panel("layers");
-            layer_panel::rename_layer(&ctx, d.stack.list[d.stack.active].uid);
         }
         self.sym_load(doc.as_ref());
         self.pick.doc_open = doc.as_ref().map(|d| d.id);

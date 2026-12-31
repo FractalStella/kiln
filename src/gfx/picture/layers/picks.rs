@@ -73,7 +73,10 @@ impl Stack {
                 // The top of what is in it, else the layer beside it.
                 self.switch(live, if f > 0 { f - 1 } else { f + 1 });
             }
-            let up = self.list.remove(f).parent;
+            let folder = self.list.remove(f);
+            let up = folder.parent;
+            // Kept for Undo, like any layer that leaves the list.
+            self.limbo.push(folder);
             if self.active > f {
                 self.active -= 1;
             }

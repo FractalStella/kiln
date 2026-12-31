@@ -329,6 +329,10 @@ impl Paint {
                 }
                 continue;
             }
+            // While a pinned brush waits for keys, F2 is one of them.
+            if id == RENAME_LAYER.id && self.brushes.pin_recording.is_some() {
+                continue;
+            }
             if [NEW_LAYER.id, RENAME_LAYER.id, CLIP_LAYER.id].contains(&id) {
                 if let Some(d) = doc.as_deref_mut() {
                     self.layer_key(d, id);
