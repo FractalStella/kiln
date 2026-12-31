@@ -264,6 +264,27 @@ fn joining_undoes_as_one_step_and_a_file_keeps_it() {
     assert_eq!(b.paint().joined.links.chain(one), [one, two]);
 }
 
+#[test]
+fn a_canvas_made_from_another_goes_on_with_its_name() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, _] = b.ids();
+    let (paint, shared) = b.h.state_mut();
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    let mut made = |from: u32, role: Role| {
+        paint.add_page(&mut cx, from, Way::Out, role, None);
+        let new = paint.canvases.cur.unwrap();
+        (new, cx.shared.texture(new).unwrap().name.clone())
+    };
+    let (second, name) = made(one, Role::Page);
+    assert_eq!(name, "a 2");
+    assert_eq!(made(second, Role::Double).1, "a 3");
+    let (cover, name) = made(second, Role::Cover);
+    assert_eq!(name, "a cover");
+    assert_eq!(made(cover, Role::Page).1, "a 4", "a page after the cover is one of the pages");
+    assert_eq!(made(one, Role::BackCover).1, "a back cover");
+}
+
 /// Every letter of a note would else be a step, and push the canvas's strokes out of its history.
 #[test]
 fn a_note_is_one_undo_step_however_long() {

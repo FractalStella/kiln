@@ -775,6 +775,24 @@ impl Paint {
         self.select_tex(id);
     }
 
+    /// The name of a canvas made from canvas `from`: the next number of its name, or for a cover the name with that.
+    fn name_after(&self, cx: &TabCtx, from: u32, role: Role) -> String {
+        use crate::util::text::{next_name, numbered_name, unnumbered};
+        let ending = |role: Role| match role {
+            Role::Page | Role::Double => None,
+            Role::Cover => Some(" cover"),
+            Role::BackCover => Some(" back cover"),
+        };
+        let taken = |n: &str| cx.shared.textures.iter().any(|t| t.name == n);
+        let own = cx.shared.texture(from).map_or("Canvas", |t| t.name.as_str());
+        // The page after "Sketch cover" is one of "Sketch".
+        let name = ending(self.joined.links.role(from)).and_then(|e| unnumbered(own).strip_suffix(e)).unwrap_or(own);
+        match ending(role) {
+            Some(e) => numbered_name(&format!("{}{e}", unnumbered(name)), " ", taken),
+            None => next_name(name, taken),
+        }
+    }
+
     fn add_page(&mut self, cx: &mut TabCtx, from: u32, way: Way, role: Role, place: Option<Pos2>) {
         let Some(t) = cx.shared.texture(from) else { return };
         let single = if self.joined.links.role(from) == Role::Double { t.w.div_ceil(2) } else { t.w };
@@ -784,14 +802,7 @@ impl Paint {
             self.status = format!("A double page would be {w} px wide, and this graphics card takes {most} at most");
             return;
         }
-        let base = match role {
-            Role::Page => "Page",
-            Role::Double => "Double page",
-            Role::Cover => "Cover",
-            Role::BackCover => "Back cover",
-        };
-        let taken = |n: &str| cx.shared.textures.iter().any(|t| t.name == n);
-        let name = crate::util::text::numbered_name(base, " ", taken);
+        let name = self.name_after(cx, from, role);
         let chain = self.joined.links.chain(from);
         let (beside, way) = match role {
             Role::Cover => (chain[0], Way::In),
@@ -833,7 +844,7 @@ impl Paint {
             return;
         }
         let tags = cx.shared.texture(like).map(|t| t.tags);
-        let name = crate::util::text::numbered_name("Canvas", " ", |n| cx.shared.textures.iter().any(|t| t.name == n));
+        let name = self.name_after(cx, like, Role::Page);
         let fill = if held.way.goes_out() { u8::MAX } else { 0 };
         let id = cx.shared.add_texture(&name, w, h, vec![fill; w as usize * h as usize * 4]);
         if let Some(tags) = tags {

@@ -59,6 +59,18 @@ fn a_taken_name_gets_the_first_free_number() {
 }
 
 #[test]
+fn the_next_name_goes_on_with_the_number_a_name_ends_in() {
+    let next = |name: &str| next_name(name, |n| n == "Hero 2");
+    assert_eq!(next("Hero"), "Hero 3");
+    assert_eq!(next("Page 4"), "Page 5");
+    assert_eq!(next("page_09"), "page_10");
+    assert_eq!(next("hero_run"), "hero_run_2");
+    assert_eq!(next("icon 32x32"), "icon 32x32 2");
+    assert_eq!(next("7"), "7 2");
+    assert_eq!((unnumbered("Page 4"), unnumbered("32x32")), ("Page", "32x32"));
+}
+
+#[test]
 fn fuzzy_prefers_tight_matches_and_rejects_missing_letters() {
     assert!(fuzzy_score("d01", "Day01.cs").is_some());
     assert!(fuzzy_score("xyz", "Day01.cs").is_none());
