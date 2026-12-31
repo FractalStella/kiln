@@ -323,8 +323,7 @@ impl Paint {
                 self.remove_nodes(&[node].into());
                 continue;
             }
-            // In a group the canvas is out of sight.
-            if !self.board.inside.is_empty() && on_pixels(id) {
+            if self.board.bare && on_pixels(id) {
                 self.status = super::inside::OUT_FIRST.into();
                 continue;
             }

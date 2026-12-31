@@ -47,8 +47,9 @@ fn zoomed_in(board: bool) -> Paint {
         paint.canvases.cur = Some(1);
         for (id, at) in [(1, [300, 200]), (2, [1400, 200])] {
             paint.board.board_pos.insert(id, at);
-            paint.board.board_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(1000.0, 500.0))));
+            paint.board.all_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(1000.0, 500.0))));
         }
+        paint.see_canvases();
     }
     paint
 }

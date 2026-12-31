@@ -366,20 +366,28 @@ impl Paint {
         [false, true].map(|right| self.joined.dots.iter().any(|d| d.port && (d.out.x < 0.0) == right))
     }
 
+    /// The dot that `arrow` leaves `from`, or the one it goes into, wherever that is.
+    pub(super) fn end_of(&self, arrow: &Arrow, from: bool) -> Option<Spot> {
+        let carries = self.joined.links.carries(arrow)?;
+        Some(match from {
+            true => Spot::new(arrow.from, arrow.leaves(), arrow.out, carries),
+            false => Spot { wire: Some(*arrow), ..Spot::new(arrow.to, Way::In, arrow.into, carries) },
+        })
+    }
+
     /// The other ends of the wires that go into the group one is in or out of it: what comes in at the left of its nodes,
     /// what goes out at the right, each beside the dot it is joined to.
     fn place_ports(&self, dots: &mut Vec<Placed>) {
-        let Some(all) = self.inside_bounds() else { return };
-        let inner = |end: End| matches!(end, End::Node(id) if self.in_sight(id));
+        let Some(all) = self.seen_bounds() else { return };
+        let inner = |end: End| self.in_sight(end.member());
         for goes_out in [true, false] {
             let mut ports: Vec<Placed> = vec![];
             for a in self.joined.links.arrows.iter().filter(|a| (inner(a.to), inner(a.from)) == (goes_out, !goes_out)) {
-                let Some(carries) = self.joined.links.carries(a) else { continue };
-                let (spot, joined) = if goes_out {
-                    (Spot::new(a.from, a.leaves(), a.out, carries), dots.iter().find(|d| d.wire == Some(*a)))
+                let Some(spot) = self.end_of(a, goes_out) else { continue };
+                let joined = if goes_out {
+                    dots.iter().find(|d| d.wire == Some(*a))
                 } else {
-                    let from = dots.iter().find(|d| d.end == a.from && d.way == a.leaves() && d.dot == a.out);
-                    (Spot { wire: Some(*a), ..Spot::new(a.to, Way::In, a.into, carries) }, from)
+                    dots.iter().find(|d| d.end == a.from && d.way == a.leaves() && d.dot == a.out)
                 };
                 let Some(joined) = joined.filter(|_| ports.iter().all(|p| p.spot != spot)) else { continue };
                 let right = goes_out == self.view.flip_view;

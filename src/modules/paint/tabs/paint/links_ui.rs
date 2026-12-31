@@ -701,7 +701,7 @@ impl Paint {
     }
 
     pub(super) fn board_rect(&self, id: u32) -> Option<ERect> {
-        self.board.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
+        self.board.all_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
     }
 
     /// Puts the node of `offer` on the board at `at`, `width` wide; a note is opened for writing.
@@ -728,9 +728,9 @@ impl Paint {
     /// Where what is made from the dot of `from` stands and how wide its nodes are: at `place`, or from a click under its
     /// canvas, after the nodes that are there. `shape` is how wide and high it is, in widths of a node.
     fn spot(&self, from: End, place: Option<Pos2>, shape: egui::Vec2) -> Option<(Pos2, f32)> {
-        let outside = !self.board.inside.is_empty() && !matches!(from, End::Node(id) if self.in_sight(id));
+        let outside = !self.in_sight(from.member());
         let beside = match from {
-            _ if outside => self.inside_board_rect(),
+            _ if outside => self.seen_board_rect(),
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
         }?;

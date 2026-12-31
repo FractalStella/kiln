@@ -19,6 +19,16 @@ pub enum End {
     Node(u32),
 }
 
+impl End {
+    /// What it is called among the members of a group.
+    pub fn member(self) -> u32 {
+        match self {
+            End::Canvas(id) => id | CANVAS,
+            End::Node(id) => id,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Arrow {
     pub from: End,

@@ -627,6 +627,7 @@ impl Tab for Paint {
             return;
         }
         self.board_pick(ui);
+        self.follow_canvas();
         self.copy_for_autosave(cx);
         let mut doc = self.sync(cx);
         if let Some(id) = self.canvases.cur {
@@ -696,8 +697,7 @@ impl Tab for Paint {
                 .resizable(false)
                 .frame(crate::theme::flush_dock())
                 .show(ui, |ui| {
-                    let out = self.board.inside.is_empty();
-                    crate::theme::enabled_group(ui, out, inside::OUT_FIRST, |ui| self.tool_column(ui));
+                    crate::theme::enabled_group(ui, !self.board.bare, inside::OUT_FIRST, |ui| self.tool_column(ui));
                 });
         }
         // The docks stay with no canvas open: Colour and Brushes still work, the others say how to get a canvas.
@@ -707,13 +707,7 @@ impl Tab for Paint {
             .show(ui, |ui| {
                 let tags = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map(|t| t.tags);
                 self.view.dpi = tags.unwrap_or_default().dpi;
-                if self.is_inside(doc.is_some()) {
-                    self.inside_ui(ui, cx, &mut doc);
-                    return None;
-                }
-                let empty = self.canvas_ui(ui, &mut doc);
-                self.board_ui(ui, cx);
-                empty
+                self.board_room(ui, cx, &mut doc)
             })
             .inner;
         match empty {

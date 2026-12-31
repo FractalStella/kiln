@@ -51,16 +51,16 @@ impl Paint {
         }
         let mut copied = false;
         let mut pasted = false;
-        let inside = !self.board.inside.is_empty();
+        let bare = self.board.bare;
         for e in &events {
-            // In a group the canvas is out of sight, and only Undo and Redo are left of its keys.
+            // With no canvas in sight only Undo and Redo are left of its keys.
             let undoes = match e {
                 egui::Event::Key { key: egui::Key::Z | egui::Key::Y, modifiers, .. } => modifiers.command,
                 egui::Event::Key { key: egui::Key::ArrowLeft, modifiers, .. } => modifiers.alt,
                 egui::Event::Key { key: egui::Key::BrowserBack | egui::Key::BrowserForward, .. } => true,
                 _ => false,
             };
-            if inside && !undoes {
+            if bare && !undoes {
                 if matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)) {
                     self.status = super::inside::OUT_FIRST.into();
                 }
@@ -138,6 +138,7 @@ impl Paint {
                                 self.clear_sel(doc);
                             }
                         }
+                        K::Escape if self.pick.sel.is_none() => self.board.esc_leaves = true,
                         K::Escape => self.deselect(),
                         _ => {}
                     }
