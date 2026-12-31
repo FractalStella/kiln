@@ -117,3 +117,9 @@ pub(super) fn inscribed(half: egui::Vec2, rot: f32) -> egui::Vec2 {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/view/tests.rs"]
 mod tests;
+
+/// A view's turn in whole degrees as it is shown: -179 to 180, 0 upright, clockwise positive.
+pub(super) fn shown_degrees(rot: f32) -> f32 {
+    let d = rot.to_degrees().round().rem_euclid(360.0);
+    if d > 180.0 { d - 360.0 } else { d }
+}

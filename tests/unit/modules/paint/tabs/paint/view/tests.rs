@@ -140,3 +140,11 @@ fn fit_allows_for_a_turned_and_flipped_board() {
     let (a, b) = (paint.board_turned_centre(1).unwrap(), paint.board_turned_centre(2).unwrap());
     assert!(((a.x + b.x) * 0.5 - area.center().x).abs() < 1.0, "the pair is in the middle: {a:?} and {b:?}");
 }
+
+#[test]
+fn a_view_turned_left_shows_a_negative_angle() {
+    assert_eq!(shown_degrees(0.0), 0.0);
+    assert_eq!(shown_degrees(330.0_f32.to_radians()), -30.0);
+    assert_eq!(shown_degrees(std::f32::consts::PI), 180.0);
+    assert_eq!(shown_degrees(-std::f32::consts::PI), 180.0);
+}

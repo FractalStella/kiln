@@ -76,14 +76,12 @@ impl Paint {
             let factor = (pct / 100.0) / self.view.zoom;
             self.zoom_at(r.center(), factor);
         }
-        // -180 to 180, so upright sits in the middle of the bar.
-        let mut deg = self.view.rot.to_degrees();
-        if deg > 180.0 {
-            deg -= 360.0;
-        }
+        // -179 to 180 (half a turn is one value), so upright sits in the middle of the bar.
+        let mut deg = super::view::shown_degrees(self.view.rot);
         let before = deg;
-        ui.add(crate::theme::BarSlider::new(&mut deg, -180.0..=180.0, "Rotate").icon("rotate", crate::theme::GROUP_4).suffix("°").in_row())
-            .on_hover_text("Turn the view about the middle of the canvas");
+        let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
+        ui.add(crate::theme::BarSlider::new(&mut deg, -179.0..=180.0, "Rotate").icon("rotate", crate::theme::GROUP_4).suffix("°").in_row())
+            .on_hover_text(format!("Turn the view about the middle of the canvas ({keys})"));
         if deg != before {
             self.turn_view_to(deg.to_radians());
         }
