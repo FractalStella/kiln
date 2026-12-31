@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::texgen::animenc::{self, Format};
+use rayon::prelude::*;
 
 /// The replay picture is never drawn wider than this in the dock.
 const REPLAY_SIDE: f32 = 360.0;
@@ -29,6 +30,8 @@ const NOTHING_RECORDED: &str = "Nothing recorded on this canvas yet: paint somet
 #[derive(Default)]
 pub struct Rec {
     pub on: bool,
+    /// Turned on by "Record every new canvas", not by hand: it alone does not keep an undrawn blank canvas.
+    pub auto: bool,
     pub w: u32,
     pub h: u32,
     pub frames: Vec<Arc<Vec<u8>>>,
@@ -49,6 +52,8 @@ struct Meta {
     h: u32,
     #[serde(default)]
     every: u32,
+    #[serde(default)]
+    auto: bool,
 }
 
 /// What the Replay window shows.
@@ -76,15 +81,19 @@ pub fn frame_size(cw: u32, ch: u32) -> (u32, u32) {
 pub fn fit(cw: u32, ch: u32, rgba: &[u8], fw: u32, fh: u32) -> Vec<u8> {
     let (cw, ch, fw, fh) = (cw.max(1) as usize, ch.max(1) as usize, fw.max(1) as usize, fh.max(1) as usize);
     let mut out = vec![0u8; fw * fh * 4];
+    if rgba.len() < cw * ch * 4 {
+        return out;
+    }
     let s = (fw as f32 / cw as f32).min(fh as f32 / ch as f32);
     let dw = ((cw as f32 * s).round() as usize).clamp(1, fw);
     let dh = ((ch as f32 * s).round() as usize).clamp(1, fh);
     let (ox, oy) = ((fw - dw) / 2, (fh - dh) / 2);
     let px = |x: usize, y: usize| -> [u8; 4] {
         let i = (y * cw + x) * 4;
-        rgba.get(i..i + 4).map_or([0; 4], |p| [p[0], p[1], p[2], p[3]])
+        [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
     };
-    for y in 0..dh {
+    // Rows in parallel: a big canvas is millions of pixels for every frame.
+    out.par_chunks_mut(fw * 4).skip(oy).take(dh).enumerate().for_each(|(y, row)| {
         let (y0, y1) = (y * ch / dh, ((y + 1) * ch / dh).max(y * ch / dh + 1).min(ch));
         for x in 0..dw {
             let (x0, x1) = (x * cw / dw, ((x + 1) * cw / dw).max(x * cw / dw + 1).min(cw));
@@ -105,10 +114,10 @@ pub fn fit(cw: u32, ch: u32, rgba: &[u8], fw: u32, fh: u32) -> Vec<u8> {
                 }
                 if a == 0 { [0; 4] } else { [(r / a) as u8, (g / a) as u8, (b / a) as u8, (a / n.max(1)) as u8] }
             };
-            let o = ((oy + y) * fw + ox + x) * 4;
-            out[o..o + 4].copy_from_slice(&c);
+            let o = (ox + x) * 4;
+            row[o..o + 4].copy_from_slice(&c);
         }
-    }
+    });
     out
 }
 
@@ -234,6 +243,13 @@ impl Paint {
         }
     }
 
+    /// Starts recording a canvas just made, when every new canvas is to be recorded.
+    pub(super) fn timelapse_new(&mut self, id: u32) {
+        if self.opts.record_new {
+            self.lapse.timelapse.insert(id, Rec { on: true, auto: true, ..Default::default() });
+        }
+    }
+
     /// Adds a frame to each recording canvas whose picture changed since its last frame.
     pub(super) fn timelapse_capture(&mut self, cx: &TabCtx) {
         for (id, rec) in &mut self.lapse.timelapse {
@@ -307,6 +323,7 @@ impl Paint {
             if crate::theme::btn_icon(ui, icon, label).on_hover_text("Adds a frame each time the picture changes").clicked() {
                 let rec = self.lapse.timelapse.entry(id).or_default();
                 rec.on = !rec.on;
+                rec.auto = false;
                 // `seen` unset: the next frame's `timelapse_capture` takes the picture as recording starts.
                 rec.seen = None;
                 rec.skipped = rec.every;
@@ -454,7 +471,7 @@ impl Paint {
             if !r.on && r.frames.is_empty() {
                 continue;
             }
-            let meta = Meta { on: r.on, w: r.w, h: r.h, every: r.every };
+            let meta = Meta { on: r.on, w: r.w, h: r.h, every: r.every, auto: r.auto };
             out.push((format!("timelapse/{id}.json"), Arc::new(serde_json::to_vec(&meta).unwrap_or_default())));
             for (k, f) in r.frames.iter().enumerate() {
                 out.push((format!("timelapse/{id}_{k}.png"), f.clone()));
@@ -472,7 +489,7 @@ impl Paint {
             };
             let Some(m) = crate::project::parse::<Meta>(bytes) else { continue };
             let frames = (0..).map_while(|k| e.get(&format!("timelapse/{id}_{k}.png")).cloned().map(Arc::new)).collect();
-            self.lapse.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, every: m.every, ..Default::default() });
+            self.lapse.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, every: m.every, auto: m.auto, ..Default::default() });
         }
     }
 

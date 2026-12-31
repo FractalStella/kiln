@@ -141,6 +141,7 @@ impl Paint {
         if blank {
             // As one from the New canvas window: it goes with its tab when nothing was drawn on it.
             self.canvases.fresh.insert(id);
+            self.timelapse_new(id);
             if place.is_none() {
                 // No page of the canvas it was asked from, so it moves none: the board gives it a free place.
                 self.select_tex(id);

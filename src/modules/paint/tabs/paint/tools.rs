@@ -409,6 +409,8 @@ pub struct Opts {
     pub paper_depth: f32,
     /// Compose the layers on the GPU for the canvas (falls back to the CPU when the GPU cannot draw them).
     pub gpu_drawing: bool,
+    /// Start a timelapse recording on every new canvas (QA-0302).
+    pub record_new: bool,
 }
 
 impl Opts {
@@ -463,6 +465,7 @@ impl Default for Opts {
     fn default() -> Self {
         Self {
             gpu_drawing: true,
+            record_new: false,
             smooth: true,
             arrow: false,
             clone_aligned: true,
