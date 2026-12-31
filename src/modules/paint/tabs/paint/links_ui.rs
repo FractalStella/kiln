@@ -92,11 +92,6 @@ pub(super) enum Want {
         role: Role,
         place: Option<Pos2>,
     },
-    Open {
-        id: u32,
-        from: Held,
-        place: Option<Pos2>,
-    },
     Palette(Vec<[u8; 3]>),
     /// Lay a wire into a canvas, which makes a layer there or changes where one comes from.
     Link(Arrow),
@@ -451,7 +446,7 @@ impl Paint {
             self.joined.refused = None;
         }
         self.board_menu(ui);
-        self.drop_menu(ui.ctx(), cx);
+        self.drop_menu(ui.ctx());
     }
 
     /// A right-click on the empty board opens the menu that adds a node there, as in the node graphs.
@@ -577,7 +572,7 @@ impl Paint {
     }
 
     /// The menu of a wire let go over empty space: what to make at its end.
-    fn drop_menu(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+    fn drop_menu(&mut self, ctx: &egui::Context) {
         let Some(DropMenu { from, at, place, ready }) = &mut self.joined.drop else { return };
         let (held, at, place, was_ready) = (*from, *at, *place, *ready);
         let pressed = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.latest_pos()).flatten());
@@ -641,28 +636,6 @@ impl Paint {
                         }
                     } else {
                         canvas(ui, "plus", "New canvas to paint it on", "A transparent canvas of the same size, wired in here", false);
-                    }
-                }
-                if passes.contains(&Carries::Page) || (way == Way::In && passes.contains(&Carries::Picture)) {
-                    let away: Vec<(u32, String)> = cx
-                        .shared
-                        .textures
-                        .iter()
-                        .filter(|t| !self.canvases.open.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
-                        .map(|t| (t.id, t.name.clone()))
-                        .collect();
-                    if away.is_empty() {
-                        menu::item_if(ui, false, "open", "Open a canvas")
-                            .on_disabled_hover_text("Every canvas is open: drag the wire to one");
-                    } else {
-                        menu::sub(ui, "open", "Open a canvas", |ui| {
-                            let names: Vec<&str> = away.iter().map(|(_, name)| name.as_str()).collect();
-                            if let Some(menu::Found::Row(i)) =
-                                menu::find(ui, "Find a canvas", "", &names, |ui, i| menu::item(ui, "", names[i]))
-                            {
-                                picked = Some(Want::Open { id: away[i].0, from: held, place });
-                            }
-                        });
                     }
                 }
                 node = super::node_menu::rows(ui, Some((passes, way)));
@@ -762,7 +735,6 @@ impl Paint {
             }
             match want {
                 Want::Page { from, way, role, place } => self.add_page(cx, from, way, role, place),
-                Want::Open { id, from, place } => self.open_joined(cx, id, from, place),
                 Want::Palette(colours) => {
                     self.replace_palette(doc.as_mut(), colours);
                     self.note("The node's colours are the palette");

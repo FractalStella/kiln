@@ -125,11 +125,10 @@ fn what_is_painted_shows_down_the_line_without_an_undo_step() {
 }
 
 #[test]
-fn a_canvas_that_is_closed_gets_the_new_picture_too() {
+fn a_canvas_that_is_not_loaded_gets_the_new_picture_too() {
     let (mut b, ids) = Bench::new(&[RED, WHITE]);
     b.wire(ids[0], ids[1]);
     b.paint.select_tex(ids[0]);
-    b.paint.canvases.open.retain(|id| *id != ids[1]);
     let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
     let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
@@ -282,9 +281,8 @@ fn the_picture_arrives_once_the_node_has_one() {
     b.want(Arrow { into: Dot::NEW_LAYER, ..Arrow::new(End::Node(node), End::Canvas(ids[1])) });
     b.frames(3);
     assert_eq!(b.seen(ids[1]), WHITE);
-    // The canvas is opened for the first picture, also once it was closed.
+    // The canvas is opened for the first picture, also once it is no longer loaded.
     b.paint.select_tex(ids[0]);
-    b.paint.canvases.open.retain(|id| *id != ids[1]);
     let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
     let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);
@@ -339,7 +337,6 @@ fn a_wire_into_a_closed_canvas_is_cut() {
     let s = &b.doc(ids[1]).stack;
     let uid = s.list[s.active].uid;
     b.paint.select_tex(ids[0]);
-    b.paint.canvases.open.retain(|id| *id != ids[1]);
     let d = b.paint.canvases.docs.remove(&ids[1]).unwrap();
     let kept = Paint::save_stack(&b.paint.canvases.pngs, &d.stack, &d.buf).unwrap().unwrap();
     b.paint.canvases.kept.insert(ids[1], kept);

@@ -104,8 +104,6 @@ pub struct SharedFile {
 pub struct Shared {
     pub textures: Vec<SharedTex>,
     pub next_id: u32,
-    /// The newest texture there was when a tab of `USES_TEXTURES` was last shown.
-    pub(crate) seen_to: u32,
     /// Numbers of deleted textures that a module still keeps something of (Paint's trash).
     pub(crate) put_by: std::collections::BTreeSet<u32>,
     /// The textures of the file opened last, for a tab that keeps to its own file's (`Tab::own_textures`).
@@ -190,10 +188,6 @@ impl Shared {
     }
     pub fn remove_texture(&mut self, id: u32) {
         self.textures.retain(|t| t.id != id);
-    }
-    /// Whether a module that can use textures was shown while this one was there: something may hold its number.
-    pub fn seen_elsewhere(&self, id: u32) -> bool {
-        id <= self.seen_to
     }
     pub fn rename_texture(&mut self, id: u32, name: &str) {
         if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
@@ -502,9 +496,7 @@ const USES_TEXTURES: [&str; 9] = ["model", "level", "rig2d", "library", "dialogu
 /// looks at, and hands the keys the user chose to the tab's own code (`ui::key_list`).
 pub fn show_tab(tab: &mut dyn Tab, ui: &mut egui::Ui, cx: &mut TabCtx) {
     let ctx = ui.ctx().clone();
-    if USES_TEXTURES.contains(&tab.id()) {
-        cx.shared.seen_to = cx.shared.next_id;
-    }
+    if USES_TEXTURES.contains(&tab.id()) {}
     run_pressed_actions(tab, &ctx, cx);
     let swapped = crate::ui::key_list::swap_in(&ctx, tab.key_lists(&ctx));
     tab.ui(ui, cx);

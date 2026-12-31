@@ -128,19 +128,12 @@ impl Paint {
         self.canvases.main = self.canvases.main.filter(|id| ids.contains(id));
         if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
             // The checker of a new model or level is no canvas anyone made: Paint starts empty instead of on it.
-            // One with a tab first, so that a deleted canvas does not open one that was put away.
-            let mut there = cx
-                .shared
-                .textures
-                .iter()
-                .filter(|t| ids.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
-                .map(|t| t.id)
-                .peekable();
-            let first = there.peek().copied();
-            self.canvases.cur = there.find(|id| self.canvases.open.contains(id)).or(first);
+            let first =
+                cx.shared.textures.iter().find(|t| ids.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t)).map(|t| t.id);
+            self.canvases.cur = first;
             self.reset_view_state();
         }
-        self.tidy_tabs(&ids);
+        self.list_canvases(cx, &ids);
         self.joined.sync(&ids);
         let id = self.canvases.cur?;
         if !self.canvases.docs.contains_key(&id) {
@@ -224,11 +217,8 @@ impl Paint {
         self.canvases.thumbs.clear();
         self.canvases.refs.clear();
         self.canvases.open.clear();
-        self.canvases.fresh.clear();
         self.canvases.own.clear();
-        self.canvases.closed.clear();
         self.canvases.looked.borrow_mut().clear();
-        self.canvases.closed_tabs.clear();
         self.canvases.was_at.clear();
         self.canvases.used.clear();
         self.canvases.trash.clear();

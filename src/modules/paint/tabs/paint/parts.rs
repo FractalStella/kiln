@@ -228,19 +228,15 @@ pub(super) struct Canvases {
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     pub(super) linked: Option<u32>,
     pub(super) cur: Option<u32>,
-    /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
+    /// Every canvas of the file (canvas_button.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,
-    /// Canvases made here and never drawn on, and those whose tab was just closed, with its place (blanks.rs).
-    pub(super) fresh: std::collections::BTreeSet<u32>,
     /// The shared textures that are this file's canvases: others belong to other files or modules.
     pub(super) own: std::collections::BTreeSet<u32>,
-    pub(super) closed: Vec<(u32, usize)>,
     /// Whether each canvas is blank, and the state of its layers when that was looked at.
     pub(super) looked: std::cell::RefCell<HashMap<u32, (u64, bool)>>,
-    /// The tabs closed since the file opened, for Reopen closed canvas, and that it was asked for.
-    pub(super) closed_tabs: Vec<(u32, usize)>,
+    /// Restore deleted canvas was asked for.
     pub(super) reopen_wanted: bool,
-    /// Where each canvas that was put away lay on the board.
+    /// Where each deleted canvas lay on the board.
     pub(super) was_at: std::collections::BTreeMap<u32, [i32; 2]>,
     /// The Unix second each canvas was last in front.
     pub(super) used: std::collections::BTreeMap<u32, i64>,
