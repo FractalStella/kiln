@@ -54,6 +54,21 @@ pub fn group(groups: &mut Vec<NodeGroup>, members: &BTreeSet<u32>) -> Option<usi
     Some(groups.len() - 1)
 }
 
+/// Puts `moved` in the group at `target`, or in none, as dragging them there does; true when something changed. A group
+/// whose members were all dragged was only moved, unless it was dropped into another.
+pub fn drop_into(groups: &mut Vec<NodeGroup>, moved: &BTreeSet<u32>, target: Option<usize>) -> bool {
+    let before = groups.clone();
+    for (k, g) in groups.iter_mut().enumerate() {
+        if target == Some(k) {
+            g.members.extend(moved.iter().filter(|m| !before[k].members.contains(m)));
+        } else if target.is_some() || !g.members.iter().all(|m| moved.contains(m)) {
+            g.members.retain(|m| !moved.contains(m));
+        }
+    }
+    groups.retain(|g| !g.members.is_empty());
+    *groups != before
+}
+
 /// Takes a node that is gone out of its group.
 pub fn forget_member(groups: &mut Vec<NodeGroup>, id: u32) {
     for g in groups.iter_mut() {
@@ -289,7 +304,7 @@ fn nearest(layout: &Layout, wires: &[Wire], p: Pos2) -> Option<(f32, usize, usiz
 }
 
 /// `scale` sizes the frame's room and title, for a board that zooms without a layer of its own.
-fn frame_rect(g: &NodeGroup, scale: f32, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+pub fn frame_rect(g: &NodeGroup, scale: f32, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
     if g.collapsed {
         return None;
     }
@@ -381,7 +396,7 @@ pub fn group_frames(
     picks: &mut Picks,
     rect_of: &dyn Fn(u32) -> Option<Rect>,
     scale: f32,
-    collapses: bool,
+    collapses: &dyn Fn(&NodeGroup) -> bool,
 ) -> Frames {
     let mut out = Frames::default();
     let mut drop_group = None;
@@ -434,16 +449,18 @@ pub fn group_frames(
                 picks.rename(k, groups);
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "select", "Select its nodes").clicked() {
+            if crate::ui::menu::item(ui, "select", "Select all in it").clicked() {
                 picks.set = groups[k].members.iter().copied().collect();
                 ui.close();
             }
-            if collapses && crate::ui::menu::item(ui, "collapse", "Collapse").on_hover_text("One box in place of the nodes").clicked() {
+            if collapses(&groups[k])
+                && crate::ui::menu::item(ui, "collapse", "Collapse").on_hover_text("One box in place of the nodes").clicked()
+            {
                 groups[k].collapsed = true;
                 out.changed = true;
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("The nodes stay; only the group goes").clicked() {
+            if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("What is in it stays; only the group goes").clicked() {
                 drop_group = Some(k);
                 ui.close();
             }
@@ -471,7 +488,7 @@ fn interact(
     let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
     let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
     let on_title = pointer.is_some_and(|p| layout.groups.iter().any(|g| frame_title(g, 1.0, &rect_of).is_some_and(|t| t.contains(p))));
-    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of, 1.0, false);
+    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of, 1.0, &|_| false);
     out.over |= frames.over;
     out.changed |= frames.changed;
     out.moves = frames.moves;

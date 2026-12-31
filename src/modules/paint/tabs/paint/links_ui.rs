@@ -1,5 +1,6 @@
 //! Joining things on the board: wires pulled between the dots of canvases and nodes, and the menu that a wire let go
 //! over empty space opens. The rules are in links.rs, the dots on screen in dots_ui.rs, the nodes' look in nodes_ui.rs.
+use super::actions;
 use super::board::{HEAD as TAB, gap};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
@@ -356,6 +357,15 @@ impl Paint {
     /// What a canvas is in its booklet, beside its name: its page number, or which cover it is. "" on its own.
     pub(super) fn page_label(&self, id: u32) -> String {
         let chain = self.joined.links.chain(id);
+        let picked = if self.board.sel.canvases.contains(&id) { self.board.sel.len() } else { 1 };
+        let words = if picked > 1 { format!("Group {picked} picked") } else { "Group canvas".to_string() };
+        if menu::item(ui, "group", &format!("{words}  {}", actions::keys(&actions::GROUP_NODES))).clicked() {
+            self.take_canvas(id, false);
+            self.board.sel.canvases.insert(id);
+            self.group_picked();
+            ui.close();
+        }
+        ui.separator();
         if chain.len() < 2 {
             return String::new();
         }

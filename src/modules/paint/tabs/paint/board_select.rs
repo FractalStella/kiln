@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use egui::{Pos2, Rect as ERect, Stroke as EStroke, Vec2, vec2};
 
+use super::links::CANVAS;
 use super::{Paint, Tool};
 use crate::theme;
 use crate::ui::canvas2d::marquee;
@@ -20,6 +21,8 @@ pub(super) struct Picked {
     pub(super) canvases: BTreeSet<u32>,
     /// The box being dragged.
     band: Option<Band>,
+    /// What a drag has hold of, and where it was when taken: it joins or leaves a group when let go.
+    pub(super) drag: Vec<(u32, ERect)>,
 }
 
 #[derive(Clone)]
@@ -106,6 +109,8 @@ impl Paint {
         if by == [0, 0] {
             return;
         }
+        let held = self.board.sel.nodes.set.iter().copied().chain(self.board.sel.canvases.iter().map(|c| c | CANVAS)).collect();
+        self.take_hold(held);
         let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
         self.move_nodes(&nodes, by);
         for id in self.board.sel.canvases.clone() {
@@ -183,6 +188,7 @@ impl Paint {
         let open = &self.canvases.open;
         self.board.sel.canvases.retain(|id| open.contains(id));
         let painter = ui.painter_at(self.view.canvas_rect);
+        self.draw_drop_target(&painter, ui.input(|i| crate::ui::pointer::at_or_released(&i.pointer)));
         if let Some(band) = self.board.sel.band.clone() {
             let (down, at) = ui.input(|i| (i.pointer.primary_down(), crate::ui::pointer::at_or_released(&i.pointer)));
             if let Some(at) = at {

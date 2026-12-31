@@ -9,6 +9,9 @@ use crate::ui::nodekit::{self, NodeGroup};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Marks a canvas among a group's members: node and canvas numbers would clash without it.
+pub const CANVAS: u32 = 1 << 31;
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum End {
@@ -42,7 +45,7 @@ pub struct Links {
     next_node: u32,
     /// The booklets read from right to left, as manga does.
     pub right_to_left: bool,
-    /// Titled frames round nodes, as the node graphs have them.
+    /// Titled frames round nodes, as the node graphs have them, and round canvases (marked `CANVAS`).
     pub groups: Vec<NodeGroup>,
 }
 
@@ -347,6 +350,7 @@ impl Links {
         let booklets: Vec<End> = self.arrows.iter().filter(|a| a.from == End::Canvas(id) && a.into == Dot::Page).map(|a| a.to).collect();
         self.arrows.retain(|a| a.from != End::Canvas(id) && a.to != End::Canvas(id));
         self.roles.remove(&id);
+        nodekit::forget_member(&mut self.groups, id | CANVAS);
         if let Some((from, to)) = before.zip(after) {
             let _ = self.connect(End::Canvas(from), End::Canvas(to));
         }
@@ -359,7 +363,7 @@ impl Links {
     pub fn tidy(&mut self, there: impl Fn(u32) -> bool) {
         self.roles.retain(|id, _| there(*id));
         for g in &mut self.groups {
-            g.members.retain(|m| self.nodes.iter().any(|n| n.id == *m));
+            g.members.retain(|m| if m & CANVAS != 0 { there(m & !CANVAS) } else { self.nodes.iter().any(|n| n.id == *m) });
         }
         self.groups.retain(|g| !g.members.is_empty());
         let mut arrows = std::mem::take(&mut self.arrows);

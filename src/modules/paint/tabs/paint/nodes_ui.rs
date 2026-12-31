@@ -625,7 +625,13 @@ impl Paint {
             self.fold_picked(!node.folded);
             ui.close();
         }
-        let grouped = if many > 1 { pl(format!("Group {many} node(s)")) } else { "Group node".to_string() };
+        let both =
+            if picked.set.contains(&node.id) && !self.board.sel.canvases.is_empty() { many + self.board.sel.canvases.len() } else { 0 };
+        let grouped = match (both, many) {
+            (0, 1) => "Group node".to_string(),
+            (0, _) => pl(format!("Group {many} node(s)")),
+            _ => format!("Group {both} picked"),
+        };
         let keys = actions::keys(&actions::GROUP_NODES);
         if menu::item(ui, "group", &format!("{grouped}  {keys}")).clicked() {
             self.take_node(node.id, false);
