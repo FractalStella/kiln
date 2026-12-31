@@ -39,8 +39,8 @@ pub struct Shown {
 pub enum Setting {
     /// By its place among the node's settings.
     Nth(u8),
-    /// By its name in the form of the node's filter or correction.
-    Named(String),
+    /// By its key in the form of the node's filter or correction, which stays when its words change.
+    Key(String),
 }
 
 impl NodeGroup {

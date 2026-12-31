@@ -53,7 +53,7 @@ fn one_wire_feeds_all_the_dots_that_picture_went_to() {
 #[test]
 fn a_template_keeps_the_settings_its_box_shows() {
     let (mut l, [blur, blend]) = board();
-    let named = |node| Shown { node, set: Setting::Named("Radius".into()) };
+    let named = |node| Shown { node, set: Setting::Key("radius".into()) };
     let nth = |node| Shown { node, set: Setting::Nth(1) };
     l.groups[0].shown = vec![nth(blend), named(99), named(blur)];
     let t = Template::of(&l, &l.groups[0]).unwrap();

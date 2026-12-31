@@ -478,6 +478,11 @@ impl Paint {
         if !self.board.board_on || !self.off_paper(at) || self.board_takes(at) || self.drag.is_some() || self.dialog.is_some() {
             return;
         }
+        self.open_board_menu(at);
+    }
+
+    /// Opens the menu that adds a node at `at` on screen.
+    pub(super) fn open_board_menu(&mut self, at: Pos2) {
         let place = Some(self.board_point(at));
         self.joined.drop = Some(DropMenu { from: None, at, place, ready: false });
     }

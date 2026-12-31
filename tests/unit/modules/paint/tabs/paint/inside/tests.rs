@@ -117,8 +117,8 @@ fn shots_paint_inside() {
             let (out, dot) = t.gives(&[Carries::Picture]).unwrap();
             let file = links.add_node(Kind::File, [420, 620], 256);
             links.join(Arrow { out: dot, into: Dot::Main, ..Arrow::new(End::Node(new[&out]), End::Node(file)) }).unwrap();
-            let named = |node: usize, name: &str| Shown { node: links.nodes[node].id, set: Setting::Named(name.into()) };
-            let shown = vec![named(0, "Brightness"), named(2, "Amount")];
+            let named = |node: usize, name: &str| Shown { node: links.nodes[node].id, set: Setting::Key(name.into()) };
+            let shown = vec![named(0, "brightness"), named(2, "amount")];
             links.groups[0].shown = shown;
             links.groups[0].collapsed = true;
             let mut frames = 0;

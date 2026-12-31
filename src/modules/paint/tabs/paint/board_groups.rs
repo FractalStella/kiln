@@ -78,7 +78,7 @@ impl Paint {
             let node = self.joined.links.node(s.node).filter(|_| g.members.contains(&s.node));
             node.is_some_and(|n| match s.set {
                 Setting::Nth(k) => usize::from(k) < n.kind.spec().sets.len(),
-                Setting::Named(_) => n.adjust.is_some(),
+                Setting::Key(_) => n.adjust.is_some(),
             })
         };
         g.shown.iter().filter(there).cloned().collect()
@@ -521,8 +521,7 @@ impl Paint {
         if any(&|r| r.dragged_by(egui::PointerButton::Primary)) {
             // With the rest of what is picked, as a node's drag.
             // A cover's points are the box's own units.
-            let step =
-                self.board_step(body.drag_delta() + cover.as_ref().map_or(egui::Vec2::ZERO, |c| c.drag_delta() * k * self.form_scale()));
+            let step = self.board_step(body.drag_delta() + cover.as_ref().map_or(egui::Vec2::ZERO, |c| c.drag_delta() * k));
             // A box is dragged as its group, not out of it, so it is taken as by a title.
             if step != [0, 0] {
                 let nodes = self.board.sel.nodes.set.iter().copied();
@@ -543,7 +542,7 @@ impl Paint {
         }
     }
 
-    /// The settings a collapsed group shows, under its dots, with the name of each node over its own. As `node_form`, the
+    /// The settings a collapsed group shows, under its dots, with the name of each node over its own when they are of several. As `node_form`, the
     /// answer is the cover over them on a small box.
     fn box_form(&mut self, ui: &mut egui::Ui, cx: &TabCtx, g: &NodeGroup, rect: ERect, k: f32) -> Option<egui::Response> {
         let settings = self.box_settings(g);
@@ -556,15 +555,17 @@ impl Paint {
         let named = format!("Settings of {}", g.name);
         let mut nodes: Vec<Node> = vec![];
         let cover = (!super::nodes_ui::open(k)).then_some(named.as_str());
-        let cover = self.board_form(ui, Self::box_key(g), (at, k, free), cover, |this, ui| {
+        let cover = self.board_form(ui, Self::box_key(g), (at, k, free, 1.0), cover, |this, ui| {
             for own in settings.chunk_by(|a, b| a.node == b.node) {
                 let Some(mut node) = this.joined.links.node(own[0].node).cloned() else { continue };
                 ui.push_id(node.id, |ui| {
-                    ui.label(egui::RichText::new(node.label()).size(text::SMALL).color(theme::TEXT_SECONDARY));
-                    let names = own.iter().filter_map(|s| if let Setting::Named(n) = &s.set { Some(n.as_str()) } else { None });
-                    let names: Vec<&str> = names.collect();
-                    if !names.is_empty() {
-                        this.adjust_rows(ui, &mut node, Some(&names));
+                    if own.len() < settings.len() {
+                        ui.label(egui::RichText::new(node.label()).size(text::SMALL).color(theme::TEXT_SECONDARY));
+                    }
+                    let keys = own.iter().filter_map(|s| if let Setting::Key(key) = &s.set { Some(key.as_str()) } else { None });
+                    let keys: Vec<&str> = keys.collect();
+                    if !keys.is_empty() {
+                        this.adjust_rows(ui, &mut node, Some(&keys));
                     }
                     for s in own {
                         if let Setting::Nth(n) = s.set

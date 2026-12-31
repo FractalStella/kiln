@@ -39,9 +39,7 @@ impl Paint {
                 }
                 if scribbling == Some(Duration::ZERO) {
                     crate::theme::hint(ui, "Working out the flat colours…");
-                } else if status.is_empty() && inside {
-                    crate::theme::hint(ui, "Right-click adds a node. A pin shows a setting on the group's box");
-                } else if status.is_empty() && doc.is_some() && lays {
+                } else if status.is_empty() && doc.is_some() && lays && !inside {
                     crate::theme::hint(ui, "Right button paints with the second colour");
                 }
                 if !status.is_empty() {

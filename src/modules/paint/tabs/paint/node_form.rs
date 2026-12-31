@@ -1,7 +1,7 @@
 //! The settings inside a node of the board: the kit's controls, drawn in a layer of their own that grows with the zoom like
 //! the node. What a kind can be set to is in nodes/specs.rs.
 use super::adjust::{self, CORRECTIONS, FILTERS, GROUPS};
-use super::adjust_form;
+use super::adjust_form::{self, Row};
 use super::board_files::ONE_ZIP;
 use super::booklet::BookFmt;
 use super::nodes::{KEEPS, Kind, Node, Set, packed};
@@ -51,11 +51,12 @@ impl Paint {
         let mut to = node.clone();
         let open = super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)));
         let named = format!("Settings of this {} node", node.label().to_lowercase());
-        let cover = self.board_form(ui, node.id, (at, k, free), (!open).then_some(&named), |this, form| {
+        let scale = self.form_scale();
+        let cover = self.board_form(ui, node.id, (at, k, free, scale), (!open).then_some(&named), |this, form| {
             this.adjust_rows(form, &mut to, None);
             this.setting_rows(form, cx, &mut to);
             if matches!(node.kind, Kind::File | Kind::Booklet) {
-                this.export_button(form, cx, node.id);
+                this.with_pin(form, node.id, None, |this, ui| this.export_button(ui, cx, node.id));
             }
         });
         self.keep_settings(node, to);
@@ -89,20 +90,18 @@ impl Paint {
     }
 
     /// Controls on the board that grow with the zoom, `add`ed from `at` on screen with `k` points to a unit, where `free`
-    /// is not covered. How high they were is kept under `key`. With a name for it a cover over them takes the pointer.
+    /// is not covered; `scale` makes them smaller than their node. How high they were is kept under `key`. With a name for it a cover over them takes the pointer.
     pub(super) fn board_form(
         &mut self,
         ui: &mut egui::Ui,
         key: u32,
-        (at, k, free): (Pos2, f32, ERect),
+        (at, k, free, scale): (Pos2, f32, ERect, f32),
         cover: Option<&str>,
         add: impl FnOnce(&mut Self, &mut egui::Ui),
     ) -> Option<egui::Response> {
         let ctx = ui.ctx().clone();
-        let scale = self.form_scale();
-        let k = k * scale;
         let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", key)));
-        let on_screen = TSTransform::new(at.to_vec2(), k);
+        let on_screen = TSTransform::new(at.to_vec2(), k * scale);
         ctx.set_transform_layer(layer, on_screen);
         ctx.set_sublayer(ui.layer_id(), layer);
         let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W / scale, FORM_ROOM));
@@ -148,10 +147,10 @@ impl Paint {
         }
     }
 
-    /// Which filter or correction it is, and that one's settings; or `only` those with these names.
+    /// Which filter or correction it is, and that one's settings; or `only` those with these keys.
     pub(super) fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node, only: Option<&[&str]>) {
         if only.is_none() {
-            self.adjust_kind(ui, node);
+            self.with_pin(ui, node.id, None, |this, ui| this.adjust_kind(ui, node));
         }
         let id = node.id;
         let Some(a) = &mut node.adjust else { return };
@@ -165,10 +164,13 @@ impl Paint {
             size: looked.map_or([1.0; 2], |l| l.size),
             brush: [self.col.c2, first],
         };
-        adjust_form::form_by(ui, a.kind, &mut a.params, &picture, &mut |ui, name, row| match only {
-            None => self.with_pin(ui, id, Setting::Named(name.into()), |_, ui| row(ui)),
-            Some(only) if only.contains(&name) => row(ui),
-            Some(_) => {}
+        adjust_form::form_by(ui, a.kind, &mut a.params, &picture, &mut |ui, what, row| {
+            let key = if let Row::Set(key) = what { Some(key) } else { None };
+            match only {
+                None => self.with_pin(ui, id, key.map(|k| Setting::Key(k.into())), |_, ui| row(ui)),
+                Some(only) if what == Row::Tabs || key.is_some_and(|k| only.contains(&k)) => row(ui),
+                Some(_) => {}
+            }
         });
         self.adjust.show_as(&a.params);
         a.params.show_as(&kept);
@@ -178,7 +180,7 @@ impl Paint {
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {
         for (n, set) in node.kind.spec().sets.iter().enumerate() {
             let top = ui.min_rect().bottom();
-            self.with_pin(ui, node.id, Setting::Nth(n as u8), |this, ui| this.wired_row(ui, cx, node, (n, set)));
+            self.with_pin(ui, node.id, Some(Setting::Nth(n as u8)), |this, ui| this.wired_row(ui, cx, node, (n, set)));
             let gap = if n == 0 { 0.0 } else { ui.spacing().item_spacing.y };
             let middle = (top + gap + ui.min_rect().bottom()) * 0.5 * self.form_scale();
             if self.joined.rows.insert((node.id, n), middle) != Some(middle) {

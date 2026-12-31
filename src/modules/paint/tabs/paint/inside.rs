@@ -20,8 +20,6 @@ pub(super) const OUT_FIRST: &str = "Go back to the artboards first: this works o
 const SETTLES: u8 = 3;
 /// The room round the nodes when they are fitted in the view.
 const ROUND: f32 = 40.0;
-/// The size of the note in an empty group.
-const NOTE: f32 = 240.0;
 /// How many points of the screen a node's unit is at most when the view is fitted.
 const LARGEST: f32 = 1.25;
 
@@ -189,7 +187,7 @@ impl Paint {
     /// Where one is; the number of levels to go back to, when one of them was clicked.
     fn inside_bar(&self, ui: &mut egui::Ui) -> Option<usize> {
         let mut back = None;
-        if theme::btn_icon(ui, "left", "Back").on_hover_text("Out of this group. Esc does it too").clicked() {
+        if theme::btn_icon(ui, "left", "Back").on_hover_text("Out of this group").clicked() {
             back = Some(self.board.inside.len() - 1);
         }
         let names: Vec<&str> = std::iter::once("Artboards").chain(self.board.inside.iter().map(|l| l.group.name.as_str())).collect();
@@ -198,6 +196,7 @@ impl Paint {
                 back = Some(n);
             }
         });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| theme::hint(ui, "Esc goes back out"));
         back
     }
 
@@ -226,12 +225,10 @@ impl Paint {
         if let Some(d) = doc.as_mut().filter(|_| self.dialog.is_none()) {
             self.handle_keys(ui, d);
             // A mouse's Back and Forward buttons, as over the canvas.
-            let pressed = |b| self.back_undoes && ctx.input(|i| i.pointer.button_pressed(b));
-            let (back, forward) = (pressed(egui::PointerButton::Extra1), pressed(egui::PointerButton::Extra2));
-            if back {
-                self.undo(d);
-            } else if forward {
-                self.redo(d);
+            for button in [egui::PointerButton::Extra1, egui::PointerButton::Extra2] {
+                if self.back_undoes && ctx.input(|i| i.pointer.button_pressed(button)) {
+                    self.back_button(d, button);
+                }
             }
         }
         let (space, shift, down) = ctx.input(|i| {
@@ -257,10 +254,9 @@ impl Paint {
         self.picked_ui(ui);
         self.links_ui(ui, cx);
         if self.inside_nodes().next().is_none() {
-            let middle = ERect::from_center_size(rect.center(), vec2(rect.width().min(NOTE), NOTE));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(middle), |ui| {
-                theme::empty_note(ui, "group", "Nothing in this group", "Right-click to add a node");
-            });
+            if theme::empty_part(ui, rect, "Nothing in this group", "", &["Add node"]).is_some() {
+                self.open_board_menu(rect.center());
+            }
         }
     }
 
@@ -318,31 +314,38 @@ impl Paint {
         }
     }
 
-    /// Draws a row of a node's settings. In a group it has a pin before it, which shows the setting on the group's box.
-    pub(super) fn with_pin(&mut self, ui: &mut egui::Ui, node: u32, set: Setting, row: impl FnOnce(&mut Self, &mut egui::Ui)) {
+    /// Draws a row of a node's settings. In a group it has a pin before it, which shows the setting on the group's box; a
+    /// row that is no setting has the room of one, so that all line up.
+    pub(super) fn with_pin(&mut self, ui: &mut egui::Ui, node: u32, set: Option<Setting>, row: impl FnOnce(&mut Self, &mut egui::Ui)) {
         let Some(k) = self.inside_group() else { return row(self, ui) };
-        let this = Shown { node, set };
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
-            let was = self.joined.links.groups[k].shown.contains(&this);
-            let mut on = was;
-            let tip = if was { "Take it off the group's box" } else { "Show it on the group's box too" };
-            theme::icon_toggle(ui, &mut on, "pin", tip);
-            if on != was {
-                let shown = &mut self.joined.edit().groups[k].shown;
-                if on {
-                    // Beside the others of its node.
-                    let at = shown.iter().rposition(|s| s.node == node).map_or(shown.len(), |n| n + 1);
-                    shown.insert(at, this);
-                } else {
-                    shown.retain(|s| *s != this);
-                }
+            match set {
+                Some(set) => self.pin(ui, k, Shown { node, set }),
+                None => _ = ui.allocate_space(vec2(theme::size::ICON_BUTTON, theme::size::ICON_BUTTON)),
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().combo_width = ui.available_width();
                 row(self, ui);
             });
         });
+    }
+
+    fn pin(&mut self, ui: &mut egui::Ui, k: usize, this: Shown) {
+        let was = self.joined.links.groups[k].shown.contains(&this);
+        let mut on = was;
+        let tip = if was { "Take it off the group's box" } else { "Show it on the group's box too" };
+        theme::icon_toggle(ui, &mut on, "pin", tip);
+        if on != was {
+            let shown = &mut self.joined.edit().groups[k].shown;
+            if on {
+                // Beside the others of its node.
+                let at = shown.iter().rposition(|s| s.node == this.node).map_or(shown.len(), |n| n + 1);
+                shown.insert(at, this);
+            } else {
+                shown.retain(|s| *s != this);
+            }
+        }
     }
 }
 

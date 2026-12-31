@@ -177,6 +177,15 @@ impl Paint {
         let (fx, fy) = self.to_texel_f(pos);
         (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
     }
+    /// A mouse's Back button undoes and its Forward button redoes.
+    pub(super) fn back_button(&mut self, d: &mut Doc, button: egui::PointerButton) {
+        match button {
+            egui::PointerButton::Extra1 => self.undo(d),
+            egui::PointerButton::Extra2 => self.redo(d),
+            _ => {}
+        }
+    }
+
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
         let before = std::mem::replace(&mut self.view.canvas_rect, rect);
@@ -323,8 +332,11 @@ impl Paint {
                     }
                     self.drag_button = self.drag.is_some().then_some(button);
                 }
-                egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
-                egui::Event::PointerButton { button: egui::PointerButton::Extra2, pressed: true, .. } if self.back_undoes => self.redo(d),
+                egui::Event::PointerButton {
+                    button: button @ (egui::PointerButton::Extra1 | egui::PointerButton::Extra2),
+                    pressed: true,
+                    ..
+                } if self.back_undoes => self.back_button(d, button),
                 // Only the button that started the drag ends it.
                 egui::Event::PointerButton { pos, button, pressed: false, .. }
                     if !self.stray(pos) && (self.drag.is_none() || self.drag_button.is_none_or(|b| b == button)) =>
