@@ -5,12 +5,14 @@ use super::board::{gap, into_view};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
+use super::node_menu::Pick;
 use super::nodes::{self, Job, Kind, Offer};
 use super::*;
 use crate::gfx::booklet::pages::{self, Role};
 use crate::ui::{menu, nodekit};
 
 mod making;
+mod templating;
 
 /// A dot is pressed within this.
 const DOT_HIT: f32 = 11.0;
@@ -58,6 +60,8 @@ pub(super) struct Joined {
     pub(super) sending: super::board_files::Sending,
     /// The node the pointer was over when the board was last drawn: Delete is about it.
     pub(super) under_pointer: Option<u32>,
+    /// The person's own node templates, read again when the menu that offers them opens.
+    pub(super) templates: Vec<(std::path::PathBuf, templates::Template)>,
 }
 
 /// A dot a wire is pulled from, wherever it is on screen by now.
@@ -582,8 +586,11 @@ impl Paint {
         let (held, at, place, was_ready) = (*from, *at, *place, *ready);
         let pressed = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.latest_pos()).flatten());
         *ready = true;
+        if !was_ready {
+            self.joined.templates = templates::list();
+        }
         let passes = held.map_or(&[][..], |h| self.passes(h));
-        let links = &self.joined.links;
+        let (links, own) = (&self.joined.links, &self.joined.templates);
         let mut picked: Option<Want> = None;
         let mut node = None;
         let mut group = false;
@@ -606,7 +613,7 @@ impl Paint {
                 let Some(held @ Held { end: from, way, .. }) = held else {
                     group = menu::item(ui, "group", "New group").clicked();
                     ui.separator();
-                    node = super::node_menu::rows(ui, None);
+                    node = super::node_menu::rows(ui, None, own);
                     return;
                 };
                 if let End::Canvas(id) = from
@@ -665,26 +672,31 @@ impl Paint {
                         });
                     }
                 }
-                node = super::node_menu::rows(ui, Some((passes, way)));
+                node = super::node_menu::rows(ui, Some((passes, way)), own);
             },
         );
         let outside = was_ready
             && pressed.is_some_and(|p| !shown.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l.order < egui::Order::Foreground));
-        if let Some(offer) = node {
-            // Without a wire it is as wide as one made from the current canvas.
-            let id = match held {
-                Some(held) => self.add_node(offer, held, place),
-                None => place.map(|p| self.put_node(offer, p, (self.cur_board_rect().width() * NODE_PART).round().max(1.0))),
-            };
-            // Put down inside a group, it is in the group.
-            if let Some(id) = id.filter(|_| place.is_some()) {
-                self.join_group_at(id, at);
+        let done = picked.is_some() || node.is_some() || group || outside;
+        match node {
+            Some(Pick::Node(offer)) => {
+                // Without a wire it is as wide as one made from the current canvas.
+                let id = match held {
+                    Some(held) => self.add_node(offer, held, place),
+                    None => place.map(|p| self.put_node(offer, p, self.free_width())),
+                };
+                // Put down inside a group, it is in the group.
+                if let Some(id) = id.filter(|_| place.is_some()) {
+                    self.join_group_at(id, at);
+                }
             }
+            Some(pick) => self.template_picked(cx, pick, held, place, at),
+            None => {}
         }
         if group && let Some(p) = place {
             self.new_empty_group([p.x as i32, p.y as i32]);
         }
-        if picked.is_some() || node.is_some() || group || outside {
+        if done {
             self.joined.drop = None;
         }
         self.joined.wanted.extend(picked);
@@ -713,23 +725,32 @@ impl Paint {
         id
     }
 
-    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) -> Option<u32> {
-        let from = held.end;
+    /// How wide a node is that nothing is wired to: as one made from the current canvas.
+    fn free_width(&self) -> f32 {
+        (self.cur_board_rect().width() * NODE_PART).round().max(1.0)
+    }
+
+    /// Where what is made from the dot of `from` stands and how wide its nodes are: at `place`, or from a click under its
+    /// canvas, after the nodes that are there. `shape` is how wide and high it is, in widths of a node.
+    fn spot(&self, from: End, place: Option<Pos2>, shape: egui::Vec2) -> Option<(Pos2, f32)> {
         let beside = match from {
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
-        };
-        let beside = beside?;
+        }?;
         let width = if matches!(from, End::Canvas(_)) { (beside.width() * NODE_PART).round() } else { beside.width() }.max(1.0);
-        // From a click it stands under its canvas, after the nodes that are there.
         let at = place.unwrap_or_else(|| {
-            let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), vec2(width, width));
+            let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), shape * width);
             let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.shown_board_rect(n)).collect();
             while let Some(t) = taken.iter().find(|t| t.intersects(r)) {
                 r = r.translate(vec2(t.right() + gap(width) - r.left(), 0.0));
             }
             r.min
         });
+        Some((at, width))
+    }
+
+    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) -> Option<u32> {
+        let (at, width) = self.spot(held.end, place, vec2(1.0, 1.0))?;
         let id = self.put_node(offer, at, width);
         // The menu offers only kinds that can be joined, and those that make a picture of nothing.
         match self.wire_to(held, End::Node(id), None) {

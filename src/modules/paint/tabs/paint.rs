@@ -97,7 +97,7 @@ mod trash;
 mod view;
 mod wires;
 use crate::gfx::picture::{
-    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, slots, soft, symmetry, warp,
+    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, slots, soft, symmetry, templates, warp,
 };
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
@@ -317,6 +317,13 @@ enum Dialog {
     Delete {
         id: u32,
     },
+    /// One of the person's node templates goes for good.
+    DeleteTemplate {
+        path: std::path::PathBuf,
+        name: String,
+    },
+    /// A node template takes the place of the one with its name.
+    ReplaceTemplate(Box<templates::Template>),
     /// A deleted canvas goes for good.
     Forget {
         id: u32,

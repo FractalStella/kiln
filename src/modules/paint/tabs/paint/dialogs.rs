@@ -233,6 +233,32 @@ impl Paint {
                     next = Some(Dialog::Delete { id });
                 }
             }
+            Dialog::DeleteTemplate { path, name } => {
+                let question = format!("Delete the template \"{name}\" for good? Nodes made from it stay on their boards.");
+                let answer = dialog::Dialog::new("Delete template").main("Delete for good").icon("delete").destroys().show(ctx, |ui, _| {
+                    ui.label(question);
+                });
+                if answer == Answer::Main
+                    && let Err(e) = templates::remove(&path)
+                {
+                    notify(Level::Error, format!("Could not delete the template: {e:#}"));
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::DeleteTemplate { path, name });
+                }
+            }
+            Dialog::ReplaceTemplate(t) => {
+                let question = format!("You have a template called \"{}\". Replace it with this group? The old one is lost.", t.name);
+                let answer = dialog::Dialog::new("Replace template").main("Replace template").icon("save").destroys().show(ctx, |ui, _| {
+                    ui.label(question);
+                });
+                if answer == Answer::Main {
+                    self.keep_template(&t);
+                }
+                if answer.waiting() {
+                    next = Some(Dialog::ReplaceTemplate(t));
+                }
+            }
             Dialog::Forget { id } => {
                 let Some(name) = self.canvases.trash.get(&id).map(|t| t.about.name.clone()) else { return };
                 let question = format!("Delete \"{name}\" for good? It cannot be restored.");

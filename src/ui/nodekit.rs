@@ -529,7 +529,8 @@ pub struct Frames {
     pub moved: Option<usize>,
 }
 
-/// The titles of the groups: drag to move, double-click to rename, right-click for more.
+/// The titles of the groups: drag to move, double-click to rename, right-click for more. `rows` adds rows of the graph's
+/// own to that menu.
 pub fn group_frames(
     ui: &mut Ui,
     salt: impl std::hash::Hash + Copy + std::fmt::Debug,
@@ -539,6 +540,7 @@ pub fn group_frames(
     rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>,
     scale: f32,
     collapses: &dyn Fn(&NodeGroup) -> bool,
+    rows: &mut dyn FnMut(&mut Ui, &NodeGroup),
 ) -> Frames {
     let mut out = Frames::default();
     let mut drop_group = None;
@@ -611,6 +613,7 @@ pub fn group_frames(
                 out.changed = true;
                 ui.close();
             }
+            rows(ui, &groups[k]);
             let (icon, words, tip) = match groups[k].is_empty() {
                 true => ("delete", "Delete group", "The empty group goes"),
                 false => ("ungroup", "Ungroup", "What is in it stays; only the group goes"),
@@ -644,7 +647,7 @@ fn interact(
     let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
     let on_title = pointer
         .is_some_and(|p| (0..layout.groups.len()).any(|k| frame_title(&layout.groups, k, 1.0, &rect_of).is_some_and(|t| t.contains(p))));
-    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of, 1.0, &|_| false);
+    let frames = group_frames(ui, salt, area, &mut layout.groups, picks, &rect_of, 1.0, &|_| false, &mut |_, _| {});
     out.over |= frames.over;
     out.changed |= frames.changed;
     out.moves = frames.moves;
