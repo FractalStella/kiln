@@ -19,7 +19,7 @@ fn canvas(paint: &mut Paint, cx: &mut TabCtx, strokes: usize) -> u32 {
 }
 
 #[test]
-fn the_canvas_left_longest_ago_gives_up_undo_steps_first() {
+fn the_canvases_beside_the_current_one_give_up_undo_steps_evenly() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let (mut paint, mut shared) = (Paint::new(&gpu, &rs), crate::modules::Shared::default());
     let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
@@ -30,14 +30,14 @@ fn the_canvas_left_longest_ago_gives_up_undo_steps_first() {
     let left = |p: &Paint| [old, new, cur].map(|id| p.canvases.docs[&id].buf.undo_len());
     paint.fit_undo_in(15 * tile);
     assert_eq!(left(&paint), [5, 5, 5], "what fits stays");
-    paint.fit_undo_in(9 * tile);
-    assert_eq!(left(&paint), [1, 4, 5], "each keeps its newest step");
+    paint.fit_undo_in(11 * tile);
+    assert_eq!(left(&paint), [3, 3, 5]);
     let d = paint.canvases.docs.get_mut(&new).unwrap();
     let mut undone = 0;
     while d.buf.can_undo() && d.stack.undo(&mut d.buf) {
         undone += 1;
     }
-    assert_eq!(undone, 4, "the steps that are left still undo");
+    assert_eq!(undone, 3, "the steps that are left still undo");
 }
 
 #[test]

@@ -21,29 +21,31 @@ pub(super) fn shares(held: &[usize], share: usize) -> Vec<usize> {
 }
 
 impl Paint {
-    /// The open canvases, the one not looked at for the longest first and the current one last.
-    fn by_use(&self) -> Vec<u32> {
-        let mut ids: Vec<u32> = self.canvases.docs.keys().copied().collect();
-        ids.sort_by_key(|id| (Some(*id) == self.canvases.cur, self.canvases.used_at(*id), *id));
-        ids
-    }
-
-    /// Drops the oldest undo steps of the canvases not looked at for the longest until all fit the computer.
+    /// Drops the oldest undo steps of the canvases until all fit the computer.
     pub(super) fn fit_undo(&mut self) {
         let Some(memory) = crate::platform::memory::total() else { return };
         self.fit_undo_in(memory / UNDO_PART);
     }
+    /// The current canvas keeps its steps as long as they fit half of `share`; of the others, the one holding the most
+    /// gives up its oldest first, so none loses nearly all of them.
     pub(super) fn fit_undo_in(&mut self, share: usize) {
-        let ids = self.by_use();
-        let docs = &mut self.canvases.docs;
-        let held: Vec<usize> = ids.iter().map(|id| docs.get_mut(id).map_or(0, |d| d.stack.undo_bytes(&mut d.buf))).collect();
-        for ((id, had), keep) in ids.iter().zip(&held).zip(shares(&held, share)) {
-            if keep < *had
-                && let Some(d) = docs.get_mut(id)
-            {
-                d.stack.fit_undo(&mut d.buf, keep);
-                d.stack.forget_lost(&d.buf);
-            }
+        let cur = self.canvases.cur;
+        let (mut mine, mut others) = (0, 0);
+        for (id, d) in &mut self.canvases.docs {
+            *(if Some(*id) == cur { &mut mine } else { &mut others }) += d.stack.undo_bytes(&mut d.buf);
+        }
+        if mine + others <= share {
+            return;
+        }
+        if let Some(d) = cur.and_then(|id| self.canvases.docs.get_mut(&id)) {
+            d.stack.fit_undo(&mut d.buf, share - others.min(share / 2));
+            mine = d.stack.undo_bytes(&mut d.buf);
+        }
+        let beside = self.canvases.docs.iter_mut().filter(|(id, _)| Some(**id) != cur);
+        let mut bufs: Vec<&mut PixBuf> = beside.flat_map(|(_, d)| d.stack.undo_bufs(&mut d.buf)).collect();
+        buf::fit_undo(&mut bufs, share.saturating_sub(mine));
+        for d in self.canvases.docs.values_mut() {
+            d.stack.forget_lost(&d.buf);
         }
     }
 
@@ -56,8 +58,9 @@ impl Paint {
         }
     }
     pub(super) fn flat_on_board_in(&mut self, beside: &[u32], share: usize) -> Vec<u32> {
-        let mut ids = self.by_use();
-        ids.retain(|id| beside.contains(id));
+        // Longest ago first: `shares` takes from those first.
+        let mut ids = beside.to_vec();
+        ids.sort_by_key(|id| (self.canvases.used_at(*id), *id));
         let docs = &mut self.canvases.docs;
         let takes = |id: &u32| docs.get_mut(id).map_or(0, |d| gpu_stack::needed_bytes(&mut d.stack, &mut d.buf) as usize);
         let takes: Vec<usize> = ids.iter().map(takes).collect();

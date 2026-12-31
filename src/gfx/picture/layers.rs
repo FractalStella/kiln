@@ -778,7 +778,7 @@ impl Stack {
         }
     }
     /// Every buffer of the canvas that has undo steps: `live`, every layer and mask, layers kept for bringing back.
-    fn undo_bufs<'a>(&'a mut self, live: &'a mut PixBuf) -> Vec<&'a mut PixBuf> {
+    pub fn undo_bufs<'a>(&'a mut self, live: &'a mut PixBuf) -> Vec<&'a mut PixBuf> {
         let mut bufs: Vec<&mut PixBuf> = vec![live];
         let kept = self.removed.iter_mut().flatten().flat_map(|(_, ls)| ls.iter_mut());
         for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {

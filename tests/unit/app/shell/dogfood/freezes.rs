@@ -226,7 +226,8 @@ fn paint_many_canvases() {
     tell("ten canvases, nothing done", idle);
     tell("ten canvases, during a stroke", desk.stroke(60));
     desk.rest(60);
-    let (presses, wait) = desk.undo(40);
+    // Few enough that every canvas still has them on a small computer.
+    let (presses, wait) = desk.undo(10);
     tell("ten canvases, Ctrl+Z", presses);
     println!("FREEZES ten canvases, Ctrl+Z: other modules have the picture after {wait:.0} ms");
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
