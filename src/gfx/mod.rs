@@ -11,6 +11,7 @@ pub mod gpu;
 pub mod lettering;
 pub mod letters;
 pub mod packing;
+pub mod picture;
 pub mod pigment;
 pub mod retro;
 pub mod rig2d;
