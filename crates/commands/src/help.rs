@@ -255,22 +255,37 @@ impl Listed<'_> {
 
 /// The keys of these modules, and those that are the same everywhere.
 fn show_keys(ui: &mut Ui, modules: &[&Chapter], keys: &Keys, typed: &str) {
-    let shared: Vec<_> = everywhere(keys, typed).collect();
-    if !shared.is_empty() {
-        // Folded over the keys of one module, but not over what was searched.
-        let open = modules.len() != 1 || !typed.is_empty();
-        Fold::new("Everywhere").id(("everywhere", open)).starts_open(open).show(ui, |ui| {
-            for action in &shared {
-                line(ui, &keys.shown(fixed::LIST, action), "", action.name);
-            }
-        });
-    }
+    // Folded over the keys of one module.
+    show_everywhere(ui, keys, typed, modules.len() != 1, |ui, action| {
+        line(ui, &keys.shown(fixed::LIST, action), "", action.name);
+    });
     let several = modules.iter().map(|m| m.lists.len()).sum::<usize>() > 1;
     for list in modules.iter().flat_map(|m| m.lists.iter()) {
         groups(ui, list, several, rows(list, keys, typed), |ui, action| {
             line(ui, &keys.shown(list.id, action), action.mouse.unwrap_or_default(), action.name);
         });
     }
+}
+
+/// The keys that are the same in all of Kiln, in a fold that also opens over what was searched. False when nothing was found.
+pub(crate) fn show_everywhere(
+    ui: &mut Ui,
+    keys: &Keys,
+    typed: &str,
+    starts_open: bool,
+    mut draw: impl FnMut(&mut Ui, &'static Action),
+) -> bool {
+    let shared: Vec<_> = everywhere(keys, typed).collect();
+    if shared.is_empty() {
+        return false;
+    }
+    let open = starts_open || !typed.is_empty();
+    Fold::new("Everywhere").id(("everywhere", open)).starts_open(open).show(ui, |ui| {
+        for action in shared {
+            draw(ui, action);
+        }
+    });
+    true
 }
 
 /// The actions of a list that a search finds, each with the name of its group.
@@ -299,7 +314,7 @@ pub(crate) fn groups(
 }
 
 /// What a search finds of the keys that are the same in all of Kiln.
-pub(crate) fn everywhere(keys: &Keys, typed: &str) -> impl Iterator<Item = &'static Action> {
+fn everywhere(keys: &Keys, typed: &str) -> impl Iterator<Item = &'static Action> {
     fixed::everywhere().filter(move |action| has_words(typed, &[action.name, &keys.shown(fixed::LIST, action)]))
 }
 

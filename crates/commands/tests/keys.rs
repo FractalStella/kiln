@@ -67,9 +67,14 @@ fn a_file_that_says_nonsense_changes_nothing() {
     let folder = tempfile::tempdir().unwrap();
     let folders = Folders::inside(folder.path());
     std::fs::create_dir_all(&folders.settings).unwrap();
-    std::fs::write(folders.settings.join("shortcuts.json"), r#"{"draw":{"duplicate":"Ctrl+Banana","delete":"Hyper+D","gone":"T"}}"#)
-        .unwrap();
-    let all = Keys::open(&folders).unwrap().value;
+    std::fs::write(
+        folders.settings.join("shortcuts.json"),
+        r#"{"draw":{"duplicate":{"keys":"Ctrl+Banana"},"delete":{"keys":"Hyper+D"},"gone":{"keys":"T"}}}"#,
+    )
+    .unwrap();
+    let read = Keys::open(&folders).unwrap();
+    assert!(read.damaged.is_none());
+    let all = read.value;
     assert_eq!((has(&all, &DRAW, "duplicate"), has(&all, &DRAW, "delete")), ("Ctrl+D".to_owned(), "Delete / Backspace".to_owned()));
 }
 

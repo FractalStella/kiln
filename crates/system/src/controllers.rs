@@ -3,6 +3,10 @@
 use gilrs::ev::Code;
 use gilrs::{Button, EventType, GamepadId, GilrsBuilder};
 use std::thread;
+use std::time::Duration;
+
+/// After the system said nothing, the time until it is asked again.
+const PAUSE: Duration = Duration::from_millis(20);
 
 /// Hears every controller on a thread of its own, until the program ends. `tell` gets the name of a button, and whether it
 /// went down or up. Which controller it is on makes no difference.
@@ -12,7 +16,13 @@ pub fn start(tell: impl Fn(String, bool) + Send + 'static) {
         let Ok(mut controllers) = GilrsBuilder::new().with_force_feedback(false).build() else { return };
         // What is down on which controller. One that is unplugged does not say that its buttons went up.
         let mut held: Vec<(GamepadId, String)> = vec![];
-        while let Some(event) = controllers.next_event_blocking(None) {
+        loop {
+            // Nothing is no end: on Linux it is also what comes first, and after a controller is plugged in. The pause is for a
+            // system that has an error each time.
+            let Some(event) = controllers.next_event_blocking(None) else {
+                thread::sleep(PAUSE);
+                continue;
+            };
             match event.event {
                 EventType::ButtonPressed(button, code) => {
                     held.push((event.id, name(button, code)));

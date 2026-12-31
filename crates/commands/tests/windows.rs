@@ -401,14 +401,21 @@ fn kilns_own_keys_get_a_button_and_no_other_keys() {
     test.run_steps(3);
     give(&mut test, "Undo", CTRL, Key::J);
     assert_eq!(undo(&test), "Ctrl+Z");
-    // It still waits, so the first click here only ends that.
+    test.get_by_label_contains("These keys do not change");
     test.key_press(Key::Escape);
     test.run_steps(3);
     give_button(&mut test, "Undo", "A");
     assert_eq!(undo(&test), "Ctrl+Z / Button A");
-    // No action can take it now.
+    // No action can take it now, nor can Kiln take that of an action.
+    test.get_by_label("Everywhere").click();
+    test.run_steps(3);
     give_button(&mut test, "Duplicate", "A");
     assert_eq!(has(&test, "duplicate"), "Ctrl+D");
     assert_eq!(Keys::of(&test.ctx).button("draw", DRAW.get("duplicate")), None);
     test.get_by_label_contains("in all of Kiln");
+    give_button(&mut test, "Duplicate", "B");
+    test.get_by_label("Everywhere").click();
+    test.run_steps(3);
+    give_button(&mut test, "Redo", "B");
+    test.get_by_label_contains("is “Duplicate” in Draw");
 }

@@ -76,10 +76,9 @@ fn find(keys: &Keys, lists: &[&ActionList], pressed: &KeyboardShortcut) -> Optio
     })
 }
 
-/// The action that a button runs.
-fn find_button(keys: &Keys, lists: &[&ActionList], pressed: &str) -> Option<&'static Action> {
-    let runs = |list: &ActionList, action: &Action| !action.held && keys.button(list.id, action).is_some_and(|own| own == pressed);
-    lists.iter().find_map(|list| list.actions().find(|action| runs(list, action)))
+/// The action of a list that a button runs.
+fn find_button(keys: &Keys, list: &ActionList, pressed: &str) -> Option<&'static Action> {
+    list.actions().find(|action| !action.held && keys.button(list.id, action).is_some_and(|own| own == pressed))
 }
 
 /// The actions of `lists` that the user asked for in this frame. Their keys are taken: nothing else hears them. Call it once
@@ -132,7 +131,9 @@ pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
     ctx.data_mut(|d| d.insert_temp(id, waits));
     if has != Has::Menu {
         for press in buttons::take(ctx) {
-            asked.extend(find_button(&keys, lists, &press.button).filter(|action| !press.repeat || action.repeats));
+            asked.extend(
+                lists.iter().find_map(|list| find_button(&keys, list, &press.button)).filter(|action| !press.repeat || action.repeats),
+            );
         }
     }
     asked
