@@ -95,11 +95,6 @@ impl Paint {
     /// frame goes round. One being dragged out of `g` counts where it was, so the frame stays put to be left; a group
     /// dragged whole follows.
     pub(super) fn rect_of_member(&self, g: &NodeGroup, id: u32) -> Option<ERect> {
-        if id == nodekit::HOME {
-            let [x, y, w, h] = g.home?.map(|v| v as f32);
-            let at = ERect::from_min_size(pos2(x, y), vec2(w, h));
-            return Some(ERect::from_center_size(self.board_centre(at), at.size() * self.view.zoom));
-        }
         let held = &self.board.sel.drag;
         let leaving = !g.moves_whole(&self.held_ids(), self.board.sel.by_title);
         let taken = |id: u32| held.iter().find(|h| leaving && h.0 == id).map(|h| h.1);
@@ -113,8 +108,11 @@ impl Paint {
         if id & CANVAS != 0 {
             return Some(self.board_bounds(at).union(self.header_of(at).bounds()));
         }
-        let node = self.joined.links.node(id)?;
         let mut r = ERect::from_center_size(self.board_centre(at), at.size() * self.view.zoom);
+        if id & nodekit::SLOT != 0 {
+            return Some(r);
+        }
+        let node = self.joined.links.node(id)?;
         if node.kind.spec().used_for == theme::NodeUse::Export {
             r.min.y -= (TAG_H + PAD * 0.5) * unit(r);
         }
@@ -136,6 +134,13 @@ impl Paint {
     }
 
     fn member_board_rect(&self, id: u32) -> Option<ERect> {
+        if id & nodekit::SLOT != 0 {
+            // Only while its group has nothing else to stand round.
+            let groups = &self.joined.links.groups;
+            let g = &groups[nodekit::owner(groups, id)?];
+            let [x, y, w, h] = g.home.filter(|_| g.is_empty())?.map(|v| v as f32);
+            return Some(ERect::from_min_size(pos2(x, y), vec2(w, h)));
+        }
         if id & CANVAS != 0 {
             return self.board.board_rects.iter().find(|r| r.0 == id & !CANVAS).map(|r| r.1);
         }
@@ -176,9 +181,9 @@ impl Paint {
         for k in 0..self.joined.links.groups.len() {
             let g = &mut self.joined.links.groups[k];
             // A box of nothing would be drawn nowhere.
-            g.collapsed &= !g.members.is_empty();
+            g.collapsed &= !g.is_empty();
             let g = &self.joined.links.groups[k];
-            let rects = g.members.iter().filter_map(|m| self.member_board_rect(*m));
+            let rects = g.things().filter_map(|m| self.member_board_rect(m));
             if let (Some(_), Some(r)) = (g.home, rects.reduce(|a, b| a.union(b))) {
                 self.joined.links.groups[k].home = Some([r.min.x as i32, r.min.y as i32, r.width() as i32, r.height() as i32]);
             }
@@ -258,7 +263,7 @@ impl Paint {
         let mut picks = std::mem::take(&mut self.board.sel.nodes);
         let frames =
             nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|g, id| self.rect_of_member(g, id), scale, &|g| {
-                !g.members.is_empty() && g.members.iter().all(|m| m & CANVAS == 0)
+                !g.is_empty() && g.members.iter().all(|m| m & CANVAS == 0)
             });
         // A group picked by its title may hold canvases, which are picked apart from the nodes.
         let canvases: std::collections::BTreeSet<u32> = picks.set.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS).collect();
@@ -275,12 +280,13 @@ impl Paint {
             if step != [0, 0] {
                 self.take_hold(members.clone());
                 self.board.sel.by_title = true;
-                let nodes: Vec<u32> = members.iter().copied().filter(|m| m & CANVAS == 0).collect();
+                let nodes: Vec<u32> = members.iter().copied().filter(|m| m & (CANVAS | nodekit::SLOT) == 0).collect();
                 self.move_nodes(&nodes, step);
-                if members.is_empty()
-                    && let Some(k) = frames.moved
-                {
-                    if let Some(home) = self.joined.edit().groups.get_mut(k).and_then(|g| g.home.as_mut()) {
+                // Where an empty group stands goes with the title dragged, its own or one round it.
+                for slot in members.iter().copied().filter(|m| m & nodekit::SLOT != 0) {
+                    let groups = &self.joined.links.groups;
+                    let Some(k) = nodekit::owner(groups, slot).filter(|&k| groups[k].is_empty()) else { continue };
+                    if let Some(home) = self.joined.edit().groups[k].home.as_mut() {
                         *home = [home[0] + step[0], home[1] + step[1], home[2], home[3]];
                     }
                 }
@@ -315,7 +321,7 @@ impl Paint {
             ui.close();
         }
         if menu::item(ui, "ungroup", "Ungroup").on_hover_text("What is in it stays; only the group goes").clicked() {
-            self.set_group(g, |groups, k| _ = groups.remove(k));
+            self.set_group(g, nodekit::ungroup);
             ui.close();
         }
     }
@@ -335,7 +341,7 @@ impl Paint {
         let colour = groups.iter().position(|x| x == g).map_or(theme::TEXT_MUTED, |k| nodekit::colour_of(groups, k));
         node_frame(&painter, rect, colour, body.hovered());
         let head = title(rect);
-        let count = crate::util::text::pl(format!("{} node(s)", g.members.len()));
+        let count = crate::util::text::pl(format!("{} node(s)", g.things().count()));
         let small = egui::FontId::proportional(text::SMALL * k);
         let end = head.right_center() - vec2(HEAD * k, 0.0);
         let said = painter.text(end, Align2::RIGHT_CENTER, count, small, theme::TEXT_SECONDARY);

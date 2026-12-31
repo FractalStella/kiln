@@ -363,7 +363,15 @@ impl Links {
     pub fn tidy(&mut self, there: impl Fn(u32) -> bool) {
         self.roles.retain(|id, _| there(*id));
         for g in &mut self.groups {
-            g.members.retain(|m| if m & CANVAS != 0 { there(m & !CANVAS) } else { self.nodes.iter().any(|n| n.id == *m) });
+            g.members.retain(|m| {
+                if m & nodekit::SLOT != 0 {
+                    true
+                } else if m & CANVAS != 0 {
+                    there(m & !CANVAS)
+                } else {
+                    self.nodes.iter().any(|n| n.id == *m)
+                }
+            });
         }
         self.groups.retain(NodeGroup::stays);
         let mut arrows = std::mem::take(&mut self.arrows);
