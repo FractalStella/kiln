@@ -120,7 +120,7 @@ impl Coat {
                 paint.push((t.i, p));
             }
         }
-        inks.put_down(&paint, painting);
+        inks.put_down(paint.iter().copied(), painting);
     }
     /// As `lay`, for a stroke drawn over the flat picture itself, pixel for pixel.
     pub fn lay_flat(&mut self, painting: &mut Painting, inks: &Inks) {
@@ -134,7 +134,7 @@ impl Coat {
                 paint.push(((y * size.0 + x) as u32, [r, g, b, a / 255.0]));
             }
         }
-        inks.put_down(&paint, painting);
+        inks.put_down(paint.iter().copied(), painting);
     }
     /// The stroke's colour (0 to 255) and strength where a texel lies in the view, between the four pixels around it.
     fn under(&self, t: &Texel) -> [f32; 4] {

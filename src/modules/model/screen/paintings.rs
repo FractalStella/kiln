@@ -6,7 +6,7 @@ use crate::{
         picture::{
             buf::{PixBuf, Rect},
             bumps,
-            layers::{Stack, png_of},
+            layers::Stack,
             maps::{Map, Painting},
             packed::{self, Key, Picture, Pngs},
         },
