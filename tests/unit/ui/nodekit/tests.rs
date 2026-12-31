@@ -130,10 +130,20 @@ fn groups_go_inside_groups() {
     let mut groups = vec![];
     group(&mut groups, &[1, 2].into());
     group(&mut groups, &[1, 2, 3].into());
-    assert!(drop_into(&mut groups, &[4].into(), Some(0)));
+    assert!(drop_into(&mut groups, &[4].into(), Some(0), false));
     assert!(groups.iter().all(|g| g.members.contains(&4)));
-    assert!(drop_into(&mut groups, &[4].into(), Some(1)));
+    assert!(drop_into(&mut groups, &[4].into(), Some(1), false));
     assert!(!groups[0].members.contains(&4) && groups[1].members.contains(&4));
-    assert!(drop_into(&mut groups, &[4].into(), None));
+    assert!(drop_into(&mut groups, &[4].into(), None, false));
     assert!(groups.iter().all(|g| !g.members.contains(&4)));
+}
+
+#[test]
+fn a_group_made_empty_takes_things_and_stays_when_they_leave() {
+    let mut groups = vec![];
+    let k = add_empty(&mut groups, [0, 0, 100, 100]);
+    assert!(drop_into(&mut groups, &[1].into(), Some(k), false));
+    assert_eq!(groups[0].members, [1]);
+    assert!(drop_into(&mut groups, &[1].into(), None, false));
+    assert!(groups[0].members.is_empty());
 }

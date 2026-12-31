@@ -23,6 +23,8 @@ pub(super) struct Picked {
     band: Option<Band>,
     /// What a drag has hold of, and where it was when taken: it joins or leaves a group when let go.
     pub(super) drag: Vec<(u32, ERect)>,
+    /// The drag took a group by its title or box.
+    pub(super) by_title: bool,
 }
 
 #[derive(Clone)]
