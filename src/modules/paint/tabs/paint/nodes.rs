@@ -572,7 +572,7 @@ impl Nodes {
             job.node.kept.clone_from(&inks.table);
             (job.had, job.marks) = (inks.found.clone(), inks.marks.clone());
         }
-        self.working.insert(id, (asked, Some(background::start(move || job.run())), Instant::now()));
+        self.working.insert(id, (asked, Some(background::start(move || background::aside(|| job.run()))), Instant::now()));
     }
     /// Lets go of what nodes that are gone showed.
     pub fn keep(&mut self, there: impl Fn(u32) -> bool) {

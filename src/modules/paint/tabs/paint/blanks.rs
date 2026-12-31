@@ -49,8 +49,8 @@ impl Paint {
         let blank = layers::one_colour(&t.rgba)
             && match (doc, kept) {
                 (Some(d), _) => d.stack.blank(&d.buf),
-                (None, Some((meta, pictures))) => {
-                    layers::Stack::load(meta, pictures, &t.rgba, t.w as i32, t.h as i32).is_some_and(|(stack, buf)| stack.blank(&buf))
+                (None, Some(kept)) => {
+                    layers::Stack::load(&kept.0, &kept.1, &t.rgba, t.w as i32, t.h as i32).is_some_and(|(stack, buf)| stack.blank(&buf))
                 }
                 (None, None) => true,
             };

@@ -1,5 +1,7 @@
 use super::*;
 
+const PREFS: &str = "prefs.json";
+
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Prefs {
@@ -35,11 +37,25 @@ pub struct Prefs {
 
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs {
-        std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(dir.join(PREFS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
-        crate::util::files::save_json(dir.join("prefs.json"), self)
+        crate::util::files::save_json(dir.join(PREFS), self)
+    }
+
+    /// `save` without holding up the window. A failure is told once: this runs again after every change.
+    pub(super) fn save_beside(&self, dir: &Path) {
+        static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let failed = |e: String| {
+            if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                notify(Level::Warn, format!("Could not save preferences: {e}"));
+            }
+        };
+        match serde_json::to_vec_pretty(self) {
+            Ok(bytes) => crate::ui::background::write(dir.join(PREFS), bytes, move |e| failed(e.to_string())),
+            Err(e) => failed(e.to_string()),
+        }
     }
 
     pub(super) fn add_recent(&mut self, module: &str, p: &Path) {
@@ -109,7 +125,7 @@ pub fn seed_test_build_dir() {
         return;
     }
     if std::fs::create_dir_all(&own).is_ok() {
-        for name in ["prefs.json", "workspace.json", "launcher.json"] {
+        for name in [PREFS, "workspace.json", "launcher.json"] {
             let _ = std::fs::copy(normal.join(name), own.join(name));
         }
     }
