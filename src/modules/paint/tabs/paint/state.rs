@@ -99,6 +99,7 @@ impl Paint {
                 fit_pending: true,
                 fit_state: None,
                 canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+                dpi: crate::modules::PictureTags::SCREEN_DPI,
                 flip_view: false,
                 rot: 0.0,
                 flip_w: None,

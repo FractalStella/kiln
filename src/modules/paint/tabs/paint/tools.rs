@@ -390,6 +390,11 @@ pub struct Opts {
     pub layout_grid: bool,
     pub grid_step: i32,
     pub grid_colour: [u8; 4],
+    /// Print lines on every canvas (QA-0305): the bleed in from the edges, where the paper is cut, and the safe
+    /// margin in from that cut, both in millimetres at the canvas's own resolution.
+    pub page_guides: bool,
+    pub bleed_mm: f32,
+    pub margin_mm: f32,
     pub snap: bool,
     /// Strokes follow the drawing rulers (QA-0196, assist_ui.rs).
     pub assist: bool,
@@ -496,6 +501,9 @@ impl Default for Opts {
             layout_grid: false,
             grid_step: 32,
             grid_colour: crate::theme::a(crate::theme::TEXT_MUTED, 90).to_srgba_unmultiplied(),
+            page_guides: false,
+            bleed_mm: 3.0,
+            margin_mm: 5.0,
             snap: true,
             assist: true,
             tile: false,
