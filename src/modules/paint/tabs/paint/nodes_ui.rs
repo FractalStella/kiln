@@ -549,7 +549,7 @@ impl Paint {
         let now = self.joined.nodes.slots(node);
         let was = now.as_ref().and_then(|s| s.colours.get(n)).copied().unwrap_or(shown);
         let mut c = was;
-        if !crate::ui::colour::change(ui, swatch, &mut c) {
+        if !crate::ui::colour::change_at_once(ui, swatch, &mut c) {
             return;
         }
         if let Some(to) = now.and_then(|s| s.with_colour(n, c))

@@ -267,10 +267,11 @@ pub struct Menu<'a> {
     stays: bool,
     beside: bool,
     switch_to: bool,
+    double: bool,
 }
 
 pub fn of(button: &Response) -> Menu<'_> {
-    Menu { button, id: Popup::default_response_id(button), stays: false, beside: false, switch_to: false }
+    Menu { button, id: Popup::default_response_id(button), stays: false, beside: false, switch_to: false, double: false }
 }
 
 impl Menu<'_> {
@@ -283,6 +284,12 @@ impl Menu<'_> {
     /// Opens at the right of the button instead of under it.
     pub fn beside(mut self) -> Self {
         self.beside = true;
+        self
+    }
+
+    /// Opens with a double click: one click does something else.
+    pub fn on_double_click(mut self) -> Self {
+        self.double = true;
         self
     }
 
@@ -308,6 +315,8 @@ impl Menu<'_> {
         popup = popup.align(aligns[0]).align_alternatives(&aligns[1..]);
         if self.switch_to {
             popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
+        } else if self.double {
+            popup = popup.open_memory(self.button.double_clicked().then_some(egui::SetOpenCommand::Bool(true)));
         }
         let id = self.id;
         let out = popup.show(|ui| body(ui, id, height, add));
