@@ -45,6 +45,11 @@ pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::
 /// The picked nodes on the artboards, else the picked layers (`run_queued`).
 pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked layers or nodes").keys(M::COMMAND, Key::G);
 pub(super) const UNGROUP: Action = Action::new("ungroup_layers", "Ungroup layer folder").keys(M::COMMAND.plus(M::SHIFT), Key::G);
+pub(super) const NEW_LAYER: Action = Action::new("new_layer", "New layer").keys(M::COMMAND.plus(M::SHIFT), Key::N);
+/// With several layers picked it opens the batch rename window.
+pub(super) const RENAME_LAYER: Action = Action::new("rename_layer", "Rename layers").keys(M::NONE, Key::F2);
+pub(super) const CLIP_LAYER: Action =
+    Action::new("clip_layer", "Clip layers to the one below, or unclip").keys(M::COMMAND.plus(M::ALT), Key::G);
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 /// Alt+Backspace too, as in other painting apps.
 pub(super) const FILL: Action =
@@ -149,6 +154,9 @@ pub static KEYS: KeyList = KeyList::new(
                 REOPEN_CANVAS,
                 GROUP_NODES,
                 UNGROUP,
+                NEW_LAYER,
+                RENAME_LAYER,
+                CLIP_LAYER,
             ],
         ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
@@ -318,6 +326,12 @@ impl Paint {
             if id == GROUP_NODES.id || id == UNGROUP.id {
                 if let Some(d) = doc.as_deref_mut() {
                     self.group_layers(d, id == GROUP_NODES.id);
+                }
+                continue;
+            }
+            if [NEW_LAYER.id, RENAME_LAYER.id, CLIP_LAYER.id].contains(&id) {
+                if let Some(d) = doc.as_deref_mut() {
+                    self.layer_key(d, id);
                 }
                 continue;
             }

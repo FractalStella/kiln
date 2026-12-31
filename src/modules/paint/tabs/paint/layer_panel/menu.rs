@@ -1,5 +1,5 @@
 //! The menu of a layer: right click on its row, and the Layer menu of the menu bar.
-use super::super::actions::{GROUP_NODES, MERGE_DOWN, UNGROUP, keys, menu_label};
+use super::super::actions::{CLIP_LAYER, GROUP_NODES, MERGE_DOWN, NEW_LAYER, RENAME_LAYER, UNGROUP, keys, menu_label};
 use super::super::adjust::{CORRECTIONS, Kind};
 use super::super::{Doc, Paint, lasso, layers};
 use super::{FOLLOWS, for_picks, rename_layer, targets};
@@ -118,7 +118,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
                 ui.close();
             }
         };
-        item(ui, true, "", "plus", "New layer above", Menu::Above);
+        item(ui, true, "", "plus", &format!("New layer above   {}", keys(&NEW_LAYER)), Menu::Above);
         item(ui, true, "", "plus", "New layer below", Menu::Below);
         item(ui, true, "", "bucket", "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", "New pattern layer", Menu::PatternFill);
@@ -158,7 +158,8 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "layers", &format!("Ungroup folder   {}", keys(&UNGROUP)), Menu::Ungroup);
         }
         item(ui, true, "", "duplicate", &format!("Duplicate {what}"), Menu::Duplicate);
-        item(ui, true, "", "rename", "Rename", Menu::Rename);
+        let rename = if f.picks > 1 { for_picks("Rename", f.picks, what) } else { "Rename".into() };
+        item(ui, true, "", "rename", &format!("{rename}   {}", keys(&RENAME_LAYER)), Menu::Rename);
         ui.separator();
         // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it. A correction
         // layer has none either, but it can be clipped and masked.
@@ -167,7 +168,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         let why = super::paintless(f.kind).unwrap_or_default();
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
-            item(ui, true, "", "clip", clip, Menu::Clip);
+            item(ui, true, "", "clip", &format!("{clip}   {}", keys(&CLIP_LAYER)), Menu::Clip);
         }
         if !folder {
             item(ui, !paintless, why, "lock", if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
@@ -265,6 +266,35 @@ impl Paint {
         Self::touch_all(d);
     }
 
+    /// The layer keys New layer, Rename (F2) and Clip, on the picked layers where there are several.
+    pub(in super::super) fn layer_key(&mut self, d: &mut Doc, id: &str) {
+        let picked = self.picked(d);
+        let uid = d.stack.list[d.stack.active].uid;
+        if id == RENAME_LAYER.id {
+            if picked.len() > 1 {
+                self.rename_many(d, &picked);
+            } else {
+                self.show_panel("layers");
+                self.layer_list.rename_wanted = Some(uid);
+            }
+            return;
+        }
+        self.settle(d);
+        d.stack.edit_mask(&mut d.buf, false);
+        if id == NEW_LAYER.id {
+            d.stack.add(&mut d.buf, None, None);
+        } else {
+            let picked = if picked.is_empty() { vec![uid] } else { picked };
+            // All one way: unclip only when every one of them is clipped.
+            let on = d.stack.list.iter().any(|l| picked.contains(&l.uid) && !l.clipped);
+            let rulers = layers::LayerKind::Rulers;
+            for l in d.stack.list.iter_mut().filter(|l| picked.contains(&l.uid)) {
+                l.clipped = on && l.kind() != rulers;
+            }
+        }
+        Self::touch_all(d);
+    }
+
     /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.
     pub(super) fn layer_menu(&mut self, ctx: &egui::Context, d: &mut Doc, what: Menu, k: usize, marks: &[u32]) {
         // As for the panel's own buttons: nothing stays open on the canvas while its layers change.
@@ -286,7 +316,6 @@ impl Paint {
             | Menu::Effects
             | Menu::ApplyEffects
             | Menu::Duplicate
-            | Menu::Rename
             | Menu::MergeDown
             | Menu::Convert => {
                 d.stack.switch(&mut d.buf, k);
@@ -320,11 +349,17 @@ impl Paint {
                     Menu::Duplicate => d.stack.duplicate(&mut d.buf),
                     Menu::MergeDown => d.stack.merge_down(&mut d.buf),
                     Menu::Convert => d.stack.convert_to_layer(&mut d.buf),
-                    _ => {
-                        rename_layer(ctx, uid);
-                        clear = false;
-                    }
+                    _ => {}
                 }
+            }
+            Menu::Rename => {
+                if picked.len() > 1 {
+                    self.rename_many(d, &picked);
+                } else {
+                    d.stack.switch(&mut d.buf, k);
+                    rename_layer(ctx, uid);
+                }
+                clear = false;
             }
             Menu::MaskReveal | Menu::MaskHide | Menu::MaskSelection | Menu::MaskEdit | Menu::MaskApply | Menu::MaskDelete => {
                 if what == Menu::MaskSelection {
