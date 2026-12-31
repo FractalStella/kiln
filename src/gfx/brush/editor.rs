@@ -400,6 +400,7 @@ pub fn needs(v: &Vals, id: Key) -> Option<String> {
         key::GRAIN_TURN => {
             (!v.on(key::GRAIN_MOVING)).then(|| "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn".into())
         }
+        key::WIGGLE_SIZE => above(key::WIGGLE),
         key::BRISTLES_ON | key::SPRAY_ON | key::DUAL_ON => replaced(),
         key::BRISTLE_COUNT | key::BRISTLE_SIZE | key::BRISTLE_DRY | key::BRISTLE_JIT | key::BRISTLE_SOAK | key::BRISTLE_PICKUP => {
             first(key::BRISTLES_ON).or_else(replaced)

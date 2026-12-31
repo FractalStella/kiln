@@ -169,6 +169,8 @@ pub mod key {
     pub const TIP_SPIKES: Key = Key("tip_spikes");
     pub const WC_BLUR: Key = Key("wc_blur");
     pub const WC_DARK: Key = Key("wc_dark");
+    pub const WIGGLE: Key = Key("wiggle");
+    pub const WIGGLE_SIZE: Key = Key("wiggle_size");
     pub const WC_ON: Key = Key("wc_on");
     pub const WC_OPACITY: Key = Key("wc_opacity");
     pub const WC_RANGE: Key = Key("wc_range");
@@ -343,6 +345,8 @@ pub const ALL: &[Key] = &[
     key::TIP_SPIKES,
     key::WC_BLUR,
     key::WC_DARK,
+    key::WIGGLE,
+    key::WIGGLE_SIZE,
     key::WC_ON,
     key::WC_OPACITY,
     key::WC_RANGE,

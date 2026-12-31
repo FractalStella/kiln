@@ -52,8 +52,8 @@ impl Animation {
 
 /// Whether the Library gets `d`: it moves and is not too big to keep drawn.
 fn for_library(d: &Doc) -> bool {
-    let n = d.stack.frames().len();
-    n > 1 && d.buf.w as usize * d.buf.h as usize * n <= LIBRARY_PIXELS
+    let n = d.stack.playing().len();
+    n > 0 && d.buf.w as usize * d.buf.h as usize * n <= LIBRARY_PIXELS
 }
 
 pub(super) struct FramesView {
@@ -67,7 +67,7 @@ pub(super) struct FramesView {
     shown: (u32, u32),
     /// The animations by canvas, shared with what the Library holds so it always reads the latest.
     made_for_library: Arc<Mutex<HashMap<u32, Animation>>>,
-    /// Each open canvas's frames drawn for it, by `frame_key`.
+    /// Each open canvas's frames drawn for it, by `Stack::shown_key`.
     drawn: HashMap<u32, HashMap<u64, Arc<Vec<u8>>>>,
     /// The state of each canvas's layers that `made_for_library` shows.
     given: HashMap<u32, u64>,
@@ -157,16 +157,42 @@ impl Paint {
         }
         // Another canvas may be waiting behind this one.
         ctx.request_repaint();
-        let keys: Vec<_> = d.stack.frames().into_iter().map(|k| (k, d.stack.frame_key(&d.buf, k, false))).collect();
+        let playing = d.stack.playing();
+        let keys: Vec<_> = playing.iter().map(|s| (s, d.stack.shown_key(&d.buf, s))).collect();
         let drawn = frames.drawn.entry(d.id).or_default();
         drawn.retain(|key, _| keys.iter().any(|k| k.1 == *key));
         if let Some((k, key)) = keys.iter().find(|k| !drawn.contains_key(&k.1)) {
-            drawn.insert(*key, Arc::new(d.stack.frame_flat(&d.buf, *k, false)));
+            drawn.insert(*key, Arc::new(d.stack.shown_flat(&d.buf, k)));
         }
         let pictures: Vec<_> = keys.iter().filter_map(|k| drawn.get(&k.1).cloned()).collect();
         if pictures.len() == keys.len() {
-            made.insert(d.id, Animation { w: d.buf.w as u32, h: d.buf.h as u32, ms: d.stack.frame_times(), pictures });
+            made.insert(d.id, Animation { w: d.buf.w as u32, h: d.buf.h as u32, ms: playing.iter().map(|s| s.ms).collect(), pictures });
             frames.given.insert(d.id, now);
+        }
+    }
+
+    /// Moves the wiggly layers of the canvases on screen on to the copy whose turn it is, and asks for the next one. Only
+    /// while the window has focus, as every quiet animation.
+    pub(super) fn wiggle_upkeep(&mut self, ctx: &egui::Context, current: &mut Doc) {
+        let (time, focused) = ctx.input(|i| (i.time, i.focused));
+        if !focused {
+            return;
+        }
+        let at = (time * 1000.0) as u64;
+        let every = u64::from(layers::WIGGLE_MS);
+        let picture = (at / every % u64::from(layers::WIGGLE_PICTURES)) as u8;
+        let mut moves = current.stack.moves();
+        current.stack.picture = picture;
+        if self.board.board_on {
+            for (id, _) in &self.board.board_rects {
+                if let Some(d) = self.canvases.docs.get_mut(id) {
+                    moves |= d.stack.moves();
+                    d.stack.picture = picture;
+                }
+            }
+        }
+        if moves {
+            ctx.request_repaint_after(std::time::Duration::from_millis(every - at % every));
         }
     }
 

@@ -133,6 +133,32 @@ fn linear_gpu_picture_matches_cpu_within_rounding() {
     assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
 }
 
+/// A wiggly layer is bent on the GPU without copying a pixel, and about as the files bend it: the GPU's cells are two
+/// triangles each and the files mix all four corners, so edges may differ a little.
+#[test]
+fn a_wiggly_layer_moves_without_copying_and_looks_like_its_file() {
+    let Some(g) = gpu() else { return };
+    let mut live = PixBuf::new(W, H, vec![0; (W * H * 4) as usize]);
+    let mut s = Stack::default();
+    let ink: Vec<u8> = (0..W * H).flat_map(|i| if (16..32).contains(&(i / W)) { [200, 30, 10, 255] } else { [0; 4] }).collect();
+    s.add(&mut live, Some(ink), None);
+    let k = s.active;
+    s.list[k].effects.wiggle = super::super::layers::Wiggle { on: true, amount: 4, size: 24 };
+    let mut gs = GpuStack::new(&g);
+    assert!(gs.sync(&mut s, &mut live));
+    let (copied, first) = (gs.uploaded_bytes, gs.read());
+    s.picture = 1;
+    assert!(gs.sync(&mut s, &mut live));
+    let second = gs.read();
+    assert_eq!(gs.uploaded_bytes, copied, "the next copy is only drawn");
+    assert_ne!(first, second);
+    let files = s.animation(&live).expect("it moves").pictures;
+    for (gpu, file) in [first, second].iter().zip(&files) {
+        let apart: u64 = gpu.chunks_exact(4).zip(file.chunks_exact(4)).map(|(g, f)| u64::from(g[3].abs_diff(f[3]))).sum();
+        assert!(apart / ((W * H) as u64) < 4, "mean alpha difference {}", apart / ((W * H) as u64));
+    }
+}
+
 #[test]
 fn opacity_change_and_layer_switch_upload_nothing() {
     let Some(g) = gpu() else { return };

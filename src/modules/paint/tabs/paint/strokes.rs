@@ -17,6 +17,20 @@ impl Paint {
         }
     }
 
+    /// A wiggly brush (its Wiggle setting) paints on a layer that shakes: one is made when the current layer does not.
+    fn wiggle_begin(&mut self, doc: &mut Doc) {
+        if self.tool == Tool::Eraser || !self.is_soft(self.tool) || !self.lays_colour() || doc.stack.editing_mask() {
+            return;
+        }
+        let vals = &self.kit.brush_for(self.tool).vals;
+        let (amount, size) = (vals.num(key::WIGGLE).round() as u32, vals.num(key::WIGGLE_SIZE).round() as u32);
+        if amount == 0 {
+            return;
+        }
+        if doc.stack.wiggle_layer(&mut doc.buf, layers::Wiggle { on: true, amount, size }) {
+            self.note(format!("Everything on {} wiggles", doc.stack.list[doc.stack.active].name));
+        }
+    }
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         if !self.adjust_yield(doc) {
             return;
@@ -64,6 +78,7 @@ impl Paint {
         {
             doc.stack.switch(&mut doc.buf, k);
         }
+        self.wiggle_begin(doc);
         if !doc.stack.list[doc.stack.active].shown && !self.tool.selects() {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;

@@ -188,6 +188,9 @@ pub struct DrawLayer<'a> {
     pub color: &'a GpuTex,
     pub geo: &'a LayerGeo,
     pub positions: Vec<[f32; 2]>,
+    /// `geo` bends the picture: it is read between its pixels by their alpha, or paint would get dark edges where it
+    /// meets clear pixels.
+    pub smooth: bool,
     pub src: [f32; 4],
     pub opacity: f32,
     pub blend: Blend,
@@ -479,6 +482,9 @@ impl Compositor {
         if l.clip.is_some() {
             flags |= 8
         }
+        if l.smooth {
+            flags |= 16
+        }
         let u = LayerU {
             rect: l.src,
             stage: [w as f32, h as f32],
@@ -736,6 +742,7 @@ impl Compositor {
                     let begin = &layers[b];
                     let (wf, hf) = (w as f32, h as f32);
                     let gl = DrawLayer {
+                        smooth: false,
                         correct: None,
                         shade: [0.0; 4],
                         color: &pool[open.len() + 1].stage,

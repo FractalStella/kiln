@@ -125,6 +125,12 @@ pub const SRC_PATTERN: usize = 2;
 const fn s(id: &'static str, sec: &'static str, label: &'static str, k: K, help: &'static str) -> S {
     S { id: Key(id), sec, label, k, help }
 }
+/// The farthest a wiggly line moves, in pixels (`picture::layers::Wiggle`).
+pub const WIGGLE_MAX: u32 = 40;
+/// The shortest and the longest wave of a wiggly line, and the usual one, in pixels.
+pub const WIGGLE_SIZES: std::ops::RangeInclusive<u32> = 8..=200;
+pub const WIGGLE_SIZE: u32 = 24;
+
 const fn n(lo: f32, hi: f32, d: f32, u: &'static str) -> K {
     K::N(lo, hi, d, u)
 }
@@ -625,6 +631,20 @@ pub const TABLE: &[S] = &[
     s("wc_dark", "Edges & effects", "Darkness effect", n(0.0, 100.0, 30.0, "%"), "How much darker the edge gets"),
     s("wc_blur", "Edges & effects", "Blur", n(0.0, 50.0, 2.0, "px"), "Softens the edge"),
     s("wc_release", "Edges & effects", "Only when the pen lifts", K::B(false), "The edge appears when the stroke ends, not while you draw"),
+    s(
+        "wiggle",
+        "Stroke",
+        "Wiggle",
+        n(0.0, WIGGLE_MAX as f32, 0.0, "px"),
+        "How far the line keeps shaking after you paint it, as in hand-drawn animation. In Paint it goes on a layer that wiggles; 0 is a still line",
+    ),
+    s(
+        "wiggle_size",
+        "Stroke",
+        "Wave length",
+        n(*WIGGLE_SIZES.start() as f32, *WIGGLE_SIZES.end() as f32, WIGGLE_SIZE as f32, "px"),
+        "How long one wave along the line is: short shivers, long sways",
+    ),
     s("stabilize", "Stabilization", "Stabiliser", n(0.0, 100.0, 0.0, ""), "Steadies a shaky line"),
     s(
         "stab_mode",
