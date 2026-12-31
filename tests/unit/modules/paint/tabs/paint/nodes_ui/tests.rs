@@ -22,6 +22,6 @@ fn a_note_is_made_wider_and_taller_at_the_same_scale() {
     assert_eq!((note.width, across(&note)), (800, 400.0));
     assert_eq!(values[1], 300.0 - HEAD - PAD * 2.0);
     assert_eq!(note_sized(2.0, vec2(1.0, 1.0)), (256, [NOTE_ACROSS, 0.0]), "no narrower than this");
-    // 85 pixels to 256 units: rounding to whole pixels falls under the least.
-    assert_eq!(note_sized(85.0 / 256.0, vec2(1.0, 1.0)).1[0], NOTE_ACROSS);
+    // 128 units are 42.24 pixels here: rounding to whole pixels falls under the least.
+    assert_eq!(note_sized(0.33, vec2(1.0, 1.0)).1[0], NOTE_ACROSS);
 }
