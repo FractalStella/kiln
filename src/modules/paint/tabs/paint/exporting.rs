@@ -98,7 +98,7 @@ impl Paint {
             let Some(d) = doc.as_ref() else { return };
             // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
             let linear = cx.shared.texture(d.id).is_some_and(|t| t.tags.linear);
-            let moves = !d.stack.playing().is_empty();
+            let pictures = d.stack.playing().len();
             // The files of the artboard have the names their nodes say.
             let named = !matches!(picked, Out::Board(_));
             let mut of_node = match picked {
@@ -123,7 +123,7 @@ impl Paint {
                 .map(|f| {
                     Format::new(Out::File(f), f.label(), f.tip())
                         .group("This canvas")
-                        .off_when(f.has_frames() && !moves, "This canvas does not move: add a frame, or paint with a wiggly brush")
+                        .off_when(f.has_frames() && pictures == 0, "This canvas does not move: add a frame, or paint with a wiggly brush")
                 })
                 .into();
             for ((f, name), why) in FORMATS.into_iter().zip(&names).zip(&why) {
@@ -200,7 +200,7 @@ impl Paint {
             if fmt.has_quality() {
                 quality_row(ui, &mut quality);
             }
-            let across = if fmt == ExportFmt::Sheet { frames as i32 } else { 1 };
+            let across = if fmt == ExportFmt::Sheet { pictures as i32 } else { 1 };
             let longest = (d.buf.w * across).max(d.buf.h);
             // A canvas grown since the last export may no longer fit the size kept from it.
             if longest * times as i32 > MAX_SIDE {
