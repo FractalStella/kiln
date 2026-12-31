@@ -229,7 +229,7 @@ impl Paint {
         // Gone at once, with Undo on the message and 30 days under Deleted.
         let corner = egui::Rect::from_min_size(r.right_top() - vec2(size::CONTROL, 0.0), egui::Vec2::splat(size::CONTROL));
         ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
-            if theme::icon_btn(ui, "close", &format!("Delete {}", s.name)).clicked() {
+            if theme::icon_btn(ui, "delete", &format!("Delete {}", s.name)).clicked() {
                 *act = Some(Act::Delete(s.id));
             }
         });
