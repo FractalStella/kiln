@@ -1,5 +1,6 @@
-//! The user's projects on Home: open one, pin it, or take it off the list.
+//! The user's projects on Home: open one, pin it, set it up, or take it off the list.
 use crate::home::{Home, heading};
+use crate::project_settings::ProjectSettings;
 use crate::work::Listed;
 use egui::{Color32, Context, Id, Label, RichText, ScrollArea, Ui, vec2};
 use kiln_controls::list::row::{Part, Row};
@@ -108,10 +109,16 @@ impl Home {
                 });
             }
             let forget = Item::new("Take off the list").icon(Icon::Minus).tip("Its folder and files stay as they are");
-            if forget.on_if(!seen.is_open).why_off("It is open now. Open another one first").show(ui).clicked()
-                && self.change_projects(kiln, |list| list.forget(&known.folder))
-            {
-                kiln.say(Level::Done, format!("{} is off the list. Its folder stays where it is", known.name));
+            if forget.on_if(!seen.is_open).why_off("It is open now. Open another one first").show(ui).clicked() {
+                // Its notes are nowhere else.
+                if known.notes.trim().is_empty() {
+                    self.forget(known, kiln);
+                } else {
+                    self.taking_off = Some(known.clone());
+                }
+            }
+            if Item::new("Project settings…").icon(Icon::Gear).show(ui).clicked() {
+                self.settings = Some(ProjectSettings::new(known.clone(), seen.is_there));
             }
         });
         let mut about = known.folder.display().to_string();
@@ -141,6 +148,7 @@ impl Home {
         self.made(kiln);
         self.cloned(kiln);
         self.open_folder(ctx, kiln);
+        self.project_settings(ctx, kiln);
     }
 }
 

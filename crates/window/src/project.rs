@@ -139,17 +139,31 @@ impl KilnWindow {
             list.last = self.project.as_ref().map(|project| project.folder.clone());
         });
         let list = read(changed, "The list of projects", &mut self.messages);
-        let known = list.and_then(|list| list.known.into_iter().find(|known| Some(&known.folder) == list.last.as_ref()));
-        self.project_colour = known.map_or(Color32::TRANSPARENT, |known| {
-            let [r, g, b] = known.colour;
-            Color32::from_rgb(r, g, b)
-        });
+        self.project_colour = self.colour_in(list);
         self.program.project_changed(self.project.as_ref());
         self.session = match &self.project {
             Some(project) => project.session().unwrap_or_default(),
             None => Session::read(&self.own_session(), Path::new("")),
         };
         self.open_session(ctx);
+    }
+
+    /// The colour that the user gave the open project.
+    fn colour_in(&self, list: Option<Projects>) -> Color32 {
+        let known = self.project.as_ref().and_then(|project| list?.find(&project.folder).map(|known| known.colour));
+        known.map_or(Color32::TRANSPARENT, |[r, g, b]| Color32::from_rgb(r, g, b))
+    }
+
+    /// Reads the settings of the open project again. It stays as it was when that fails.
+    pub(crate) fn look_at_project(&mut self) {
+        let Some(project) = &mut self.project else { return };
+        match Project::open(&project.folder) {
+            Ok(now) => *project = now,
+            Err(e) => return self.fail("The settings of the project could not be read", e),
+        }
+        if let Some(list) = read(Projects::load(&self.folders.state), "The list of projects", &mut self.messages) {
+            self.project_colour = self.colour_in(Some(list));
+        }
     }
 
     /// Where what was open is kept while there is no project.

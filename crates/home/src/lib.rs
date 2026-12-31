@@ -5,6 +5,7 @@ mod home;
 mod modules;
 mod new_project;
 mod open_folder;
+mod project_settings;
 mod projects;
 mod tile;
 pub mod work;

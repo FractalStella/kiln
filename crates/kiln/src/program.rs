@@ -5,6 +5,7 @@ use kiln_backdrop::{Backdrop, HOME};
 use kiln_commands::help::{Chapter, Topic};
 use kiln_home::Home;
 use kiln_preferences::{Preferences, SETTINGS, about::About};
+use kiln_project::project::Project;
 use kiln_settings::folders::Folders;
 use kiln_window::{Kind, Program, Requests};
 use std::sync::Arc;
@@ -66,6 +67,9 @@ impl Program for Kiln {
     fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         self.preferences.go_on(ctx, kiln);
         self.home.go_on(ctx, kiln);
+    }
+    fn set_up(&mut self, project: &Project) {
+        self.home.set_up(project);
     }
     fn topics(&self, kind: Option<&'static str>) -> Vec<Topic> {
         if kind.is_none() { Topic::read(include_str!("../assets/help.txt")) } else { vec![] }

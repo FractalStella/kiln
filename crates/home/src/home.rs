@@ -3,6 +3,7 @@ use crate::arranged::Arranged;
 use crate::clone::Cloning;
 use crate::new_project::NewProject;
 use crate::open_folder::Opening;
+use crate::project_settings::{ProjectSettings, Telling};
 use crate::tile::{Tile, grid};
 use crate::work::{self, Files, Listed, Seen};
 use egui::{Context, FontId, Label, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder, pos2, vec2};
@@ -13,6 +14,7 @@ use kiln_controls::{section, tip};
 use kiln_look::colours::{ACCENT, SEPARATOR, TEXT, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap, text};
 use kiln_look::{Icon, fonts};
+use kiln_project::list::Known;
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::{Kept, Loaded};
 use kiln_system::background::{self, Job};
@@ -72,6 +74,10 @@ pub struct Home {
     pub(crate) opening_from: Option<PathBuf>,
     pub(crate) new_project: Option<NewProject>,
     pub(crate) clone: Option<Cloning>,
+    pub(crate) settings: Option<ProjectSettings>,
+    /// The project that the user is asked about before it leaves the list.
+    pub(crate) taking_off: Option<Known>,
+    pub(crate) telling: Vec<Telling>,
 }
 
 impl Home {
@@ -102,6 +108,9 @@ impl Home {
             opening_from: None,
             new_project: None,
             clone: None,
+            settings: None,
+            taking_off: None,
+            telling: vec![],
         };
         (home, trouble)
     }

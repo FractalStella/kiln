@@ -147,7 +147,7 @@ impl Home {
 }
 
 /// Does work on a thread, and keeps Kiln open until it ended: half of it would be a damaged project.
-fn on_thread<T: Send + 'static>(ctx: &Context, work: impl FnOnce() -> T + Send + 'static) -> Option<Job<T>> {
+pub(crate) fn on_thread<T: Send + 'static>(ctx: &Context, work: impl FnOnce() -> T + Send + 'static) -> Option<Job<T>> {
     let (wake, stay) = (ctx.clone(), background::stay_open());
     Some(background::start(
         move || wake.request_repaint(),

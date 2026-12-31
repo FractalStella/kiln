@@ -11,6 +11,7 @@ use kiln_documents::entries::Entries;
 use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::gap;
+use kiln_project::project::Project;
 use kiln_window::{Files, Kind, Level, Module, Now, Place, Program, Request, Requests, Work};
 use std::io::{Error, Result};
 use std::sync::{Arc, Mutex};
@@ -174,11 +175,14 @@ pub struct Pretended {
     pub home: Option<DrawHome>,
     /// What that Home does in every frame, also when a module shows.
     pub go_on: Option<GoOn>,
+    /// How that Home shows the settings of a project.
+    pub set_up: Option<SetUp>,
 }
 
 /// Draws a Home with these modules.
 pub type DrawHome = Box<dyn FnMut(&mut Ui, &[&'static Kind], &mut Requests)>;
 pub type GoOn = Box<dyn FnMut(&Context, &mut Requests)>;
+pub type SetUp = Box<dyn FnMut(&Project)>;
 
 impl Program for Pretended {
     fn kinds(&self) -> &[&'static Kind] {
@@ -204,6 +208,11 @@ impl Program for Pretended {
     fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         if let Some(go_on) = &mut self.go_on {
             go_on(ctx, kiln);
+        }
+    }
+    fn set_up(&mut self, project: &Project) {
+        if let Some(set_up) = &mut self.set_up {
+            set_up(project);
         }
     }
     fn places(&self) -> Vec<Place> {

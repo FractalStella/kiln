@@ -35,7 +35,6 @@ pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
 pub enum Ask {
     Switch(Option<PathBuf>),
     Import(PathBuf),
-    Settings(PathBuf),
     Pin(PathBuf),
     SaveRoot,
 }
@@ -154,12 +153,6 @@ pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             }
         });
     });
-    if let Some(p) = ws.active()
-        && crate::ui::menu::item(ui, "gear", "Project settings…").clicked()
-    {
-        ask = Some(Ask::Settings(p.folder.clone()));
-        ui.close();
-    }
     if crate::ui::menu::item(ui, "folder", "Change default folder…")
         .on_hover_text(format!("Change where files outside a project, and new projects, go. Now: {}", ws.root().display()))
         .clicked()

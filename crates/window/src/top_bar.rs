@@ -328,7 +328,7 @@ impl KilnWindow {
             Some(project) => format!("{} in {}", project.about.name, project.folder.display()),
             None => "Files are not in a project. Choose one here, or make one on Home".into(),
         };
-        let mut asked = None;
+        let (mut asked, mut sets_up) = (None, false);
         let mut button = if bar < NAMES_FROM { Button::icon(Icon::Folder, name) } else { Button::quiet(name) }.tip(about);
         if self.has_dot(bar) {
             let ink = self.project_colour;
@@ -348,10 +348,15 @@ impl KilnWindow {
                 asked = Some(Request::Home);
             }
             ui.separator();
+            let settings = Item::new("Project settings…").icon(Icon::Gear).on_if(own.is_some()).why_off("No project is open");
+            sets_up = settings.show(ui).clicked();
             if Item::new("Close the project").icon(Icon::Close).on_if(own.is_some()).why_off("No project is open").show(ui).clicked() {
                 asked = Some(Request::Project(None));
             }
         });
+        if let Some(project) = self.project.as_ref().filter(|_| sets_up) {
+            self.program.set_up(project);
+        }
         if let Some(request) = asked {
             self.run(request, &ui.ctx().clone(), None);
         }

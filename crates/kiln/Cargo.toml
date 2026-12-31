@@ -28,6 +28,7 @@ kiln_home = { path = "../home" }
 kiln_look = { path = "../look" }
 kiln_pictures = { path = "../pictures" }
 kiln_preferences = { path = "../preferences" }
+kiln_project = { path = "../project" }
 kiln_saving = { path = "../saving" }
 kiln_settings = { path = "../settings" }
 kiln_sharing = { path = "../sharing" }

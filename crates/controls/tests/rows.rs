@@ -68,6 +68,20 @@ fn a_button_after_a_slider_gets_its_room() {
 }
 
 #[test]
+fn a_field_as_wide_as_its_column_is_drawn_once() {
+    let mut text = String::new();
+    let mut page = panel(700.0);
+    let drawn = |page: &mut Screen, text: &mut String| {
+        let add = |ui: &mut Ui| Property::new("Name").wide().show(ui, |ui| Field::line(text, "Name").width(f32::INFINITY).show(ui).rect);
+        let (rect, output) = page.output(vec![], add);
+        assert!(output.platform_output.request_discard_reasons.is_empty(), "{:?}", output.platform_output.request_discard_reasons);
+        rect
+    };
+    let first = drawn(&mut page, &mut text);
+    assert!(first.width() > 400.0 && drawn(&mut page, &mut text) == first);
+}
+
+#[test]
 fn a_vector_row_has_an_edge_in_each_axis_colour_and_sets_one_number() {
     let mut place = [0.0f32; 3];
     let shapes = panel(300.0).shapes(|ui| drop(Vector::new("Scale", &mut place).show(ui)));

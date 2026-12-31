@@ -182,7 +182,9 @@ impl<'a> Property<'a> {
                 add(ui)
             });
             let now = (rest + column.response.rect.width() - values.min(VALUE_WIDEST)).min(values - BAR_LEAST).max(0.0);
-            if (now - rest).abs() > 0.5 {
+            // One that takes the whole column leaves nothing to learn: more room for the rest would not make it narrower.
+            let fills = rest == 0.0 && (column.response.rect.width() - values).abs() < 0.5;
+            if !fills && (now - rest).abs() > 0.5 {
                 ui.data_mut(|d| d.insert_temp(id, now));
                 // Laid out again before it shows, so a new row never jumps; the repaint is for a pass that has to show.
                 steady::draw_again(ui.ctx(), "a row learns what stands after its value");

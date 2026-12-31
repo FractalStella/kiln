@@ -72,6 +72,8 @@ pub trait Program {
     fn renamed(&mut self, _kind: &'static Kind, _from: &Path, _to: &Path, _kiln: &mut Requests) {}
     /// Another project is open, or none.
     fn project_changed(&mut self, _project: Option<&Project>) {}
+    /// Shows the settings of the open project. The menu of the project leads there.
+    fn set_up(&mut self, _project: &Project) {}
 }
 
 /// Why the ways to the settings are off.
@@ -443,6 +445,7 @@ impl KilnWindow {
                 if let Some(Err(e)) = self.favourites.as_ref().map(Favourites::look_again) {
                     self.fail("Your favourite modules could not be read", e.to_string());
                 }
+                self.look_at_project();
             }
             Request::Project(folder) => self.leave(Act::Project(folder), ctx),
             Request::Quit => self.leave(Act::Quit, ctx),

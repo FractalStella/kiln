@@ -7,14 +7,10 @@ use crate::workspace::{self, Ask, Session};
 pub const SOURCE_FOLDER: &str = "kiln";
 /// What Git says while it downloads.
 /// Project settings: the names' column, and room for the two answers about Git side by side.
-const SETTINGS_W: f32 = 520.0;
-const SETTINGS_TITLE: &str = "Project settings";
 
 #[derive(Default)]
 pub(super) struct ProjectUi {
     pub(super) games: Option<(Instant, PathBuf, Vec<PathBuf>)>,
-    pub(super) settings: Option<PathBuf>,
-    pub(super) confirm_off: bool,
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
     pub(super) old_kiln: Option<super::pinned_version::OldKilnJob>,
     pub(super) story_ready: Option<String>,
@@ -36,7 +32,6 @@ impl Shell {
                     self.request(Act::Project(to), ctx);
                 }
             }
-            Ask::Settings(folder) => self.projects_ui.settings = Some(folder),
             Ask::Pin(folder) => {
                 if let Some(p) = self.ws.find_mut(&folder) {
                     p.pinned = !p.pinned;
@@ -654,177 +649,6 @@ impl Shell {
                 Err(e) => notify(Level::Error, format!("{e:#}")),
             }
         }
-        self.settings_window(ctx);
-    }
-
-    fn settings_window(&mut self, ctx: &egui::Context) {
-        let Some(folder) = self.projects_ui.settings.clone() else { return };
-        let Some(p) = self.ws.projects.iter().find(|p| p.folder == folder).cloned() else {
-            self.projects_ui.settings = None;
-            return;
-        };
-        // Asked in a window of its own, so this one never grows.
-        if self.projects_ui.confirm_off {
-            self.take_off_list(&p, ctx);
-            return;
-        }
-        let mut about = p.about.clone();
-        let (mut pinned, mut colour, mut notes) = (p.pinned, p.colour, p.notes.clone());
-        // Every change is kept at once, so there is nothing to cancel.
-        let form = Dialog::new(SETTINGS_TITLE)
-            .main("Done")
-            .cancel("")
-            .other("Remove from list…", "You are asked first. The folder and its files are not touched");
-        let answer = form.width(SETTINGS_W).show(ctx, |ui, _| {
-            form_row(ui, "Name", "", |ui| {
-                ui.add(kit::TextEdit::singleline(&mut about.name).desired_width(f32::INFINITY));
-            });
-            form_row(ui, "Colour", "", |ui| crate::ui::colour::choice(ui, &workspace::COLOURS, &mut colour));
-            form_row(ui, "Jam", "", |ui| {
-                let hint = "itch.io jam link, if this is a jam game";
-                ui.add(kit::TextEdit::singleline(&mut about.jam).hint_text(hint).desired_width(f32::INFINITY));
-            });
-            form_row(ui, "Notes", "", |ui| {
-                ui.add(kit::TextEdit::multiline(&mut notes).desired_rows(3).desired_width(f32::INFINITY));
-            });
-            ui.label(egui::RichText::new("Colour and notes stay on this computer").size(theme::text::SMALL).color(theme::TEXT_MUTED));
-            form_row(ui, "Pinned", "", |ui| kit::switch(ui, &mut pinned, "", "Pin this project"));
-            let mut auto = !about.no_auto_export;
-            let help = "Update the game's assets when you save in Kiln. Needs a Forge game in the project";
-            form_row(ui, "Update on save", help, |ui| {
-                if kit::switch(ui, &mut auto, "", "Update the game's assets when I save in Kiln").changed() {
-                    about.no_auto_export = !auto;
-                }
-            });
-            form_row(ui, "Keep game files in Git", "The files Kiln makes for the game", |ui| {
-                crate::theme::enabled_group(ui, auto, "Turn on updating the game's assets first", |ui| {
-                    kit::radio_value(ui, &mut about.commit_exports, false, "No, rebuild on each computer").on_hover_text(
-                        "Git skips the files Kiln makes. Their Godot IDs and import settings are saved in kiln/godot_ids.json, which stays in Git. Kiln rebuilds the files after a pull",
-                    );
-                    kit::radio_value(ui, &mut about.commit_exports, true, "Yes")
-                        .on_hover_text("Safest when someone builds or edits the game without Kiln");
-                });
-            });
-            kit::Fold::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
-                folder_rows(ui, &folder, &mut about);
-            });
-            ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::TEXT_MUTED)).truncate());
-        });
-        if about != p.about || pinned != p.pinned || colour != p.colour || notes != p.notes {
-            if about != p.about
-                && let Err(e) = self.ws.write_about(&folder, &about)
-            {
-                notify(Level::Warn, format!("{e:#}"));
-            }
-            if about.commit_exports != p.about.commit_exports
-                && let Err(e) = crate::auto_export::ignore(&folder, about.commit_exports)
-            {
-                notify(Level::Warn, format!("{e:#}"));
-            }
-            if let Some(x) = self.ws.find_mut(&folder) {
-                x.about = about;
-                x.pinned = pinned;
-                x.colour = colour;
-                x.notes = notes;
-            }
-            self.save_workspace();
-        }
-        match answer {
-            Answer::Waiting => {}
-            Answer::Other(_) => self.projects_ui.confirm_off = true,
-            _ => self.projects_ui.settings = None,
-        }
-    }
-
-    /// Asks before a project leaves the list. Cancel goes back to its settings.
-    fn take_off_list(&mut self, project: &workspace::Project, ctx: &egui::Context) {
-        let folder = project.folder.as_path();
-        let mut form = Dialog::new(remove_question(&project.about.name)).main("Remove from list");
-        // Notes are kept only on the list, so removing a project that has some does lose something.
-        if !project.notes.trim().is_empty() {
-            form = form.destroys();
-        }
-        let answer = form.show(ctx, |ui, _| {
-            ui.label("Its folder and files stay on your computer. Its colour, pin and notes are forgotten.");
-        });
-        if answer.waiting() {
-            return;
-        }
-        self.projects_ui.confirm_off = false;
-        if answer == Answer::Main {
-            self.projects_ui.settings = None;
-            if self.ws.current.as_deref() == Some(folder) {
-                self.request(Act::Project(None), ctx);
-            }
-            self.ws.forget(folder);
-            self.save_workspace();
-        }
-    }
-}
-
-fn remove_question(name: &str) -> String {
-    format!("Remove {name} from the list?")
-}
-
-/// Where each kind of file is saved in the project, and the user's own kinds.
-fn folder_rows(ui: &mut egui::Ui, folder: &std::path::Path, about: &mut workspace::About) {
-    ui.add(
-        egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::TEXT_MUTED))
-            .wrap(),
-    );
-    let usable = |at: &str| at.trim().is_empty() || crate::ui::files::place::inside(folder, at.trim().trim_matches('/')).is_ok();
-    let outside = "This has to be a folder inside the project. It is ignored until then";
-    // What the rest of the dialog takes, so the list scrolls before the window leaves the screen.
-    let room = (ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0);
-    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
-        for k in &crate::ui::files::layout::KINDS {
-            let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
-            let fine = usable(&value);
-            form_row(ui, k.label, "", |ui| {
-                let field = kit::TextEdit::singleline(&mut value)
-                    .id(egui::Id::unique(("project_folder", k.key)))
-                    .hint_text(crate::ui::files::layout::default_folder(folder, k.key))
-                    .desired_width(f32::INFINITY);
-                let field = ui.add(if fine { field } else { field.text_color(theme::WARNING) });
-                if !fine {
-                    field.on_hover_text(outside);
-                }
-            });
-            if value.trim().is_empty() {
-                about.folders.remove(k.key);
-            } else {
-                about.folders.insert(k.key.to_string(), value);
-            }
-        }
-    });
-    if !about.folders.is_empty() && crate::theme::btn(ui, "Use the usual folders again").clicked() {
-        about.folders.clear();
-    }
-    ui.add_space(theme::SPACE_S);
-    ui.label(egui::RichText::new("Your own kinds").small().color(theme::TEXT_MUTED));
-    let mut drop_kind = None;
-    for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
-            ui.add(kit::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
-            let fine = usable(at);
-            let field = kit::TextEdit::singleline(at)
-                .id(egui::Id::unique(("own_kind_folder", i)))
-                .hint_text("Folder in the project")
-                .desired_width(220.0);
-            let field = ui.add(if fine { field } else { field.text_color(theme::WARNING) });
-            if !fine {
-                field.on_hover_text(outside);
-            }
-            if crate::theme::icon_btn(ui, "delete", "Remove this kind. Its files are not touched").clicked() {
-                drop_kind = Some(i);
-            }
-        });
-    }
-    if let Some(i) = drop_kind {
-        about.own_kinds.remove(i);
-    }
-    if crate::theme::btn(ui, "Add a kind").on_hover_text("It shows as a choice when you save into the project").clicked() {
-        about.own_kinds.push(Default::default());
     }
 }
 
