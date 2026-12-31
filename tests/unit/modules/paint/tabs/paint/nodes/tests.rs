@@ -8,7 +8,7 @@ fn plain(id: u32, c: [u8; 4], w: u32, h: u32) -> Pic {
 /// A node with values at its dots, by their places.
 fn job(kind: Kind, inputs: Vec<(usize, Value)>) -> Job {
     let inputs = inputs.into_iter().map(|(n, value)| (Dot::nth(n), Passed { rev: new_version(), value })).collect();
-    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true, read: None, wired: vec![], had: vec![] }
+    Job { node: Node::new(1, kind, [0, 0], 100), inputs, taken: true, read: None, wired: vec![], had: vec![], marks: Default::default() }
 }
 fn pictures(all: Vec<Pic>) -> Vec<(usize, Value)> {
     all.into_iter().map(|p| (0, Value::Picture(p))).collect()
@@ -207,7 +207,15 @@ fn split_inks_shows_a_dot_for_each_ink() {
 #[test]
 fn work_is_done_again_only_when_it_would_turn_out_different() {
     let j = job(Kind::Filter, pictures(vec![plain(1, [9; 4], 4, 4)]));
-    let mut moved = Job { node: j.node.clone(), inputs: j.inputs.clone(), taken: false, read: None, wired: vec![], had: vec![] };
+    let mut moved = Job {
+        node: j.node.clone(),
+        inputs: j.inputs.clone(),
+        taken: false,
+        read: None,
+        wired: vec![],
+        had: vec![],
+        marks: Default::default(),
+    };
     moved.node.at = [50, 60];
     moved.node.adjust.as_mut().unwrap().params.channel = 2;
     assert!(moved.asked() == j.asked(), "where it is and what is edited change nothing");
@@ -233,4 +241,60 @@ fn a_palette_saved_with_a_plain_list_still_keeps_it() {
     let n: Node = serde_json::from_value(v).unwrap();
     assert!(n.holds());
     assert_eq!(n.slots.unwrap().colours, [[1, 2, 3], [4, 5, 6]]);
+}
+
+/// A picture half in `a`, half in `b`.
+fn halves(a: [u8; 4], b: [u8; 4]) -> Vec<(usize, Value)> {
+    let mut p = plain(1, a, 16, 16);
+    Arc::make_mut(&mut p.rgba)[16 * 8 * 4..].copy_from_slice(&b.repeat(16 * 8));
+    vec![(0, Value::Picture(p))]
+}
+
+#[test]
+fn palette_swap_and_index_change_the_colours_of_their_own_picture() {
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    const GOLD: [u8; 3] = [250, 200, 0];
+    for (kind, way) in [(Kind::Recolour, 2.0), (Kind::Index, 16.0)] {
+        let mut j = job(kind, halves(RED, BLUE));
+        j.node.set(0, way);
+        let done = j.run();
+        assert_eq!(first_pixel(&done.outs[0]), RED, "nothing changes by itself");
+        let own = done.own.expect("it lists its colours");
+        let red = own.began().iter().position(|c| *c == RED[..3]).unwrap();
+        j.node.hold(own.with_colour(red, GOLD).unwrap());
+        assert_eq!(j.node.values, [way], "its settings stay");
+        let done = j.run();
+        assert_eq!(first_pixel(&done.outs[0])[..3], GOLD);
+        // Red stays gold beside a colour that came later, which gets a slot of its own.
+        let mut later = job(kind, halves(RED, GREEN));
+        later.node = j.node.clone();
+        let done = later.run();
+        assert_eq!(first_pixel(&done.outs[0])[..3], GOLD);
+        let own = done.own.unwrap();
+        assert!(own.began().contains(&[0, 255, 0]) && !own.began().contains(&[0, 0, 255]));
+        // A palette that is wired takes over.
+        later.inputs.push((Dot::nth(1), Passed { rev: 1, value: Value::Colours(Arc::new(Slots::of(&[GOLD]))) }));
+        assert!(later.run().own.is_none());
+    }
+}
+
+#[test]
+fn a_changed_colour_leaves_the_amount_of_colours_working() {
+    let greys: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+    let picture = Pic { rgba: Arc::new(greys), ..plain(1, [0; 4], 16, 16) };
+    let mut j = job(Kind::Index, vec![(0, Value::Picture(picture))]);
+    j.node.set(0, 16.0);
+    let own = j.run().own.unwrap();
+    assert_eq!(own.colours.len(), 16);
+    j.node.hold(own.with_colour(3, [250, 0, 0]).unwrap());
+    let again = j.run().own.unwrap();
+    assert!(again == j.node.slots.clone().unwrap(), "the same slots in the same order while a colour is dragged");
+    for most in [4, 32] {
+        j.node.set(0, most as f32);
+        let own = j.run().own.unwrap();
+        assert!((most..=most + 1).contains(&own.colours.len()), "{most}: {}", own.colours.len());
+        assert!(own.colours.contains(&[250, 0, 0]));
+    }
 }

@@ -3,7 +3,7 @@
 use crate::{
     gfx::gfx3d::{GizmoMode, transform::Orient},
     modules::{
-        Tab, TabCtx, UndoNext,
+        OpenAs, Tab, TabCtx, UndoNext,
         model::{
             act::{
                 self,
@@ -15,20 +15,25 @@ use crate::{
             },
         },
     },
-    project::entries::{Entries, Loaded},
+    project::{
+        auto_export::ForgeFile,
+        entries::{Entries, Loaded},
+    },
     theme,
     ui::{actions, key_list::KeyList},
 };
 use eframe::egui::{self, Pos2};
 use glam::{Vec2, Vec3};
-use std::collections::HashMap;
+use std::{collections::HashMap, path::Path};
 
 mod aim;
 mod bars;
 mod docks;
+mod export;
 mod flat;
 mod held;
 mod hold;
+mod import;
 pub mod keys;
 mod materials;
 mod run;
@@ -114,6 +119,8 @@ pub struct Modelling {
     flat: flat::Flat,
     /// Where the mouse is on the UV map.
     flat_mouse: Vec2,
+    exporting: export::Exporting,
+    importing: import::Importing,
 }
 
 pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dyn Tab> {
@@ -136,6 +143,8 @@ pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dy
         to_frame: true,
         flat: Default::default(),
         flat_mouse: Vec2::ZERO,
+        exporting: Default::default(),
+        importing: Default::default(),
     })
 }
 
@@ -152,6 +161,9 @@ impl Modelling {
         self.flat.forget();
         self.stand.set(None);
         self.work = Work::new(doc);
+        // These were for the scene that was here.
+        self.importing = Default::default();
+        self.exporting = Default::default();
         self.to_frame = true;
     }
 }
@@ -162,6 +174,7 @@ impl Tab for Modelling {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.take_pictures();
+        self.take_imports();
         self.bar(ui);
         self.strip(ui);
         self.status(ui);
@@ -172,11 +185,18 @@ impl Tab for Modelling {
         if self.work.doc().objects().is_empty() && self.held.is_none() {
             let key = keys::BOTH.label("add");
             let how = if key.is_empty() { key } else { format!("{key} adds one where the mouse is") };
-            if theme::empty_part(ui, rect, "Nothing here yet", &how, &["Add object"]).is_some() {
+            if theme::empty_state(ui, rect, "Nothing here yet", &how, &["Add object"]).is_some() {
                 self.run_named("add");
             }
         }
         self.asked_menu(ui.ctx());
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.export_card(ui);
+    }
+    fn export_files(&mut self, for_game: bool, stem: &str, _cx: &mut TabCtx) -> Vec<ForgeFile> {
+        stem.clone_into(&mut self.exporting.saved_as);
+        if for_game { self.game_files(stem) } else { vec![] }
     }
     fn on_hide(&mut self, _ctx: &egui::Context) {
         self.give_up();
@@ -211,6 +231,10 @@ impl Tab for Modelling {
         if let Some(doc) = Doc::load(&Loaded(entries)) {
             self.show(doc);
         }
+    }
+    /// A model that is dropped here is added to the scene. Anywhere else the old Model opens it.
+    fn open(&mut self, path: &Path, how: OpenAs, _cx: &mut TabCtx) -> bool {
+        how == OpenAs::Here && self.import(path)
     }
     fn picture_area(&self) -> Option<egui::Rect> {
         Some(self.view.rect)

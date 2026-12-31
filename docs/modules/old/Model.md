@@ -16,6 +16,8 @@
 - While something is held (`screen/hold.rs`) the tab's `key_lists` is another one, or the shell would take X, Y and Z.
 - Isolate is part of the selection (`Selection::aside` names what is left out, so a new thing shows), not of the scene: ask `State::is_shown`, not `Doc::is_shown`, for what the view shows.
 - A reference picture and a collision shape are the scene's, drawn by the view only; `Object::is_unseen` marks a mesh that is there for collision alone.
+- `Doc::glb` is the one way out, for Export and for the game (`screen/export.rs` gives it to the game with each save). Hidden things stay out. Collision goes along as the glTF physics extensions, which Godot reads by itself; its node undoes the scale of its object, since Godot does not allow scaled collision.
+- Files come in through `doc::import::Imported`, a scene of its own that `Doc::take_in` adds. Files of triangles do not say which edges were hard: that is read from their normals. What stays out (pictures, bones, lights) is told to the user.
 - Its entries in a file (`model.json`, `shape/<number>.bin`) must not have the names of the old Model's while both exist.
 
 ## Target layout

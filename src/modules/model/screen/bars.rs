@@ -297,11 +297,15 @@ impl Modelling {
             "modelling_status",
             |ui| {
                 theme::fact(ui, "mode", if mode == Mode::Object { "Object mode" } else { "Edit mode" });
-                match (self.held_words(), self.refused) {
-                    (Some(words), _) => theme::message(ui, &words, theme::TEXT),
-                    (None, Some(why)) => theme::message(ui, why, theme::WARNING),
-                    _ => theme::hint(ui, &keys::hint(mode, self.flat.is_on)),
-                };
+                if let Some(words) = self.held_words() {
+                    theme::message(ui, &words, theme::TEXT);
+                } else if let Some(why) = self.refused {
+                    theme::message(ui, why, theme::WARNING);
+                } else if let Some(words) = self.importing.words(ui.ctx()) {
+                    theme::message(ui, &words, theme::TEXT);
+                } else {
+                    theme::hint(ui, &keys::hint(mode, self.flat.is_on));
+                }
             },
             |ui| {
                 if let Some(facts) = self.flat_facts() {
