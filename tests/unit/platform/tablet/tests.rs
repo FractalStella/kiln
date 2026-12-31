@@ -197,6 +197,9 @@ fn a_new_stroke_does_not_start_with_the_last_ones_pressure() {
     pen_events(&mut st, &frame(None, None, Some(false)), 1.0, m);
     let down = pen_events(&mut st, &frame(Some((5.0, 5.0)), None, Some(true)), 1.0, m);
     assert_eq!(touch(&down), vec![(TouchPhase::Move, Some(0.0))]);
+    pen_events(&mut st, &PenFrame { gone: true, ..Default::default() }, 1.0, m);
+    let back = pen_events(&mut st, &frame(Some((5.0, 5.0)), None, Some(true)), 1.0, m);
+    assert_eq!(touch(&back), vec![(TouchPhase::Move, Some(0.0))], "nor after the pen left and came back");
     let mut plain = PenState::default();
     pen_events(&mut plain, &frame(Some((1.0, 1.0)), None, Some(true)), 1.0, m);
     pen_events(&mut plain, &frame(None, None, Some(false)), 1.0, m);

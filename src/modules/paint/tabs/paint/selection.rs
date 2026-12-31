@@ -186,8 +186,8 @@ impl Paint {
     pub(super) fn tool_tip_mut(&mut self) -> &mut super::tool_kit::Tip {
         self.kit.tip_mut(self.tool)
     }
-    /// How hard the brush presses. No reading means a mouse, which presses fully: a pen's touch always has one
-    /// (`platform::tablet::absorb`).
+    /// How hard the brush presses. No reading means a mouse, which presses fully: a pen known to report pressure lands
+    /// with one, 0 if need be (`platform::tablet`).
     pub(super) fn force(&self) -> f32 {
         if self.pen.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }
     }

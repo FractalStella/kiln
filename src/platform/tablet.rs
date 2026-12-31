@@ -252,7 +252,8 @@ pub fn pen_events(st: &mut PenState, f: &PenFrame, zoom: f32, modifiers: egui::M
         }
         out.extend(st.held.iter().map(|&b| click(b, false)));
         out.push(egui::Event::PointerGone);
-        *st = PenState::default();
+        // The tool still is one that reports pressure when it comes back: its next landing starts light too.
+        *st = PenState { force: st.force.map(|_| 0.0), ..Default::default() };
     }
     out
 }

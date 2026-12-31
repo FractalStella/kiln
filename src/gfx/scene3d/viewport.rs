@@ -148,7 +148,8 @@ impl BuildTab {
                 }
             }
         });
-        if ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
+        // A press or release without a touch is the mouse's: the pen's last reading is not its pressure.
+        if ctx.input(|i| i.pointer.button_pressed(PointerButton::Primary) || i.pointer.button_released(PointerButton::Primary))
             && !ctx.input(|i| crate::platform::tablet::merged(vp, &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. })))
         {
             self.sculpt.pen = None;
