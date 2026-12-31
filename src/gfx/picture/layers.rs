@@ -856,10 +856,13 @@ impl Stack {
                 self.forget_step(self.history.len());
                 continue;
             };
-            self.switch(live, here);
-            if mask != 0 && (self.list[here].mask_id != mask || !self.edit_mask(live, true)) {
-                self.forget_step(self.history.len());
-                continue;
+            // Leaving a mask and coming back to it would mark the whole canvas as changed.
+            if here != self.active || self.edited_mask() != mask {
+                self.switch(live, here);
+                if mask != 0 && (self.list[here].mask_id != mask || !self.edit_mask(live, true)) {
+                    self.forget_step(self.history.len());
+                    continue;
+                }
             }
             if !(if back { live.undo() } else { live.redo() }) {
                 // Its pixels are gone (`forget_lost` missed them): it and every step before it can no longer be done.
