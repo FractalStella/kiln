@@ -56,6 +56,25 @@ fn painting_on_the_mask_undoes_on_the_mask() {
     assert_eq!(at(&s.flat(&b), 1), RED);
 }
 
+/// QA-0294: the mask being painted on stays, so undo marks only the stroke's part of the canvas.
+#[test]
+fn undoing_a_mask_stroke_marks_only_what_it_changed() {
+    let mut b = PixBuf::new(256, 256, [200u8, 200, 200, 255].repeat(256 * 256));
+    let mut s = Stack::default();
+    s.add_mask(&mut b, None);
+    s.resync();
+    b.begin();
+    b.put(70, 70, [0, 0, 0, 255]);
+    assert!(b.end());
+    s.wrote();
+    for back in [true, false] {
+        b.dirty = None;
+        assert!(if back { s.undo(&mut b) } else { s.redo(&mut b) });
+        assert!(s.editing_mask());
+        assert_eq!(b.dirty, Some(super::super::Rect::new(64, 64, 64, 64)));
+    }
+}
+
 #[test]
 fn adding_and_deleting_a_mask_undo() {
     let (mut s, mut b) = masked();

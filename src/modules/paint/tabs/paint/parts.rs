@@ -146,6 +146,8 @@ pub(super) struct View {
     /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
     pub(super) fit_state: Option<(egui::Vec2, f32)>,
     pub(super) canvas_rect: ERect,
+    /// The open canvas's pixels per inch, for the page guides' millimetres (guides.rs).
+    pub(super) dpi: u32,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     pub(super) flip_view: bool,
     /// The view turned by this angle in radians about the page centre (QA-0143); only the drawing on screen.
@@ -232,6 +234,8 @@ pub(super) struct Canvases {
     pub(super) open: Vec<u32>,
     /// Canvases made here and never drawn on, and those whose tab was just closed, with its place (blanks.rs).
     pub(super) fresh: std::collections::BTreeSet<u32>,
+    /// The shared textures that are this file's canvases: others belong to other files or modules.
+    pub(super) own: std::collections::BTreeSet<u32>,
     pub(super) closed: Vec<(u32, usize)>,
     /// Whether each canvas is blank, and the state of its layers when that was looked at.
     pub(super) looked: std::cell::RefCell<HashMap<u32, (u64, bool)>>,

@@ -361,7 +361,10 @@ impl Paint {
         self.docks_menu(ui);
         // Paint settings had a button in Paint's own menu bar; that bar is gone (one top bar, owner 2026-12-16), so
         // it lives here. The workspaces are at the end of the tool bar.
-        if crate::ui::menu::item(ui, "gear", "Paint settings…").on_hover_text("The layout grid, pen pressure and drawing").clicked() {
+        if crate::ui::menu::item(ui, "gear", "Paint settings…")
+            .on_hover_text("The layout grid, page guides, pen pressure and drawing")
+            .clicked()
+        {
             self.dialog = Some(Dialog::Settings);
             ui.close();
         }
@@ -374,6 +377,15 @@ impl Paint {
         });
         crate::theme::kit::form_row(ui, "Colour", "", |ui| {
             crate::ui::colour::button(ui, &mut self.opts.grid_colour);
+        });
+        crate::theme::section(ui, "Page guides");
+        crate::theme::kit::form_row(ui, "Bleed", "", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.opts.bleed_mm).range(0.0..=50.0).speed(0.1).suffix(" mm"))
+                .on_hover_text("From the canvas's edge to where the paper is cut");
+        });
+        crate::theme::kit::form_row(ui, "Safe margin", "", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.opts.margin_mm).range(0.0..=50.0).speed(0.1).suffix(" mm"))
+                .on_hover_text("From the cut to where words and faces are safe");
         });
         crate::theme::section(ui, "Pen pressure");
         crate::theme::kit::switch(ui, &mut self.pen.pen_pressure, "Pressure", "")

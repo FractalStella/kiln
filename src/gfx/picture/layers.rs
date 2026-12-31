@@ -856,10 +856,13 @@ impl Stack {
                 self.forget_step(self.history.len());
                 continue;
             };
-            self.switch(live, here);
-            if mask != 0 && (self.list[here].mask_id != mask || !self.edit_mask(live, true)) {
-                self.forget_step(self.history.len());
-                continue;
+            // Leaving a mask and coming back to it would mark the whole canvas as changed.
+            if here != self.active || self.edited_mask() != mask {
+                self.switch(live, here);
+                if mask != 0 && (self.list[here].mask_id != mask || !self.edit_mask(live, true)) {
+                    self.forget_step(self.history.len());
+                    continue;
+                }
             }
             if !(if back { live.undo() } else { live.redo() }) {
                 // Its pixels are gone (`forget_lost` missed them): it and every step before it can no longer be done.
@@ -885,15 +888,20 @@ impl Stack {
                 Step::Moved(_, _, c) => self.applied = Some(aside::wanted(c, back)),
                 _ => {}
             }
+            // The pixels marked what they changed: marking everything composed and copied a whole big canvas for one small
+            // stroke (QA-0294). Only layers that come or go with a merge change more.
+            let pos = self.history.len();
+            if self.merges.iter().any(|m| m.pos == pos) {
+                live.dirty = Some(live.full());
+            }
             if back {
                 self.done(step, at, true);
-                self.unmerge(live, self.history.len());
+                self.unmerge(live, pos);
             } else {
-                self.remerge(live, self.history.len());
+                self.remerge(live, pos);
                 self.done(step, at, false);
             }
             self.resync();
-            live.dirty = Some(live.full());
             return true;
         }
     }

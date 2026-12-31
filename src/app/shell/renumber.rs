@@ -166,7 +166,7 @@ fn modules(all: &mut HashMap<String, Vec<u8>>, numbers: &Numbers) {
     paint_files(all, numbers);
     rewrite(all, "paint/state.json", |v| {
         let mut changed = swap_at(v, "/cur", numbers) | swap_at(v, "/main", numbers);
-        for list in ["/open", "/fresh"] {
+        for list in ["/open", "/fresh", "/canvases"] {
             for id in v.pointer_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
                 changed |= swap(id, numbers);
             }

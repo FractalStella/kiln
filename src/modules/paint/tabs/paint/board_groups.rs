@@ -91,19 +91,39 @@ impl Paint {
         }
     }
 
-    /// Where a member of the group `g` is on screen, a node with the tag over it or a canvas with its header: what a
-    /// frame goes round. One being dragged out of `g` counts where it was, so the frame stays put to be left; a group
-    /// dragged whole follows.
+    /// Where a member of the group `g` is on screen, as its frame goes round it. A group dragged whole follows. One
+    /// being dragged about in `g` takes the frame with it while it still touches where the frame was, and `g` grows
+    /// round it; dragged clear it counts where it was, so the frame stays put to be left (QA-0297).
     pub(super) fn rect_of_member(&self, g: &NodeGroup, id: u32) -> Option<ERect> {
-        let held = &self.board.sel.drag;
-        let leaving = !nodekit::carried(&self.joined.links.groups, g, &self.held_ids(), self.board.sel.by_title);
-        let taken = |id: u32| held.iter().find(|h| leaving && h.0 == id).map(|h| h.1);
+        let carried = nodekit::carried(&self.joined.links.groups, g, &self.held_ids(), self.board.sel.by_title);
+        let was = !carried && self.board.sel.drag.iter().any(|h| h.0 == id) && !self.stays_in(g);
+        self.member_screen_rect(id, &|n| if was { self.taken_from(n) } else { None })
+    }
+
+    /// Where `id` stood when the drag took hold of it.
+    fn taken_from(&self, id: u32) -> Option<ERect> {
+        self.board.sel.drag.iter().find(|h| h.0 == id).map(|h| h.1)
+    }
+
+    /// Whether something of `g` being dragged still touches `g`'s frame as it was before the drag.
+    fn stays_in(&self, g: &NodeGroup) -> bool {
+        let groups = &self.joined.links.groups;
+        let Some(k) = groups.iter().position(|x| x == g) else { return false };
+        let before = |_: &NodeGroup, id| self.member_screen_rect(id, &|n| self.taken_from(n));
+        let Some(frame) = nodekit::frame_rect(groups, k, self.frame_scale(), &before) else { return false };
+        let held = self.board.sel.drag.iter().filter(|h| g.members.contains(&h.0));
+        held.filter_map(|h| self.member_screen_rect(h.0, &|_| None)).any(|r| r.intersects(frame))
+    }
+
+    /// A node with the tag over it or a canvas with its header, on screen; `taken` gives the board place to use for
+    /// one in place of where it is.
+    fn member_screen_rect(&self, id: u32, taken: &dyn Fn(u32) -> Option<ERect>) -> Option<ERect> {
         let at = match taken(id) {
             Some(r) => r,
             None => self.member_board_rect(id)?,
         };
         if let Some(boxed) = self.collapsed_group(id) {
-            return self.box_rect_from(boxed, &|n| taken(n));
+            return self.box_rect_from(boxed, taken);
         }
         if id & CANVAS != 0 {
             return Some(self.board_bounds(at).union(self.header_of(at).bounds()));
@@ -174,7 +194,9 @@ impl Paint {
             let r = if g.collapsed { self.box_rect(g) } else { nodekit::frame_rect(groups, k, self.frame_scale(), &rect_of) };
             r.filter(|r| !own && !refused && !hidden && r.contains(p)).map(|r| (k, r))
         });
-        over.min_by(|a, b| a.1.area().total_cmp(&b.1.area()))
+        // A group being gone into comes before one grown round what is dragged, then the innermost.
+        let holds = |k: usize| held.iter().any(|h| groups[k].members.contains(&h.0));
+        over.min_by(|a, b| holds(a.0).cmp(&holds(b.0)).then(a.1.area().total_cmp(&b.1.area())))
     }
 
     /// Moves where the empty groups being dragged stand.
