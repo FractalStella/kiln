@@ -56,7 +56,11 @@ impl Paint {
     /// Puts a canvas that is not on the board yet there, joined, and goes to it.
     fn join_canvas(&mut self, id: u32, size: egui::Vec2, at: [i32; 2]) {
         self.board.board_pos.insert(id, at);
-        self.board.board_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), size)));
+        self.board.all_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), size)));
+        if let Some(k) = self.inside_group() {
+            self.put_canvas_in(id, k);
+        }
+        self.see_canvases();
         self.select_tex(id);
     }
 

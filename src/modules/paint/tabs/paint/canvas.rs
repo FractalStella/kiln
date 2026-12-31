@@ -78,6 +78,8 @@ pub const F_FLIP_X: u32 = 16;
 pub const F_PREMUL: u32 = 32;
 /// Sample the picture without filtering (pixel art).
 pub const F_HARD: u32 = 64;
+/// No line round the picture.
+pub const F_NO_EDGE: u32 = 128;
 
 pub struct Pipes {
     pipe: wgpu::RenderPipeline,

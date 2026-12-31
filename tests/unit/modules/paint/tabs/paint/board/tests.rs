@@ -10,8 +10,9 @@ fn two_artboards(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Paint {
     let rects = [(1, [0, 0]), (2, [500, 40])];
     for (id, at) in rects {
         paint.board.board_pos.insert(id, at);
-        paint.board.board_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(400.0, 300.0))));
+        paint.board.all_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(400.0, 300.0))));
     }
+    paint.see_canvases();
     paint
 }
 
@@ -54,10 +55,11 @@ fn a_turned_name_tab_is_dragged_from_its_edge() {
     let mut h = egui_kittest::Harness::builder().with_size(vec2(1000.0, 700.0)).build_ui_state(
         |ui, paint: &mut Paint| {
             // As `place_on_board` does each frame.
-            for (id, r) in &mut paint.board.board_rects {
+            for (id, r) in &mut paint.board.all_rects {
                 let at = paint.board.board_pos[&*id];
                 *r = ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), r.size());
             }
+            paint.see_canvases();
             paint.board_ui(ui, &cx);
         },
         paint,

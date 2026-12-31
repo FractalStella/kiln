@@ -17,7 +17,7 @@ pub(super) struct Lapse {
 pub(super) struct Board {
     pub(super) board_on: bool,
     pub(super) board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
-    /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
+    /// The places on the board of the canvases in sight this frame, in board pixels, and the part of a header drag not yet applied.
     pub(super) board_rects: Vec<(u32, ERect)>,
     pub(super) board_acc: egui::Vec2,
     /// The canvas whose name tab the press under way began on.
@@ -25,6 +25,20 @@ pub(super) struct Board {
     /// The view has been set once on the board, so opening another canvas does not move it.
     pub(super) view_set: bool,
     pub(super) sel: super::board_select::Picked,
+    /// Every open canvas's place, also of those out of sight.
+    pub(super) all_rects: Vec<(u32, ERect)>,
+    /// How high the pictures on the boxes of closed groups are against their width, by the group's members.
+    pub(super) box_high: Vec<(Vec<u32>, f32)>,
+    /// The canvases drawn as one flat picture, for want of memory (`flat_on_board`).
+    pub(super) flat: Vec<u32>,
+    /// Until when those are composed this frame.
+    pub(super) flat_until: Instant,
+    /// No canvas is in sight, only nodes and closed groups (inside.rs).
+    pub(super) bare: bool,
+    /// Goes where the current canvas is: it was picked, or something on it has to be seen.
+    pub(super) to_canvas: bool,
+    /// Esc was pressed with nothing on the canvas for it to end.
+    pub(super) esc_leaves: bool,
     /// The groups gone into, the outermost first (inside.rs).
     pub(super) inside: Vec<super::inside::Level>,
 }

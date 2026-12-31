@@ -89,7 +89,7 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
         let hs = size * 0.5;
         let dpx = max(abs(t.x - hs.x) - hs.x, abs(t.y - hs.y) - hs.y) * u.zoom;
         if (!ext) {
-            if (dpx >= 0.0 && dpx < u.ppp && !tiled) { col = vec3<f32>(1.0, 0.416, 0.102); }
+            if (dpx >= 0.0 && dpx < u.ppp && !tiled && (u.flags & 128u) == 0u) { col = vec3<f32>(1.0, 0.416, 0.102); }
             else { discard; }
         } else {
             let bg = checker(fp.xy, vec3<f32>(0.22, 0.188, 0.153), vec3<f32>(0.169, 0.145, 0.114), u.canvas_origin);

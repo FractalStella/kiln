@@ -1,13 +1,14 @@
-//! Going inside a collapsed group on the artboards: only its own nodes, with every setting, and the ends of the wires
-//! that cross its edge. A pin beside a setting shows it on the group's box too. The nodes, wires and frames are the
-//! board's own (nodes_ui.rs, links_ui.rs, board_groups.rs); here is which of them are in sight, and the way in and out.
-
+//! Going inside a closed group on the artboards: only what is in it is in sight, with Back, a path and Esc to come out.
+//! Nothing is stored for it: the board is drawn as always, and what is in sight says how much of it. A group with
+//! canvases is a board like the artboards. With none in sight the board is bare: nodes and closed groups, in place of the
+//! canvas, and what comes from outside or goes there at the edges.
 use std::collections::BTreeSet;
 
 use egui::{Rect as ERect, Sense, vec2};
 
 use super::aids::Aid;
 use super::dots_ui::PORT_SIDE;
+use super::links::CANVAS;
 use super::nodes::{Kind, Node};
 use super::nodes_ui::{WIDTH, WORKS_FROM};
 use super::{Doc, Paint, TabCtx};
@@ -15,7 +16,7 @@ use crate::theme;
 use crate::ui::nodekit::{self, NodeGroup, Setting, Shown};
 
 /// Why something that works on the canvas does nothing in a group.
-pub(super) const OUT_FIRST: &str = "Go back to the artboards first: this works on the canvas";
+pub(super) const OUT_FIRST: &str = "Go to a canvas first: this works on one";
 /// The view when one goes in is set for this many frames: how high the nodes are is known once they were drawn.
 const SETTLES: u8 = 3;
 /// The room round the nodes when they are fitted in the view.
@@ -28,14 +29,22 @@ pub(super) struct Level {
     /// As it was last seen: an undo step may put another in its place, with its name and colour.
     group: NodeGroup,
     canvas: Option<u32>,
-    /// The view to come back to: its zoom and pan, turn and flip.
+    /// The view to come back to: the area it had, its zoom and pan, turn and flip.
+    area: egui::Vec2,
     zoom: f32,
     pan: egui::Vec2,
     rot: f32,
     flip: bool,
     settles: u8,
-    /// Undo wants to see the canvas from the next frame on.
-    leave: bool,
+}
+
+/// Something that is seen on the board.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Thing {
+    Canvas(u32),
+    Node(u32),
+    /// A closed group, by its place in the list.
+    Group(usize),
 }
 
 impl Paint {
@@ -52,19 +61,27 @@ impl Paint {
         (0..groups.len()).filter(same).max_by_key(shared)
     }
 
-    /// Whether the group at `k` is the one that one is in, or lies round it.
-    pub(super) fn entered(&self, k: usize) -> bool {
-        self.inside_group().is_some_and(|i| i == k || nodekit::inside(&self.joined.links.groups, i, k))
+    /// Whether the group at `k` is `round`, a group one is or could be in, or lies round it.
+    pub(super) fn entered(&self, k: usize, round: Option<usize>) -> bool {
+        round.is_some_and(|i| i == k || nodekit::inside(&self.joined.links.groups, i, k))
     }
 
-    /// Whether node `id` is among those one works with now: all of the board's, or those of the group one is in.
+    /// Whether the member `id` is among those one works with now: all of the board's, or those of the group one is in.
     pub(super) fn in_sight(&self, id: u32) -> bool {
         self.board.inside.is_empty() || self.inside_group().is_some_and(|k| self.joined.links.groups[k].members.contains(&id))
     }
 
-    /// Whether node `id` is drawn itself, not a box that it is put away in.
+    /// Whether the member `id` is drawn itself, not a box that it is put away in.
     pub(super) fn stands(&self, id: u32) -> bool {
         self.in_sight(id) && self.collapsed_group(id).is_none()
+    }
+
+    /// Notes which canvases are in sight.
+    pub(super) fn see_canvases(&mut self) {
+        let seen = |id: u32| self.stands(id | CANVAS);
+        let rects = self.board.all_rects.iter().copied().filter(|(id, _)| seen(*id)).collect();
+        let bare = self.board.board_on && self.canvases.cur.is_some_and(|c| !seen(c));
+        (self.board.board_rects, self.board.bare) = (rects, bare);
     }
 
     /// Whether `g` lies in the group one is in.
@@ -77,7 +94,7 @@ impl Paint {
     /// Whether the group at `k` is not shown: put away in a box, or not in the group one is in.
     pub(super) fn tucked(&self, k: usize) -> bool {
         let groups = &self.joined.links.groups;
-        let away = |o: usize| groups[o].collapsed && !self.entered(o) && nodekit::inside(groups, k, o);
+        let away = |o: usize| groups[o].collapsed && !self.entered(o, self.inside_group()) && nodekit::inside(groups, k, o);
         (!self.board.inside.is_empty() && !self.group_in_sight(&groups[k])) || (0..groups.len()).any(away)
     }
 
@@ -85,38 +102,66 @@ impl Paint {
     pub(super) fn seen_groups(&self) -> Vec<NodeGroup> {
         let mut groups = self.joined.links.groups.clone();
         for (k, g) in groups.iter_mut().enumerate() {
-            g.collapsed &= !self.entered(k);
+            g.collapsed &= !self.entered(k, self.inside_group());
         }
         groups
     }
 
     pub(super) fn go_inside(&mut self, g: &NodeGroup) {
-        if self.live.is_some() || self.pick.xform.is_some() {
-            self.status = "Finish what is open on the canvas first".into();
-            return;
+        if !self.canvas_is_busy() {
+            self.enter(g);
         }
+    }
+
+    /// Whether a filter or transform is open, which has to end before one goes in or out; the status says so.
+    fn canvas_is_busy(&mut self) -> bool {
+        let busy = self.live.is_some() || self.pick.xform.is_some();
+        if busy {
+            self.status = "Finish what is open on the canvas first".into();
+        }
+        busy
+    }
+
+    fn enter(&mut self, g: &NodeGroup) {
         let v = &self.view;
         let level = Level {
             group: g.clone(),
             canvas: self.canvases.cur,
+            area: v.canvas_rect.size(),
             zoom: v.zoom,
             pan: v.pan,
             rot: v.rot,
             flip: v.flip_view,
             settles: SETTLES,
-            leave: false,
         };
         self.board.inside.push(level);
         (self.view.rot, self.view.flip_view, self.view.flip_w) = (0.0, false, None);
         self.let_go_of_board();
+        self.see_canvases();
     }
 
-    /// Back out until `levels` of the groups gone into are left, to the view there was.
+    /// Back out until `levels` of the groups gone into are left, to the view and the canvas there were.
     pub(super) fn go_out(&mut self, levels: usize) {
-        let Some(back) = self.board.inside.drain(levels.min(self.board.inside.len())..).next() else { return };
+        let was = self.come_out(levels);
+        if let Some(id) = was.filter(|id| self.canvases.open.contains(id) && self.stands(id | CANVAS)) {
+            let pan = self.view.pan;
+            self.work_on(id);
+            // The place that was kept is that of the view with this canvas.
+            self.view.pan = pan;
+            self.see_canvases();
+        }
+    }
+
+    /// The same, but the current canvas stays: gives the one there was.
+    fn come_out(&mut self, levels: usize) -> Option<u32> {
+        let back = self.board.inside.drain(levels.min(self.board.inside.len())..).next()?;
         (self.view.zoom, self.view.pan, self.view.rot, self.view.flip_view) = (back.zoom, back.pan, back.rot, back.flip);
+        // The path bar goes, or was already there: the next frame pans by half of what the area grows from now.
+        self.view.pan += (self.view.canvas_rect.size() - back.area) * 0.5;
         self.view.flip_w = back.flip.then_some(self.view.page_px.x);
         self.let_go_of_board();
+        self.see_canvases();
+        back.canvas
     }
 
     /// Drops what is picked, held or half done on the board.
@@ -128,18 +173,15 @@ impl Paint {
         self.joined.writing = None;
     }
 
-    /// Whether one is in a group this frame, with a canvas `open`. Not once the group is gone, or when it is the canvas
-    /// that is worked on: another was picked, or a filter or transform began.
-    pub(super) fn is_inside(&mut self, open: bool) -> bool {
-        let Some(first) = self.board.inside.first() else { return false };
-        let other = first.canvas != self.canvases.cur;
-        if first.leave || other || !open || !self.board.board_on || self.live.is_some() || self.pick.xform.is_some() {
-            self.go_out(0);
-            if let Some(id) = self.canvases.cur.filter(|_| other) {
-                self.board_reveal(id);
-            }
-            return false;
-        }
+    /// Before the frame: keeps the canvas worked on and what is in sight together. Goes where the canvas is when another
+    /// was picked, or something that began on it has to be seen; else, once its group is closed or left, works on one that
+    /// is in sight, if there is any.
+    pub(super) fn follow_canvas(&mut self) {
+        let to_canvas = std::mem::take(&mut self.board.to_canvas) || self.live.is_some() || self.pick.xform.is_some();
+        let Some(cur) = self.canvases.cur.filter(|_| self.board.board_on) else {
+            self.come_out(0);
+            return;
+        };
         for n in 0..self.board.inside.len() {
             let Some(k) = self.place_of(&self.board.inside[n]) else {
                 self.go_out(n);
@@ -147,47 +189,94 @@ impl Paint {
             };
             self.board.inside[n].group = self.joined.links.groups[k].clone();
         }
-        !self.board.inside.is_empty()
+        if to_canvas && self.out_of_sight(cur) {
+            self.go_to_canvas(cur);
+        } else {
+            self.stay_in_sight();
+        }
     }
 
-    /// In a group a step on the canvas would be undone unseen: the first press comes out instead, and says so.
+    /// A new canvas has no place yet, and gets one where one is (`place_on_board`).
+    fn out_of_sight(&self, canvas: u32) -> bool {
+        self.board.board_on && self.board.board_pos.contains_key(&canvas) && !self.stands(canvas | CANVAS)
+    }
+
+    /// Goes on with the last used canvas that is in sight, if there is any, when the current one no longer is.
+    pub(super) fn stay_in_sight(&mut self) {
+        if !self.canvases.cur.is_some_and(|c| self.out_of_sight(c)) || self.live.is_some() || self.pick.xform.is_some() {
+            return;
+        }
+        let there = self.canvases.open.iter().copied().filter(|id| self.stands(id | CANVAS));
+        if let Some(id) = there.max_by_key(|id| self.canvases.used.get(id).copied()) {
+            self.work_on(id);
+        }
+    }
+
+    /// Out of the groups that canvas `id` is not in, and into the closed ones that it is in.
+    fn go_to_canvas(&mut self, id: u32) {
+        let holds = |g: &NodeGroup| g.members.contains(&(id | CANVAS));
+        self.come_out(self.board.inside.iter().take_while(|l| holds(&l.group)).count());
+        let round = self.inside_group();
+        let groups = self.joined.links.groups.iter().enumerate();
+        let mut closed: Vec<NodeGroup> =
+            groups.filter(|(k, g)| g.collapsed && holds(g) && !self.entered(*k, round)).map(|(_, g)| g.clone()).collect();
+        // The outermost first; of two with the same members that is the one before.
+        closed.sort_by_key(|g| std::cmp::Reverse(g.members.len()));
+        for g in &closed {
+            self.enter(g);
+        }
+        self.board_reveal(id);
+    }
+
+    /// Out of sight a step on the canvas would be undone unseen: the first press goes to the canvas instead, and says so.
     pub(super) fn comes_out_for(&mut self, doc: &Doc, redo: bool) -> bool {
-        let (Some(first), Some(step)) = (self.board.inside.first_mut(), doc.stack.next_aside(redo)) else { return false };
+        let Some(step) = doc.stack.next_aside(redo).filter(|_| self.board.bare) else { return false };
         if matches!(step.and_then(Aid::of), Some(Aid::Links(_))) {
             return false;
         }
-        first.leave = true;
+        self.board.to_canvas = true;
         self.status = format!("The next {} is on the canvas: press again", if redo { "redo" } else { "undo" });
         true
     }
 
-    /// The group one is in, in place of the canvases.
-    pub(super) fn inside_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
-        let mut back = theme::tool_row(ui, "paint_inside_bar", |ui| ui.horizontal(|ui| self.inside_bar(ui)).inner);
+    /// The canvas or the board, under the path when one is in a group. The answer is that of `canvas_ui`.
+    pub(super) fn board_room(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) -> Option<usize> {
         let levels = self.board.inside.len();
-        // The canvases are not on this board.
-        let canvases = std::mem::take(&mut self.board.board_rects);
-        self.links_esc(ui.ctx());
-        let own = self.dialog.is_none() && !self.keys_were.popup && !self.keys_were.field && !self.board.sel.nodes.renaming();
-        if own && self.joined.writing.is_none() && theme::esc(ui.ctx()) {
-            back = Some(levels - 1);
+        let mut back = None;
+        if levels > 0 {
+            back = theme::tool_row(ui, "paint_inside_bar", |ui| ui.horizontal(|ui| self.inside_bar(ui)).inner);
         }
-        self.inside_board(ui, cx, doc);
-        self.board.board_rects = canvases;
-        if self.board.inside.first().is_some_and(|l| l.leave) {
+        // How high the nodes are is known once they were drawn, so the view is set in the next frames too.
+        if let Some(l) = self.board.inside.last_mut().filter(|l| l.settles > 0) {
+            l.settles -= 1;
+            self.fit_seen(true);
             ui.ctx().request_repaint();
         }
-        if let Some(n) = back {
+        let mut answer = None;
+        if self.board.bare && doc.is_some() {
+            let own = self.dialog.is_none() && !self.keys_were.popup && !self.keys_were.field && !self.board.sel.nodes.renaming();
+            self.board.esc_leaves = levels > 0 && own && self.joined.writing.is_none() && theme::esc(ui.ctx());
+            self.bare_board(ui, cx, doc);
+        } else {
+            answer = self.canvas_ui(ui, doc);
+            self.board_ui(ui, cx);
+        }
+        if std::mem::take(&mut self.board.esc_leaves) {
+            back = back.or(levels.checked_sub(1));
+        }
+        if let Some(n) = back.filter(|_| !self.canvas_is_busy()) {
             self.go_out(n);
         }
-        // A fit asked for in here was of the group.
-        self.view.fit_pending &= !self.board.inside.is_empty();
+        if back.is_some() || self.board.to_canvas {
+            ui.ctx().request_repaint();
+        }
+        answer
     }
 
     /// Where one is; the number of levels to go back to, when one of them was clicked.
     fn inside_bar(&self, ui: &mut egui::Ui) -> Option<usize> {
         let mut back = None;
-        if theme::btn_icon(ui, "left", "Back").on_hover_text("Out of this group").clicked() {
+        if theme::btn_icon(ui, "left", "Back").on_hover_text("Back out of this group (Esc)").clicked() {
             back = Some(self.board.inside.len() - 1);
         }
         let names: Vec<&str> = std::iter::once("Artboards").chain(self.board.inside.iter().map(|l| l.group.name.as_str())).collect();
@@ -200,21 +289,19 @@ impl Paint {
         back
     }
 
-    fn inside_board(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
+    /// The board with no canvas in sight, in place of the canvas.
+    fn bare_board(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
         let rect = ui.available_rect_before_wrap();
-        self.view.canvas_rect = rect;
+        let before = std::mem::replace(&mut self.view.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
-        let resp = theme::kit::name(ui, resp, "Inside the group");
+        let resp = theme::kit::name(ui, resp, "Artboards");
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, theme::back_fill());
         let ctx = ui.ctx().clone();
-        let settles = self.board.inside.last_mut().is_some_and(|l| {
-            l.settles = l.settles.saturating_sub(1);
-            l.settles > 0
-        });
-        if settles || std::mem::take(&mut self.view.fit_pending) {
-            self.fit_inside(settles);
-            ctx.request_repaint();
+        if std::mem::take(&mut self.view.fit_pending) {
+            self.fit_seen(false);
+        } else if let Some(by) = self.view_resized(before) {
+            self.view.pan += by;
         }
         if resp.contains_pointer() {
             self.scroll_view(&ctx, crate::ui::pointer::Pointer::of(&ctx).pos);
@@ -242,9 +329,13 @@ impl Paint {
         } else if resp.clicked() && !shift {
             self.board.sel.clear();
         }
-        self.place_dots();
-        self.draw_groups(&painter);
-        self.draw_wires(&painter);
+        // The current canvas is drawn like the others here, in the box it is in.
+        let current = doc.take().map(|d| {
+            let id = d.id;
+            self.canvases.docs.insert(id, d);
+            id
+        });
+        self.board_draw_under(&painter);
         // As on the board: before the nodes and wires, so the move and the change of group are one undo step.
         if !down {
             self.let_go_of_held(ctx.input(|i| crate::ui::pointer::at_or_released(&i.pointer)));
@@ -253,7 +344,8 @@ impl Paint {
         self.nodes_ui(ui, cx);
         self.picked_ui(ui);
         self.links_ui(ui, cx);
-        if self.inside_nodes().next().is_none() {
+        *doc = current.and_then(|id| self.canvases.docs.remove(&id));
+        if self.seen_board_rect().is_none() {
             if theme::empty_part(ui, rect, "Nothing in this group", "", &["Add node"]).is_some() {
                 self.open_board_menu(rect.center());
             }
@@ -266,14 +358,38 @@ impl Paint {
         nodes.filter(|n| !self.board.inside.is_empty() && self.in_sight(n.id))
     }
 
-    /// What there is in the group one is in, on screen.
-    pub(super) fn inside_bounds(&self) -> Option<ERect> {
-        self.inside_nodes().map(|n| self.shown_rect(n)).reduce(|a, b| a.union(b))
+    /// What lies in the group at `round`, or on the artboards, as one sees it there, with its place in board pixels.
+    pub(super) fn things_in(&self, round: Option<usize>) -> Vec<(Thing, ERect)> {
+        let groups = &self.joined.links.groups;
+        let there = |id: u32| round.is_none_or(|k| groups[k].members.contains(&id)) && self.closed_round(id, round).is_none();
+        let canvases = self.board.all_rects.iter().filter(|(id, _)| there(id | CANVAS)).map(|(id, r)| (Thing::Canvas(*id), *r));
+        let nodes = self.joined.links.nodes.iter().filter(|n| there(n.id)).map(|n| (Thing::Node(n.id), self.node_board_rect(n)));
+        let shut = |k: usize| groups[k].collapsed && !self.entered(k, round);
+        let boxed = (0..groups.len()).filter(|&k| {
+            let within = round.is_none_or(|r| nodekit::inside(groups, k, r));
+            within && shut(k) && !(0..groups.len()).any(|o| shut(o) && nodekit::inside(groups, k, o))
+        });
+        let boxed = boxed.filter_map(|k| Some((Thing::Group(k), self.box_board_rect(&groups[k], &|_| None)?)));
+        canvases.chain(nodes).chain(boxed).collect()
+    }
+
+    /// Round all that is in sight, on screen.
+    pub(super) fn seen_bounds(&self) -> Option<ERect> {
+        let on_screen = |(thing, r): (Thing, ERect)| match thing {
+            Thing::Canvas(_) => self.board_bounds(r),
+            _ => ERect::from_center_size(self.board_centre(r), r.size() * self.view.zoom),
+        };
+        self.things_in(self.inside_group()).into_iter().map(on_screen).reduce(|a, b| a.union(b))
     }
 
     /// The same in board pixels.
-    pub(super) fn inside_board_rect(&self) -> Option<ERect> {
-        self.inside_nodes().map(|n| self.shown_board_rect(n)).reduce(|a, b| a.union(b))
+    pub(super) fn seen_board_rect(&self) -> Option<ERect> {
+        self.things_in(self.inside_group()).into_iter().map(|t| t.1).reduce(|a, b| a.union(b))
+    }
+
+    /// Fits what is in sight in the view; `large` when one comes in.
+    pub(super) fn fit_seen(&mut self, large: bool) {
+        if self.board.bare { self.fit_bare(large) } else { self.fit_board() }
     }
 
     /// How wide a node is that is added in the group one is in: as its widest.
@@ -283,8 +399,8 @@ impl Paint {
 
     /// Puts what is in the group in the view, all of it. When one comes in it is `large` enough to work on at least, and
     /// its upper left shows when there is more than fits.
-    pub(super) fn fit_inside(&mut self, large: bool) {
-        let Some(all) = self.inside_board_rect() else { return };
+    fn fit_bare(&mut self, large: bool) {
+        let Some(all) = self.seen_board_rect() else { return };
         let [left, right] = self.port_sides().map(|ports| if ports { PORT_SIDE + ROUND } else { ROUND });
         let view = self.view.canvas_rect;
         let area = ERect::from_min_max(view.min + vec2(left, ROUND), view.max - vec2(right, ROUND));
@@ -292,7 +408,7 @@ impl Paint {
         let per = self.free_width() / WIDTH;
         let fits = (area.width() / all.width()).min(area.height() / all.height()).min(LARGEST / per);
         self.view.zoom = if large { fits.max(WORKS_FROM / per) } else { fits.max(super::view::ZOOMS[0]) };
-        if let Some(shown) = self.inside_bounds() {
+        if let Some(shown) = self.seen_bounds() {
             let mut to = area.center() - shown.size() * 0.5;
             to = to.max(area.min);
             self.view.pan += to - shown.min;
@@ -304,7 +420,7 @@ impl Paint {
         if let Some(k) = self.inside_group() {
             let g = &self.joined.links.groups[k];
             let empties = g.members.iter().all(|m| ids.contains(m));
-            if let Some(r) = self.inside_board_rect().filter(|_| empties) {
+            if let Some(r) = self.seen_board_rect().filter(|_| empties) {
                 let home = [r.min.x, r.min.y, r.width(), r.height()].map(|v| v as i32);
                 self.joined.edit().keep_group(k, home);
             }

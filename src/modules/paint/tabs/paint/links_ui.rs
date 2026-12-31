@@ -174,7 +174,6 @@ impl Joined {
             None => {}
         }
     }
-    /// Another project opens.
     /// Makes which group each of `canvases` is in part of where the undo step began, not of the step.
     pub(super) fn keep_canvases(&mut self, canvases: &std::collections::BTreeSet<u32>) {
         let Some(before) = &mut self.before else { return };
@@ -186,7 +185,15 @@ impl Joined {
         }
         before.groups.retain(nodekit::NodeGroup::stays);
     }
-
+    /// Moves `nodes` out of the way of a canvas; as its place is not undone, neither is theirs.
+    pub(super) fn make_room(&mut self, nodes: &[u32], by: [i32; 2]) {
+        self.read_layers(|links| {
+            for n in links.nodes.iter_mut().filter(|n| nodes.contains(&n.id)) {
+                n.at = [n.at[0] + by[0], n.at[1] + by[1]];
+            }
+        });
+    }
+    /// Another project opens.
     pub(super) fn load(&mut self, links: Links) {
         *self = Joined { links, fresh: true, ..Default::default() };
     }
@@ -215,7 +222,14 @@ impl Paint {
     pub(super) fn flush_links(&mut self, d: &mut Doc) {
         // A drag and a note being written are one step each. An edit that went to another canvas (a new page) is that
         // canvas's, where Undo is pressed next.
-        if self.joined.held || self.joined.writing.is_some() || self.canvases.cur != Some(d.id) {
+        if self.joined.held || self.joined.writing.is_some() {
+            return;
+        }
+        // Closing the group round this canvas is a step of the one that is worked on next.
+        if self.joined.before.is_some() {
+            self.stay_in_sight();
+        }
+        if self.canvases.cur != Some(d.id) {
             return;
         }
         if let Some((before, after)) = self.joined.before.take().and_then(|b| b.change(&self.joined.links)) {
@@ -701,7 +715,7 @@ impl Paint {
     }
 
     pub(super) fn board_rect(&self, id: u32) -> Option<ERect> {
-        self.board.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
+        self.board.all_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
     }
 
     /// Puts the node of `offer` on the board at `at`, `width` wide; a note is opened for writing.
@@ -728,9 +742,9 @@ impl Paint {
     /// Where what is made from the dot of `from` stands and how wide its nodes are: at `place`, or from a click under its
     /// canvas, after the nodes that are there. `shape` is how wide and high it is, in widths of a node.
     fn spot(&self, from: End, place: Option<Pos2>, shape: egui::Vec2) -> Option<(Pos2, f32)> {
-        let outside = !self.board.inside.is_empty() && !matches!(from, End::Node(id) if self.in_sight(id));
+        let outside = !self.in_sight(from.member());
         let beside = match from {
-            _ if outside => self.inside_board_rect(),
+            _ if outside => self.seen_board_rect(),
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
         }?;

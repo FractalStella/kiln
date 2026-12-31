@@ -43,8 +43,7 @@ impl Paint {
         use crate::theme::size;
         let (Some(d), Some(s)) = (doc.as_mut(), self.pick.sel) else { return };
         // The Filter panel sits over the same corner and holds the canvas, so the bar waits for it (QA F19).
-        let inside = !self.board.inside.is_empty();
-        if inside || self.pick.xform.is_some() || self.live.is_some() || self.drag.is_some() || !self.tool.selects() {
+        if self.board.bare || self.pick.xform.is_some() || self.live.is_some() || self.drag.is_some() || !self.tool.selects() {
             return;
         }
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));

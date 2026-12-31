@@ -10,7 +10,7 @@ use super::links::CANVAS;
 use super::{Paint, Tool};
 use crate::theme;
 use crate::ui::canvas2d::marquee;
-use crate::ui::nodekit::Picks;
+use crate::ui::nodekit::{NodeGroup, Picks, SLOT};
 
 /// A press this near a canvas is a stroke that starts off the paper, not a box.
 const OFF_PAPER: f32 = 48.0;
@@ -38,6 +38,29 @@ struct Band {
 impl Picked {
     pub(super) fn len(&self) -> usize {
         self.nodes.set.len() + self.canvases.len()
+    }
+    /// All that is picked, as the members of a group are called.
+    pub(super) fn members(&self) -> BTreeSet<u32> {
+        self.nodes.set.iter().copied().chain(self.canvases.iter().map(|c| c | CANVAS)).collect()
+    }
+    /// Whether everything in `g` is picked.
+    pub(super) fn holds(&self, g: &NodeGroup) -> bool {
+        g.things().all(|m| if m & CANVAS != 0 { self.canvases.contains(&(m & !CANVAS)) } else { self.nodes.set.contains(&m) })
+    }
+    /// Picks these members too.
+    pub(super) fn pick(&mut self, members: impl Iterator<Item = u32>) {
+        for m in members {
+            if m & CANVAS != 0 {
+                self.canvases.insert(m & !CANVAS)
+            } else {
+                self.nodes.set.insert(m)
+            };
+        }
+    }
+    /// Lets go of what is in `g`.
+    pub(super) fn leave_out(&mut self, g: &NodeGroup) {
+        self.nodes.set.retain(|m| !g.members.contains(m));
+        self.canvases.retain(|c| !g.members.contains(&(c | CANVAS)));
     }
     pub(super) fn clear(&mut self) {
         // A group's name that is being written stays open.
@@ -114,12 +137,17 @@ impl Paint {
         if by == [0, 0] {
             return;
         }
-        let held = self.board.sel.nodes.set.iter().copied().chain(self.board.sel.canvases.iter().map(|c| c | CANVAS)).collect();
-        self.take_hold(held, false);
+        let held = self.board.sel.members();
+        self.take_hold(held.iter().copied().collect(), false);
+        self.move_members(&held, by, pivot);
+    }
+
+    /// Moves canvases and nodes, called as the members of a group are, and the empty groups that a drag holds.
+    pub(super) fn move_members(&mut self, members: &BTreeSet<u32>, by: [i32; 2], pivot: Option<u32>) {
         self.shift_homes(by);
-        let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
+        let nodes: Vec<u32> = members.iter().copied().filter(|m| m & (CANVAS | SLOT) == 0).collect();
         self.move_nodes(&nodes, by);
-        for id in self.board.sel.canvases.clone() {
+        for id in members.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS) {
             if let Some(p) = self.board.board_pos.get(&id) {
                 self.move_canvas(id, [p[0] + by[0], p[1] + by[1]], pivot);
             }
@@ -210,6 +238,12 @@ impl Paint {
                 let inside = self.board.board_rects.iter().filter(|(_, r)| area.contains_rect(self.board_bounds(*r)));
                 held.extend(inside.map(|(id, _)| *id));
                 self.board.sel.canvases = held;
+                // A closed group is picked by its box, whatever is in it.
+                let boxed = |k: &usize| self.box_rect(&self.joined.links.groups[*k]).is_some_and(|r| area.intersects(r));
+                let groups = &self.joined.links.groups;
+                let boxed = (0..groups.len()).filter(|&k| groups[k].collapsed && !self.tucked(k)).filter(boxed);
+                let boxed: Vec<u32> = boxed.flat_map(|k| groups[k].things()).collect();
+                self.board.sel.pick(boxed.into_iter());
                 if down {
                     marquee(&painter, band.from, at, theme::ACCENT);
                 }
@@ -223,7 +257,7 @@ impl Paint {
         for n in self.joined.links.nodes.iter().filter(picked) {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
-        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.things().all(|m| self.board.sel.nodes.set.contains(&m));
+        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && self.board.sel.holds(g);
         let groups = &self.joined.links.groups;
         let shown = groups.iter().enumerate().filter(|(k, _)| !self.tucked(*k)).map(|(_, g)| g);
         for r in shown.filter(whole).filter_map(|g| self.box_rect(g)) {

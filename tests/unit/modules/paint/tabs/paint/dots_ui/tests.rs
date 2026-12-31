@@ -11,8 +11,9 @@ fn board(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> (Paint, u32) {
     paint.canvases.cur = Some(1);
     for (id, at) in [(1, [0, 0]), (2, [600, 40])] {
         paint.board.board_pos.insert(id, at);
-        paint.board.board_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(400.0, 300.0))));
+        paint.board.all_rects.push((id, ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(400.0, 300.0))));
     }
+    paint.see_canvases();
     let links = &mut paint.joined.links;
     let (palette, recolour) = (links.add_node(Kind::Palette, [0, 400], 220), links.add_node(Kind::Recolour, [300, 400], 220));
     links.connect(End::Canvas(1), End::Node(palette)).unwrap();
