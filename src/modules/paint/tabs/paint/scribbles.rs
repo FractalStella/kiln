@@ -181,7 +181,7 @@ impl Paint {
             let Some(flats) = d.stack.list[k].flats_due().cloned() else { continue };
             match Job::new(d, k, flats, work.read.as_ref()) {
                 Some(job) => {
-                    work.slot = Some(background::start(move || job.run()));
+                    work.slot = Some(background::start(move || background::aside(|| job.run())));
                     (work.began, work.lineless) = (Some(Instant::now()), false);
                 }
                 // Its lines may be hidden, or on a frame that is not shown: it waits for them.

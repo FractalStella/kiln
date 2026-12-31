@@ -82,6 +82,7 @@ mod node_menu;
 mod nodes;
 mod nodes_ui;
 mod ops;
+mod packing;
 mod parts;
 mod pen_curve;
 mod pinned;
@@ -125,6 +126,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 }
 
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
+/// How much of a frame goes into composing the picture for the other modules, a part of the canvas a frame.
+const PUBLISH_SLICE: Duration = Duration::from_millis(3);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
 /// A canvas not drawn for this long lets go of its GPU layer stack (Board keeps one per canvas otherwise).
@@ -631,6 +634,7 @@ impl Tab for Paint {
             return;
         }
         self.board_pick(ui);
+        self.copy_for_autosave(cx);
         let mut doc = self.sync(cx);
         if let Some(id) = self.canvases.cur {
             self.canvases.used.insert(id, crate::util::time::unix_now());
@@ -805,7 +809,8 @@ impl Tab for Paint {
         self.timelapse_revision(&mut h);
         let mut kept: Vec<_> = self.canvases.kept.iter().collect();
         kept.sort_by_key(|(id, _)| **id);
-        for (id, (meta, pictures)) in kept {
+        for (id, kept) in kept {
+            let (meta, pictures) = &**kept;
             (id, meta.to_string(), pictures.iter().map(Vec::len).collect::<Vec<_>>()).hash(&mut h);
         }
         Some(h.finish().max(1))
@@ -835,14 +840,13 @@ impl Tab for Paint {
         let mut saved = self.saved();
         // What another module may hold by now is not known any more once the file is opened again.
         saved.fresh.retain(|id| !cx.shared.seen_elsewhere(*id));
-        let ref_files = self.reference_files();
         let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank);
         let mut anims: Vec<serde_json::Value> = self
             .canvases
             .anims
             .iter()
             .map(|(id, a)| (id, a, cx.shared.texture(*id).map(|t| t.name.clone())))
-            .chain(deleted.clone().filter_map(|(id, t)| Some((id, t.anim.as_ref()?, Some(t.about.name.clone())))))
+            .chain(deleted.filter_map(|(id, t)| Some((id, t.anim.as_ref()?, Some(t.about.name.clone())))))
             .filter_map(|(id, a, name)| Some(serde_json::json!({"tex": id, "name": name?, "quick": a, "graph": a.graph_json()})))
             .collect();
         anims.sort_by_key(|v| v["tex"].as_u64());
@@ -850,43 +854,12 @@ impl Tab for Paint {
             ("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()),
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
         ];
-        out.extend(ref_files);
-        out.extend(self.timelapse_files());
-        out.extend(self.trash_files());
-        let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
-            self.canvases.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
-        all.extend(deleted.clone().filter_map(|(id, t)| Some((*id, t.kept.clone()?))));
-        let mut used = std::collections::HashSet::new();
-        for (id, d) in self.canvases.docs.iter().chain(deleted.filter_map(|(id, t)| Some((id, t.doc.as_ref()?)))) {
-            match Self::save_stack(&self.canvases.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
-                Ok(Some(mut made)) => {
-                    let mark = cx.shared.texture(*id).and_then(|t| d.picture_mark(t));
-                    if let Some(mark) = mark.or_else(|| self.canvases.trash.get(id)?.mark()) {
-                        layers::put_mark(&mut made.0, mark);
-                    }
-                    all.insert(*id, made);
-                }
-                Ok(None) => {
-                    all.remove(id);
-                }
-                // No layers rather than wrong ones: an empty picture in place of one would lose that layer unseen.
-                Err(e) => {
-                    let name = cx.shared.texture(*id).map_or("a canvas", |t| t.name.as_str());
-                    crate::modules::notify(
-                        crate::modules::Level::Error,
-                        format!(
-                            "This save holds {name} as one flat picture: a layer could not be written ({e}). Keep Paint open and save again"
-                        ),
-                    );
-                }
-            }
-        }
-        self.canvases.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
-        for (id, (meta, pictures)) in all {
-            out.push((format!("layers/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
-            for (k, png) in pictures.into_iter().enumerate() {
-                out.push((format!("layers/{id}_{k}.png"), png));
-            }
+        // The rest is big: an autosave makes it on its own thread.
+        let aside = cx.shared.autosave.later.is_some();
+        let big = [self.reference_files(), self.timelapse_files(), self.trash_files(), self.layer_files(cx, &held, aside)];
+        match &mut cx.shared.autosave.later {
+            Some(later) => later.extend(big),
+            None => out.extend(big.into_iter().flat_map(|make| make())),
         }
         out
     }
@@ -908,7 +881,7 @@ impl Tab for Paint {
             while pictures.last().is_some_and(Vec::is_empty) {
                 pictures.pop();
             }
-            self.canvases.kept.insert(id, (meta, pictures));
+            self.canvases.kept.insert(id, Arc::new((meta, pictures)));
         }
         let mut trash = Default::default();
         if let Some((s, raw)) =

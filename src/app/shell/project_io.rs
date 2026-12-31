@@ -523,10 +523,7 @@ impl Shell {
                 crate::modules::set_project_path(self.project_path.clone());
                 self.mark_clean_soon();
                 self.thumb_at = self.frame + 2;
-                self.poll_autosave(true);
-                if self.dirty_modules().is_empty() {
-                    self.remove_own_autosave();
-                }
+                self.drop_autosave();
                 for i in self.scope() {
                     let mut cx = cx!(self, 0.0);
                     let tab = &mut self.tabs[i];

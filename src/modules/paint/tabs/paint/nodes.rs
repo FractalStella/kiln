@@ -533,7 +533,7 @@ impl Nodes {
         }
         job.read = self.read.get(&id).cloned();
         job.had = self.inks.get(&id).map_or_else(Vec::new, |i| i.found.clone());
-        self.working.insert(id, (asked, Some(background::start(move || job.run())), Instant::now()));
+        self.working.insert(id, (asked, Some(background::start(move || background::aside(|| job.run()))), Instant::now()));
     }
     /// Lets go of what nodes that are gone showed.
     pub fn keep(&mut self, there: impl Fn(u32) -> bool) {

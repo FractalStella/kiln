@@ -368,7 +368,7 @@ pub fn visit(ctx: &egui::Context, place: &str) {
     }
 }
 
-/// Writes the counts to Kiln's data folder if anything changed.
+/// Writes the counts to Kiln's data folder if anything changed, beside the window (`background::write`).
 pub fn save() {
     let job = with(|l| {
         if !l.dirty {
@@ -381,9 +381,7 @@ pub fn save() {
     })
     .flatten();
     if let Some((dir, bytes)) = job {
-        if let Err(e) = crate::util::files::save_file(dir.join(FILE), bytes) {
-            eprintln!("usage: {e}");
-        }
+        super::background::write(dir.join(FILE), bytes, |e| eprintln!("usage: {e}"));
     }
 }
 

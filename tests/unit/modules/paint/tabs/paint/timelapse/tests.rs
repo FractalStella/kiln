@@ -70,7 +70,7 @@ fn push_skips_repeats_and_stays_bounded() {
         r.push(k.to_le_bytes().to_vec());
     }
     assert!(r.frames.len() <= MAX_FRAMES);
-    assert_eq!(r.frames.last().unwrap(), &(MAX_FRAMES as u32 + 9).to_le_bytes().to_vec());
+    assert_eq!(***r.frames.last().unwrap(), (MAX_FRAMES as u32 + 9).to_le_bytes());
 }
 
 #[test]

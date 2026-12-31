@@ -395,15 +395,8 @@ impl Shell {
         self.prefs.volume_down = 1.0 - crate::sfx::play::volume();
         self.prefs.muted = crate::sfx::play::muted();
         if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
-            match self.prefs.save(&dir) {
-                Ok(_) => self.prefs_saved = self.prefs.clone(),
-                Err(e) => {
-                    if !self.prefs_warned {
-                        self.prefs_warned = true;
-                        notify(Level::Warn, format!("Could not save preferences: {e}"));
-                    }
-                }
-            }
+            self.prefs.save_beside(&dir);
+            self.prefs_saved = self.prefs.clone();
             self.prefs_at = Instant::now();
         }
     }

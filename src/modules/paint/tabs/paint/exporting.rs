@@ -286,7 +286,7 @@ impl Paint {
         for id in self.canvases.open.clone() {
             // An animation not looked at since the file opened: its frames are only in the saved layers.
             if !self.canvases.docs.contains_key(&id)
-                && self.canvases.kept.get(&id).is_some_and(|(meta, _)| layers::moves(meta))
+                && self.canvases.kept.get(&id).is_some_and(|kept| layers::moves(&kept.0))
                 && let Some(d) = self.load_doc(cx, id)
             {
                 self.canvases.kept.remove(&id);

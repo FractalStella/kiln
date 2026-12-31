@@ -30,3 +30,24 @@ fn closing_waits_for_what_is_being_saved_but_not_for_ever() {
     wait();
     assert_eq!(work.unwrap().recv(), Ok(true));
 }
+
+#[test]
+fn files_are_written_beside_the_window_in_the_order_they_came() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("counts.json");
+    for n in 0..20 {
+        write(file.clone(), format!("{n}").into_bytes(), |e| panic!("{e}"));
+    }
+    let (tx, rx) = channel();
+    // A folder cannot be written as a file.
+    write(dir.path().to_path_buf(), vec![1], move |e| tx.send(e.to_string()).unwrap());
+    assert!(!rx.recv().unwrap().is_empty(), "the failure is told");
+    assert_eq!(std::fs::read(&file).unwrap(), b"19");
+}
+
+#[test]
+fn work_aside_does_not_use_the_threads_the_window_draws_with() {
+    use rayon::prelude::*;
+    let names = aside(|| (0..64).into_par_iter().map(|_| std::thread::current().name().map(str::to_string)).collect::<Vec<_>>());
+    assert!(names.iter().all(|n| n.as_deref().is_some_and(|n| n.starts_with("kiln-aside-"))), "{names:?}");
+}

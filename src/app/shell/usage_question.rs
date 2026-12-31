@@ -54,9 +54,7 @@ impl Shell {
         self.prefs.usage = Some(on);
         usage::set_on(on);
         if let Some(dir) = &self.data_dir {
-            if let Err(e) = self.prefs.save(dir) {
-                eprintln!("prefs: {e}");
-            }
+            self.prefs.save_beside(dir);
         }
     }
 }

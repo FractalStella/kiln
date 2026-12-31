@@ -14,6 +14,10 @@ impl Doc {
     /// own and keeps the canvas with its undo history.
     pub(super) fn share(&self, cx: &mut TabCtx, flat: Vec<u8>) {
         cx.shared.update_texture(self.id, self.buf.w as u32, self.buf.h as u32, flat);
+        self.shared_now(cx);
+    }
+    /// The shared texture holds this canvas's picture as it is now.
+    pub(super) fn shared_now(&self, cx: &TabCtx) {
         if let Some(t) = cx.shared.texture(self.id) {
             self.rev.set(t.rev);
         }
@@ -32,9 +36,51 @@ impl Doc {
         self.mark.set(Some((t.rev, mark)));
         Some(mark)
     }
+    /// `picture_mark` for a save that reads the mark on another thread.
+    pub(super) fn mark_later(&self, t: &crate::modules::SharedTex) -> Option<packing::Mark> {
+        match self.mark.get() {
+            _ if t.rev != self.rev.get() => None,
+            Some((rev, mark)) if rev == t.rev => Some(packing::Mark::Known(mark)),
+            _ => Some(packing::Mark::Of(t.rgba.clone())),
+        }
+    }
     /// Brings the all-layers picture up to date where the live layer changed, so the canvas and publishing read it
     /// instead of composing every layer of a big canvas again (QA-0122). False when one plain layer is the picture.
     pub(super) fn refresh_view(&mut self) -> bool {
+        if !self.ready_view() {
+            return false;
+        }
+        if let Some(view) = &mut self.view
+            && let Some(area) = self.stale.take()
+        {
+            self.stack.show_into(&self.buf, &mut view.px, area);
+            view.mark(area);
+        }
+        true
+    }
+    /// `refresh_view` a few rows at a time until `until`, and at least once. False while there is more to compose: the
+    /// rest stays in `stale` for the next frame.
+    pub(super) fn refresh_view_until(&mut self, until: Instant) -> bool {
+        /// Rows composed between two looks at the clock.
+        const ROWS: i32 = 64;
+        if self.stack.shows_mask() || self.stack.has_guides() || !self.ready_view() {
+            return true;
+        }
+        while let Some(area) = self.stale.map(|r| r.clip(self.buf.w, self.buf.h)).filter(|r| !r.is_empty()) {
+            let Some(view) = &mut self.view else { return true };
+            let rows = Rect { h: area.h.min(ROWS), ..area };
+            self.stack.compose_part(&self.buf, &mut view.px, rows, area);
+            view.mark(rows);
+            self.stale = Some(Rect::new(area.x, area.y + rows.h, area.w, area.h - rows.h));
+            if Instant::now() >= until {
+                break;
+            }
+        }
+        self.stale = self.stale.map(|r| r.clip(self.buf.w, self.buf.h)).filter(|r| !r.is_empty());
+        self.stale.is_none()
+    }
+    /// Makes `view` the canvas's size and moves what changed into `stale`. False when one plain layer is the picture.
+    fn ready_view(&mut self) -> bool {
         self.stack.same_size(self.buf.w, self.buf.h);
         if self.stack.simple() {
             self.stale = None;
@@ -48,12 +94,6 @@ impl Doc {
             self.stale = Some(self.buf.full());
         }
         self.take_dirty();
-        if let Some(view) = &mut self.view
-            && let Some(area) = self.stale.take()
-        {
-            self.stack.show_into(&self.buf, &mut view.px, area);
-            view.mark(area);
-        }
         true
     }
     /// The next picture is the layers' own again where the last one had a peek.

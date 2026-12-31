@@ -1,3 +1,4 @@
+pub mod bytes;
 pub mod color;
 pub mod colour_space;
 pub mod files;
