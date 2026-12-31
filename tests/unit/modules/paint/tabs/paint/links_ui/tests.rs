@@ -161,6 +161,29 @@ fn an_arrow_let_go_over_nothing_makes_a_page_there() {
     assert_eq!(b.paint().joined.links.chain(two), [two]);
 }
 
+/// "Same size" once brought the picture along (QA-0288): it is blank, and the picture comes only when asked for.
+#[test]
+fn a_picture_let_go_over_nothing_makes_a_blank_canvas_or_one_with_it() {
+    use egui_kittest::kittest::Queryable as _;
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    for (row, wired) in [("New canvas, same size", false), ("New canvas with this picture", true)] {
+        let mut b = bench(&gpu, &rs);
+        let [_, two] = b.ids();
+        let (from, out) = dot(b.paint(), End::Canvas(two), Way::Give).unwrap();
+        b.drag(from, from + out * 60.0 + vec2(0.0, 90.0));
+        b.h.get_by_label(row).click();
+        b.h.run_steps(4);
+        let paint = b.paint();
+        let new = paint.canvases.cur.unwrap();
+        assert_ne!(new, two, "{row}");
+        assert_eq!(paint.board_rect(new).unwrap().size(), vec2(200.0, 300.0), "{row}");
+        let from: Vec<End> = paint.joined.links.arrows.iter().filter(|a| a.to == End::Canvas(new)).map(|a| a.from).collect();
+        assert_eq!(from, if wired { vec![End::Canvas(two)] } else { vec![] }, "{row}");
+        let layers = paint.canvases.docs[&new].stack.list.len();
+        assert_eq!(layers, 1 + usize::from(wired), "{row}");
+    }
+}
+
 #[test]
 fn a_pen_lifted_over_empty_space_opens_the_menu() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();

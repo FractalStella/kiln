@@ -102,10 +102,11 @@ pub(super) enum Want {
         canvas: u32,
         dot: Dot,
     },
-    /// A new canvas as large as what the dot `from` belongs to, joined to it.
+    /// A new canvas as large as what the dot `from` belongs to: wired to it, or `blank` and on its own.
     Canvas {
         from: Held,
         place: Option<Pos2>,
+        blank: bool,
     },
     /// The picture of a node, as a canvas of its own.
     Copy(u32),
@@ -594,8 +595,23 @@ impl Paint {
                     page(ui, free(Role::Cover), "book", "New cover", Role::Cover);
                     page(ui, free(Role::BackCover), "image", "New back cover", Role::BackCover);
                 }
-                if passes.contains(&Carries::Picture) && menu::item(ui, "plus", "New canvas, same size").clicked() {
-                    picked = Some(Want::Canvas { from: held, place });
+                if passes.contains(&Carries::Picture) {
+                    let mut canvas = |ui: &mut egui::Ui, icon: &str, name: &str, tip: &str, blank: bool| {
+                        if menu::item(ui, icon, name).on_hover_text(tip).clicked() {
+                            picked = Some(Want::Canvas { from: held, place, blank });
+                        }
+                    };
+                    let of_canvas = matches!(from, End::Canvas(_));
+                    if !way.goes_out() {
+                        canvas(ui, "plus", "New canvas, same size", "A clear canvas, wired in here as a linked layer", false);
+                    } else {
+                        // A new canvas on its own takes nothing from a node, so only a canvas offers it (QA-0288).
+                        if of_canvas {
+                            canvas(ui, "plus", "New canvas, same size", "A blank canvas, without a wire", true);
+                        }
+                        let tip = "The picture comes in as a linked layer and follows what it is made from";
+                        canvas(ui, "link", "New canvas with this picture", tip, false);
+                    }
                 }
                 if passes.contains(&Carries::Page) || (way == Way::In && passes.contains(&Carries::Picture)) {
                     let away: Vec<(u32, String)> = cx
@@ -702,7 +718,7 @@ impl Paint {
                 }
                 Want::Link(arrow) => self.wire_into(cx, doc, arrow),
                 Want::Unlink { canvas, dot } => self.unwire(cx, doc, canvas, dot),
-                Want::Canvas { from, place } => self.add_canvas(cx, from, place),
+                Want::Canvas { from, place, blank } => self.add_canvas(cx, from, place, blank),
                 Want::Copy(node) => self.copy_picture(cx, node),
             }
         }
@@ -807,9 +823,9 @@ impl Paint {
         picture.map(|p| (p.w, p.h, p.id)).or_else(current)
     }
 
-    /// Makes a canvas for the dot `held` and wires the two together. One that takes a picture starts white, one that
-    /// gives a picture starts clear, so it covers nothing where it goes.
-    fn add_canvas(&mut self, cx: &mut TabCtx, held: Held, place: Option<Pos2>) {
+    /// Makes a canvas for the dot `held` and wires the two together, unless it is to be `blank`. One that takes a
+    /// picture starts white, one that gives a picture starts clear, so it covers nothing where it goes.
+    fn add_canvas(&mut self, cx: &mut TabCtx, held: Held, place: Option<Pos2>, blank: bool) {
         let Some((w, h, like)) = self.size_for(cx, held) else { return };
         let most = self.gpu.device.limits().max_texture_dimension_2d;
         if w.max(h) > most {
@@ -834,9 +850,14 @@ impl Paint {
                 [(if out { p.x } else { p.x - size.x }) as i32, p.y as i32]
             }
         };
-        match self.wire_to(held, End::Canvas(id), None) {
-            Ok(new) => self.joined.rewire(None, Some(new)),
-            Err(why) => self.status = why,
+        if blank {
+            // As one from the New canvas window: it goes with its tab when nothing was drawn on it.
+            self.canvases.fresh.insert(id);
+        } else {
+            match self.wire_to(held, End::Canvas(id), None) {
+                Ok(new) => self.joined.rewire(None, Some(new)),
+                Err(why) => self.status = why,
+            }
         }
         self.join_canvas(id, size, at);
     }
