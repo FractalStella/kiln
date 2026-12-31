@@ -110,7 +110,7 @@ impl Paint {
                         .off_when(f.has_frames() && pictures == 0, "This canvas does not move: add a frame, or paint with a wiggly brush")
                 })
                 .into();
-            for ((f, name), why) in FORMATS.into_iter()            list.extend(BookFmt::ALL.map(|f| {
+            list.extend(BookFmt::ALL.map(|f| {
                 let row = Format::new(Out::Booklet(f), f.label(), f.tip()).group("Booklet: the joined pages");
                 let why = if own_node {
                     "Its Booklet node on the artboard saves it, below"

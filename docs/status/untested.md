@@ -1,7 +1,7 @@
 # Untested: only compiled, or only tested headless
-- 2026-12-31 (remove timelapse from Export window, branch claude/remove-timelapse-export): compiled in CI only, not run. Export window no longer lists timelapse; Canvas settings keeps it. Try: Export window lists no Timelapse group; Canvas settings timelapse export still works.
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-31 (remove timelapse from Export window, branch claude/remove-timelapse-export): not compiled until CI passes; not run. Try: Export window lists no Timelapse group; Canvas settings timelapse export still works.
 - 2026-12-31 (QA-0302, timelapse: faster frame shrinking and record_new, branch claude/project-thread-7moaxm): not run, speed not measured, never seen on screen. Try: Image > Canvas settings (rename, Resize, record, replay, export, Record every new canvas); the status bar's Timelapse word.
 - 2026-12-31 (Paint: many open canvases on a small computer, QA-0294, `thrift.rs`): compiled on CI only, its tests not run; the Windows part of `platform/memory.rs` is first compiled by a Windows build. Try on a computer with 8 GB: ten big canvases on the board, each drawn on and recording a timelapse; Ctrl+Z stays quick, a canvas looks the same 10 s after leaving it, and going back to it does not stall.
 - 2026-12-31 (Paint: Variations, If, maths and logic nodes, and wires into settings, QA-0300, branch claude/project-thread-2ai38a): compiled on CI and seen in pictures only; its unit tests have not run and nothing was tried by hand. Try: pull a Number onto the Opacity of a Blend node, and export a file for each variation.
