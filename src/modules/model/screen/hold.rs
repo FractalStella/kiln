@@ -118,6 +118,7 @@ impl Modelling {
         if self.held.take().is_some() {
             self.work.cancel();
         }
+        self.end_stroke();
         self.finish_field();
     }
 
@@ -241,6 +242,9 @@ impl Modelling {
             self.mouse = self.view.place(at);
         }
         let over = resp.contains_pointer();
+        if self.is_texturing() {
+            return self.painted_view(ui, &resp);
+        }
         let was_held = self.held.is_some();
         // The wheel is the size of what is held then, and the lines drawn over the view belong to where it was.
         let turning = !was_held && self.view.steer(&ctx, &resp);
@@ -259,7 +263,7 @@ impl Modelling {
         self.view.hover_at(self.work.state(), aims.then_some(self.mouse), kind);
 
         let tool = self.tool_lines();
-        self.view.draw(ui, rect, self.work.state(), &tool);
+        self.view.draw(ui, rect, self.work.state(), &tool, false);
         self.over_view(ui, &resp);
         if self.held.is_none() {
             self.view.cube(ui);
@@ -284,6 +288,20 @@ impl Modelling {
         }
     }
 
+    /// The 3D view of the Texture area: the mouse paints, and nothing lies over the paint.
+    fn painted_view(&mut self, ui: &mut egui::Ui, resp: &egui::Response) {
+        let is_turning = !self.is_stroking() && self.view.steer(ui.ctx(), resp);
+        if !is_turning {
+            self.paint_input(ui, resp, self.view.rect, false);
+        }
+        self.view.hover = Default::default();
+        self.view.draw(ui, resp.rect, self.work.state(), &HelperGeo::default(), true);
+        if !self.is_stroking() {
+            self.view.cube(ui);
+        }
+        self.view_words(&ui.painter_at(resp.rect), resp.rect);
+        self.brush_ring(ui, resp);
+    }
     /// Clicks and drags with nothing held.
     fn pointer(&mut self, resp: &egui::Response) {
         let (mods, pressed_at) = resp.ctx.input(|i| (i.modifiers, i.pointer.press_origin()));
@@ -648,11 +666,15 @@ impl Modelling {
             }
             _ => {}
         }
+        self.view_words(&p, rect);
+    }
+    /// How the scene is seen, and the active object, in the corner of the view.
+    pub(super) fn view_words(&self, p: &egui::Painter, rect: egui::Rect) {
         let left = pos2(rect.left() + theme::size::INSET, rect.top() + theme::size::GAP_M);
         let isolated = if self.work.selection().is_isolated() { "   Isolated" } else { "" };
-        view_text(&p, left, &format!("{}{isolated}", self.view.mode_words()), theme::TEXT);
+        view_text(p, left, &format!("{}{isolated}", self.view.mode_words()), theme::TEXT);
         let name = self.work.selection().active().and_then(|id| self.work.doc().object(id)).map_or("", |o| o.name.as_str());
-        view_text(&p, left + egui::vec2(0.0, theme::size::ROW * WORDS_STEP), name, theme::TEXT_SECONDARY);
+        view_text(p, left + egui::vec2(0.0, theme::size::ROW * WORDS_STEP), name, theme::TEXT_SECONDARY);
     }
 
     /// What is going on now, for the bottom line; None when nothing is.

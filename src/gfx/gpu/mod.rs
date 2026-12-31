@@ -87,6 +87,26 @@ pub fn write_rgba8_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, px: &[u8], row
     let end = (((y + h - 1) * row_w + x + w) * 4) as usize;
     write_rect(queue, tex, &px[start..end], row_w * 4, rect);
 }
+impl Gpu {
+    /// Copies rectangle `rect` of the RGBA8 pixels `px`, rows `row_w` pixels wide, into the same place of a smaller
+    /// copy (mipmap) of `tex`, or into itself with `level` 0.
+    pub fn write_mip(&self, tex: &wgpu::Texture, level: u32, px: &[u8], row_w: u32, [x, y, w, h]: [u32; 4]) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: level,
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &px[((y * row_w + x) * 4) as usize..],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_w * 4), rows_per_image: Some(h) },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+    }
+}
 /// The part of box `a` inside box `b` (both [x0, y0, x1, y1]), None when they do not meet.
 pub fn cut(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
     let c = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];

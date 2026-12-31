@@ -98,6 +98,7 @@ pub static BOTH: KeyList = KeyList::new(
             &[
                 key("mode", "Object or Edit mode", NONE, Key::Tab),
                 plain("uv_area", "Show or hide the UV map"),
+                plain("texture_area", "Paint the materials, or go back"),
                 key("frame", "Frame selected", SHIFT, Key::F),
                 key("frame_all", "Frame all", NONE, Key::Home),
                 key("isolate", "Isolate the selected objects, or show all", NONE, Key::Slash),
@@ -353,6 +354,50 @@ static HELD: KeyList = KeyList::new("modelling_held", "Model, while something mo
 pub static WHILE_HELD: &[&KeyList] = &[&HELD];
 static IN_OBJECT: &[&KeyList] = &[&BOTH, &OBJECT];
 static IN_EDIT: &[&KeyList] = &[&BOTH, &EDIT];
+/// The Texture area, which answers alone: G, R and S would move what is painted.
+pub static TEXTURE: KeyList = KeyList::new(
+    "modelling_texture",
+    "Model, Texture",
+    Runs::ByShell,
+    &[
+        (
+            "Paint",
+            &[
+                key("paint_brush", "Brush", NONE, Key::B),
+                plain("paint_spray", "Airbrush"),
+                key("paint_erase", "Eraser", NONE, Key::E),
+                plain("paint_fill", "Fill"),
+                key("paint_pick", "Pick colour", NONE, Key::I),
+                key("brush_smaller", "Smaller brush", NONE, Key::OpenBracket).repeats(),
+                key("brush_bigger", "Bigger brush", NONE, Key::CloseBracket).repeats(),
+                key("swap_colours", "Swap the two colours", NONE, Key::X),
+                plain("paint_mirror", "Paint both sides"),
+                mouse("pick_now", "Pick the colour under the mouse", "Alt+click"),
+            ],
+        ),
+        ("Layers and sheets", &[plain("add_layer", "New layer"), plain("new_sheet", "New sheet")]),
+        (
+            "View",
+            &[
+                plain("texture_area", "Paint the materials, or go back"),
+                key("frame", "Frame selected", SHIFT, Key::F),
+                key("frame_all", "Frame all", NONE, Key::Home),
+                key("isolate", "Isolate the selected objects, or show all", NONE, Key::Slash),
+                key("front", "Front", NONE, Key::Num1),
+                key("side", "Side", NONE, Key::Num3),
+                key("top", "Top", NONE, Key::Num7),
+                key("other_side", "The other side", NONE, Key::Num9),
+                key("flat", "Perspective or orthographic", NONE, Key::Num5),
+                key("look", "Shading", NONE, Key::Z),
+                key("panels", "Show or hide the panels", NONE, Key::N),
+                mouse("orbit", "Turn", "Middle or right drag"),
+                mouse("pan", "Move the view", "Shift+middle drag"),
+                mouse("zoom", "Zoom", "Scroll"),
+            ],
+        ),
+    ],
+);
+pub static IN_TEXTURE: &[&KeyList] = &[&TEXTURE];
 pub static IN_FLAT: &[&KeyList] = &[&BOTH, &UV];
 /// All that the UV area can do, over the map or over the 3D view.
 pub static IN_UV_AREA: &[&KeyList] = &[&BOTH, &EDIT, &UV];
@@ -382,7 +427,14 @@ pub fn hint(mode: Mode, is_flat: bool) -> String {
         Mode::Object => &["move", "rotate", "scale", "mode"],
         Mode::Edit => &["points", "edges", "faces", "extrude", "mode"],
     };
-    let of = |id: &&str| list_of(mode, id).map(|list| (list.label(id), label(list, id)));
+    told(ids, |id| list_of(mode, id))
+}
+/// The same for the Texture area.
+pub fn texture_hint() -> String {
+    told(&["paint_brush", "paint_erase", "paint_pick", "brush_smaller", "brush_bigger", "swap_colours"], |_| Some(&TEXTURE))
+}
+fn told(ids: &[&str], list: impl Fn(&str) -> Option<&'static KeyList>) -> String {
+    let of = |id: &&str| list(id).map(|list| (list.label(id), label(list, id)));
     let known = ids.iter().filter_map(of).filter(|(key, _)| !key.is_empty());
     known.map(|(key, label)| format!("{key} {label}")).collect::<Vec<_>>().join("   ")
 }
@@ -510,6 +562,41 @@ pub const UV_MENUS: &[(&str, &[Line])] = &[
     ),
     ("UV", UV_MENU),
     ("Seams", &[Do("seam"), Do("not_seam")]),
+];
+/// What the scene list offers for an object in the Texture area, where nothing is moved or shaped.
+pub const TEXTURE_OBJECT: &[Line] =
+    &[Do("duplicate"), Do("link_copy"), Do("own_mesh"), Gap, Do("rename"), Do("hide"), Do("hide_others"), Do("reveal"), Do("delete")];
+pub const TEXTURE_MENUS: &[(&str, &[Line])] = &[
+    (
+        "View",
+        &[
+            Do("frame"),
+            Do("frame_all"),
+            Do("isolate"),
+            Gap,
+            Do("front"),
+            Do("side"),
+            Do("top"),
+            Do("other_side"),
+            Gap,
+            Do("flat"),
+            Do("panels"),
+        ],
+    ),
+    (
+        "Paint",
+        &[
+            Do("paint_brush"),
+            Do("paint_spray"),
+            Do("paint_erase"),
+            Do("paint_fill"),
+            Do("paint_pick"),
+            Gap,
+            Do("swap_colours"),
+            Do("paint_mirror"),
+        ],
+    ),
+    ("Layer", &[Do("add_layer"), Gap, Do("new_sheet")]),
 ];
 /// The menus of the bar.
 pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {

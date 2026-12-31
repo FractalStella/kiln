@@ -88,8 +88,7 @@ impl Stroke {
     pub fn carried(&self) -> Option<crate::gfx::brush::wet::Carry> {
         self.0.carried()
     }
-    /// `finish_together` on dry paper, for the tests that look at one stroke.
-    #[cfg(test)]
+    /// `finish_together` for one stroke on dry paper.
     pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
         self.0.finish(b, clip(sel));
     }

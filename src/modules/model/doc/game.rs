@@ -2,7 +2,13 @@
 //!
 //! What is hidden stays out, such as a shape that only cuts holes into another, and so do reference pictures. A folder
 //! or an empty is a point without a shape, to find things by and to hang things on.
-use super::{Body, Doc, Id, Kind, Material, NO_MATERIAL, Object, Place, collision::Bumper, flat::uv_maps, steps::Stage};
+use super::{
+    Body, Doc, Id, Kind, Material, NO_MATERIAL, Object, Place,
+    collision::Bumper,
+    flat::uv_maps,
+    sheets::{Skin, Skins},
+    steps::Stage,
+};
 use crate::{
     formats::glb::Bin,
     gfx::gfx3d::{
@@ -47,7 +53,18 @@ struct Out {
     shapes: Vec<Value>,
     /// The place of each material in the file. Only those that a face has go in.
     material: HashMap<Id, usize>,
+    images: Vec<Value>,
+    /// The pictures of each sheet in the file, which its materials share.
+    skins: HashMap<Id, Painted>,
     glows: bool,
+}
+
+/// The places of a sheet's pictures in the file.
+#[derive(Clone, Copy)]
+struct Painted {
+    colour: usize,
+    surface: Option<usize>,
+    normal: Option<usize>,
 }
 
 impl Doc {
@@ -65,8 +82,8 @@ impl Doc {
         let own = o.steps.iter().any(|s| s.in_game);
         self.mesh_of(o.id).map(|mesh| if own { o.id } else { mesh })
     }
-    /// The .glb file. `name` is what the scene is called in it.
-    pub fn glb(&self, name: &str) -> serde_json::Result<Vec<u8>> {
+    /// The .glb file. `name` is what the scene is called in it, `skins` the pictures of its sheets.
+    pub fn glb(&self, name: &str, skins: &Skins) -> anyhow::Result<Vec<u8>> {
         let objects: Vec<&Object> = self.objects.iter().filter(|o| self.is_in_game(o)).collect();
         let firsts: BTreeMap<Id, Id> = objects.iter().rev().filter_map(|o| Some((self.game_mesh(o)?, o.id))).collect();
         let finish = |(mesh, object): (Id, Id)| Some((mesh, self.finished(object, Stage::Game)?.body));
@@ -75,7 +92,7 @@ impl Doc {
         let mut meshes: HashMap<Id, usize> = HashMap::new();
         for o in objects.iter().filter(|o| !o.is_unseen) {
             let Some(mesh) = self.game_mesh(o).filter(|mesh| !meshes.contains_key(mesh)) else { continue };
-            let primitives = bodies.get(&mesh).map(|body| self.primitives(body, &mut out)).unwrap_or_default();
+            let primitives = bodies.get(&mesh).map(|body| self.primitives(body, skins, &mut out)).transpose()?.unwrap_or_default();
             // A mesh of only points or edges has nothing that a game can show.
             if !primitives.is_empty() {
                 meshes.insert(mesh, out.meshes.len());
@@ -126,11 +143,11 @@ impl Doc {
         for (node, children) in out.nodes.iter_mut().zip(children).filter(|(_, c)| !c.is_empty()) {
             node["children"] = json!(children);
         }
-        out.pack(name, &roots)
+        Ok(out.pack(name, &roots)?)
     }
 
     /// The triangles of a mesh, one part for each material.
-    fn primitives(&self, body: &Body, out: &mut Out) -> Vec<Value> {
+    fn primitives(&self, body: &Body, skins: &Skins, out: &mut Out) -> anyhow::Result<Vec<Value>> {
         let mesh = &body.mesh;
         let cut = mesh.triangles();
         let normals = mesh.corner_normals();
@@ -178,10 +195,10 @@ impl Doc {
                 attributes["COLOR_0"] = json!(out.bin.f32s(&colours, "VEC4", count, None));
             }
             let id = usize::try_from(slot).ok().and_then(|slot| body.slots.get(slot)).copied().unwrap_or(NO_MATERIAL);
-            let material = out.material(self.material(id));
+            let material = out.material(self.material(id), skins)?;
             made.push(json!({"attributes": attributes, "indices": out.bin.indices(&indices), "material": material}));
         }
-        made
+        Ok(made)
     }
 }
 
@@ -194,12 +211,15 @@ impl Out {
         self.bin.f32s(bytemuck::cast_slice(&flat), "VEC3", points.len(), Some((low.to_array(), high.to_array())))
     }
     /// The place of a material in the file. None: the plain one of faces that have none, as it is on screen.
-    fn material(&mut self, m: Option<&Material>) -> usize {
+    fn material(&mut self, m: Option<&Material>, skins: &Skins) -> anyhow::Result<usize> {
         let plain = Material { id: NO_MATERIAL, name: "No material".into(), double_sided: true, ..Default::default() };
         let m = m.unwrap_or(&plain);
         if let Some(at) = self.material.get(&m.id) {
-            return *at;
+            return Ok(*at);
         }
+        let skin = m.sheet.and_then(|id| Some((id, skins.get(&id)?)));
+        let m = &skin.map_or_else(|| m.clone(), |(_, skin)| m.painted(skin));
+        let painted = skin.map(|(id, skin)| self.skin(id, skin)).transpose()?;
         let [r, g, b] = lin3(m.colour);
         let mode = match m.alpha {
             AlphaMode::Opaque => "OPAQUE",
@@ -222,9 +242,34 @@ impl Out {
                 self.glows = true;
             }
         }
+        if let Some(p) = painted {
+            made["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index": p.colour});
+            if let Some(at) = p.surface {
+                made["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({"index": at});
+            }
+            if let Some(at) = p.normal {
+                made["normalTexture"] = json!({"index": at});
+            }
+        }
         self.materials.push(made);
         self.material.insert(m.id, self.materials.len() - 1);
-        self.materials.len() - 1
+        Ok(self.materials.len() - 1)
+    }
+    fn skin(&mut self, id: Id, skin: &Skin) -> anyhow::Result<Painted> {
+        if let Some(there) = self.skins.get(&id) {
+            return Ok(*there);
+        }
+        let mut image = |px: &[u8]| -> anyhow::Result<usize> {
+            let png = crate::imgfmt::png(skin.size[0], skin.size[1], px, image::ExtendedColorType::Rgba8)?;
+            self.images.push(json!({"bufferView": self.bin.view(&png), "mimeType": "image/png"}));
+            Ok(self.images.len() - 1)
+        };
+        let colour = image(&skin.colour)?;
+        let surface = skin.surface.as_ref().map(|px| image(px)).transpose()?;
+        let normal = skin.normal.as_ref().map(|px| image(px)).transpose()?;
+        let painted = Painted { colour, surface, normal };
+        self.skins.insert(id, painted);
+        Ok(painted)
     }
     /// A node for what the game bumps into, under its object. The scale of the object is taken back there: a game does
     /// not stretch these shapes well.
@@ -280,7 +325,11 @@ impl Out {
         if !roots.is_empty() {
             root["scenes"][0]["nodes"] = json!(roots);
         }
-        for (key, list) in [("nodes", self.nodes), ("meshes", self.meshes), ("materials", self.materials)] {
+        // One texture for each picture, under the same number.
+        let textures = (0..self.images.len()).map(|i| json!({"source": i})).collect();
+        for (key, list) in
+            [("nodes", self.nodes), ("meshes", self.meshes), ("materials", self.materials), ("textures", textures), ("images", self.images)]
+        {
             if !list.is_empty() {
                 root[key] = Value::Array(list);
             }

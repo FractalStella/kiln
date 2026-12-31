@@ -148,7 +148,7 @@ impl Paint {
             },
             dialog: None,
             layer_list: parts::LayerList {
-                layer_thumbs: HashMap::new(),
+                layer_thumbs: Default::default(),
                 layer_marks: std::collections::HashSet::new(),
                 layer_marks_doc: None,
                 layer_drag: None,
