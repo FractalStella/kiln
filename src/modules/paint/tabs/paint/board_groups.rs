@@ -96,7 +96,7 @@ impl Paint {
     /// dragged whole follows.
     pub(super) fn rect_of_member(&self, g: &NodeGroup, id: u32) -> Option<ERect> {
         let held = &self.board.sel.drag;
-        let leaving = !g.moves_whole(&self.held_ids(), self.board.sel.by_title);
+        let leaving = !nodekit::carried(&self.joined.links.groups, g, &self.held_ids(), self.board.sel.by_title);
         let taken = |id: u32| held.iter().find(|h| leaving && h.0 == id).map(|h| h.1);
         let at = match taken(id) {
             Some(r) => r,
@@ -127,10 +127,9 @@ impl Paint {
     // Called by the board's right-click menu (PR 481, stacked on this).
     #[allow(dead_code)]
     pub(super) fn new_empty_group(&mut self, at: [i32; 2]) {
-        let mut groups = self.joined.links.groups.clone();
-        let k = nodekit::add_empty(&mut groups, [at[0], at[1], EMPTY[0], EMPTY[1]]);
-        self.board.sel.nodes.rename(k, &groups);
-        self.joined.edit().groups = groups;
+        let links = self.joined.edit();
+        let k = links.add_empty_group([at[0], at[1], EMPTY[0], EMPTY[1]]);
+        self.board.sel.nodes.rename(k, &links.groups);
     }
 
     fn member_board_rect(&self, id: u32) -> Option<ERect> {
@@ -150,6 +149,14 @@ impl Paint {
     /// Notes what a drag has taken, once, before it first moves.
     pub(super) fn take_hold(&mut self, ids: Vec<u32>) {
         if self.board.sel.drag.is_empty() {
+            let mut ids = ids;
+            // An empty group inside one that moves whole goes along, though nothing can pick it.
+            let groups = &self.joined.links.groups;
+            let held = ids.iter().copied().collect();
+            for w in groups.iter().filter(|w| w.moves_whole(&held, false)) {
+                let slots = w.members.iter().copied().filter(|m| m & nodekit::SLOT != 0);
+                ids.extend(slots.filter(|&m| nodekit::owner(groups, m).is_some_and(|k| groups[k].is_empty())));
+            }
             self.board.sel.by_title = false;
             self.board.sel.drag = ids.into_iter().filter_map(|id| Some((id, self.member_board_rect(id)?))).collect();
         }
@@ -163,13 +170,27 @@ impl Paint {
         // The smallest frame under the pointer is the innermost.
         let over = groups.iter().enumerate().filter_map(|(k, g)| {
             // A group dragged whole does not take itself, and a box holds no canvases: they would stay in sight.
-            let own = g.moves_whole(&self.held_ids(), self.board.sel.by_title);
+            let own = nodekit::carried(groups, g, &self.held_ids(), self.board.sel.by_title);
             let refused = g.collapsed && held.iter().any(|h| h.0 & CANVAS != 0);
             let hidden = nodekit::hidden(groups, k);
             let r = if g.collapsed { self.box_rect(g) } else { nodekit::frame_rect(groups, k, self.frame_scale(), &rect_of) };
             r.filter(|r| !own && !refused && !hidden && r.contains(p)).map(|r| (k, r))
         });
         over.min_by(|a, b| a.1.area().total_cmp(&b.1.area()))
+    }
+
+    /// Moves where the empty groups being dragged stand.
+    pub(super) fn shift_homes(&mut self, by: [i32; 2]) {
+        for (slot, _) in self.board.sel.drag.clone() {
+            let groups = &self.joined.links.groups;
+            if slot & nodekit::SLOT == 0 {
+                continue;
+            }
+            let Some(k) = nodekit::owner(groups, slot).filter(|&k| groups[k].is_empty()) else { continue };
+            if let Some(home) = self.joined.edit().groups[k].home.as_mut() {
+                *home = [home[0] + by[0], home[1] + by[1], home[2], home[3]];
+            }
+        }
     }
 
     /// A group made empty remembers where its things are, so it stays there however it loses the last of them. Not
@@ -282,14 +303,7 @@ impl Paint {
                 self.board.sel.by_title = true;
                 let nodes: Vec<u32> = members.iter().copied().filter(|m| m & (CANVAS | nodekit::SLOT) == 0).collect();
                 self.move_nodes(&nodes, step);
-                // Where an empty group stands goes with the title dragged, its own or one round it.
-                for slot in members.iter().copied().filter(|m| m & nodekit::SLOT != 0) {
-                    let groups = &self.joined.links.groups;
-                    let Some(k) = nodekit::owner(groups, slot).filter(|&k| groups[k].is_empty()) else { continue };
-                    if let Some(home) = self.joined.edit().groups[k].home.as_mut() {
-                        *home = [home[0] + step[0], home[1] + step[1], home[2], home[3]];
-                    }
-                }
+                self.shift_homes(step);
                 for id in members.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS) {
                     if let Some(p) = self.board.board_pos.get(&id) {
                         self.move_canvas(id, [p[0] + step[0], p[1] + step[1]], self.canvases.cur);
@@ -301,7 +315,7 @@ impl Paint {
         for (k, g) in groups.iter().enumerate() {
             if g.collapsed && !nodekit::hidden(&groups, k) {
                 // Nodes out of sight are picked all together or not at all, so none is deleted or moved unseen.
-                if !g.members.iter().all(|m| self.board.sel.nodes.set.contains(m)) {
+                if !g.things().all(|m| self.board.sel.nodes.set.contains(&m)) {
                     self.board.sel.nodes.set.retain(|m| !g.members.contains(m));
                 }
                 self.box_ui(ui, g);
@@ -351,13 +365,13 @@ impl Paint {
         theme::text_fit(&painter, at, Align2::LEFT_CENTER, &g.name, egui::FontId::proportional(text::BODY * k), theme::TEXT, room, false);
         let body = body.on_hover_text(format!("{}\nDouble-click to expand", g.name));
 
-        let picked = g.members.iter().all(|m| self.board.sel.nodes.set.contains(m));
+        let picked = g.things().all(|m| self.board.sel.nodes.set.contains(&m));
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         if (body.clicked() || body.drag_started() || body.secondary_clicked()) && !picked {
             if !shift {
                 self.board.sel.clear();
             }
-            self.board.sel.nodes.set.extend(g.members.iter().copied());
+            self.board.sel.nodes.set.extend(g.things());
         }
         if body.dragged_by(egui::PointerButton::Primary) {
             // With the rest of what is picked, as a node's drag.

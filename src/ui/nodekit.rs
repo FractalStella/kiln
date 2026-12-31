@@ -59,6 +59,11 @@ pub fn owner(groups: &[NodeGroup], slot: u32) -> Option<usize> {
     (0..groups.len()).rev().filter(has).min_by_key(|k| groups[*k].members.len())
 }
 
+/// Whether dragging `held` takes `g` along: it, or a group round it, moves whole.
+pub fn carried(groups: &[NodeGroup], g: &NodeGroup, held: &BTreeSet<u32>, by_title: bool) -> bool {
+    groups.iter().any(|w| w.moves_whole(held, by_title) && g.members.iter().all(|m| w.members.contains(m)))
+}
+
 /// Takes the group at `k` apart. What is in it stays where it is; a slot of its own goes with it.
 pub fn ungroup(groups: &mut Vec<NodeGroup>, k: usize) {
     let own: Vec<u32> = groups[k].members.iter().copied().filter(|m| m & SLOT != 0 && owner(groups, *m) == Some(k)).collect();
@@ -76,11 +81,10 @@ fn next_group(groups: &[NodeGroup], members: Vec<u32>, home: Option<[i32; 4]>) -
     NodeGroup { name: format!("Group {}", groups.len() + 1), members, collapsed: false, colour, home }
 }
 
-/// A group with nothing in it yet, standing at `home`; its place in the list.
-pub fn add_empty(groups: &mut Vec<NodeGroup>, home: [i32; 4]) -> usize {
-    let last = groups.iter().flat_map(|g| &g.members).filter(|m| *m & SLOT != 0).max();
-    let slot = last.map_or(SLOT, |m| m + 1);
-    groups.push(next_group(groups, vec![slot], Some(home)));
+/// A group with nothing in it yet, standing at `home`; its place in the list. `number` is one no group has had, so that
+/// undoing a deletion never gives two groups one slot.
+pub fn add_empty(groups: &mut Vec<NodeGroup>, number: u32, home: [i32; 4]) -> usize {
+    groups.push(next_group(groups, vec![SLOT | number], Some(home)));
     groups.len() - 1
 }
 
@@ -175,7 +179,7 @@ pub fn drop_into(groups: &mut Vec<NodeGroup>, moved: &BTreeSet<u32>, target: Opt
         all.extend(g.members.iter().copied());
     }
     for (k, g) in groups.iter_mut().enumerate() {
-        if before[k].moves_whole(moved, by_title) {
+        if carried(&before, &before[k], moved, by_title) {
             continue;
         }
         if target.is_some_and(|t| t == k || inside(&before, t, k)) {

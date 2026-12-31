@@ -309,6 +309,13 @@ impl Links {
         self.nodes.push(Node::new(id, kind, at, width));
         id
     }
+    /// A group with nothing in it, standing at `home`; its place in the list.
+    pub fn add_empty_group(&mut self, home: [i32; 4]) -> usize {
+        // Numbered as nodes are, which are never used twice.
+        let number = self.next_node.max(1);
+        self.next_node = number + 1;
+        nodekit::add_empty(&mut self.groups, number, home)
+    }
     pub fn remove_node(&mut self, id: u32) {
         self.nodes.retain(|n| n.id != id);
         self.arrows.retain(|a| a.from != End::Node(id) && a.to != End::Node(id));

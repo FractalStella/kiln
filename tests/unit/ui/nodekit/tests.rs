@@ -141,7 +141,7 @@ fn groups_go_inside_groups() {
 #[test]
 fn a_group_made_empty_takes_things_and_stays_when_they_leave() {
     let mut groups = vec![];
-    let k = add_empty(&mut groups, [0, 0, 100, 100]);
+    let k = add_empty(&mut groups, 1, [0, 0, 100, 100]);
     assert!(drop_into(&mut groups, &[1].into(), Some(k), false));
     assert_eq!(groups[0].things().collect::<Vec<_>>(), [1]);
     assert!(drop_into(&mut groups, &[1].into(), None, false));
@@ -152,7 +152,7 @@ fn a_group_made_empty_takes_things_and_stays_when_they_leave() {
 fn an_empty_group_goes_inside_another_and_out_again() {
     let mut groups = vec![];
     group(&mut groups, &[1, 2].into());
-    let k = add_empty(&mut groups, [0, 0, 100, 100]);
+    let k = add_empty(&mut groups, 1, [0, 0, 100, 100]);
     let slot: BTreeSet<u32> = groups[k].members.iter().copied().collect();
     assert!(drop_into(&mut groups, &slot, Some(0), true));
     assert!(inside(&groups, k, 0));
