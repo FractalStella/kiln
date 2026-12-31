@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use egui::{Pos2, Rect as ERect, Sense, pos2, vec2};
+use egui::{Rect as ERect, Sense, vec2};
 
 use super::dots_ui::PORT_SIDE;
 use super::nodes::{Kind, Node};
