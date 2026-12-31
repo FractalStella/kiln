@@ -54,7 +54,7 @@ impl Guides {
 /// Where the paper is cut and where the safe area ends on a canvas, each as [left, top, right, bottom] in pixels.
 /// None where the lines would meet: the canvas is too small for that much.
 pub fn page_lines(size: (f32, f32), dpi: u32, bleed_mm: f32, margin_mm: f32) -> [Option<[f32; 4]>; 2] {
-    let px = |mm: f32| (mm.max(0.0) * dpi as f32 / 25.4).round();
+    let px = |mm: f32| (mm.max(0.0) * super::new_texture::Unit::Mm.px_per(dpi)).round();
     let inside = |by: f32| (2.0 * by < size.0.min(size.1)).then(|| [by, by, size.0 - by, size.1 - by]);
     [inside(px(bleed_mm)), inside(px(bleed_mm) + px(margin_mm))]
 }
@@ -110,7 +110,7 @@ impl Paint {
                 let strip = vec![out[i], out[j], cut[j], cut[i]];
                 painter.add(egui::Shape::convex_polygon(strip, shade, EStroke::NONE));
             }
-            painter.add(egui::Shape::closed_line(cut.to_vec(), EStroke::new(1.0, crate::theme::DANGER)));
+            painter.add(egui::Shape::closed_line(cut.to_vec(), EStroke::new(1.0, crate::theme::INFO)));
         }
         if let Some(safe) = safe {
             let mut ring = corners(safe).to_vec();
@@ -274,16 +274,16 @@ impl Paint {
             let check = |ui: &mut egui::Ui, on: &mut bool, label: &str, tip: &str| {
                 crate::ui::menu::check(ui, on, label).on_hover_text(tip);
             };
-            use super::actions::{GRID, GUIDES, HARD_PIXELS, LAYOUT_GRID, RULERS, SNAP, menu_label};
+            use super::actions::{GRID, GUIDES, HARD_PIXELS, LAYOUT_GRID, PAGE_GUIDES, RULERS, SNAP, menu_label};
             let rulers_tip = "Rulers along the top and left; drag from one to pull out a guide";
             check(ui, &mut self.opts.rulers, &menu_label(&RULERS), rulers_tip);
             let guides_tip = "Show the guides. With Move, drag a guide to move it, or onto a ruler to take it away";
             check(ui, &mut self.opts.show_guides, &menu_label(&GUIDES), guides_tip);
             check(ui, &mut self.opts.layout_grid, &menu_label(&LAYOUT_GRID), "Lines every so many pixels, to lay out and snap to");
-            let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid and the canvas edges";
+            let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid, page guides and the canvas edges";
             check(ui, &mut self.opts.snap, &menu_label(&SNAP), snap_tip);
             let page_tip = "For printing: the bleed shaded, the cut line and the safe area. Sizes are in Paint settings";
-            check(ui, &mut self.opts.page_guides, "Page guides", page_tip);
+            check(ui, &mut self.opts.page_guides, &menu_label(&PAGE_GUIDES), page_tip);
             check(ui, &mut self.opts.grid, &menu_label(&GRID), "A line round every pixel, from 2x zoom");
             check(
                 ui,

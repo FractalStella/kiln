@@ -58,6 +58,7 @@ pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus
 /// Ctrl+2 snap to special ruler.
 pub(super) const DRAW_RULERS: Action = Action::new("drawing_rulers", "Follow drawing rulers").keys(M::COMMAND, Key::Num2);
 pub(super) const LAYOUT_GRID: Action = Action::new("layout_grid", "Layout grid").keys(M::COMMAND, Key::Quote);
+pub(super) const PAGE_GUIDES: Action = Action::new("page_guides", "Page guides");
 pub(super) const LEVELS: Action = Action::new("levels", "Levels…").keys(M::COMMAND, Key::L);
 pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COMMAND, Key::M);
 pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue, saturation, brightness…").keys(M::COMMAND, Key::U);
@@ -150,7 +151,7 @@ pub static KEYS: KeyList = KeyList::new(
         ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
         ("View", &[FIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, TILE, PREVIEW_BOOKLET]),
-        ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, SNAP, DRAW_RULERS]),
+        ("Grid, rulers and guides", &[GRID, LAYOUT_GRID, RULERS, GUIDES, PAGE_GUIDES, SNAP, DRAW_RULERS]),
         ("Frames", &[NEW_FRAME, COPY_FRAME, DELETE_FRAME, FRAME_EARLIER, FRAME_LATER, NEXT_FRAME, PREV_FRAME, PLAY_FRAMES]),
         ("Mouse", &MOUSE),
         ("Text and panels", &LETTERING),
@@ -262,6 +263,7 @@ pub(super) fn view_only(id: &str) -> bool {
                 | "guides"
                 | "snap"
                 | "layout_grid"
+                | "page_guides"
                 | "drawing_rulers"
         )
 }
@@ -373,6 +375,7 @@ impl Paint {
             "guides" => self.opts.show_guides = !self.opts.show_guides,
             "snap" => self.opts.snap = !self.opts.snap,
             "layout_grid" => self.opts.layout_grid = !self.opts.layout_grid,
+            "page_guides" => self.opts.page_guides = !self.opts.page_guides,
             "drawing_rulers" => self.opts.assist = !self.opts.assist,
             _ => {
                 let Some(doc) = doc else { return };
