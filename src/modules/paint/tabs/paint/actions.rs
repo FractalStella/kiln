@@ -42,7 +42,14 @@ pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").ke
 pub(super) const RESIZE: Action = Action::new("brush_resize", "Resize brush: hold and move the pointer").held(Key::Q);
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
 pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
-pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked").keys(M::COMMAND, Key::G);
+/// The picked nodes on the artboards, else the picked layers (`run_queued`).
+pub(super) const GROUP_NODES: Action = Action::new("group_nodes", "Group picked layers or nodes").keys(M::COMMAND, Key::G);
+pub(super) const UNGROUP: Action = Action::new("ungroup_layers", "Ungroup layer folder").keys(M::COMMAND.plus(M::SHIFT), Key::G);
+pub(super) const NEW_LAYER: Action = Action::new("new_layer", "New layer").keys(M::COMMAND.plus(M::SHIFT), Key::N);
+/// With several layers picked it opens the batch rename window.
+pub(super) const RENAME_LAYER: Action = Action::new("rename_layer", "Rename layers").keys(M::NONE, Key::F2);
+pub(super) const CLIP_LAYER: Action =
+    Action::new("clip_layer", "Clip layers to the one below, or unclip").keys(M::COMMAND.plus(M::ALT), Key::G);
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 /// Alt+Backspace too, as in other painting apps.
 pub(super) const FILL: Action =
@@ -147,6 +154,10 @@ pub static KEYS: KeyList = KeyList::new(
                 PREV_CANVAS,
                 REOPEN_CANVAS,
                 GROUP_NODES,
+                UNGROUP,
+                NEW_LAYER,
+                RENAME_LAYER,
+                CLIP_LAYER,
             ],
         ),
         ("Adjust", &[LEVELS, CURVES, HUE_SAT, BALANCE]),
@@ -309,8 +320,25 @@ impl Paint {
             if id == ERASE.id && doc.as_deref_mut().is_some_and(|d| self.lettering_key(d, Key::Backspace, false)) {
                 continue;
             }
-            if id == GROUP_NODES.id {
+            // Ctrl+G works where it is: over the Layers panel on layers, else on what is picked on the artboards.
+            if id == GROUP_NODES.id && !over_layers && !(self.board.sel.nodes.set.is_empty() && self.board.sel.canvases.is_empty()) {
                 self.group_picked();
+                continue;
+            }
+            if id == GROUP_NODES.id || id == UNGROUP.id {
+                if let Some(d) = doc.as_deref_mut() {
+                    self.group_layers(d, id == GROUP_NODES.id);
+                }
+                continue;
+            }
+            // While a pinned brush waits for keys, F2 is one of them.
+            if id == RENAME_LAYER.id && self.brushes.pin_recording.is_some() {
+                continue;
+            }
+            if [NEW_LAYER.id, RENAME_LAYER.id, CLIP_LAYER.id].contains(&id) {
+                if let Some(d) = doc.as_deref_mut() {
+                    self.layer_key(d, id);
+                }
                 continue;
             }
             // Work on the canvas lets go of what is picked on the artboards (Deselect too).
