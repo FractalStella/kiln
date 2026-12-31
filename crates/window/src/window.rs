@@ -206,6 +206,7 @@ impl KilnWindow {
         let ctx = ui.ctx().clone();
         self.finish_jobs(&ctx);
         let mut kiln = Requests::new(self.project.as_ref(), None, false);
+        kiln.closing = self.leaving.is_some();
         self.program.go_on(&ctx, &mut kiln);
         let taken = kiln.taken();
         self.answer(taken, &ctx, None);

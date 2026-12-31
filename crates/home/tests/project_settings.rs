@@ -9,6 +9,7 @@ use kiln_game::send::{GameFile, LIST};
 use kiln_project::list::{COLOURS, Known, Projects};
 use kiln_project::project::{About, Project};
 use kiln_settings::folders::Folders;
+use kiln_window::Request;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 fn asked(at: &Path) -> (Kiln, PathBuf) {
     let (own, folder) = (at.join("kiln"), at.join("Moss"));
     let project = Project::create(&folder, "Moss").unwrap();
+    fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     Projects::change(&Folders::inside(&own).state, |list| list.add(&project)).unwrap();
     let mut kiln = start(&own, SIZE);
     wait(&mut kiln, "Moss");
@@ -53,11 +55,13 @@ fn each_change_is_saved_at_once_where_it_belongs() {
     let at = tempfile::tempdir().unwrap();
     let (mut kiln, folder) = asked(at.path());
     // The name has the keyboard from the start.
-    empty(&mut kiln);
+    kiln.key(Modifiers::NONE, Key::End);
+    (0..4).for_each(|_| kiln.key(Modifiers::NONE, Key::Backspace));
+    steps(&mut kiln);
     assert_eq!(about(&folder).name, "Moss", "a project always has a name");
     write(&mut kiln, " Fern ");
     assert_eq!((&*about(&folder).name, &*known(at.path()).name), ("Fern", "Fern"));
-    click(&mut kiln, "Jam");
+    click(&mut kiln, "Jam link");
     write(&mut kiln, "itch.io/jam/moss");
     assert_eq!(about(&folder).jam, "itch.io/jam/moss");
     click(&mut kiln, "Notes");
@@ -83,6 +87,37 @@ fn only_what_the_user_changed_is_written() {
     write(&mut kiln, " two");
     let now = about(&folder);
     assert_eq!((now.name.contains("two"), &*now.jam), (true, "theirs"));
+    // The same for each folder and each kind of their own.
+    let theirs = |about: &mut About| {
+        about.folders.insert("music".into(), "songs".into());
+        about.own_kinds.push(("Maps".into(), "maps".into()));
+    };
+    Project::open(&folder).unwrap().change(theirs).unwrap();
+    click(&mut kiln, "Folders: where each kind of file is saved");
+    steps(&mut kiln);
+    click(&mut kiln, "Sprites");
+    write(&mut kiln, "art");
+    scroll_down(&mut kiln);
+    click(&mut kiln, "Add a kind");
+    scroll_down(&mut kiln);
+    click(&mut kiln, "Name of the kind");
+    write(&mut kiln, "Cards");
+    let now = about(&folder);
+    assert_eq!((&*now.folders["sprites"], &*now.folders["music"]), ("art", "songs"));
+    assert_eq!(now.own_kinds, [("Maps".to_string(), "maps".to_string()), ("Cards".to_string(), String::new())]);
+}
+
+#[test]
+fn a_project_without_a_game_has_nothing_to_update() {
+    let at = tempfile::tempdir().unwrap();
+    let (mut kiln, folder) = asked(at.path());
+    click(&mut kiln, "Done");
+    fs::remove_file(folder.join("game.kgame")).unwrap();
+    pick(&mut kiln, "Moss", "Project settings…");
+    steps(&mut kiln);
+    click(&mut kiln, "Update on save");
+    steps(&mut kiln);
+    assert!(about(&folder).update_game_on_save, "it is off");
 }
 
 #[test]
@@ -108,7 +143,6 @@ fn git_is_told_at_once_which_files_to_leave_out() {
     let at = tempfile::tempdir().unwrap();
     let (mut kiln, folder) = asked(at.path());
     kiln_git::folder::track(&folder).unwrap();
-    fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     fs::write(folder.join("hero.kpaint"), "drawing").unwrap();
     let project = Project::open(&folder).unwrap();
     let file = GameFile { kind: "sprites".into(), name: "hero.png".into(), bytes: b"picture".to_vec() };
@@ -262,11 +296,43 @@ fn the_open_project_is_set_up_from_the_top_bar_and_closes_when_it_leaves_the_lis
     kiln.until("the project to close", |kiln| kiln.project().is_none());
 }
 
+#[test]
+fn a_project_stays_in_the_list_when_the_user_stays_in_it() {
+    let at = tempfile::tempdir().unwrap();
+    let (mut kiln, _) = asked(at.path());
+    click(&mut kiln, "Done");
+    steps(&mut kiln);
+    click(&mut kiln, "Moss");
+    kiln.until("the project", |kiln| kiln.project().is_some());
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Show("draw"), &ctx);
+    kiln.step();
+    kiln.click("Add one");
+    from_the_top_bar(&mut kiln, "Moss");
+    click(&mut kiln, "Take off the list…");
+    steps(&mut kiln);
+    click(&mut kiln, "Take off the list");
+    wait(&mut kiln, "before the project closes");
+    kiln.key(Modifiers::NONE, Key::Escape);
+    steps(&mut kiln);
+    assert!(kiln.window().project().is_some() && known(at.path()).name == "Moss");
+    // Closing it later is something else.
+    from_the_top_bar(&mut kiln, "Moss");
+    click(&mut kiln, "Take off the list…");
+    steps(&mut kiln);
+    click(&mut kiln, "Take off the list");
+    wait(&mut kiln, "before the project closes");
+    click(&mut kiln, "Don't save");
+    kiln.until("the project to close", |kiln| kiln.project().is_none());
+    steps(&mut kiln);
+    assert!(Projects::load(&Folders::inside(&at.path().join("kiln")).state).unwrap().value.known.is_empty());
+}
+
 /// Opens the menu of the project at the top and picks its settings.
 fn from_the_top_bar(kiln: &mut Kiln, name: &str) {
     use egui_kittest::kittest::Queryable;
     let all = kiln.harness.query_all_by_label(name).map(|node| node.rect());
-    let at = all.filter(|rect| rect.top() < 40.0).next_back().expect("it is in the top bar").center();
+    let at = all.rfind(|rect| rect.top() < 40.0).expect("it is in the top bar").center();
     common::button(kiln, at, PointerButton::Primary, true);
     common::button(kiln, at, PointerButton::Primary, false);
     steps(kiln);

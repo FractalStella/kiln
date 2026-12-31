@@ -134,7 +134,7 @@ impl Places {
 }
 
 /// A folder as the user typed it, without what does not matter.
-fn plain(folder: &str) -> &str {
+pub fn plain(folder: &str) -> &str {
     folder.trim().trim_matches('/')
 }
 

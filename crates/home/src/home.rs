@@ -77,7 +77,11 @@ pub struct Home {
     pub(crate) settings: Option<ProjectSettings>,
     /// The project that the user is asked about before it leaves the list.
     pub(crate) taking_off: Option<Known>,
-    pub(crate) telling: Vec<Telling>,
+    /// One that leaves the list as soon as it is closed.
+    pub(crate) leaving_list: Option<Known>,
+    pub(crate) telling: Telling,
+    /// The projects whose git is told next.
+    pub(crate) to_tell: Vec<PathBuf>,
 }
 
 impl Home {
@@ -110,7 +114,9 @@ impl Home {
             clone: None,
             settings: None,
             taking_off: None,
-            telling: vec![],
+            leaving_list: None,
+            telling: None,
+            to_tell: vec![],
         };
         (home, trouble)
     }

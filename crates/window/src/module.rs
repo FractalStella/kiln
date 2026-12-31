@@ -185,6 +185,8 @@ pub struct Requests<'a> {
     pub own_window: bool,
     /// For Home: the files that were open last, the newest first.
     pub recent: &'a [PathBuf],
+    /// For the program: Kiln asks about work that is not saved, or saves it, before something closes.
+    pub closing: bool,
     asked: Vec<Request>,
     said: Vec<Said>,
 }
@@ -195,7 +197,7 @@ pub type Said = (Level, String, Option<String>);
 impl<'a> Requests<'a> {
     /// For what draws a module or Home.
     pub fn new(project: Option<&'a Project>, file: Option<&'a Path>, own_window: bool) -> Self {
-        Requests { project, file, own_window, recent: &[], asked: Vec::new(), said: Vec::new() }
+        Requests { project, file, own_window, recent: &[], closing: false, asked: Vec::new(), said: Vec::new() }
     }
     /// Asks for something.
     pub fn ask(&mut self, request: Request) {

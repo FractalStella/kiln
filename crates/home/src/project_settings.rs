@@ -4,26 +4,25 @@ use crate::home::Home;
 use crate::open_folder::on_thread;
 use egui::{Context, Id, Label, RichText, Ui};
 use kiln_controls::dialog::{Answer, Dialog};
+use kiln_controls::property::NAMES_WIDEST;
 use kiln_controls::section::Fold;
 use kiln_controls::{Button, Field, Property, Round, Tick, colour, tip};
-use kiln_game::folders::{KINDS, Places};
+use kiln_game::folders::{KINDS, Places, plain};
 use kiln_game::game::Game;
 use kiln_look::Icon;
 use kiln_look::colours::TEXT_MUTED;
-use kiln_look::sizes::{ROW_TALL, gap};
+use kiln_look::sizes::{ICON_BUTTON, ROW_TALL, gap};
 use kiln_project::list::{COLOURS, Known, Projects};
 use kiln_project::project::{About, Project};
 use kiln_system::background::{self, Job};
 use kiln_window::{Level, Request, Requests};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The width of the window: a folder has to fit beside the name of its kind.
 const WIDTH: f32 = 520.0;
 /// Extra height for the first folders, or for what went wrong. The window scrolls to the other folders.
 const ROOM: f32 = 4.0 * ROW_TALL;
-/// The width of the name of a kind that the user added, and of its folder.
-const OWN_NAME: f32 = 130.0;
-const OWN_FOLDER: f32 = 260.0;
 
 const OUTSIDE: &str = "This has to be a folder inside the project. It is ignored until then";
 const NAMELESS: &str = "A project needs a name. It keeps the old one until then";
@@ -39,6 +38,8 @@ pub(crate) struct ProjectSettings {
     /// What the user sees and types.
     about: About,
     known: Known,
+    /// The name to keep while the field is empty.
+    first_name: String,
     /// What was saved last, to see what changed.
     kept_about: About,
     kept_known: Known,
@@ -63,15 +64,8 @@ impl Home {
 
     /// Draws the window, or the question it asks, and goes on with what it began.
     pub(crate) fn project_settings(&mut self, ctx: &Context, kiln: &mut Requests) {
-        self.telling.retain_mut(|job| match background::take(job) {
-            Some(done) => {
-                if let Err(why) = done.unwrap_or_else(|| Err("The work broke off".into())) {
-                    kiln.say_more(Level::Warning, "Git could not be told which files of the game to leave out", why);
-                }
-                false
-            }
-            None => true,
-        });
+        self.tell_next(ctx, kiln);
+        self.leave_list(kiln);
         if self.taking_off.is_some() {
             return self.take_off(ctx, kiln);
         }
@@ -87,7 +81,7 @@ impl Home {
                 Ok(()) => {
                     settings.trouble.clear();
                     if let Some(project) = settings.project.clone().filter(|_| wants_git) {
-                        self.telling.push(on_thread(ctx, move || tell_git(&project.folder)));
+                        self.to_tell.push(project.folder);
                     }
                 }
                 Err(why) if answer.waiting() => settings.trouble = format!("This change could not be saved: {why}"),
@@ -104,6 +98,29 @@ impl Home {
         self.settings = Some(settings);
     }
 
+    /// Tells git about the files of a game, one project after the other: the last choice counts.
+    fn tell_next(&mut self, ctx: &Context, kiln: &mut Requests) {
+        if let Some(done) = background::take(&mut self.telling)
+            && let Err(why) = done.unwrap_or_else(|| Err("The work broke off".into()))
+        {
+            kiln.say_more(Level::Warning, "Git could not be told which files of the game to leave out", why);
+        }
+        if self.telling.is_none() && !self.to_tell.is_empty() {
+            let folder = self.to_tell.remove(0);
+            self.telling = on_thread(ctx, move || tell_git(&folder));
+        }
+    }
+
+    /// Takes the project off the list once it is closed. The user can still stay in it, to save something first.
+    fn leave_list(&mut self, kiln: &mut Requests) {
+        let Some(known) = self.leaving_list.take() else { return };
+        if !is_open(&known, kiln) {
+            self.forget(&known, kiln);
+        } else if kiln.closing {
+            self.leaving_list = Some(known);
+        }
+    }
+
     /// Asks before a project leaves the list. In a window of its own, in the place of the settings.
     fn take_off(&mut self, ctx: &Context, kiln: &mut Requests) {
         let Some(known) = self.taking_off.clone() else { return };
@@ -112,7 +129,7 @@ impl Home {
         if !known.notes.trim().is_empty() {
             dialog = dialog.destroys().icon(Icon::Minus);
         }
-        let is_open = kiln.project.is_some_and(|project| project.folder == known.folder);
+        let is_open = is_open(&known, kiln);
         let answer = dialog.show(ctx, |ui, _| {
             let closes = if is_open { "The project closes. " } else { "" };
             let words = "Its folder and files stay on your computer. Its colour, pin and notes are forgotten.";
@@ -124,8 +141,11 @@ impl Home {
         self.taking_off = None;
         if answer == Answer::Main {
             self.settings = None;
-            if self.forget(&known, kiln) && is_open {
+            if is_open {
                 kiln.ask(Request::Project(None));
+                self.leaving_list = Some(known);
+            } else {
+                self.forget(&known, kiln);
             }
         }
     }
@@ -159,6 +179,7 @@ impl ProjectSettings {
         let mut settings = ProjectSettings {
             project,
             why_not,
+            first_name: about.name.clone(),
             kept_about: about.clone(),
             about,
             kept_known: known.clone(),
@@ -176,7 +197,7 @@ impl ProjectSettings {
         let mut about = self.about.clone();
         about.name = about.name.trim().into();
         if about.name.is_empty() {
-            about.name = self.kept_about.name.clone();
+            about.name.clone_from(&self.first_name);
         }
         about.jam = about.jam.trim().into();
         about.folders.values_mut().for_each(|folder| *folder = plain(folder).into());
@@ -196,8 +217,8 @@ impl ProjectSettings {
                 put(&old.jam, &new.jam, &mut about.jam);
                 put(&old.update_game_on_save, &new.update_game_on_save, &mut about.update_game_on_save);
                 put(&old.game_files_in_git, &new.game_files_in_git, &mut about.game_files_in_git);
-                put(&old.folders, &new.folders, &mut about.folders);
-                put(&old.own_kinds, &new.own_kinds, &mut about.own_kinds);
+                put_folders(&old.folders, &new.folders, &mut about.folders);
+                put_kinds(&old.own_kinds, &new.own_kinds, &mut about.own_kinds);
             };
             project.change(change).map_err(|e| e.to_string())?;
         }
@@ -239,14 +260,14 @@ impl ProjectSettings {
         tip::group_on_if(ui, is_there, &why, |ui| {
             let is_nameless = self.about.name.trim().is_empty();
             Property::new("Name").wide().show(ui, |ui| {
-                let field = Field::line(&mut self.about.name, "Name").width(f32::INFINITY).wrong(is_nameless);
+                let field = Field::line(&mut self.about.name, "Name").hint("Such as Moss garden").width(f32::INFINITY).wrong(is_nameless);
                 field.tip(if is_nameless { NAMELESS } else { "" }).show(ui)
             });
         });
         Property::new("Colour").wide().show(ui, |ui| colour::choice(ui, &COLOURS, &mut self.known.colour));
         tip::group_on_if(ui, is_there, &why, |ui| {
-            Property::new("Jam").wide().show(ui, |ui| {
-                Field::line(&mut self.about.jam, "Jam").hint("itch.io jam link, if this is a jam game").width(f32::INFINITY).show(ui)
+            Property::new("Jam link").tip("The page of the game jam, if this is a jam game").wide().show(ui, |ui| {
+                Field::line(&mut self.about.jam, "Jam link").hint("Such as itch.io/jam/forest-jam").width(f32::INFINITY).show(ui)
             });
         });
         Property::new("Notes").wide().show(ui, |ui| Field::lines(&mut self.known.notes, 3, "Notes").width(f32::INFINITY).show(ui));
@@ -255,6 +276,7 @@ impl ProjectSettings {
             .wide()
             .show(ui, |ui| Tick::new(&mut self.known.pinned, "Pinned").bare().show(ui));
         small(ui, "Colour, notes and pin stay on this computer");
+        ui.add_space(gap::L);
         tip::group_on_if(ui, is_there, &why, |ui| {
             self.game(ui);
             Fold::new("Folders: where each kind of file is saved").id("project_folders").show(ui, |ui| self.folders(ui));
@@ -263,13 +285,15 @@ impl ProjectSettings {
 
     /// What Kiln does with the files that it makes for the game.
     fn game(&mut self, ui: &mut Ui) {
+        let has_game = self.places.as_ref().is_some_and(|places| places.game.is_some());
         let about = &mut self.about;
-        Property::new("Update on save")
-            .tip("Updates the game's assets when you save in Kiln. Needs a Forge game in the project")
-            .wide()
-            .show(ui, |ui| Tick::new(&mut about.update_game_on_save, "Update on save").bare().show(ui));
-        let is_on = about.update_game_on_save;
-        Property::new("Game files in Git").tip("The files that Kiln makes for the game").wide().show(ui, |ui| {
+        tip::group_on_if(ui, has_game, "The project has no game yet", |ui| {
+            Property::new("Update on save")
+                .tip("Updates the game's assets when you save in Kiln")
+                .wide()
+                .show(ui, |ui| Tick::new(&mut about.update_game_on_save, "Update on save").bare().show(ui));
+            let is_on = about.update_game_on_save;
+            Property::new("Game files in Git").tip("The files that Kiln makes for the game").wide().show(ui, |ui| {
             tip::group_on_if(ui, is_on, "Turn on updating the game first", |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap::L;
@@ -279,6 +303,7 @@ impl ProjectSettings {
                     yes.tip("Safest when someone builds or edits the game without Kiln").show(ui);
                 });
             });
+        });
         });
     }
 
@@ -305,8 +330,12 @@ impl ProjectSettings {
         let mut gone = None;
         for (i, (name, folder)) in about.own_kinds.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                Field::line(name, "Name of the kind").id(Id::unique(("own_kind", i))).hint("Name").width(OWN_NAME).show(ui);
-                place(folder, "Folder of the kind", &is_inside).hint("Folder in the project").width(OWN_FOLDER).show(ui);
+                ui.spacing_mut().item_spacing.x = gap::M;
+                Field::line(name, "Name of the kind").id(Id::unique(("own_kind", i))).hint("Name").width(NAMES_WIDEST).show(ui);
+                place(folder, "Folder of the kind", &is_inside)
+                    .hint("Folder in the project")
+                    .width(ui.available_width() - ICON_BUTTON - gap::M)
+                    .show(ui);
                 if Button::icon(Icon::Delete, "Remove this kind").tip("Its files are not touched").show(ui).clicked() {
                     gone = Some(i);
                 }
@@ -332,16 +361,36 @@ fn small(ui: &mut Ui, words: &str) {
     ui.add(Label::new(RichText::new(words).small().color(TEXT_MUTED)).wrap());
 }
 
-/// A folder as the project names it, without the slashes around it.
-fn plain(folder: &str) -> &str {
-    folder.trim().trim_matches('/')
-}
-
 /// Puts a value in its place when it changed.
 fn put<T: PartialEq + Clone>(old: &T, new: &T, place: &mut T) {
     if old != new {
         place.clone_from(new);
     }
+}
+
+/// Puts the folders that changed in their place, and leaves the others.
+fn put_folders(old: &BTreeMap<String, String>, new: &BTreeMap<String, String>, place: &mut BTreeMap<String, String>) {
+    for key in old.keys().chain(new.keys()).filter(|key| old.get(*key) != new.get(*key)) {
+        match new.get(key) {
+            Some(folder) => _ = place.insert(key.clone(), folder.clone()),
+            None => _ = place.remove(key),
+        }
+    }
+}
+
+/// The same for the kinds that the user added.
+fn put_kinds(old: &[(String, String)], new: &[(String, String)], place: &mut Vec<(String, String)>) {
+    if *place == old {
+        *place = new.to_vec();
+        return;
+    }
+    place.retain(|kind| !old.contains(kind) || new.contains(kind));
+    place.extend(new.iter().filter(|kind| !old.contains(kind)).cloned());
+}
+
+/// Whether Kiln has this project open.
+fn is_open(known: &Known, kiln: &Requests) -> bool {
+    kiln.project.is_some_and(|project| project.folder == known.folder)
 }
 
 /// Has git leave out the files that Kiln makes for the game, or not, as the project says now.

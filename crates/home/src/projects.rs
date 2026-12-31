@@ -108,17 +108,16 @@ impl Home {
                     }
                 });
             }
-            let forget = Item::new("Take off the list").icon(Icon::Minus).tip("Its folder and files stay as they are");
-            if forget.on_if(!seen.is_open).why_off("It is open now. Open another one first").show(ui).clicked() {
+            if Item::new("Project settings…").icon(Icon::Gear).show(ui).clicked() {
+                self.settings = Some(ProjectSettings::new(known.clone(), seen.is_there));
+            }
+            if Item::new("Take off the list").icon(Icon::Minus).tip("Its folder and files stay as they are").show(ui).clicked() {
                 // Its notes are nowhere else.
-                if known.notes.trim().is_empty() {
+                if known.notes.trim().is_empty() && !seen.is_open {
                     self.forget(known, kiln);
                 } else {
                     self.taking_off = Some(known.clone());
                 }
-            }
-            if Item::new("Project settings…").icon(Icon::Gear).show(ui).clicked() {
-                self.settings = Some(ProjectSettings::new(known.clone(), seen.is_there));
             }
         });
         let mut about = known.folder.display().to_string();
