@@ -1,11 +1,7 @@
 //! Joining things on the board: wires pulled between the dots of canvases and nodes, and the menu that a wire let go
 //! over empty space opens. The rules are in links.rs, the dots on screen in dots_ui.rs, the nodes' look in nodes_ui.rs.
 use super::actions;
-<<<<<<< HEAD
-use super::board::gap;
-=======
-use super::board::{HEAD as TAB, gap, into_view};
->>>>>>> origin/release
+use super::board::{gap, into_view};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{Placed, Spot};
 use super::links::{Arrow, End, Links, Way};

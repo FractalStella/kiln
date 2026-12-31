@@ -169,7 +169,7 @@ fn a_picture_let_go_over_nothing_makes_a_blank_canvas_or_one_with_it() {
     for (row, wired) in [("New canvas, same size", false), ("New canvas with this picture", true)] {
         let mut b = bench(&gpu, &rs);
         let [_, two] = b.ids();
-        let menu = DropMenu { from: picture_of(two), at: pos2(500.0, 200.0), place: None, ready: false };
+        let menu = DropMenu { from: Some(picture_of(two)), at: pos2(500.0, 200.0), place: None, ready: false };
         b.h.state_mut().0.joined.drop = Some(menu);
         b.h.run_steps(3);
         b.h.get_by_label(row).click();
