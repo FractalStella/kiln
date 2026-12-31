@@ -234,7 +234,16 @@ impl Tab for Modelling {
     }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.give_up();
-        self.work.step(redo)
+        loop {
+            let was = self.work.state().clone();
+            if !self.work.step(redo) {
+                return false;
+            }
+            // Strokes are kept for fewer steps than the scene: one that is gone would be an undo that does nothing.
+            if was.selection != *self.work.selection() || !self.view.paintings.is_lost(&was.doc, self.work.doc()) {
+                return true;
+            }
+        }
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
         self.work.next_step(redo).map_or(UndoNext::Nothing, |name| UndoNext::Step(name.to_owned()))
@@ -242,11 +251,16 @@ impl Tab for Modelling {
     fn revision(&self) -> Option<u64> {
         Some(self.work.revision())
     }
-    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+    fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = Entries::new();
         self.work.doc().save(&mut out);
-        self.view.paintings.save(self.work.doc(), &mut out);
-        out.into_vec()
+        let mut out = out.into_vec();
+        let pictures = self.view.paintings.save(self.work.doc());
+        match &mut cx.shared.autosave.later {
+            Some(later) => later.push(pictures),
+            None => out.extend(pictures()),
+        }
+        out
     }
     fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let from = Loaded(entries);

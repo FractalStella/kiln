@@ -1,10 +1,7 @@
 //! A painting as files: the flat colour, and beside it the layers as Paint saves them and a picture for each map of
 //! a layer.
 use super::{Map, Painting};
-use crate::gfx::picture::{
-    buf::PixBuf,
-    layers::{Stack, png_of},
-};
+use crate::gfx::picture::{buf::PixBuf, layers::Stack, packed::Key};
 use crate::imgfmt::decode_rgba;
 
 const FLAT: &str = "flat.png";
@@ -18,13 +15,12 @@ fn map_file(map: Map, layer: usize) -> String {
 }
 
 impl Painting {
-    /// Its files, by name. `png` makes the picture of a layer; whoever keeps those need not make one again that has not
-    /// changed.
-    pub fn save(&self, png: &mut dyn FnMut(&PixBuf) -> Result<Vec<u8>, String>) -> Result<Vec<(String, Vec<u8>)>, String> {
-        let (w, h) = self.size();
-        let mut out = vec![(FLAT.to_string(), png_of(&PixBuf::new(w, h, self.stack.flat(&self.live)))?)];
+    /// Its files, by name, with the file of its flat picture. `png` makes the picture of a layer, or what makes it later;
+    /// whoever keeps those need not make one again that has not changed.
+    pub fn save<T: From<Vec<u8>>>(&self, flat: T, png: &mut dyn FnMut(&PixBuf) -> Result<T, String>) -> Result<Vec<(String, T)>, String> {
+        let mut out = vec![(FLAT.to_string(), flat)];
         if let Some((meta, pictures)) = self.stack.save_with(&self.live, png)? {
-            out.push((LAYERS.into(), serde_json::to_vec(&meta).map_err(|e| e.to_string())?));
+            out.push((LAYERS.into(), serde_json::to_vec(&meta).map_err(|e| e.to_string())?.into()));
             out.extend(pictures.into_iter().enumerate().map(|(n, file)| (layer_file(n), file)));
         }
         for (k, layer) in self.stack.list.iter().enumerate() {
@@ -35,6 +31,14 @@ impl Painting {
             }
         }
         Ok(out)
+    }
+    /// All its layers together, for its flat file.
+    pub fn flat(&self) -> Vec<u8> {
+        self.stack.flat(&self.live)
+    }
+    /// Names the flat picture as it is now, apart from every buffer's.
+    pub fn flat_key(&self) -> Key {
+        (self.at() as usize, 0, self.live.version)
     }
     /// None when there is no flat picture to read. Layers that no longer make that picture are left out.
     pub fn load<'a>(file: impl Fn(&str) -> Option<&'a [u8]>) -> Option<Painting> {

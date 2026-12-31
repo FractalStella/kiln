@@ -37,6 +37,8 @@ const WIDER: f32 = 1.15;
 const CHECKER: f32 = 8.0;
 /// How far around a click the texel under it is looked for, in pixels: on a coarse sheet one covers many.
 const REACHES: [f32; 4] = [1.0, 4.0, 16.0, 64.0];
+/// In how many repeats of the sheet a click on the flat picture looks, each way: a broken file can have millions.
+const REPEATS: usize = 100;
 const ELSEWHERE: &str = "That surface is not on this sheet: pick its sheet under Sheets";
 
 /// What the mouse does in the Texture area.
@@ -209,6 +211,13 @@ fn holds([a, b, c]: [Vec2; 3], p: Vec2) -> bool {
     sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0)
 }
 
+/// `holds`, also where the triangle lies in another repeat of the sheet.
+fn repeats(uv: [Vec2; 3], p: Vec2) -> bool {
+    let (low, high) = (uv[0].min(uv[1]).min(uv[2]) - p, uv[0].max(uv[1]).max(uv[2]) - p);
+    let (low, high) = (low.ceil().as_ivec2(), high.floor().as_ivec2());
+    (low.y..=high.y).take(REPEATS).any(|y| (low.x..=high.x).take(REPEATS).any(|x| holds(uv, p + Vec2::new(x as f32, y as f32))))
+}
+
 impl Modelling {
     /// The sheet that is painted on: the one picked, else that of the selected object, else the first.
     pub(super) fn sheet(&self) -> Option<Id> {
@@ -335,8 +344,8 @@ impl Modelling {
         }
         if let Some(g) = self.texture.going.as_mut().filter(|g| matches!(g.over, Over::Flat) == is_flat) {
             // An airbrush goes on while the pen rests.
-            let rests = !drew && g.stroke.rest(&mut g.coat.over, self.texture.force.unwrap_or(1.0), None);
-            if drew || rests {
+            drew = drew || g.stroke.rest(&mut g.coat.over, self.texture.force.unwrap_or(1.0), None);
+            if drew {
                 Stroke::show_together(std::iter::once(&mut g.stroke), &mut g.coat.over, None);
                 g.lay(&mut self.view.paintings);
                 ctx.request_repaint();
@@ -422,8 +431,10 @@ impl Modelling {
     }
     /// Makes what was done to a painting a step of the scene, so that one undo goes through both.
     pub(super) fn note_painted(&mut self, sheet: Id, name: &str) {
-        let Some(at) = self.view.paintings.get(sheet).map(|p| p.at()) else { return };
-        if self.work.doc().sheet(sheet).is_some_and(|s| s.painted != at) {
+        // A field that is still open would be put back by the next step.
+        self.finish_field();
+        let Some((at, oldest)) = self.view.paintings.get(sheet).map(|p| (p.at(), p.oldest())) else { return };
+        if self.work.doc().sheet(sheet).is_some_and(|s| s.painted.max(oldest) != at) {
             self.work.change(name, |state| {
                 if let Some(s) = state.doc.sheet_mut(sheet) {
                     s.painted = at;
@@ -462,7 +473,7 @@ impl Modelling {
         let Some(surface) = self.surface(sheet) else { return };
         let tri = if is_flat {
             let place = Vec2::from(at) / self.sheet_size();
-            surface.sheet.tris().iter().position(|t| holds(t.uv, place))
+            surface.sheet.tris().iter().position(|t| repeats(t.uv, place))
         } else {
             self.texel_at(&surface, at.into()).map(|t| t.tri as usize)
         };

@@ -44,7 +44,13 @@ impl Modelling {
             state.doc.add_sheet(material, [side, side])
         });
         match made {
-            Some(id) => self.texture.sheet = Some(id),
+            Some(id) => {
+                self.texture.sheet = Some(id);
+                // An undone sheet can have had this number: its painting goes.
+                if let Some(sheet) = self.work.doc().sheet(id) {
+                    self.view.paintings.begin(sheet);
+                }
+            }
             None => self.refused = Some("This object has no material to paint"),
         }
     }

@@ -950,6 +950,10 @@ impl Stack {
     pub fn at(&self) -> u64 {
         self.at
     }
+    /// How many of them can no longer be undone, as their pixels are gone.
+    pub fn oldest(&self) -> u64 {
+        self.at.saturating_sub(self.history.len() as u64)
+    }
 }
 
 #[cfg(test)]

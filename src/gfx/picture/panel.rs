@@ -93,7 +93,7 @@ pub struct Thumbs {
 }
 
 impl Thumbs {
-    /// Layer `k`'s own pixels, at most `side` pixels large; None for one that has none.
+    /// Layer `k`'s own pixels, at most `side` pixels large; None for one that has none of its own.
     pub fn layer(
         &mut self,
         ctx: &egui::Context,
@@ -102,6 +102,9 @@ impl Thumbs {
         k: usize,
         side: usize,
     ) -> Option<egui::TextureHandle> {
+        if stack.list[k].folder || stack.list[k].correction.is_some() {
+            return None;
+        }
         let pixels = if k == stack.active && !stack.editing_mask() { live } else { stack.list[k].buf.as_ref()? };
         self.fresh(ctx, (picture, stack.list[k].uid), pixels.version, || {
             let (w, h, px) = ops::thumb(pixels.w as usize, pixels.h as usize, &pixels.px, side);

@@ -95,8 +95,10 @@ fn a_file_brings_the_paintings_back() {
     stroke(&mut work, &mut all, id, Some([200, 0, 0, 255]), Some((Map::Rough, [50, 50, 50, 255])));
     let mut out = Entries::new();
     work.doc().save(&mut out);
-    all.save(work.doc(), &mut out);
-    let files: HashMap<String, Vec<u8>> = out.into_vec().into_iter().collect();
+    let pictures = all.save(work.doc())();
+    let names = |files: &[(String, Vec<u8>)]| files.iter().map(|f| f.0.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&all.save(work.doc())()), names(&pictures), "kept files are written again");
+    let files: HashMap<String, Vec<u8>> = out.into_vec().into_iter().chain(pictures).collect();
     let from = Loaded(&files);
     let doc = Doc::load(&from).unwrap();
     let mut again = Paintings::load(&doc, &from);
@@ -115,4 +117,60 @@ fn the_pictures_of_an_imported_file_go_out_as_they_came() {
     all.follow(work.doc());
     let out = &all.skins(work.doc())[&id];
     assert_eq!((&out.colour, &out.surface, &out.normal), (&skin.colour, &skin.surface, &None));
+}
+
+#[test]
+fn strokes_that_are_no_longer_kept_are_told_from_what_undo_can_still_do() {
+    let (mut work, id) = scene();
+    let mut all = Paintings::default();
+    all.follow(work.doc());
+    // A picture keeps a hundred steps.
+    for k in 0..=100 {
+        stroke(&mut work, &mut all, id, Some([k + 1, 0, 0, 255]), None);
+    }
+    assert_eq!(all.get(id).unwrap().oldest(), 1);
+    let back = |work: &mut Work, all: &mut Paintings| {
+        let was = work.doc().clone();
+        assert!(work.step(false));
+        all.follow(work.doc());
+        (all.is_lost(&was, work.doc()), pixel(all, Some(id), 5, 5)[0])
+    };
+    for k in (1..=100).rev() {
+        assert_eq!(back(&mut work, &mut all), (false, k));
+    }
+    assert_eq!(back(&mut work, &mut all), (true, 1));
+}
+
+#[test]
+fn rough_and_metal_change_as_one() {
+    let (mut work, id) = scene();
+    let mut all = Paintings::default();
+    all.follow(work.doc());
+    stroke(&mut work, &mut all, id, None, Some((Map::Rough, [50, 50, 50, 255])));
+    stroke(&mut work, &mut all, id, None, Some((Map::Metal, [255; 4])));
+    let surface = all.pictures_of(id)[1].unwrap();
+    let was = all.picture(surface).unwrap().rev;
+    let p = all.get_mut(id).unwrap();
+    p.live.begin();
+    p.open(Map::Rough).put(2, 2, [90, 90, 90, 255]);
+    p.open(Map::Metal).put(8, 8, [10, 10, 10, 255]);
+    all.follow(work.doc());
+    assert_eq!(all.touched(surface).unwrap().since, was);
+    assert_eq!((pixel(&all, Some(surface), 2, 2)[1], pixel(&all, Some(surface), 8, 8)[2]), (90, 10));
+}
+
+#[test]
+fn a_new_sheet_with_the_number_of_an_undone_one_begins_empty() {
+    let mut doc = Doc::default();
+    let m = doc.add_material("Wood");
+    let mut work = Work::new(doc);
+    let mut all = Paintings::default();
+    let id = work.change("New sheet", |s| s.doc.add_sheet(m, [16, 16])).unwrap();
+    all.follow(work.doc());
+    stroke(&mut work, &mut all, id, Some([200, 0, 0, 255]), None);
+    assert!(work.step(false) && work.step(false));
+    assert_eq!(work.change("New sheet", |s| s.doc.add_sheet(m, [32, 32])), Some(id));
+    all.begin(work.doc().sheet(id).unwrap());
+    all.follow(work.doc());
+    assert_eq!((all.get(id).unwrap().size(), all.get(id).unwrap().at()), ((32, 32), 0));
 }

@@ -141,6 +141,8 @@ impl Painting {
             (false, false) => self.stack.push_aside(before, after),
             (false, true) => {}
         }
+        self.stack.fit_undo(&mut self.live);
+        self.stack.forget_lost(&self.live);
         let stack = &self.stack;
         self.maps.retain(|(_, uid), _| stack.may_show(*uid));
     }
@@ -152,6 +154,10 @@ impl Painting {
     /// How many steps of it are done: undo takes one off.
     pub fn at(&self) -> u64 {
         self.stack.at()
+    }
+    /// The step that undo goes back to at most: what was before it is no longer kept.
+    pub fn oldest(&self) -> u64 {
+        self.stack.oldest()
     }
     pub fn undo(&mut self) -> bool {
         self.end_stroke();

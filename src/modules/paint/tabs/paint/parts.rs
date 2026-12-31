@@ -252,9 +252,9 @@ pub(super) struct Canvases {
     /// Import windows of read pictures, waiting for the open window to close.
     pub(super) imports: std::collections::VecDeque<Dialog>,
     /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
-    pub(super) pngs: packing::Pngs,
+    pub(super) pngs: packed::Pngs,
     /// Pixels copied ahead for the autosave that comes next (`copy_for_autosave`).
-    pub(super) copies: Mutex<HashMap<packing::Key, Arc<Vec<u8>>>>,
+    pub(super) copies: Mutex<HashMap<packed::Key, Arc<Vec<u8>>>>,
     /// The saved layers of canvases not opened yet.
     pub(super) kept: HashMap<u32, Arc<layers::Kept>>,
     /// The file type, JPEG quality, colours and size the Export card opens with: the ones used last.

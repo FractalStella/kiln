@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::picture::layers::png_of;
 use std::collections::HashMap;
 
 const SIZE: i32 = 12;
@@ -6,8 +7,12 @@ const SIZE: i32 = 12;
 fn grey(v: u8) -> PixBuf {
     PixBuf::new(SIZE, SIZE, [v, v, v, 255].repeat((SIZE * SIZE) as usize))
 }
+fn files_of(p: &Painting) -> HashMap<String, Vec<u8>> {
+    let flat = png_of(&PixBuf::new(SIZE, SIZE, p.flat())).unwrap();
+    p.save(flat, &mut png_of).unwrap().into_iter().collect()
+}
 fn again(p: &Painting) -> Painting {
-    let files: HashMap<String, Vec<u8>> = p.save(&mut png_of).unwrap().into_iter().collect();
+    let files: HashMap<String, Vec<u8>> = files_of(&p);
     Painting::load(|name| files.get(name).map(Vec::as_slice)).unwrap()
 }
 
@@ -38,7 +43,7 @@ fn a_single_layer_is_its_flat_picture_and_a_damaged_map_is_left_out() {
     let mut p = Painting::new(Stack::default(), grey(90));
     let uid = p.stack.list[0].uid;
     p.put_picture(Map::Metal, uid, grey(255));
-    let mut files: HashMap<String, Vec<u8>> = p.save(&mut png_of).unwrap().into_iter().collect();
+    let mut files: HashMap<String, Vec<u8>> = files_of(&p);
     assert_eq!(files.len(), 2);
     assert!(again(&p).has(Map::Metal));
     files.insert("metal_0.png".into(), vec![1, 2, 3]);

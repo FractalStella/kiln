@@ -1,48 +1,6 @@
-//! The open canvases' layers on their way into a file. Packing a big layer as PNG takes a tenth of a second, so an autosave
-//! only copies the pixels on the window's thread and packs them on its own.
+//! The open canvases' layers on their way into a file (`gfx::picture::packed`).
+use super::packed::{Picture, Pngs, key, lock};
 use super::*;
-
-/// Names one picture of one buffer: its pixel storage, length and version (`PixBuf::new`).
-pub(super) type Key = (usize, usize, u64);
-/// Packed layer and mask pictures: a save packs only what changed (B9).
-pub(super) type Pngs = Arc<Mutex<HashMap<Key, Arc<Vec<u8>>>>>;
-
-pub(super) fn key(b: &PixBuf) -> Key {
-    (b.px.as_ptr() as usize, b.px.len(), b.version)
-}
-pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// The picture of a layer or mask for the file.
-enum Picture {
-    Packed(Arc<Vec<u8>>),
-    /// Copied pixels, still to be packed.
-    Pixels {
-        key: Key,
-        w: u32,
-        h: u32,
-        px: Arc<Vec<u8>>,
-    },
-}
-impl From<Vec<u8>> for Picture {
-    fn from(png: Vec<u8>) -> Self {
-        Picture::Packed(Arc::new(png))
-    }
-}
-impl Picture {
-    fn pack(self, pngs: &Pngs) -> Result<Arc<Vec<u8>>, String> {
-        match self {
-            Picture::Packed(png) => Ok(png),
-            Picture::Pixels { key, w, h, px } => {
-                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-                let png = Arc::new(png);
-                lock(pngs).insert(key, png.clone());
-                Ok(png)
-            }
-        }
-    }
-}
 
 /// The mark of a canvas's flat picture (`layers::picture_mark`), or the picture to read it from.
 pub(super) enum Mark {

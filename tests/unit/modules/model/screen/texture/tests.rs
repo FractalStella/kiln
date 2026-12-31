@@ -34,3 +34,8 @@ fn the_width_of_a_brush_keeps_to_its_range_and_is_each_tools_own() {
     t.set_width(5.0);
     assert_eq!(t.width(), 0.0);
 }
+#[test]
+fn a_part_in_another_repeat_of_the_sheet_is_found_too() {
+    let far = [Vec2::ZERO, Vec2::X, Vec2::Y].map(|p| p + Vec2::new(-2.0, 3.0));
+    assert!(repeats(far, Vec2::splat(0.25)) && !repeats(far, Vec2::splat(0.75)));
+}

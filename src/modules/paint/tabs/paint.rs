@@ -97,7 +97,7 @@ mod trash;
 mod view;
 mod wires;
 use crate::gfx::picture::{
-    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, slots, soft, symmetry, warp,
+    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, packed, slots, soft, symmetry, warp,
 };
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};

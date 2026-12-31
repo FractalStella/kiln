@@ -16,6 +16,7 @@ pub mod links;
 pub mod maps;
 pub mod nodes;
 pub mod ops;
+pub mod packed;
 pub mod panel;
 pub mod slots;
 pub mod soft;

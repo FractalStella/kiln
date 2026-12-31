@@ -50,27 +50,26 @@ impl Inks {
     /// Fills whole texels of the current layer, by their places, as part of the open stroke.
     pub fn fill(&self, texels: &[u32], [r, g, b]: [u8; 3], painting: &mut Painting) {
         let ink = [f32::from(r), f32::from(g), f32::from(b), 1.0];
-        let paint: Vec<_> = texels.iter().map(|i| (*i, ink)).collect();
-        self.put_down(&paint, painting);
+        self.put_down(texels.iter().map(|i| (*i, ink)), painting);
     }
     /// Lays paint, a colour (0 to 255) and its strength for each place, on what the current layer was before the
     /// stroke. A layer that takes no paint stays as it is.
-    fn put_down(&self, paint: &[(u32, [f32; 4])], painting: &mut Painting) {
+    fn put_down(&self, paint: impl Iterator<Item = (u32, [f32; 4])> + Clone, painting: &mut Painting) {
         if painting.stack.why_not(Edit::Paint).is_some() {
             return;
         }
-        let is_empty = paint.iter().all(|(_, p)| p[3] <= 0.0);
+        let is_empty = paint.clone().all(|(_, p)| p[3] <= 0.0);
         let w = painting.size().0;
         let mask = painting.stack.editing_mask();
         let layer = &painting.stack.list[painting.stack.active];
         let (space, keep) = (painting.stack.blend, layer.keep_alpha && !mask);
         let place = |i: u32| (i as i32 % w, i as i32 / w);
         if self.colour || mask {
-            for (i, [r, g, b, a]) in paint {
-                let (x, y) = place(*i);
+            for (i, [r, g, b, a]) in paint.clone() {
+                let (x, y) = place(i);
                 let was = painting.live.before(x, y);
-                let c = [*r, *g, *b].map(|v| v.round() as u8);
-                put(&mut painting.live, (x, y), if self.erase { erased(was, *a) } else { over(was, c, *a, keep, space) });
+                let c = [r, g, b].map(|v| v.round() as u8);
+                put(&mut painting.live, (x, y), if self.erase { erased(was, a) } else { over(was, c, a, keep, space) });
             }
         }
         if mask {
@@ -82,11 +81,11 @@ impl Inks {
                 continue;
             }
             let buf = painting.open(map);
-            for (i, [.., a]) in paint {
-                let (x, y) = place(*i);
+            for (i, [.., a]) in paint.clone() {
+                let (x, y) = place(i);
                 let was = buf.before(x, y);
                 // The greys are amounts, not light: they mix as plain numbers.
-                let grey = if self.erase { erased(was, *a) } else { over(was, [grey; 3], *a, false, BlendSpace::Gamma) };
+                let grey = if self.erase { erased(was, a) } else { over(was, [grey; 3], a, false, BlendSpace::Gamma) };
                 put(buf, (x, y), grey);
             }
         }

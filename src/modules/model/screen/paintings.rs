@@ -8,10 +8,11 @@ use crate::{
             bumps,
             layers::{Stack, png_of},
             maps::{Map, Painting},
+            packed::{self, Key, Picture, Pngs},
         },
     },
     modules::{
-        PictureTags, SharedTex,
+        LaterEntries, PictureTags, SharedTex,
         model::doc::{
             Doc, Id,
             sheets::{Sheet, Skin, Skins},
@@ -20,8 +21,8 @@ use crate::{
     project::entries::{Entries, Loaded},
 };
 use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
+    collections::{HashMap, HashSet},
+    sync::Arc,
 };
 
 /// The renderer knows pictures by number: those of a sheet are its own number with one of these.
@@ -72,7 +73,7 @@ impl Base {
 struct Painted {
     painting: Painting,
     /// The normal map of the file it came from, which the painted bumps lie on.
-    normal: Option<Arc<Vec<u8>>>,
+    normal: Option<(Key, Arc<Vec<u8>>)>,
     /// As of the last pictures.
     base: Option<Base>,
     colour: Shown,
@@ -80,6 +81,8 @@ struct Painted {
     bumps: Option<Shown>,
     /// The painted heights, all layers together.
     heights: Vec<u8>,
+    /// Room for the greys of a map that are being mixed.
+    grey: Vec<u8>,
 }
 
 /// `under` where a picture says nothing, by how much it does.
@@ -90,7 +93,9 @@ fn mix(under: f32, over: &[u8]) -> f32 {
 impl Painted {
     fn new(id: Id, painting: Painting, normal: Option<Arc<Vec<u8>>>) -> Painted {
         let colour = Shown::new(id, painting.size(), false);
-        Painted { painting, normal, base: None, colour, surface: None, bumps: None, heights: vec![] }
+        // No buffer has a length of 0, so its name is its own.
+        let normal = normal.map(|px| ((usize::MAX, 0, crate::modules::model::doc::stamp()), px));
+        Painted { painting, normal, base: None, colour, surface: None, bumps: None, heights: vec![], grey: vec![] }
     }
     fn from_skin(id: Id, skin: &Skin) -> Painted {
         let [w, h] = skin.size.map(|n| n as i32);
@@ -131,16 +136,24 @@ impl Painted {
             });
         }
         let has = |p: &Painting, maps: [Map; 2]| maps.iter().any(|m| p.has(*m));
-        let mut grey = vec![];
+        let grey = &mut self.grey;
         if has(&self.painting, [Map::Rough, Map::Metal]) {
             let shown = self.surface.get_or_insert_with(|| Shown::new(id | SURFACE, (w, h), true));
             // One that was just made is all white, which is as wrong as an old one.
             let is_there = shown.touched.area != [0; 4];
-            for (map, part, under) in [(Map::Rough, 1, base.roughness), (Map::Metal, 2, base.metal)] {
-                let Some(area) = changed(&mut self.painting, Some(map), is_there) else { continue };
+            let maps = [(Map::Rough, 1, base.roughness), (Map::Metal, 2, base.metal)];
+            let areas = maps.map(|(map, ..)| changed(&mut self.painting, Some(map), is_there));
+            // One change for both, as the renderer only follows the last one.
+            if let Some(both) = areas.into_iter().flatten().reduce(|a, b| a.union(&b)) {
                 grey.resize(w as usize * h as usize * 4, 0);
-                self.painting.compose_map(map, &mut grey, area);
-                shown.write(area, |px| each(px, w, area, |i, p| p[part] = mix(under * 255.0, &grey[i..i + 4]).round() as u8));
+                let painting = &self.painting;
+                shown.write(both, |px| {
+                    for ((map, part, under), area) in maps.into_iter().zip(areas) {
+                        let Some(area) = area else { continue };
+                        painting.compose_map(map, grey, area);
+                        each(px, w, area, |i, p| p[part] = mix(under * 255.0, &grey[i..i + 4]).round() as u8);
+                    }
+                });
             }
         } else {
             self.surface = None;
@@ -151,7 +164,7 @@ impl Painted {
             self.heights.resize(w as usize * h as usize, LEVEL);
             if let Some(area) = changed(&mut self.painting, Some(Map::Bumps), is_there) {
                 grey.resize(w as usize * h as usize * 4, 0);
-                self.painting.compose_map(Map::Bumps, &mut grey, area);
+                self.painting.compose_map(Map::Bumps, grey, area);
                 for y in area.y..area.y + area.h {
                     for x in area.x..area.x + area.w {
                         let i = y as usize * w as usize + x as usize;
@@ -164,7 +177,7 @@ impl Painted {
                     let i = y.clamp(0, h - 1) as usize * w as usize + x.clamp(0, w - 1) as usize;
                     f32::from(heights[i]) / 255.0
                 };
-                let under = self.normal.as_ref().map(|n| n.as_slice());
+                let under = self.normal.as_ref().map(|(_, n)| n.as_slice());
                 shown.write(around, |px| bumps::normals(height, base.depth, under, px, w, around));
             }
         } else {
@@ -194,15 +207,14 @@ fn each(px: &mut [u8], w: i32, area: Rect, mut f: impl FnMut(usize, &mut [u8])) 
     }
 }
 
-/// The files of layers made for the last save, by the pixels they were made of.
-type Files = HashMap<(usize, usize, u64), Vec<u8>>;
-
 #[derive(Default)]
 pub struct Paintings {
     painted: HashMap<Id, Painted>,
-    files: Mutex<Files>,
+    /// The files of pictures made for the last save.
+    files: Pngs,
 }
 
+const NORMAL_FILE: &str = "normal.png";
 fn folder(id: Id) -> String {
     format!("sheet/{id}/")
 }
@@ -239,6 +251,18 @@ impl Paintings {
             p.refresh(Base::of(doc, sheet));
         }
     }
+    /// Whether a step between two scenes only takes back or makes again strokes that the paintings no longer keep.
+    pub fn is_lost(&self, from: &Doc, to: &Doc) -> bool {
+        let (mut same, mut any) = (to.clone(), false);
+        for now in from.sheets() {
+            let Some(oldest) = self.get(now.id).map(Painting::oldest) else { continue };
+            let Some(s) = same.sheet_mut(now.id) else { continue };
+            if s.painted != now.painted && s.painted.max(now.painted) <= oldest {
+                (s.painted, any) = (now.painted, true);
+            }
+        }
+        any && same == *from
+    }
     fn shown(&self, picture: u32) -> Option<&Shown> {
         let p = self.painted.get(&(picture & !(SURFACE | NORMAL)))?;
         match picture & (SURFACE | NORMAL) {
@@ -267,39 +291,56 @@ impl Paintings {
         doc.sheets().iter().filter_map(|s| Some((s.id, self.painted.get(&s.id)?.skin()))).collect()
     }
 
-    pub fn save(&self, doc: &Doc, out: &mut Entries) {
-        let mut old = self.files.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut new = Files::default();
+    /// The files of every sheet. The pictures that are not packed yet are only copied here, as the rest is slow.
+    pub fn save(&self, doc: &Doc) -> LaterEntries {
+        let mut used = HashSet::new();
+        let mut sheets = vec![];
         for sheet in doc.sheets() {
             let Some(p) = self.painted.get(&sheet.id) else { continue };
-            let folder = folder(sheet.id);
-            let made = p.painting.save(&mut |b| {
-                let key = (b.px.as_ptr() as usize, b.px.len(), b.version);
-                let file = old.remove(&key).map_or_else(|| png_of(b), Ok)?;
-                new.insert(key, file.clone());
-                Ok(file)
-            });
-            match made {
-                Ok(files) => files.into_iter().for_each(|(name, bytes)| _ = out.bytes(&format!("{folder}{name}"), bytes)),
+            let [w, h] = sheet.size;
+            let mut picture = |key: Key, px: &dyn Fn() -> Arc<Vec<u8>>| {
+                used.insert(key);
+                let made = packed::lock(&self.files).get(&key).cloned();
+                made.map_or_else(|| Picture::Pixels { key, w, h, px: px() }, Picture::Packed)
+            };
+            let flat = picture(p.painting.flat_key(), &|| Arc::new(p.painting.flat()));
+            let normal = p.normal.as_ref().map(|(key, px)| picture(*key, &|| px.clone()));
+            let layers = p.painting.save(flat, &mut |b| Ok(picture(packed::key(b), &|| Arc::new(crate::util::bytes::copied(&b.px)))));
+            match layers {
+                Ok(mut files) => {
+                    files.extend(normal.map(|n| (NORMAL_FILE.to_string(), n)));
+                    sheets.push((folder(sheet.id), sheet.name.clone(), files));
+                }
                 Err(why) => crate::project::entries::failed(&sheet.name, &why),
             }
-            if let Some(normal) = &p.normal {
-                out.png(&format!("{folder}normal.png"), sheet.size[0], sheet.size[1], normal);
-            }
         }
-        *old = new;
+        packed::lock(&self.files).retain(|key, _| used.contains(key));
+        let made = self.files.clone();
+        Box::new(move || {
+            let mut out = Entries::new();
+            for (folder, sheet, files) in sheets {
+                for (name, picture) in files {
+                    match picture.pack(&made) {
+                        Ok(file) => _ = out.bytes(&format!("{folder}{name}"), file.to_vec()),
+                        Err(why) => crate::project::entries::failed(&sheet, &why),
+                    }
+                }
+            }
+            out.into_vec()
+        })
     }
     pub fn load(doc: &Doc, from: &Loaded) -> Paintings {
         let mut out = Paintings::default();
         for sheet in doc.sheets() {
             let folder = folder(sheet.id);
             let name = |file: &str| format!("{folder}{file}");
-            let Some(painting) = Painting::load(|file| from.bytes(&name(file))) else {
+            let read = Painting::load(|file| from.bytes(&name(file)));
+            let Some(painting) = read.filter(|p| p.size() == (sheet.size[0] as i32, sheet.size[1] as i32)) else {
                 // It comes back empty.
                 crate::project::note_damage(name(""));
                 continue;
             };
-            let normal = Some(name("normal.png")).filter(|n| from.has(n)).and_then(|n| from.picture(&n));
+            let normal = Some(name(NORMAL_FILE)).filter(|n| from.has(n)).and_then(|n| from.picture(&n));
             let normal = normal.filter(|(w, h, _)| (*w as i32, *h as i32) == painting.size());
             out.painted.insert(sheet.id, Painted::new(sheet.id, painting, normal.map(|(.., px)| Arc::new(px))));
         }

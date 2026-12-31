@@ -207,11 +207,7 @@ impl Paint {
                 let on_mask = k == active && d.stack.editing_mask();
                 let uid = d.stack.list[k].uid;
                 let picture = (&d.stack, &d.buf);
-                let preview = if d.stack.list[k].folder || d.stack.list[k].correction.is_some() {
-                    None
-                } else {
-                    self.layer_list.layer_thumbs.layer(&ctx, d.id, picture, k, THUMB)
-                };
+                let preview = self.layer_list.layer_thumbs.layer(&ctx, d.id, picture, k, THUMB);
                 let mask_preview = self.layer_list.layer_thumbs.mask(&ctx, d.id, picture, k, THUMB);
                 let facts = RowFacts::of(d, k, &targets(&marks, uid), on_mask);
                 let marked = self.layer_list.layer_marks.contains(&uid);
