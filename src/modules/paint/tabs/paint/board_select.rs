@@ -115,7 +115,8 @@ impl Paint {
             return;
         }
         let held = self.board.sel.nodes.set.iter().copied().chain(self.board.sel.canvases.iter().map(|c| c | CANVAS)).collect();
-        self.take_hold(held);
+        self.take_hold(held, false);
+        self.shift_homes(by);
         let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
         self.move_nodes(&nodes, by);
         for id in self.board.sel.canvases.clone() {
@@ -220,7 +221,7 @@ impl Paint {
         for n in self.joined.links.nodes.iter().filter(picked) {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
-        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.members.iter().all(|m| self.board.sel.nodes.set.contains(m));
+        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.things().all(|m| self.board.sel.nodes.set.contains(&m));
         let groups = &self.joined.links.groups;
         let shown = groups.iter().enumerate().filter(|(k, _)| !crate::ui::nodekit::hidden(groups, *k)).map(|(_, g)| g);
         for r in shown.filter(whole).filter_map(|g| self.box_rect(g)) {
