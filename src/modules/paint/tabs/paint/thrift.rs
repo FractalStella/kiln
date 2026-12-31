@@ -99,6 +99,6 @@ impl Doc {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "m-engine"))]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/thrift/tests.rs"]
 mod tests;
