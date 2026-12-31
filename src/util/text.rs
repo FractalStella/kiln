@@ -205,6 +205,27 @@ pub fn numbered_name(base: &str, gap: &str, taken: impl Fn(&str) -> bool) -> Str
     free_name(1, |n| if n == 1 { base.to_string() } else { format!("{base}{gap}{n}") }, taken)
 }
 
+/// `name` without the number it ends in, that number, its digits and what stands before it: "page_07" is "page", 7, 2
+/// and "_". A number that nothing sets apart ("32x32") is part of the name.
+fn numbered(name: &str) -> Option<(&str, usize, usize, &str)> {
+    let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &name[stem.len()..];
+    let base = stem.strip_suffix([' ', '_', '-']).filter(|b| !b.is_empty())?;
+    Some((base, digits.parse().ok()?, digits.len(), &stem[base.len()..]))
+}
+
+/// `name` without the number it ends in.
+pub fn unnumbered(name: &str) -> &str {
+    numbered(name).map_or(name, |(base, ..)| base)
+}
+
+/// The name for the next one after `name`, in the way it is numbered: "Sketch" gives "Sketch 2", "page_07" "page_08".
+pub fn next_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let gap = if name.contains('_') && !name.contains(' ') { "_" } else { " " };
+    let (base, last, width, gap) = numbered(name).unwrap_or((name, 1, 1, gap));
+    free_name(last.saturating_add(1), |n| format!("{base}{gap}{n:0width$}"), taken)
+}
+
 /// The names in a list typed with commas between them.
 pub fn names(typed: &str) -> Vec<String> {
     typed.split(',').map(str::trim).filter(|name| !name.is_empty()).map(String::from).collect()

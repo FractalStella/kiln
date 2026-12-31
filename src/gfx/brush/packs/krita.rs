@@ -28,6 +28,7 @@ fn basics() -> Vec<Make> {
             .spacing(5.0)
             .flow(22.0)
             .fades(0.0, 1.4)
+            .narrows()
             .note("A very wide, soft spray: pressure sets how strong"),
         round("Basic round", PAINT, 40.0, 100.0).note("Plain round marker that pressure does not change"),
         round("Basic opacity", PAINT, 40.0, 92.0).fades(0.0, 1.0).note("Press for a more solid stroke"),
