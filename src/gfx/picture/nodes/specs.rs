@@ -1,12 +1,13 @@
 //! What each kind of node is: its name, its dots and its settings. links.rs joins by the dots, nodes_ui.rs draws them, and
 //! `Job::run` works by the settings' order here, which saved boards count on too: new ones go at the end.
-use super::super::dots::{Carries, Gives, Takes, many, one};
+use super::super::dots::{Carries, Dot, Gives, Takes, many, one};
 use super::super::layers::MODES;
 use super::colours::INKS;
 use super::flats;
+use super::logic::{ASKS, RULES, SUMS, VARIATIONS};
 use super::{Kind, Node};
 use crate::theme::NodeUse;
-use Carries::{Colours, Frames, Mask, Picture};
+use Carries::{Colours, Frames, Mask, Number, Picture, Truth};
 
 /// A setting, as a control in the node. Its value is a number whatever it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -17,6 +18,11 @@ pub enum Set {
         most: f32,
         start: f32,
         unit: &'static str,
+    },
+    /// A number without ends, typed or dragged.
+    Number {
+        name: &'static str,
+        start: f32,
     },
     Choice {
         name: &'static str,
@@ -40,11 +46,30 @@ pub enum Set {
 impl Set {
     fn start(&self) -> f32 {
         match self {
-            Set::Amount { start, .. } => *start,
+            Set::Amount { start, .. } | Set::Number { start, .. } => *start,
             Set::Choice { start, .. } => *start as f32,
             Set::Tick { start, .. } => f32::from(u8::from(*start)),
             Set::Colour { start, .. } => packed(*start),
             Set::Words { .. } => 0.0,
+        }
+    }
+    pub fn name(&self) -> &'static str {
+        match self {
+            Set::Amount { name, .. }
+            | Set::Number { name, .. }
+            | Set::Choice { name, .. }
+            | Set::Tick { name, .. }
+            | Set::Colour { name, .. }
+            | Set::Words { name } => name,
+        }
+    }
+    /// What a wire must bring to set it.
+    fn takes(&self) -> &'static [Carries] {
+        match self {
+            Set::Amount { .. } | Set::Number { .. } | Set::Choice { .. } => &[Number],
+            Set::Tick { .. } => &[Truth],
+            Set::Colour { .. } => &[Colours],
+            Set::Words { .. } => &[],
         }
     }
 }
@@ -85,6 +110,7 @@ impl Node {
             Kind::Split => self.picked(0).max(wired),
             Kind::Slice => wired.max(1) + 1,
             Kind::Flats => wired.max(self.kept.len() + 1),
+            Kind::Variations => wired.max(self.variations().len() + 1),
             _ => all.len(),
         };
         &all[..shown.min(all.len())]
@@ -174,6 +200,20 @@ const PIECES: [Gives; PIECE_DOTS + 1] = [
     gives("Piece 15", Picture),
     gives("Piece 16", Picture),
 ];
+
+/// The number of the variation picked, then whether it is this one: a dot for each, called by its name (`Paint::dot_name`).
+const VARIATIONS_OUT: [Gives; VARIATIONS + 1] = {
+    let mut all = [gives("This variation", Truth); VARIATIONS + 1];
+    all[0] = gives("Which one", Number);
+    all
+};
+const NUMBER_OUT: &[Gives] = &[gives("Number", Number)];
+const TRUTH_OUT: &[Gives] = &[gives("Yes or no", Truth)];
+const YES: Set = tick("Yes", true);
+
+const fn count(name: &'static str, start: f32) -> Set {
+    Set::Number { name, start }
+}
 
 /// Every kind. offers.rs has the menu they are added from.
 pub static SPECS: &[Spec] = &[
@@ -574,7 +614,7 @@ pub static SPECS: &[Spec] = &[
             tick("1×", true),
             tick("2×", false),
             tick("4×", false),
-            tick("Each of the switched pictures", false),
+            tick("A file for each variation", false),
             Set::Words { name: "File name" },
         ],
     },
@@ -800,6 +840,138 @@ pub static SPECS: &[Spec] = &[
         gives: &[],
         sets: &[],
     },
+    Spec {
+        kind: Kind::Variations,
+        label: "Variations",
+        glyph: "variations",
+        used_for: NodeUse::Logic,
+        tip: "Names the variations of a design, such as Day and Night, and says which one shows. Wire it to Switch and If nodes, then change them all here",
+        wants: "Pick a variation",
+        takes: &[],
+        gives: &VARIATIONS_OUT,
+        sets: &[choice("The variation that shows", &[]), Set::Words { name: "Names, with commas between" }],
+    },
+    Spec {
+        kind: Kind::IfPicture,
+        label: "If, for pictures",
+        glyph: "fork",
+        used_for: NodeUse::Logic,
+        tip: "One picture when it is yes, another when it is no. With nothing at the other dot it gives a clear picture, so a part can be left out",
+        wants: "Join a picture",
+        takes: &[one("Then", &[Picture]), one("Otherwise", &[Picture])],
+        gives: PICTURE_OUT,
+        sets: &[YES],
+    },
+    Spec {
+        kind: Kind::IfMask,
+        label: "If, for masks",
+        glyph: "fork",
+        used_for: NodeUse::Logic,
+        tip: "One mask when it is yes, another when it is no. With nothing at the other dot it gives an empty mask",
+        wants: "Join a mask",
+        takes: &[one("Then", &[Mask]), one("Otherwise", &[Mask])],
+        gives: MASK_OUT,
+        sets: &[YES],
+    },
+    Spec {
+        kind: Kind::IfColour,
+        label: "If, for colours",
+        glyph: "fork",
+        used_for: NodeUse::Logic,
+        tip: "One colour when it is yes, another when it is no. Whole palettes can be wired in too",
+        wants: "Pick two colours",
+        takes: &[],
+        gives: &[gives("Palette", Colours)],
+        sets: &[YES, Set::Colour { name: "Then", start: [214, 74, 62] }, Set::Colour { name: "Otherwise", start: [70, 110, 200] }],
+    },
+    Spec {
+        kind: Kind::IfNumber,
+        label: "If, for numbers",
+        glyph: "fork",
+        used_for: NodeUse::Logic,
+        tip: "One number when it is yes, another when it is no",
+        wants: "Type two numbers",
+        takes: &[],
+        gives: NUMBER_OUT,
+        sets: &[YES, count("Then", 1.0), count("Otherwise", 0.0)],
+    },
+    Spec {
+        kind: Kind::YesNo,
+        label: "Yes or no",
+        glyph: "checkbox",
+        used_for: NodeUse::Logic,
+        tip: "One tick for many nodes: wire it to If nodes and to the ticks of others",
+        wants: "Tick it",
+        takes: &[],
+        gives: TRUTH_OUT,
+        sets: &[YES],
+    },
+    Spec {
+        kind: Kind::Logic,
+        label: "And, or, not",
+        glyph: "trigger",
+        used_for: NodeUse::Logic,
+        tip: "One yes or no from several: when all are yes, when any is, or when none is",
+        wants: "Join a yes or no",
+        takes: &[many("Yes or no", &[Truth])],
+        gives: TRUTH_OUT,
+        sets: &[choice("When it says yes", RULES)],
+    },
+    Spec {
+        kind: Kind::CompareNumbers,
+        label: "Compare numbers",
+        glyph: "condition",
+        used_for: NodeUse::Logic,
+        tip: "Whether a number is the same as another, more or less",
+        wants: "Type two numbers",
+        takes: &[],
+        gives: TRUTH_OUT,
+        sets: &[choice("What it asks", ASKS), count("A", 0.0), count("B", 0.0)],
+    },
+    Spec {
+        kind: Kind::Number,
+        label: "Number",
+        glyph: "variable",
+        used_for: NodeUse::Logic,
+        tip: "One number for many nodes: wire it to their sliders",
+        wants: "Type a number",
+        takes: &[],
+        gives: NUMBER_OUT,
+        sets: &[count("Number", 1.0)],
+    },
+    Spec {
+        kind: Kind::Maths,
+        label: "Maths",
+        glyph: "maths",
+        used_for: NodeUse::Logic,
+        tip: "Adds, multiplies, rounds and more. A and B can be typed or wired",
+        wants: "Type two numbers",
+        takes: &[],
+        gives: NUMBER_OUT,
+        sets: &[choice("What it works out", SUMS), count("A", 1.0), count("B", 1.0)],
+    },
+    Spec {
+        kind: Kind::Random,
+        label: "Random number",
+        glyph: "dice",
+        used_for: NodeUse::Logic,
+        tip: "A number by chance that stays the same until you change the seed",
+        wants: "Type two numbers",
+        takes: &[],
+        gives: NUMBER_OUT,
+        sets: &[count("From", 1.0), count("To", 10.0), amount("Seed", [1.0, 100.0], 1.0, ""), tick("Whole numbers", true)],
+    },
+    Spec {
+        kind: Kind::Measure,
+        label: "Measure picture",
+        glyph: "measure",
+        used_for: NodeUse::Logic,
+        tip: "The width and height of a picture, how light it is and how much of it is painted, as numbers for other nodes",
+        wants: "Join a picture",
+        takes: PICTURE_IN,
+        gives: &[gives("Width", Number), gives("Height", Number), gives("Light, %", Number), gives("Painted, %", Number)],
+        sets: &[],
+    },
 ];
 
 impl Kind {
@@ -821,6 +993,44 @@ impl Kind {
     /// The dots on the side a wire comes in, from the top.
     pub fn takes(self) -> &'static [Takes] {
         self.spec().takes
+    }
+    /// What a wire must bring to set setting `n`; empty for one that only its control sets.
+    pub fn set_takes(self, n: usize) -> &'static [Carries] {
+        let Some(set) = self.spec().sets.get(n) else { return &[] };
+        let fixed = match self {
+            // These are what the file is, or a value of their own.
+            Kind::File | Kind::Booklet | Kind::YesNo | Kind::Number => true,
+            // The board reads these without the wires: which colours are kept, and how many dots there are.
+            Kind::Palette | Kind::Split => true,
+            // The first setting is what the node is called.
+            _ => n == 0 && self.named_by_choice(),
+        };
+        if fixed { &[] } else { set.takes() }
+    }
+    /// Whether the dot of setting `n` shows without a wire. Those of other nodes come up while a wire that fits is pulled.
+    pub fn set_shows(self, n: usize) -> bool {
+        let choice = matches!(self.spec().sets.get(n), Some(Set::Choice { .. }));
+        !self.set_takes(n).is_empty() && (self == Kind::Switch || (self.spec().used_for == NodeUse::Logic && !choice))
+    }
+    /// What the dot `into` takes, and whether it takes many wires.
+    pub fn takes_at(self, into: Dot) -> (&'static [Carries], bool) {
+        match into.setting() {
+            Some(n) => (self.set_takes(n), false),
+            None => into.place().and_then(|p| self.takes().get(p)).map_or((&[], false), |t| (t.what, t.many)),
+        }
+    }
+    /// Every dot a wire can go into: what it takes, and whether it takes many. A wire that names none goes to the first that
+    /// fits, so the settings come last, and of them the choices: a number dropped on Maths is its A, not what it works out.
+    pub fn ways_in(self) -> impl Iterator<Item = (Dot, &'static [Carries], bool)> {
+        let mut order: Vec<usize> = (0..self.spec().sets.len()).collect();
+        order.sort_by_key(|n| matches!(self.spec().sets[*n], Set::Choice { .. }));
+        let sets = order.into_iter().map(move |n| (Dot::Set(n as u8), self.set_takes(n), false));
+        self.takes().iter().enumerate().map(|(n, t)| (t.dot(n), t.what, t.many)).chain(sets.filter(|s| !s.1.is_empty()))
+    }
+    /// Whether the menu of a wire that brings one of `passes` offers it: by a dot that is there to see.
+    pub fn is_for(self, passes: &[Carries]) -> bool {
+        let seen = |dot: Dot| dot.setting().is_none_or(|n| self.set_shows(n));
+        self.ways_in().any(|(dot, what, _)| seen(dot) && what.iter().any(|w| passes.contains(w)))
     }
     /// The dots on the side a wire goes out, from the top. A Layers node has those of its canvas's layers instead
     /// (`Paint::layer_dots`).

@@ -93,8 +93,8 @@ pub(super) fn rows(ui: &mut egui::Ui, wire: Option<(&[Carries], Way)>, own: &[(P
         let Some((passes, way)) = wire else { return true };
         if way.goes_out() {
             // What makes a picture of nothing takes no wire, and is here too: it would be looked for in vain.
-            let alone = o.kind().takes().is_empty() && passes.contains(&Carries::Picture);
-            alone || o.kind().takes().iter().any(|t| t.what.iter().any(|w| passes.contains(w)))
+            let alone = o.kind().takes().is_empty() && o.kind().gives().iter().any(|g| g.what == Carries::Picture);
+            (alone && passes.contains(&Carries::Picture)) || o.kind().is_for(passes)
         } else {
             o.kind().gives().iter().any(|g| passes.contains(&g.what))
         }

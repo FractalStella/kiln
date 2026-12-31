@@ -54,6 +54,8 @@ pub(super) struct Joined {
     pub(super) naming: bool,
     /// How high the settings of each node (node_form.rs), or a note's words (nodes_ui.rs), were when last drawn.
     pub(super) forms: HashMap<u32, f32>,
+    /// How far down its settings the middle of each setting of a node was, by the node and the setting's place.
+    pub(super) rows: HashMap<(u32, usize), f32>,
     /// The linked layers (wires.rs).
     pub(super) fed: super::wires::Fed,
     /// Files of the board on their way into a folder.
@@ -254,6 +256,11 @@ impl Paint {
         }
     }
 
+    /// What the wire in hand brings to the nodes other than `end`; nothing for one that is pulled from a dot it goes into.
+    pub(super) fn pulled_out(&self, end: End) -> &'static [Carries] {
+        self.joined.pull.as_ref().filter(|p| p.from.way.goes_out() && p.from.end != end).map_or(&[][..], |p| self.passes(p.from))
+    }
+
     /// What can go through a dot.
     fn passes(&self, held: Held) -> &'static [Carries] {
         match held.end {
@@ -269,11 +276,11 @@ impl Paint {
                 if held.dot.layer().is_some() {
                     return &[Carries::Picture];
                 }
-                let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(held.dot.place()) else { return &[] };
+                let Some(kind) = self.joined.links.node(id).map(|n| n.kind) else { return &[] };
                 if held.way.goes_out() {
-                    kind.gives().get(place).map_or(&[][..], |g| std::slice::from_ref(&g.what))
+                    held.dot.place().and_then(|p| kind.gives().get(p)).map_or(&[][..], |g| std::slice::from_ref(&g.what))
                 } else {
-                    kind.takes().get(place).map_or(&[][..], |t| t.what)
+                    kind.takes_at(held.dot).0
                 }
             }
         }
@@ -304,21 +311,22 @@ impl Paint {
             End::Canvas(_) => dot.filter(|d| d.layer().is_some() && passes.contains(&Carries::Picture)).unwrap_or(Dot::Main),
             End::Node(id) => {
                 let Some((kind, name)) = links.node(id).map(|n| (n.kind, n.label())) else { return Err("This node is gone".into()) };
-                let named = |n: usize| dot.is_none_or(|d| d == Dot::nth(n));
                 let found = if held.way.goes_out() {
-                    let taken = |n: usize| links.arrows.iter().any(|a| a.to == end && a.into == Dot::nth(n));
-                    let takes = kind.takes();
-                    let fit: Vec<usize> = (0..takes.len()).filter(|n| named(*n) && fits(takes[*n].what)).collect();
-                    fit.iter().find(|n| takes[**n].many || !taken(**n)).or(fit.first()).copied()
+                    let taken = |into: Dot| links.arrows.iter().any(|a| a.to == end && a.into == into);
+                    let fit: Vec<(Dot, bool)> = kind
+                        .ways_in()
+                        .filter(|(d, what, _)| dot.is_none_or(|n| n == *d) && fits(what))
+                        .map(|(d, _, many)| (d, many))
+                        .collect();
+                    fit.iter().find(|(d, many)| *many || !taken(*d)).or(fit.first()).map(|f| f.0)
                 } else {
-                    kind.gives().iter().enumerate().position(|(n, g)| named(n) && fits(&[g.what]))
+                    kind.gives().iter().enumerate().position(|(n, g)| dot.is_none_or(|d| d == Dot::nth(n)) && fits(&[g.what])).map(Dot::nth)
                 };
                 // The dots of layers are named, not counted.
                 let layer = dot.filter(|d| d.layer().is_some() && !held.way.goes_out() && passes.contains(&Carries::Picture));
                 match found {
                     _ if layer.is_some() => layer.unwrap_or_default(),
-                    Some(n) if held.way.goes_out() => kind.takes()[n].dot(n),
-                    Some(n) => Dot::nth(n),
+                    Some(found) => found,
                     None if passes.contains(&Carries::Page) => {
                         return Err("The pin says which page is next: pull the dot below it to a node".into());
                     }
@@ -838,6 +846,7 @@ impl Paint {
         let mut ids: Vec<u32> = links.nodes.iter().map(|n| n.id).collect();
         self.joined.nodes.keep(|id| ids.contains(&id));
         self.joined.forms.retain(|id, _| ids.contains(id));
+        self.joined.rows.retain(|(id, _), _| ids.contains(id));
         if !self.board.board_on {
             // Put away in the middle of a drag or a note, what was done so far is the step.
             // A palette's colour may still be dragged in the Palettes panel, which is one step too.
@@ -883,7 +892,7 @@ impl Paint {
 
 /// Why no dot of the node, of this kind and name, took the wire, and what would fit instead.
 fn no_fit((kind, name): (Kind, &str), goes_out: bool, passes: &[Carries]) -> String {
-    let takes: Vec<Carries> = kind.takes().iter().flat_map(|t| t.what.iter().copied()).collect();
+    let takes: Vec<Carries> = kind.ways_in().flat_map(|(_, what, _)| what.iter().copied()).collect();
     let gives: Vec<Carries> = kind.gives().iter().map(|g| g.what).collect();
     let fits = |of: &[Carries]| of.iter().any(|w| passes.contains(w));
     match goes_out {

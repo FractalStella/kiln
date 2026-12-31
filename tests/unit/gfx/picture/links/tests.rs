@@ -259,3 +259,27 @@ fn a_canvas_may_take_the_palette_made_from_it() {
     l.node_mut(node).unwrap().hold(super::super::slots::Slots::of(&[[1, 2, 3]]));
     assert!(l.refuses(&wire(End::Node(shades))).is_none());
 }
+
+#[test]
+fn a_wire_into_a_setting_brings_what_the_setting_takes_and_is_saved() {
+    let mut l = Links::default();
+    let [names, number, yes, switch, blend] =
+        [Kind::Variations, Kind::Number, Kind::YesNo, Kind::Switch, Kind::Blend].map(|k| l.add_node(k, [0, 0], 100));
+    let into = |from: u32, to: u32, n: u8| Arrow { into: Dot::Set(n), ..Arrow::new(End::Node(from), End::Node(to)) };
+    l.connect(End::Node(names), End::Node(switch)).unwrap();
+    assert_eq!(l.arrows, [into(names, switch, 0)], "it finds the setting by itself");
+    let maths = l.add_node(Kind::Maths, [0, 0], 100);
+    l.connect(End::Node(number), End::Node(maths)).unwrap();
+    assert_eq!(l.arrows.pop(), Some(into(number, maths, 1)), "A, not what it works out");
+    // A setting holds one wire.
+    l.join(into(number, switch, 0)).unwrap();
+    assert_eq!(l.arrows, [into(number, switch, 0)]);
+    l.join(into(number, blend, 1)).unwrap();
+    assert!(l.refuses(&into(yes, blend, 1)).is_some(), "an opacity is no yes or no");
+    assert!(l.refuses(&into(yes, number, 0)).is_some(), "a Number is set by hand");
+    let json = serde_json::to_string(&l).unwrap();
+    assert!(json.contains(r#""into":{"set":1}"#), "{json}");
+    let mut read: Links = serde_json::from_str(&json).unwrap();
+    read.tidy(|_| true);
+    assert_eq!(read.arrows, l.arrows);
+}

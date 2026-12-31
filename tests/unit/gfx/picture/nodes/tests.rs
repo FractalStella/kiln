@@ -158,11 +158,14 @@ fn every_kind_is_listed_once_with_dots_that_fit_it() {
     let all: Vec<Kind> = Kind::all().collect();
     for k in &all {
         assert_eq!((k.spec().kind, all.iter().filter(|o| *o == k).count()), (*k, 1), "{k:?}");
-        assert_eq!(
-            job(*k, vec![]).run().outs.iter().flatten().count(),
-            usize::from(matches!(k, Kind::Correction | Kind::Generate | Kind::Solid | Kind::Gradient | Kind::Pattern)),
-            "{k:?} needs its input"
-        );
+        let alone = match k {
+            // Which one, and one for each of the two it starts with.
+            Kind::Variations => 3,
+            Kind::Correction | Kind::Generate | Kind::Solid | Kind::Gradient | Kind::Pattern => 1,
+            Kind::IfColour | Kind::IfNumber | Kind::YesNo | Kind::CompareNumbers | Kind::Number | Kind::Maths | Kind::Random => 1,
+            _ => 0,
+        };
+        assert_eq!(job(*k, vec![]).run().outs.iter().flatten().count(), alone, "{k:?} needs its input");
     }
 }
 
