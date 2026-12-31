@@ -1413,6 +1413,8 @@ fn acted(ctx: &egui::Context) -> bool {
                     egui::Event::Key { pressed: true, .. }
                         | egui::Event::Text(_)
                         | egui::Event::Paste(_)
+                        | egui::Event::PasteImage(_)
+                        | egui::Event::Cut
                         | egui::Event::PointerButton { pressed: true, .. }
                 )
             })
