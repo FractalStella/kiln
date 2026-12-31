@@ -418,13 +418,19 @@ impl Paint {
                 });
                 crate::theme::kit::PropRow::new("Size").show(ui, |ui| {
                     crate::theme::kit::shown_value(ui, &format!("{} × {} px", d.buf.w, d.buf.h), false);
-                    resize = crate::theme::btn_icon(ui, "scale", "Resize…").on_hover_text("Resize every layer").clicked();
+                });
+                crate::theme::kit::PropRow::new("").show(ui, |ui| {
+                    let width = ui.available_width();
+                    resize = crate::theme::btn_icon_wide(ui, "scale", "Resize…", width).on_hover_text("Resize every layer").clicked();
                 });
                 crate::theme::section(ui, "Timelapse");
                 self.timelapse_record(ui, d.id);
                 self.timelapse_others(ui, d.id, cx);
             });
+            // Room for both columns' section bands, which reach INSET past their column.
+            ui.add_space(2.0 * crate::theme::size::INSET);
             ui.vertical(|ui| {
+                crate::theme::section(ui, "Replay");
                 self.timelapse_player(ui, d.id);
                 self.timelapse_exports(ui, d.id, cx);
             });
