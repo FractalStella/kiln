@@ -11,7 +11,7 @@ fn at(x: f32) -> Place {
 }
 /// The scene after a way through a .glb file.
 fn through(doc: &Doc) -> Doc {
-    let read = Imported::from_gltf(&doc.glb("x").unwrap(), None).unwrap();
+    let read = Imported::from_gltf(&doc.glb("x", &Default::default()).unwrap(), None).unwrap();
     assert_eq!(read.left_out, [] as [&str; 0]);
     read.doc
 }
@@ -178,7 +178,7 @@ fn what_is_taken_in_gets_numbers_and_names_of_its_own() {
     let own = other.add_material("Blue");
     other.add_mesh("Crate", Shape::Cube { size: 2.0 }.mesh(), vec![own, same], Some(folder), at(5.0));
 
-    let roots = here.take_in(other);
+    let roots = here.take_in(other).roots;
     assert_eq!(roots, [named(&here, "Things").id]);
     let new = named(&here, "Crate 2");
     assert_eq!((new.parent, new.place), (Some(roots[0]), at(5.0)));

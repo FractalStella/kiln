@@ -146,7 +146,7 @@ impl Paint {
         };
         for spot in spots {
             let c = self.to_screen(spot.0, spot.1);
-            handle_box(painter, c);
+            crate::ui::canvas2d::handle_box(painter, c);
         }
         for k in CORNERS {
             let t = x.turn_handle(k, TURN_OUT / self.view.zoom);

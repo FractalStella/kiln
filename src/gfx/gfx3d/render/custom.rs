@@ -628,7 +628,7 @@ impl Renderer {
 
     pub fn paint_begin(&mut self, t: &crate::modules::SharedTex) {
         let c = PaintCanvas::new(&self.g, t);
-        self.textures.insert(t.id, TexGpu { rev: t.rev, w: t.w, h: t.h, view: c.view.clone() });
+        self.textures.insert(t.id, TexGpu { rev: t.rev, w: t.w, h: t.h, view: c.view.clone(), painted: None });
         self.x.paint = Some(c);
         self.mats_valid = false;
     }

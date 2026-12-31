@@ -9,17 +9,11 @@ use super::lasso;
 use super::ops::Img;
 use super::warp::{self, Field, Liq, MESH_LEN};
 use super::{Doc, Paint, Tool};
-use eframe::egui::{self, Pos2, vec2};
+use eframe::egui::{self, Pos2};
 use std::rc::Rc;
 
 /// The eight handles: which side each one pulls, as (x, y) in -1, 0 or 1.
 pub(super) const HANDLES: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
-/// A square handle of a box on the canvas (Transform, Crop), centred on `c`.
-pub(super) fn handle_box(painter: &egui::Painter, c: Pos2) {
-    let r = egui::Rect::from_center_size(c, vec2(14.0, 14.0));
-    painter.rect_filled(r, 2.0, crate::theme::TEXT);
-    painter.rect_stroke(r, 2.0, egui::Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
-}
 const CORNERS: [(i32, i32); 4] = [(-1, -1), (1, -1), (1, 1), (-1, 1)];
 /// The four sides as the pair of corners each joins (top, right, bottom, left).
 const EDGES: [(usize, usize); 4] = [(0, 1), (1, 2), (2, 3), (3, 0)];

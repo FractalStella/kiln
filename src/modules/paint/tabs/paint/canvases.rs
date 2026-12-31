@@ -71,10 +71,10 @@ impl Paint {
         }
     }
     /// `Stack::save` with each picture's PNG kept from the last save while its pixels have not changed (B9).
-    pub(super) fn save_stack(pngs: &packing::Pngs, stack: &layers::Stack, live: &PixBuf) -> Result<Option<Arc<layers::Kept>>, String> {
-        let mut pngs = packing::lock(pngs);
+    pub(super) fn save_stack(pngs: &packed::Pngs, stack: &layers::Stack, live: &PixBuf) -> Result<Option<Arc<layers::Kept>>, String> {
+        let mut pngs = packed::lock(pngs);
         let made = stack.save_with(live, &mut |b| {
-            let key = packing::key(b);
+            let key = packed::key(b);
             if let Some(p) = pngs.get(&key) {
                 return Ok(p.to_vec());
             }

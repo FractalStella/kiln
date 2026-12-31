@@ -134,3 +134,24 @@ fn a_step_on_the_layers_changes_every_map_and_a_stroke_only_its_own() {
     assert_eq!(ask(&mut p), [Some(whole); 3]);
     assert_eq!(rough(&mut p), [90, 90, 90, 255], "a deleted layer comes back with its maps");
 }
+
+#[test]
+fn a_copied_layer_has_the_maps_of_its_own() {
+    let mut p = painting();
+    stroke(&mut p, None, Some(80));
+    let from = p.stack.list[p.stack.active].uid;
+    p.duplicate();
+    let to = p.stack.list[p.stack.active].uid;
+    assert_ne!(from, to);
+    assert_eq!(p.maps_of(to), [Map::Rough]);
+    stroke(&mut p, None, Some(200));
+    let first = |uid: u32| p.pictures().find(|(_, u, _)| *u == uid).map(|(.., b)| b.get(0, 0)[0]);
+    assert_eq!((first(from), first(to)), (Some(80), Some(200)));
+}
+#[test]
+fn a_layer_with_maps_does_not_merge() {
+    let mut p = painting();
+    assert_eq!(p.merge_why_not(), None);
+    stroke(&mut p, None, Some(80));
+    assert!(p.merge_why_not().is_some());
+}

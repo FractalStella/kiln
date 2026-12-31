@@ -10,7 +10,7 @@ static TABLE: &[(&str, &[&KeyList])] = &[
     ("paint", &[&super::paint::tabs::paint::actions::KEYS, &super::paint::tabs::paint::actions::BOOKLET_KEYS]),
     ("rig2d", &[&super::rig::key_lists::RIG]),
     ("model", &[&scene::MODEL, &scene::UV, &scene::ANIMATE]),
-    ("modelling", &[&modelling::BOTH, &modelling::OBJECT, &modelling::EDIT, &modelling::UV]),
+    ("modelling", &[&modelling::BOTH, &modelling::OBJECT, &modelling::EDIT, &modelling::UV, &modelling::TEXTURE]),
     ("level", &[&scene::LEVEL]),
     ("dialogue", &[&super::story::key_lists::STORY]),
     ("font", &[&super::fonts::key_lists::FONTS]),

@@ -516,6 +516,35 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             l((5.0, 2.5), (5.0, 7.0), thin);
             l((5.0, 7.0), (-5.0, 2.5), thin);
         }
+        "smudge" => {
+            // A finger drag: a solid blob pulling a fading smear behind it (QA-0142).
+            p.circle_filled(pt(3.5, 0.0), 3.4, col);
+            for (k, y) in [-3.5, 0.0, 3.5].into_iter().enumerate() {
+                l((-6.5, y), (1.0, y), Stroke::new(1.8, col.gamma_multiply(0.7 - k as f32 * 0.2)));
+            }
+        }
+        "droplet" => {
+            // A water drop (QA-0142).
+            let mut pts = vec![pt(0.0, -6.5)];
+            let (from, to) = (58.0_f32.to_radians(), 302.0_f32.to_radians());
+            for i in 0..=16 {
+                let a = from + (to - from) * i as f32 / 16.0;
+                pts.push(pt(a.sin() * 4.6, 2.0 - a.cos() * 4.6));
+            }
+            p.add(Shape::convex_polygon(pts, col.gamma_multiply(0.45), Stroke::new(1.6, col)));
+        }
+        "stamp" => {
+            // A rubber stamp: knob, neck and a broad base over the ink line (QA-0188).
+            p.circle_filled(pt(0.0, -5.0), 2.6, col);
+            l((0.0, -3.0), (0.0, 0.5), Stroke::new(2.4, col));
+            p.rect_filled(Rect::from_center_size(pt(0.0, 2.5), vec2(12.0, 4.0)), 1.0, col);
+            l((-6.0, 6.5), (6.0, 6.5), Stroke::new(1.4, col.gamma_multiply(0.6)));
+        }
+        "line" => {
+            l((-6.0, 6.0), (6.0, -6.0), Stroke::new(1.6, col));
+            p.circle_filled(pt(-6.0, 6.0), 1.8, col);
+            p.circle_filled(pt(6.0, -6.0), 1.8, col);
+        }
         "eyedropper" => {
             // Bulb, collar, glass tube and a drop at the tip (QA-0142).
             l((4.0, -4.0), (6.0, -6.0), Stroke::new(3.6, col));
@@ -1163,6 +1192,13 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 soft,
                 st,
             ));
+        }
+        "ramp" => {
+            for i in 0..4 {
+                let strip = Rect::from_min_size(pt(-6.0 + i as f32 * 3.0, -6.0), pt(-3.0, 6.0) - pt(-6.0, -6.0));
+                p.rect_filled(strip, 0.0, col.gamma_multiply(1.0 - i as f32 * 0.28));
+            }
+            p.rect_stroke(Rect::from_min_max(pt(-6.0, -6.0), pt(6.0, 6.0)), 0.0, thin, StrokeKind::Middle);
         }
         "blend" => {
             p.circle_filled(pt(-2.5, 0.0), 4.8, a(col, 110));
