@@ -117,7 +117,17 @@ impl Shell {
     }
 
     /// `collect_for`, with what the tabs leave for later in `later`, each with what goes before its names.
-    pub(super) fn collect_with(&mut self, scope: &[usize], mut later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+    pub(super) fn collect_with(&mut self, scope: &[usize], later: Option<&mut Vec<Later>>) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        self.collect_held(scope, scope, later)
+    }
+
+    /// `collect_with`, with the shared textures of `held_by`'s tabs: an autosave's one list also covers module copies.
+    fn collect_held(
+        &mut self,
+        scope: &[usize],
+        held_by: &[usize],
+        mut later: Option<&mut Vec<Later>>,
+    ) -> (Vec<(String, Vec<u8>)>, PendingPng) {
         self.unsavable.clear();
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
         for &i in scope {
@@ -138,7 +148,7 @@ impl Shell {
                 Err(_) => self.unsavable.push(tab_title(tab.id()).to_string()),
             }
         }
-        let held = self.file_textures(scope);
+        let held = self.file_textures(held_by);
         let meta: Vec<serde_json::Value> =
             held.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags})).collect();
         entries.push((
@@ -348,7 +358,9 @@ impl Shell {
         copies.sort_by_key(|c| c.0);
         let (mut extra, mut failed): (Vec<(String, Vec<u8>)>, Vec<String>) = (vec![], vec![]);
         let mut later = vec![];
+        let mut held_by: Vec<usize> = (0..n_tabs()).filter(|i| !self.tabs[*i].placeholder()).collect();
         for (id, idx) in copies {
+            held_by.extend(&idx);
             let prefixes: Vec<String> = idx.iter().map(|i| format!("{}/", self.tabs[*i].id())).collect();
             let mut left = vec![];
             let (more, _) = self.collect_with(&idx, Some(&mut left));
@@ -361,7 +373,7 @@ impl Shell {
             );
         }
         let main: Vec<usize> = (0..n_tabs()).filter(|i| !self.tabs[*i].placeholder()).collect();
-        let (mut entries, textures) = self.collect_with(&main, Some(&mut later));
+        let (mut entries, textures) = self.collect_held(&main, &held_by, Some(&mut later));
         self.unsavable.append(&mut failed);
         entries.append(&mut extra);
         entries.push((AUTOSAVE_PROJECT.into(), self.autosave_project()));

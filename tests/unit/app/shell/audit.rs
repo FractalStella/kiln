@@ -586,6 +586,26 @@ fn opening_a_second_file_keeps_its_own_pictures() {
     let _ = std::fs::remove_dir_all(dir);
 }
 #[test]
+fn an_autosave_keeps_the_canvases_of_a_second_paint() {
+    let (ctx, _rs, mut app, mut frame) = setup();
+    let paint = suite::module("paint").unwrap();
+    let input =
+        egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), ..Default::default() };
+    app.switch_to(Some(paint));
+    for (colour, name) in [(40u8, "grass"), (200, "stone")] {
+        if name == "stone" {
+            app.new_instance(paint);
+        }
+        let id = app.shared.add_texture(name, 4, 4, vec![colour; 64]);
+        app.shared.request_focus(id);
+        for _ in 0..3 {
+            let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| app.ui(ui, &mut frame));
+        }
+    }
+    let (_, pictures, _) = app.autosave_entries();
+    assert_eq!(pictures.len(), 2, "a canvas is missing from the autosave");
+}
+#[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn command_search_opens_in_any_window_size() {
     let (ctx, _rs, mut app, mut frame) = setup();
