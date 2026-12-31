@@ -36,6 +36,14 @@ pub fn done<T>(slot: &mut Option<Pending<T>>) -> Option<Option<T>> {
     Some(got)
 }
 
+/// `write` for a value kept as JSON. `failed` gets what went wrong, in words.
+pub fn write_json(path: PathBuf, value: &impl serde::Serialize, failed: impl FnOnce(String) + Send + 'static) {
+    match serde_json::to_vec_pretty(value) {
+        Ok(bytes) => write(path, bytes, move |e| failed(e.to_string())),
+        Err(e) => failed(e.to_string()),
+    }
+}
+
 /// Runs `work` with its parallel parts (rayon) on threads of their own, and waits for it: call it on a worker thread.
 /// The window's thread shares rayon's usual threads. While other work fills those, a brush stroke queues behind it.
 pub fn aside<T: Send>(work: impl FnOnce() -> T + Send) -> T {

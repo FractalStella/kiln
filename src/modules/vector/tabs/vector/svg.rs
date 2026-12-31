@@ -5,8 +5,7 @@ fn colour(c: [u8; 4]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 fn n(x: f32) -> String {
-    let s = format!("{x:.2}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+    crate::util::text::short_number(x, 2)
 }
 use crate::util::text::xml_attr as escape;
 

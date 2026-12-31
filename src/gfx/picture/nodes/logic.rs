@@ -60,9 +60,7 @@ fn near(a: f32, b: f32) -> bool {
 
 /// A number as a node shows it.
 fn said(v: f32) -> String {
-    let text = format!("{v:.3}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" { "0".into() } else { text.into() }
+    crate::util::text::short_number(v, 3)
 }
 
 fn number(v: f32) -> Value {
@@ -199,7 +197,7 @@ fn measure(p: &Pic) -> Worked {
     let pixels = (small.d.len() / 4).max(1) as f64;
     let light = if cover > 0.0 { light / cover * 100.0 } else { 0.0 };
     let all = [p.w as f32, p.h as f32, light as f32, (cover / pixels * 100.0) as f32];
-    let [w, h, light, cover] = all.map(|v| said((v * 10.0).round() / 10.0));
+    let [w, h, light, cover] = all.map(|v| crate::util::text::short_number((v * 10.0).round() / 10.0, 1));
     let facts = vec![format!("{w} × {h} pixels"), format!("{light}% light"), format!("{cover}% painted")];
     Worked { made: Some(Made::Facts(facts)), outs: all.map(|v| Some(number(v))).to_vec(), ..Worked::default() }
 }

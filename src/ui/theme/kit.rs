@@ -25,8 +25,8 @@ pub use row::{
 };
 pub(super) use section::fold_arrow;
 pub use section::{
-    Fold, FoldResponse, MENU_SECTION_MAX_W, SECTION_ROW, disclosure, fold, group, group_frame, item_card, section, section_card,
-    section_card_fold, section_row, section_title,
+    Fold, FoldResponse, MENU_SECTION_MAX_W, SECTION_ROW, disclosure, fold, group, group_frame, heading_end, item_card, section,
+    section_card, section_card_fold, section_row, section_title,
 };
 
 /// Every control's response passes here once it is drawn: the seam for behaviour all controls share. Feature usage

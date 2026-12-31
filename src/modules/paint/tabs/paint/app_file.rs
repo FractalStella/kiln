@@ -14,9 +14,5 @@ pub fn load<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
 pub fn save<T: serde::Serialize>(name: &str, value: &T, what: &str) {
     let Some(path) = path(name) else { return };
     let told = format!("Could not save {what}");
-    let warn = move |e: &dyn std::fmt::Display| crate::modules::notify(crate::modules::Level::Warn, format!("{told}: {e}"));
-    match serde_json::to_vec_pretty(value) {
-        Ok(bytes) => crate::ui::background::write(path, bytes, move |e| warn(&e)),
-        Err(e) => warn(&e),
-    }
+    crate::ui::background::write_json(path, value, move |e| crate::modules::notify(crate::modules::Level::Warn, format!("{told}: {e}")));
 }

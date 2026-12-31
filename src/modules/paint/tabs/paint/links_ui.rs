@@ -408,7 +408,7 @@ impl Paint {
         let chain = self.joined.links.chain(id);
         let picked = if self.board.sel.canvases.contains(&id) { self.board.sel.len() } else { 1 };
         let words = if picked > 1 { format!("Group {picked} picked") } else { "Group canvas".to_string() };
-        if menu::item(ui, "group", &format!("{words}  {}", actions::keys(&actions::GROUP_NODES))).clicked() {
+        if menu::item(ui, "group", &actions::menu_label_as(&actions::GROUP_NODES, &words)).clicked() {
             self.take_canvas(id, false);
             self.board.sel.canvases.insert(id);
             self.group_picked();

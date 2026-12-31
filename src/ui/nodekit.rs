@@ -98,7 +98,9 @@ fn next_group(groups: &[NodeGroup], members: Vec<u32>, home: Option<[i32; 4]>) -
     let colours = crate::theme::GROUPS.len() as u8;
     let used = |c: u8| groups.iter().enumerate().any(|(i, g)| g.colour.unwrap_or(i as u8 % colours) == c);
     let colour = Some((0..colours).find(|c| !used(*c)).unwrap_or(groups.len() as u8 % colours));
-    NodeGroup { name: format!("Group {}", groups.len() + 1), members, collapsed: false, colour, home, shown: vec![] }
+    let taken = |name: &str| groups.iter().any(|g| g.name == name);
+    let name = crate::util::text::free_name(groups.len() + 1, |n| format!("Group {n}"), taken);
+    NodeGroup { name, members, collapsed: false, colour, home, shown: vec![] }
 }
 
 /// A group with nothing in it yet, standing at `home`; its place in the list. `number` is one no group has had, so that
@@ -468,8 +470,14 @@ pub fn frame_rect(groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(&
     r.is_positive().then(|| Rect::from_min_max(r.min - vec2(side, 40.0 + 34.0 * levels) * scale, r.max + vec2(side, side) * scale))
 }
 
+/// How tall a group's title is, how big its dot is, and how far in the dot and the name stand, at scale 1.
+const TITLE_H: f32 = 28.0;
+pub const TITLE_DOT: f32 = 5.0;
+const TITLE_DOT_AT: f32 = 14.0;
+pub const TITLE_NAME_AT: f32 = 26.0;
+
 fn title_of(r: Rect, scale: f32) -> Rect {
-    Rect::from_min_size(r.min, vec2(r.width(), 28.0 * scale))
+    Rect::from_min_size(r.min, vec2(r.width(), TITLE_H * scale))
 }
 
 /// The part of a group's frame that moves and renames it, where `rect_of` says its nodes are.
@@ -496,9 +504,9 @@ const FILL: u8 = 24;
 pub fn draw_title(painter: &egui::Painter, groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>) {
     let Some(t) = frame_title(groups, k, scale, rect_of) else { return };
     let painter = painter.with_clip_rect(t.intersect(painter.clip_rect()));
-    painter.circle_filled(t.left_center() + vec2(14.0, 0.0) * scale, 5.0 * scale, colour_of(groups, k));
+    painter.circle_filled(t.left_center() + vec2(TITLE_DOT_AT, 0.0) * scale, TITLE_DOT * scale, colour_of(groups, k));
     painter.text(
-        t.left_center() + vec2(26.0 * scale, 0.0),
+        t.left_center() + vec2(TITLE_NAME_AT * scale, 0.0),
         Align2::LEFT_CENTER,
         &groups[k].name,
         FontId::proportional(crate::theme::text::BODY * scale),

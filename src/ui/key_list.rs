@@ -105,6 +105,11 @@ pub fn was_pressed(ctx: &Context, keys: &KeyboardShortcut) -> bool {
     ctx.input(|i| i.events.iter().any(|e| press(e).is_some_and(|(k, repeat)| !repeat && same(&k, keys))))
 }
 
+/// The key `wanted` went down this frame, whoever took it since.
+pub fn went_down(ctx: &Context, wanted: Key) -> bool {
+    ctx.input(|i| i.raw.events.iter().any(|e| press(e).is_some_and(|(k, _)| k.logical_key == wanted)))
+}
+
 /// The keys of a press, and whether the key was already down.
 fn press(event: &Event) -> Option<(KeyboardShortcut, bool)> {
     match event {

@@ -338,11 +338,11 @@ impl Paint {
             self.board.view_set = false;
         }
         ui.separator();
-        if crate::ui::menu::item(ui, "fit", &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
+        if crate::ui::menu::item(ui, "fit", &actions::menu_label_as(&actions::FIT, "Fit in view")).clicked() {
             self.view.fit_pending = true;
             ui.close();
         }
-        let flip = format!("Flip view   {}", actions::keys(&actions::FLIP));
+        let flip = actions::menu_label_as(&actions::FLIP, "Flip view");
         let mut flipped = self.view.flip_view;
         crate::ui::menu::check(ui, &mut flipped, &flip).on_hover_text(FLIP_TIP);
         if flipped != self.view.flip_view {
@@ -379,14 +379,14 @@ impl Paint {
             crate::ui::colour::button(ui, &mut self.opts.grid_colour);
         });
         crate::theme::section(ui, "Page guides");
-        crate::theme::kit::form_row(ui, "Bleed", "", |ui| {
-            ui.add(crate::theme::drag_value(&mut self.opts.bleed_mm).range(0.0..=50.0).speed(0.1).suffix(" mm"))
-                .on_hover_text("From the canvas's edge to where the paper is cut");
-        });
-        crate::theme::kit::form_row(ui, "Safe margin", "", |ui| {
-            ui.add(crate::theme::drag_value(&mut self.opts.margin_mm).range(0.0..=50.0).speed(0.1).suffix(" mm"))
-                .on_hover_text("From the cut to where words and faces are safe");
-        });
+        for (name, mm, tip) in [
+            ("Bleed", &mut self.opts.bleed_mm, "From the canvas's edge to where the paper is cut"),
+            ("Safe margin", &mut self.opts.margin_mm, "From the cut to where words and faces are safe"),
+        ] {
+            crate::theme::kit::form_row(ui, name, "", |ui| {
+                ui.add(crate::theme::drag_value(mm).range(0.0..=super::guides::MOST_MM).speed(0.1).suffix(" mm")).on_hover_text(tip);
+            });
+        }
         crate::theme::section(ui, "Pen pressure");
         crate::theme::kit::switch(ui, &mut self.pen.pen_pressure, "Pressure", "")
             .on_hover_text("Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)");

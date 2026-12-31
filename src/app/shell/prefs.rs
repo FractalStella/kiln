@@ -52,10 +52,7 @@ impl Prefs {
                 notify(Level::Warn, format!("Could not save preferences: {e}"));
             }
         };
-        match serde_json::to_vec_pretty(self) {
-            Ok(bytes) => crate::ui::background::write(dir.join(PREFS), bytes, move |e| failed(e.to_string())),
-            Err(e) => failed(e.to_string()),
-        }
+        crate::ui::background::write_json(dir.join(PREFS), self, failed);
     }
 
     pub(super) fn add_recent(&mut self, module: &str, p: &Path) {

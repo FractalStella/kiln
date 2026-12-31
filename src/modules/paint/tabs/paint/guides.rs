@@ -51,6 +51,11 @@ impl Guides {
     }
 }
 
+/// The widest bleed or safe margin that can be set, in millimetres.
+pub const MOST_MM: f32 = 50.0;
+/// How dark the bleed is shaded.
+const BLEED_SHADE: u8 = 70;
+
 /// Where the paper is cut and where the safe area ends on a canvas, each as [left, top, right, bottom] in pixels.
 /// None where the lines would meet: the canvas is too small for that much.
 pub fn page_lines(size: (f32, f32), dpi: u32, bleed_mm: f32, margin_mm: f32) -> [Option<[f32; 4]>; 2] {
@@ -102,21 +107,22 @@ impl Paint {
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
         let corners = |[l, t, r, b]: [f32; 4]| [tp(l, t), tp(r, t), tp(r, b), tp(l, b)];
         let [trim, safe] = self.page_lines_of(doc);
+        let line = EStroke::new(crate::theme::BORDER_WIDTH, crate::theme::INFO);
         if let Some(trim) = trim {
             let (out, cut) = (corners([0.0, 0.0, w, h]), corners(trim));
-            let shade = crate::theme::a(crate::theme::SHADOW, 70);
+            let shade = crate::theme::a(crate::theme::SHADOW, BLEED_SHADE);
             for i in 0..4 {
                 let j = (i + 1) % 4;
                 let strip = vec![out[i], out[j], cut[j], cut[i]];
                 painter.add(egui::Shape::convex_polygon(strip, shade, EStroke::NONE));
             }
-            painter.add(egui::Shape::closed_line(cut.to_vec(), EStroke::new(1.0, crate::theme::INFO)));
+            painter.add(egui::Shape::closed_line(cut.to_vec(), line));
         }
         if let Some(safe) = safe {
             let mut ring = corners(safe).to_vec();
             ring.push(ring[0]);
             let dash = crate::theme::size::GAP_S;
-            painter.extend(egui::Shape::dashed_line(&ring, EStroke::new(1.0, crate::theme::INFO), dash, dash));
+            painter.extend(egui::Shape::dashed_line(&ring, line, dash, dash));
         }
     }
 

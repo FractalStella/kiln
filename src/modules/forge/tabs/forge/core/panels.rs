@@ -265,13 +265,7 @@ pub(super) fn spin(
     } else if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
     }
-    let mut number = format!("{:.*}", decimals, value);
-    if number.contains('.') {
-        number = number.trim_end_matches('0').trim_end_matches('.').to_string();
-    }
-    if number == "-0" {
-        number = "0".into();
-    }
+    let number = crate::util::text::short_number(*value, decimals);
     let shown = format!("{number}{suffix}");
     // One right edge for every number, with or without a range bar (FG-15, docs/design.md "Slider").
     let at = pos2(rect.right() - 8.0, rect.center().y);
