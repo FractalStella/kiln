@@ -101,16 +101,21 @@ pub fn targets_bytes(w: u64, h: u64, depth: usize) -> u64 {
     w * h * (16 * (depth as u64 + 1) + 4)
 }
 
-/// The bytes a `GpuStack` takes to draw `stack`, whether it does now or not; 0 for one it does not draw.
+/// The bytes a `GpuStack` takes to draw `stack`, whether it does now or not; 0 for one it leaves to the CPU
+/// (but for a canvas bigger than a texture of this card may be, which only `sync` knows).
 pub fn needed_bytes(stack: &mut Stack, live: &mut PixBuf) -> u64 {
     if stack.simple() {
         return 0;
     }
     let Some(plan) = stack.draw_plan(live) else { return 0 };
     let (w, h) = (live.w.max(0) as u64, live.h.max(0) as u64);
+    let targets = targets_bytes(w, h, plan_depth(&plan));
+    if targets > TARGET_BUDGET {
+        return 0;
+    }
     let effects = stack.list.iter().filter(|l| l.effects.any()).count() as u64 * 4;
     let pictures: u64 = stack.picture_bufs(live).iter().map(|(_, picture, _)| if *picture == Picture::Mask { 1 } else { 4 }).sum();
-    w * h * (effects + pictures) + targets_bytes(w, h, plan_depth(&plan))
+    w * h * (effects + pictures) + targets
 }
 
 impl GpuStack {

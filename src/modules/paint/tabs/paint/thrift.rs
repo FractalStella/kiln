@@ -26,8 +26,8 @@ impl Paint {
         let Some(memory) = crate::platform::memory::total() else { return };
         self.fit_undo_in(memory / UNDO_PART);
     }
-    /// The current canvas keeps its steps as long as they fit half of `share`; of the others, the one holding the most
-    /// gives up its oldest first, so none loses nearly all of them.
+    /// The current canvas keeps its steps as long as they fit half of `share`; of the others, the layer holding
+    /// the most gives up its oldest first, so none loses nearly all of them.
     pub(super) fn fit_undo_in(&mut self, share: usize) {
         let cur = self.canvases.cur;
         let (mut mine, mut others) = (0, 0);
