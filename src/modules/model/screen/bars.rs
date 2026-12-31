@@ -142,11 +142,7 @@ impl Modelling {
         kit::segmented_icons(ui, &mut self.view.look, &looks);
         let tip = keys::BOTH.tip("X-ray: see and pick through the surface", "xray");
         theme::icon_toggle(ui, &mut self.view.options.xray, "opacity", &tip);
-        menu::pick(ui, "layers", named("Overlays"), false, "What the view shows besides the scene", |ui| {
-            menu::check(ui, &mut self.view.options.grid, "Grid");
-            menu::check(ui, &mut self.view.options.wire, "Edges of every mesh");
-            menu::check(ui, &mut self.view.options.helpers, "Empties");
-        });
+        self.overlays(ui, named("Overlays"));
         theme::enabled_group(ui, mode == Mode::Edit, "Soft falloff works in Edit mode", |ui| {
             let tip = keys::BOTH.tip("Soft falloff: points near the chosen ones go along", "soft");
             menu::pick(ui, "radial", named("Falloff"), self.set.soft, &tip, |ui| self.falloff_rows(ui));
@@ -164,6 +160,14 @@ impl Modelling {
         let tip = keys::BOTH.tip("Orientation: the axes that things move along", "orientation");
         let orient = if fold < NO_RIGHT_LABELS { self.set.orient.label() } else { "" };
         menu::pick(ui, "axes", orient, false, &tip, |ui| _ = self.orientation_rows(ui));
+    }
+
+    pub(super) fn overlays(&mut self, ui: &mut egui::Ui, name: &str) {
+        menu::pick(ui, "layers", name, false, "What the view shows besides the scene", |ui| {
+            menu::check(ui, &mut self.view.options.grid, "Grid");
+            menu::check(ui, &mut self.view.options.wire, "Edges of every mesh");
+            menu::check(ui, &mut self.view.options.helpers, "Empties");
+        });
     }
 
     /// The right end of the bar in the UV area.
@@ -209,10 +213,8 @@ impl Modelling {
             return;
         }
         if self.is_sculpting() {
-            // What the button for all brushes says makes it wider.
-            let content = (self.sculpt.does, "sculpt");
             theme::tool_strip(ui, "modelling_strip", |ui| {
-                theme::folding_bar(ui, "modelling_sculpt_strip", content, STRIP_HEIGHT, super::sculpt::FOLDS, |ui, end, fold| {
+                theme::folding_bar(ui, "modelling_sculpt_strip", (), STRIP_HEIGHT, super::sculpt::FOLDS, |ui, end, fold| {
                     if matches!(end, theme::End::Left) {
                         self.sculpt_tiles(ui, fold);
                     }

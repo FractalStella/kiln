@@ -295,14 +295,30 @@ impl Levels {
         }
         Ok(false)
     }
+    /// Why there can be no finer level than there is.
+    pub fn why_no_level(&self) -> Option<Refusal> {
+        if self.top >= MOST_LEVELS {
+            return Some("Six levels is the most");
+        }
+        let is_too_fine = self.faces(self.top + 1) > MOST_FACES;
+        is_too_fine.then_some("The next level would have over 400,000 faces: too many to sculpt smoothly")
+    }
+    /// Why no level can be dropped.
+    pub fn why_no_drop(&self) -> Option<Refusal> {
+        (self.level == self.top).then_some("There is no finer level than this one")
+    }
+    /// Why the simple mesh cannot take the form of the level that shows.
+    pub fn why_no_reshape(&self) -> Option<Refusal> {
+        if self.level == 0 {
+            return Some("Show a finer level first: the simple mesh takes its form");
+        }
+        (self.layers.len() > 1).then_some("Join the sculpt layers first: they stand on the form that would change")
+    }
     /// One finer level than there is. Gives the mesh that shows it.
     pub fn add_level(&mut self, mesh: &Mesh) -> Result<Mesh, Refusal> {
         self.take(mesh)?;
-        if self.top >= MOST_LEVELS {
-            return Err("Six levels is the most");
-        }
-        if self.faces(self.top + 1) > MOST_FACES {
-            return Err("The next level would have over 400,000 faces: too many to sculpt smoothly");
+        if let Some(why) = self.why_no_level() {
+            return Err(why);
         }
         self.top += 1;
         self.show(mesh, self.top)
@@ -330,8 +346,8 @@ impl Levels {
     /// which is the same.
     pub fn reshape_simpler(&mut self, mesh: &Mesh) -> Result<Mesh, Refusal> {
         self.take(mesh)?;
-        if self.layers.len() > 1 {
-            return Err("Join the sculpt layers first: they stand on the form that would change");
+        if let Some(why) = self.why_no_reshape() {
+            return Err(why);
         }
         let wanted: Vec<Mesh> = (0..=self.level).map(|k| self.build(k)).collect();
         let mut above = wanted[self.level].clone();

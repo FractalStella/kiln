@@ -482,7 +482,7 @@ pub(super) fn icon(id: &str) -> &'static str {
         "level_up" => "subdiv",
         "level_down" => "minus",
         "drop_levels" => "delete",
-        "reshape" => "fit",
+        "reshape" => "fit_shape",
         "remesh" => "grid",
         "bake_bumps" => "image",
         "filter_smooth" => "smooth",

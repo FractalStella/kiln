@@ -72,7 +72,9 @@ impl Modelling {
                 });
                 theme::enabled_group(ui, does.turns_round(), "This brush has one way to work", |ui| {
                     kit::prop_row(ui, "Direction", "Ctrl turns it round while you draw", |ui| {
-                        let ways = [(false, "Add", "Builds up"), (true, "Carve", "Takes away")];
+                        let does_paint = matches!(does, Does::Dab(Kind::Mask | Kind::FaceSet));
+                        let (adds, takes) = if does_paint { ("Paints", "Erases") } else { ("Builds up", "Takes away") };
+                        let ways = [(false, "Add", adds), (true, "Carve", takes)];
                         kit::segmented(ui, &mut feel.carves, &ways);
                     });
                 });
@@ -120,18 +122,20 @@ impl Modelling {
                 let (mut level, top) = (levels.level(), levels.top());
                 theme::enabled_group(ui, top > 0, "There is only the simple mesh: add a level", |ui| {
                     let help = "The one you sculpt: 0 is the simple mesh, each next one has four times the faces";
-                    kit::slider_row(ui, "Level", help, false, theme::slider(&mut level, 0..=top.max(1)));
+                    kit::slider_row(ui, "Level", help, false, theme::slider(&mut level, 0..=top.max(1)).suffix(format!(" of {top}")));
                 });
                 kit::prop_row(ui, "Faces", "At this level, and at the finest", |ui| {
                     ui.label(format!("{} of {}", levels.faces(levels.level()), levels.faces(top)));
                 });
                 ui.horizontal_wrapped(|ui| {
-                    for (id, tip) in [
-                        ("add_level", "Four times the faces, for finer detail"),
-                        ("drop_levels", "Those finer than the one that shows"),
-                        ("reshape", "Moves the simple mesh, which the game gets, to the form you sculpted"),
+                    for (id, tip, why) in [
+                        ("add_level", "Four times the faces, for finer detail", levels.why_no_level()),
+                        ("drop_levels", "Those finer than the one that shows", levels.why_no_drop()),
+                        ("reshape", "Moves the simple mesh, which the game gets, to the form you sculpted", levels.why_no_reshape()),
                     ] {
-                        if theme::btn(ui, keys::label(&keys::SCULPT, id)).on_hover_text(keys::SCULPT.tip(tip, id)).clicked() {
+                        let button = theme::btn_if(ui, why.is_none(), keys::label(&keys::SCULPT, id));
+                        let button = button.on_hover_text(keys::SCULPT.tip(tip, id));
+                        if button.on_disabled_hover_text(why.unwrap_or_default()).clicked() {
                             run = Some(id);
                         }
                     }

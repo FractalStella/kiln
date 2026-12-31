@@ -91,7 +91,7 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("rotate_left", &["rotate left", "rotate view left"]),
     ("scale", &["scale", "resize"]),
     ("fit", &["fit", "zoom to fit", "frame it", "frame the", "frame all", "frame selected", "focus in view"]),
-    ("fit_shape", &["fit to mesh", "fit to picture"]),
+    ("fit_shape", &["fit to mesh", "fit to picture", "fit the simple mesh"]),
     ("fit_area", &["fit visible area"]),
     ("fit_ratio", &["fit children"]),
     ("crop", &["crop", "trim"]),

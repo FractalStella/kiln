@@ -48,8 +48,8 @@ pub static SCULPT: KeyList = KeyList::new(
                 plain("sculpt_x", "Symmetry on X"),
                 plain("sculpt_y", "Symmetry on Y"),
                 plain("sculpt_z", "Symmetry on Z"),
-                mouse("sculpt_carve", "Carve instead of add, or the other way round", "Ctrl+drag"),
-                mouse("sculpt_even", "Smooth, with any brush", "Shift+drag"),
+                mouse("sculpt_carve", "Swap add and carve", "Ctrl+drag"),
+                mouse("sculpt_even", "Smooth", "Shift+drag"),
             ],
         ),
         (

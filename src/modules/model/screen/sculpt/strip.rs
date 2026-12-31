@@ -23,13 +23,16 @@ impl Modelling {
     /// The right end of the bar, laid out from its end.
     pub(in super::super) fn bar_sculpt(&mut self, ui: &mut egui::Ui, fold: usize) {
         let named = |label| if fold < NO_RIGHT_LABELS { label } else { "" };
+        let tips =
+            ["Plain clay, with the mask dark and the face sets in colours", "The materials in an even light", "As the game lights it"]
+                .map(|tip| keys::SCULPT.tip(tip, "look"));
         let looks = [
-            (Look::Solid, "cube", named("Solid"), "Plain clay, with the mask dark and the face sets in colours"),
-            (Look::Material, "swatches", named("Material"), "The materials in an even light"),
-            (Look::Lit, "light", named("Lit"), "As the game lights it"),
+            (Look::Solid, "cube", named("Solid"), tips[0].as_str()),
+            (Look::Material, "swatches", named("Material"), tips[1].as_str()),
+            (Look::Lit, "light", named("Lit"), tips[2].as_str()),
         ];
         kit::segmented_icons(ui, &mut self.view.look, &looks);
-        theme::icon_toggle(ui, &mut self.view.options.wire, "wire", "The edges over the surface");
+        self.overlays(ui, named("Overlays"));
         let around = self.sculpt.symmetry.around;
         let name = if around > 1 { format!("{around} around {}", AXES[self.sculpt.symmetry.axis.min(2)]) } else { "Around".to_owned() };
         let tip = "Repeats every stroke around an axis of the object, as for wheels and flowers";
@@ -38,9 +41,11 @@ impl Modelling {
             kit::prop_row(ui, "Times", "1 for no copies", |ui| {
                 ui.add(theme::drag_value(&mut symmetry.around).speed(0.1).range(1..=MOST_AROUND));
             });
-            for (axis, label) in AXES.into_iter().enumerate() {
-                menu::value(ui, &mut symmetry.axis, axis, &format!("Around {label}"));
-            }
+            theme::enabled_group(ui, symmetry.around > 1, "Set Times to 2 or more", |ui| {
+                for (axis, label) in AXES.into_iter().enumerate() {
+                    menu::value(ui, &mut symmetry.axis, axis, &format!("Around {label}"));
+                }
+            });
         });
         for (axis, id) in AXIS_IDS.into_iter().enumerate().rev() {
             let mut is_on = self.sculpt.symmetry.mirror[axis];
@@ -70,10 +75,10 @@ impl Modelling {
             }
         }
         ui.separator();
-        // The one in use shows, also when the strip has no tile for it.
+        // Lit up for a brush that has no tile. It always says the same, or the tiles would move when one is picked.
         let does = self.sculpt.does;
         let is_listed = !shows(&does) || !Does::GROUPS.iter().copied().flatten().any(|(d, ..)| *d == does);
-        let name = if is_listed { self.sculpt.does.label().to_owned() } else { format!("All {} brushes", Does::all().count()) };
+        let name = format!("All {} brushes", Does::all().count());
         menu::pick(ui, "search", &name, is_listed, &keys::SCULPT.tip("Every brush, to find by its name", "sculpt_brushes"), |ui| {
             self.find_brush(ui);
         });

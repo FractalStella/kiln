@@ -442,18 +442,10 @@ impl Modelling {
             "level_up" => self.show_level(true),
             "level_down" => self.show_level(false),
             "drop_levels" => self.change_levels(label, |levels, mesh| {
-                if levels.level() == levels.top() {
-                    return Err("There is no finer level than this one");
-                }
+                levels.why_no_drop().map_or(Ok(()), Err)?;
                 levels.drop_finer(mesh).map(|()| mesh.clone())
             }),
-            "reshape" => self.change_levels(label, |levels, mesh| {
-                if levels.level() == 0 {
-                    Err("Show a finer level first: the simple mesh takes its form")
-                } else {
-                    levels.reshape_simpler(mesh)
-                }
-            }),
+            "reshape" => self.change_levels(label, |levels, mesh| levels.reshape_simpler(mesh)),
             "add_sculpt_layer" => self.change_levels(label, |levels, mesh| {
                 let name = crate::util::text::free_name(
                     levels.layers().len(),
