@@ -141,7 +141,6 @@ impl Paint {
             cx.shared.set_texture_tags(id, tags);
         }
         if blank {
-            // As one from the New canvas window: it goes with its tab when nothing was drawn on it.
             if place.is_none() {
                 // No page of the canvas it was asked from, so it moves none: the board gives it a free place.
                 self.select_tex(id);

@@ -122,7 +122,8 @@ impl Paint {
             let rows: usize = parts.iter().map(|n| n.div_ceil(cells.cols)).sum();
             let deleted = self.canvases.trash.len();
             let headings = usize::from(parts[1] > 0) + usize::from(deleted > 0);
-            rows as f32 * (cells.cell.y + GAP) + headings as f32 * HEADING_H + deleted as f32 * (size::ROW_TALL + GAP)
+            // Deleted starts folded: its rows scroll into the list once it is unfolded.
+            rows as f32 * (cells.cell.y + GAP) + headings as f32 * HEADING_H
         };
         let height = *self.canvases.gallery.height.get_or_insert(tall.min(MAX_H));
         // No taller than the window has room for, or the menu around it would scroll too.
@@ -196,7 +197,9 @@ impl Paint {
         let thumb = self.canvases.thumbs.get(&s.id).map(|(_, thumb)| thumb);
         let renaming = self.canvases.gallery.rename.as_ref().is_some_and(|(id, _)| *id == s.id);
         let name = if renaming { "" } else { s.name.as_str() };
-        let at = list_view::picture_cell(ui.painter(), mode, r, look, thumb, name, &s.facts);
+        let cross = if mode == ListMode::Tiles { 0.0 } else { size::CONTROL };
+        let shown = r.with_max_x(r.right() - cross);
+        let at = list_view::picture_cell(ui.painter(), mode, shown, look, thumb, name, &s.facts);
         let recording = self.recording(s.id);
         if recording {
             theme::corner_badge(ui.painter(), at.picture, "record", theme::DANGER);

@@ -214,7 +214,7 @@ pub fn clip(frames: &[Arc<Vec<u8>>], w: u32, h: u32, short: bool) -> anyhow::Res
 }
 
 impl Paint {
-    /// Whether the canvas `id` is being recorded: its tab, board name tab, list row and the status bar mark it.
+    /// Whether the canvas `id` is being recorded: the canvas button, board name tab, list row and the status bar mark it.
     pub(super) fn recording(&self, id: u32) -> bool {
         self.lapse.timelapse.get(&id).is_some_and(|r| r.on)
     }

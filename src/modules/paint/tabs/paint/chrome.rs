@@ -340,7 +340,7 @@ impl Paint {
         if crate::ui::menu::check(ui, &mut self.opts.tile, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
             self.view.fit_pending = true;
         }
-        let tip = "Lay every open canvas out side by side as artboards, and draw in any of them";
+        let tip = "Lay every canvas out side by side as artboards, and draw in any of them";
         if crate::ui::menu::check(ui, &mut self.board.board_on, "Artboards").on_hover_text(tip).clicked() {
             self.view.fit_pending = true;
             self.board.view_set = false;

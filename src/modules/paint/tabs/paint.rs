@@ -354,7 +354,7 @@ struct Saved {
     wheel: crate::ui::colour::wheel::Shape,
     /// What each tool draws with (`ToolKit`); None in a state saved before it, read by `ToolKit::from_old_state`.
     kit: Option<tool_kit::ToolKit>,
-    /// The canvases with a tab, in order (QA-0121).
+    /// Every canvas, in the order they came (QA-0121).
     open: Vec<u32>,
     /// The file's canvases; None in a file saved before this was kept, whose pictures are all taken.
     canvases: Option<std::collections::BTreeSet<u32>>,
@@ -413,9 +413,9 @@ pub struct Paint {
     wanted_history: Option<bool>,
     gpu: Gpu,
     srgb_target: bool,
-    /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+    /// The canvases: their pictures, their order, reference images and what is being loaded or saved (canvases.rs, loading.rs).
     canvases: parts::Canvases,
-    /// Artboards: every open canvas side by side on one surface (board.rs).
+    /// Artboards: every canvas side by side on one surface (board.rs).
     board: parts::Board,
     /// What the board joins: booklets, arrows and nodes (links.rs, links_ui.rs).
     joined: links_ui::Joined,

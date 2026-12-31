@@ -425,7 +425,7 @@ impl Paint {
 /// The longest side of a canvas's small picture.
 const THUMB: usize = 84;
 
-/// The small picture of a canvas, for its tab and the list.
+/// The small picture of a canvas, for the canvas button and the list.
 pub(super) fn thumb_of(ctx: &egui::Context, id: u32, w: usize, h: usize, px: &[u8]) -> egui::TextureHandle {
     let (tw, th, px) = ops::thumb(w, h, px, THUMB);
     let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);

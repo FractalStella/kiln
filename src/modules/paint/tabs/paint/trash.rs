@@ -12,7 +12,7 @@ pub(super) const PUT_BACK: &str = "put_back_canvases";
 const KEPT_DAYS: i64 = 30;
 const DAY: i64 = 24 * 60 * 60;
 
-/// A canvas to take out of the project, and its place among the tabs when it had one.
+/// A canvas to take out of the project, and its place in the order when it had one.
 pub(super) struct Gone {
     pub(super) id: u32,
     pub(super) tab: Option<usize>,

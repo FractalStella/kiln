@@ -489,14 +489,10 @@ pub enum OpenAs {
     InPlace,
 }
 
-/// The tabs that can hold on to a shared texture by its number, in a material, a portrait or a node.
-const USES_TEXTURES: [&str; 9] = ["model", "level", "rig2d", "library", "dialogue", "nodes", "patterns", "shaders", "generate"];
-
 /// Draws a tab, with its keys: runs the actions whose keys were pressed this frame, so a key acts on the tab the user
 /// looks at, and hands the keys the user chose to the tab's own code (`ui::key_list`).
 pub fn show_tab(tab: &mut dyn Tab, ui: &mut egui::Ui, cx: &mut TabCtx) {
     let ctx = ui.ctx().clone();
-    if USES_TEXTURES.contains(&tab.id()) {}
     run_pressed_actions(tab, &ctx, cx);
     let swapped = crate::ui::key_list::swap_in(&ctx, tab.key_lists(&ctx));
     tab.ui(ui, cx);

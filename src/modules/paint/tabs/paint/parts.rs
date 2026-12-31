@@ -13,7 +13,7 @@ pub(super) struct Lapse {
     pub(super) timelapse_clear_armed: Option<u32>,
 }
 
-/// Artboards: every open canvas side by side on one surface (board.rs).
+/// Artboards: every canvas side by side on one surface (board.rs).
 pub(super) struct Board {
     pub(super) board_on: bool,
     pub(super) board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
@@ -220,7 +220,7 @@ pub(super) struct LayerList {
     pub(super) rename_backdrop: layer_panel::rename::Backdrop,
 }
 
-/// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
+/// The canvases: their pictures, their order, reference images and what is being loaded or saved (canvases.rs, loading.rs).
 pub(super) struct Canvases {
     /// Image > Duplicate canvas was picked: the menu cannot reach the project's canvases, so the next frame copies it.
     pub(super) copy_wanted: bool,

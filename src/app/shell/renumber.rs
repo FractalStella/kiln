@@ -8,7 +8,7 @@ fn json_of(bytes: &[u8]) -> Option<Value> {
     serde_json::from_slice(bytes).ok()
 }
 
-// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference, and to `modules::USES_TEXTURES`.
+// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference.
 fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) {
     let Some(list) = all.get("shared.json").and_then(|b| json_of(b)) else { return (vec![], 0) };
     let mut top: u32 = list["next_id"].as_u64().unwrap_or(0) as u32;
