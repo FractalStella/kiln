@@ -223,6 +223,19 @@ fn shots_paint_inside() {
     }
 }
 
+#[test]
+fn a_box_stands_where_its_canvases_are_however_far_off_its_nodes() {
+    with_folder(3, |h, ids| {
+        let paint = &mut h.state_mut().0;
+        let node = paint.joined.links.add_node(Kind::Blend, [-5000, 900], 256);
+        paint.joined.links.groups[0].members.push(node);
+        let g = paint.joined.links.groups[0].clone();
+        let canvases = ids[..2].iter().map(|id| paint.board_rect(*id).unwrap());
+        let round = canvases.reduce(|a, b| a.union(b)).unwrap();
+        assert_eq!(paint.box_board_rect(&g, &|_| None).unwrap().min, round.min);
+    });
+}
+
 /// A closed group with canvases in it, and the same group from the inside.
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]

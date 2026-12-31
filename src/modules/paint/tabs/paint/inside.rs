@@ -272,7 +272,7 @@ impl Paint {
     /// Where one is; the number of levels to go back to, when one of them was clicked.
     fn inside_bar(&self, ui: &mut egui::Ui) -> Option<usize> {
         let mut back = None;
-        if theme::btn_icon(ui, "left", "Back").on_hover_text("Out of this group").clicked() {
+        if theme::btn_icon(ui, "left", "Back").on_hover_text("Back out of this group (Esc)").clicked() {
             back = Some(self.board.inside.len() - 1);
         }
         let names: Vec<&str> = std::iter::once("Artboards").chain(self.board.inside.iter().map(|l| l.group.name.as_str())).collect();

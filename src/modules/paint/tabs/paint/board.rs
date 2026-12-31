@@ -57,6 +57,8 @@ pub(super) struct OnScreen {
     pub(super) zoom: f32,
     pub(super) rot: f32,
     pub(super) flip: bool,
+    /// Whether the edge of a canvas on the board goes round it.
+    pub(super) edge: bool,
 }
 
 /// What a name tab says and how it looks.
@@ -370,7 +372,13 @@ impl Paint {
         self.draw_wires(painter);
         for (id, r) in self.board.board_rects.clone() {
             if Some(id) != self.canvases.cur && self.board_bounds(r).intersects(self.view.canvas_rect) {
-                let at = OnScreen { centre: self.board_centre(r), zoom: self.view.zoom, rot: self.view.rot, flip: self.view.flip_view };
+                let at = OnScreen {
+                    centre: self.board_centre(r),
+                    zoom: self.view.zoom,
+                    rot: self.view.rot,
+                    flip: self.view.flip_view,
+                    edge: true,
+                };
                 self.draw_canvas(painter, id, at, ppp);
             }
         }
@@ -391,6 +399,7 @@ impl Paint {
             | if self.opts.grid { canvas::F_GRID } else { 0 }
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
             | if at.flip { canvas::F_FLIP_X } else { 0 }
+            | if at.edge { 0 } else { canvas::F_NO_EDGE }
             | if premul { canvas::F_PREMUL } else { 0 };
         let u = U {
             canvas_origin: [s.min.x * ppp, s.min.y * ppp],

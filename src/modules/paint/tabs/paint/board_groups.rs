@@ -155,14 +155,16 @@ impl Paint {
         (dots.len() - out).max(out).max(usize::from(!holds_canvases(g))) as f32 * ROW
     }
 
-    /// Where a collapsed group's box is in board pixels: at the upper left of where its things are.
+    /// Where a collapsed group's box is in board pixels: at the upper left of its canvases, as a node of theirs may be
+    /// far off, or of its nodes when it holds no canvas.
     pub(super) fn box_board_rect(&self, g: &NodeGroup, held: &dyn Fn(u32) -> Option<ERect>) -> Option<ERect> {
         let nodes = self.joined.links.nodes.iter().filter(|n| g.members.contains(&n.id));
         // As wide as its canvases or nodes, so that its settings are as easy to use as theirs.
         let wide = nodes.filter(|n| n.kind != Kind::Note).map(|n| n.width as f32);
         let canvases = g.members.iter().filter(|m| *m & CANVAS != 0).filter_map(|m| self.board_rect(m & !CANVAS));
         let wide = wide.chain(canvases.map(|r| r.width())).reduce(f32::max).unwrap_or(BOX_WIDTH);
-        let at = g.things().filter_map(|m| Some(held(m).or_else(|| self.member_board_rect(m))?.min)).reduce(|a, b| a.min(b))?;
+        let marks = g.things().filter(|m| !holds_canvases(g) || m & CANVAS != 0);
+        let at = marks.filter_map(|m| Some(held(m).or_else(|| self.member_board_rect(m))?.min)).reduce(|a, b| a.min(b))?;
         let picture = self.box_picture(g).map(|p| p.1).or_else(|| self.box_inside(g));
         let picture = picture.map_or(0.0, |high| (WIDTH - PAD * 2.0) * high + PAD);
         let tall = BOX_HEAD + self.box_rows(g) + PAD + self.box_form_height(g) + picture;
@@ -380,7 +382,15 @@ impl Paint {
     fn put_beside(&mut self, g: &NodeGroup, held: &std::collections::BTreeSet<u32>) {
         let round = |ids: &mut dyn Iterator<Item = u32>| ids.filter_map(|m| self.member_board_rect(m)).reduce(|a, b| a.union(b));
         let (Some(there), Some(new)) = (round(&mut g.things()), round(&mut held.iter().copied())) else { return };
-        let by = pos2(there.right() + super::board::gap(new.width()), there.top()) - new.min;
+        let gap = super::board::gap(new.width());
+        if !holds_canvases(g) && held.iter().any(|m| m & CANVAS != 0) {
+            // The box will stand where its first canvas does, so that takes the place of its nodes and they go beside.
+            let by = there.min - new.min;
+            self.move_members(held, [by.x as i32, by.y as i32], None);
+            self.move_nodes(&g.things().collect::<Vec<_>>(), [(new.width() + gap) as i32, 0]);
+            return;
+        }
+        let by = pos2(there.right() + gap, there.top()) - new.min;
         self.move_members(held, [by.x as i32, by.y as i32], None);
     }
 
@@ -630,13 +640,20 @@ impl Paint {
             let centre = room.center() + (r.center() - all.center()) * zoom;
             let at = ERect::from_center_size(centre, r.size() * zoom);
             match thing {
-                Thing::Canvas(id) => self.draw_canvas(painter, id, OnScreen { centre, zoom, rot: 0.0, flip: false }, ppp),
+                Thing::Canvas(id) => self.draw_canvas(painter, id, OnScreen { centre, zoom, rot: 0.0, flip: false, edge: false }, ppp),
                 Thing::Node(id) => {
                     if let Some(n) = self.joined.links.node(id) {
                         node_frame(painter, at, unit(at), n.kind.spec().used_for.colour(), false);
                     }
                 }
-                Thing::Group(g) => node_frame(painter, at, unit(at), nodekit::colour_of(&self.joined.links.groups, g), false),
+                Thing::Group(g) => {
+                    let (k, groups) = (unit(at), &self.joined.links.groups);
+                    node_frame(painter, at, k, nodekit::colour_of(groups, g), false);
+                    let (head, font) = (title(at, k), egui::FontId::proportional(text::BODY * k));
+                    let start = head.left_center() + vec2(PAD * k, 0.0);
+                    let room = head.width() - PAD * 2.0 * k;
+                    theme::text_fit(painter, start, Align2::LEFT_CENTER, &groups[g].name, font, theme::TEXT, room, false);
+                }
             }
         }
     }
