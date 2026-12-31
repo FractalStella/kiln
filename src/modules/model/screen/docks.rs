@@ -1,5 +1,5 @@
 //! The panels beside the view: the scene as a tree, and the properties of what is selected.
-use super::Modelling;
+use super::{Area, Modelling};
 use crate::{
     gfx::gfx3d::mesh::{
         Mesh,
@@ -27,7 +27,7 @@ use crate::{
         dock::{
             PanelTab,
             host::{Content, Host},
-            tree::{Drop, Node, Side, Tree},
+            tree::{Axis, Drop, Node, Side, Tree},
         },
         menu,
         tree_list::{Part, Row},
@@ -40,12 +40,24 @@ use std::collections::{BTreeSet, HashSet};
 
 const SCENE: &str = "scene";
 const PROPERTIES: &str = "properties";
+const SHEETS: &str = "sheets";
+const LAYERS: &str = "layers";
+const BRUSH: &str = "brush";
 const PANELS: [(&str, PanelTab<'static>); 2] = [
-    (SCENE, PanelTab { glyph: "layers", name: "Scene", colour: theme::GROUP_2 }),
+    (SCENE, PanelTab { glyph: "cube", name: "Scene", colour: theme::GROUP_2 }),
     (PROPERTIES, PanelTab { glyph: "sliders", name: "Properties", colour: theme::GROUP_4 }),
 ];
 const HOST: Host<'static> =
     Host { module: super::keys::TAB, panels: &PANELS, column: size::DOCK_NARROW, row: size::DOCK_BOTTOM, fixed: 0.0 };
+/// The Texture area has panels of its own, and keeps where they were put.
+const PAINT_PANELS: [(&str, PanelTab<'static>); 5] = [
+    PANELS[0],
+    (SHEETS, PanelTab { glyph: "image", name: "Sheets", colour: theme::GROUP_3 }),
+    (LAYERS, PanelTab { glyph: "layers", name: "Layers", colour: theme::GROUP_6 }),
+    (BRUSH, PanelTab { glyph: "brush", name: "Brush", colour: theme::GROUP_5 }),
+    PANELS[1],
+];
+const PAINT_HOST: Host<'static> = Host { module: "modelling_texture", panels: &PAINT_PANELS, ..HOST };
 const RENAME: &str = "modelling_rename";
 /// What one point of a drag on a number is worth: metres and sizes, degrees, percent.
 const FINE_DRAG: f64 = 0.01;
@@ -58,15 +70,27 @@ fn default_tree() -> Tree {
     t.set_edge(Side::Right, Node::tabs(&[PROPERTIES]), size::DOCK_SIDE.default);
     t
 }
+fn paint_tree() -> Tree {
+    let mut t = Tree::default();
+    t.set_edge(Side::Left, Node::split(Axis::Column, vec![Node::tabs(&[SCENE]), Node::tabs(&[SHEETS])]), size::DOCK_NARROW.default);
+    let right = Node::split(Axis::Column, vec![Node::tabs(&[LAYERS, PROPERTIES]), Node::tabs(&[BRUSH])]);
+    t.set_edge(Side::Right, right, size::DOCK_SIDE.default);
+    t
+}
 /// Where a hidden panel comes back when the place it had is gone.
 fn home(_: &Tree, panel: &str) -> Drop {
-    Drop::Edge(if panel == SCENE { Side::Left } else { Side::Right })
+    Drop::Edge(if matches!(panel, SCENE | SHEETS) { Side::Left } else { Side::Right })
+}
+/// The panels of an area, and where they are at first.
+fn host(area: Area) -> (Host<'static>, fn() -> Tree) {
+    if area == Area::Texture { (PAINT_HOST, paint_tree) } else { (HOST, default_tree) }
 }
 /// The rows of a menu that shows and hides the panels.
-pub(super) fn show_rows(ui: &mut egui::Ui) {
-    HOST.show_rows(ui, default_tree, home, |_| "");
+pub(super) fn show_rows(ui: &mut egui::Ui, area: Area) {
+    let (host, tree) = host(area);
+    host.show_rows(ui, tree, home, |_| "");
     ui.separator();
-    HOST.reset_row(ui, default_tree);
+    host.reset_row(ui, tree);
 }
 
 /// How the scene list is looked at.
@@ -149,7 +173,13 @@ enum Ask {
 
 impl Content for Modelling {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
-        if panel == SCENE { self.scene_panel(ui) } else { self.properties(ui) }
+        match panel {
+            SCENE => self.scene_panel(ui),
+            SHEETS => self.sheets_panel(ui),
+            LAYERS => self.layers_panel(ui),
+            BRUSH => self.brush_panel(ui),
+            _ => self.properties(ui),
+        }
     }
     fn least_body(&self, _panel: &str) -> f32 {
         size::ROW * 6.0
@@ -159,7 +189,8 @@ impl Content for Modelling {
 impl Modelling {
     pub(super) fn docks(&mut self, ui: &mut egui::Ui) {
         let hidden = self.no_panels;
-        HOST.show(ui, default_tree, hidden, self);
+        let (host, tree) = host(self.area);
+        host.show(ui, tree, hidden, self);
         // A step ends with the drag or the typing that made it.
         if !ui.input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
             self.finish_field();
@@ -314,7 +345,8 @@ impl Modelling {
                 ask = Some(Ask::Move { dragged: *dragged, under, before });
             }
         }
-        let list = super::keys::menus(Mode::Object).iter().find(|(name, _)| *name == "Object").map_or(&[][..], |(_, lines)| lines);
+        let of_object = || super::keys::menus(Mode::Object).iter().find(|(name, _)| *name == "Object");
+        let list = if self.is_texturing() { super::keys::TEXTURE_OBJECT } else { of_object().map_or(&[][..], |(_, lines)| lines) };
         if self.mode() == Mode::Object {
             menu::right_click(&row.row, |ui| self.lines(ui, list));
         }
@@ -370,6 +402,9 @@ impl Modelling {
 
     fn properties(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            if self.is_texturing() {
+                self.sheet_part(ui);
+            }
             let mut last = self.adjustable().cloned();
             let title = last.as_ref().map_or("Last action".to_owned(), |a| format!("Last action: {}", a.label()));
             kit::Fold::new(title).id_salt("modelling_last").default_open(true).show(ui, |ui| {
@@ -420,7 +455,7 @@ impl Modelling {
             if o.kind == Kind::Folder {
                 return;
             }
-            if let (Kind::Mesh(mesh), Mode::Edit, true) = (o.kind, self.mode(), self.flat.is_on) {
+            if let (Kind::Mesh(mesh), Mode::Edit, true) = (o.kind, self.mode(), self.area == Area::Uv) {
                 self.flat_parts(ui, mesh);
             }
             let is_object_mode = self.mode() == Mode::Object;

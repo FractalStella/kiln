@@ -24,6 +24,7 @@ impl Doc {
     /// Takes a material out of the scene, and off every mesh.
     pub fn delete_material(&mut self, id: Id) {
         self.materials.retain(|m| m.id != id);
+        self.drop_unused_sheets();
         let with: Vec<Id> = self.bodies.iter().filter(|(_, b)| b.slots.contains(&id)).map(|(mesh, _)| *mesh).collect();
         for body in with {
             while let Some(at) = self.body(body).and_then(|b| b.slots.iter().position(|s| *s == id)) {

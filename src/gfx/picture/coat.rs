@@ -46,6 +46,52 @@ fn put(buf: &mut PixBuf, (x, y): (i32, i32), c: [u8; 4]) {
     }
 }
 
+impl Inks {
+    /// Fills whole texels of the current layer, by their places, as part of the open stroke.
+    pub fn fill(&self, texels: &[u32], [r, g, b]: [u8; 3], painting: &mut Painting) {
+        let ink = [f32::from(r), f32::from(g), f32::from(b), 1.0];
+        self.put_down(texels.iter().map(|i| (*i, ink)), painting);
+    }
+    /// Lays paint, a colour (0 to 255) and its strength for each place, on what the current layer was before the
+    /// stroke. A layer that takes no paint stays as it is.
+    fn put_down(&self, paint: impl Iterator<Item = (u32, [f32; 4])> + Clone, painting: &mut Painting) {
+        if painting.stack.why_not(Edit::Paint).is_some() {
+            return;
+        }
+        let is_empty = paint.clone().all(|(_, p)| p[3] <= 0.0);
+        let w = painting.size().0;
+        let mask = painting.stack.editing_mask();
+        let layer = &painting.stack.list[painting.stack.active];
+        let (space, keep) = (painting.stack.blend, layer.keep_alpha && !mask);
+        let place = |i: u32| (i as i32 % w, i as i32 / w);
+        if self.colour || mask {
+            for (i, [r, g, b, a]) in paint.clone() {
+                let (x, y) = place(i);
+                let was = painting.live.before(x, y);
+                let c = [r, g, b].map(|v| v.round() as u8);
+                put(&mut painting.live, (x, y), if self.erase { erased(was, a) } else { over(was, c, a, keep, space) });
+            }
+        }
+        if mask {
+            return;
+        }
+        for (map, grey) in Map::ALL.into_iter().zip(self.greys) {
+            let Some(grey) = grey else { continue };
+            if !painting.is_open(map) && (is_empty || self.erase) {
+                continue;
+            }
+            let buf = painting.open(map);
+            for (i, [.., a]) in paint.clone() {
+                let (x, y) = place(i);
+                let was = buf.before(x, y);
+                // The greys are amounts, not light: they mix as plain numbers.
+                let grey = if self.erase { erased(was, a) } else { over(was, [grey; 3], a, false, BlendSpace::Gamma) };
+                put(buf, (x, y), grey);
+            }
+        }
+    }
+}
+
 impl Coat {
     /// Begins a stroke over a view of `size`.
     pub fn new(size: (i32, i32)) -> Coat {
@@ -59,10 +105,7 @@ impl Coat {
     /// going over it twice in one stroke is as on a canvas. A layer that takes no paint stays as it is
     /// (`Stack::why_not` says why), and so does a painting of another size than the sheet.
     pub fn lay(&mut self, looks: &[Look], sheet: &Sheet, painting: &mut Painting, inks: &Inks) {
-        let Some(drawn) = self.over.dirty.take() else { return };
-        if painting.size() != sheet.size() || painting.stack.why_not(Edit::Paint).is_some() {
-            return;
-        }
+        let Some(drawn) = self.over.dirty.take().filter(|_| painting.size() == sheet.size()) else { return };
         // Texels between the pixels at its edge take a share of them.
         let lo = Vec2::new(drawn.x as f32, drawn.y as f32) - 1.0;
         let hi = Vec2::new((drawn.x + drawn.w) as f32, (drawn.y + drawn.h) as f32) + 1.0;
@@ -77,37 +120,21 @@ impl Coat {
                 paint.push((t.i, p));
             }
         }
-        let is_empty = paint.iter().all(|(_, p)| p[3] <= 0.0);
-        let w = painting.size().0;
-        let mask = painting.stack.editing_mask();
-        let layer = &painting.stack.list[painting.stack.active];
-        let (space, keep) = (painting.stack.blend, layer.keep_alpha && !mask);
-        let place = |i: u32| (i as i32 % w, i as i32 / w);
-        if inks.colour || mask {
-            for (i, [r, g, b, a]) in &paint {
-                let (x, y) = place(*i);
-                let was = painting.live.before(x, y);
-                let c = [*r, *g, *b].map(|v| v.round() as u8);
-                put(&mut painting.live, (x, y), if inks.erase { erased(was, *a) } else { over(was, c, *a, keep, space) });
+        inks.put_down(paint.iter().copied(), painting);
+    }
+    /// As `lay`, for a stroke drawn over the flat picture itself, pixel for pixel.
+    pub fn lay_flat(&mut self, painting: &mut Painting, inks: &Inks) {
+        let size = (self.over.w, self.over.h);
+        let Some(drawn) = self.over.dirty.take().filter(|_| painting.size() == size) else { return };
+        let area = drawn.clip(size.0, size.1);
+        let mut paint = Vec::with_capacity((area.w * area.h).max(0) as usize);
+        for y in area.y..area.y + area.h {
+            for x in area.x..area.x + area.w {
+                let [r, g, b, a] = self.over.get(x, y).map(f32::from);
+                paint.push(((y * size.0 + x) as u32, [r, g, b, a / 255.0]));
             }
         }
-        if mask {
-            return;
-        }
-        for (map, grey) in Map::ALL.into_iter().zip(inks.greys) {
-            let Some(grey) = grey else { continue };
-            if !painting.is_open(map) && (is_empty || inks.erase) {
-                continue;
-            }
-            let buf = painting.open(map);
-            for (i, [.., a]) in &paint {
-                let (x, y) = place(*i);
-                let was = buf.before(x, y);
-                // The greys are amounts, not light: they mix as plain numbers.
-                let grey = if inks.erase { erased(was, *a) } else { over(was, [grey; 3], *a, false, BlendSpace::Gamma) };
-                put(buf, (x, y), grey);
-            }
-        }
+        inks.put_down(paint.iter().copied(), painting);
     }
     /// The stroke's colour (0 to 255) and strength where a texel lies in the view, between the four pixels around it.
     fn under(&self, t: &Texel) -> [f32; 4] {

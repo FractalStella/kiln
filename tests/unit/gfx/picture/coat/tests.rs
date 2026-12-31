@@ -133,3 +133,26 @@ fn a_stroke_with_nothing_on_the_model_or_on_a_locked_layer_is_no_step() {
     line(&looks, &sheet, &mut p, &inks, (30.0, 170.0));
     assert_eq!((at(&p, 20), p.has(Map::Rough)), (0, false));
 }
+
+#[test]
+fn a_stroke_on_the_flat_picture_is_laid_pixel_for_pixel() {
+    let mut p = painting([0, 0, 0, 255]);
+    let mut coat = Coat::new((SIZE, SIZE));
+    coat.over.put(5, 7, [255, 0, 0, 255]);
+    let inks = Inks { colour: true, greys: [Some(40), None, None], erase: false };
+    coat.lay_flat(&mut p, &inks);
+    p.end_stroke();
+    assert_eq!((p.live.get(5, 7), p.live.get(6, 7)), ([255, 0, 0, 255], [0; 4]));
+    assert_eq!(p.open(Map::Rough).get(5, 7), [40, 40, 40, 255]);
+    assert_eq!(p.at(), 1);
+}
+#[test]
+fn a_fill_covers_the_texels_of_the_triangles_it_is_given() {
+    let (sheet, mut p) = (sheet(), painting([0, 0, 0, 255]));
+    let texels = sheet.texels_of(|t| t < 2);
+    p.live.begin();
+    Inks { colour: true, ..Inks::default() }.fill(&texels, [9, 9, 9], &mut p);
+    p.end_stroke();
+    // The first half of the square lies on the right of the picture.
+    assert_eq!((p.live.get(90, 64), p.live.get(20, 64)), ([9, 9, 9, 255], [0; 4]));
+}

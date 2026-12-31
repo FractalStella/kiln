@@ -165,7 +165,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         // layer has none either, but it can be clipped and masked.
         let rulers = f.kind == LayerKind::Rulers;
         let paintless = rulers || f.kind == LayerKind::Correction;
-        let why = super::paintless(f.kind).unwrap_or_default();
+        let why = crate::gfx::picture::panel::paintless(f.kind).unwrap_or_default();
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         if !rulers {
             item(ui, true, "", "clip", &menu_label_as(&CLIP_LAYER, clip), Menu::Clip);

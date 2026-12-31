@@ -70,7 +70,7 @@ impl Paint {
         doc: Option<&mut Doc>,
     ) -> Option<Box<Form>> {
         let d = doc.filter(|d| d.id == form.doc)?;
-        let title = format!("Rename {} layers", form.rows.len());
+        let title = crate::util::text::pl(format!("Rename {} layer(s)", form.rows.len()));
         let window = dialog::Dialog::new(title).id("paint_rename_layers").main("Rename").wide();
         let answer = window.show(ctx, |ui, _| self.rename_rows(ui, d, &mut form));
         if answer == Answer::Main {
@@ -118,9 +118,7 @@ impl Paint {
                 ui.horizontal(|ui| {
                     let l = &d.stack.list[k];
                     let flat = l.folder || l.correction.is_some();
-                    let pixels = if k == d.stack.active && !d.stack.editing_mask() { Some(&d.buf) } else { l.buf.as_ref() };
-                    let version = pixels.map_or(0, |b| b.version);
-                    let texture = if flat { None } else { self.layer_preview(&ctx, d, k, *uid, version) };
+                    let texture = self.layer_list.layer_thumbs.layer(&ctx, d.id, (&d.stack, &d.buf), k, super::THUMB);
                     let ground = GROUNDS[self.layer_list.rename_backdrop as usize];
                     let shown = texture.as_ref().map(|t| (t.id(), t.size_vec2()));
                     let (rect, _) = crate::ui::tree_list::picture_on(ui, shown, Some(ground));
