@@ -187,3 +187,42 @@ fn a_secondary_windows_touches_stay_with_that_window() {
     assert_eq!(touch(&merged(egui::ViewportId::ROOT, &[])), vec![(TouchPhase::Move, Some(0.7))]);
     assert_eq!(touch(&merged(other, &[])), vec![(TouchPhase::Move, Some(0.1))]);
 }
+
+/// A stroke that lands without a reading starts light, not as hard as the last one ended (QA-0291).
+#[test]
+fn a_new_stroke_does_not_start_with_the_last_ones_pressure() {
+    let mut st = PenState::default();
+    let m = Default::default();
+    pen_events(&mut st, &frame(Some((1.0, 1.0)), Some(0.9), Some(true)), 1.0, m);
+    pen_events(&mut st, &frame(None, None, Some(false)), 1.0, m);
+    let down = pen_events(&mut st, &frame(Some((5.0, 5.0)), None, Some(true)), 1.0, m);
+    assert_eq!(touch(&down), vec![(TouchPhase::Move, Some(0.0))]);
+    pen_events(&mut st, &PenFrame { gone: true, ..Default::default() }, 1.0, m);
+    let back = pen_events(&mut st, &frame(Some((5.0, 5.0)), None, Some(true)), 1.0, m);
+    assert_eq!(touch(&back), vec![(TouchPhase::Move, Some(0.0))], "nor after the pen left and came back");
+    let mut plain = PenState::default();
+    pen_events(&mut plain, &frame(Some((1.0, 1.0)), None, Some(true)), 1.0, m);
+    pen_events(&mut plain, &frame(None, None, Some(false)), 1.0, m);
+    let down = pen_events(&mut plain, &frame(Some((5.0, 5.0)), None, Some(true)), 1.0, m);
+    assert_eq!(touch(&down), vec![(TouchPhase::Move, None)], "a pen without pressure is not one that presses lightly");
+}
+
+/// A pen that lands, moves and lifts at a pressure of 0, which Windows gives as no force, never presses fully (QA-0291).
+#[test]
+fn a_pen_landing_without_force_presses_lightly() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut raw = egui::RawInput::default();
+    raw.events = vec![touch_event(0x5e15, TouchPhase::Move, Some(0.6))];
+    absorb(&mut raw);
+    raw.events = vec![
+        touch_event(0x5e15, TouchPhase::Start, None),
+        touch_event(0x5e15, TouchPhase::Move, None),
+        touch_event(0x5e15, TouchPhase::End, None),
+    ];
+    absorb(&mut raw);
+    let mut held = None;
+    for (phase, force) in touch(&merged(egui::ViewportId::ROOT, &raw.events)) {
+        held = crate::modules::pen_force(held, phase, force);
+        assert_eq!(held, Some(0.0), "{phase:?}");
+    }
+}
