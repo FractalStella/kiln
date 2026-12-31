@@ -4,10 +4,12 @@ use crate::gfx::brush::settings::key;
 use eframe::egui::{Pos2, pos2};
 
 impl Paint {
-    /// The edge of the soft brush's tip around `at`, `r` screen pixels from the middle to the wide side, squashed by the
+    /// The edge of what the soft brush's tip visibly lays around `at`, `r` screen pixels from the middle to the wide side, squashed by the
     /// brush's roundness and turned by its angle, as the stamp is. The tool's own brush: the smooth eraser has its own.
     pub(super) fn tip_edge(&mut self, at: Pos2, r: f32) -> Vec<Pos2> {
         let brush = self.tool_brush();
+        // The ring goes where the stamp is plainly seen, not out to where a soft edge has faded away (QA-0292).
+        let r = r * crate::gfx::brush::seen::seen_reach(brush);
         let (vals, pic) = (&brush.vals, &brush.pics[0]);
         let key = (
             pic.builtin.clone(),

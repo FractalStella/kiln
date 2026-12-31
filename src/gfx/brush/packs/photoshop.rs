@@ -28,6 +28,7 @@ fn general() -> Vec<Make> {
             .flow(12.0)
             .thins(0.05, 1.0)
             .on(key::BUILD_UP)
+            .narrows()
             .note("Keeps spraying while you hold still"),
     ]
 }

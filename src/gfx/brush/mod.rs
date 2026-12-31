@@ -10,6 +10,7 @@ pub mod live;
 pub mod model;
 pub mod packs;
 pub mod samples;
+pub mod seen;
 pub mod settings;
 pub mod tipfiles;
 pub mod tips;
