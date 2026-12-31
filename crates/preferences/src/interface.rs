@@ -27,11 +27,13 @@ pub struct Interface {
     /// Joins pairs such as `->` into one sign.
     pub ligatures: bool,
     pub fit: Fit,
+    /// Whether to hear of new betas of Kiln. Nothing leaves it to the Kiln that runs: a beta does.
+    pub betas: Option<bool>,
 }
 
 impl Default for Interface {
     fn default() -> Self {
-        Interface { density: Density::default(), ligatures: true, fit: Fit::default() }
+        Interface { density: Density::default(), ligatures: true, fit: Fit::default(), betas: None }
     }
 }
 
@@ -100,6 +102,22 @@ impl Preferences {
         self.interface.as_ref().map(|kept| *kept.get()).unwrap_or_default()
     }
 
+    /// Whether the user hears of new betas, and not only of finished versions.
+    pub fn hears_of_betas(&self) -> bool {
+        self.interface().betas.unwrap_or(self.is_beta())
+    }
+
+    /// Whether the Kiln that runs is one.
+    fn is_beta(&self) -> bool {
+        self.about.version.contains('-')
+    }
+
+    /// Chooses that. What this Kiln does by itself is no choice.
+    pub(crate) fn hear_of_betas(&self, ctx: &Context, betas: bool) -> Result<()> {
+        let chosen = (betas != self.is_beta()).then_some(betas);
+        self.change(ctx, |interface| interface.betas = chosen)
+    }
+
     pub(crate) fn jobs(&self) -> MutexGuard<'_, Jobs> {
         lock(&self.jobs)
     }
@@ -137,7 +155,7 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Says that a choice was not saved.
-fn say(result: Result<()>, kiln: &mut Requests) {
+pub(crate) fn say(result: Result<()>, kiln: &mut Requests) {
     if let Err(e) = result {
         kiln.say_more(Level::Error, "This choice could not be saved, so nothing changed", e.to_string());
     }

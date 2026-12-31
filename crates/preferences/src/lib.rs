@@ -12,6 +12,7 @@ mod look;
 mod page;
 mod screen;
 pub mod storage;
+mod updates;
 mod yours;
 
 pub use interface::{Interface, Preferences};

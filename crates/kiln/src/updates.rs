@@ -52,24 +52,30 @@ enum State {
 /// The new version, for the program that shows it.
 pub struct Updates {
     installed: Option<Installed>,
+    /// Betas count too.
+    betas: bool,
     state: State,
     /// What is new is shown.
     open: bool,
 }
 
 impl Updates {
-    /// Begins to look for a new version. A beta also hears of betas. Without `installed` it never does anything.
-    pub fn look(ctx: &Context, installed: Option<Installed>) -> Updates {
+    /// Begins to look for a new version. With `betas` those count too. Without `installed` it never does anything.
+    pub fn look(ctx: &Context, installed: Option<Installed>, betas: bool) -> Updates {
         let job = installed.clone().map(|Installed { kiln, list }| {
             let wake = ctx.clone();
-            let look = move || Ok(list::newer(list::read(&list)?, &kiln.version, !kiln.version.pre.is_empty()));
+            let look = move || Ok(list::newer(list::read(&list)?, &kiln.version, betas));
             background::start(move || wake.request_repaint(), look)
         });
-        Updates { installed, state: job.map_or(State::Nothing, |job| State::Looking(Some(job))), open: false }
+        Updates { installed, betas, state: job.map_or(State::Nothing, |job| State::Looking(Some(job))), open: false }
     }
 
-    /// Hears how far the work is, and shows what is new when that was asked.
-    pub fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
+    /// Hears how far the work is, and shows what is new when that was asked. Looks again when the user changed whether `betas`
+    /// count, but not while one is downloaded or ready.
+    pub fn go_on(&mut self, ctx: &Context, kiln: &mut Requests, betas: bool) {
+        if betas != self.betas && matches!(self.state, State::Nothing | State::Looking(_) | State::Found(..)) {
+            *self = Updates::look(ctx, self.installed.take(), betas);
+        }
         match &mut self.state {
             State::Looking(job) => {
                 let Some(answer) = background::take(job) else { return };

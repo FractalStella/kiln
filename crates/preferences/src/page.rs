@@ -12,13 +12,14 @@ pub enum Page {
     Storage,
     Yours,
     Computer,
+    Updates,
     About,
 }
 
 impl Page {
     /// The list, in groups with a line between them.
     pub const GROUPS: [&'static [Page]; 3] =
-        [&[Page::Look, Page::Text, Page::Panels, Page::Keys], &[Page::Storage, Page::Yours], &[Page::Computer, Page::About]];
+        [&[Page::Look, Page::Text, Page::Panels, Page::Keys], &[Page::Storage, Page::Yours], &[Page::Computer, Page::Updates, Page::About]];
 
     /// All of them.
     pub fn all() -> impl Iterator<Item = Page> {
@@ -35,6 +36,7 @@ impl Page {
             Page::Storage => "storage",
             Page::Yours => "yours",
             Page::Computer => "computer",
+            Page::Updates => "updates",
             Page::About => "about",
         }
     }
@@ -48,6 +50,7 @@ impl Page {
             Page::Storage => "Storage",
             Page::Yours => "Your settings",
             Page::Computer => "This computer",
+            Page::Updates => "Updates",
             Page::About => "About and licences",
         }
     }
@@ -61,6 +64,7 @@ impl Page {
             Page::Storage => Icon::Archive,
             Page::Yours => Icon::Export,
             Page::Computer => Icon::User,
+            Page::Updates => Icon::Import,
             Page::About => Icon::Info,
         }
     }
@@ -75,6 +79,7 @@ impl Page {
             Page::Storage => "space disk folder size remove delete library downloads programs cache projects",
             Page::Yours => "export import save bring backup copy move another computer library undo",
             Page::Computer => "name git you me team commits default folder new projects place",
+            Page::Updates => "new versions betas stable finished releases channel upgrade",
             Page::About => "version licence license credits third-party software fonts components",
         }
     }

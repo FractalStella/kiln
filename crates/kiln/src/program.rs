@@ -39,7 +39,7 @@ impl Kiln {
             Backdrop::share(ctx, folders, kinds.iter().filter(|kind| kind.is_plain).map(|kind| kind.id).collect());
         let (preferences, trouble) = Preferences::share(ctx, folders.clone(), about, kinds.iter().map(chapter).collect());
         let (home, no_home) = Home::open(folders.clone(), version::version());
-        let updates = Updates::look(ctx, installed);
+        let updates = Updates::look(ctx, installed, preferences.hears_of_betas());
         (Kiln { kinds, home, backdrop, preferences, updates }, [no_backdrop, trouble, no_home].into_iter().flatten().collect())
     }
 }
@@ -70,7 +70,7 @@ impl Program for Kiln {
     fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         self.preferences.go_on(ctx, kiln);
         self.home.go_on(ctx, kiln);
-        self.updates.go_on(ctx, kiln);
+        self.updates.go_on(ctx, kiln, self.preferences.hears_of_betas());
     }
     fn passing(&mut self, ui: &mut Ui, kiln: &mut Requests) {
         self.updates.show(ui, kiln);

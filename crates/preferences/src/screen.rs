@@ -1,5 +1,5 @@
 //! The screen: the list of pages at the left, the picked one beside it.
-use crate::{Page, Preferences, about, computer, interface, look, storage, yours};
+use crate::{Page, Preferences, about, computer, interface, look, storage, updates, yours};
 use egui::{CentralPanel, Context, Frame, Key, Label, Rangef, Rect, RichText, ScrollArea, Stroke, Ui, UiBuilder};
 use kiln_commands::change::ChangeKeys;
 use kiln_commands::{Action, ActionList};
@@ -44,6 +44,7 @@ static PAGES: ActionList = ActionList {
             Action::new("storage", "Storage: what Kiln keeps on this computer").icon(Icon::Archive),
             Action::new("yours", "Export or import your settings").icon(Icon::Export),
             Action::new("computer", "Your name, and the folder for new projects").icon(Icon::User),
+            Action::new("updates", "Updates: finished versions or betas").icon(Icon::Import),
             Action::new("about", "About Kiln and its licences").icon(Icon::Info),
         ],
     )],
@@ -112,6 +113,7 @@ impl Screen {
             Page::Storage => self.storage.show(ui, preferences, kiln),
             Page::Yours => self.yours.show(ui, preferences),
             Page::Computer => self.computer.show(ui, &preferences.folders.state, kiln),
+            Page::Updates => updates::page(ui, preferences, kiln),
             Page::About => self.about.show(ui, &preferences.about),
         }
     }

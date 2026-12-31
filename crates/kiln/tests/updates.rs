@@ -6,6 +6,7 @@ use kiln_program::arguments::Arguments;
 use kiln_program::updates::{Installed, program};
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
+use kiln_window::Request;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::Path;
@@ -48,6 +49,10 @@ fn start(folder: &Path, version: &str, list: String) -> (Kiln, Arc<AtomicBool>) 
     let (tools, settings) = (folders.tools.clone(), folders.settings.clone());
     let kiln = update::Kiln { version: version.parse().unwrap(), program: folder.join("kiln.exe"), tools, settings };
     std::fs::write(&kiln.program, "the old Kiln").unwrap();
+    // The program that is tested counts as a beta, whatever it says here.
+    std::fs::create_dir_all(&folders.settings).unwrap();
+    let choice = serde_json::json!({"betas": version.contains('-')});
+    std::fs::write(folders.settings.join("interface.json"), choice.to_string()).unwrap();
     let restarts = Arc::new(AtomicBool::new(false));
     let told = restarts.clone();
     let mut harness = Harness::builder().with_size(vec2(1300.0, 800.0)).with_step_dt(0.05).build_ui_state(
@@ -133,4 +138,18 @@ fn a_beta_also_hears_of_betas() {
     assert!(comes(&mut kiln, "Update to 0.3.0-beta.1"));
     click(&mut kiln, "Update to 0.3.0-beta.1");
     assert!(shows(&kiln, "Tries") && shows(&kiln, "A new brush"), "everything since this one");
+}
+
+#[test]
+fn another_choice_in_the_settings_looks_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut kiln, _) = start(folder.path(), "0.1.0", list(""));
+    assert!(comes(&mut kiln, "Update to 0.2.0"));
+    let ctx = kiln.ctx.clone();
+    kiln.state_mut().as_mut().unwrap().window().do_it(Request::Run("settings", "settings", "updates"), &ctx);
+    kiln.run_steps(4);
+    click(&mut kiln, "Betas too");
+    assert!(comes(&mut kiln, "Update to 0.3.0-beta.1"));
+    click(&mut kiln, "Finished");
+    assert!(comes(&mut kiln, "Update to 0.2.0"));
 }

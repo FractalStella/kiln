@@ -24,4 +24,4 @@ Drop files on the window: each opens in the module that made it, or in one that 
 Drag a tab to move it, or right-click it to put it in a group. A group has a name and a colour, and folds away with a click.
 
 # New versions of Kiln
-When there is a new version, a button at the top says so and shows what is new. Nothing is downloaded until you press Install update, and you can work on meanwhile. The new Kiln starts when you restart. If it does not open, the old one comes back with your settings.
+When there is a new version, a button at the top says so and shows what is new. Nothing is downloaded until you press Install update, and you can work on meanwhile. In Settings, Updates, you choose whether you also hear of betas. The new Kiln starts when you restart. If it does not open, the old one comes back with your settings.

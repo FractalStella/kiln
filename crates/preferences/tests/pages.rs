@@ -28,6 +28,7 @@ fn a_search_finds_the_page_of_a_setting() {
     assert_eq!(hits("licen"), [Page::About]);
     assert_eq!(hits("import"), [Page::Yours]);
     assert_eq!(hits("disk"), [Page::Storage]);
+    assert_eq!(hits("betas"), [Page::Updates]);
     assert_eq!(hits("").len(), Page::all().count());
     assert!(hits("zebra").is_empty());
 }
@@ -78,7 +79,7 @@ fn choices_are_used_at_once_and_after_a_restart() {
     settings.click("Ligatures");
     settings.click("Panels and layout");
     settings.click(Fit::Strips.name());
-    let wanted = Interface { density: Density::Compact, ligatures: false, fit: Fit::Strips };
+    let wanted = Interface { density: Density::Compact, ligatures: false, fit: Fit::Strips, ..Interface::default() };
     assert_eq!(settings.preferences().interface(), wanted);
     let again = open(&folder, Page::Text);
     assert_eq!(again.preferences().interface(), wanted);
@@ -266,4 +267,18 @@ fn a_file_that_is_no_export_changes_nothing() {
     settings.click("Import…");
     settings.wait_said("cat.zip has no settings of Kiln");
     assert!(!settings.shows("Import settings") && !settings.folders.can_undo_import());
+}
+
+#[test]
+fn the_user_chooses_whether_to_hear_of_betas() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut settings = open(&folder, Page::Updates);
+    let hears = |settings: &common::Settings| settings.preferences().hears_of_betas();
+    assert!(hears(&settings) && settings.shows("You have 1.2.3-beta.4"), "a beta does by itself");
+    settings.click("Finished");
+    assert!(!hears(&settings));
+    assert!(!hears(&open(&folder, Page::Updates)), "it is kept");
+    settings.click("Betas too");
+    assert!(hears(&settings));
+    assert_eq!(settings.preferences().interface(), Interface::default(), "what a beta does by itself is no choice");
 }
