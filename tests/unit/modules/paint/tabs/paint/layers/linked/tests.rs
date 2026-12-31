@@ -94,13 +94,15 @@ fn an_unplugged_layer_goes_even_when_it_is_the_only_one() {
     let l = linked((4, 4));
     let px = l.picture(&picture(4), (4, 4), (8, 8));
     s.add_linked(&mut b, l, "Boat", px);
-    let (base, boat) = (s.list[0].uid, s.list[1].uid);
+    let boat = s.list[s.active].uid;
+    let others: Vec<u32> = s.list.iter().map(|l| l.uid).filter(|uid| *uid != boat).collect();
     let steps = s.steps().0.len();
     s.unplug(&mut b, boat);
-    assert_eq!((s.list.len(), s.list[0].uid, s.steps().0.len()), (1, base, steps + 1));
+    let left: Vec<u32> = s.list.iter().map(|l| l.uid).collect();
+    assert_eq!((left, s.steps().0.len()), (others.clone(), steps + 1));
     s.undo(&mut b);
     assert!(s.list.iter().any(|l| l.uid == boat && l.linked.is_some()), "one step brings back both");
-    s.remove_many(&mut b, &[base]);
+    s.remove_many(&mut b, &others);
     s.track(true);
     let steps = s.steps().0.len();
     s.unplug(&mut b, boat);
