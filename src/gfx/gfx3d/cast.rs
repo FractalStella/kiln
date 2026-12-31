@@ -151,6 +151,35 @@ impl Sheet {
     pub fn size(&self) -> (i32, i32) {
         self.size
     }
+    pub fn tris(&self) -> &[Tri] {
+        &self.tris
+    }
+    /// The texels of the triangles that `keep` picks, by their number, with those past the edges that go with them.
+    pub fn texels_of(&self, keep: impl Fn(usize) -> bool) -> Vec<u32> {
+        let mut own = vec![false; self.size.0 as usize * self.size.1 as usize];
+        let all = Vec2::splat(f32::INFINITY);
+        for k in (0..self.tris.len()).filter(|k| keep(*k)) {
+            inside(&self.on_picture(k), -all, all, |x, y, _| own[self.texel(x, y)] = true);
+            self.bleed[self.begins[k]..self.begins[k + 1]].iter().for_each(|(x, y)| own[self.texel(*x, *y)] = true);
+        }
+        (0..own.len() as u32).filter(|i| own[*i as usize]).collect()
+    }
+    /// Where on the mesh a place of the picture is, in texels: the first of them when several share it.
+    pub fn on_mesh(&self, place: Vec2) -> Option<Vec3> {
+        let at = place / Vec2::new(self.size.0 as f32, self.size.1 as f32);
+        self.tris.iter().find_map(|t| {
+            let [a, b, c] = t.uv;
+            // The repeats of the picture that the triangle reaches; none for one that lies nowhere.
+            let (lo, hi) = ((a.min(b).min(c) - at).ceil().as_ivec2(), (a.max(b).max(c) - at).floor().as_ivec2());
+            let area = (b - a).perp_dot(c - a);
+            (area != 0.0 && area.is_finite()).then_some(())?;
+            (lo.y..=hi.y).flat_map(|y| (lo.x..=hi.x).map(move |x| Vec2::new(x as f32, y as f32))).find_map(|repeat| {
+                let p = at + repeat - a;
+                let (v, w) = (p.perp_dot(c - a) / area, (b - a).perp_dot(p) / area);
+                (v >= 0.0 && w >= 0.0 && v + w <= 1.0).then(|| t.at[0] * (1.0 - v - w) + t.at[1] * v + t.at[2] * w)
+            })
+        })
+    }
     /// Whether several places on the mesh take their colour from texel `i`.
     pub fn is_shared(&self, i: u32) -> bool {
         self.shared[i as usize]
@@ -246,6 +275,10 @@ impl Look {
     pub fn size(&self) -> (i32, i32) {
         self.size
     }
+    /// What puts the scene on the view: another one is another camera.
+    pub fn through(&self) -> Mat4 {
+        self.through
+    }
     fn squares(&self) -> (i32, i32) {
         ((self.size.0 - 1) / CELL + 1, (self.size.1 - 1) / CELL + 1)
     }
@@ -302,6 +335,47 @@ impl Look {
         });
         front
     }
+    /// The place on the picture, in texels, that shows in the middle of every pixel; NaN where the sheet does not show.
+    pub fn places(&self, sheet: &Sheet) -> Vec<Vec2> {
+        let (w, h) = self.size;
+        let far = |at: &[Vec3; 3]| Vec3::from(at.map(|p| self.distance(self.turned.transform_point3(p))));
+        // A side that faces away takes no paint, so it shows none either.
+        let faces = |k: &usize| {
+            let (corners, normal) = self.facing(&sheet.tris[*k].at);
+            (if self.flat { -normal.dot(self.ahead) } else { normal.dot(self.eye - corners[0]) }) > 0.0
+        };
+        let shapes: Vec<(Vec<Cut>, Vec3, [Vec2; 3])> = (0..sheet.tris.len())
+            .into_par_iter()
+            .filter(faces)
+            .map(|k| (self.shape(&sheet.tris[k].at), far(&sheet.tris[k].at), sheet.on_picture(k)))
+            .collect();
+        let rows = (h as usize).div_ceil(rayon::current_num_threads().max(1) * 2).max(1);
+        let mut places = vec![Vec2::NAN; (w * h) as usize];
+        places.par_chunks_mut(rows * w as usize).enumerate().for_each(|(band, places)| {
+            let top = band * rows;
+            let lo = Vec2::new(0.0, top as f32);
+            let hi = Vec2::new(w as f32, (top + places.len() / w as usize) as f32);
+            let mut nearest = vec![f32::INFINITY; places.len()];
+            for (shape, far, on) in &shapes {
+                for k in 2..shape.len() {
+                    let t = [shape[0], shape[k - 1], shape[k]];
+                    inside(&t.map(|c| self.on_view(c.0)), lo, hi, |x, y, s| {
+                        // The shares run evenly over the surface, which the view does not.
+                        let by = Vec3::from_array([0, 1, 2].map(|k| s[k] / t[k].0.w));
+                        let own = (t[0].1 * by.x + t[1].1 * by.y + t[2].1 * by.z) / (by.x + by.y + by.z);
+                        let far = far.dot(own);
+                        let slack = SLACK * if self.flat { self.pixel } else { self.pixel * far };
+                        let at = (y as usize - top) * w as usize + x as usize;
+                        if far < nearest[at] && far <= self.front[at + top * w as usize] + slack {
+                            nearest[at] = far;
+                            places[at] = on[0] * own.x + on[1] * own.y + on[2] * own.z;
+                        }
+                    });
+                }
+            }
+        });
+        places
+    }
     /// Whether nothing stands in front of `p`, seen at `at`, on a surface that faces `normal`.
     fn shows(&self, p: Vec3, at: Vec2, normal: Vec3) -> bool {
         let far = self.distance(p);
@@ -340,12 +414,41 @@ impl Look {
         under.dedup();
         under.par_iter().flat_map_iter(|k| self.of_triangle(sheet, *k as usize, lo, hi)).collect()
     }
-    fn of_triangle(&self, sheet: &Sheet, k: usize, lo: Vec2, hi: Vec2) -> Vec<Texel> {
-        let t = &sheet.tris[k];
-        let corners = t.at.map(|p| self.turned.transform_point3(p));
+    /// All texels of the triangles that `keep` picks, each once, with where they lie in the view, also those that something
+    /// hides or that lie beside it.
+    pub fn spots(&self, sheet: &Sheet, keep: impl Fn(usize) -> bool + Sync) -> Vec<(u32, Vec2)> {
+        let all = Vec2::splat(f32::INFINITY);
+        let of = |k: usize| {
+            let (corners, on) = (sheet.tris[k].at.map(|p| self.turned.transform_point3(p)), sheet.on_picture(k));
+            let mut out = vec![];
+            let mut take = |i: usize, s: Vec3| {
+                let c = self.through * (corners[0] * s.x + corners[1] * s.y + corners[2] * s.z).extend(1.0);
+                // Behind the camera there is no such place.
+                if c.w > 0.0 {
+                    out.push((i as u32, self.on_view(c)));
+                }
+            };
+            inside(&on, -all, all, |x, y, s| take(sheet.texel(x, y), s));
+            for (x, y) in &sheet.bleed[sheet.begins[k]..sheet.begins[k + 1]] {
+                take(sheet.texel(*x, *y), nearest(&on, Vec2::new(*x as f32 + 0.5, *y as f32 + 0.5)));
+            }
+            out
+        };
+        let mut spots: Vec<(u32, Vec2)> = (0..sheet.tris.len()).into_par_iter().filter(|k| keep(*k)).flat_map_iter(of).collect();
+        spots.par_sort_by_key(|s| s.0);
+        spots.dedup_by_key(|s| s.0);
+        spots
+    }
+    /// The corners of a triangle where they are looked at, and which way it faces.
+    fn facing(&self, at: &[Vec3; 3]) -> ([Vec3; 3], Vec3) {
+        let corners = at.map(|p| self.turned.transform_point3(p));
         // Mirroring turns a triangle inside out.
         let outward = self.turned.determinant().signum();
-        let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero() * outward;
+        (corners, (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero() * outward)
+    }
+    fn of_triangle(&self, sheet: &Sheet, k: usize, lo: Vec2, hi: Vec2) -> Vec<Texel> {
+        let t = &sheet.tris[k];
+        let (corners, normal) = self.facing(&t.at);
         let mut out = vec![];
         let mut take = |i: usize, s: Vec3| {
             let p = corners[0] * s.x + corners[1] * s.y + corners[2] * s.z;

@@ -10,7 +10,7 @@ fn cube(size: f32) -> Mesh {
 fn see<R>(work: &Work, look: Look, ask: impl FnOnce(&Seen) -> R) -> R {
     let mut results = Results::default();
     results.update(work.doc(), work.state().edited().map(|(object, _)| object));
-    ask(&Seen::new(work.state(), look, &Env::default(), &results, 0))
+    ask(&Seen::new(work.state(), look, &Env::default(), &Paintings::default(), &results, 0))
 }
 
 #[test]
@@ -139,4 +139,19 @@ fn the_uv_map_that_is_worked_on_shows() {
         assert_ne!(seen.surface_key(0), was, "it is built again");
         assert!(Scene::surface(seen, 0).vertices.iter().all(|v| v.uv == [0.25, 0.25]));
     });
+}
+
+#[test]
+fn a_sheet_is_painted_where_its_material_is_and_the_rest_stands_in_front() {
+    let mut doc = Doc::default();
+    let (red, blue) = (doc.add_material("Red"), doc.add_material("Blue"));
+    let mut mesh = cube(1.0);
+    mesh.layer_mut(MATERIAL, "").copy_from_slice(&[0, 1, 0, 1, 0, 0]);
+    doc.add_mesh("Cube", mesh, vec![red, blue], None, Place::default());
+    let sheet = doc.add_sheet(red, [64, 64]).unwrap();
+    let work = Work::new(doc);
+    let mut results = Results::default();
+    results.update(work.doc(), None);
+    let found = painted(work.state(), &results, sheet);
+    assert_eq!((found.on.len(), found.others.len(), found.lines.len()), (8, 4, 16));
 }

@@ -337,6 +337,7 @@ impl Stack {
         if self.history.len() > KEPT {
             self.drop_oldest(1);
         }
+        self.at += 1;
         self.undone.clear();
         // What the cleared redo steps would have put back can never come back now.
         for l in self.list.iter_mut() {

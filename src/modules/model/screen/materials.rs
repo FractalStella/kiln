@@ -53,7 +53,7 @@ impl Modelling {
             if slots.is_empty() {
                 docks::note(ui, "It has no material yet, so it is plain grey");
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 menu::named(ui, "plus", "Add material", |ui| {
                     if menu::item(ui, "plus", "New").clicked() {
                         ask = Some(Ask::New);
@@ -97,12 +97,25 @@ impl Modelling {
                 if matches!(self.view.look, Look::Wire | Look::Solid) {
                     docks::note(ui, "Material and Lit in the bar show how it looks");
                 }
+                if !doc.sheets().is_empty() {
+                    let now = doc.sheet_of(material.id).map(|s| format!("{}, {} × {}", s.name, s.size[0], s.size[1]));
+                    kit::prop_row(ui, "Sheet", "The pictures it is painted with. Materials on the same sheet share them", |ui| {
+                        menu::field(ui, now.as_deref().unwrap_or("None"), |ui| {
+                            _ = menu::value(ui, &mut new.sheet, None, "None");
+                            for s in doc.sheets() {
+                                _ = menu::value(ui, &mut new.sheet, Some(s.id), &s.name);
+                            }
+                        });
+                    });
+                }
                 settings(ui, &mut new);
                 if new != material {
                     self.change_field("Change a material", |state| {
+                        let sheet = new.sheet;
                         if let Some(m) = state.doc.material_mut(new.id) {
-                            *m = new;
+                            *m = Material { sheet: m.sheet, ..new };
                         }
+                        state.doc.set_sheet(material.id, sheet);
                     });
                 }
             }
@@ -189,9 +202,11 @@ fn slot_row(ui: &mut egui::Ui, material: &Material, i: usize, is_picked: bool, i
 fn settings(ui: &mut egui::Ui, m: &mut Material) {
     let number = |ui: &mut egui::Ui, label, value: &mut f32, range| docks::setting(ui, &mut Setting::Number(label, value, range));
     kit::prop_row(ui, "Name", "As the game calls it", |ui| ui.add(kit::TextEdit::singleline(&mut m.name)));
-    kit::prop_row(ui, "Colour", "", |ui| colour::button(ui, &mut m.colour));
-    number(ui, "Roughness", &mut m.roughness, SHARE);
-    number(ui, "Metal", &mut m.metal, SHARE);
+    theme::enabled_group(ui, m.sheet.is_none(), "Its sheet says this", |ui| {
+        kit::prop_row(ui, "Colour", "", |ui| colour::button(ui, &mut m.colour));
+        number(ui, "Roughness", &mut m.roughness, SHARE);
+        number(ui, "Metal", &mut m.metal, SHARE);
+    });
     kit::prop_row(ui, "Surface", "", |ui| {
         let ways = [
             (AlphaMode::Opaque, "", "Solid", "Nothing shows through"),

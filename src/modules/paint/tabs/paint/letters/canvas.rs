@@ -1,10 +1,10 @@
 //! Words on the canvas: a press picks, starts or types in them, their handles size, turn and bend them, and the caret and
 //! the frame are drawn over them.
 use super::super::cursor::Look as Pointer;
-use super::super::transform::handle_box;
 use super::*;
 use crate::gfx::lettering::bubble::Tail;
 use crate::gfx::lettering::layout::{Laid, Place, in_place};
+use crate::ui::canvas2d::handle_box;
 use eframe::egui::{Event, PointerButton, Shape, Stroke, pos2, vec2};
 
 /// How close to a handle, on screen, a press takes it.

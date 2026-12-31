@@ -2,6 +2,7 @@
 //! left corner.
 use super::{
     aim::{self, Area, Sight},
+    paintings::Paintings,
     scene::{Look, Seen},
     select::open_objects,
 };
@@ -60,6 +61,7 @@ pub struct View {
     pub hover: Hover,
     /// The meshes with their modifiers done, as of the last picture.
     pub results: Results,
+    pub paintings: Paintings,
     /// What was selected at the last picture, and a number that changes with it.
     marked: (Selection, u64),
     pub rect: Rect,
@@ -80,6 +82,7 @@ impl View {
             env,
             hover: Hover::default(),
             results: Results::default(),
+            paintings: Paintings::default(),
             marked: Default::default(),
             rect: Rect::from_min_size(Pos2::ZERO, vec2(1.0, 1.0)),
             px_per_point: 1.0,
@@ -101,7 +104,11 @@ impl View {
         let p = p - self.rect.min;
         Vec2::new(p.x, p.y)
     }
-    fn px(&self) -> (u32, u32) {
+    pub fn px_per_point(&self) -> f32 {
+        self.px_per_point
+    }
+    /// Its size in pixels.
+    pub fn px(&self) -> (u32, u32) {
         let size = self.size() * self.px_per_point;
         (size.x as u32, size.y as u32)
     }
@@ -120,14 +127,14 @@ impl View {
     pub fn marked(&self) -> u64 {
         self.marked.1
     }
-    /// Draws the scene over `rect`, with `tool` for the lines of the tool in use.
-    pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, state: &State, tool: &HelperGeo) {
+    /// Draws the scene over `rect`, with `tool` for the lines of the tool in use. `is_plain`: without what is selected.
+    pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, state: &State, tool: &HelperGeo, is_plain: bool) {
         (self.rect, self.px_per_point) = (rect, ui.ctx().pixels_per_point());
         self.mark(state);
         self.options.game = self.look == Look::Lit;
         self.finish(state);
         let px = self.px();
-        let scene = Seen::new(state, self.look, &self.env, &self.results, self.marked.1);
+        let scene = Seen::new(state, self.look, &self.env, &self.paintings, &self.results, self.marked.1).plain(is_plain);
         let frame = Frame { scene: &scene, cam: &self.cam, px, view: &self.options, work_y: 0.0, hover: self.hover, transient: tool };
         if let Some(picture) = self.renderer.render(&frame) {
             ui.painter_at(rect).image(picture, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
@@ -214,7 +221,7 @@ impl View {
         let objects = state.doc.objects();
         let full: BTreeSet<Id> =
             open.iter().copied().filter(|id| self.results.body_of(&state.doc, *id).is_some_and(|b| b.mesh.bounds().is_some())).collect();
-        let scene = Seen::new(state, self.look, &self.env, &self.results, 0);
+        let scene = Seen::new(state, self.look, &self.env, &self.paintings, &self.results, 0);
         let mesh = |i: usize| full.contains(&objects[i].id);
         self.picker.pick_select(&scene, ray, &mesh, &|i| objects[i].kind == Kind::Empty && open.contains(&objects[i].id))
     }
@@ -222,7 +229,7 @@ impl View {
     pub fn piece_at(&mut self, state: &State, at: Vec2, kind: Element) -> Option<u32> {
         let (object, _) = state.edited()?;
         let i = state.doc.objects().iter().position(|o| o.id == object)?;
-        let scene = Seen::new(state, self.look, &self.env, &self.results, 0);
+        let scene = Seen::new(state, self.look, &self.env, &self.paintings, &self.results, 0);
         let (kind, near) = match kind {
             Element::Point => (PickKind::Vert, NEAR_POINT),
             Element::Edge => (PickKind::Edge, NEAR_EDGE),

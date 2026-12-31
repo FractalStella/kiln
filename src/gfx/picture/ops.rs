@@ -77,17 +77,23 @@ pub fn bresenham(mut x0: i32, mut y0: i32, x1: i32, y1: i32, mut cb: impl FnMut(
         }
     }
 }
-pub fn constrain(tool_line: bool, x0: i32, y0: i32, x1: i32, y1: i32) -> (i32, i32) {
-    let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
-    if tool_line {
-        let a = dy.atan2(dx);
-        let q = (a / (std::f32::consts::PI / 4.0)).round() * std::f32::consts::PI / 4.0;
-        let l = dx.hypot(dy);
-        (x0 + (q.cos() * l).round() as i32, y0 + (q.sin() * l).round() as i32)
+/// The other end of a line at the nearest eighth of a turn, or of a shape with even sides.
+pub fn constrain(is_line: bool, from: (f32, f32), to: (f32, f32)) -> (f32, f32) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    if is_line {
+        let eighth = std::f32::consts::FRAC_PI_4;
+        let (turn, long) = ((dy.atan2(dx) / eighth).round() * eighth, dx.hypot(dy));
+        (from.0 + turn.cos() * long, from.1 + turn.sin() * long)
     } else {
-        let m = dx.abs().max(dy.abs()) as i32;
-        (x0 + if dx < 0.0 { -m } else { m }, y0 + if dy < 0.0 { -m } else { m })
+        let side = dx.abs().max(dy.abs());
+        (from.0 + if dx < 0.0 { -side } else { side }, from.1 + if dy < 0.0 { -side } else { side })
     }
+}
+/// As `constrain`, between whole pixels.
+pub fn constrain_pixels(is_line: bool, from: (i32, i32), to: (i32, i32)) -> (i32, i32) {
+    let of = |p: (i32, i32)| (p.0 as f32, p.1 as f32);
+    let (x, y) = constrain(is_line, of(from), of(to));
+    (x.round() as i32, y.round() as i32)
 }
 /// Pixels of an ellipse in the box, row by row as spans, limited to `clip` (x, y, w, h) so a huge box off the
 /// canvas or outside the selection costs nothing.

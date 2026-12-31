@@ -659,7 +659,7 @@ pub fn line_parts(arrow: bool, from: (f32, f32), to: (f32, f32), width: f32) -> 
 /// Draws `what` between two corners (or ends) with the tool's tip, in hard pixels.
 pub fn shape(b: &mut PixBuf, c: &mut Ctx, what: Outline, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
     if shift {
-        let r = ops::constrain(what == Outline::Line, x0, y0, x1, y1);
+        let r = ops::constrain_pixels(what == Outline::Line, (x0, y0), (x1, y1));
         x1 = r.0;
         y1 = r.1;
     }

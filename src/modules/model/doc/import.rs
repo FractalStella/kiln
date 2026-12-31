@@ -2,7 +2,9 @@
 //!
 //! A mesh keeps its points, faces, UV maps, colours and smoothing. Files of triangles say nothing about the edges that
 //! were hard, so those are read from the normals.
-use super::{Doc, Id, Kind, Material, Object, Place, collision::Collision, game::BODIES, game::SHAPES};
+mod skins;
+
+use super::{Doc, Id, Kind, Material, Object, Place, collision::Collision, game::BODIES, game::SHAPES, sheets::Sheet, sheets::Skins};
 use crate::{
     formats::{glb, mesh::Part, mesh::obj},
     gfx::gfx3d::{
@@ -35,7 +37,17 @@ const SAME_WAY: f32 = 0.9998;
 #[derive(Debug)]
 pub struct Imported {
     pub doc: Doc,
+    /// The pictures of its sheets.
+    pub skins: Skins,
     pub left_out: Vec<String>,
+}
+
+/// What another scene took in, by its numbers there.
+pub struct Taken {
+    /// The objects that are under nothing.
+    pub roots: Vec<Id>,
+    /// The new number of each sheet.
+    pub sheets: BTreeMap<Id, Id>,
 }
 
 /// One corner of a face in a file.
@@ -157,7 +169,7 @@ impl Imported {
             doc.add_mesh(&name, mesh_of(part), slots, None, Place::default());
         }
         let has_pictures = colours.iter().any(|m| m.picture.is_some() || m.normal.is_some());
-        Imported { doc, left_out: has_pictures.then(no_pictures).into_iter().collect() }
+        Imported { doc, skins: Skins::new(), left_out: has_pictures.then(no_pictures).into_iter().collect() }
     }
     /// From the bytes of a .glb or .gltf file. `base`: its folder, for the files that it names.
     pub fn from_gltf(bytes: &[u8], base: Option<&Path>) -> anyhow::Result<Imported> {
@@ -172,6 +184,7 @@ impl Imported {
         }
         let mut doc = Doc::default();
         let materials: Vec<Id> = file.materials().filter(|m| m.index().is_some()).map(|m| add_material(&mut doc, &m)).collect();
+        let (skins, broken) = add_skins(&mut doc, &file, &materials, &buffers, base);
         let shown: HashSet<usize> = file.nodes().filter_map(|n| n.mesh()).map(|m| m.index()).collect();
         let meshes: Vec<gltf::Mesh> = file.meshes().filter(|m| shown.contains(&m.index())).collect();
         let made: anyhow::Result<Vec<(usize, Mesh, Vec<Id>)>> = meshes
@@ -188,10 +201,7 @@ impl Imported {
         if let Some(scene) = first {
             tree.add_all(&scene);
         }
-        let mut left_out = vec![];
-        if file.images().len() > 0 {
-            left_out.push(no_pictures());
-        }
+        let mut left_out = broken;
         if !tree.bones.is_empty() || file.animations().len() > 0 {
             left_out.push("its bones and animations".into());
         }
@@ -203,7 +213,8 @@ impl Imported {
         if doc.objects.is_empty() {
             return Err(anyhow!("There is no model in this file"));
         }
-        Ok(Imported { doc, left_out })
+        let skins = skins.into_iter().filter(|(id, _)| doc.sheet(*id).is_some()).collect();
+        Ok(Imported { doc, skins, left_out })
     }
 }
 fn no_pictures() -> String {
@@ -309,6 +320,77 @@ fn add_material(doc: &mut Doc, m: &gltf::Material) -> Id {
     id
 }
 
+/// Gives the painted materials of a file their sheets. Materials with the same pictures and numbers share one. Also
+/// answers with what could not be read.
+fn add_skins(doc: &mut Doc, file: &gltf::Gltf, ids: &[Id], buffers: &[Vec<u8>], base: Option<&Path>) -> (Skins, Vec<String>) {
+    let mut left_out = vec![];
+    // What tells one sheet from another: the pictures by their places in the file, and the numbers with them.
+    let mut known: HashMap<([Option<usize>; 3], [u32; 5], bool), Id> = HashMap::new();
+    let mut wanted = vec![];
+    for (m, id) in file.materials().filter(|m| m.index().is_some()).zip(ids) {
+        let look = m.pbr_metallic_roughness();
+        let colour = look.base_color_texture().map(|t| t.texture());
+        let surface = look.metallic_roughness_texture().map(|t| t.texture());
+        let normal = m.normal_texture().map(|t| t.texture());
+        if colour.is_none() && surface.is_none() && normal.is_none() {
+            continue;
+        }
+        let Some(own) = doc.material(*id).cloned() else { continue };
+        let is_opaque = own.alpha == AlphaMode::Opaque;
+        let pictures = [&colour, &surface, &normal].map(|t| t.as_ref().map(|t| t.source().index()));
+        let [r, g, b] = own.colour;
+        let key = (pictures, [r, g, b, own.roughness, own.metal].map(f32::to_bits), is_opaque);
+        if let Some(sheet) = known.get(&key) {
+            doc.set_sheet(*id, Some(*sheet));
+            continue;
+        }
+        // The size is known when the pictures are read.
+        let Some(sheet) = doc.add_sheet(*id, [1, 1]) else { continue };
+        known.insert(key, sheet);
+        let mut bytes = |t: Option<gltf::Texture>| {
+            let file = skins::file_of(&t?, buffers, base);
+            if file.is_none() {
+                left_out.push(format!("a picture of the material {}, which is not beside it", own.name));
+            }
+            file
+        };
+        let (colour, surface, normal) = (bytes(colour), bytes(surface), bytes(normal));
+        // glTF keeps how rough it is in green, and how metal in blue.
+        let files = skins::Files {
+            colour,
+            rough: surface.clone().map(|f| (f, 1)),
+            metal: surface.map(|f| (f, 2)),
+            normal,
+            tint: own.colour,
+            roughness: own.roughness,
+            metalness: own.metal,
+            is_opaque,
+        };
+        wanted.push((sheet, own.name, files));
+    }
+    let read: Vec<_> = wanted
+        .into_par_iter()
+        .map(|(sheet, name, files)| {
+            let mut broken = vec![];
+            (sheet, name, files.skin(&mut broken), broken)
+        })
+        .collect();
+    let mut skins = Skins::new();
+    for (sheet, name, skin, broken) in read {
+        left_out.extend(broken.iter().map(|what| format!("the {what} picture of the material {name}, which Kiln cannot read")));
+        match skin {
+            Some(skin) => {
+                if let Some(s) = doc.sheet_mut(sheet) {
+                    s.size = skin.size;
+                }
+                skins.insert(sheet, skin);
+            }
+            None => doc.delete_sheet(sheet),
+        }
+    }
+    (skins, left_out)
+}
+
 /// The objects of a glTF file while they are read.
 struct Tree<'a> {
     doc: Doc,
@@ -403,11 +485,19 @@ fn placed(m: Mat4) -> Place {
 }
 
 impl Doc {
-    /// Puts all that is in another scene into this one, and answers with the new objects that are under nothing. A
-    /// material that is here already is not added again.
-    pub fn take_in(&mut self, other: Doc) -> Vec<Id> {
+    /// Puts all that is in another scene into this one. A material that is here already is not added again, unless it
+    /// is painted.
+    pub fn take_in(&mut self, other: Doc) -> Taken {
         let mut now: HashMap<Id, Id> = HashMap::new();
-        for theirs in other.materials {
+        let mut sheets = BTreeMap::new();
+        for theirs in &other.sheets {
+            let id = self.next();
+            let name = crate::util::text::numbered_name(&theirs.name, " ", |n| self.sheets.iter().any(|s| s.name == n));
+            self.sheets.push(Sheet { id, name, ..theirs.clone() });
+            sheets.insert(theirs.id, id);
+        }
+        for mut theirs in other.materials {
+            theirs.sheet = theirs.sheet.and_then(|s| sheets.get(&s).copied());
             let twin = self.materials.iter().find(|m| Material { id: theirs.id, ..(*m).clone() } == theirs).map(|m| m.id);
             let id = twin.unwrap_or_else(|| {
                 let id = self.add_material(&theirs.name);
@@ -445,7 +535,7 @@ impl Doc {
             }
             self.objects.push(o);
         }
-        roots
+        Taken { roots, sheets }
     }
 }
 

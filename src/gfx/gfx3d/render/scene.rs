@@ -8,6 +8,14 @@ use crate::{
 use glam::{Mat4, Vec3};
 use std::collections::HashSet;
 
+/// The last change of a picture: from its revision `since` to the one it has now, only `area` (x, y, width, height)
+/// became another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Touched {
+    pub since: u32,
+    pub area: [u32; 4],
+}
+
 /// Points, edges and faces of a mesh as they are shown and picked while it is edited.
 pub trait Cages {
     fn cage_id(&self, i: usize) -> u32;
@@ -101,6 +109,10 @@ pub trait Scene: Cages + Sync {
     fn pose(&self, i: usize, worlds: &[Mat4]) -> Option<Vec<Mat4>>;
     fn materials(&self) -> &[Material];
     fn texture(&self, id: u32) -> Option<&SharedTex>;
+    /// Where a picture that is painted on changed last, so that a stroke need not send all of it again.
+    fn touched(&self, _texture: u32) -> Option<Touched> {
+        None
+    }
     fn environment(&self) -> &Env;
     fn grid(&self) -> f32;
     fn lamps(&self, worlds: &[Mat4], shown: &[bool], most: usize) -> Vec<Lamp>;

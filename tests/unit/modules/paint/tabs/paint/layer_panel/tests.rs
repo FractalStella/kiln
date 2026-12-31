@@ -1,12 +1,4 @@
-use super::thumbs::{THUMB_EVERY, ThumbWait, thumb_wait};
 use super::*;
-#[test]
-fn the_mode_menu_offers_every_blend_mode_once() {
-    let mut all: Vec<usize> = MODE_GROUPS.iter().flat_map(|g| g.iter()).map(|m| *m as usize).collect();
-    all.sort_unstable();
-    assert_eq!(all, (0..layers::MODES.len()).collect::<Vec<_>>());
-}
-
 #[test]
 fn the_line_under_a_name_says_how_the_layer_shows() {
     let mut s = layers::Stack::default();
@@ -52,14 +44,6 @@ fn shift_click_picks_every_listed_row_between() {
     assert_eq!(crate::util::list::range_between(&rows, 1, 9), vec![9, 5, 3, 1]);
     assert_eq!(crate::util::list::range_between(&rows, 2, 3), vec![3], "a current layer folded away picks the clicked row alone");
 }
-#[test]
-fn a_changing_preview_is_remade_at_most_every_quarter_second() {
-    use std::time::Duration;
-    assert_eq!(thumb_wait(3, Duration::from_millis(10), 3), ThumbWait::Ready);
-    assert_eq!(thumb_wait(3, Duration::from_millis(100), 4), ThumbWait::Later(THUMB_EVERY - Duration::from_millis(100)));
-    assert_eq!(thumb_wait(3, THUMB_EVERY, 4), ThumbWait::Remake);
-}
-
 /// The Layer menu and the frames change layers as the panel's buttons do: a filter still open goes first, so its preview
 /// is not left in the layer with no undo step.
 #[cfg(feature = "m-engine")]

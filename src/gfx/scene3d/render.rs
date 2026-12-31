@@ -185,6 +185,7 @@ fn drawn(m: &Material) -> shared3d::material::Material {
             }
             maps
         },
+        packed: None,
         color: m.color,
         alpha: m.alpha,
         cutoff: m.cutoff,
