@@ -390,7 +390,7 @@ impl Paint {
                 // Only behind the dot and name, so a canvas lying over them never hides them.
                 let font = egui::FontId::proportional(text::BODY * scale);
                 let said = painter.layout_no_wrap(all[k].name.clone(), font, theme::TEXT).size().x;
-                let back = ERect::from_min_size(t.min, vec2((34.0 * scale + said).min(t.width()), t.height()));
+                let back = ERect::from_min_size(t.min, vec2(((nodekit::TITLE_NAME_AT + PAD) * scale + said).min(t.width()), t.height()));
                 painter.rect_filled(back.shrink(2.0 * scale), 12.0 * scale, nodekit::title_ground(all, k));
                 nodekit::draw_title(&painter, all, k, scale, &rect_of);
             }
@@ -493,7 +493,7 @@ impl Paint {
         let small = egui::FontId::proportional(text::SMALL * k);
         let end = head.right_center() - vec2(HEAD * k, 0.0);
         let said = painter.text(end, Align2::RIGHT_CENTER, count, small, theme::TEXT_SECONDARY);
-        painter.circle_filled(pos2(head.left() + PAD * k + 5.0 * k, head.center().y), 5.0 * k, colour);
+        painter.circle_filled(pos2(head.left() + (PAD + nodekit::TITLE_DOT) * k, head.center().y), nodekit::TITLE_DOT * k, colour);
         let at = pos2(head.left() + PAD * k + 16.0 * k, head.center().y);
         let room = said.left() - at.x - PAD * k;
         theme::text_fit(&painter, at, Align2::LEFT_CENTER, &g.name, egui::FontId::proportional(text::BODY * k), theme::TEXT, room, false);
