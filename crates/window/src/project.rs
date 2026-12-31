@@ -101,6 +101,7 @@ impl KilnWindow {
             looked_at: now,
             stamps: None,
             may_close: false,
+            restarts: false,
             title: String::new(),
             middle: 0.0,
             folders,

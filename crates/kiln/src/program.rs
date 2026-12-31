@@ -1,4 +1,5 @@
 //! What Kiln's window asks the program: the modules, Home, and what only the two know together.
+use crate::updates::{Installed, Updates};
 use crate::{modules, version};
 use egui::{Context, Ui};
 use kiln_backdrop::{Backdrop, HOME};
@@ -19,11 +20,12 @@ pub struct Kiln {
     home: Home,
     backdrop: Arc<Backdrop>,
     preferences: Arc<Preferences>,
+    updates: Updates,
 }
 
 impl Kiln {
-    /// With the modules of a beta or of a finished version. The second value is what went wrong, each in words and as the system said it.
-    pub fn new(ctx: &Context, folders: &Folders, is_beta: bool) -> (Kiln, Vec<(String, String)>) {
+    /// With the modules of a beta or of a finished version. `installed` is the one that new versions replace. The second value is what went wrong, each in words and as the system said it.
+    pub fn new(ctx: &Context, folders: &Folders, is_beta: bool, installed: Option<Installed>) -> (Kiln, Vec<(String, String)>) {
         let kinds = modules::all(is_beta);
         let about = About { name: version::name(), version: version::VERSION, parts: PARTS };
         let chapter = |kind: &&'static Kind| Chapter {
@@ -37,7 +39,8 @@ impl Kiln {
             Backdrop::share(ctx, folders, kinds.iter().filter(|kind| kind.is_plain).map(|kind| kind.id).collect());
         let (preferences, trouble) = Preferences::share(ctx, folders.clone(), about, kinds.iter().map(chapter).collect());
         let (home, no_home) = Home::open(folders.clone(), version::version());
-        (Kiln { kinds, home, backdrop, preferences }, [no_backdrop, trouble, no_home].into_iter().flatten().collect())
+        let updates = Updates::look(ctx, installed);
+        (Kiln { kinds, home, backdrop, preferences, updates }, [no_backdrop, trouble, no_home].into_iter().flatten().collect())
     }
 }
 
@@ -67,6 +70,10 @@ impl Program for Kiln {
     fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
         self.preferences.go_on(ctx, kiln);
         self.home.go_on(ctx, kiln);
+        self.updates.go_on(ctx, kiln);
+    }
+    fn passing(&mut self, ui: &mut Ui, kiln: &mut Requests) {
+        self.updates.show(ui, kiln);
     }
     fn set_up(&mut self, project: &Project) {
         self.home.set_up(project);

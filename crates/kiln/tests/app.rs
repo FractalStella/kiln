@@ -10,6 +10,7 @@ use kiln_program::arguments::Arguments;
 use kiln_program::modules;
 use kiln_program::place::Follow;
 use kiln_program::program::PARTS;
+use kiln_program::updates::Installed;
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
 use std::path::Path;
@@ -24,7 +25,7 @@ fn start_as(folder: &Path, words: &[&str], is_beta: bool) -> Harness<'static, Op
     let arguments = Arguments::read(words.iter().map(Into::into)).unwrap();
     let mut harness = Harness::builder().with_size(vec2(1300.0, 800.0)).with_step_dt(0.05).build_ui_state(
         move |ui, app: &mut Option<App>| {
-            let begin = || App::new(ui.ctx(), folders.clone(), &arguments, is_beta).follows(Follow::open(&folders.state).ok());
+            let begin = || App::new(ui.ctx(), folders.clone(), &arguments, is_beta, None).follows(Follow::open(&folders.state).ok());
             app.get_or_insert_with(begin).show(ui, Some(0.004));
         },
         None,
@@ -145,7 +146,8 @@ fn what_went_wrong_before_the_window_is_a_message() {
     let trouble = || Some(Trouble { words: "Kiln was not updated", why: "error 5".into() });
     let mut kiln = Harness::builder().build_ui_state(
         move |ui, app: &mut Option<App>| {
-            app.get_or_insert_with(|| App::new(ui.ctx(), folders.clone(), &Arguments::default(), true).tells(trouble())).show(ui, None);
+            app.get_or_insert_with(|| App::new(ui.ctx(), folders.clone(), &Arguments::default(), true, None).tells(trouble()))
+                .show(ui, None);
         },
         None,
     );
@@ -161,14 +163,14 @@ fn a_new_kiln_gives_its_sign_after_its_first_frame_is_on_the_screen() {
     std::fs::create_dir_all(note.parent().unwrap()).unwrap();
     let words = serde_json::json!({"from": "0.1.0", "to": "0.2.0", "sha256": "", "settings": folders.settings, "trying": true});
     std::fs::write(&note, words.to_string()).unwrap();
-    let installed = update::Kiln {
+    let kiln = update::Kiln {
         version: "0.2.0".parse().unwrap(),
         program: folder.path().join("kiln.exe"),
         tools: folders.tools.clone(),
         settings: folders.settings.clone(),
     };
     let ctx = egui::Context::default();
-    let mut app = App::new(&ctx, folders, &Arguments::default(), true).watched(Some(installed));
+    let mut app = App::new(&ctx, folders, &Arguments::default(), true, Some(Installed { kiln, list: "http://127.0.0.1:1/".into() }));
     ctx.run_ui(egui::RawInput::default(), |ui| app.show(ui, None)).textures_delta.clear();
     assert!(note.exists(), "it can still break while it is painted");
     ctx.run_ui(egui::RawInput::default(), |ui| app.show(ui, None)).textures_delta.clear();

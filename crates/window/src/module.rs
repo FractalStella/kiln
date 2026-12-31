@@ -174,6 +174,8 @@ pub enum Request {
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
     Quit,
+    /// Closes Kiln and starts it again ([`crate::KilnWindow::restarts`]).
+    Restart,
 }
 
 /// What a module knows of Kiln while it is drawn, and what it asks.

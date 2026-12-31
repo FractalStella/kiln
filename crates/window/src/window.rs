@@ -154,6 +154,7 @@ pub struct KilnWindow {
 
     /// The user said yes to closing.
     pub(crate) may_close: bool,
+    pub(crate) restarts: bool,
     pub(crate) title: String,
     /// How wide the middle of the top bar was.
     pub(crate) middle: f32,
@@ -185,6 +186,10 @@ impl KilnWindow {
     /// Does something from outside a frame: the file that Kiln was started with.
     pub fn do_it(&mut self, request: Request, ctx: &Context) {
         self.run(request, ctx, None);
+    }
+    /// Whether it closes to be started again. The program does that once the window is gone.
+    pub fn restarts(&self) -> bool {
+        self.restarts
     }
     /// Makes safety copies in the next frame, without waiting for their time.
     pub fn copy_now(&mut self) {
@@ -450,6 +455,7 @@ impl KilnWindow {
             }
             Request::Project(folder) => self.leave(Act::Project(folder), ctx),
             Request::Quit => self.leave(Act::Quit, ctx),
+            Request::Restart => self.leave(Act::Restart, ctx),
         }
     }
 

@@ -23,6 +23,7 @@ kiln_base = { path = "../base" }
 kiln_backdrop = { path = "../backdrop" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
+kiln_downloads = { path = "../downloads" }
 kiln_gallery = { path = "../gallery" }
 kiln_home = { path = "../home" }
 kiln_look = { path = "../look" }
@@ -36,6 +37,7 @@ kiln_system = { path = "../system" }
 kiln_updates = { path = "../updates" }
 kiln_window = { path = "../window" }
 kiln_work = { path = "../work" }
+opener = { version = "0.9", default-features = false }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 

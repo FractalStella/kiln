@@ -26,6 +26,8 @@ pub(crate) enum Act {
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
     Quit,
+    /// Kiln closes and starts again.
+    Restart,
     /// Nothing closes: all is only saved.
     Stay,
 }
@@ -57,7 +59,7 @@ impl KilnWindow {
         }
         if self.unsaved_in(&act).is_empty() {
             // A file that is still written, or a copy of one, must not be cut off.
-            let waits = act == Act::Quit && !self.saving.is_empty();
+            let waits = matches!(act, Act::Quit | Act::Restart) && !self.saving.is_empty();
             self.leaving = waits.then(|| Leaving { act: act.clone(), left: Some(vec![]) });
             if !waits {
                 self.perform(act, ctx);
@@ -100,6 +102,7 @@ impl KilnWindow {
             Act::Close(_) => "before it closes",
             Act::Project(_) => "before the project closes",
             Act::Quit | Act::Stay => "before Kiln closes",
+            Act::Restart => "before Kiln starts again",
         };
         let title = if let [name] = &names[..] { format!("Save {name}?") } else { format!("Save {}?", count(names.len(), "file")) };
         let dialog = Dialog::new(title).id("kiln_leaving").main("Save").icon(Icon::Save);
@@ -154,8 +157,9 @@ impl KilnWindow {
             }
             Act::Project(folder) => self.change_project(folder, ctx),
             Act::Stay => {}
-            Act::Quit => {
+            Act::Quit | Act::Restart => {
                 self.remember_session();
+                self.restarts = act == Act::Restart;
                 self.may_close = true;
                 if self.brought_back.is_empty()
                     && let Some(copies) = self.copies.take()

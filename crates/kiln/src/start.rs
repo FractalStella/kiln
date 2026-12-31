@@ -3,6 +3,7 @@ use crate::app::{App, Trouble};
 use crate::arguments::Arguments;
 use crate::input::Input;
 use crate::place::Follow;
+use crate::updates::{self, Installed};
 use crate::{crash, icon, version};
 use eframe::egui_wgpu::WgpuSetup;
 use eframe::{NativeOptions, Renderer, wgpu};
@@ -10,10 +11,12 @@ use egui::ViewportBuilder;
 use kiln_settings::folders::Folders;
 use kiln_sharing::driver;
 use kiln_system::background;
+use kiln_system::programs::quiet_command;
 use kiln_updates::update::{self, Start};
 use std::ffi::OsString;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// How long a new version has to open its window before the old one comes back.
@@ -41,7 +44,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
 
     let mut trouble = None;
     let installed = installed(&folders, &read);
-    match installed.as_ref().map(|kiln| kiln.at_start(&arguments, PATIENCE)) {
+    match installed.as_ref().map(|installed| installed.kiln.at_start(&arguments, PATIENCE)) {
         Some(Start::Leave) => return ExitCode::SUCCESS,
         Some(Start::NotUpdated(why)) => trouble = Some(Trouble { words: "Kiln was not updated", why }),
         Some(Start::Open) | None => {}
@@ -56,14 +59,24 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
 
     let place = Follow::open(&folders.state).ok();
     let options = options(place.as_ref());
+    let (restarts, program) = (Arc::new(AtomicBool::new(false)), installed.as_ref().map(|installed| installed.kiln.program.clone()));
+    let asked = restarts.clone();
     let open = move |cc: &eframe::CreationContext<'_>| {
         let input = Input::start(&folders, cc);
-        let app = App::new(&cc.egui_ctx, folders, &read, version::is_beta()).follows(place).hears(input).tells(trouble).watched(installed);
+        let app = App::new(&cc.egui_ctx, folders, &read, version::is_beta(), installed);
+        let app = app.follows(place).hears(input).tells(trouble).restarts(asked);
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     let ended = eframe::run_native(version::name(), options, Box::new(open));
     if !background::wait(LAST_SAVE) {
         eprintln!("Kiln closed before everything was written");
+    }
+    // The Kiln that starts now puts the new one in its place first.
+    if restarts.load(Ordering::Relaxed)
+        && let Some(program) = program
+        && let Err(e) = quiet_command(&program).spawn()
+    {
+        return fail(&format!("Kiln could not start again. Start it yourself, and it updates then.\n\n{e}"));
     }
     match ended {
         Ok(()) => ExitCode::SUCCESS,
@@ -89,16 +102,17 @@ fn folders(arguments: &Arguments) -> Option<Folders> {
 
 /// This Kiln, for updates. None for one that was built to work on Kiln, or that was started to try
 /// something in another folder: those are never replaced.
-fn installed(folders: &Folders, arguments: &Arguments) -> Option<update::Kiln> {
+fn installed(folders: &Folders, arguments: &Arguments) -> Option<Installed> {
     if cfg!(debug_assertions) || arguments.folder.is_some() {
         return None;
     }
-    Some(update::Kiln {
+    let kiln = update::Kiln {
         version: version::version(),
         program: std::env::current_exe().ok()?,
         tools: folders.tools.clone(),
         settings: folders.settings.clone(),
-    })
+    };
+    Some(Installed { kiln, list: updates::LIST.into() })
 }
 
 /// The window, and the graphics card for what modules draw in 3D.

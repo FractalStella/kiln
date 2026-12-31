@@ -29,7 +29,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | keyring | 4.2 | MIT or Apache-2.0 | the password store of Windows and Linux | the keys of GitHub and itch.io (`auth::keys`) |
 | lzma-rust2 | 0.27 | Apache-2.0 | the xz format | `.tar.xz` archives, such as Blender's for Linux (`downloads::unpack`) |
 | moxcms | 0.8 | BSD-3-Clause or Apache-2.0 | colour profiles | right colours for photos from phones and cameras (`pictures::open`). Kept at the version `image` uses, so the program holds only one |
-| opener | 0.9 | MIT or Apache-2.0 | opens things in the program the computer uses for them | folders, from the storage page of the settings (`preferences::storage`) |
+| opener | 0.9 | MIT or Apache-2.0 | opens things in the program the computer uses for them | folders, from the storage page of the settings (`preferences::storage`), and the page with all versions of Kiln (`kiln::updates`) |
 | percent-encoding | 2.3 | MIT or Apache-2.0 | `%20` in addresses | the name of a picture in its link (`system::drops`) |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |

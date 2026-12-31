@@ -1,0 +1,220 @@
+//! What the user sees of a new version of Kiln: a button in the top bar, a window that says what is new, and the restart.
+//! Finding a version, getting it and changing to it is in `kiln_updates`.
+use egui::{Context, Label, RichText, ScrollArea, Ui, vec2};
+use kiln_controls::{Answer, Button, Dialog, message};
+use kiln_downloads::get::{Progress, Result};
+use kiln_look::Icon;
+use kiln_look::colours::{TEXT, TEXT_SECONDARY};
+use kiln_look::sizes::{CONTROL, gap};
+use kiln_system::background::{self, Job};
+use kiln_updates::list::{self, Release};
+use kiln_updates::update::{self, Update};
+use kiln_window::{Level, Request, Requests};
+use semver::Version;
+use std::env::consts::{ARCH, EXE_SUFFIX, OS};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The list of versions, for finished ones and betas. The scripts that publish Kiln do not write it yet.
+pub const LIST: &str = "https://kiln.genofrac.com/downloads/versions.json";
+/// Where every version can be downloaded by hand.
+const PAGE: &str = "https://github.com/FractalStella/kiln-releases/releases";
+
+/// The room for how far the download is, in the top bar.
+const PROGRESS_W: f32 = 180.0;
+/// How often that is drawn again.
+const LOOK: Duration = Duration::from_millis(250);
+/// In a window that is narrower, the button is only an icon.
+const WORDS_FROM: f32 = 900.0;
+/// What is new scrolls from this height on.
+const NOTES: f32 = 320.0;
+
+/// The Kiln on the disk that this one was started from, and where it hears of new ones.
+#[derive(Clone, Debug)]
+pub struct Installed {
+    pub kiln: update::Kiln,
+    /// The address of the list of versions.
+    pub list: String,
+}
+
+/// How far it is.
+enum State {
+    /// Nothing is new, or it is not known: without a network there is nothing to say.
+    Nothing,
+    Looking(Option<Job<Result<Vec<Release>>>>),
+    /// The versions that are newer, the newest first, and why the last try to get it failed.
+    Found(Vec<Release>, Option<String>),
+    Getting(Vec<Release>, Arc<Progress>, Option<Job<Result<()>>>),
+    /// The next start changes to it.
+    Ready(Version),
+}
+
+/// The new version, for the program that shows it.
+pub struct Updates {
+    installed: Option<Installed>,
+    state: State,
+    /// What is new is shown.
+    open: bool,
+}
+
+impl Updates {
+    /// Begins to look for a new version. A beta also hears of betas. Without `installed` it never does anything.
+    pub fn look(ctx: &Context, installed: Option<Installed>) -> Updates {
+        let job = installed.clone().map(|Installed { kiln, list }| {
+            let wake = ctx.clone();
+            let look = move || Ok(list::newer(list::read(&list)?, &kiln.version, !kiln.version.pre.is_empty()));
+            background::start(move || wake.request_repaint(), look)
+        });
+        Updates { installed, state: job.map_or(State::Nothing, |job| State::Looking(Some(job))), open: false }
+    }
+
+    /// Hears how far the work is, and shows what is new when that was asked.
+    pub fn go_on(&mut self, ctx: &Context, kiln: &mut Requests) {
+        match &mut self.state {
+            State::Looking(job) => {
+                let Some(answer) = background::take(job) else { return };
+                self.state = match answer {
+                    Some(Ok(new)) if !new.is_empty() => {
+                        let words = format!("Kiln {} is here. The button at the top shows what is new", new[0].version);
+                        kiln.say(Level::Info, words);
+                        State::Found(new, None)
+                    }
+                    _ => State::Nothing,
+                };
+            }
+            State::Getting(new, _, job) => {
+                let Some(answer) = background::take(job) else {
+                    ctx.request_repaint_after(LOOK);
+                    return;
+                };
+                let why = match answer {
+                    Some(Ok(())) => None,
+                    Some(Err(why)) => Some(why.to_string()),
+                    None => Some("The download stopped".into()),
+                };
+                let new = std::mem::take(new);
+                let version = new[0].version.clone();
+                self.state = if let Some(why) = why {
+                    kiln.say_more(Level::Error, format!("Kiln {version} could not be downloaded"), why.clone());
+                    State::Found(new, Some(why))
+                } else {
+                    kiln.say(Level::Done, format!("Kiln {version} is ready. It starts when you restart Kiln"));
+                    State::Ready(version)
+                };
+            }
+            State::Found(new, failed) if self.open => match show_new(ctx, new, failed.as_deref(), self.installed.as_ref()) {
+                Answer::Waiting => {}
+                Answer::Cancel => self.open = false,
+                Answer::Main => {
+                    self.open = false;
+                    self.get(ctx);
+                }
+                Answer::Other(_) => {
+                    if let Err(e) = opener::open(PAGE) {
+                        kiln.say_more(Level::Warning, format!("The page could not be opened: {PAGE}"), e.to_string());
+                    }
+                }
+            },
+            State::Nothing | State::Found(..) | State::Ready(_) => {}
+        }
+    }
+
+    /// Begins to download the newest version. This Kiln goes on as it is.
+    fn get(&mut self, ctx: &Context) {
+        let (State::Found(new, _), Some(Installed { kiln, .. })) = (&mut self.state, self.installed.clone()) else { return };
+        let new = std::mem::take(new);
+        let (newest, progress, wake) = (new[0].clone(), Arc::new(Progress::default()), ctx.clone());
+        let shown = progress.clone();
+        let get = move || {
+            // The Blender scripts and the engine come along once the modules that use them are here.
+            let update = Update { program: newest.source(&program())?, version: newest.version, tools: vec![] };
+            kiln.prepare(&update, &progress)
+        };
+        self.state = State::Getting(new, shown, Some(background::start(move || wake.request_repaint(), get)));
+    }
+
+    /// Draws its part of the top bar: nothing most of the time.
+    pub fn show(&mut self, ui: &mut Ui, kiln: &mut Requests) {
+        let has_room = ui.ctx().content_rect().width() >= WORDS_FROM;
+        let button = |name: String, icon: Icon| if has_room { Button::new(name).with_icon(icon) } else { Button::icon(icon, name) };
+        match &self.state {
+            State::Nothing | State::Looking(_) => {}
+            State::Found(new, _) => {
+                let button = button(format!("Update to {}", new[0].version), Icon::Import);
+                if button.tip("See what is new before you install it").show(ui).clicked() {
+                    self.open = true;
+                }
+            }
+            State::Getting(new, progress, _) => {
+                let bar = ui.allocate_ui(vec2(PROGRESS_W, CONTROL), |ui| {
+                    message::progress(ui, progress.fraction().unwrap_or(0.0), &how_far(progress));
+                });
+                bar.response.on_hover_text(format!("Downloading Kiln {}. You can go on working", new[0].version));
+            }
+            State::Ready(version) => {
+                let button = button("Restart to update".into(), Icon::Refresh);
+                if button.tip(format!("Starts Kiln {version}. Kiln asks to save your work first")).show(ui).clicked() {
+                    kiln.ask(Request::Restart);
+                }
+            }
+        }
+    }
+}
+
+/// The name of Kiln's program for this system, in the list of versions.
+pub fn program() -> String {
+    format!("kiln-{OS}-{ARCH}{EXE_SUFFIX}")
+}
+
+/// How far a download is, in few words.
+fn how_far(progress: &Progress) -> String {
+    if progress.is_unpacking() {
+        return "Unpacking".into();
+    }
+    match progress.time_left().map(|left| left.as_secs()) {
+        None => "Downloading".into(),
+        Some(left) if left < 60 => "Downloading, under 1 min".into(),
+        Some(left) => format!("Downloading, {} min left", left.div_ceil(60)),
+    }
+}
+
+/// Shows what is new since this Kiln, and asks whether to install it.
+fn show_new(ctx: &Context, new: &[Release], failed: Option<&str>, installed: Option<&Installed>) -> Answer {
+    let mut dialog = Dialog::new(format!("Update to Kiln {}", new[0].version)).main("Install update").icon(Icon::Import).cancel("Later");
+    if failed.is_some() {
+        dialog = dialog.other("Open the downloads page", "To download it by hand");
+    }
+    dialog.show(ctx, |ui, buttons| {
+        if let Some(Installed { kiln, .. }) = installed {
+            let words = format!("You have {}. Nothing is downloaded until you press Install update.", kiln.version);
+            ui.add(Label::new(RichText::new(words).color(TEXT_SECONDARY)).wrap());
+        }
+        ScrollArea::vertical().max_height(NOTES).show(ui, |ui| {
+            for release in new {
+                ui.add_space(gap::S);
+                heading(ui, &format!("{}, {}", release.version, release.date));
+                notes(ui, &release.notes);
+            }
+        });
+        if let Some(why) = failed {
+            buttons.error(format!("The last try failed: {why}"));
+        }
+    })
+}
+
+fn heading(ui: &mut Ui, words: &str) {
+    ui.add(Label::new(RichText::new(words).strong().color(TEXT)).wrap());
+}
+
+/// Draws the notes of a version. They only have headings, points and plain lines.
+fn notes(ui: &mut Ui, text: &str) {
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let bold = line.strip_prefix("**").and_then(|line| line.strip_suffix("**"));
+        if let Some(title) = bold.or_else(|| line.strip_prefix('#').map(|line| line.trim_start_matches('#').trim())) {
+            heading(ui, title);
+        } else {
+            let point = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).map(|line| format!("• {line}"));
+            ui.add(Label::new(RichText::new(point.unwrap_or_else(|| line.into())).color(TEXT_SECONDARY)).wrap());
+        }
+    }
+}

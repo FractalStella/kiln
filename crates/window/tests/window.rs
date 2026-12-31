@@ -154,6 +154,20 @@ fn quitting_names_every_file_and_saves_them_all() {
 }
 
 #[test]
+fn starting_again_asks_first_and_is_forgotten_when_the_user_cancels() {
+    let (_at, mut kiln) = with_work(0);
+    let ctx = kiln.harness.ctx.clone();
+    kiln.window().do_it(Request::Restart, &ctx);
+    kiln.step();
+    kiln.click_button("Cancel");
+    assert!(!kiln.window().restarts() && !kiln.is_closed());
+    kiln.window().do_it(Request::Restart, &ctx);
+    kiln.step();
+    kiln.click_button("Don't save");
+    assert!(kiln.window().restarts());
+}
+
+#[test]
 fn a_save_that_fails_or_is_cancelled_closes_nothing() {
     let (at, mut kiln) = with_work(0);
     fs::remove_file(at.path().join("0.kdraw")).unwrap();

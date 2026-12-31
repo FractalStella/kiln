@@ -10,4 +10,5 @@ pub mod place;
 pub mod program;
 pub mod start;
 pub mod timings;
+pub mod updates;
 pub mod version;

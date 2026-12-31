@@ -4,10 +4,13 @@ use crate::input::Shared;
 use crate::place::{Follow, onto_a_screen};
 use crate::program::Kiln;
 use crate::timings::Timings;
+use crate::updates::Installed;
 use egui::{Context, RawInput, Rect, Ui, ViewportCommand, pos2, vec2};
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
 use kiln_window::{KilnWindow, Level, Request};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What went wrong before the window opened.
 pub struct Trouble {
@@ -24,15 +27,18 @@ pub struct App {
     input: Option<Shared>,
     /// The Kiln on the disk, until it is told that the window is open.
     installed: Option<update::Kiln>,
+    /// Set when Kiln starts again after it closed.
+    restarts: Arc<AtomicBool>,
     /// The number of the first frame. egui can draw one frame in several passes, and each calls [`App::show`].
     first: Option<u64>,
 }
 
 impl App {
-    /// Starts everything that is in the window. A beta has modules that a finished Kiln does not have.
-    pub fn new(ctx: &Context, folders: Folders, arguments: &Arguments, is_beta: bool) -> App {
+    /// Starts everything that is in the window. `installed` is this Kiln on the disk, which new versions replace: it is told
+    /// when the window is open, the sign that an update worked. A beta has modules that a finished Kiln does not have.
+    pub fn new(ctx: &Context, folders: Folders, arguments: &Arguments, is_beta: bool, installed: Option<Installed>) -> App {
         kiln_look::apply(ctx);
-        let (program, trouble) = Kiln::new(ctx, &folders, is_beta);
+        let (program, trouble) = Kiln::new(ctx, &folders, is_beta, installed.clone());
         let mut window = KilnWindow::start(ctx, folders, Box::new(program));
         for (words, why) in trouble {
             window.fail(words, why);
@@ -47,7 +53,8 @@ impl App {
                 None => window.say(Level::Warning, format!("There is no module {module}")),
             }
         }
-        App { window, timings: Timings::default(), place: None, input: None, installed: None, first: None }
+        let installed = installed.map(|installed| installed.kiln);
+        App { window, timings: Timings::default(), place: None, input: None, installed, restarts: Arc::default(), first: None }
     }
 
     /// Writes down where the window is.
@@ -70,9 +77,9 @@ impl App {
         self
     }
 
-    /// Tells this Kiln on the disk when the window is open: the sign that an update worked.
-    pub fn watched(mut self, installed: Option<update::Kiln>) -> App {
-        self.installed = installed;
+    /// Says here that the user wants Kiln to start again. It can only do that after its window closed.
+    pub fn restarts(mut self, restarts: Arc<AtomicBool>) -> App {
+        self.restarts = restarts;
         self
     }
 
@@ -89,6 +96,7 @@ impl App {
             self.window.warn_in(window, failure.words, failure.why);
         }
         self.window.show(ui);
+        self.restarts.store(self.window.restarts(), Ordering::Relaxed);
         self.timings.show(&ctx, took);
         if let Some(place) = &mut self.place {
             place.look(&ctx);
