@@ -177,7 +177,7 @@ fn smudging_moves_the_paint_over_the_seam_and_leaves_the_rest_as_it_was() {
     s.dab(&mut coat.over, (80.0, 100.0), 1.0, None);
     for k in 1..=10 {
         s.move_to(&mut coat.over, (80.0 + 4.0 * k as f32, 100.0), 1.0, None, false);
-        coat.lay(std::slice::from_ref(&look), &sheet, &mut p, &Inks::default());
+        Coat::lay_sides(&mut [(&mut coat, &look)], &sheet, &mut p);
     }
     p.end_stroke();
     // The right half of the view begins at an eighth of the picture's left part.
@@ -188,4 +188,47 @@ fn smudging_moves_the_paint_over_the_seam_and_leaves_the_rest_as_it_was() {
         assert_eq!(at(&p.live.px, x, 20), at(&was, x, 20), "what the brush did not reach");
     }
     assert!(p.live.px.chunks(4).all(|c| c[3] >= 254), "nothing got see-through");
+}
+
+#[test]
+fn softening_the_edge_of_the_model_takes_up_nothing_see_through() {
+    let sheet = sheet();
+    // Half as large as the view, so the brush goes past its edge.
+    let look = look(&sheet, Mat4::from_scale(Vec3::splat(0.5)));
+    let mut p = Painting::new(Stack::default(), PixBuf::new(SIZE, SIZE, [90, 60, 30, 255].repeat((SIZE * SIZE) as usize)));
+    let mut coat = Coat::on_paint(VIEW, &look.places(&sheet), &p);
+    let mut brush = crate::gfx::brush::kiln::find(crate::gfx::brush::kiln::BLUR).unwrap().clone();
+    brush.vals.set(crate::gfx::brush::settings::key::SIZE, 40.0);
+    let mut s = Stroke::new(&brush, (50.0, 60.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut coat.over, (50.0, 60.0), 1.0, None);
+    s.move_to(&mut coat.over, (50.0, 140.0), 1.0, None, false);
+    s.finish(&mut coat.over, None);
+    Coat::lay_sides(&mut [(&mut coat, &look)], &sheet, &mut p);
+    for c in p.live.px.chunks(4) {
+        assert!(c[0].abs_diff(90) <= 1 && c[1].abs_diff(60) <= 1 && c[2].abs_diff(30) <= 1 && c[3] >= 254, "{c:?}");
+    }
+}
+#[test]
+fn a_side_that_changes_nothing_leaves_what_the_other_did() {
+    let sheet = sheet();
+    let looks = [look(&sheet, Mat4::IDENTITY), look(&sheet, Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)))];
+    let mut p = painting([0; 4]);
+    p.live.px = vec![100; (SIZE * SIZE * 4) as usize];
+    let mut coats = looks.each_ref().map(|l| Coat::on_paint(VIEW, &l.places(&sheet), &p));
+    let area = Rect::new(80, 80, 40, 40);
+    for (x, y) in (80..120).flat_map(|y| (80..120).map(move |x| (x, y))) {
+        coats[0].over.put(x, y, [200, 0, 0, 255]);
+    }
+    coats[1].over.dirty = Some(area);
+    let [a, b] = &mut coats;
+    Coat::lay_sides(&mut [(a, &looks[0]), (b, &looks[1])], &sheet, &mut p);
+    assert_eq!(p.live.get(9, 64), [200, 0, 0, 255]);
+}
+#[test]
+fn a_change_goes_on_paint_of_another_strength() {
+    // From half see-through grey to a full one, on a texel that was full already.
+    let change = [64.0, 64.0, 64.0, 127.0];
+    assert_eq!(changed([128, 128, 128, 255], change, false), [128, 128, 128, 255]);
+    // Under alpha lock the plain colour changes, however faint it is.
+    assert_eq!(changed([10, 10, 10, 20], [50.0, 0.0, 250.0, 0.0], true), [60, 10, 255, 20]);
 }

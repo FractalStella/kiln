@@ -40,10 +40,10 @@ fn a_part_in_another_repeat_of_the_sheet_is_found_too() {
     assert!(repeats(far, Vec2::splat(0.25)) && !repeats(far, Vec2::splat(0.75)));
 }
 #[test]
-fn shift_makes_lines_straight_and_shapes_even() {
-    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
-    assert!(near(evened(Outline::Line, (10.0, 10.0), (20.0, 11.0)), (20.05, 10.0)));
-    assert!(near(evened(Outline::Rect, (10.0, 10.0), (4.0, 12.0)), (4.0, 16.0)));
+fn what_is_copied_is_found_on_a_sheet_that_repeats() {
+    let places = [Vec2::NAN, Vec2::new(5.0, 5.0), Vec2::new(-28.0, 74.0)];
+    assert_eq!(nearest(&places, Vec2::new(100.0, 10.0), Vec2::new(128.0, 64.0)), Some(2));
+    assert_eq!(nearest(&places[..1], Vec2::ZERO, Vec2::splat(64.0)), None);
 }
 #[test]
 fn every_tool_with_a_brush_takes_its_own() {

@@ -9,6 +9,9 @@ use crate::util::color::BlendSpace;
 use glam::Vec2;
 use std::collections::HashMap;
 
+mod seen;
+use seen::Seen;
+
 /// What a stroke lays down.
 #[derive(Clone, Default)]
 pub struct Inks {
@@ -26,7 +29,7 @@ pub struct Coat {
     /// The paint on each place of the texels that several places share: such a texel shows the strongest of them.
     places: HashMap<u32, Vec<(Place, [f32; 4])>>,
     /// What `over` began as, for a brush that works on the paint that is there: only what became of it is laid.
-    began: Option<Vec<u8>>,
+    began: Option<Seen>,
 }
 
 /// The look and the triangle a texel is seen through.
@@ -53,9 +56,24 @@ fn weighed(c: [u8; 4]) -> [f32; 4] {
     [f32::from(c[0]) * a / 255.0, f32::from(c[1]) * a / 255.0, f32::from(c[2]) * a / 255.0, a]
 }
 fn unweighed(c: [f32; 4]) -> [u8; 4] {
-    let a = c[3].clamp(0.0, 255.0);
+    // Not limited before the colours are divided by it: they are too strong by as much.
+    let a = c[3];
     let byte = |v: f32| if a > 0.0 { (v * 255.0 / a).clamp(0.0, 255.0).round() as u8 } else { 0 };
-    [byte(c[0]), byte(c[1]), byte(c[2]), a.round() as u8]
+    [byte(c[0]), byte(c[1]), byte(c[2]), a.clamp(0.0, 255.0).round() as u8]
+}
+/// A texel after a `Coat::change`: of its weighed colour, or under alpha lock of the plain one.
+fn changed(was: [u8; 4], change: [f32; 4], keeps_alpha: bool) -> [u8; 4] {
+    if keeps_alpha {
+        let [r, g, b] = [0, 1, 2].map(|k| (f32::from(was[k]) + change[k]).clamp(0.0, 255.0).round() as u8);
+        return [r, g, b, was[3]];
+    }
+    let was = weighed(was);
+    unweighed([0, 1, 2, 3].map(|k| was[k] + change[k]))
+}
+/// What of the view changes the texels under it: those between the pixels at the edge take a share of them.
+fn reach(drawn: Rect) -> (Vec2, Vec2) {
+    let lo = Vec2::new(drawn.x as f32, drawn.y as f32) - 1.0;
+    (lo, lo + Vec2::new(drawn.w as f32, drawn.h as f32) + 2.0)
 }
 /// The four pixels around a place, with the share of each.
 fn around(at: Vec2) -> [(i32, i32, f32); 4] {
@@ -128,47 +146,29 @@ impl Coat {
         over.begin();
         Coat { over, places: HashMap::new(), began: None }
     }
-    /// Begins a stroke of a brush that works on the paint that is there, such as one that smudges. `places` says which
-    /// texel shows in each pixel of the view (`Look::places`).
+    /// Begins a stroke of a brush that works on the paint that is there, such as one that smudges, over one view of the
+    /// sheet. `places` says which texel shows in each pixel of it (`Look::places`).
     pub fn on_paint(size: (i32, i32), places: &[Vec2], painting: &Painting) -> Coat {
-        use rayon::prelude::*;
-        let (w, h) = painting.size();
-        let seen = |at: &Vec2| {
-            if !at.is_finite() {
-                return [0; 4];
-            }
-            let mut sum = [0.0; 4];
-            for (x, y, share) in around(*at) {
-                let c = weighed(painting.live.get(x.rem_euclid(w), y.rem_euclid(h)));
-                (0..4).for_each(|k| sum[k] += c[k] * share);
-            }
-            unweighed(sum)
-        };
-        let px: Vec<u8> = places.par_iter().flat_map_iter(seen).collect();
-        Coat::over(size, px)
+        Coat::over(size, seen::seen(size, places, painting))
     }
     /// As `on_paint`, over the flat picture itself.
     pub fn on_flat(painting: &Painting) -> Coat {
-        Coat::over(painting.size(), painting.live.px.to_vec())
+        Coat::over(painting.size(), Seen { px: painting.live.px.to_vec(), shows: vec![] })
     }
-    fn over(size: (i32, i32), px: Vec<u8>) -> Coat {
-        let mut over = PixBuf::new(size.0, size.1, px.clone());
+    fn over(size: (i32, i32), began: Seen) -> Coat {
+        let mut over = PixBuf::new(size.0, size.1, began.px.clone());
         over.dirty = None;
         over.begin();
-        Coat { over, places: HashMap::new(), began: Some(px) }
+        Coat { over, places: HashMap::new(), began: Some(began) }
     }
     /// Lays what was drawn since the last call on the current layer of `painting`. Each of `looks` is a view of
     /// `sheet`: more than one paints with symmetry. Every texel is made again from what it was before the stroke, so
     /// going over it twice in one stroke is as on a canvas. A layer that takes no paint stays as it is
-    /// (`Stack::why_not` says why), and so does a painting of another size than the sheet.
+    /// (`Stack::why_not` says why), and so does a painting of another size than the sheet. Not for a coat that began
+    /// `on_paint`: see `lay_sides`.
     pub fn lay(&mut self, looks: &[Look], sheet: &Sheet, painting: &mut Painting, inks: &Inks) {
         let Some(drawn) = self.over.dirty.take().filter(|_| painting.size() == sheet.size()) else { return };
-        if self.began.is_some() {
-            return self.lay_changes(looks, sheet, painting, drawn);
-        }
-        // Texels between the pixels at its edge take a share of them.
-        let lo = Vec2::new(drawn.x as f32, drawn.y as f32) - 1.0;
-        let hi = Vec2::new((drawn.x + drawn.w) as f32, (drawn.y + drawn.h) as f32) + 1.0;
+        let (lo, hi) = reach(drawn);
         let mut paint: Vec<(u32, [f32; 4])> = vec![];
         for (n, look) in looks.iter().enumerate() {
             for t in look.texels(sheet, lo, hi) {
@@ -204,46 +204,53 @@ impl Coat {
         }
         inks.put_down(paint.iter().copied(), painting);
     }
-    /// Adds to each texel what became of the paint over it, so that a texture finer than the view keeps what the brush
-    /// did not touch.
-    fn lay_changes(&mut self, looks: &[Look], sheet: &Sheet, painting: &mut Painting, drawn: Rect) {
-        let lo = Vec2::new(drawn.x as f32, drawn.y as f32) - 1.0;
-        let hi = Vec2::new((drawn.x + drawn.w) as f32, (drawn.y + drawn.h) as f32) + 1.0;
-        let w = painting.size().0;
-        for (n, look) in looks.iter().enumerate() {
+    /// As `lay`, for a brush that works on the paint that is there: `sides` has a coat for each view, as each shows other
+    /// paint. Adds to each texel what became of the paint over it, so that a texture finer than the view keeps what the
+    /// brush did not touch.
+    pub fn lay_sides(sides: &mut [(&mut Coat, &Look)], sheet: &Sheet, painting: &mut Painting) {
+        if painting.size() != sheet.size() || painting.stack.why_not(Edit::Paint).is_some() {
+            return;
+        }
+        let is_one = sides.len() == 1;
+        let Some((first, _)) = sides.first_mut() else { return };
+        // Of a texel that several sides reach, the greatest change shows, whichever side was drawn last.
+        let mut places = std::mem::take(&mut first.places);
+        let (w, keeps) = (painting.size().0, painting.stack.keeps_alpha());
+        for (n, (coat, look)) in sides.iter_mut().enumerate() {
+            let Some(drawn) = coat.over.dirty.take() else { continue };
+            let (lo, hi) = reach(drawn);
             for t in look.texels(sheet, lo, hi) {
-                let mut change = self.change(&t);
-                let was_met = self.places.contains_key(&t.i);
-                if most(&change) <= 0.0 && !was_met {
-                    continue;
+                let mut change = coat.change(&t, keeps);
+                if (!is_one || sheet.is_shared(t.i)) && (most(&change) > 0.0 || places.contains_key(&t.i)) {
+                    change = strongest(places.entry(t.i).or_default(), (n, t.tri), change, most);
                 }
-                change = strongest(self.places.entry(t.i).or_default(), (n, t.tri), change, most);
                 let (x, y) = (t.i as i32 % w, t.i as i32 / w);
                 let was = painting.live.before(x, y);
-                let now = if most(&change) > 0.0 {
-                    let was = weighed(was);
-                    unweighed([0, 1, 2, 3].map(|k| was[k] + change[k]))
-                } else {
-                    was
-                };
-                put(&mut painting.live, (x, y), now);
+                put(&mut painting.live, (x, y), if most(&change) > 0.0 { changed(was, change, keeps) } else { was });
             }
         }
+        if let Some((first, _)) = sides.first_mut() {
+            first.places = places;
+        }
     }
-    /// What became of the paint where a texel lies in the view.
-    fn change(&self, t: &Texel) -> [f32; 4] {
-        let mut sum = [0.0; 4];
-        let Some(began) = &self.began else { return sum };
+    /// What became of the paint where a texel lies in the view: what `changed` adds.
+    fn change(&self, t: &Texel, keeps_alpha: bool) -> [f32; 4] {
+        let (mut sum, mut shares) = ([0.0; 4], 0.0);
+        let Some(Seen { px, shows }) = &self.began else { return sum };
         for (x, y, share) in around(t.at) {
             if x < 0 || y < 0 || x >= self.over.w || y >= self.over.h {
                 continue;
             }
-            let i = (y as usize * self.over.w as usize + x as usize) * 4;
-            let was = weighed([began[i], began[i + 1], began[i + 2], began[i + 3]]);
-            let now = weighed(self.over.get(x, y));
-            (0..4).for_each(|k| sum[k] += (now[k] - was[k]) * share * t.takes);
+            let k = y as usize * self.over.w as usize + x as usize;
+            if !shows[k] {
+                continue;
+            }
+            let (was, now) = ([0, 1, 2, 3].map(|n| px[k * 4 + n]), self.over.get(x, y));
+            let (was, now) = if keeps_alpha { (was.map(f32::from), now.map(f32::from)) } else { (weighed(was), weighed(now)) };
+            (0..4).for_each(|n| sum[n] += (now[n] - was[n]) * share);
+            shares += share;
         }
-        sum
+        if shares > 0.0 { sum.map(|v| v / shares * t.takes) } else { sum }
     }
     /// The stroke's colour (0 to 255) and strength where a texel lies in the view, between the four pixels around it.
     fn under(&self, t: &Texel) -> [f32; 4] {

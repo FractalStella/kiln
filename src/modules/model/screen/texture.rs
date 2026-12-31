@@ -9,6 +9,7 @@ use crate::{
             coat::{Coat, Inks},
             layers::Edit,
             maps::Map,
+            ops::constrain,
             panel::Thumbs,
             soft::{Group, Outline, Paints, Source, Stroke, smooth_shape},
         },
@@ -21,6 +22,7 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Event, PointerButton, Pos2, Rect, Sense, StrokeKind, pos2, vec2};
 use glam::{Mat4, Vec2, Vec3};
+use rayon::prelude::*;
 use std::{ops::RangeInclusive, sync::Arc};
 
 mod panels;
@@ -215,6 +217,8 @@ struct Going {
     sheet: Id,
     /// One for all sides of the model, or one for each when the brush works on the paint that is there.
     parts: Vec<Part>,
+    /// Whether the brush works on the paint that is there (`Stroke::works_on_paint`).
+    works: bool,
     over: Over,
     inks: Inks,
     /// The name of its step.
@@ -240,11 +244,12 @@ impl Going {
     fn lay(&mut self, paintings: &mut Paintings) {
         let Some(painting) = paintings.get_mut(self.sheet) else { return };
         match &self.over {
+            Over::Model { surface, looks } if self.works => {
+                let mut sides: Vec<_> = self.parts.iter_mut().map(|part| &mut part.coat).zip(looks).collect();
+                Coat::lay_sides(&mut sides, &surface.sheet, painting);
+            }
             Over::Model { surface, looks } => {
-                let each = if self.parts.len() > 1 { 1 } else { looks.len() };
-                for (part, looks) in self.parts.iter_mut().zip(looks.chunks(each)) {
-                    part.coat.lay(looks, &surface.sheet, painting, &self.inks);
-                }
+                self.parts.iter_mut().for_each(|part| part.coat.lay(looks, &surface.sheet, painting, &self.inks));
             }
             Over::Flat => self.parts.iter_mut().for_each(|part| part.coat.lay_flat(painting, &self.inks)),
         }
@@ -275,20 +280,35 @@ impl Part {
         }
     }
 }
-/// The other end of a line at the nearest eighth of a turn, or of a shape with even sides.
-fn evened(of: Outline, from: (f32, f32), to: (f32, f32)) -> (f32, f32) {
-    let (from, to) = (Vec2::from(from), Vec2::from(to));
-    let way = to - from;
-    let way = if of == Outline::Line {
-        let step = std::f32::consts::FRAC_PI_4;
-        Vec2::from_angle((way.to_angle() / step).round() * step) * way.length()
-    } else {
-        way.abs().max_element() * Vec2::new(1f32.copysign(way.x), 1f32.copysign(way.y))
+/// The pixel that shows what is nearest to `place`, a place on a sheet of `size`, which repeats.
+fn nearest(places: &[Vec2], place: Vec2, size: Vec2) -> Option<usize> {
+    let far = |k: usize| {
+        let way = places[k] - place;
+        (way - (way / size).round() * size).length_squared()
     };
-    (from + way).into()
+    let near = (0..places.len()).into_par_iter().filter(|k| places[*k].is_finite()).map(|k| (far(k), k));
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|(far, _)| *far <= COPIED_NEAR * COPIED_NEAR).map(|(_, k)| k)
 }
 
 impl Texturing {
+    /// Begins what the tool draws over `coat`: `blend` is how paint mixes, `keeps` whether alpha is locked.
+    fn begin(&self, mut coat: Coat, brush: &Brush, at: (f32, f32), (blend, keeps): (BlendSpace, bool), source: Option<&Source>) -> Part {
+        if let Some(of) = self.does.outline() {
+            let line = Drawn::Outline { of, from: at, to: at, brush: brush.clone(), keeps_alpha: keeps };
+            return Part { coat, line };
+        }
+        // Laid as paint and taken away later, but for a brush that works on the paint itself.
+        let erases = self.does == Does::Erase && Stroke::works_on_paint(brush);
+        let mut stroke = Stroke::new(brush, at, self.colour, self.second, erases, keeps, &Group::new());
+        stroke.blend_in(blend);
+        stroke.lean(tablet::tilt().unwrap_or_default());
+        stroke.barrel(tablet::barrel());
+        if let Some(source) = source {
+            stroke.copy_from(source.clone());
+        }
+        stroke.dab(&mut coat.over, at, self.force.unwrap_or(1.0), None);
+        Part { coat, line: Drawn::Stroke(stroke) }
+    }
     fn brush(&self) -> Option<&Brush> {
         self.does.brush().map(|k| &self.brushes[k])
     }
@@ -447,7 +467,7 @@ impl Modelling {
                         }
                         for part in &mut g.parts {
                             if let Drawn::Outline { of, from, to, .. } = &mut part.line {
-                                *to = if is_even { evened(*of, *from, at) } else { at };
+                                *to = if is_even { constrain(*of == Outline::Line, *from, at) } else { at };
                             }
                         }
                     }
@@ -536,58 +556,45 @@ impl Modelling {
             let looks = self.looks(&surface);
             Over::Model { surface, looks }
         };
-        let source = match self.source(sheet, at, &over, &brush) {
+        let works = Stroke::works_on_paint(&brush);
+        // What shows where, for each side.
+        let places: Vec<Vec<Vec2>> = match &over {
+            Over::Model { surface, looks } if works => looks.iter().map(|look| look.places(&surface.sheet)).collect(),
+            _ => vec![],
+        };
+        let source = match self.source(sheet, at, &places, &brush) {
             Ok(source) => source,
             Err(why) => return self.refused = Some(why),
         };
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
-        let works = Stroke::works_on_paint(&brush);
         let coats = match &over {
             Over::Flat if works => vec![Coat::on_flat(painting)],
             Over::Flat => vec![Coat::new(painting.size())],
-            Over::Model { surface, looks } if works => {
-                looks.iter().map(|look| Coat::on_paint(look.size(), &look.places(&surface.sheet), painting)).collect()
+            Over::Model { looks, .. } if works => {
+                looks.iter().zip(&places).map(|(look, places)| Coat::on_paint(look.size(), places, painting)).collect()
             }
             Over::Model { looks, .. } => vec![Coat::new(looks[0].size())],
         };
-        let t = &self.texture;
-        let part = |mut coat: Coat| {
-            // Laid as paint and taken away later, but for a brush that works on the paint itself.
-            let (erases, keeps) = (works && t.does == Does::Erase, works && painting.stack.keeps_alpha());
-            if let Some(of) = t.does.outline() {
-                let line = Drawn::Outline { of, from: at, to: at, brush: brush.clone(), keeps_alpha: keeps };
-                return Part { coat, line };
-            }
-            let mut stroke = Stroke::new(&brush, at, t.colour, t.second, erases, keeps, &Group::new());
-            stroke.blend_in(painting.stack.blend);
-            stroke.lean(tablet::tilt().unwrap_or_default());
-            stroke.barrel(tablet::barrel());
-            if let Some(source) = &source {
-                stroke.copy_from(source.clone());
-            }
-            stroke.dab(&mut coat.over, at, t.force.unwrap_or(1.0), None);
-            Part { coat, line: Drawn::Stroke(stroke) }
-        };
+        let (blend, keeps) = (painting.stack.blend, works && painting.stack.keeps_alpha());
+        let parts = coats.into_iter().map(|coat| self.texture.begin(coat, &brush, at, (blend, keeps), source.as_ref())).collect();
         // As its button is called.
-        let name = Does::ALL.iter().find(|(does, _)| *does == t.does).map_or("Paint", |(_, id)| keys::label(&keys::TEXTURE, id));
-        let parts = coats.into_iter().map(part).collect();
-        self.texture.going = Some(Going { sheet, parts, over, inks: self.texture.inks(), name });
+        let does = self.texture.does;
+        let name = Does::ALL.iter().find(|(d, _)| *d == does).map_or("Paint", |(_, id)| keys::label(&keys::TEXTURE, id));
+        self.texture.going = Some(Going { sheet, parts, works, over, inks: self.texture.inks(), name });
     }
-    /// What a brush that copies reads, for a stroke that begins at `at`; None for any other brush.
-    fn source(&self, sheet: Id, at: (f32, f32), over: &Over, brush: &Brush) -> Result<Option<Source>, &'static str> {
+    /// What a brush that copies reads, for a stroke that begins at `at`; None for any other brush. `places` says what
+    /// shows in the view, and is empty over the flat picture.
+    fn source(&self, sheet: Id, at: (f32, f32), places: &[Vec<Vec2>], brush: &Brush) -> Result<Option<Source>, &'static str> {
         if !Paints::of(brush).copies() {
             return Ok(None);
         }
         let place = self.texture.copies.filter(|(of, _)| *of == sheet).map(|(_, place)| place);
         let place = place.ok_or("Alt+click what to copy first")?;
-        let from = match over {
-            Over::Flat => place,
-            Over::Model { surface, looks } => {
-                let (places, w) = (looks[0].places(&surface.sheet), looks[0].size().0 as usize);
-                let far = |k: usize| places[k].distance_squared(place);
-                let nearest = (0..places.len()).filter(|k| places[*k].is_finite()).min_by(|a, b| far(*a).total_cmp(&far(*b)));
-                let nearest = nearest.filter(|k| far(*k) <= COPIED_NEAR * COPIED_NEAR);
-                let k = nearest.ok_or("What Stamp copies is out of sight: turn to it, or Alt+click another place")?;
+        let from = match places.first() {
+            None => place,
+            Some(places) => {
+                let (size, w) = (self.sheet_size(), self.view.px().0 as usize);
+                let k = nearest(places, place, size).ok_or("What Stamp copies is out of sight: turn to it, or Alt+click another place")?;
                 Vec2::new((k % w) as f32, (k / w) as f32)
             }
         };

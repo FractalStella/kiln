@@ -319,8 +319,14 @@ impl Look {
     pub fn places(&self, sheet: &Sheet) -> Vec<Vec2> {
         let (w, h) = self.size;
         let far = |at: &[Vec3; 3]| Vec3::from(at.map(|p| self.distance(self.turned.transform_point3(p))));
+        // A side that faces away takes no paint, so it shows none either.
+        let faces = |k: &usize| {
+            let (corners, normal) = self.facing(&sheet.tris[*k].at);
+            (if self.flat { -normal.dot(self.ahead) } else { normal.dot(self.eye - corners[0]) }) > 0.0
+        };
         let shapes: Vec<(Vec<Cut>, Vec3, [Vec2; 3])> = (0..sheet.tris.len())
             .into_par_iter()
+            .filter(faces)
             .map(|k| (self.shape(&sheet.tris[k].at), far(&sheet.tris[k].at), sheet.on_picture(k)))
             .collect();
         let rows = (h as usize).div_ceil(rayon::current_num_threads().max(1) * 2).max(1);
@@ -329,6 +335,7 @@ impl Look {
             let top = band * rows;
             let lo = Vec2::new(0.0, top as f32);
             let hi = Vec2::new(w as f32, (top + places.len() / w as usize) as f32);
+            let mut nearest = vec![f32::INFINITY; places.len()];
             for (shape, far, on) in &shapes {
                 for k in 2..shape.len() {
                     let t = [shape[0], shape[k - 1], shape[k]];
@@ -338,8 +345,10 @@ impl Look {
                         let own = (t[0].1 * by.x + t[1].1 * by.y + t[2].1 * by.z) / (by.x + by.y + by.z);
                         let far = far.dot(own);
                         let slack = SLACK * if self.flat { self.pixel } else { self.pixel * far };
-                        if far <= self.front[y as usize * w as usize + x as usize] + slack {
-                            places[(y as usize - top) * w as usize + x as usize] = on[0] * own.x + on[1] * own.y + on[2] * own.z;
+                        let at = (y as usize - top) * w as usize + x as usize;
+                        if far < nearest[at] && far <= self.front[at + top * w as usize] + slack {
+                            nearest[at] = far;
+                            places[at] = on[0] * own.x + on[1] * own.y + on[2] * own.z;
                         }
                     });
                 }
@@ -385,12 +394,16 @@ impl Look {
         under.dedup();
         under.par_iter().flat_map_iter(|k| self.of_triangle(sheet, *k as usize, lo, hi)).collect()
     }
-    fn of_triangle(&self, sheet: &Sheet, k: usize, lo: Vec2, hi: Vec2) -> Vec<Texel> {
-        let t = &sheet.tris[k];
-        let corners = t.at.map(|p| self.turned.transform_point3(p));
+    /// The corners of a triangle where they are looked at, and which way it faces.
+    fn facing(&self, at: &[Vec3; 3]) -> ([Vec3; 3], Vec3) {
+        let corners = at.map(|p| self.turned.transform_point3(p));
         // Mirroring turns a triangle inside out.
         let outward = self.turned.determinant().signum();
-        let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero() * outward;
+        (corners, (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero() * outward)
+    }
+    fn of_triangle(&self, sheet: &Sheet, k: usize, lo: Vec2, hi: Vec2) -> Vec<Texel> {
+        let t = &sheet.tris[k];
+        let (corners, normal) = self.facing(&t.at);
         let mut out = vec![];
         let mut take = |i: usize, s: Vec3| {
             let p = corners[0] * s.x + corners[1] * s.y + corners[2] * s.z;

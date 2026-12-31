@@ -469,7 +469,7 @@ impl Paint {
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {
-                        let (ex, ey) = ops::constrain(what == soft::Outline::Line, d.x0, d.y0, x, y);
+                        let (ex, ey) = ops::constrain_pixels(what == soft::Outline::Line, (d.x0, d.y0), (x, y));
                         to = (ex as f32 + 0.5, ey as f32 + 0.5);
                     }
                     for (from, to) in line_parts(eo.arrow && what == soft::Outline::Line, d.from, to, tip.size as f32) {

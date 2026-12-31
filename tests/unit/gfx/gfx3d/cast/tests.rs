@@ -220,3 +220,21 @@ fn every_pixel_knows_the_place_on_the_picture_that_shows_there() {
         assert!(places[190 * 200 + 40].is_nan(), "what stands in front hides it");
     }
 }
+
+#[test]
+fn of_a_thin_plate_only_the_side_in_front_shows() {
+    let side = |z: f32, u: f32, turns: bool| {
+        let c = [(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)].map(|(x, y)| (Vec3::new(x, y, z), Vec2::new(u + (x + 1.0) * 0.2, 0.5 - y * 0.4)));
+        let c = if turns { [c[0], c[2], c[1]] } else { c };
+        Tri { at: c.map(|c| c.0), uv: c.map(|c| c.1) }
+    };
+    let (ahead, behind, inner) = (side(0.0, 0.0, false), side(-0.004, 0.5, true), side(-0.002, 0.5, false));
+    for tris in [vec![ahead.clone(), behind.clone(), inner.clone()], vec![inner, behind, ahead]] {
+        let sheet = Sheet::new(tris, (64, 64));
+        for flat in [true, false] {
+            let places = Look::new(&sheet, &[], &front(flat), VIEW, Mat4::IDENTITY).places(&sheet);
+            let met: Vec<_> = places.iter().filter(|p| p.is_finite()).collect();
+            assert!(met.len() > 1000 && met.iter().all(|p| p.x < 28.0), "{flat}");
+        }
+    }
+}
