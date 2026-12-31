@@ -453,7 +453,7 @@ pub(super) fn icon(id: &str) -> &'static str {
         "paint_mirror" => "mirror",
         "swap_colours" => "swap",
         "add_layer" | "new_sheet" => "plus",
-        "open_in_paint" => "paint",
+        "open_in_paint" => "open",
         "fill_layer" => "filled_layer",
         "rasterize_layer" => "pixels",
         _ => "",
