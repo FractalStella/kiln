@@ -13,7 +13,7 @@ use super::{Inks, Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, mask
 use crate::util::color::{main_colours, main_colours_by_share, rgb_hex};
 use std::sync::Arc;
 
-/// How many colours Recolour takes from another picture.
+/// How many colours Recolour takes from another picture, or shows of its own for Palette swap.
 const OTHERS: usize = 8;
 /// The grain of a filter that adds noise: always the same, or the picture would change each time it is worked out.
 const GRAIN: u32 = 1;
@@ -41,6 +41,23 @@ impl Job {
     }
     fn colours(&self, n: usize) -> Option<&Vec<[u8; 3]>> {
         self.slots(n).map(|s| &s.colours).filter(|c| !c.is_empty())
+    }
+
+    /// The node's own colours for `p`: the main ones of the picture, at most `most`, with the changes made to them.
+    fn own(&self, p: &Pic, most: usize) -> Slots {
+        let small = p.small();
+        // Index colours needs as many as it is set to, also ones that look alike.
+        let mut found: Vec<[u8; 3]> = match self.node.kind {
+            Kind::Index => main_colours(&small.d, most),
+            _ => main_colours_by_share(&small.d, most).into_iter().map(|c| c.0).collect(),
+        };
+        // A large plain area gives the same colour several times.
+        let mut seen = std::collections::HashSet::new();
+        found.retain(|c| seen.insert(*c));
+        match &self.node.slots {
+            Some(kept) => kept.with_found(&found),
+            None => Slots::of(&found),
+        }
     }
 
     pub fn run(&self) -> Worked {
@@ -84,10 +101,12 @@ impl Job {
             Kind::Flats => {
                 let (lines, hints) = (self.picture(0)?, self.picture(1)?);
                 let rev = self.inputs.iter().find(|(dot, _)| *dot == Dot::nth(0)).map_or(0, |(_, v)| v.rev);
-                let (img, read, found) = flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
+                let flats::Flat { img, read, found, strokes } =
+                    flats::flat(&lines.img(), rev, &hints.img(), node.ticked(0), self.read.as_ref())?;
                 let wired = |n: usize| self.wired.contains(&(n + 1));
                 let held = |n: usize| wired(n) || node.held >> n & 1 == 1;
-                let table = flats::slots(&node.kept, &self.had, &found, held);
+                let table = flats::slots(&node.kept, &self.had, &found, &self.marks.now(&strokes, &found), held);
+                let marks = self.marks.read(&table, &strokes, &found);
                 // A picture only for the colours that are wired, as each takes as much memory as the whole.
                 let part = |(n, c): (usize, &[u8; 3])| {
                     let name = format!("{} {}", lines.name, rgb_hex(*c));
@@ -96,7 +115,7 @@ impl Job {
                 let parts: Vec<Option<Value>> = table.iter().enumerate().map(part).collect();
                 let mut worked = picture(lines.made(img));
                 worked.outs.extend(parts);
-                Worked { read: Some(read), inks: Some(Inks { table, found }), ..worked }
+                Worked { read: Some(read), inks: Some(Inks { table, found, marks }), ..worked }
             }
             Kind::Sheet => {
                 let sprites = self.inputs_of(0).flat_map(|v| match v {
@@ -149,6 +168,11 @@ impl Job {
                 let p = self.picture(0)?;
                 let way = WAYS.get(node.picked(0)).copied().unwrap_or(WAYS[0]);
                 let mut img = p.img();
+                if node.has_own() && self.inputs_of(1).next().is_none() {
+                    let own = self.own(p, OTHERS);
+                    colours::swap(&mut img, own.began(), &own.colours);
+                    return Some(Worked { own: Some(own), ..picture(p.made(img)) });
+                }
                 match (self.colours(1), self.picture(1)) {
                     (Some(palette), _) => colours::recolour(&mut img, palette, way),
                     (None, Some(other)) if way == colours::Way::Mood => colours::mood(&mut img, &other.small()),
@@ -158,15 +182,18 @@ impl Job {
             }
             Kind::Index => {
                 let p = self.picture(0)?;
-                let palette = match self.slots(1) {
-                    Some(c) => c.clone(),
-                    None => Arc::new(Slots::of(&main_colours(&p.small().d, node.picked(0).max(1)))),
+                let (palette, own) = match self.slots(1) {
+                    Some(c) => (c.clone(), None),
+                    None => {
+                        let own = self.own(p, node.picked(0).max(1));
+                        (Arc::new(own.clone()), Some(own))
+                    }
                 };
                 let mut img = p.img();
                 colours::index(&mut img, &palette, part(1));
                 let mut worked = picture(p.made(img));
                 worked.outs.push(Some(Value::Colours(palette)));
-                worked
+                Worked { own, ..worked }
             }
             Kind::Split => {
                 let p = self.picture(0)?;

@@ -40,20 +40,24 @@ pub(super) fn recolour(img: &mut Img, palette: &[[u8; 3]], way: Way) {
             });
         }
         Way::InOrder => {
-            // Its first colour becomes the palette's first and so on; what a pixel is lighter or darker by stays.
+            // Its first colour becomes the palette's first and so on.
             let own: Vec<[u8; 3]> = main_colours_by_share(&img.d, palette.len()).into_iter().map(|c| c.0).collect();
-            each(img, |c| {
-                let near = (0..own.len()).min_by(|a, b| apart(own[*a], c).total_cmp(&apart(own[*b], c)));
-                near.map_or(c, |n| {
-                    [0, 1, 2].map(|k| (i32::from(c[k]) + i32::from(palette[n][k]) - i32::from(own[n][k])).clamp(0, 255) as u8)
-                })
-            });
+            swap(img, &own, palette);
         }
         Way::Mood => {
             let to = Mood::of(palette.iter().map(|c| (*c, 1.0)));
             moved(img, &to);
         }
     }
+}
+
+/// Each colour of `own` becomes the one at its place in `to`; what a pixel is lighter or darker by stays.
+pub(super) fn swap(img: &mut Img, own: &[[u8; 3]], to: &[[u8; 3]]) {
+    let places = own.len().min(to.len());
+    each(img, |c| {
+        let near = (0..places).min_by(|a, b| apart(own[*a], c).total_cmp(&apart(own[*b], c)));
+        near.map_or(c, |n| [0, 1, 2].map(|k| (i32::from(c[k]) + i32::from(to[n][k]) - i32::from(own[n][k])).clamp(0, 255) as u8))
+    });
 }
 
 fn each(img: &mut Img, f: impl Fn([u8; 3]) -> [u8; 3] + Sync) {

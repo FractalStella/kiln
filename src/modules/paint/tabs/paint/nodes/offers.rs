@@ -230,7 +230,7 @@ pub static GROUPS: &[Group] = &[
             node(Kind::Palette, "Colours canvases and nodes share", "swatches colours extract"),
             node(Kind::Shades, "Steps from light to dark", "shades tints ramp"),
             node(Kind::Index, "Only a few colours, with dither", "limit palette quantise reduce colours indexed colour"),
-            pick(Kind::Recolour, 2, "Each colour into one of a palette", "swap", "team colours variant swap in order recolour"),
+            pick(Kind::Recolour, 2, "Change the colours of a picture", "swap", "team colours variant swap in order recolour"),
             pick(Kind::Recolour, 0, "The nearest colour of a palette", "snap", "nearest colour limit palette recolour"),
             pick(Kind::Recolour, 1, "Dark to light, palette colours", "fxlayer", "gradient map by lightness recolour"),
             filter(adjust::Kind::Dither, "Dots in place of smooth tones", "bayer ordered retro"),

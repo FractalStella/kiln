@@ -937,7 +937,7 @@ impl Paint {
             links.arrows.iter().filter(|a| a.from == at).map(|a| a.out).chain(asked).filter_map(Dot::place).collect();
         wired.sort_unstable();
         wired.dedup();
-        Some(Job { node, inputs, taken, read: None, wired, had: vec![] })
+        Some(Job { node, inputs, taken, read: None, wired, had: vec![], marks: Default::default() })
     }
 
     /// Keeps the nodes in step with what they read. With the board put away only those that feed a canvas are.
