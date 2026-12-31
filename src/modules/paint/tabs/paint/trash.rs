@@ -140,6 +140,7 @@ impl Paint {
 
     /// Undo on the message: the canvases removed last come back where they were.
     pub(super) fn take_mail(&mut self, cx: &mut TabCtx) {
+        self.take_sheets(cx);
         if crate::modules::mailbox::take(super::actions::TAB).iter().any(|(kind, _)| kind == PUT_BACK) {
             // The last one taken first, so that each place is what it was when the canvas went.
             let ids = std::mem::take(&mut self.canvases.undo_delete);

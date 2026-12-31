@@ -7,7 +7,7 @@ use std::{
 };
 
 /// Names one picture of one buffer: its pixel storage, length and version (`PixBuf::new`). A picture that no buffer has
-/// is named with 0 for the length.
+/// is named with a place where none can be.
 pub type Key = (usize, usize, u64);
 /// Packed layer and mask pictures: a save packs only what changed (B9).
 pub type Pngs = Arc<Mutex<HashMap<Key, Arc<Vec<u8>>>>>;

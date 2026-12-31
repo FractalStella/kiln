@@ -1,13 +1,18 @@
 //! The Texture area: painting on the model and on its flat picture at once. A stroke is drawn over the view with a brush
 //! of Kiln's library and laid on the sheet from there (`gfx::picture::coat`), so it runs on across the seams.
-use super::{Area, Modelling, keys, paintings::Paintings, scene, scene::Look as Shading};
+use super::{
+    Area, Modelling, keys,
+    paintings::{Paintings, Shows},
+    scene,
+    scene::Look as Shading,
+};
 use crate::{
     gfx::{
         brush::{engine, kiln, model::Brush, samples::Previews, settings::key},
         gfx3d::cast::{Look, Sheet, Texel, Tri},
         picture::{
             coat::{Coat, Inks},
-            layers::Edit,
+            layers::{Edit, Fill},
             maps::Map,
             ops::constrain,
             panel::Thumbs,
@@ -23,12 +28,18 @@ use crate::{
 use eframe::egui::{self, Color32, Event, PointerButton, Pos2, Rect, Sense, StrokeKind, pos2, vec2};
 use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
-use std::{ops::RangeInclusive, sync::Arc};
+use std::{
+    ops::RangeInclusive,
+    sync::{Arc, OnceLock},
+};
 
+mod fill;
 mod gradient;
+mod open;
 mod panels;
 mod placed;
 mod sheets;
+mod strip;
 
 /// The flat picture is one large, as the UV map is.
 const WHOLE: egui::Vec2 = vec2(1.0, 1.0);
@@ -46,6 +57,7 @@ const REACHES: [f32; 4] = [1.0, 4.0, 16.0, 64.0];
 const REPEATS: usize = 100;
 /// How far from what Clone stamp copies the nearest pixel that shows it can be, in texels: a coarse view skips many.
 const COPIED_NEAR: f32 = 64.0;
+const NO_SHEET: &str = "Make a sheet to paint on first: New sheet, under Sheets";
 const ELSEWHERE: &str = "That surface is not on this sheet: pick its sheet under Sheets";
 
 /// What the mouse does in the Texture area.
@@ -137,6 +149,12 @@ pub(super) struct Lays {
     pub(super) value: f32,
 }
 
+impl Lays {
+    fn grey(self) -> Option<u8> {
+        self.on.then_some((self.value.clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+}
+
 pub(super) struct Texturing {
     pub(super) does: Does,
     /// The brush, the airbrush, the eraser, and those that smudge, soften and copy.
@@ -154,6 +172,10 @@ pub(super) struct Texturing {
     /// In `Map::ALL`'s order.
     lays: [Lays; 3],
     pub(super) mirror: bool,
+    /// The maps that show.
+    pub(super) shows: Shows,
+    /// The one material that takes paint. It can be gone, or on another sheet: `Modelling::only` says which one it is.
+    only: Option<Id>,
     /// The sheet that is painted on. It can be gone: `Modelling::sheet` says which one it is.
     sheet: Option<Id>,
     /// Across and down, for the next sheet.
@@ -163,8 +185,8 @@ pub(super) struct Texturing {
     force: Option<f32>,
     /// The surface that is on the sheet, with all that it was made from.
     surface: Option<(u64, Arc<Surface>)>,
-    /// The flat picture as it is shown: which sheet's, and as of which change.
-    flat: Option<(Id, u32, egui::TextureHandle)>,
+    /// The flat picture as it is shown: its number, and as of which change.
+    flat: Option<(u32, u32, egui::TextureHandle)>,
     pub(super) shows_lines: bool,
     /// The lines of the map as they are drawn, with the surface, the paper and the window they are for.
     lines: Option<((u64, Rect, Rect), Arc<egui::Mesh>)>,
@@ -174,6 +196,10 @@ pub(super) struct Texturing {
     library: Option<(u64, Vec<Brush>)>,
     /// The layer whose name is typed.
     renaming: Option<u32>,
+    /// A drag changes a fill layer now: its step comes when it is let go.
+    refilled: Option<fill::Refilled>,
+    /// The layer that is dragged in the list.
+    held: Option<u32>,
     /// A drag changes a layer now: its step comes when it is let go.
     mixes: bool,
     /// How the view was shaded before, to go back to.
@@ -195,6 +221,8 @@ impl Default for Texturing {
             lays_colour: true,
             lays: [Lays { on: false, value: 0.5 }, Lays { on: false, value: 1.0 }, Lays { on: false, value: 0.75 }],
             mirror: false,
+            shows: Shows::default(),
+            only: None,
             sheet: None,
             side: 2048,
             going: None,
@@ -207,6 +235,8 @@ impl Default for Texturing {
             samples: Previews::default(),
             library: None,
             renaming: None,
+            refilled: None,
+            held: None,
             mixes: false,
             before: None,
         };
@@ -224,6 +254,8 @@ pub(super) struct Surface {
     others: Vec<[Vec3; 3]>,
     /// The edges of its faces on the sheet, for the flat picture.
     lines: Vec<[Vec2; 2]>,
+    /// Which texels its triangles take, for a stroke over the flat picture that keeps to them.
+    takes: OnceLock<Arc<Vec<bool>>>,
 }
 
 /// Where a stroke goes on.
@@ -362,13 +394,13 @@ impl Texturing {
         self.brush().is_some_and(Stroke::works_on_paint)
     }
     fn inks(&self) -> Inks {
-        let grey = |l: Lays| l.on.then_some((l.value.clamp(0.0, 1.0) * 255.0).round() as u8);
-        Inks { colour: self.lays_colour, greys: self.lays.map(grey), erase: self.does == Does::Erase }
+        Inks { colour: self.lays_colour, greys: self.lays.map(Lays::grey), erase: self.does == Does::Erase }
     }
     /// Another scene is open.
     pub(super) fn forget(&mut self) {
         (self.sheet, self.going, self.surface, self.flat, self.renaming) = (None, None, None, None, None);
         self.copies = None;
+        (self.only, self.held, self.refilled, self.mixes) = (None, None, None, false);
         self.thumbs.clear();
     }
 }
@@ -425,7 +457,16 @@ impl Modelling {
             "brush_bigger" => t.set_width(t.width() * WIDER),
             "paint_mirror" => t.mirror ^= true,
             "new_sheet" => self.new_sheet(),
+            "fill_layer" => {
+                let solid = |[r, g, b]: [u8; 3]| [r, g, b, u8::MAX];
+                // A pattern picked later has the second colour between its marks.
+                let fill = Fill { paper: solid(t.second), ..Fill::solid(solid(t.colour)) };
+                let greys = t.inks().greys;
+                self.change_layers("New fill layer", |p| p.add_fill(fill, greys));
+            }
+            "open_in_paint" => self.open_in_paint(),
             "add_layer" => self.change_layers("New layer", |p| p.stack.add(&mut p.live, None, None)),
+            "rasterize_layer" => self.rasterize_layer(),
             _ => return false,
         }
         true
@@ -434,15 +475,16 @@ impl Modelling {
     /// The surface that lies on a sheet, as it shows now.
     fn surface(&mut self, sheet: Id) -> Option<Arc<Surface>> {
         self.view.finish(self.work.state());
+        let only = self.only(sheet);
         let (state, results) = (self.work.state(), &self.view.results);
         let size = state.doc.sheet(sheet)?.size.map(|n| n as i32);
-        let made_of = scene::painted_key(state, results, sheet);
+        let made_of = scene::painted_key(state, results, sheet, only);
         if let Some((_, surface)) = self.texture.surface.as_ref().filter(|(was, _)| *was == made_of) {
             return Some(surface.clone());
         }
-        let scene::Painted { on, others, lines } = scene::painted(state, results, sheet);
+        let scene::Painted { on, others, lines } = scene::painted(state, results, sheet, only);
         let (objects, tris): (Vec<Id>, Vec<Tri>) = on.into_iter().unzip();
-        let surface = Arc::new(Surface { sheet: Sheet::new(tris, (size[0], size[1])), objects, others, lines });
+        let surface = Arc::new(Surface { sheet: Sheet::new(tris, (size[0], size[1])), objects, others, lines, takes: OnceLock::new() });
         self.texture.surface = Some((made_of, surface.clone()));
         Some(surface)
     }
@@ -457,7 +499,10 @@ impl Modelling {
     fn shown_surface(&mut self, sheet: Id) -> Option<Arc<Surface>> {
         let surface = self.surface(sheet)?;
         if surface.objects.is_empty() {
-            self.refused = Some("Nothing shows this sheet: give it to a material in Properties");
+            self.refused = Some(match self.only(sheet) {
+                Some(_) => "Nothing that shows has the one material that takes paint: pick All materials in the bar",
+                None => "Nothing shows this sheet: give it to a material in Properties",
+            });
             return None;
         }
         Some(surface)
@@ -474,7 +519,7 @@ impl Modelling {
     /// Why nothing can be painted now.
     fn why_not_paint(&self, sheet: Option<Id>) -> Option<&'static str> {
         let Some(painting) = sheet.and_then(|id| self.view.paintings.get(id)) else {
-            return Some("Make a sheet to paint on first: New sheet, under Sheets");
+            return Some(NO_SHEET);
         };
         let inks = self.texture.inks();
         let lays_nothing =
@@ -634,10 +679,11 @@ impl Modelling {
             Ok(source) => source,
             Err(why) => return self.refused = Some(why),
         };
+        let within = if is_flat { self.takes(sheet) } else { None };
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
         let coats = match &over {
-            Over::Flat if works => vec![Coat::on_flat(painting)],
-            Over::Flat => vec![Coat::new(painting.size())],
+            Over::Flat if works => vec![Coat::on_flat(painting).within(within)],
+            Over::Flat => vec![Coat::new(painting.size()).within(within)],
             Over::Model { looks, .. } if works => {
                 looks.iter().zip(&places).map(|(look, places)| Coat::on_paint(look.size(), places, painting)).collect()
             }
@@ -771,7 +817,8 @@ impl Modelling {
     /// Changes the layers of the current sheet, as one step of undo.
     pub(super) fn change_layers(&mut self, name: &str, change: impl FnOnce(&mut crate::gfx::picture::maps::Painting)) {
         self.give_up();
-        let Some(sheet) = self.sheet() else { return };
+        self.view.paintings.follow(self.work.doc());
+        let Some(sheet) = self.sheet() else { return self.refused = Some(NO_SHEET) };
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
         change(painting);
         painting.touch();
@@ -867,11 +914,12 @@ impl Modelling {
     }
     /// The sheet's colour as egui draws it. Only what changed is sent again.
     fn flat_texture(&mut self, ctx: &egui::Context, sheet: Id) -> Option<egui::TextureHandle> {
-        let (picture, touched) = (self.view.paintings.picture(sheet)?, self.view.paintings.touched(sheet)?);
+        let id = self.view.paintings.flat_of(sheet);
+        let (picture, touched) = (self.view.paintings.picture(id)?, self.view.paintings.touched(id)?);
         let (w, h) = (picture.w as usize, picture.h as usize);
         match &mut self.texture.flat {
-            Some((of, rev, texture)) if *of == sheet && *rev == picture.rev => return Some(texture.clone()),
-            Some((of, rev, texture)) if *of == sheet && *rev == touched.since && texture.size() == [w, h] => {
+            Some((of, rev, texture)) if *of == id && *rev == picture.rev => return Some(texture.clone()),
+            Some((of, rev, texture)) if *of == id && *rev == touched.since && texture.size() == [w, h] => {
                 let [x, y, across, down] = touched.area.map(|n| n as usize);
                 let row = |y: usize| &picture.rgba[(y * w + x) * 4..(y * w + x + across) * 4];
                 let part: Vec<u8> = (y..y + down).flat_map(row).copied().collect();
@@ -883,41 +931,10 @@ impl Modelling {
             _ => {}
         }
         let texture = crate::ui::texture::upload(ctx, "modelling_sheet", [w, h], &picture.rgba, egui::TextureOptions::LINEAR);
-        self.texture.flat = Some((sheet, picture.rev, texture.clone()));
+        self.texture.flat = Some((id, picture.rev, texture.clone()));
         Some(texture)
     }
 
-    /// The tools of the strip, with the two colours at its end.
-    pub(super) fn paint_tiles(&mut self, ui: &mut egui::Ui, fold: usize) {
-        let list = &keys::TEXTURE;
-        let (shown, folded) = Does::GROUPS.split_at(Does::GROUPS.len() - fold);
-        for (at, group) in shown.iter().enumerate() {
-            if at > 0 {
-                ui.separator();
-            }
-            for (does, id, tip) in *group {
-                let is_on = self.texture.does == *does;
-                if theme::tool_tile(ui, super::run::icon(id), keys::label(list, id), is_on, &list.label(id), tip).clicked() {
-                    self.run_named(id);
-                }
-            }
-        }
-        if !folded.is_empty() {
-            crate::ui::menu::icon(ui, "menu", "More tools", |ui| {
-                for (_, id, _) in folded.iter().copied().flatten() {
-                    self.line(ui, id);
-                }
-            });
-        }
-    }
-    pub(super) fn paint_colours(&mut self, ui: &mut egui::Ui) {
-        // Laid out from the end.
-        crate::ui::colour::button(ui, &mut self.texture.second).on_hover_text("Second colour");
-        if theme::icon_btn(ui, "swap", &keys::TEXTURE.tip("Swap the two colours", "swap_colours")).clicked() {
-            self.run_named("swap_colours");
-        }
-        crate::ui::colour::button(ui, &mut self.texture.colour).on_hover_text("The colour the brush paints with");
-    }
     /// What the bottom line says of the sheet, in the Texture area.
     pub(super) fn paint_facts(&self) -> Option<Vec<super::bars::Fact>> {
         let sheet = self.sheet().filter(|_| self.is_texturing())?;

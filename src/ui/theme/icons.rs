@@ -99,6 +99,7 @@ pub(super) const ACTIONS: &[(&str, &[&str])] = &[
     ("shrink", &["shrink"]),
     ("invert", &["invert"]),
     ("bucket", &["fill"]),
+    ("filled_layer", &["fill layer"]),
     ("split", &["split", "show beside"]),
     ("pop_out", &["pop out"]),
     ("dice", &["random", "randomise", "randomize", "reroll", "shuffle"]),

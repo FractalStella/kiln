@@ -155,3 +155,63 @@ fn a_layer_with_maps_does_not_merge() {
     stroke(&mut p, None, Some(80));
     assert!(p.merge_why_not().is_some());
 }
+
+#[test]
+fn a_fill_layer_lays_one_grey_on_a_map_and_goes_back() {
+    let mut p = Painting::new(Stack::default(), PixBuf::new(4, 4, vec![0; 64]));
+    p.stack.track(true);
+    p.add_fill(Fill::solid([200, 10, 10, 255]), [Some(40), None, None]);
+    p.stack.track(true);
+    assert!(p.stack.editing_mask());
+    assert_eq!(Map::ALL.map(|m| p.fill_of(m)), [Some(40), None, None]);
+    let at = p.at();
+    p.refill_map(Map::Rough, Some(90));
+    p.refill_map(Map::Metal, Some(255));
+    p.end_stroke();
+    assert_eq!((p.at(), Map::ALL.map(|m| p.fill_of(m))), (at + 1, [Some(90), Some(255), None]));
+    p.undo();
+    assert_eq!(Map::ALL.map(|m| p.fill_of(m)), [Some(40), None, None]);
+}
+#[test]
+fn a_layer_that_was_painted_on_elsewhere_keeps_its_maps() {
+    use crate::gfx::picture::layers::Shares;
+    let mut p = painting();
+    stroke(&mut p, None, Some(200));
+    let mut shares = Shares::default();
+    let (mut other, mut live, mut there) = p.stack.copied(&p.live, &mut shares, true).open();
+    for value in [77, 88] {
+        live.begin();
+        live.put(0, 0, [value; 4]);
+        live.end();
+        other.wrote();
+        assert!(p.take_over(other.copied(&live, &mut there, false), &mut shares).is_some());
+        assert_eq!((p.live.get(0, 0), rough(&mut p)[0]), ([value; 4], 200));
+    }
+    stroke(&mut p, None, Some(50));
+    assert_eq!(rough(&mut p)[0], 50);
+    for value in [200, 200, 200] {
+        assert!(p.undo());
+        assert_eq!(rough(&mut p)[0], value);
+    }
+    assert_eq!(p.live.get(0, 0), [200, 0, 0, 255]);
+    assert!(p.undo());
+    assert_eq!(rough(&mut p), [0; 4]);
+}
+#[test]
+fn a_fill_layer_is_dragged_without_a_step() {
+    let mut p = painting();
+    p.add_fill(Fill::solid([1, 2, 3, 255]), [None; 3]);
+    p.stack.edit_mask(&mut p.live, false);
+    p.end_stroke();
+    p.stack.track(true);
+    let (at, was) = (p.at(), Fill::solid([1, 2, 3, 255]));
+    for v in [50, 60] {
+        p.stack.show_fill(&mut p.live, Fill::solid([v; 4]));
+        assert_eq!((p.at(), p.live.get(0, 0)[0]), (at, v));
+    }
+    p.stack.show_fill(&mut p.live, was);
+    p.stack.refill(&mut p.live, Fill::solid([60; 4]), true);
+    assert_eq!((p.at(), p.live.get(0, 0)[0]), (at + 1, 60));
+    p.undo();
+    assert_eq!(p.live.get(0, 0)[0], 1);
+}

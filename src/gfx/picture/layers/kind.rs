@@ -33,7 +33,7 @@ impl LayerKind {
         match self {
             LayerKind::Pixels => "brush",
             LayerKind::Folder => "folder",
-            LayerKind::Fill => "bucket",
+            LayerKind::Fill => "filled_layer",
             LayerKind::Text => "text",
             LayerKind::Flats => "scribble",
             LayerKind::Panels => "columns",
@@ -151,7 +151,7 @@ impl Stack {
                 LayerKind::Panels => "This is a panel layer: change it with the Panels tool, or rasterize it from its layer menu",
                 LayerKind::Correction => "This is a correction layer: paint on its mask, or pick a picture layer",
                 LayerKind::Linked => "This is a linked layer: paint on the canvas it comes from, or rasterize it from its layer menu",
-                _ => "This is a fill layer: rasterize it from its layer menu to change it",
+                _ => "This is a fill layer: paint on its mask, or rasterize it from its layer menu",
             });
         }
         if edit == Edit::Transform && l.lock_pos {

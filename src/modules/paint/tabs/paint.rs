@@ -82,6 +82,7 @@ mod references;
 mod scribbles;
 mod sel_bar;
 mod selection;
+mod sheets;
 mod state;
 mod status_bar;
 mod strokes;
@@ -593,6 +594,9 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 impl Tab for Paint {
     fn claims_new_key(&self) -> bool {
         true
+    }
+    fn on_hide(&mut self, _ctx: &egui::Context) {
+        self.send_sheets();
     }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.wanted_history = Some(redo);

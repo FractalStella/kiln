@@ -190,10 +190,15 @@ impl Tab for Modelling {
     fn id(&self) -> &'static str {
         keys::TAB
     }
+    fn while_hidden(&mut self, _ctx: &egui::Context) {
+        self.take_painted();
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.take_pictures();
         self.take_decal();
+        self.take_painted();
         self.take_imports();
+        self.view.paintings.shows = self.shown_maps();
         self.view.paintings.follow(self.work.doc());
         self.bar(ui);
         self.strip(ui);

@@ -150,6 +150,7 @@ pub const SECTIONS: &[&str] = &[
     "Wet paint & mixing",
     "Engine",
     "Edges & effects",
+    "Stroke",
     "Stabilization",
 ];
 

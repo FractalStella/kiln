@@ -1,7 +1,7 @@
 //! What the clipped layers of the list are clipped to: they stand a step to the right, and a line runs from them down
 //! to an arrow on the layer they show inside of.
 use super::super::layers::Stack;
-use super::drag::Listed;
+use crate::gfx::picture::panel::drag::Listed;
 use crate::theme::{self, size};
 use eframe::egui;
 

@@ -18,11 +18,14 @@ enum Screen {
     /// A tab with its example, after some of its actions, one after another with a space between them.
     After(&'static str, &'static str),
 }
+/// The tab of a panel that comes to the front before the picture of an area is taken.
+const FRONTS: [(&str, &str); 1] = [("modelling_fill", "Properties")];
 /// Large parts of a tab that its example does not open: the tab, the actions that do, and the name of the picture.
-const AREAS: [(&str, &str, &str); 3] = [
+const AREAS: [(&str, &str, &str); 4] = [
     ("modelling", "uv_area", "modelling_uv"),
     ("modelling", "texture_area", "modelling_texture"),
     ("modelling", "texture_area paint_text", "modelling_text"),
+    ("modelling", "texture_area fill_layer", "modelling_fill"),
 ];
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
@@ -158,6 +161,11 @@ fn screen(what_on: &Screen, size: (u32, u32), dir: &Path, name: &str) -> bool {
     let mut d = Driver::new(&r.rs, r.ctx.clone(), size);
     let mut draw = painter(&mut r, what_on);
     d.run(10, vec![], &mut draw);
+    if let Some((_, tab)) = FRONTS.iter().find(|(area, _)| *area == name)
+        && let Some(at) = d.nodes().iter().find(|n| n.label == *tab)
+    {
+        d.click(at.rect.center(), egui::PointerButton::Primary, &mut draw);
+    }
     d.save(&dir.join(format!("{name}.png")));
     let rest = d.nodes();
     let at_rest = labels(&rest);

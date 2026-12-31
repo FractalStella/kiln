@@ -152,6 +152,27 @@ fn a_sheet_is_painted_where_its_material_is_and_the_rest_stands_in_front() {
     let work = Work::new(doc);
     let mut results = Results::default();
     results.update(work.doc(), None);
-    let found = painted(work.state(), &results, sheet);
+    let found = painted(work.state(), &results, sheet, None);
     assert_eq!((found.on.len(), found.others.len(), found.lines.len()), (8, 4, 16));
+}
+
+#[test]
+fn one_material_alone_takes_the_paint_of_a_sheet_that_two_share() {
+    let mut doc = Doc::default();
+    let (red, blue) = (doc.add_material("Red"), doc.add_material("Blue"));
+    let sheet = doc.add_sheet(red, [16, 16]).unwrap();
+    doc.material_mut(blue).unwrap().sheet = Some(sheet);
+    let mut mesh = cube(1.0);
+    mesh.layer_mut(MATERIAL, "").copy_from_slice(&[0, 1, 0, 1, 0, 0]);
+    doc.add_mesh("Cube", mesh, vec![red, blue], None, Place::default());
+    let work = Work::new(doc);
+    let mut results = Results::default();
+    results.update(work.doc(), None);
+    let count = |only| {
+        let made = painted(work.state(), &results, sheet, only);
+        (made.on.len(), made.others.len())
+    };
+    assert_eq!([count(None), count(Some(red)), count(Some(blue))], [(12, 0), (8, 4), (4, 8)]);
+    let key = |only| painted_key(work.state(), &results, sheet, only);
+    assert!(key(None) != key(Some(blue)) && key(Some(red)) != key(Some(blue)));
 }

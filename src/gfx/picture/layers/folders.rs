@@ -1,7 +1,6 @@
 //! Layer folders (QA-0149). `Stack::list` stays flat, bottom first; a folder sits right over its contents, which
 //! name it as their `parent`. These helpers keep that shape and read it as a tree.
 use super::super::buf::PixBuf;
-use super::settings::Meta;
 use super::{Layer, Stack};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -209,11 +208,8 @@ impl Stack {
             self.next += 1;
             uids.insert(l.uid, self.next);
             let name = if k == self.active { format!("{} copy", l.name) } else { l.name.clone() };
-            let mut copy = Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, "") };
-            Meta::of(l).put(&mut copy);
-            copy.flats_made = l.flats_made.clone();
-            (copy.name, copy.open, copy.reference) = (name, l.open, false);
-            copy.copy_mask(self.mask_copy(k, live));
+            let mut copy = self.copy_of(k, live, self.next);
+            (copy.name, copy.reference) = (name, false);
             copies.push(copy);
         }
         for c in &mut copies {

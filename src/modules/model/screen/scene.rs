@@ -1,20 +1,23 @@
 //! The scene as the shared renderer and picker want to see it (`gfx3d::render::Scene`, `gfx3d::pick::Bodies`).
-use super::paintings::Paintings;
+use super::paintings::{Paintings, Shows};
 use crate::{
-    gfx::gfx3d::{
-        cast::Tri,
-        environment::Env,
-        lines::{HOT, HelperGeo, line},
-        mesh::{
-            Edge, Mesh,
-            choice::Choice,
-            layers::{COLOUR, MATERIAL, Role, UV},
+    gfx::{
+        gfx3d::{
+            cast::Tri,
+            environment::Env,
+            lines::{HOT, HelperGeo, line},
+            mesh::{
+                Edge, Mesh,
+                choice::Choice,
+                layers::{COLOUR, MATERIAL, Role, UV},
+            },
+            pick::{Bodies, MeshBvh, Shape},
+            render::{
+                Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Touched, Vertex, hash64,
+                material::{AlphaMode, Material},
+            },
         },
-        pick::{Bodies, MeshBvh, Shape},
-        render::{
-            Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Touched, Vertex, hash64,
-            material::{AlphaMode, Material},
-        },
+        picture::maps::Map,
     },
     modules::{
         SharedTex,
@@ -91,6 +94,7 @@ impl<'a> Seen<'a> {
         let doc = &state.doc;
         let drawn = |m: &doc::Material| drawn(m, look, paintings);
         let mut structure = look as u64 + 1;
+        hash64(&mut structure, paintings.shows.number());
         for o in doc.objects() {
             let mesh = results.body_of(doc, o.id).map_or(0, |b| b.key());
             for x in [o.id as u64, o.parent.map_or(0, |p| p as u64 + 1), u64::from(state.is_shown(o.id)), mesh, map_number(state, o)] {
@@ -152,6 +156,9 @@ fn drawn(m: &doc::Material, look: Look, paintings: &Paintings) -> Material {
     if matches!(look, Look::Wire | Look::Solid) {
         return Material { color: CLAY, double_sided: true, ..plain };
     }
+    if paintings.shows != Shows::All {
+        return alone(m, paintings, plain);
+    }
     let [texture, packed, normal] = m.sheet.map_or([None; 3], |sheet| paintings.pictures_of(sheet));
     let skin = m.sheet.and_then(|sheet| paintings.numbers_of(sheet));
     let (roughness, metallic) = skin.unwrap_or((m.roughness, m.metal));
@@ -169,6 +176,19 @@ fn drawn(m: &doc::Material, look: Look, paintings: &Paintings) -> Material {
         metallic,
         ..plain
     }
+}
+/// A material with one of its maps alone, without light.
+fn alone(m: &doc::Material, paintings: &Paintings, plain: Material) -> Material {
+    let texture = m.sheet.map(|sheet| paintings.flat_of(sheet)).filter(|id| paintings.picture(*id).is_some());
+    let grey = |v: f32| [v; 3];
+    let (color, alpha) = match paintings.shows {
+        Shows::All | Shows::Colour => (m.colour, m.alpha),
+        Shows::One(Map::Rough) => (grey(m.roughness), AlphaMode::Opaque),
+        Shows::One(Map::Metal) => (grey(m.metal), AlphaMode::Opaque),
+        Shows::One(Map::Bumps) => (grey(0.5), AlphaMode::Opaque),
+    };
+    let color = if texture.is_some() { [1.0; 3] } else { color };
+    Material { color, texture, alpha, cutoff: m.cutoff, double_sided: m.double_sided, unlit: true, ..plain }
 }
 /// The name of the first layer of a kind, which is the one that shows.
 fn first(mesh: &Mesh, role: Role) -> Option<&str> {
@@ -223,8 +243,12 @@ fn shown_surfaces<'a>(state: &'a State, results: &'a Results) -> impl Iterator<I
         Some((o, mesh, results.body_of(&state.doc, o.id)?))
     })
 }
+/// Whether paint on a sheet goes on a material of it. `only`: the one material that takes paint.
+fn takes_paint(state: &State, material: Id, sheet: Id, only: Option<Id>) -> bool {
+    state.doc.sheet_of(material).is_some_and(|s| s.id == sheet) && only.is_none_or(|only| only == material)
+}
 /// A number that changes with all that `painted` depends on.
-pub fn painted_key(state: &State, results: &Results, sheet: Id) -> u64 {
+pub fn painted_key(state: &State, results: &Results, sheet: Id, only: Option<Id>) -> u64 {
     let mut key = u64::from(sheet) + 1;
     if let Some(s) = state.doc.sheet(sheet) {
         s.size.iter().for_each(|n| hash64(&mut key, u64::from(*n)));
@@ -235,16 +259,17 @@ pub fn painted_key(state: &State, results: &Results, sheet: Id) -> u64 {
         hash64(&mut key, map_number(state, o));
         state.doc.world(o.id).to_cols_array().iter().for_each(|x| hash64(&mut key, u64::from(x.to_bits())));
         for m in &body.slots {
-            hash64(&mut key, u64::from(state.doc.sheet_of(*m).is_some_and(|s| s.id == sheet)));
+            hash64(&mut key, u64::from(takes_paint(state, *m, sheet, only)));
         }
     }
     key
 }
-pub fn painted(state: &State, results: &Results, sheet: Id) -> Painted {
+/// What of the scene is painted on by a sheet, or by `only` one material of it, and what stands around that.
+pub fn painted(state: &State, results: &Results, sheet: Id, only: Option<Id>) -> Painted {
     let mut out = Painted { on: vec![], others: vec![], lines: vec![] };
     for (o, id, body) in shown_surfaces(state, results) {
         let (mesh, world) = (&body.mesh, state.doc.world(o.id));
-        let is_on: Vec<bool> = body.slots.iter().map(|m| state.doc.sheet_of(*m).is_some_and(|s| s.id == sheet)).collect();
+        let is_on: Vec<bool> = body.slots.iter().map(|m| takes_paint(state, *m, sheet, only)).collect();
         let slots = mesh.layer(MATERIAL, "");
         let uv = map_of(mesh, &state.uv_map(id));
         let hidden = mesh.hidden_faces();

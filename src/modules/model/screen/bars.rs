@@ -1,5 +1,5 @@
 //! The bar with the mode and the menus, the strip of tools under it, and the line at the bottom.
-use super::{Area, Counted, Modelling, Tool, docks, flat::Back, hold::Held, keys, run::icon, scene::Look, snap::Snap};
+use super::{Area, Counted, Modelling, Tool, docks, flat::Back, hold::Held, keys, paintings::Shows, run::icon, scene::Look, snap::Snap};
 use crate::{
     gfx::gfx3d::{
         GizmoMode,
@@ -21,8 +21,8 @@ enum Tile {
     Menu(&'static str, &'static str, &'static [keys::Line]),
 }
 use Tile::{Do, Menu};
-/// In how many ways the strip of the Texture area is drawn: with all its groups, and without the last one to three.
-const PAINT_FOLDS: usize = 4;
+/// In how many ways the strip of the Texture area is drawn: with all its groups, and with fewer and fewer of them.
+const PAINT_FOLDS: usize = 6;
 /// In groups; in a narrow window the last ones go into a menu.
 const EDIT_TOOLS: &[&[Tile]] = &[
     &[Do("extrude"), Do("inset"), Do("bevel"), Do("loop_cut"), Do("knife")],
@@ -180,7 +180,10 @@ impl Modelling {
     fn bar_texture(&mut self, ui: &mut egui::Ui, fold: usize) {
         let named = |label| if fold < NO_RIGHT_LABELS { label } else { "" };
         let looks = Look::PAINTED.map(|(look, glyph, label, tip)| (look, glyph, named(label), tip));
-        kit::segmented_icons(ui, &mut self.view.look, &looks);
+        let why = "One map shows alone, without light: pick All to light it";
+        theme::enabled_group(ui, self.shown_maps() == Shows::All, why, |ui| kit::segmented_icons(ui, &mut self.view.look, &looks));
+        self.pick_maps(ui, fold > 0);
+        self.pick_only(ui, fold >= NO_RIGHT_LABELS);
         theme::icon_toggle(ui, &mut self.texture.shows_lines, "wire", "Lines of the UV map over the flat picture");
         let tip = keys::TEXTURE.tip("Paint both sides: a stroke shows mirrored on X of the selected object", "paint_mirror");
         let mut is_on = self.texture.mirror;
@@ -194,8 +197,8 @@ impl Modelling {
         if self.is_texturing() {
             theme::tool_strip(ui, "modelling_strip", |ui| {
                 theme::folding_bar(ui, "modelling_paint_strip", (), STRIP_HEIGHT, PAINT_FOLDS, |ui, end, fold| match end {
-                    theme::End::Left => self.paint_tiles(ui, fold),
-                    theme::End::Right => self.paint_colours(ui),
+                    theme::End::Left => self.paint_tiles(ui, fold.saturating_sub(1)),
+                    theme::End::Right => self.paint_colours(ui, fold == 0),
                 });
             });
             return;

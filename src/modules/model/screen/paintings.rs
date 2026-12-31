@@ -17,6 +17,7 @@ use crate::{
             Doc, Id,
             sheets::{Sheet, Skin, Skins},
         },
+        sheet_link::Lent,
     },
     project::entries::{Entries, Loaded},
 };
@@ -28,8 +29,31 @@ use std::{
 /// The renderer knows pictures by number: those of a sheet are its own number with one of these.
 const SURFACE: u32 = 1 << 30;
 const NORMAL: u32 = 1 << 31;
+/// Of the one map that shows alone.
+const ALONE: u32 = SURFACE | NORMAL;
 /// Bumps where nobody painted any: the surface itself.
 const LEVEL: u8 = 128;
+
+/// Which of a sheet's maps the views show.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Shows {
+    /// Together, as in the game.
+    #[default]
+    All,
+    Colour,
+    /// As plain greys.
+    One(Map),
+}
+impl Shows {
+    /// One for each.
+    pub fn number(self) -> u64 {
+        match self {
+            Shows::All => 0,
+            Shows::Colour => 1,
+            Shows::One(map) => 2 + map as u64,
+        }
+    }
+}
 
 /// A finished picture as the renderer takes it, with where it changed last.
 struct Shown {
@@ -72,6 +96,7 @@ impl Base {
 
 struct Painted {
     painting: Painting,
+    lent: Lent,
     /// The normal map of the file it came from, which the painted bumps lie on.
     normal: Option<(Key, Arc<Vec<u8>>)>,
     /// As of the last pictures.
@@ -79,6 +104,8 @@ struct Painted {
     colour: Shown,
     surface: Option<Shown>,
     bumps: Option<Shown>,
+    /// The map that shows alone, with the change of the picture it was read from: None for one without a picture.
+    alone: Option<(Map, Option<u32>, Shown)>,
     /// The painted heights, all layers together.
     heights: Vec<u8>,
     /// Room for the greys of a map that are being mixed.
@@ -95,7 +122,18 @@ impl Painted {
         let colour = Shown::new(id, painting.size(), false);
         // No buffer has a length of 0, so its name is its own.
         let normal = normal.map(|px| ((usize::MAX, 0, crate::modules::model::doc::stamp()), px));
-        Painted { painting, normal, base: None, colour, surface: None, bumps: None, heights: vec![], grey: vec![] }
+        Painted {
+            painting,
+            lent: Lent::default(),
+            normal,
+            base: None,
+            colour,
+            surface: None,
+            bumps: None,
+            alone: None,
+            heights: vec![],
+            grey: vec![],
+        }
     }
     fn from_skin(id: Id, skin: &Skin) -> Painted {
         let [w, h] = skin.size.map(|n| n as i32);
@@ -184,6 +222,45 @@ impl Painted {
             self.bumps = None;
         }
     }
+    /// Makes the picture of the map that shows alone, after `refresh`.
+    fn refresh_alone(&mut self, shows: Shows, is_new: bool) {
+        let (Shows::One(map), Some(base)) = (shows, self.base) else {
+            self.alone = None;
+            return;
+        };
+        let (from, part, plain) = match map {
+            Map::Rough => (self.surface.as_ref(), 1, base.roughness),
+            Map::Metal => (self.surface.as_ref(), 2, base.metal),
+            Map::Bumps => (self.bumps.as_ref(), 0, f32::from(LEVEL) / 255.0),
+        };
+        let (w, h) = self.painting.size();
+        let whole = Rect::new(0, 0, w, h);
+        let rev = from.map(|s| s.picture.rev);
+        let was = self.alone.as_ref().filter(|(m, ..)| *m == map).map(|(_, rev, _)| *rev);
+        let area = match (was, from) {
+            (Some(was), None) if was.is_none() && !is_new => return,
+            (Some(was), Some(_)) if was == rev => return,
+            (Some(was), Some(s)) if was == Some(s.touched.since) => {
+                let [x, y, w, h] = s.touched.area.map(|n| n as i32);
+                Rect::new(x, y, w, h)
+            }
+            _ => whole,
+        };
+        let id = self.colour.picture.id | ALONE;
+        let mut shown = self.alone.take().map_or_else(|| Shown::new(id, (w, h), false), |(.., shown)| shown);
+        let heights = &self.heights;
+        shown.write(area, |px| {
+            each(px, w, area, |i, p| {
+                let grey = match from {
+                    None => (plain.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    Some(_) if map == Map::Bumps => heights[i / 4],
+                    Some(s) => s.picture.rgba[i + part],
+                };
+                p.copy_from_slice(&[grey, grey, grey, u8::MAX]);
+            });
+        });
+        self.alone = Some((map, rev, shown));
+    }
     fn skin(&self) -> Skin {
         let (w, h) = self.painting.size();
         let px = |shown: &Shown| shown.picture.rgba.clone();
@@ -212,6 +289,8 @@ pub struct Paintings {
     painted: HashMap<Id, Painted>,
     /// The files of pictures made for the last save.
     files: Pngs,
+    /// Which maps the views show. `follow` makes what it takes.
+    pub shows: Shows,
 }
 
 const NORMAL_FILE: &str = "normal.png";
@@ -225,6 +304,10 @@ impl Paintings {
     }
     pub fn get_mut(&mut self, sheet: Id) -> Option<&mut Painting> {
         self.painted.get_mut(&sheet).map(|p| &mut p.painting)
+    }
+    /// A sheet's painting, with what ties it to the canvas in Paint.
+    pub fn lent(&mut self, sheet: Id) -> Option<(&mut Painting, &mut Lent)> {
+        self.painted.get_mut(&sheet).map(|p| (&mut p.painting, &mut p.lent))
     }
     /// Takes the finished pictures of an imported file as paintings of its sheets.
     pub fn add(&mut self, sheet: Id, skin: &Skin) {
@@ -248,7 +331,10 @@ impl Paintings {
             let Some(p) = self.painted.get_mut(&sheet.id) else { continue };
             while p.painting.at() > sheet.painted && p.painting.undo() {}
             while p.painting.at() < sheet.painted && p.painting.redo() {}
-            p.refresh(Base::of(doc, sheet));
+            let base = Base::of(doc, sheet);
+            let is_new = p.base != Some(base);
+            p.refresh(base);
+            p.refresh_alone(self.shows, is_new);
         }
     }
     /// Whether a step between two scenes only takes back or makes again strokes that the paintings no longer keep.
@@ -266,6 +352,7 @@ impl Paintings {
     fn shown(&self, picture: u32) -> Option<&Shown> {
         let p = self.painted.get(&(picture & !(SURFACE | NORMAL)))?;
         match picture & (SURFACE | NORMAL) {
+            ALONE => p.alone.as_ref().map(|(.., shown)| shown),
             SURFACE => p.surface.as_ref(),
             NORMAL => p.bumps.as_ref(),
             _ => Some(&p.colour),
@@ -280,6 +367,10 @@ impl Paintings {
     /// The numbers of a sheet's pictures: the colour, the surface and the normal map, where it has them.
     pub fn pictures_of(&self, sheet: Id) -> [Option<u32>; 3] {
         [sheet, sheet | SURFACE, sheet | NORMAL].map(|id| self.picture(id).map(|p| p.id))
+    }
+    /// The number of the picture that shows it flat: its colour, or the map that shows alone.
+    pub fn flat_of(&self, sheet: Id) -> u32 {
+        if let Shows::One(_) = self.shows { sheet | ALONE } else { sheet }
     }
     /// What its roughness and metal picture is multiplied by, or how rough and metal it is without one.
     pub fn numbers_of(&self, sheet: Id) -> Option<(f32, f32)> {

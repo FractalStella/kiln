@@ -33,6 +33,7 @@ pub mod scenes;
 pub mod scribe;
 pub mod scripting;
 pub mod settings;
+pub mod sheet_link;
 pub mod story;
 pub mod team;
 pub mod texture;
