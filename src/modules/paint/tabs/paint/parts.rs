@@ -232,6 +232,8 @@ pub(super) struct Canvases {
     pub(super) open: Vec<u32>,
     /// Canvases made here and never drawn on, and those whose tab was just closed, with its place (blanks.rs).
     pub(super) fresh: std::collections::BTreeSet<u32>,
+    /// The shared textures that are this file's canvases: others belong to other files or modules.
+    pub(super) own: std::collections::BTreeSet<u32>,
     pub(super) closed: Vec<(u32, usize)>,
     /// Whether each canvas is blank, and the state of its layers when that was looked at.
     pub(super) looked: std::cell::RefCell<HashMap<u32, (u64, bool)>>,
