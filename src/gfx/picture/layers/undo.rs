@@ -12,7 +12,7 @@ pub(super) struct Change {
     from: u32,
     to: u32,
     /// Undone and redone together with the step before it (`Stack::join_step`).
-    joined: bool,
+    pub(super) joined: bool,
 }
 
 impl Change {
