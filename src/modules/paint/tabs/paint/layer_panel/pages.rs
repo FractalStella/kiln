@@ -154,8 +154,9 @@ impl Paint {
         use crate::gfx::brush::settings::{WIGGLE_MAX, WIGGLE_SIZES};
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
         let active = d.stack.active;
+        let wiggle_still = self.wiggle_still(d);
         let l = &d.stack.list[active];
-        let (folder, may_wiggle) = (l.folder, l.may_wiggle());
+        let (folder, clipped, may_wiggle) = (l.folder, l.clipped, l.may_wiggle());
         let before = l.effects;
         let mut fx = self.layer_list.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
         let mut apply = false;
@@ -221,18 +222,25 @@ impl Paint {
             }
             if may_wiggle {
                 crate::theme::hairline(ui);
-                head(ui, &mut fx.wiggle.on, "animate", "Wiggle", None);
-                if fx.wiggle.on {
+                crate::theme::enabled_group(ui, !clipped, "A clipped layer moves with the layer it is clipped to", |ui| {
+                    head(ui, &mut fx.wiggle.on, "wind", "Wiggle", None);
+                });
+                if fx.wiggle.on && !clipped {
                     px_bar(ui, &mut fx.wiggle.amount, 1..=WIGGLE_MAX, "Amount", "move");
-                    px_bar(ui, &mut fx.wiggle.size, WIGGLE_SIZES, "Wave length", "scale");
+                    px_bar(ui, &mut fx.wiggle.size, WIGGLE_SIZES, "Wavelength", "scale");
+                    if let Some(why) = wiggle_still {
+                        ui.label(egui::RichText::new(why).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+                    }
                 }
             }
             // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
             if !folder {
                 crate::theme::hairline(ui);
-                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "apply", "Apply effects"))
-                    .inner
-                    .clicked()
+                if crate::theme::enabled_group(ui, fx.any(), "No outline, drop shadow or glow is on", |ui| {
+                    crate::theme::btn_icon(ui, "apply", "Apply effects")
+                })
+                .inner
+                .clicked()
                 {
                     apply = true;
                 }

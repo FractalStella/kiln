@@ -28,7 +28,11 @@ impl Paint {
             return;
         }
         if doc.stack.wiggle_layer(&mut doc.buf, layers::Wiggle { on: true, amount, size }) {
-            self.note(format!("Everything on {} wiggles", doc.stack.list[doc.stack.active].name));
+            let name = &doc.stack.list[doc.stack.active].name;
+            self.note(match self.wiggle_still(doc) {
+                Some(why) => format!("{name} is a wiggly layer. {why}"),
+                None => format!("Everything on {name} wiggles"),
+            });
         }
     }
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
@@ -78,7 +82,6 @@ impl Paint {
         {
             doc.stack.switch(&mut doc.buf, k);
         }
-        self.wiggle_begin(doc);
         if !doc.stack.list[doc.stack.active].shown && !self.tool.selects() {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
@@ -108,6 +111,8 @@ impl Paint {
             self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
             return;
         }
+        // After every refusal, so a press that paints nothing makes no layer.
+        self.wiggle_begin(doc);
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         // A polygon being clicked out keeps the mode and the selection its first corner started with.

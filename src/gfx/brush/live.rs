@@ -6,7 +6,7 @@ use super::engines::lifted::Lifted;
 use super::model::Brush;
 use super::tips::{ceil, floor_rest};
 use super::wet::{Carry, Damp, Flat};
-use crate::gfx::brush::settings::key;
+use crate::gfx::brush::settings::{Vals, key};
 use crate::gfx::pigment::Mixer;
 use crate::util::color::{BlendSpace, to_byte};
 
@@ -249,7 +249,11 @@ pub enum Paints {
 
 impl Paints {
     pub fn of(b: &Brush) -> Paints {
-        match b.pick(key::PAINTS) {
+        Paints::with(&b.vals)
+    }
+    /// `of` for a brush's settings alone.
+    pub fn with(v: &Vals) -> Paints {
+        match v.pick(key::PAINTS) {
             super::engines::PAINTS_DITHER => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,

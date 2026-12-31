@@ -1,4 +1,5 @@
-//! The brush packs Kiln comes with. Wiggly is Kiln's own: lines that keep shaking (QA-0295). Each of the others is for a painting program people know, with brushes that act and look like that
+//! The brush packs Kiln comes with. Wiggly is Kiln's own: lines that keep shaking (QA-0295). Each of the others is for a
+//! painting program people know, with brushes that act and look like that
 //! program's own defaults (owner, 2026-12-28). Every brush is written here with Kiln's settings, tips and grains; nothing
 //! is taken from those programs. `Make` is how a pack writes a brush: a round or picture tip, then only what differs.
 //!

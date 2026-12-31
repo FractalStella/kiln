@@ -171,6 +171,15 @@ impl Paint {
         }
     }
 
+    /// Why the wiggly layers of `d` stay still on the canvas, when they do: only the GPU stack moves them.
+    pub(super) fn wiggle_still(&self, d: &Doc) -> Option<&'static str> {
+        if !self.opts.gpu_drawing {
+            return Some("Turn on GPU drawing to see it move here. Its GIF and sprite sheet move anyway");
+        }
+        d.stack.draw_plan(&d.buf).is_none().then_some(
+            "It stays still here while a layer is clipped to one with a mask or effects, or a folder has a mask. Its GIF and sprite sheet move",
+        )
+    }
     /// Moves the wiggly layers of the canvases on screen on to the copy whose turn it is, and asks for the next one. Only
     /// while the window has focus, as every quiet animation.
     pub(super) fn wiggle_upkeep(&mut self, ctx: &egui::Context, current: &mut Doc) {
@@ -181,12 +190,12 @@ impl Paint {
         let at = (time * 1000.0) as u64;
         let every = u64::from(layers::WIGGLE_MS);
         let picture = (at / every % u64::from(layers::WIGGLE_PICTURES)) as u8;
-        let mut moves = current.stack.moves();
+        let mut moves = current.shown_on_gpu && current.stack.moves();
         current.stack.picture = picture;
         if self.board.board_on {
             for (id, _) in &self.board.board_rects {
                 if let Some(d) = self.canvases.docs.get_mut(id) {
-                    moves |= d.stack.moves();
+                    moves |= d.shown_on_gpu && d.stack.moves();
                     d.stack.picture = picture;
                 }
             }

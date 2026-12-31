@@ -142,25 +142,28 @@ impl Layer {
 }
 
 impl Stack {
-    /// How each shown layer shakes. A clipped layer moves with the layer it is clipped to, whatever its own setting, so
+    /// How each layer shakes, whichever frame shows; None for one that is still or hidden. A clipped layer moves with the layer it is clipped to, whatever its own setting, so
     /// it never leaves it.
     pub(super) fn wiggles(&self) -> Vec<Option<Wiggle>> {
         // Of each folder, how the last layer that others can be clipped to shakes.
         let mut base = std::collections::HashMap::new();
         let own = |l: &Layer| Some(l.effects.wiggle).filter(|w| w.on && l.shown && l.may_wiggle());
+        if !self.list.iter().any(|l| own(l).is_some()) {
+            return vec![None; self.list.len()];
+        }
         let mut out = Vec::with_capacity(self.list.len());
-        for l in &self.list {
+        for (k, l) in self.list.iter().enumerate() {
             if !l.clipped {
                 base.insert(l.parent, own(l));
             }
             let moved = base.get(&l.parent).copied().flatten();
-            out.push(moved.filter(|_| l.shown && !l.folder));
+            out.push(moved.filter(|_| l.shown && !l.folder && !self.in_hidden_folder(k)));
         }
         out
     }
     /// A layer that shows shakes.
     pub fn moves(&self) -> bool {
-        self.list.iter().any(|l| l.effects.wiggle.on && l.shown && l.may_wiggle())
+        self.wiggles().iter().any(Option::is_some)
     }
     /// How far the canvas changes past what changed on a layer because layers shake, in pixels.
     pub fn wiggle_reach(&self) -> i32 {
@@ -247,7 +250,7 @@ impl Stack {
     }
 
     /// Makes the layer a wiggly brush paints on current: this one or the one right over it when it shakes like that, this
-    /// one too while it is still empty, else a new layer over it. True when a layer became wiggly.
+    /// one too while it is still empty, else a new layer over it and the layers clipped with it. True when a layer became wiggly.
     pub fn wiggle_layer(&mut self, live: &mut PixBuf, wiggle: Wiggle) -> bool {
         let same = |l: &Layer| l.effects.wiggle == wiggle && l.may_wiggle() && l.shown && !l.clipped && !l.lock_pixels;
         let here = &self.list[self.active];
@@ -255,13 +258,20 @@ impl Stack {
             return false;
         }
         let empty = here.may_wiggle() && here.nothing_set() && live.px.iter().all(|v| *v == 0);
-        let over = (self.active + 1..self.list.len()).find(|k| self.list[*k].parent == here.parent);
+        // A new layer between a layer and those clipped to it would become what they are clipped to.
+        let mut over = (self.active + 1..self.list.len()).filter(|k| self.list[*k].parent == here.parent).peekable();
+        let mut top = self.active;
+        while let Some(k) = over.next_if(|k| self.list[*k].clipped) {
+            top = k;
+        }
+        let over = over.next();
         if let Some(k) = over.filter(|k| same(&self.list[*k])) {
             self.switch(live, k);
             return false;
         }
         self.track(true);
         if !empty {
+            self.switch(live, top);
             let name = self.free_numbered("Wiggle");
             self.add(live, None, Some(name));
         }

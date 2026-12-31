@@ -641,7 +641,7 @@ pub const TABLE: &[S] = &[
     s(
         "wiggle_size",
         "Stroke",
-        "Wave length",
+        "Wavelength",
         n(*WIGGLE_SIZES.start() as f32, *WIGGLE_SIZES.end() as f32, WIGGLE_SIZE as f32, "px"),
         "How long one wave along the line is: short shivers, long sways",
     ),

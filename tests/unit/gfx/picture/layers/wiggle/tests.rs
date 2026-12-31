@@ -87,6 +87,34 @@ fn a_clipped_layer_moves_with_its_base() {
     assert_eq!((w[top - 1], w[top]), (Some(SHAKE), Some(SHAKE)));
     s.list[top - 1].effects.wiggle.on = false;
     assert_eq!(s.wiggles()[top], None);
+    assert!(!s.moves(), "its own setting moves nothing");
+}
+
+#[test]
+fn a_layer_in_a_hidden_folder_is_still() {
+    let (mut s, mut b) = shaking();
+    let inside = s.active;
+    s.add_folder(&mut b);
+    let folder = s.active;
+    let uid = s.list[folder].uid;
+    s.list[inside].parent = uid;
+    assert!(s.moves());
+    s.list[folder].shown = false;
+    assert!(!s.moves());
+}
+
+#[test]
+fn a_new_wiggly_layer_stays_out_of_a_clipping_group() {
+    let (mut s, mut b) = canvas();
+    b.replace_all(SIDE, SIDE, bar());
+    s.wrote();
+    let base = s.active;
+    s.add(&mut b, Some(bar()), None);
+    s.list[base + 1].clipped = true;
+    s.switch(&mut b, base);
+    assert!(s.wiggle_layer(&mut b, SHAKE));
+    assert_eq!(s.active, base + 2, "over the clipped layer");
+    assert!(s.list[base + 1].clipped && !s.list[base + 2].clipped);
 }
 
 #[test]
