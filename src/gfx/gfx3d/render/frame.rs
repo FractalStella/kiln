@@ -313,7 +313,7 @@ impl Renderer {
                 tags: Default::default(),
             };
             let tg = self.upload_texture(&picture);
-            self.checker_mat = Some(self.make_mat(&Material::new(0, Some(u32::MAX)), Some(&tg), [1.0; 3]));
+            self.checker_mat = Some(self.make_mat(&Material::new(0, Some(u32::MAX)), Some(&tg)));
         }
         let key =
             (structure, self.mat_sig, msaa, self.mesh_epoch, self.inst_epoch, view.psx, self.x.mat_gen ^ ((view.checker as u64) << 62));

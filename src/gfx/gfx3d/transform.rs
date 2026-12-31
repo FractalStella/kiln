@@ -164,7 +164,7 @@ pub fn noise(seed: u32, i: u32, k: u32) -> f32 {
 }
 
 #[derive(PartialEq)]
-struct Reach(f32, u32);
+pub(super) struct Reach(pub f32, pub u32);
 impl Eq for Reach {}
 impl PartialOrd for Reach {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {

@@ -14,6 +14,8 @@
 - Modifiers belong to an object, not to its mesh: linked copies can have others. `Doc::finished` makes the mesh for the screen, for editing or for the game; the view draws and picks `doc::steps::Results`, while tools work on the mesh under the modifiers; only Drop and Align go by the finished one. A new modifier goes into `gfx3d::mesh::modify` (`Modifier::apply`) and the `OFFERS` of `screen/steps.rs`.
 - Boolean cuts each face only by the faces that touch it, then rebuilds every side from its outline. It needs a closed cutter, and treats points nearer than 0.1 mm as one.
 - While something is held (`screen/hold.rs`) the tab's `key_lists` is another one, or the shell would take X, Y and Z.
+- Isolate is part of the selection (`Selection::aside` names what is left out, so a new thing shows), not of the scene: ask `State::is_shown`, not `Doc::is_shown`, for what the view shows.
+- A reference picture and a collision shape are the scene's, drawn by the view only; `Object::is_unseen` marks a mesh that is there for collision alone.
 - Its entries in a file (`model.json`, `shape/<number>.bin`) must not have the names of the old Model's while both exist.
 
 ## Target layout

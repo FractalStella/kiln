@@ -123,3 +123,20 @@ fn modifiers_show_while_the_mesh_under_them_is_edited() {
         assert_ne!(seen.edited_key(0), Some(Bodies::key(seen, 0)), "so a click asks the mesh under it");
     });
 }
+
+#[test]
+fn the_uv_map_that_is_worked_on_shows() {
+    let mut doc = Doc::default();
+    let mut mesh = cube(1.0);
+    let corners = mesh.corner_count();
+    mesh.set_uv_places("Light", &vec![glam::Vec2::new(0.25, 0.75); corners]);
+    doc.add_mesh("Cube", mesh, vec![], None, Place::default());
+    let mut work = Work::new(doc);
+    let Kind::Mesh(id) = work.doc().objects()[0].kind else { panic!("a mesh") };
+    let was = see(&work, Look::Solid, |seen| seen.surface_key(0));
+    work.change("Pick a UV map", |state| state.set_uv_map(id, "Light"));
+    see(&work, Look::Solid, |seen| {
+        assert_ne!(seen.surface_key(0), was, "it is built again");
+        assert!(Scene::surface(seen, 0).vertices.iter().all(|v| v.uv == [0.25, 0.25]));
+    });
+}

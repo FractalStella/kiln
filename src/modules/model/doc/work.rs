@@ -1,5 +1,5 @@
 //! The scene as it is worked on: with what is selected, the mode, and undo. Like in Blender, selecting is a step too.
-use super::{Doc, Id, stamp};
+use super::{Doc, Id, flat::Flat, stamp};
 use crate::{
     gfx::gfx3d::mesh::choice::{Choice, Element},
     ui::history::{Snapshot, Steps},
@@ -29,8 +29,15 @@ pub struct Selection {
     element: Element,
     /// What is chosen of each mesh, kept while another one is edited.
     choices: BTreeMap<Id, Arc<Choice>>,
+    /// What the view leaves out while the rest is worked on by itself. A new thing is not among it, so it shows.
+    aside: BTreeSet<Id>,
+    pub flat: Flat,
 }
 impl Selection {
+    /// Whether only a part of the scene is on view.
+    pub fn is_isolated(&self) -> bool {
+        !self.aside.is_empty()
+    }
     pub fn objects(&self) -> &BTreeSet<Id> {
         &self.objects
     }
@@ -100,10 +107,33 @@ impl State {
     pub fn set_element(&mut self, element: Element) {
         self.selection.element = element;
     }
+    /// Whether the view shows a thing.
+    pub fn is_shown(&self, id: Id) -> bool {
+        self.doc.is_shown(id) && !self.selection.aside.contains(&id)
+    }
+    /// Shows nothing but what is selected, or everything again. False when nothing is selected.
+    pub fn turn_isolated(&mut self) -> bool {
+        if self.selection.is_isolated() {
+            self.selection.aside.clear();
+            return true;
+        }
+        let kept = self.doc.with_kin(&self.selection.objects);
+        if kept.is_empty() {
+            return false;
+        }
+        self.selection.aside = self.doc.objects().iter().map(|o| o.id).filter(|id| !kept.contains(id)).collect();
+        true
+    }
     /// Makes the selection fit the scene after any change: what is gone is not selected, and the mesh that is edited has
     /// a choice of the right kind.
     fn settle(&mut self) {
-        let Selection { objects, active, choices, .. } = &mut self.selection;
+        let Selection { objects, active, choices, aside, flat, .. } = &mut self.selection;
+        // With nothing left on view, everything is.
+        if self.doc.objects().iter().all(|o| aside.contains(&o.id)) {
+            aside.clear();
+        }
+        flat.settle(&self.doc);
+        aside.retain(|id| self.doc.object(*id).is_some());
         objects.retain(|id| self.doc.object(*id).is_some());
         *active = active.filter(|id| self.doc.object(*id).is_some());
         choices.retain(|mesh, _| self.doc.body(*mesh).is_some());
@@ -130,10 +160,12 @@ impl State {
             Some(twin) => body.mesh.bytes_beside(&twin.mesh),
             None => body.mesh.bytes_beside(&Default::default()),
         });
+        let pictures = self.doc.pictures().filter(|(id, p)| other.doc.picture(*id).is_none_or(|twin| twin != *p));
+        let pictures: usize = pictures.map(|(_, p)| p.bytes()).sum();
         // A piece of a choice takes about as much as its number and its share of the tree.
         let choices = self.selection.choices.iter().filter(|(id, c)| other.selection.choices.get(id).is_none_or(|o| !Arc::ptr_eq(c, o)));
         let pieces: usize = choices.map(|(_, c)| c.pieces().len()).sum();
-        meshes.sum::<usize>() + pieces * 2 * size_of::<u32>() + size_of_val(self.doc.objects.as_slice())
+        meshes.sum::<usize>() + pictures + pieces * 2 * size_of::<u32>() + size_of_val(self.doc.objects.as_slice())
     }
 }
 

@@ -15,7 +15,11 @@ enum Screen {
     Home,
     /// A tab and whether it holds its example.
     Tab(&'static str, bool),
+    /// A tab with its example, after one of its actions.
+    After(&'static str, &'static str),
 }
+/// Large parts of a tab that its example does not open: the tab, the action that does, and the name of the picture.
+const AREAS: [(&str, &str, &str); 1] = [("modelling", "uv_area", "modelling_uv")];
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
 fn open(screen: &Screen) -> Rig {
@@ -23,9 +27,13 @@ fn open(screen: &Screen) -> Rig {
     crate::platform::blender::ui::close();
     let mut r = rig_on(shots::gpu().1);
     r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
-    let Screen::Tab(id, example) = screen else {
-        r.app.switch_to(None);
-        return r;
+    let (id, example, action) = match screen {
+        Screen::Tab(id, example) => (id, *example, None),
+        Screen::After(id, action) => (id, true, Some(*action)),
+        Screen::Home => {
+            r.app.switch_to(None);
+            return r;
+        }
     };
     let i = r.idx(id);
     if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(id)) {
@@ -38,12 +46,16 @@ fn open(screen: &Screen) -> Rig {
     {
         r.app.tabs[i] = (def.make)(&r.app.gpu, &r.rs);
     }
-    if *example {
+    if example {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
         let tab = &mut r.app.tabs[i];
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx))).is_err() {
             println!("{id}: its example panicked");
+        }
+        if let Some(action) = action {
+            let found = tab.key_lists(&r.ctx).iter().find_map(|list| list.find(action));
+            tab.run(found.expect("an action of the tab"), &mut cx);
         }
     }
     r
@@ -53,7 +65,9 @@ fn open(screen: &Screen) -> Rig {
 /// would be a blank page).
 fn painter<'a>(r: &'a mut Rig, screen: &Screen) -> impl FnMut(&mut egui::Ui) + 'a {
     let alone = match screen {
-        Screen::Tab(id, _) => suite::MODULES.iter().find(|m| m.tabs.contains(id)).is_none_or(|m| suite::hidden(m.id)).then_some(*id),
+        Screen::Tab(id, _) | Screen::After(id, _) => {
+            suite::MODULES.iter().find(|m| m.tabs.contains(id)).is_none_or(|m| suite::hidden(m.id)).then_some(*id)
+        }
         Screen::Home => None,
     };
     let mut frame = eframe::Frame::_new_kittest();
@@ -315,6 +329,11 @@ fn shots_every_window() {
                 if mine() && !screen(&Screen::Tab(id, example), size, &dir, &format!("{id}{suffix}")) {
                     blank.push(format!("{id}{suffix} {}x{}", size.0, size.1));
                 }
+            }
+        }
+        for (id, action, name) in AREAS.into_iter().filter(|(id, ..)| wanted(id)) {
+            if mine() && !screen(&Screen::After(id, action), size, &dir, name) {
+                blank.push(format!("{name} {}x{}", size.0, size.1));
             }
         }
     }

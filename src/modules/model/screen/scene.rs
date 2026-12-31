@@ -9,12 +9,17 @@ use crate::{
             layers::{COLOUR, MATERIAL, Role, UV},
         },
         pick::{Bodies, MeshBvh, Shape},
-        render::{Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Vertex, hash64, material::Material},
+        render::{
+            Cage, Cages, Element, FogBox, Group, Lamp, Marks, Scene, Surface, Vertex, hash64,
+            material::{AlphaMode, Material},
+        },
     },
     modules::{
         SharedTex,
         model::doc::{
             self, Id, Kind, NO_MATERIAL,
+            collision::Collision,
+            flat::uv_maps,
             steps::Results,
             work::{Mode, State},
         },
@@ -26,6 +31,10 @@ use rayon::prelude::*;
 /// Half the length of the lines that show an empty, in metres.
 const EMPTY: f32 = 0.25;
 const WIRE: [f32; 4] = [0.62, 0.64, 0.68, 1.0];
+/// The colour of what the game bumps into, that of a zone everywhere in Kiln.
+fn bump() -> [f32; 4] {
+    crate::theme::Thing::Zone.colour().to_array().map(|v| f32::from(v) / 255.0)
+}
 
 /// How the surfaces look, as chosen in the bar.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -62,19 +71,32 @@ pub struct Seen<'a> {
     materials: Vec<Material>,
 }
 
+/// Which UV map of an object's mesh is worked on, counted from the first.
+fn map_number(state: &State, o: &doc::Object) -> u64 {
+    let Kind::Mesh(mesh) = o.kind else { return 0 };
+    let Some(body) = state.doc.body(mesh) else { return 0 };
+    let now = state.uv_map(mesh);
+    uv_maps(&body.mesh).iter().position(|name| *name == now).unwrap_or_default() as u64
+}
 impl<'a> Seen<'a> {
     pub fn new(state: &'a State, look: Look, env: &'a Env, results: &'a Results, marks_key: u64) -> Seen<'a> {
         let doc = &state.doc;
         let mut structure = look as u64 + 1;
         for o in doc.objects() {
-            let own = doc.mesh_of(o.id).and_then(|m| doc.body(m));
-            let mesh = results.of(o.id).map(|r| &r.body).or(own).map_or(0, |b| b.key());
-            for x in [o.id as u64, o.parent.map_or(0, |p| p as u64 + 1), u64::from(o.hidden), mesh] {
+            let mesh = results.body_of(doc, o.id).map_or(0, |b| b.key());
+            for x in [o.id as u64, o.parent.map_or(0, |p| p as u64 + 1), u64::from(state.is_shown(o.id)), mesh, map_number(state, o)] {
                 hash64(&mut structure, x);
             }
         }
         let materials = std::iter::once(drawn(&doc::Material { id: NO_MATERIAL, double_sided: true, ..Default::default() }, look))
             .chain(doc.materials.iter().map(|m| drawn(m, look)))
+            // A picture is the material of its own sheet.
+            .chain(doc.pictures().map(|(id, _)| Material {
+                alpha: AlphaMode::Blend,
+                double_sided: true,
+                unlit: true,
+                ..Material::new(id, Some(id))
+            }))
             .collect();
         Seen { state, look, env, results, marks_key, structure, worlds: doc.worlds(), materials }
     }
@@ -82,7 +104,7 @@ impl<'a> Seen<'a> {
     fn body(&self, i: usize) -> Option<&'a doc::Body> {
         match self.state.doc.objects()[i].kind {
             Kind::Mesh(mesh) => self.state.doc.body(mesh),
-            Kind::Folder | Kind::Empty => None,
+            Kind::Folder | Kind::Empty | Kind::Picture(_) => None,
         }
     }
     fn mesh(&self, i: usize) -> Option<&'a Mesh> {
@@ -95,8 +117,11 @@ impl<'a> Seen<'a> {
     fn index(&self, id: Id) -> Option<usize> {
         self.state.doc.objects().iter().position(|o| o.id == id)
     }
+    /// Whether its surface is drawn. What the game never shows has one only while it is edited.
     fn has_faces(&self, i: usize) -> bool {
-        self.whole(i).is_some_and(|b| b.mesh.face_count() > 0)
+        let o = &self.state.doc.objects()[i];
+        let is_drawn = !o.is_unseen || self.state.edited().is_some_and(|(id, _)| id == o.id);
+        is_drawn && self.whole(i).is_some_and(|b| b.mesh.face_count() > 0)
     }
     fn edited_choice(&self) -> Option<(usize, &'a Mesh, &'a Choice)> {
         let (object, mesh) = self.state.edited()?;
@@ -105,7 +130,7 @@ impl<'a> Seen<'a> {
 }
 
 /// The colour of everything without its materials: dark enough for a lit side to show its shape.
-const CLAY: [f32; 3] = [0.4; 3];
+const CLAY: [f32; 3] = [0.6; 3];
 
 fn drawn(m: &doc::Material, look: Look) -> Material {
     let plain = Material::new(m.id, None);
@@ -128,10 +153,11 @@ fn drawn(m: &doc::Material, look: Look) -> Material {
 fn first(mesh: &Mesh, role: Role) -> Option<&str> {
     mesh.layers().iter().find(|l| l.role == role).map(|l| l.name.as_str())
 }
-fn surface(mesh: &Mesh, material: impl Fn(i32) -> u32) -> Surface {
+/// `map`: the UV map that shows, where the mesh has it.
+fn surface(mesh: &Mesh, map: &str, material: impl Fn(i32) -> u32) -> Surface {
     let cut = mesh.triangles();
     let normals = mesh.corner_normals();
-    let uv = first(mesh, Role::Uv).and_then(|name| mesh.layer(UV, name));
+    let uv = mesh.layer(UV, map).or_else(|| mesh.layer(UV, first(mesh, Role::Uv)?));
     let colour = first(mesh, Role::Colour).and_then(|name| mesh.layer(COLOUR, name));
     let slots = mesh.layer(MATERIAL, "");
     let hidden = mesh.hidden_faces();
@@ -211,23 +237,30 @@ impl Scene for Seen<'_> {
         &self.worlds
     }
     fn shown(&self) -> Vec<bool> {
-        self.state.doc.objects().iter().map(|o| self.state.doc.is_shown(o.id)).collect()
+        self.state.doc.objects().iter().map(|o| self.state.is_shown(o.id)).collect()
     }
     fn shown_key(&self) -> u64 {
         0
     }
     fn surface_key(&self, i: usize) -> Option<u64> {
-        self.whole(i).filter(|_| self.has_faces(i)).map(|b| b.key())
+        let mut key = self.whole(i).filter(|_| self.has_faces(i))?.key();
+        hash64(&mut key, map_number(self.state, &self.state.doc.objects()[i]));
+        Some(key)
     }
     fn surface(&self, i: usize) -> Surface {
         let Some(body) = self.whole(i) else { return Surface { vertices: vec![], groups: vec![], skin: None } };
-        surface(&body.mesh, |slot| {
+        let map = match self.state.doc.objects()[i].kind {
+            Kind::Mesh(mesh) => self.state.uv_map(mesh),
+            _ => String::new(),
+        };
+        surface(&body.mesh, &map, |slot| {
             let id = usize::try_from(slot).ok().and_then(|slot| body.slots.get(slot));
             id.copied().filter(|id| self.materials.iter().any(|m| m.id == *id)).unwrap_or(NO_MATERIAL)
         })
     }
     fn solid(&self, i: usize) -> bool {
-        self.look != Look::Wire && self.has_faces(i)
+        let is_picture = matches!(self.state.doc.objects()[i].kind, Kind::Picture(_));
+        (is_picture || self.look != Look::Wire) && self.has_faces(i)
     }
     fn pose(&self, _: usize, _: &[Mat4]) -> Option<Vec<Mat4>> {
         None
@@ -235,8 +268,8 @@ impl Scene for Seen<'_> {
     fn materials(&self) -> &[Material] {
         &self.materials
     }
-    fn texture(&self, _: u32) -> Option<&SharedTex> {
-        None
+    fn texture(&self, id: u32) -> Option<&SharedTex> {
+        self.state.doc.picture(id).map(|p| &p.drawn)
     }
     fn environment(&self) -> &Env {
         self.env
@@ -278,10 +311,14 @@ impl Scene for Seen<'_> {
                     line(&mut out.lines_top, at(-axis * EMPTY), at(axis * EMPTY), colour);
                 }
             }
+            if o.is_unseen || self.state.selection.objects().contains(&o.id) {
+                for [a, b] in self.results.collision_of(o.id) {
+                    line(&mut out.lines, at(*a), at(*b), bump());
+                }
+            }
             // Edges without a surface would not show at all. The mesh that is edited shows its own.
-            let Some(mesh) =
-                self.whole(i).map(|b| &b.mesh).filter(|m| edited != Some(i) && (self.look == Look::Wire || m.face_count() == 0))
-            else {
+            let is_bare = |m: &Mesh| self.look == Look::Wire || m.face_count() == 0 || (o.is_unseen && o.collision == Collision::None);
+            let Some(mesh) = self.whole(i).map(|b| &b.mesh).filter(|m| edited != Some(i) && is_bare(m)) else {
                 continue;
             };
             for [a, b] in lines_of(mesh) {
