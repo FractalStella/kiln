@@ -21,7 +21,7 @@ A picture wired into a canvas is a layer you can move, scale and blend, but only
 The dot button in the Layers panel gives a layer or folder its own dot beside the canvas. A Layers node has one for every layer.
 
 # Nodes
-A node reads pictures and never changes them. Wire what it gives into a canvas, or choose Make a canvas of it in its menu. Palette swap and Index colours show the colours of their picture: double-click one to change it.
+A node never changes the pictures it reads: wire what it gives into a canvas, or choose Make a canvas of it in its menu. Palette swap and Index colours show the colours of their picture: double-click one to change it.
 [Scroll] Zoom in until its settings show
 [Drag its corner] Size
 [Del over a node] Delete
