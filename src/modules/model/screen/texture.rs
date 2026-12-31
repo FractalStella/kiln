@@ -12,7 +12,7 @@ use crate::{
         gfx3d::cast::{Look, Sheet, Texel, Tri},
         picture::{
             coat::{Coat, Inks},
-            layers::{Edit, Fill, Shares},
+            layers::{Edit, Fill},
             maps::Map,
             ops::constrain,
             panel::Thumbs,
@@ -190,10 +190,8 @@ pub(super) struct Texturing {
     library: Option<(u64, Vec<Brush>)>,
     /// The layer whose name is typed.
     renaming: Option<u32>,
-    /// Which layers are which of the canvas in Paint, for each sheet that was open there.
-    shares: HashMap<Id, Shares>,
     /// A drag changes a fill layer now: its step comes when it is let go.
-    refills: bool,
+    refilled: Option<fill::Refilled>,
     /// The layer that is dragged in the list.
     held: Option<u32>,
     /// A drag changes a layer now: its step comes when it is let go.
@@ -231,8 +229,7 @@ impl Default for Texturing {
             samples: Previews::default(),
             library: None,
             renaming: None,
-            shares: HashMap::new(),
-            refills: false,
+            refilled: None,
             held: None,
             mixes: false,
             before: None,
@@ -398,7 +395,7 @@ impl Texturing {
     pub(super) fn forget(&mut self) {
         (self.sheet, self.going, self.surface, self.flat, self.renaming) = (None, None, None, None, None);
         self.copies = None;
-        self.shares.clear();
+        (self.only, self.held, self.refilled, self.mixes) = (None, None, None, false);
         self.thumbs.clear();
     }
 }

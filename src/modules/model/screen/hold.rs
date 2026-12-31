@@ -119,6 +119,7 @@ impl Modelling {
             self.work.cancel();
         }
         self.end_stroke();
+        self.end_refill();
         self.finish_field();
     }
 

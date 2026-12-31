@@ -589,6 +589,9 @@ impl Tab for Paint {
     fn claims_new_key(&self) -> bool {
         true
     }
+    fn on_hide(&mut self, _ctx: &egui::Context) {
+        self.send_sheets();
+    }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.wanted_history = Some(redo);
         true

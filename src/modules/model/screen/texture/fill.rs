@@ -2,7 +2,11 @@
 use super::super::Modelling;
 use super::{map_ink, map_tip};
 use crate::{
-    gfx::picture::{layers::FILL_KINDS, layers::FillKind, maps::Map},
+    gfx::picture::{
+        layers::{FILL_KINDS, Fill, FillKind},
+        maps::Map,
+    },
+    modules::model::doc::Id,
     theme::{self, kit, size},
 };
 use eframe::egui;
@@ -10,12 +14,36 @@ use eframe::egui;
 /// How large a cell of a pattern can be, in pixels.
 const CELLS: std::ops::RangeInclusive<f32> = 1.0..=512.0;
 
+/// The fill layer that a drag changes: its pixels already show the new settings, but no step has them.
+pub(super) struct Refilled {
+    sheet: Id,
+    layer: u32,
+    was: Fill,
+    to: Fill,
+}
+
 impl Modelling {
+    /// Makes one step of the drag that changed a fill layer.
+    pub(in super::super) fn end_refill(&mut self) {
+        let Some(Refilled { sheet, layer, was, to }) = self.texture.refilled.take() else { return };
+        let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
+        if painting.stack.list[painting.stack.active].uid != layer {
+            return;
+        }
+        if was != to {
+            painting.stack.show_fill(&mut painting.live, was);
+            painting.stack.refill(&mut painting.live, to, true);
+        }
+        painting.end_stroke();
+        self.note_painted(sheet, "Change a fill layer");
+    }
     pub(in super::super) fn fill_part(&mut self, ui: &mut egui::Ui) {
         let Some(sheet) = self.sheet() else { return };
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
-        let Some(was) = painting.stack.list[painting.stack.active].fill else { return };
-        let mut fill = was;
+        let layer = &painting.stack.list[painting.stack.active];
+        let (Some(was), layer) = (layer.fill, layer.uid) else { return };
+        let shown = self.texture.refilled.as_ref().filter(|r| (r.sheet, r.layer) == (sheet, layer)).map_or(was, |r| r.to);
+        let mut fill = shown;
         let greys = Map::ALL.map(|map| painting.fill_of(map));
         let mut now = greys;
         kit::Fold::new("Fill").id_salt("modelling_fill").default_open(true).show(ui, |ui| {
@@ -48,21 +76,20 @@ impl Modelling {
                 });
             }
         });
-        let is_held = ui.input(|i| i.pointer.any_down());
-        let is_new = fill != was || now != greys;
-        if fill != was {
-            painting.stack.refill(&mut painting.live, fill, !self.texture.refills);
+        if fill != shown {
+            painting.stack.show_fill(&mut painting.live, fill);
         }
         for ((map, was), now) in Map::ALL.into_iter().zip(greys).zip(now) {
             if was != now {
                 painting.refill_map(map, now);
             }
         }
-        // A drag is one step, taken when it is let go.
-        if (is_new || self.texture.refills) && !is_held {
-            painting.end_stroke();
-            self.note_painted(sheet, "Change a fill layer");
+        if fill != shown || now != greys {
+            self.texture.refilled = Some(Refilled { sheet, layer, was, to: fill });
         }
-        self.texture.refills = is_held && (is_new || self.texture.refills);
+        // A drag is one step, taken when it is let go.
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.end_refill();
+        }
     }
 }

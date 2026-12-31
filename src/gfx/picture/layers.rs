@@ -28,7 +28,7 @@ pub use alone::Row;
 pub use aside::Aside;
 pub use blend::mix;
 use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_working};
-pub use copies::{Copied, Shares};
+pub use copies::{Copied, Shares, Taken};
 pub use correction::Correction;
 use correction::corrected;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
@@ -399,22 +399,9 @@ impl Stack {
     }
     /// The layers as they are now, without their undo history, for a worker thread to read while the canvas goes on.
     pub fn copy(&self, live: &PixBuf) -> (Stack, PixBuf) {
-        let same = |b: &PixBuf| PixBuf::new(b.w, b.h, b.px.clone());
-        let mut list: Vec<Layer> = (0..self.list.len())
-            .map(|k| {
-                let from = &self.list[k];
-                let mut l = Layer::plain(from.uid, "");
-                Meta::of(from).put(&mut l);
-                l.flats_made = from.flats_made.clone();
-                l.open = from.open;
-                l.wired = from.wired;
-                l.buf = Some(same(self.pixels(k, live)));
-                l.masks = self.mask_px(k, live).map(|b| (l.mask_id, same(b))).into_iter().collect();
-                l.mask_last = from.mask_last;
-                l
-            })
-            .collect();
-        let pixels = list[self.active].buf.take().unwrap_or_else(|| same(live));
+        let mut list: Vec<Layer> =
+            (0..self.list.len()).map(|k| Layer { wired: self.list[k].wired, ..self.copy_of(k, live, self.list[k].uid) }).collect();
+        let pixels = list[self.active].buf.take().unwrap_or_else(|| PixBuf::new(live.w, live.h, live.px.clone()));
         let stack = Stack {
             list,
             active: self.active,

@@ -107,7 +107,6 @@ type Counted = (u64, Selection, Vec<bars::Fact>);
 pub struct Modelling {
     work: Work,
     /// Tells the scene that is open from any other, for what comes back from Paint.
-    link: u64,
     view: view::View,
     tool: Tool,
     held: Option<hold::Holding>,
@@ -142,7 +141,6 @@ pub struct Modelling {
 pub fn new(gpu: &crate::gpu::Gpu, rs: &eframe::egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(Modelling {
         work: Work::default(),
-        link: crate::modules::model::doc::stamp(),
         view: view::View::new(gpu, rs),
         tool: Tool::Select,
         held: None,
@@ -182,7 +180,6 @@ impl Modelling {
         self.texture.forget();
         self.stand.set(None);
         self.work = Work::new(doc);
-        self.link = crate::modules::model::doc::stamp();
         // These were for the scene that was here.
         self.importing = Default::default();
         self.exporting = Default::default();

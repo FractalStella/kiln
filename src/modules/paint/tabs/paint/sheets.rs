@@ -11,8 +11,8 @@ pub(super) struct Sheet {
     shares: Shares,
 }
 impl Sheet {
-    pub(super) fn send(&self, d: &Doc) {
-        sheet_link::send_back(self.of, d.stack.copied(&d.buf, &self.shares));
+    pub(super) fn send(&mut self, d: &Doc) {
+        sheet_link::send_back(&self.of, d.stack.copied(&d.buf, &mut self.shares, false));
     }
 }
 
@@ -22,6 +22,15 @@ impl Paint {
         for sent in mailbox::receive() {
             self.open_sheet(cx, sent);
         }
+        self.canvases.sheets.retain(|_, s| s.of.is_open());
+    }
+    /// Sends what the sheets do not have yet, before Paint is hidden: nothing is published then.
+    pub(super) fn send_sheets(&mut self) {
+        for (id, sheet) in &mut self.canvases.sheets {
+            if let Some(d) = self.canvases.docs.get(id).filter(|d| d.push_at.get().is_some()) {
+                sheet.send(d);
+            }
+        }
     }
     fn open_sheet(&mut self, cx: &mut TabCtx, ToPaint { from, name, layers }: ToPaint) {
         let open = self.canvases.sheets.iter().find(|(_, s)| s.of == from).map(|(id, _)| *id);
@@ -30,9 +39,13 @@ impl Paint {
             && (d.buf.w, d.buf.h) == layers.size()
         {
             d.stack.track(true);
-            d.stack.take_over(&mut d.buf, layers, &mut s.shares);
-            d.stack.track(true);
-            d.push_at.set(Some(Instant::now()));
+            if let Some(taken) = d.stack.take_over(&mut d.buf, layers, &mut s.shares) {
+                d.stack.track(true);
+                d.push_at.set(Some(Instant::now()));
+                if taken.is_clash {
+                    self.status = format!("{name}: a layer was painted in Model and here. Model's shows now, Undo brings back yours");
+                }
+            }
             return self.select_tex(id);
         }
         // One that has another size now is a canvas of its own from here on.

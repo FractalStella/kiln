@@ -155,7 +155,7 @@ impl Paint {
                 // Composing every layer of a big canvas is too much for one frame.
                 if t.elapsed() >= PUBLISH_DELAY && d.refresh_view_until(until) {
                     Self::publish(d, cx);
-                    if let Some(sheet) = self.canvases.sheets.get(&d.id) {
+                    if let Some(sheet) = self.canvases.sheets.get_mut(&d.id) {
                         sheet.send(d);
                     }
                 } else {

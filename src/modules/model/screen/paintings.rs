@@ -17,6 +17,7 @@ use crate::{
             Doc, Id,
             sheets::{Sheet, Skin, Skins},
         },
+        sheet_link::Lent,
     },
     project::entries::{Entries, Loaded},
 };
@@ -95,6 +96,7 @@ impl Base {
 
 struct Painted {
     painting: Painting,
+    lent: Lent,
     /// The normal map of the file it came from, which the painted bumps lie on.
     normal: Option<(Key, Arc<Vec<u8>>)>,
     /// As of the last pictures.
@@ -120,7 +122,18 @@ impl Painted {
         let colour = Shown::new(id, painting.size(), false);
         // No buffer has a length of 0, so its name is its own.
         let normal = normal.map(|px| ((usize::MAX, 0, crate::modules::model::doc::stamp()), px));
-        Painted { painting, normal, base: None, colour, surface: None, bumps: None, alone: None, heights: vec![], grey: vec![] }
+        Painted {
+            painting,
+            lent: Lent::default(),
+            normal,
+            base: None,
+            colour,
+            surface: None,
+            bumps: None,
+            alone: None,
+            heights: vec![],
+            grey: vec![],
+        }
     }
     fn from_skin(id: Id, skin: &Skin) -> Painted {
         let [w, h] = skin.size.map(|n| n as i32);
@@ -291,6 +304,10 @@ impl Paintings {
     }
     pub fn get_mut(&mut self, sheet: Id) -> Option<&mut Painting> {
         self.painted.get_mut(&sheet).map(|p| &mut p.painting)
+    }
+    /// A sheet's painting, with what ties it to the canvas in Paint.
+    pub fn lent(&mut self, sheet: Id) -> Option<(&mut Painting, &mut Lent)> {
+        self.painted.get_mut(&sheet).map(|p| (&mut p.painting, &mut p.lent))
     }
     /// Takes the finished pictures of an imported file as paintings of its sheets.
     pub fn add(&mut self, sheet: Id, skin: &Skin) {

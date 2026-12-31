@@ -21,7 +21,7 @@ enum Tile {
     Menu(&'static str, &'static str, &'static [keys::Line]),
 }
 use Tile::{Do, Menu};
-/// In how many ways the strip of the Texture area is drawn: with all its groups, and without the last one to three.
+/// In how many ways the strip of the Texture area is drawn: with all its groups, and with fewer and fewer of them.
 const PAINT_FOLDS: usize = 6;
 /// In groups; in a narrow window the last ones go into a menu.
 const EDIT_TOOLS: &[&[Tile]] = &[

@@ -108,6 +108,13 @@ impl Stack {
         self.add(live, Some(paint(&fill, live.w, live.h)), Some(name));
         self.list[self.active].fill = Some(fill);
     }
+    /// Shows the current fill layer as `fill` would make it, with no step: `refill` it as it was, then as it is to be.
+    pub fn show_fill(&mut self, live: &mut PixBuf, fill: Fill) {
+        if self.list[self.active].fill.is_some() {
+            self.edit_mask(live, false);
+            live.replace_quiet(paint(&fill, live.w, live.h));
+        }
+    }
     /// Gives the current fill layer new settings and makes its pixels again. `fresh` starts a new undo step; the
     /// changes of one slider drag pass false after the first, so the drag is one step and adds no copy per frame.
     /// Does nothing on a layer that is not a fill layer.

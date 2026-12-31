@@ -13,10 +13,33 @@ fn colours(s: &Stack, live: &PixBuf) -> Vec<u8> {
     (0..s.list.len()).map(|k| s.pixels(k, live).px[0]).collect()
 }
 
+/// The same picture on two canvases, as they are after "Open in Paint".
+fn both() -> ((Stack, PixBuf, Shares), (Stack, PixBuf, Shares)) {
+    let (s, b) = two();
+    let mut shares = Shares::default();
+    let mut there = s.copied(&b, &mut shares, true).open();
+    there.0.track(true);
+    ((s, b, shares), there)
+}
+fn paint(s: &mut Stack, live: &mut PixBuf, k: usize, value: u8) {
+    s.switch(live, k);
+    live.begin();
+    live.put(0, 0, [value; 4]);
+    live.end();
+    s.wrote();
+}
+/// Sends what changed on `a` to `b`.
+fn send(a: &mut (Stack, PixBuf, Shares), b: &mut (Stack, PixBuf, Shares)) -> Option<Taken> {
+    let sent = a.0.copied(&a.1, &mut a.2, false);
+    let taken = b.0.take_over(&mut b.1, sent, &mut b.2);
+    b.0.track(true);
+    taken
+}
+
 #[test]
 fn a_copy_opens_with_the_same_layers() {
     let (s, b) = two();
-    let (made, live, _) = s.copied(&b, &Shares::default()).open();
+    let (made, live, _) = s.copied(&b, &mut Shares::default(), true).open();
     assert_eq!((colours(&made, &live), made.active), (vec![10, 20], 1));
     assert!(made.list[1].masked() && !made.has_history());
     assert_eq!(made.flat(&live), s.flat(&b));
@@ -24,50 +47,103 @@ fn a_copy_opens_with_the_same_layers() {
 
 #[test]
 fn what_changed_elsewhere_comes_back_as_one_step_and_the_rest_stays() {
-    let (mut s, mut b) = two();
-    let own: Vec<u32> = s.list.iter().map(|l| l.uid).collect();
-    let mut shares = Shares::default();
-    let (mut other, mut live, there) = s.copied(&b, &shares).open();
-    // Nothing changed: no step.
-    assert!(s.take_over(&mut b, other.copied(&live, &there), &mut shares).is_empty());
-    let at = s.at();
-    s.track(true);
-    assert_eq!(s.at(), at);
+    let (mut here, mut there) = both();
+    let own: Vec<u32> = here.0.list.iter().map(|l| l.uid).collect();
+    let at = here.0.at();
+    assert_eq!(send(&mut there, &mut here), None);
+    assert_eq!(here.0.at(), at);
     // Painted on the upper layer, and a new one over it in a folder.
-    live.begin();
-    live.put(0, 0, [77; 4]);
-    live.end();
-    other.add_folder(&mut live);
-    other.add(&mut live, Some(vec![30; 8]), None);
-    let replaced = s.take_over(&mut b, other.copied(&live, &there), &mut shares);
-    s.track(true);
-    assert_eq!(s.at(), at + 1);
-    assert_eq!(s.list.len(), 4);
-    assert_eq!(s.list[0].uid, own[0]);
-    assert_eq!(replaced, [(own[1], s.list[1].uid)]);
-    assert_eq!(s.flat(&b), other.flat(&live));
-    let folder = s.list.iter().find(|l| l.folder).unwrap().uid;
-    assert_eq!(s.list.iter().filter(|l| l.parent == folder).count(), 1);
-    s.undo(&mut b);
-    assert_eq!((s.list.iter().map(|l| l.uid).collect::<Vec<_>>(), colours(&s, &b)), (own, vec![10, 20]));
-    s.redo(&mut b);
-    assert_eq!(s.flat(&b), other.flat(&live));
+    paint(&mut there.0, &mut there.1, 1, 77);
+    there.0.add_folder(&mut there.1);
+    there.0.add(&mut there.1, Some(vec![30; 8]), None);
+    let taken = send(&mut there, &mut here).unwrap();
+    assert_eq!(here.0.at(), at + 1);
+    assert_eq!((here.0.list.len(), here.0.list[0].uid), (4, own[0]));
+    assert_eq!(taken, Taken { replaced: vec![(own[1], here.0.list[1].uid)], is_clash: false });
+    assert_eq!(here.0.flat(&here.1), there.0.flat(&there.1));
+    let folder = here.0.list.iter().find(|l| l.folder).unwrap().uid;
+    assert_eq!(here.0.list.iter().filter(|l| l.parent == folder).count(), 1);
+    here.0.undo(&mut here.1);
+    assert_eq!((here.0.list.iter().map(|l| l.uid).collect::<Vec<_>>(), colours(&here.0, &here.1)), (own, vec![10, 20]));
+    here.0.redo(&mut here.1);
+    assert_eq!(here.0.flat(&here.1), there.0.flat(&there.1));
 }
 
 #[test]
-fn layers_find_their_own_again_after_both_canvases_changed() {
-    let (mut s, mut b) = two();
-    let mut shares = Shares::default();
-    let (mut other, mut live, mut there) = s.copied(&b, &shares).open();
-    live.begin();
-    live.put(0, 0, [77; 4]);
-    live.end();
-    s.take_over(&mut b, other.copied(&live, &there), &mut shares);
-    s.track(true);
-    let own: Vec<u32> = s.list.iter().map(|l| l.uid).collect();
-    // The other way: nothing is new there.
-    assert!(other.take_over(&mut live, s.copied(&b, &shares), &mut there).is_empty());
-    // And back: nothing is new here either.
-    assert!(s.take_over(&mut b, other.copied(&live, &there), &mut shares).is_empty());
-    assert_eq!(s.list.iter().map(|l| l.uid).collect::<Vec<_>>(), own);
+fn what_changed_on_one_canvas_only_stays() {
+    let (mut here, mut there) = both();
+    paint(&mut here.0, &mut here.1, 0, 55);
+    here.0.list[1].opacity = 0.5;
+    here.0.add(&mut here.1, Some(vec![40; 8]), None);
+    here.0.track(true);
+    paint(&mut there.0, &mut there.1, 1, 77);
+    let taken = send(&mut there, &mut here).unwrap();
+    assert!(!taken.is_clash);
+    assert_eq!(colours(&here.0, &here.1), [55, 77, 40]);
+    assert_eq!(here.0.list[1].opacity, 0.5);
+    // What was not sent before still goes.
+    assert!(!send(&mut here, &mut there).unwrap().is_clash);
+    assert_eq!(colours(&there.0, &there.1), [55, 77, 40]);
+    assert_eq!(there.0.list[1].opacity, 0.5);
+    assert_eq!(send(&mut there, &mut here), None);
+}
+
+#[test]
+fn a_layer_painted_on_both_canvases_says_so() {
+    let (mut here, mut there) = both();
+    paint(&mut here.0, &mut here.1, 0, 55);
+    paint(&mut there.0, &mut there.1, 0, 66);
+    assert!(send(&mut there, &mut here).unwrap().is_clash);
+    assert_eq!(colours(&here.0, &here.1), [66, 20]);
+    here.0.undo(&mut here.1);
+    assert_eq!(colours(&here.0, &here.1), [55, 20]);
+}
+
+#[test]
+fn a_layer_is_still_the_same_one_after_undo() {
+    let (mut here, mut there) = both();
+    paint(&mut there.0, &mut there.1, 1, 77);
+    send(&mut there, &mut here);
+    here.0.undo(&mut here.1);
+    let own = here.0.list[1].uid;
+    paint(&mut there.0, &mut there.1, 1, 88);
+    let taken = send(&mut there, &mut here).unwrap();
+    assert_eq!((here.0.list.len(), taken.replaced), (2, vec![(own, here.0.list[1].uid)]));
+}
+
+#[test]
+fn a_deleted_layer_goes_on_the_other_canvas_unless_it_was_painted_on() {
+    let (mut here, mut there) = both();
+    there.0.switch(&mut there.1, 1);
+    there.0.remove(&mut there.1);
+    send(&mut there, &mut here);
+    assert_eq!(colours(&here.0, &here.1), [10]);
+    let (mut here, mut there) = both();
+    paint(&mut here.0, &mut here.1, 1, 55);
+    there.0.switch(&mut there.1, 1);
+    there.0.remove(&mut there.1);
+    send(&mut there, &mut here);
+    assert_eq!(colours(&here.0, &here.1), [10, 55]);
+}
+
+#[test]
+fn what_was_never_read_is_sent_again() {
+    let (mut here, mut there) = both();
+    paint(&mut there.0, &mut there.1, 0, 66);
+    let first = there.0.copied(&there.1, &mut there.2, false);
+    paint(&mut there.0, &mut there.1, 1, 77);
+    let second = there.0.copied(&there.1, &mut there.2, false);
+    here.0.take_over(&mut here.1, second.after(first), &mut here.2);
+    assert_eq!(colours(&here.0, &here.1), [66, 77]);
+}
+
+#[test]
+fn an_extra_layer_never_splits_a_folder() {
+    // 9 stood between 1 and 2; now those are in folder 5.
+    let base = vec![(1, 5), (2, 5), (5, 0)];
+    assert_eq!(joined(&base, &vec![(1, 0), (9, 0), (2, 0)], |_| true), [(1, 5), (9, 5), (2, 5), (5, 0)]);
+    // At the bottom of its own folder it stays in it.
+    assert_eq!(joined(&base, &vec![(9, 5), (1, 5), (2, 5), (5, 0)], |_| true)[0], (9, 5));
+    // The folder is gone.
+    assert_eq!(joined(&base, &vec![], |k| k != 5), [(1, 0), (2, 0)]);
 }

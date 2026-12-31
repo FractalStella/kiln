@@ -25,7 +25,7 @@ impl Painting {
         }
         for (k, layer) in self.stack.list.iter().enumerate() {
             for map in Map::ALL {
-                if let Some(buf) = self.maps.get(&(map, layer.uid)) {
+                if let Some(buf) = self.maps.get(&(map, self.owner(layer.uid))) {
                     out.push((map_file(map, k), png(buf)?));
                 }
             }
@@ -38,7 +38,7 @@ impl Painting {
     }
     /// Names the flat picture as it is now, apart from every buffer's.
     pub fn flat_key(&self) -> Key {
-        (self.at() as usize, 0, self.live.version)
+        (self.at() as usize, self.touched, self.live.version)
     }
     /// None when there is no flat picture to read. Layers that no longer make that picture are left out.
     pub fn load<'a>(file: impl Fn(&str) -> Option<&'a [u8]>) -> Option<Painting> {

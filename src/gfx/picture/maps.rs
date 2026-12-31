@@ -2,7 +2,7 @@
 //! and how high it is there. The one `Stack` keeps the layers, so their order, opacity, masks and undo hold for every
 //! map at once; the other maps only keep pixels, by the layer's number.
 use super::buf::{PixBuf, Rect};
-use super::layers::{Aside, Copied, Fill, Shares, Source, Stack};
+use super::layers::{Aside, Copied, Fill, Shares, Source, Stack, Taken};
 use crate::util::color::BlendSpace;
 use std::any::Any;
 use std::collections::HashMap;
@@ -62,30 +62,43 @@ pub struct Painting {
     /// The current layer's colour, as `Stack` wants it: apart from the list.
     pub live: PixBuf,
     maps: HashMap<(Map, u32), PixBuf>,
+    /// A layer that took another's place (`take_over`) has the pictures of that one, by its number. Both are never in
+    /// the list at once.
+    heirs: HashMap<u32, u32>,
     /// Where the colour and each map (in `Map::ALL`'s order) changed and nobody asked yet.
     changed: [Option<Rect>; 4],
+    /// How often `touch` was called: pictures of all layers together go by it.
+    touched: usize,
 }
 
 impl Painting {
     pub fn new(stack: Stack, live: PixBuf) -> Painting {
-        Painting { stack, live, maps: HashMap::new(), changed: [None; 4] }
+        Painting { stack, live, maps: HashMap::new(), heirs: HashMap::new(), changed: [None; 4], touched: 0 }
     }
     pub fn size(&self) -> (i32, i32) {
         (self.live.w, self.live.h)
     }
+    /// The number that a layer's pictures are kept by.
+    fn owner(&self, uid: u32) -> u32 {
+        self.heirs.get(&uid).copied().unwrap_or(uid)
+    }
+    fn current(&self) -> u32 {
+        self.owner(self.stack.list[self.stack.active].uid)
+    }
     /// The current layer's picture for `map`, made when it has none yet.
     pub fn open(&mut self, map: Map) -> &mut PixBuf {
         let (w, h) = self.size();
-        let uid = self.stack.list[self.stack.active].uid;
+        let uid = self.current();
         self.maps.entry((map, uid)).or_insert_with(|| PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
     /// Whether the current layer has a picture for `map`.
     pub fn is_open(&self, map: Map) -> bool {
-        self.maps.contains_key(&(map, self.stack.list[self.stack.active].uid))
+        self.maps.contains_key(&(map, self.current()))
     }
     /// Every map's own pictures, to save them: the map, the layer's number and its pixels.
     pub fn pictures(&self) -> impl Iterator<Item = (Map, u32, &PixBuf)> {
-        self.maps.iter().filter(|((_, uid), _)| self.stack.list.iter().any(|l| l.uid == *uid)).map(|((m, uid), b)| (*m, *uid, b))
+        let layers = self.stack.list.iter().map(|l| (l.uid, self.owner(l.uid)));
+        layers.flat_map(|(uid, owner)| Map::ALL.into_iter().filter_map(move |m| Some((m, uid, self.maps.get(&(m, owner))?))))
     }
     /// Puts back a saved picture of a map; one of another size is left out.
     pub fn put_picture(&mut self, map: Map, uid: u32, buf: PixBuf) {
@@ -99,7 +112,7 @@ impl Painting {
     }
     /// The maps a layer has pictures for.
     pub fn maps_of(&self, uid: u32) -> Vec<Map> {
-        Map::ALL.into_iter().filter(|m| self.maps.contains_key(&(*m, uid))).collect()
+        Map::ALL.into_iter().filter(|m| self.maps.contains_key(&(*m, self.owner(uid)))).collect()
     }
     /// Copies the current layer, or folder with all in it, with its maps.
     pub fn duplicate(&mut self) {
@@ -112,22 +125,26 @@ impl Painting {
     fn copy_maps(&mut self, pairs: impl IntoIterator<Item = (u32, u32)>) {
         for (from, to) in pairs {
             for map in Map::ALL {
-                let copy = self.maps.get(&(map, from)).map(|b| PixBuf::new(b.w, b.h, b.px.clone()));
+                let copy = self.maps.get(&(map, self.owner(from))).map(|b| PixBuf::new(b.w, b.h, b.px.clone()));
                 if let Some(copy) = copy {
                     self.maps.insert((map, to), copy);
                 }
             }
         }
     }
-    /// Takes the layers back that were changed on another canvas (`Stack::take_over`). They keep the maps they have
-    /// here. False when they are of another size.
-    pub fn take_over(&mut self, from: Copied, shares: &mut Shares) -> bool {
-        if from.size() != self.size() {
-            return false;
+    /// Brings in what changed on another canvas that has these layers (`Stack::take_over`), as one step. They keep the
+    /// maps they have here. None when nothing did.
+    pub fn take_over(&mut self, from: Copied, shares: &mut Shares) -> Option<Taken> {
+        self.end_stroke();
+        let taken = self.stack.take_over(&mut self.live, from, shares)?;
+        for (old, new) in &taken.replaced {
+            let owner = self.owner(*old);
+            self.heirs.insert(*new, owner);
         }
-        let replaced = self.stack.take_over(&mut self.live, from, shares);
-        self.copy_maps(replaced);
-        true
+        self.stack.track(true);
+        self.end_stroke();
+        self.touch();
+        Some(taken)
     }
     /// A new layer of one colour that lays `greys` (in `Map::ALL`'s order) on the maps too, with a mask to paint where it shows.
     pub fn add_fill(&mut self, fill: Fill, greys: [Option<u8>; 3]) {
@@ -143,7 +160,7 @@ impl Painting {
     }
     /// What the current layer, a fill layer, lays on `map`.
     pub fn fill_of(&self, map: Map) -> Option<u8> {
-        let buf = self.maps.get(&(map, self.stack.list[self.stack.active].uid))?;
+        let buf = self.maps.get(&(map, self.current()))?;
         (buf.px[3] > 0).then_some(buf.px[0])
     }
     /// Lays another grey on `map`, or none, all over the current layer. `end_stroke` makes it a step.
@@ -164,11 +181,11 @@ impl Painting {
     /// Its layers were changed: every picture made of them has to be made again.
     pub fn touch(&mut self) {
         self.live.dirty = Some(self.live.full());
-        self.live.version += 1;
+        self.touched += 1;
     }
     /// Ends the stroke on every picture it was laid on, as one undo step.
     pub fn end_stroke(&mut self) {
-        let uid = self.stack.list[self.stack.active].uid;
+        let uid = self.current();
         let (mut before, mut after) = (vec![], vec![]);
         for map in Map::ALL {
             let Some(buf) = self.maps.get_mut(&(map, uid)) else { continue };
@@ -188,7 +205,9 @@ impl Painting {
         self.stack.fit_undo(&mut self.live);
         self.stack.forget_lost(&self.live);
         let stack = &self.stack;
-        self.maps.retain(|(_, uid), _| stack.may_show(*uid));
+        self.heirs.retain(|uid, _| stack.may_show(*uid));
+        let heirs = &self.heirs;
+        self.maps.retain(|(_, uid), _| stack.may_show(*uid) || heirs.values().any(|owner| owner == uid));
     }
     /// Drops the open stroke from every picture.
     pub fn cancel_stroke(&mut self) {
@@ -252,7 +271,7 @@ impl Painting {
     /// modes. It stays see-through where no layer says anything.
     pub fn compose_map(&self, map: Map, out: &mut [u8], area: Rect) {
         // A picture left from before the canvas changed size says nothing any more.
-        let own = |uid: u32| self.maps.get(&(map, uid)).filter(|b| (b.w, b.h) == self.size());
+        let own = |uid: u32| self.maps.get(&(map, self.owner(uid))).filter(|b| (b.w, b.h) == self.size());
         let maps: Vec<Option<&PixBuf>> = self.stack.list.iter().map(|l| own(l.uid)).collect();
         // The greys are amounts, not light: they mix as plain numbers.
         let from = Source { live: &self.live, fx: &[], maps: Some(&maps), space: BlendSpace::Gamma };
