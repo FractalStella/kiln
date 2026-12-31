@@ -195,3 +195,59 @@ fn cast_speed() {
         time(&format!("{found} texels under {} pixels", 2.0 * r), t);
     }
 }
+
+#[test]
+fn every_pixel_knows_the_place_on_the_picture_that_shows_there() {
+    // Leaning away, so that the picture does not run evenly over the view.
+    let mut tris = square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE);
+    tris.iter_mut().for_each(|t| t.at.iter_mut().for_each(|p| p.z = -0.6 * p.x));
+    let sheet = Sheet::new(tris, (64, 64));
+    let hides = [[Vec3::new(-1.0, -1.0, 1.0), Vec3::new(0.0, -1.0, 1.0), Vec3::new(-1.0, 0.0, 1.0)]];
+    for flat in [true, false] {
+        let look = Look::new(&sheet, &hides, &front(flat), VIEW, Mat4::IDENTITY);
+        let places = look.places(&sheet);
+        let mut met = 0;
+        for t in all(&look, &sheet) {
+            let place = places[t.at.y as usize * 200 + t.at.x as usize];
+            if place.is_finite() {
+                let own = Vec2::new((t.i % 64) as f32 + 0.5, (t.i / 64) as f32 + 0.5);
+                // Half a pixel off at most, and no texel is smaller than a pixel here.
+                assert!(place.distance(own) < 1.0, "{flat}: {place} {own}");
+                met += 1;
+            }
+        }
+        assert!(met > 1500, "{met}");
+        assert!(places[190 * 200 + 40].is_nan(), "what stands in front hides it");
+    }
+}
+
+#[test]
+fn of_a_thin_plate_only_the_side_in_front_shows() {
+    let side = |z: f32, u: f32, turns: bool| {
+        let c = [(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)].map(|(x, y)| (Vec3::new(x, y, z), Vec2::new(u + (x + 1.0) * 0.2, 0.5 - y * 0.4)));
+        let c = if turns { [c[0], c[2], c[1]] } else { c };
+        Tri { at: c.map(|c| c.0), uv: c.map(|c| c.1) }
+    };
+    let (ahead, behind, inner) = (side(0.0, 0.0, false), side(-0.004, 0.5, true), side(-0.002, 0.5, false));
+    for tris in [vec![ahead.clone(), behind.clone(), inner.clone()], vec![inner, behind, ahead]] {
+        let sheet = Sheet::new(tris, (64, 64));
+        for flat in [true, false] {
+            let places = Look::new(&sheet, &[], &front(flat), VIEW, Mat4::IDENTITY).places(&sheet);
+            let met: Vec<_> = places.iter().filter(|p| p.is_finite()).collect();
+            assert!(met.len() > 1000 && met.iter().all(|p| p.x < 28.0), "{flat}");
+        }
+    }
+}
+
+#[test]
+fn a_place_of_the_picture_is_found_on_the_mesh_in_any_repeat() {
+    for uv in [WHOLE, (Vec2::splat(2.0), Vec2::splat(3.0)), (Vec2::splat(-1.0), Vec2::ZERO)] {
+        let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, uv), (64, 64));
+        // The picture's top is the mesh's.
+        for (place, on) in [(Vec2::new(6.4, 3.2), Vec3::new(-0.8, 0.9, 0.0)), (Vec2::new(48.0, 48.0), Vec3::new(0.5, -0.5, 0.0))] {
+            assert!(sheet.on_mesh(place).unwrap().distance(on) < 1e-4, "{uv:?} {place}");
+        }
+    }
+    let half = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, (Vec2::ZERO, Vec2::splat(0.5))), (64, 64));
+    assert_eq!(half.on_mesh(Vec2::splat(48.0)), None, "nothing lies there");
+}

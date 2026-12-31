@@ -300,6 +300,7 @@ impl Modelling {
             self.view.cube(ui);
         }
         self.view_words(&ui.painter_at(resp.rect), resp.rect);
+        self.copies_mark(ui, resp.rect, false);
         self.brush_ring(ui, resp);
     }
     /// Clicks and drags with nothing held.

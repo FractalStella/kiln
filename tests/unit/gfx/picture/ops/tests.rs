@@ -50,8 +50,9 @@ fn palette_extract_snaps() {
 }
 #[test]
 fn constrain_square() {
-    assert_eq!(constrain(false, 0, 0, 5, 3), (5, 5));
-    assert_eq!(constrain(true, 0, 0, 10, 1), (10, 0));
+    assert_eq!(constrain_pixels(false, (0, 0), (5, 3)), (5, 5));
+    assert_eq!(constrain_pixels(true, (0, 0), (10, 1)), (10, 0));
+    assert_eq!(constrain(false, (10.0, 10.0), (4.0, 12.0)), (4.0, 16.0));
 }
 #[test]
 fn blur_spreads_a_dot_and_sharpen_keeps_alpha() {

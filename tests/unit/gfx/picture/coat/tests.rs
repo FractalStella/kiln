@@ -156,3 +156,79 @@ fn a_fill_covers_the_texels_of_the_triangles_it_is_given() {
     // The first half of the square lies on the right of the picture.
     assert_eq!((p.live.get(90, 64), p.live.get(20, 64)), ([9, 9, 9, 255], [0; 4]));
 }
+
+#[test]
+fn smudging_moves_the_paint_over_the_seam_and_leaves_the_rest_as_it_was() {
+    let sheet = sheet();
+    let look = look(&sheet, Mat4::IDENTITY);
+    // Red on the left of the view, blue on the right, with a grain finer than the view shows.
+    let grain = |x: i32, y: i32| 200 + ((x + y) % 2) as u8 * 20;
+    let px = (0..SIZE * SIZE).flat_map(|i| {
+        let (x, y) = (i % SIZE, i / SIZE);
+        if x > SIZE / 2 { [grain(x, y), 0, 0, 255] } else { [0, 0, grain(x, y), 255] }
+    });
+    let mut p = Painting::new(Stack::default(), PixBuf::new(SIZE, SIZE, px.collect()));
+    let was = p.live.px.clone();
+    let mut coat = Coat::on_paint(VIEW, &look.places(&sheet), &p);
+    let mut brush = crate::gfx::brush::kiln::find(crate::gfx::brush::kiln::SMUDGE).unwrap().clone();
+    brush.vals.set(crate::gfx::brush::settings::key::SIZE, 30.0);
+    assert!(Stroke::works_on_paint(&brush));
+    let mut s = Stroke::new(&brush, (80.0, 100.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut coat.over, (80.0, 100.0), 1.0, None);
+    for k in 1..=10 {
+        s.move_to(&mut coat.over, (80.0 + 4.0 * k as f32, 100.0), 1.0, None, false);
+        Coat::lay_sides(&mut [(&mut coat, &look)], &sheet, &mut p);
+    }
+    p.end_stroke();
+    // The right half of the view begins at an eighth of the picture's left part.
+    let seam = (SIZE as f32 * 0.0625) as i32 + 2;
+    assert!(p.live.get(seam, SIZE / 2)[0] > 60, "red came over the seam: {:?}", p.live.get(seam, SIZE / 2));
+    let at = |px: &[u8], x: i32, y: i32| px[((y * SIZE + x) * 4) as usize..][..4].to_vec();
+    for x in 0..SIZE {
+        assert_eq!(at(&p.live.px, x, 20), at(&was, x, 20), "what the brush did not reach");
+    }
+    assert!(p.live.px.chunks(4).all(|c| c[3] >= 254), "nothing got see-through");
+}
+
+#[test]
+fn softening_the_edge_of_the_model_takes_up_nothing_see_through() {
+    let sheet = sheet();
+    // Half as large as the view, so the brush goes past its edge.
+    let look = look(&sheet, Mat4::from_scale(Vec3::splat(0.5)));
+    let mut p = Painting::new(Stack::default(), PixBuf::new(SIZE, SIZE, [90, 60, 30, 255].repeat((SIZE * SIZE) as usize)));
+    let mut coat = Coat::on_paint(VIEW, &look.places(&sheet), &p);
+    let mut brush = crate::gfx::brush::kiln::find(crate::gfx::brush::kiln::BLUR).unwrap().clone();
+    brush.vals.set(crate::gfx::brush::settings::key::SIZE, 40.0);
+    let mut s = Stroke::new(&brush, (50.0, 60.0), [0; 3], [0; 3], false, false, &Group::new());
+    s.dab(&mut coat.over, (50.0, 60.0), 1.0, None);
+    s.move_to(&mut coat.over, (50.0, 140.0), 1.0, None, false);
+    s.finish(&mut coat.over, None);
+    Coat::lay_sides(&mut [(&mut coat, &look)], &sheet, &mut p);
+    for c in p.live.px.chunks(4) {
+        assert!(c[0].abs_diff(90) <= 1 && c[1].abs_diff(60) <= 1 && c[2].abs_diff(30) <= 1 && c[3] >= 254, "{c:?}");
+    }
+}
+#[test]
+fn a_side_that_changes_nothing_leaves_what_the_other_did() {
+    let sheet = sheet();
+    let looks = [look(&sheet, Mat4::IDENTITY), look(&sheet, Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)))];
+    let mut p = painting([0; 4]);
+    p.live.px = vec![100; (SIZE * SIZE * 4) as usize];
+    let mut coats = looks.each_ref().map(|l| Coat::on_paint(VIEW, &l.places(&sheet), &p));
+    let area = Rect::new(80, 80, 40, 40);
+    for (x, y) in (80..120).flat_map(|y| (80..120).map(move |x| (x, y))) {
+        coats[0].over.put(x, y, [200, 0, 0, 255]);
+    }
+    coats[1].over.dirty = Some(area);
+    let [a, b] = &mut coats;
+    Coat::lay_sides(&mut [(a, &looks[0]), (b, &looks[1])], &sheet, &mut p);
+    assert_eq!(p.live.get(9, 64), [200, 0, 0, 255]);
+}
+#[test]
+fn a_change_goes_on_paint_of_another_strength() {
+    // From half see-through grey to a full one, on a texel that was full already.
+    let change = [64.0, 64.0, 64.0, 127.0];
+    assert_eq!(changed([128, 128, 128, 255], change, false), [128, 128, 128, 255]);
+    // Under alpha lock the plain colour changes, however faint it is.
+    assert_eq!(changed([10, 10, 10, 20], [50.0, 0.0, 250.0, 0.0], true), [60, 10, 255, 20]);
+}
