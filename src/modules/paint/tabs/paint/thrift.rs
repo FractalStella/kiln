@@ -24,8 +24,7 @@ impl Paint {
     /// The open canvases, the one not looked at for the longest first and the current one last.
     fn by_use(&self) -> Vec<u32> {
         let mut ids: Vec<u32> = self.canvases.docs.keys().copied().collect();
-        let used = |id: &u32| self.canvases.used.get(id).copied().unwrap_or(0);
-        ids.sort_by_key(|id| (Some(*id) == self.canvases.cur, used(id), *id));
+        ids.sort_by_key(|id| (Some(*id) == self.canvases.cur, self.canvases.used_at(*id), *id));
         ids
     }
 
@@ -48,50 +47,54 @@ impl Paint {
         }
     }
 
-    /// The canvases beside the current one that are shown as one flat picture, as their layers do not fit on the graphics
-    /// card with those of canvases used later. One just left keeps its layers, for coming back.
-    pub(super) fn flat_on_board(&self) -> Vec<u32> {
-        crate::platform::memory::total().map_or(vec![], |memory| self.flat_on_board_in(memory / LAYERS_PART))
+    /// Those of the canvases `beside` the current one that are shown as one flat picture, as their layers do not fit on the
+    /// graphics card with those of canvases used later. One just left keeps its layers, for coming back.
+    pub(super) fn flat_on_board(&mut self, beside: &[u32]) -> Vec<u32> {
+        match crate::platform::memory::total() {
+            Some(memory) if self.opts.gpu_drawing => self.flat_on_board_in(beside, memory / LAYERS_PART),
+            _ => vec![],
+        }
     }
-    pub(super) fn flat_on_board_in(&self, share: usize) -> Vec<u32> {
+    pub(super) fn flat_on_board_in(&mut self, beside: &[u32], share: usize) -> Vec<u32> {
         let mut ids = self.by_use();
-        ids.retain(|id| Some(*id) != self.canvases.cur);
-        let takes: Vec<usize> = ids.iter().map(|id| self.canvases.docs.get(id).map_or(0, Doc::layers_bytes)).collect();
+        ids.retain(|id| beside.contains(id));
+        let docs = &mut self.canvases.docs;
+        let takes = |id: &u32| docs.get_mut(id).map_or(0, |d| gpu_stack::needed_bytes(&mut d.stack, &mut d.buf) as usize);
+        let takes: Vec<usize> = ids.iter().map(takes).collect();
         let now = crate::util::time::unix_now();
-        let left = |id: &u32| now - self.canvases.used.get(id).copied().unwrap_or(0) > GPU_STACK_IDLE.as_secs() as i64;
+        let left = |id: &u32| now - self.canvases.used_at(*id) > GPU_STACK_IDLE.as_secs() as i64;
         let kept = shares(&takes, share);
         ids.into_iter().zip(takes).zip(kept).filter(|((id, takes), kept)| kept < takes && left(id)).map(|((id, _), _)| id).collect()
     }
 }
 
 impl Doc {
-    /// What the layers take on the graphics card (`gpu_stack`), about.
-    fn layers_bytes(&self) -> usize {
-        let (w, h) = (self.buf.w.max(0) as usize, self.buf.h.max(0) as usize);
-        w * h * 4 * self.stack.list.len() + gpu_stack::targets_bytes(w as u64, h as u64, 0) as usize
-    }
-
-    /// The canvas as one flat picture, its layers off the graphics card. None while that picture is not ready (`show`
-    /// draws it until then), and for a canvas whose shown picture is not the one it gives away.
-    pub(super) fn show_flat(&mut self, gpu: &Gpu) -> Option<eframe::wgpu::TextureView> {
+    /// The canvas as one flat picture, its layers off the graphics card, composed no longer than `until` a frame. Until a
+    /// change is composed whole the last picture stays; None when there is none yet (`show` draws it until then), and for
+    /// a canvas whose shown picture is not the one it gives away.
+    pub(super) fn show_flat(&mut self, gpu: &Gpu, until: Instant) -> Option<eframe::wgpu::TextureView> {
         self.stack.same_size(self.buf.w, self.buf.h);
         if self.stack.simple() || self.stack.shows_mask() || self.stack.has_guides() {
             return None;
         }
-        let whole = self.refresh_view_until(Instant::now() + PUBLISH_SLICE);
-        if self.shown_on_gpu || self.shown_at.is_none() {
-            if !whole {
+        let whole = self.refresh_view_until(until);
+        let kept = !self.shown_on_gpu && self.shown_at.is_some() && (self.gpu.w, self.gpu.h) == (self.buf.w, self.buf.h);
+        if !whole {
+            crate::ui::files::repaint();
+            if !kept {
                 return None;
             }
-            // The texture missed what the GPU drew.
-            if let Some(view) = &mut self.view {
+        } else {
+            let view = self.view.as_mut()?;
+            if !kept {
+                // The texture missed what the GPU drew.
                 view.dirty = Some(view.full());
             }
-            self.shown_on_gpu = false;
+            self.gpu.sync(&gpu.device, &gpu.queue, view);
         }
+        self.shown_on_gpu = false;
         self.layers_gpu = None;
         self.shown_at = Some(Instant::now());
-        self.gpu.sync(&gpu.device, &gpu.queue, self.view.as_mut()?);
         Some(self.gpu.view.clone())
     }
 }

@@ -356,16 +356,17 @@ impl Paint {
             | if self.opts.grid { canvas::F_GRID } else { 0 }
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
             | if self.view.flip_view { canvas::F_FLIP_X } else { 0 };
-        let flat = self.flat_on_board();
-        for (n, (id, r)) in self.board.board_rects.clone().into_iter().enumerate() {
-            if Some(id) == self.canvases.cur || !self.board_bounds(r).intersects(rect) {
-                continue;
-            }
+        let mut beside: Vec<(usize, (u32, ERect))> = self.board.board_rects.clone().into_iter().enumerate().collect();
+        beside.retain(|(_, (id, r))| Some(*id) != self.canvases.cur && self.board_bounds(*r).intersects(rect));
+        let flat = self.flat_on_board(&beside.iter().map(|(_, (id, _))| *id).collect::<Vec<_>>());
+        // One slice for all of them.
+        let until = now + PUBLISH_SLICE;
+        for (n, (id, r)) in beside {
             // Turned about its own middle, which is put where the board's turn takes it.
             let (centre, half) = (self.board_centre(r), r.size() * self.view.zoom * 0.5);
             let s = ERect::from_center_size(centre, half * 2.0);
             let Some(d) = self.canvases.docs.get_mut(&id) else { continue };
-            let one = if flat.contains(&id) { d.show_flat(&gpu) } else { None };
+            let one = if flat.contains(&id) { d.show_flat(&gpu, until) } else { None };
             let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
             let full = d.buf.full();
             let u = U {

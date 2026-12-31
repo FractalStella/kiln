@@ -49,13 +49,14 @@ fn a_canvas_beside_the_current_one_looks_the_same_flat() {
     let now = crate::util::time::unix_now();
     paint.canvases.used.extend([(old, 1), (new, now)]);
     paint.canvases.cur = Some(cur);
-    assert_eq!(paint.flat_on_board_in(0), [old], "one just left keeps its layers");
-    assert!(paint.flat_on_board_in(usize::MAX / 2).is_empty());
+    assert_eq!(paint.flat_on_board_in(&[old, new], 0), [old], "one just left keeps its layers");
+    assert!(paint.flat_on_board_in(&[new], 0).is_empty(), "one that is not on screen does not count");
+    assert!(paint.flat_on_board_in(&[old, new], usize::MAX / 2).is_empty());
 
     let d = paint.canvases.docs.get_mut(&old).unwrap();
     d.show(&gpu, true);
     assert!(d.shown_on_gpu);
-    while d.show_flat(&gpu).is_none() {}
+    while d.show_flat(&gpu, Instant::now()).is_none() {}
     assert!(d.layers_gpu.is_none() && !d.shown_on_gpu);
     let flat = d.stack.flat(&d.buf);
     assert_eq!(d.view.as_ref().unwrap().px, flat);
@@ -64,9 +65,13 @@ fn a_canvas_beside_the_current_one_looks_the_same_flat() {
     d.buf.begin();
     d.buf.put(5, 5, [1, 2, 3, 255]);
     d.buf.end();
-    while !d.refresh_view_until(Instant::now()) {}
-    assert!(d.show_flat(&gpu).is_some());
+    assert!(d.show_flat(&gpu, Instant::now()).is_some());
     assert_eq!(d.gpu.uploaded_bytes - copied, 4);
+    // Until a bigger change is composed whole, the last picture stays: nothing of it is copied.
+    let copied = d.gpu.uploaded_bytes;
+    d.buf.dirty = Some(d.buf.full());
+    assert!(d.show_flat(&gpu, Instant::now()).is_some());
+    assert!(d.stale.is_some() && d.gpu.uploaded_bytes == copied);
     d.show(&gpu, true);
     assert!(d.shown_on_gpu, "the layers come back when it is the current canvas again");
 }
