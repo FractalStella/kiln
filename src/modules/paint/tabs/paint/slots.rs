@@ -91,19 +91,28 @@ impl Slots {
         }
         to
     }
-    /// These slots for a picture whose main colours are now `found`: those that were changed stay, the others while their
-    /// colour is there, and new colours get slots until there are `most`.
-    pub fn with_found(&self, found: &[[u8; 3]], most: usize) -> Slots {
-        let mut to = Slots { next: self.next, ..Slots::empty(None) };
-        for k in 0..self.colours.len() {
-            if self.colours[k] != self.base[k] || found.iter().any(|c| apart(*c, self.base[k]) <= SAME) {
-                to.push(self.colours[k], Some(self.ids[k]), Some(self.base[k]));
+    /// The slots of a picture whose main colours are now `found`, one for each in that order, with the changes made in
+    /// these: a changed slot stands for the found colour nearest to the one it began with, and stays, at the end, when
+    /// that is gone.
+    pub fn with_found(&self, found: &[[u8; 3]]) -> Slots {
+        let mut stands: Vec<Option<usize>> = vec![None; found.len()];
+        let mut gone = vec![];
+        for k in (0..self.colours.len()).filter(|k| self.colours[*k] != self.base[*k]) {
+            let near = (0..found.len()).filter(|n| stands[*n].is_none()).min_by_key(|n| apart(found[*n], self.base[k]));
+            match near.filter(|n| apart(found[*n], self.base[k]) <= SAME) {
+                Some(n) => stands[n] = Some(k),
+                None => gone.push(k),
             }
         }
-        for c in found {
-            if to.colours.len() < most && to.base.iter().all(|b| apart(*b, *c) > SAME) {
-                to.push(free(*c, &to.colours), None, Some(*c));
-            }
+        let mut to = Slots { next: self.next, ..Slots::empty(None) };
+        for (c, stands) in found.iter().zip(stands) {
+            // One that was there keeps its number, which the canvases on this palette go by.
+            let k = stands.or_else(|| self.base.iter().position(|b| b == c).filter(|k| self.colours[*k] == *c));
+            let (colour, base) = stands.map_or((*c, *c), |k| (self.colours[k], self.base[k]));
+            to.push(free(colour, &to.colours), k.map(|k| self.ids[k]), Some(base));
+        }
+        for k in gone {
+            to.push(free(self.colours[k], &to.colours), Some(self.ids[k]), Some(self.base[k]));
         }
         to
     }

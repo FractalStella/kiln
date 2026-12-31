@@ -57,9 +57,13 @@ impl Paint {
     fn edit_slots(&mut self, d: &mut Doc, label: &'static str, more: bool, why: &str, f: impl FnOnce(&Slots) -> Option<Slots>) {
         let Some(was) = d.stack.colours.clone() else { return };
         if let Some(node) = self.palette_node(d) {
-            // Nodes with colours of their own find them in their picture, so one can't be added or taken out here.
-            let (id, kind, is_palette) = (node.id, node.kind.label(), node.kind == nodes::Kind::Palette);
-            let Some(held) = self.joined.nodes.slots(node).filter(|_| is_palette) else {
+            // These come from its picture, so one can't be added or taken out here.
+            if self.joined.nodes.own(node.id).is_some() {
+                self.status = format!("Change these colours in the {} node itself", node.label());
+                return;
+            }
+            let (id, kind) = (node.id, node.kind.label());
+            let Some(held) = self.joined.nodes.slots(node) else {
                 self.status = format!("These colours are made by the {kind} node: change what goes into it, or cut its wire first");
                 return;
             };

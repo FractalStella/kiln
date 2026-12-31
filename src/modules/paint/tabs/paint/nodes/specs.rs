@@ -299,7 +299,7 @@ pub static SPECS: &[Spec] = &[
         label: "Recolour",
         glyph: "swap",
         used_for: NodeUse::Colours,
-        tip: "The picture in the colours of a palette, or in the mood of another picture",
+        tip: "The picture in other colours: ones you change here, a palette's, or the mood of another picture",
         wants: "Join a picture, and a palette or another picture",
         takes: &[one("Picture", &[Picture]), one("Palette", &[Colours, Picture])],
         gives: PICTURE_OUT,

@@ -279,3 +279,22 @@ fn palette_swap_and_index_change_the_colours_of_their_own_picture() {
         assert!(later.run().own.is_none());
     }
 }
+
+#[test]
+fn a_changed_colour_leaves_the_amount_of_colours_working() {
+    let greys: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+    let picture = Pic { rgba: Arc::new(greys), ..plain(1, [0; 4], 16, 16) };
+    let mut j = job(Kind::Index, vec![(0, Value::Picture(picture))]);
+    j.node.set(0, 16.0);
+    let own = j.run().own.unwrap();
+    assert_eq!(own.colours.len(), 16);
+    j.node.hold(own.with_colour(3, [250, 0, 0]).unwrap());
+    let again = j.run().own.unwrap();
+    assert!(again == j.node.slots.clone().unwrap(), "the same slots in the same order while a colour is dragged");
+    for most in [4, 32] {
+        j.node.set(0, most as f32);
+        let own = j.run().own.unwrap();
+        assert!((most..=most + 1).contains(&own.colours.len()), "{most}: {}", own.colours.len());
+        assert!(own.colours.contains(&[250, 0, 0]));
+    }
+}

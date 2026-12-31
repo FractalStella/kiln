@@ -43,7 +43,7 @@ impl Job {
         self.slots(n).map(|s| &s.colours).filter(|c| !c.is_empty())
     }
 
-    /// The node's own colours for `p`: the main ones of the picture, at most `most`, with those that were changed.
+    /// The node's own colours for `p`: the main ones of the picture, at most `most`, with the changes made to them.
     fn own(&self, p: &Pic, most: usize) -> Slots {
         let small = p.small();
         // Index colours needs as many as it is set to, also ones that look alike.
@@ -55,7 +55,7 @@ impl Job {
         let mut seen = std::collections::HashSet::new();
         found.retain(|c| seen.insert(*c));
         match &self.node.slots {
-            Some(kept) => kept.with_found(&found, most),
+            Some(kept) => kept.with_found(&found),
             None => Slots::of(&found),
         }
     }

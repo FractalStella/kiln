@@ -234,6 +234,11 @@ impl Node {
             _ => false,
         }
     }
+    /// What it needs, as it is set.
+    pub fn wants(&self) -> &'static str {
+        // One with colours of its own does without a palette.
+        if self.has_own() { Kind::Index.spec().wants } else { self.kind.spec().wants }
+    }
     /// Keeps `slots`.
     pub fn hold(&mut self, slots: Slots) {
         if self.kind == Kind::Palette {
@@ -469,9 +474,7 @@ impl Nodes {
         match self.shown.get(&node.id) {
             Some(s) if s.failed => "Did not work: try another setting",
             _ if self.working.contains_key(&node.id) => WORKING,
-            // Its own colours do until a palette is wired.
-            _ if node.has_own() => Kind::Index.spec().wants,
-            _ => node.kind.spec().wants,
+            _ => node.wants(),
         }
     }
     /// What a node gives by its dot `place`, as last worked out.

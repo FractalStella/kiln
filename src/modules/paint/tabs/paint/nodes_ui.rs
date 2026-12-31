@@ -606,7 +606,7 @@ impl Paint {
 
     /// The rows of a node's menu; true when the node is to go.
     fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> bool {
-        let wants = node.kind.spec().wants;
+        let wants = node.wants();
         if node.kind == Kind::Note && menu::item(ui, "edit", "Edit note").clicked() {
             self.joined.writing = Some(node.id);
             ui.close();
@@ -619,9 +619,15 @@ impl Paint {
                 ui.close();
             }
         }
-        if node.has_own() && self.joined.nodes.own(node.id).is_some() {
-            let back = menu::item_if(ui, node.slots.is_some(), "reset", "Reset colours");
-            if back.on_disabled_hover_text("These are the picture's own colours").clicked() {
+        if node.has_own() {
+            let off = match self.joined.nodes.own(node.id) {
+                Some(_) if node.slots.is_some() => None,
+                Some(_) => Some("These are the picture's own colours"),
+                None if self.joined.nodes.made(node.id).is_some() => Some("A wired palette gives the colours"),
+                None => Some(wants),
+            };
+            let back = menu::item_if(ui, off.is_none(), "reset", "Reset colours");
+            if back.on_disabled_hover_text(off.unwrap_or_default()).clicked() {
                 if let Some(n) = self.joined.edit().node_mut(node.id) {
                     n.slots = None;
                 }
@@ -691,7 +697,7 @@ impl Paint {
 
 /// How many of `count` colours of its own a node shows in a row, and how high a row is.
 fn own_grid(count: usize) -> (usize, f32) {
-    if count > FEW { (SWATCHES_ACROSS * 2, SWATCH * 0.5) } else { (SWATCHES_ACROSS, SWATCH) }
+    if count > FEW { (SWATCHES_ACROSS * 2, SWATCH * 0.5) } else { (count.clamp(1, SWATCHES_ACROSS), SWATCH) }
 }
 
 /// What shows through a picture where it is clear.
