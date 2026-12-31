@@ -1,6 +1,5 @@
 //! The Fill part of the properties: what a fill layer lays on the whole sheet, wherever its mask shows it.
 use super::super::Modelling;
-use super::{Lays, panels::map_row};
 use crate::{
     gfx::picture::{
         layers::{FILL_KINDS, Fill, FillKind},
@@ -65,12 +64,7 @@ impl Modelling {
                 kit::slider_row(ui, "Cell", "", false, theme::slider(&mut cell, CELLS).max_decimals(0).suffix(" px"));
                 fill.cell = cell.round() as u32;
             });
-            for (map, grey) in Map::ALL.into_iter().zip(&mut now) {
-                let mut lays = Lays { on: grey.is_some(), value: grey.map_or(0.5, |g| f32::from(g) / 255.0) };
-                if map_row(ui, map, &mut lays, Some("Tick it to fill it too")) {
-                    *grey = lays.grey();
-                }
-            }
+            super::decals::grey_rows(ui, &mut now, "Tick it to fill it too");
         });
         if fill != shown {
             painting.stack.show_fill(&mut painting.live, fill);

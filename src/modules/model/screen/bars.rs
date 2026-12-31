@@ -338,15 +338,22 @@ impl Modelling {
                     Mode::Edit => "Edit mode",
                 };
                 theme::fact(ui, "mode", now);
-                if let Some(words) = self.held_words().or_else(|| self.placing_words()) {
+                if let Some(words) = self.held_words() {
                     theme::message(ui, &words, theme::TEXT);
                 } else if let Some(why) = self.refused {
                     theme::message(ui, why, theme::WARNING);
+                } else if let Some(words) = self.decal_words() {
+                    theme::message(ui, &words, theme::TEXT);
                 } else if let Some(words) = self.importing.words(ui.ctx()) {
                     theme::message(ui, &words, theme::TEXT);
                 } else {
                     let is_flat = self.area == Area::Uv;
-                    theme::hint(ui, &if self.is_texturing() { keys::texture_hint() } else { keys::hint(mode, is_flat) });
+                    let hint = match () {
+                        _ if self.has_decal_handles() => keys::decal_hint(),
+                        _ if self.is_texturing() => keys::texture_hint(),
+                        _ => keys::hint(mode, is_flat),
+                    };
+                    theme::hint(ui, &hint);
                 }
             },
             |ui| {

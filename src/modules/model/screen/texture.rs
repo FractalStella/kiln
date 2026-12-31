@@ -9,7 +9,10 @@ use super::{
 use crate::{
     gfx::{
         brush::{engine, kiln, model::Brush, samples::Previews, settings::key},
-        gfx3d::cast::{Look, Sheet, Texel, Tri},
+        gfx3d::{
+            cast::{Look, Sheet, Texel, Tri},
+            pick::MeshBvh,
+        },
         picture::{
             coat::{Coat, Inks},
             layers::{Edit, Fill},
@@ -27,19 +30,20 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Event, PointerButton, Pos2, Rect, Sense, StrokeKind, pos2, vec2};
 use glam::{Mat4, Vec2, Vec3};
-use rayon::prelude::*;
 use std::{
     ops::RangeInclusive,
     sync::{Arc, OnceLock},
 };
 
+mod clone;
+mod decals;
 mod fill;
 mod gradient;
 mod open;
 mod panels;
-mod placed;
 mod sheets;
 mod strip;
+use decals::Grip;
 
 /// The flat picture is one large, as the UV map is.
 const WHOLE: egui::Vec2 = vec2(1.0, 1.0);
@@ -55,8 +59,6 @@ const CHECKER: f32 = 8.0;
 const REACHES: [f32; 4] = [1.0, 4.0, 16.0, 64.0];
 /// In how many repeats of the sheet a click on the flat picture looks, each way: a broken file can have millions.
 const REPEATS: usize = 100;
-/// How far from what Clone stamp copies the nearest pixel that shows it can be, in texels: a coarse view skips many.
-const COPIED_NEAR: f32 = 64.0;
 const NO_SHEET: &str = "Make a sheet to paint on first: New sheet, under Sheets";
 const ELSEWHERE: &str = "That surface is not on this sheet: pick its sheet under Sheets";
 
@@ -162,10 +164,12 @@ pub(super) struct Texturing {
     /// How wide the line around a shape is, in points of the view.
     outline: f32,
     blend: gradient::Kind,
-    placing: placed::Placing,
+    placing: decals::Placing,
+    /// Where the mouse was last, for a key that takes hold of something, and where the flat picture is.
+    mouse: Option<Pos2>,
+    flat_rect: Rect,
     is_filled: bool,
-    /// What Clone stamp copies: a sheet and the place on it, in texels.
-    copies: Option<(Id, Vec2)>,
+    copying: clone::Copying,
     colour: [u8; 3],
     second: [u8; 3],
     lays_colour: bool,
@@ -185,6 +189,8 @@ pub(super) struct Texturing {
     force: Option<f32>,
     /// The surface that is on the sheet, with all that it was made from.
     surface: Option<(u64, Arc<Surface>)>,
+    /// The whole of the object that a decal lies on.
+    decal_surface: Option<(u64, Arc<Surface>)>,
     /// The flat picture as it is shown: its number, and as of which change.
     flat: Option<(u32, u32, egui::TextureHandle)>,
     pub(super) shows_lines: bool,
@@ -213,9 +219,11 @@ impl Default for Texturing {
             brushes: [kiln::default_brush(), own(kiln::SPRAY), kiln::default_brush(), own(kiln::SMUDGE), own(kiln::BLUR), own(kiln::CLONE)],
             outline: 6.0,
             blend: gradient::Kind::default(),
-            placing: placed::Placing::default(),
+            placing: decals::Placing::default(),
+            mouse: None,
+            flat_rect: Rect::NOTHING,
             is_filled: true,
-            copies: None,
+            copying: clone::Copying::default(),
             colour: [31, 111, 115],
             second: [238, 222, 180],
             lays_colour: true,
@@ -228,6 +236,7 @@ impl Default for Texturing {
             going: None,
             force: None,
             surface: None,
+            decal_surface: None,
             flat: None,
             shows_lines: true,
             lines: None,
@@ -254,8 +263,20 @@ pub(super) struct Surface {
     others: Vec<[Vec3; 3]>,
     /// The edges of its faces on the sheet, for the flat picture.
     lines: Vec<[Vec2; 2]>,
+    solid: OnceLock<MeshBvh>,
     /// Which texels its triangles take, for a stroke over the flat picture that keeps to them.
     takes: OnceLock<Arc<Vec<bool>>>,
+}
+
+impl Surface {
+    /// Everything that a ray can meet; the face of a hit is the triangle's number, past those of the sheet for the others.
+    fn solid(&self) -> &MeshBvh {
+        self.solid.get_or_init(|| {
+            let tris: Vec<[Vec3; 3]> = self.sheet.tris().iter().map(|t| t.at).chain(self.others.iter().copied()).collect();
+            let numbers = (0..tris.len() as u32).collect();
+            MeshBvh::new(tris, numbers)
+        })
+    }
 }
 
 /// Where a stroke goes on.
@@ -272,8 +293,6 @@ struct Going {
     parts: Vec<Part>,
     /// What a gradient is drawn on, without parts.
     gradient: Option<gradient::Drag>,
-    /// A decal or words that wait to be kept, also without parts.
-    placed: Option<placed::Placed>,
     /// Whether the brush works on the paint that is there (`Stroke::works_on_paint`).
     works: bool,
     over: Over,
@@ -297,34 +316,6 @@ enum Drawn {
         keeps_alpha: bool,
     },
 }
-impl Going {
-    fn lay(&mut self, paintings: &mut Paintings) {
-        let Some(painting) = paintings.get_mut(self.sheet) else { return };
-        if let Some(gradient) = &self.gradient {
-            return gradient.lay(&self.inks, painting);
-        }
-        if let Some(placed) = &mut self.placed {
-            return placed.lay(&self.over, painting, &self.inks);
-        }
-        match &self.over {
-            Over::Model { surface, looks } if self.works => {
-                let mut sides: Vec<_> = self.parts.iter_mut().map(|part| &mut part.coat).zip(looks).collect();
-                Coat::lay_sides(&mut sides, &surface.sheet, painting);
-            }
-            Over::Model { surface, looks } => {
-                self.parts.iter_mut().for_each(|part| part.coat.lay(looks, &surface.sheet, painting, &self.inks));
-            }
-            Over::Flat => self.parts.iter_mut().for_each(|part| part.coat.lay_flat(painting, &self.inks)),
-        }
-    }
-    fn strokes(&mut self) -> impl Iterator<Item = (&mut Stroke, &mut Coat)> {
-        self.parts.iter_mut().filter_map(|part| match &mut part.line {
-            Drawn::Stroke(stroke) => Some((stroke, &mut part.coat)),
-            Drawn::Outline { .. } => None,
-        })
-    }
-}
-
 impl Part {
     /// Draws a line or shape again, from its beginning to where the mouse is.
     fn draw_outline(&mut self, colour: [u8; 3], second: [u8; 3], is_filled: bool) {
@@ -343,14 +334,30 @@ impl Part {
         }
     }
 }
-/// The pixel that shows what is nearest to `place`, a place on a sheet of `size`, which repeats.
-fn nearest(places: &[Vec2], place: Vec2, size: Vec2) -> Option<usize> {
-    let far = |k: usize| {
-        let way = places[k] - place;
-        (way - (way / size).round() * size).length_squared()
-    };
-    let near = (0..places.len()).into_par_iter().filter(|k| places[*k].is_finite()).map(|k| (far(k), k));
-    near.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|(far, _)| *far <= COPIED_NEAR * COPIED_NEAR).map(|(_, k)| k)
+
+impl Going {
+    fn lay(&mut self, paintings: &mut Paintings) {
+        let Some(painting) = paintings.get_mut(self.sheet) else { return };
+        if let Some(gradient) = &self.gradient {
+            return gradient.lay(&self.inks, painting);
+        }
+        match &self.over {
+            Over::Model { surface, looks } if self.works => {
+                let mut sides: Vec<_> = self.parts.iter_mut().map(|part| &mut part.coat).zip(looks).collect();
+                Coat::lay_sides(&mut sides, &surface.sheet, painting);
+            }
+            Over::Model { surface, looks } => {
+                self.parts.iter_mut().for_each(|part| part.coat.lay(looks, &surface.sheet, painting, &self.inks));
+            }
+            Over::Flat => self.parts.iter_mut().for_each(|part| part.coat.lay_flat(painting, &self.inks)),
+        }
+    }
+    fn strokes(&mut self) -> impl Iterator<Item = (&mut Stroke, &mut Coat)> {
+        self.parts.iter_mut().filter_map(|part| match &mut part.line {
+            Drawn::Stroke(stroke) => Some((stroke, &mut part.coat)),
+            Drawn::Outline { .. } => None,
+        })
+    }
 }
 
 impl Texturing {
@@ -399,8 +406,9 @@ impl Texturing {
     /// Another scene is open.
     pub(super) fn forget(&mut self) {
         (self.sheet, self.going, self.surface, self.flat, self.renaming) = (None, None, None, None, None);
-        self.copies = None;
+        self.copying.forget();
         (self.only, self.held, self.refilled, self.mixes) = (None, None, None, false);
+        self.placing.forget();
         self.thumbs.clear();
     }
 }
@@ -465,6 +473,9 @@ impl Modelling {
                 self.change_layers("New fill layer", |p| p.add_fill(fill, greys));
             }
             "open_in_paint" => self.open_in_paint(),
+            "decal_move" => self.grab_decal(Grip::Move),
+            "decal_size" => self.grab_decal(Grip::Size),
+            "decal_turn" => self.grab_decal(Grip::Turn),
             "add_layer" => self.change_layers("New layer", |p| p.stack.add(&mut p.live, None, None)),
             "rasterize_layer" => self.rasterize_layer(),
             _ => return false,
@@ -474,18 +485,31 @@ impl Modelling {
 
     /// The surface that lies on a sheet, as it shows now.
     fn surface(&mut self, sheet: Id) -> Option<Arc<Surface>> {
+        self.surface_of(sheet, scene::Whose::Shown(self.only(sheet)))
+    }
+    fn surface_of(&mut self, sheet: Id, whose: scene::Whose) -> Option<Arc<Surface>> {
         self.view.finish(self.work.state());
-        let only = self.only(sheet);
+        let kept = match whose {
+            scene::Whose::Shown(_) => &mut self.texture.surface,
+            scene::Whose::One(_) => &mut self.texture.decal_surface,
+        };
         let (state, results) = (self.work.state(), &self.view.results);
         let size = state.doc.sheet(sheet)?.size.map(|n| n as i32);
-        let made_of = scene::painted_key(state, results, sheet, only);
-        if let Some((_, surface)) = self.texture.surface.as_ref().filter(|(was, _)| *was == made_of) {
+        let made_of = scene::painted_key(state, results, sheet, whose);
+        if let Some((_, surface)) = kept.as_ref().filter(|(was, _)| *was == made_of) {
             return Some(surface.clone());
         }
-        let scene::Painted { on, others, lines } = scene::painted(state, results, sheet, only);
+        let scene::Painted { on, others, lines } = scene::painted(state, results, sheet, whose);
         let (objects, tris): (Vec<Id>, Vec<Tri>) = on.into_iter().unzip();
-        let surface = Arc::new(Surface { sheet: Sheet::new(tris, (size[0], size[1])), objects, others, lines, takes: OnceLock::new() });
-        self.texture.surface = Some((made_of, surface.clone()));
+        let surface = Arc::new(Surface {
+            sheet: Sheet::new(tris, (size[0], size[1])),
+            objects,
+            others,
+            lines,
+            solid: OnceLock::new(),
+            takes: OnceLock::new(),
+        });
+        *kept = Some((made_of, surface.clone()));
         Some(surface)
     }
     fn look(&self, surface: &Surface) -> Look {
@@ -604,13 +628,6 @@ impl Modelling {
             self.view.paintings.follow(self.work.doc());
         }
     }
-    /// Lays what is going on on the sheet, shown in this frame and not in the next.
-    fn lay_going(&mut self) {
-        if let Some(g) = &mut self.texture.going {
-            g.lay(&mut self.view.paintings);
-        }
-        self.view.paintings.follow(self.work.doc());
-    }
     fn is_painting(&self, is_flat: bool) -> bool {
         self.texture.going.as_ref().is_some_and(|g| matches!(g.over, Over::Flat) == is_flat)
     }
@@ -675,8 +692,8 @@ impl Modelling {
             Over::Model { surface, looks } if works => looks.iter().map(|look| look.places(&surface.sheet)).collect(),
             _ => vec![],
         };
-        let source = match self.source(sheet, at, &places, &brush) {
-            Ok(source) => source,
+        let sources = match self.sources(sheet, at, &places, &brush) {
+            Ok(sources) => sources,
             Err(why) => return self.refused = Some(why),
         };
         let within = if is_flat { self.takes(sheet) } else { None };
@@ -690,45 +707,15 @@ impl Modelling {
             Over::Model { looks, .. } => vec![Coat::new(looks[0].size())],
         };
         let (blend, keeps) = (painting.stack.blend, works && painting.stack.keeps_alpha());
-        let parts = coats.into_iter().map(|coat| self.texture.begin(coat, &brush, at, (blend, keeps), source.as_ref())).collect();
+        let parts = coats
+            .into_iter()
+            .enumerate()
+            .map(|(side, coat)| self.texture.begin(coat, &brush, at, (blend, keeps), sources.get(side)))
+            .collect();
         // As its button is called.
         let does = self.texture.does;
         let name = Does::all().find(|(d, ..)| *d == does).map_or("Paint", |(_, id, _)| keys::label(&keys::TEXTURE, id));
-        self.texture.going = Some(Going { sheet, parts, gradient: None, placed: None, works, over, inks: self.texture.inks(), name });
-    }
-    /// What a brush that copies reads, for a stroke that begins at `at`; None for any other brush. `places` says what
-    /// shows in the view, and is empty over the flat picture.
-    fn source(&self, sheet: Id, at: (f32, f32), places: &[Vec<Vec2>], brush: &Brush) -> Result<Option<Source>, &'static str> {
-        if !Paints::of(brush).copies() {
-            return Ok(None);
-        }
-        let place = self.texture.copies.filter(|(of, _)| *of == sheet).map(|(_, place)| place);
-        let place = place.ok_or("Alt+click what to copy first")?;
-        let from = match places.first() {
-            None => place,
-            Some(places) => {
-                let (size, w) = (self.sheet_size(), self.view.px().0 as usize);
-                let k = nearest(places, place, size)
-                    .ok_or("What Clone stamp copies is out of sight: turn to it, or Alt+click another place")?;
-                Vec2::new((k % w) as f32, (k / w) as f32)
-            }
-        };
-        let off = from - Vec2::from(at);
-        Ok(Some(Source { off: (off.x.round() as i32, off.y.round() as i32), all: None }))
-    }
-    /// Remembers what Clone stamp copies.
-    fn copy_from(&mut self, sheet: Id, at: (f32, f32), is_flat: bool) {
-        let place = if is_flat {
-            Some(Vec2::from(at))
-        } else {
-            let Some(surface) = self.surface(sheet) else { return };
-            let w = self.sheet_size().x as u32;
-            self.texel_at(&surface, at.into()).map(|t| Vec2::new((t.i % w) as f32, (t.i / w) as f32) + 0.5)
-        };
-        match place {
-            Some(place) => self.texture.copies = Some((sheet, place)),
-            None => self.refused = Some(ELSEWHERE),
-        }
+        self.texture.going = Some(Going { sheet, parts, gradient: None, works, over, inks: self.texture.inks(), name });
     }
     pub(super) fn end_stroke(&mut self) {
         let Some(mut g) = self.texture.going.take() else { return };
@@ -826,29 +813,9 @@ impl Modelling {
         self.note_painted(sheet, name);
     }
 
-    /// Where Clone stamp copies from, in either view.
-    pub(super) fn copies_mark(&mut self, ui: &egui::Ui, rect: Rect, is_flat: bool) {
-        let Some((sheet, place)) = self.texture.copies.filter(|_| self.texture.does == Does::Clone) else { return };
-        if self.sheet() != Some(sheet) {
-            return;
-        }
-        let at = if is_flat {
-            let at = place / self.sheet_size();
-            self.flat.view.to_screen(rect, WHOLE, vec2(at.x, at.y))
-        } else {
-            let Some(on) = self.surface(sheet).and_then(|surface| surface.sheet.on_mesh(place)) else { return };
-            let (at, _, is_ahead) = self.view.cam.project(on, Vec2::new(rect.width(), rect.height()));
-            if !is_ahead {
-                return;
-            }
-            rect.min + vec2(at.x, at.y)
-        };
-        crate::ui::canvas2d::source_mark(&ui.painter_at(rect), at, self.texture.width() / 2.0);
-    }
-
     /// The ring of the brush under the mouse.
     pub(super) fn brush_ring(&self, ui: &egui::Ui, resp: &egui::Response) {
-        let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer() && !self.is_placing()) else { return };
+        let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer()) else { return };
         if self.texture.does.brush().is_none() || self.texture.does.outline().is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             return;
@@ -875,10 +842,9 @@ impl Modelling {
         let resp = ui.interact(rect, ui.scope_id().with("modelling_flat_picture"), Sense::click_and_drag());
         let resp = theme::kit::name(ui, resp, "Flat picture");
         let is_moving = self.flat.view.input(ui, &resp, rect);
+        self.texture.flat_rect = rect;
         if !is_moving || self.is_stroking() {
             self.paint_input(ui, &resp, rect, true);
-        } else {
-            self.keep_placed(ui.ctx(), true);
         }
         let paper = self.flat.view.content_rect(rect, WHOLE);
         let p = ui.painter_at(rect);
@@ -909,8 +875,9 @@ impl Modelling {
         let name = self.work.doc().sheet(sheet).map(|s| format!("{}, {} × {}", s.name, s.size[0], s.size[1]));
         super::view_text(&p, rect.min + vec2(theme::size::INSET, theme::size::GAP_M), &name.unwrap_or_default(), theme::TEXT);
         self.copies_mark(ui, rect, true);
-        self.show_placed(ui, &resp, rect, true);
-        self.brush_ring(ui, &resp);
+        if !self.show_handles(ui, &resp, rect, true) {
+            self.brush_ring(ui, &resp);
+        }
     }
     /// The sheet's colour as egui draws it. Only what changed is sent again.
     fn flat_texture(&mut self, ctx: &egui::Context, sheet: Id) -> Option<egui::TextureHandle> {
@@ -948,16 +915,8 @@ impl Modelling {
             ("Layer", stack.list[stack.active].name.clone()),
         ])
     }
-    /// The name of what waits to be kept, and what tells it from another.
-    pub(super) fn waiting(&self) -> Option<(&'static str, u64)> {
-        let g = self.texture.going.as_ref()?;
-        let mut mark = std::hash::DefaultHasher::new();
-        g.placed.as_ref()?.mark(&g.inks, &mut mark);
-        Some((g.name, std::hash::Hasher::finish(&mark)))
-    }
     pub(super) fn is_stroking(&self) -> bool {
-        // A decal that waits leaves the mouse free for the view.
-        self.texture.going.is_some() && !self.is_placing()
+        self.texture.going.is_some() || self.is_dragging_decal()
     }
     pub(super) fn is_texturing(&self) -> bool {
         self.area == Area::Texture

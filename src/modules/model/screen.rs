@@ -195,6 +195,7 @@ impl Tab for Modelling {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.take_pictures();
+        self.settle_decal(ui.ctx());
         self.take_decal();
         self.take_painted();
         self.take_imports();
@@ -239,13 +240,6 @@ impl Tab for Modelling {
         self.run_named(action.id);
     }
     fn undo_step(&mut self, redo: bool) -> bool {
-        // What waits goes back one change at a time. Before its first it is kept, to be undone as a step that redo brings back.
-        if self.waiting().is_some() {
-            let done = self.step_placed(redo);
-            if done || redo {
-                return done;
-            }
-        }
         self.give_up();
         loop {
             let was = self.work.state().clone();
@@ -259,15 +253,11 @@ impl Tab for Modelling {
         }
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
-        if let Some((name, _)) = self.waiting() {
-            let can = !redo || self.can_redo_placed();
-            return if can { UndoNext::Step(name.to_owned()) } else { UndoNext::Nothing };
-        }
         self.work.next_step(redo).map_or(UndoNext::Nothing, |name| UndoNext::Step(name.to_owned()))
     }
     fn revision(&self) -> Option<u64> {
-        let kept = self.work.revision();
-        Some(self.waiting().map_or(kept, |(_, mark)| mark ^ kept))
+        // A decal that is being changed is unsaved work too.
+        Some(self.work.revision() ^ self.decal_mark())
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = Entries::new();

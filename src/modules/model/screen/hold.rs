@@ -120,6 +120,7 @@ impl Modelling {
         }
         self.end_stroke();
         self.end_refill();
+        self.end_decal();
         self.finish_field();
     }
 
@@ -294,8 +295,6 @@ impl Modelling {
         let is_turning = !self.is_stroking() && self.view.steer(ui.ctx(), resp);
         if !is_turning {
             self.paint_input(ui, resp, self.view.rect, false);
-        } else {
-            self.keep_placed(ui.ctx(), false);
         }
         self.view.hover = Default::default();
         self.view.draw(ui, resp.rect, self.work.state(), &HelperGeo::default(), true);
@@ -304,8 +303,9 @@ impl Modelling {
         }
         self.view_words(&ui.painter_at(resp.rect), resp.rect);
         self.copies_mark(ui, resp.rect, false);
-        self.show_placed(ui, resp, resp.rect, false);
-        self.brush_ring(ui, resp);
+        if !self.show_handles(ui, resp, resp.rect, false) {
+            self.brush_ring(ui, resp);
+        }
     }
     /// Clicks and drags with nothing held.
     fn pointer(&mut self, resp: &egui::Response) {

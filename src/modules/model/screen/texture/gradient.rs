@@ -65,7 +65,6 @@ impl Modelling {
         let inks = t.inks();
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
         painting.live.begin();
-        self.texture.going =
-            Some(Going { sheet, parts: vec![], gradient: Some(drag), placed: None, works: false, over, inks, name: "Gradient" });
+        self.texture.going = Some(Going { sheet, parts: vec![], gradient: Some(drag), works: false, over, inks, name: "Gradient" });
     }
 }

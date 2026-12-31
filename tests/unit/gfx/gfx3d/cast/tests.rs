@@ -265,3 +265,17 @@ fn a_place_of_the_picture_is_found_on_the_mesh_in_any_repeat() {
     let half = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, (Vec2::ZERO, Vec2::splat(0.5))), (64, 64));
     assert_eq!(half.on_mesh(Vec2::splat(48.0)), None, "nothing lies there");
 }
+
+#[test]
+fn a_flat_look_sees_only_what_is_near_its_plane() {
+    let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE), (64, 64));
+    let look = |z: f32| Look::flat(&sheet, Mat4::from_translation(Vec3::Z * z), Vec2::splat(0.5), 0.1, (16, 16), Mat4::IDENTITY);
+    let sees = |look: &Look| look.front.iter().any(|f| f.is_finite());
+    assert!(sees(&look(0.0)) && !sees(&look(5.0)));
+}
+#[test]
+fn the_density_is_texels_to_a_metre() {
+    let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE), (64, 64));
+    assert!((sheet.density(|_| true) - 32.0).abs() < 0.01);
+    assert_eq!([sheet.density(|_| false), Sheet::new(vec![], (64, 64)).density(|_| true)], [0.0; 2]);
+}

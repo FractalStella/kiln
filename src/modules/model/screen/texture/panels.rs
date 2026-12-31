@@ -210,6 +210,7 @@ impl Modelling {
                         }
                     }
                     if t.does == Does::Clone {
+                        t.copying.rows(ui);
                         docks::note(ui, "Alt+click what to copy");
                     }
                 } else if t.does.outline().is_some() {

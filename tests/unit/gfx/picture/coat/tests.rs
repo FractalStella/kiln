@@ -255,3 +255,30 @@ fn a_blend_gives_each_texel_its_own_colour_from_what_was_there() {
     }
     assert_eq!((p.live.get(0, 0), p.live.get(1, 0)), ([0, 0, 0, 255], [200, 0, 0, 255]));
 }
+
+#[test]
+fn a_layer_made_from_a_coat_alone_has_nothing_of_before() {
+    let sheet = sheet();
+    let mut p = painting([0; 4]);
+    let inks = |greys| Inks { colour: true, greys, erase: false };
+    let from = Mat4::from_translation(Vec3::ZERO);
+    let square = |c: [u8; 4]| {
+        let mut coat = Coat::new((8, 8));
+        (0..64).for_each(|i| coat.over.put(i % 8, i / 8, c));
+        coat
+    };
+    let look = Look::flat(&sheet, from, Vec2::splat(0.25), 0.1, (8, 8), Mat4::IDENTITY);
+    let painted = |p: &Painting| p.live.px.chunks(4).filter(|c| c[3] > 0).count();
+    square([255, 0, 0, 255]).lay_alone(Some((&[look], &sheet)), &mut p, &inks([Some(90), None, None]));
+    p.end_stroke();
+    let first = painted(&p);
+    assert!(first > 0 && p.live.px.chunks(4).all(|c| c[3] == 0 || c[0] > 250));
+    // Half as big, green, and without the grey: the old square is gone from the colour and from the map.
+    let look = Look::flat(&sheet, from, Vec2::splat(0.125), 0.1, (8, 8), Mat4::IDENTITY);
+    square([0, 255, 0, 255]).lay_alone(Some((&[look], &sheet)), &mut p, &inks([None; 3]));
+    p.end_stroke();
+    let second = painted(&p);
+    assert!(second > 0 && second * 3 < first, "{second} of {first}");
+    assert!(p.live.px.chunks(4).all(|c| c[3] == 0 || c[1] > 250));
+    assert!(p.is_open(Map::ALL[0]) && p.open(Map::ALL[0]).px.chunks(4).all(|c| c[3] == 0));
+}

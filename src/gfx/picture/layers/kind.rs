@@ -4,7 +4,7 @@ use eframe::egui::Color32;
 
 use super::{Layer, Stack};
 
-/// The kind of a layer. It is read from the layer's own data (`folder`, `rulers`, `fill`, `text`, `linked`, `flats`), so saved files keep their
+/// The kind of a layer. It is read from the layer's own data (`folder`, `rulers`, `fill`, `text`, `linked`, `flats`, `decal`), so saved files keep their
 /// shape; code asks `kind()` instead of testing those fields one by one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LayerKind {
@@ -26,6 +26,8 @@ pub enum LayerKind {
     Correction,
     /// A linked layer: its picture comes in over a wire of the board.
     Linked,
+    /// A picture or words put on a model: made from its settings.
+    Decal,
 }
 
 impl LayerKind {
@@ -40,11 +42,12 @@ impl LayerKind {
             LayerKind::Rulers => "measure",
             LayerKind::Correction => "sliders",
             LayerKind::Linked => "link",
+            LayerKind::Decal => "decal",
         }
     }
     pub fn colour(self) -> Color32 {
         match self {
-            LayerKind::Pixels | LayerKind::Linked => crate::theme::Thing::Picture.colour(),
+            LayerKind::Pixels | LayerKind::Linked | LayerKind::Decal => crate::theme::Thing::Picture.colour(),
             LayerKind::Folder => crate::theme::Thing::Folder.colour(),
             LayerKind::Fill | LayerKind::Flats => crate::theme::Thing::Material.colour(),
             LayerKind::Text | LayerKind::Panels => crate::theme::Thing::Text.colour(),
@@ -65,12 +68,13 @@ impl LayerKind {
             LayerKind::Rulers => "Ruler layer",
             LayerKind::Correction => "Correction layer",
             LayerKind::Linked => "Linked layer: its picture comes in over a wire on the artboards",
+            LayerKind::Decal => "Decal: a picture or words put on a model",
         }
     }
     /// What it shows is made from settings or comes in over a wire, so paint tools leave it alone (its mask still takes paint).
     pub fn made(self) -> bool {
-        use LayerKind::{Correction, Fill, Flats, Linked, Panels, Text};
-        matches!(self, Fill | Flats | Text | Panels | Correction | Linked)
+        use LayerKind::{Correction, Decal, Fill, Flats, Linked, Panels, Text};
+        matches!(self, Fill | Flats | Text | Panels | Correction | Linked | Decal)
     }
     /// It has pixels of its own to merge (a folder mixes others; a ruler or correction layer holds none).
     pub fn has_pixels(self) -> bool {
@@ -94,6 +98,8 @@ impl Layer {
             LayerKind::Linked
         } else if self.flats.is_some() {
             LayerKind::Flats
+        } else if self.decal.is_some() {
+            LayerKind::Decal
         } else {
             LayerKind::Pixels
         }
@@ -113,6 +119,10 @@ pub enum Edit {
     /// Move or transform its pixels (Move tool, transform box): also needs its position unlocked.
     Transform,
 }
+
+pub const FOLDER_HIDDEN: &str = "This layer's folder is hidden: show the folder first";
+pub(super) const PIXELS_LOCKED: &str = "This layer's pixels are locked: unlock them in the Layers panel";
+pub(super) const PLACE_LOCKED: &str = "This layer's position is locked: unlock it in the Layers panel";
 
 impl Stack {
     /// Alpha lock holds for what is painted on now: the current layer has it on, and it is not its mask that is edited.
@@ -134,13 +144,13 @@ impl Stack {
             return Some("This is a ruler layer: pick a picture layer to paint on");
         }
         if self.hidden_by_folder(k) {
-            return Some("This layer's folder is hidden: show the folder first");
+            return Some(FOLDER_HIDDEN);
         }
         if edit == Edit::Filter && !l.shown {
             return Some("This layer is hidden: show it to change it");
         }
         if l.lock_pixels {
-            return Some("This layer's pixels are locked: unlock them in the Layers panel");
+            return Some(PIXELS_LOCKED);
         }
         // A linked layer moves and turns as a whole, whatever picture comes in.
         let placed = kind == LayerKind::Linked && edit == Edit::Transform;
@@ -151,11 +161,12 @@ impl Stack {
                 LayerKind::Panels => "This is a panel layer: change it with the Panels tool, or rasterize it from its layer menu",
                 LayerKind::Correction => "This is a correction layer: paint on its mask, or pick a picture layer",
                 LayerKind::Linked => "This is a linked layer: paint on the canvas it comes from, or rasterize it from its layer menu",
+                LayerKind::Decal => "This is a decal: pick another layer to paint on, or rasterize it from its layer menu",
                 _ => "This is a fill layer: paint on its mask, or rasterize it from its layer menu",
             });
         }
         if edit == Edit::Transform && l.lock_pos {
-            return Some("This layer's position is locked: unlock it in the Layers panel");
+            return Some(PLACE_LOCKED);
         }
         None
     }
