@@ -72,7 +72,8 @@ impl Paint {
                     self.clear_sel(doc);
                     copied = true;
                 }
-                egui::Event::Paste(_) if !pasted => {
+                // A picture alone on the clipboard, such as Paint's own copy, comes as PasteImage with no text (QA-0293).
+                egui::Event::Paste(_) | egui::Event::PasteImage(_) if !pasted => {
                     pasted = true;
                     self.finish_drag(doc);
                     self.paste(doc);
@@ -88,12 +89,6 @@ impl Paint {
                             K::Z if modifiers.shift => self.redo(doc),
                             K::Z => self.undo(doc),
                             K::Y => self.redo(doc),
-                            // A picture alone on the clipboard sends no Paste text event, only the key.
-                            K::V if !modifiers.shift && !pasted => {
-                                pasted = true;
-                                self.finish_drag(doc);
-                                self.paste(doc);
-                            }
                             K::C if !modifiers.shift && !copied => self.copy_or_layer(doc),
                             K::X if !copied => {
                                 self.finish_drag(doc);
@@ -177,19 +172,10 @@ impl Paint {
         // itself is cut out of it below.
         painter.rect_filled(rect, 0.0, crate::theme::back_fill());
         let Some(d) = doc.as_mut() else {
-            // Ctrl+V starts a canvas from a copied picture, such as a screenshot. A picture alone on the clipboard sends no
-            // Paste event, only the key.
+            // Ctrl+V starts a canvas from a copied picture, such as a screenshot, which comes as PasteImage with no text.
             let pasted = self.dialog.is_none()
                 && !ui.ctx().text_edit_focused()
-                && ui.input(|i| {
-                    i.events.iter().any(|e| match e {
-                        egui::Event::Paste(_) => true,
-                        egui::Event::Key { key: egui::Key::V, pressed: true, repeat: false, modifiers, .. } => {
-                            modifiers.command && !modifiers.shift
-                        }
-                        _ => false,
-                    })
-                });
+                && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_) | egui::Event::PasteImage(_))));
             let picked = crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import", "Paste picture"]);
             return picked.or(pasted.then_some(START_PASTE));
         };

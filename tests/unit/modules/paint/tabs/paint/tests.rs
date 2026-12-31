@@ -145,6 +145,17 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
     assert!(paint.pick.sel.is_none(), "Esc deselects");
 
+    // Ctrl+V with only a picture on the clipboard is a PasteImage event, with no text and no key (QA-0293).
+    paint.pick.sel = Some(Rect::new(1, 1, 5, 5));
+    paint.copy_sel(&doc);
+    let layers = doc.stack.list.len();
+    let image = std::sync::Arc::new(egui::ColorImage::filled([5, 5], egui::Color32::RED));
+    let raw = egui::RawInput { events: vec![egui::Event::PasteImage(image)], ..Default::default() };
+    let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, &mut doc));
+    assert_eq!(doc.stack.list.len(), layers + 1, "the picture is pasted as a layer");
+    paint.xform_cancel(&mut doc);
+    paint.deselect();
+
     // Fill selection's keys (Alt+Delete, Alt+Backspace) fill, and Backspace does not also erase.
     paint.pick.sel = Some(Rect::new(1, 1, 5, 5));
     paint.queued.push(actions::FILL.id);
