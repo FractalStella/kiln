@@ -193,6 +193,28 @@ impl Stack {
         self.list[k].linked = None;
         self.resync();
     }
+    /// Takes the wire off layer `uid`, and the layer with it, as one undo step that brings back both. The current layer
+    /// stays the current one. A canvas always has a layer, so an empty one takes the place of the only one.
+    pub fn unplug(&mut self, live: &mut PixBuf, uid: u32) {
+        let Some(k) = self.index_of(uid) else { return };
+        self.track(true);
+        let current = self.list[self.active].uid;
+        self.switch(live, k);
+        if !self.can_remove() {
+            self.add(live, None, None);
+        }
+        self.remove_many(live, &[uid]);
+        if let Some(k) = self.index_of(current) {
+            self.switch(live, k);
+        }
+        self.track(true);
+    }
+    /// Gives layer `k` the name of the colour its wire brings now. No undo step, as the colour is changed elsewhere.
+    pub fn follow_name(&mut self, k: usize, name: String) {
+        self.track(true);
+        self.list[k].name = name;
+        self.resync();
+    }
     /// What leaves the canvas: every layer but the guides; None when that is all of them.
     pub(super) fn but_guides(&self) -> Option<Only> {
         let keep = self.list.iter().map(|l| !l.guide).collect();

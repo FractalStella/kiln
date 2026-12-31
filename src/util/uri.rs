@@ -1,5 +1,5 @@
 //! `file://` addresses and percent-encoding: what a browser, a language server and a glTF file write for a file.
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// `%41` becomes `A`; a `%` that starts no hex pair stays. None when the bytes are not UTF-8 text.
 pub fn decode(text: &str) -> Option<String> {
@@ -18,6 +18,14 @@ pub fn decode(text: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
+}
+
+/// The path of a file that another one, in `folder`, names. A full path could be anything on this computer or another one,
+/// so only what is named from `folder` on is taken.
+pub fn beside(folder: &Path, name: &str) -> anyhow::Result<PathBuf> {
+    let is_full = Path::new(name).components().any(|c| matches!(c, Component::Prefix(_) | Component::RootDir));
+    anyhow::ensure!(!is_full, "{name}: not a file beside the model");
+    Ok(folder.join(name))
 }
 
 /// The `file://` address of a full path. A Windows path gets its extra slash: `file:///C:/games/a.gd`.

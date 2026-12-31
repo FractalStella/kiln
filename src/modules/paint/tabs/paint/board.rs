@@ -31,6 +31,14 @@ pub(super) fn gap(width: f32) -> f32 {
     (width * GAP_PART).round().max(GAP)
 }
 
+/// The least a view must move so that `shown` is in it, with a little room around; its upper left corner when it is
+/// larger than the view.
+pub(super) fn into_view(shown: ERect, view: ERect) -> egui::Vec2 {
+    let shown = shown.expand(HEAD);
+    let along = |from: f32, to: f32, lo: f32, hi: f32| (hi - to).min(0.0).max(lo - from);
+    vec2(along(shown.left(), shown.right(), view.left(), view.right()), along(shown.top(), shown.bottom(), view.top(), view.bottom()))
+}
+
 /// A canvas's name tab: a strip `HEAD` tall standing on an edge of the canvas, turned with it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Header {
@@ -464,7 +472,7 @@ impl Paint {
             if self.board.sel.canvases.contains(&id) {
                 self.move_picked([p[0] - from[0], p[1] - from[1]], picked.or(self.canvases.cur));
             } else {
-                self.take_hold(vec![id | links::CANVAS]);
+                self.take_hold(vec![id | links::CANVAS], false);
                 self.move_canvas(id, p, picked.or(self.canvases.cur));
             }
         }
