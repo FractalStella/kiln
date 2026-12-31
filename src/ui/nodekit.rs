@@ -553,7 +553,7 @@ pub fn group_frames(
                 ui.close();
             }
             let filled = !groups[k].members.is_empty();
-            let select = crate::ui::menu::item_if(ui, filled, "select", "Select all in it");
+            let select = crate::ui::menu::item_if(ui, filled, "select_all", "Select all in it");
             if select.on_disabled_hover_text("The group is empty").clicked() {
                 picks.set = groups[k].members.iter().copied().collect();
                 ui.close();

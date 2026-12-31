@@ -487,7 +487,7 @@ fn shots_paint_node_menu() {
             let mut driver = Driver::themed(&rs, size);
             let mut frame = |ui: &mut egui::Ui| {
                 let at = pos2(size.0 as f32 * 0.2, size.1 as f32 * 0.25);
-                paint.joined.drop.get_or_insert(DropMenu { from, at, place: None, ready: false });
+                paint.joined.drop.get_or_insert(DropMenu { from: Some(from), at, place: None, ready: false });
                 paint.ui(ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
             };
             driver.run(8, vec![], &mut frame);
@@ -500,6 +500,51 @@ fn shots_paint_node_menu() {
                 driver.run(30, vec![], &mut frame);
             }
             driver.save(&dir.join(format!("window_paint_node_menu_{name}.png")));
+        }
+    }
+}
+
+/// Nodes with their preview shown and put away (the eye in the title), and the menu of a right-click on the empty board.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_board_menu() {
+    use crate::test_support::shots::{Driver, SIZES, dir, gpu};
+    const WIDE: i32 = 256;
+    const STEP: i32 = 290;
+    const TOP: i32 = 1200;
+    let (gpu, rs) = gpu();
+    for size in SIZES {
+        let Some(dir) = dir(size) else { return };
+        let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }, 2);
+        let links = &mut paint.joined.links;
+        let [flats, _, note] =
+            [(Kind::Flats, 0), (Kind::Recolour, 1), (Kind::Note, 2)].map(|(kind, n)| links.add_node(kind, [n * STEP, TOP], WIDE));
+        links.connect(End::Canvas(ids[1]), End::Node(flats)).unwrap();
+        links.node_mut(note).unwrap().text = "Flats go under the lines. The hair keeps its own colour on every page.".into();
+        let first = links.node(flats).unwrap().clone();
+        links.nodes.iter_mut().filter(|n| n.kind == Kind::Recolour).for_each(|n| n.folded = true);
+        let mut driver = Driver::themed(&rs, size);
+        let mut place = true;
+        let mut menu = false;
+        for _ in 0..2 {
+            let mut frame = |ui: &mut egui::Ui| {
+                if menu {
+                    let at = pos2(size.0 as f32 * 0.35, size.1 as f32 * 0.55);
+                    paint.joined.drop.get_or_insert(DropMenu { from: None, at, place: None, ready: false });
+                }
+                drawn(&mut paint, ui, &mut TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 });
+                // Once it has fitted the board, the nodes in place of all of it.
+                if std::mem::take(&mut place) {
+                    paint.view.zoom = 1.0;
+                    let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+                    paint.view.pan += corner - paint.node_rect(&first).min;
+                }
+            };
+            driver.run(8, vec![], &mut frame);
+            let name = if menu { "menu" } else { "eyes" };
+            driver.save(&dir.join(format!("window_paint_board_{name}.png")));
+            menu = true;
         }
     }
 }

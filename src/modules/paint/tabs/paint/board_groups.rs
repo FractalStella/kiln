@@ -126,8 +126,6 @@ impl Paint {
     }
 
     /// Makes a group with nothing in it, its upper left at `at` in board pixels, its name open for writing.
-    // Called by the board's right-click menu (PR 481, stacked on this).
-    #[allow(dead_code)]
     pub(super) fn new_empty_group(&mut self, at: [i32; 2]) {
         let mut groups = self.joined.links.groups.clone();
         let k = nodekit::add_empty(&mut groups, [at[0], at[1], EMPTY[0], EMPTY[1]]);
@@ -201,6 +199,15 @@ impl Paint {
             self.joined.keep_canvases(&canvases);
         }
         self.board.sel.drag.clear();
+    }
+
+    /// Puts the new node `id` in the group whose frame or box is under `at` on screen, if any.
+    pub(super) fn join_group_at(&mut self, id: u32, at: Pos2) {
+        let Some((target, _)) = self.drop_target(at) else { return };
+        let mut groups = self.joined.links.groups.clone();
+        if nodekit::drop_into(&mut groups, &[id].into(), Some(target), false) {
+            self.joined.edit().groups = groups;
+        }
     }
 
     /// An outline round the group that would take what is dragged.
@@ -333,8 +340,8 @@ impl Paint {
         let body = theme::kit::name(ui, body, &format!("{}, collapsed group", g.name));
         let groups = &self.joined.links.groups;
         let colour = groups.iter().position(|x| x == g).map_or(theme::TEXT_MUTED, |k| nodekit::colour_of(groups, k));
-        node_frame(&painter, rect, colour, body.hovered());
-        let head = title(rect);
+        node_frame(&painter, rect, k, colour, body.hovered());
+        let head = title(rect, k);
         let count = crate::util::text::pl(format!("{} node(s)", g.members.len()));
         let small = egui::FontId::proportional(text::SMALL * k);
         let end = head.right_center() - vec2(HEAD * k, 0.0);
@@ -365,7 +372,7 @@ impl Paint {
         }
         menu::right_click(&body, |ui| self.box_menu(ui, g));
         let more_id = egui::Id::unique(("paint_board_group_more", g.members.clone()));
-        if let Some(more) = more_button(ui, &painter, rect, clip, more_id, "More for this group") {
+        if let Some(more) = more_button(ui, &painter, rect, k, clip, more_id, "More for this group") {
             menu::of(&more).stays_open().show(|ui| self.box_menu(ui, g));
         }
     }
