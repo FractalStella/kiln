@@ -13,8 +13,10 @@ pub struct NodeGroup {
     /// Shown as one box in place of its nodes. A graph that offers it draws the box itself; the frame is not drawn.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub collapsed: bool,
-    /// Its place in `theme::GROUPS`, kept so a group keeps its colour when others come and go.
-    pub colour: u8,
+    /// Its place in `theme::GROUPS`, kept so a group keeps its colour when others come and go. None in groups saved
+    /// before there were colours: their place in the list picks one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -80,7 +82,8 @@ pub fn group(groups: &mut Vec<NodeGroup>, members: &BTreeSet<u32>) -> Option<usi
     }
     groups.retain(|g| !g.members.is_empty());
     let colours = crate::theme::GROUPS.len() as u8;
-    let colour = (0..colours).find(|c| groups.iter().all(|g| g.colour != *c)).unwrap_or(groups.len() as u8 % colours);
+    let used = |c: u8| groups.iter().enumerate().any(|(i, g)| g.colour.unwrap_or(i as u8 % colours) == c);
+    let colour = Some((0..colours).find(|c| !used(*c)).unwrap_or(groups.len() as u8 % colours));
     let name = format!("Group {}", groups.len() + 1);
     groups.push(NodeGroup { name, members: members.iter().copied().collect(), collapsed: false, colour });
     Some(groups.len() - 1)
@@ -340,14 +343,14 @@ fn nearest(layout: &Layout, wires: &[Wire], p: Pos2) -> Option<(f32, usize, usiz
 
 /// The frame of the group at `k`, roomier the more levels lie in it. `scale` sizes its room and title, for a board that
 /// zooms without a layer of its own.
-pub fn frame_rect(groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+pub fn frame_rect(groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>) -> Option<Rect> {
     let g = &groups[k];
     if g.collapsed || hidden(groups, k) {
         return None;
     }
     let mut r = Rect::NOTHING;
     for m in &g.members {
-        if let Some(x) = rect_of(*m) {
+        if let Some(x) = rect_of(g, *m) {
             r = r.union(x);
         }
     }
@@ -361,19 +364,30 @@ fn title_of(r: Rect, scale: f32) -> Rect {
 }
 
 /// The part of a group's frame that moves and renames it, where `rect_of` says its nodes are.
-pub fn frame_title(groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(u32) -> Option<Rect>) -> Option<Rect> {
+pub fn frame_title(groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>) -> Option<Rect> {
     frame_rect(groups, k, scale, rect_of).map(|r| title_of(r, scale))
 }
 
-fn colour_of(g: &NodeGroup) -> Color32 {
-    crate::theme::GROUPS[g.colour as usize % crate::theme::GROUPS.len()]
+/// The corners of a group's frame, and of what outlines it.
+pub const ROUND: f32 = 14.0;
+
+pub fn colour_of(groups: &[NodeGroup], k: usize) -> Color32 {
+    let at = groups[k].colour.map_or(k, usize::from);
+    crate::theme::GROUPS[at % crate::theme::GROUPS.len()]
 }
 
+/// What a frame is filled with, for what has to cover something in a frame without showing on it.
+pub fn title_ground(groups: &[NodeGroup], k: usize) -> Color32 {
+    crate::theme::DOCK.lerp_to_gamma(colour_of(groups, k), FILL as f32 / 255.0)
+}
+
+const FILL: u8 = 24;
+
 /// A group's dot and name in its title, over what may lie on the frame.
-pub fn draw_title(painter: &egui::Painter, groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(u32) -> Option<Rect>) {
+pub fn draw_title(painter: &egui::Painter, groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>) {
     let Some(t) = frame_title(groups, k, scale, rect_of) else { return };
     let painter = painter.with_clip_rect(t.intersect(painter.clip_rect()));
-    painter.circle_filled(t.left_center() + vec2(14.0, 0.0) * scale, 5.0 * scale, colour_of(&groups[k]));
+    painter.circle_filled(t.left_center() + vec2(14.0, 0.0) * scale, 5.0 * scale, colour_of(groups, k));
     painter.text(
         t.left_center() + vec2(26.0 * scale, 0.0),
         Align2::LEFT_CENTER,
@@ -384,17 +398,17 @@ pub fn draw_title(painter: &egui::Painter, groups: &[NodeGroup], k: usize, scale
 }
 
 /// The frames of the groups, those round others first; drawn before what stands in them.
-pub fn draw_frames(painter: &egui::Painter, groups: &[NodeGroup], scale: f32, rect_of: &dyn Fn(u32) -> Option<Rect>) {
+pub fn draw_frames(painter: &egui::Painter, groups: &[NodeGroup], scale: f32, rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>) {
     let mut order: Vec<usize> = (0..groups.len()).collect();
     order.sort_by_key(|&k| std::cmp::Reverse(height(groups, k)));
     for k in order {
         let Some(r) = frame_rect(groups, k, scale, rect_of) else { continue };
-        let tint = colour_of(&groups[k]);
+        let tint = colour_of(groups, k);
         let [red, green, blue, _] = tint.to_array();
-        painter.rect_filled(r, 14.0 * scale, Color32::from_rgba_unmultiplied(red, green, blue, 24));
+        painter.rect_filled(r, ROUND * scale, Color32::from_rgba_unmultiplied(red, green, blue, FILL));
         painter.rect_stroke(
             r,
-            14.0 * scale,
+            ROUND * scale,
             Stroke::new(1.5, Color32::from_rgba_unmultiplied(red, green, blue, 165)),
             egui::StrokeKind::Inside,
         );
@@ -442,7 +456,7 @@ pub fn group_frames(
     area: Rect,
     groups: &mut Vec<NodeGroup>,
     picks: &mut Picks,
-    rect_of: &dyn Fn(u32) -> Option<Rect>,
+    rect_of: &dyn Fn(&NodeGroup, u32) -> Option<Rect>,
     scale: f32,
     collapses: &dyn Fn(&NodeGroup) -> bool,
 ) -> Frames {
@@ -538,7 +552,7 @@ fn interact(
     touch: &Touch,
 ) -> Outcome {
     let mut out = Outcome::default();
-    let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
+    let rect_of = |_: &NodeGroup, id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
     let over_node = pointer.is_some_and(|p| rects.iter().any(|(_, r)| r.contains(p)));
     let on_title = pointer
         .is_some_and(|p| (0..layout.groups.len()).any(|k| frame_title(&layout.groups, k, 1.0, &rect_of).is_some_and(|t| t.contains(p))));

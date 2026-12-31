@@ -602,7 +602,7 @@ fn contents<G: Nodes>(ui: &mut Ui, salt: impl std::hash::Hash + Copy + std::fmt:
     if !same {
         view.laid.clone_from(&rects);
     }
-    let rect_of = |id: u32| place.get(&id).copied();
+    let rect_of = |_: &crate::ui::nodekit::NodeGroup, id: u32| place.get(&id).copied();
     draw_frames(ui.painter(), &g.layout().groups, 1.0, &rect_of);
     let wires_drawn = draw_wires(ui, g.layout(), &wires);
     if let (Some(from), Some(p)) = (view.pulling, pointer)

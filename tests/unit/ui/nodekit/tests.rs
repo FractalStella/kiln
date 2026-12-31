@@ -115,3 +115,25 @@ fn the_map_needs_room() {
     let area = Rect::from_min_size(Pos2::ZERO, vec2(2000.0, 1200.0));
     assert!(area.contains_rect(canvas::map_place(area, 0.5).unwrap()));
 }
+
+#[test]
+fn groups_go_inside_groups() {
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    group(&mut groups, &[1, 2, 3].into());
+    assert!(inside(&groups, 0, 1), "a group picked whole goes into the new one");
+    group(&mut groups, &[3, 4].into());
+    assert_eq!(groups[1].members, [1, 2], "one that had only some lets them go");
+    assert_eq!(group(&mut groups, &[2, 1].into()), Some(0), "a group is not made twice");
+
+    // A node let go in the inner group is in those round it too; let go outside, it is in none.
+    let mut groups = vec![];
+    group(&mut groups, &[1, 2].into());
+    group(&mut groups, &[1, 2, 3].into());
+    assert!(drop_into(&mut groups, &[4].into(), Some(0)));
+    assert!(groups.iter().all(|g| g.members.contains(&4)));
+    assert!(drop_into(&mut groups, &[4].into(), Some(1)));
+    assert!(!groups[0].members.contains(&4) && groups[1].members.contains(&4));
+    assert!(drop_into(&mut groups, &[4].into(), None));
+    assert!(groups.iter().all(|g| !g.members.contains(&4)));
+}

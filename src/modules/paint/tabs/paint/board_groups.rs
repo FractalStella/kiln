@@ -45,9 +45,9 @@ impl Paint {
     }
 
     /// Where a collapsed group's box is in board pixels: at the upper left of where its nodes are.
-    fn box_board_rect(&self, g: &NodeGroup) -> Option<ERect> {
+    fn box_board_rect(&self, g: &NodeGroup, held: &dyn Fn(u32) -> Option<ERect>) -> Option<ERect> {
         let members = self.joined.links.nodes.iter().filter(|n| g.members.contains(&n.id));
-        let at = members.map(|n| self.node_board_rect(n).min).reduce(|a, b| a.min(b))?;
+        let at = members.map(|n| held(n.id).unwrap_or_else(|| self.node_board_rect(n)).min).reduce(|a, b| a.min(b))?;
         let dots = self.box_dots(g);
         let out = dots.iter().filter(|d| d.way.goes_out()).count();
         let tall = BOX_HEAD + (dots.len() - out).max(out).max(1) as f32 * ROW + PAD;
@@ -56,13 +56,17 @@ impl Paint {
 
     /// A collapsed group's box on screen.
     pub(super) fn box_rect(&self, g: &NodeGroup) -> Option<ERect> {
-        let r = self.box_board_rect(g)?;
+        self.box_rect_from(g, &|_| None)
+    }
+
+    fn box_rect_from(&self, g: &NodeGroup, held: &dyn Fn(u32) -> Option<ERect>) -> Option<ERect> {
+        let r = self.box_board_rect(g, held)?;
         Some(ERect::from_center_size(self.board_centre(r), r.size() * self.view.zoom))
     }
 
     /// What stands for `node` on the board: itself, or the box it is put away in.
     pub(super) fn shown_board_rect(&self, node: &Node) -> ERect {
-        self.collapsed_group(node.id).and_then(|g| self.box_board_rect(g)).unwrap_or_else(|| self.node_board_rect(node))
+        self.collapsed_group(node.id).and_then(|g| self.box_board_rect(g, &|_| None)).unwrap_or_else(|| self.node_board_rect(node))
     }
 
     /// What stands for `node` on screen: itself, or the box it is put away in.
@@ -85,20 +89,19 @@ impl Paint {
         }
     }
 
-    /// Where a member of a group is on screen, a node with the tag over it or a canvas with its header: what a frame
-    /// goes round. One being dragged out of a group counts where it was, so the frame stays put to be left.
-    fn rect_of_member(&self, id: u32) -> Option<ERect> {
+    /// Where a member of the group `g` is on screen, a node with the tag over it or a canvas with its header: what a
+    /// frame goes round. One being dragged out of `g` counts where it was, so the frame stays put to be left; a group
+    /// dragged whole follows.
+    pub(super) fn rect_of_member(&self, g: &NodeGroup, id: u32) -> Option<ERect> {
         let held = &self.board.sel.drag;
-        let taken = held.iter().find(|h| h.0 == id).filter(|_| {
-            let mut groups = self.joined.links.groups.iter().filter(|g| g.members.contains(&id));
-            groups.any(|g| g.members.iter().any(|m| held.iter().all(|h| h.0 != *m)))
-        });
-        let at = match taken {
-            Some((_, r)) => *r,
+        let leaving = g.members.iter().any(|m| held.iter().all(|h| h.0 != *m));
+        let taken = |id: u32| held.iter().find(|h| leaving && h.0 == id).map(|h| h.1);
+        let at = match taken(id) {
+            Some(r) => r,
             None => self.member_board_rect(id)?,
         };
-        if let Some(g) = self.collapsed_group(id) {
-            return self.box_rect(g);
+        if let Some(boxed) = self.collapsed_group(id) {
+            return self.box_rect_from(boxed, &|n| taken(n));
         }
         if id & CANVAS != 0 {
             return Some(self.board_bounds(at).union(self.header_of(at).bounds()));
@@ -127,7 +130,7 @@ impl Paint {
 
     /// The group that would take what is dragged, with the pointer at `p`: its place in the list and on screen.
     fn drop_target(&self, p: Pos2) -> Option<(usize, ERect)> {
-        let rect_of = |id| self.rect_of_member(id);
+        let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
         let held = &self.board.sel.drag;
         let groups = &self.joined.links.groups;
         // The smallest frame under the pointer is the innermost.
@@ -152,6 +155,8 @@ impl Paint {
         let mut groups = self.joined.links.groups.clone();
         if at.is_some() && nodekit::drop_into(&mut groups, &held, target) {
             self.joined.edit().groups = groups;
+            // A canvas's place is not undone, so neither is the group it was dropped in or out of.
+            self.joined.keep_canvases(&held.iter().copied().filter(|m| m & CANVAS != 0).collect(), target);
         }
         self.board.sel.drag.clear();
     }
@@ -162,7 +167,7 @@ impl Paint {
             return;
         }
         if let Some((_, r)) = at.and_then(|p| self.drop_target(p)) {
-            painter.rect_stroke(r, 10.0 * self.frame_scale(), egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
+            painter.rect_stroke(r, nodekit::ROUND * self.frame_scale(), egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
         }
     }
 
@@ -173,7 +178,7 @@ impl Paint {
 
     /// Whether a group's title or box takes the pointer at `p`.
     pub(super) fn over_group(&self, p: Pos2) -> bool {
-        let rect_of = |id| self.rect_of_member(id);
+        let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
         let groups = &self.joined.links.groups;
         let takes = |k: usize| {
             let g = &groups[k];
@@ -186,7 +191,7 @@ impl Paint {
 
     /// The frames, under the canvases.
     pub(super) fn draw_groups(&self, painter: &egui::Painter) {
-        nodekit::draw_frames(painter, &self.joined.links.groups, self.frame_scale(), &|id| self.rect_of_member(id));
+        nodekit::draw_frames(painter, &self.joined.links.groups, self.frame_scale(), &|g, id| self.rect_of_member(g, id));
     }
 
     /// The frames' titles and the collapsed boxes; over the canvases, and before the nodes, which lie on top.
@@ -196,17 +201,22 @@ impl Paint {
         let painter = ui.painter_at(area);
         let all = &self.joined.links.groups;
         for k in 0..all.len() {
-            let rect_of = |id| self.rect_of_member(id);
+            let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
             if let Some(t) = nodekit::frame_title(all, k, scale, &rect_of) {
-                painter.rect_filled(t.shrink(2.0 * scale), 12.0 * scale, theme::DOCK);
+                // Only behind the dot and name, so a canvas lying over them never hides them.
+                let font = egui::FontId::proportional(text::BODY * scale);
+                let said = painter.layout_no_wrap(all[k].name.clone(), font, theme::TEXT).size().x;
+                let back = ERect::from_min_size(t.min, vec2((34.0 * scale + said).min(t.width()), t.height()));
+                painter.rect_filled(back.shrink(2.0 * scale), 12.0 * scale, nodekit::title_ground(all, k));
                 nodekit::draw_title(&painter, all, k, scale, &rect_of);
             }
         }
         let mut groups = self.joined.links.groups.clone();
         let mut picks = std::mem::take(&mut self.board.sel.nodes);
-        let frames = nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|id| self.rect_of_member(id), scale, &|g| {
-            g.members.iter().all(|m| m & CANVAS == 0)
-        });
+        let frames =
+            nodekit::group_frames(ui, "paint_board", area, &mut groups, &mut picks, &|g, id| self.rect_of_member(g, id), scale, &|g| {
+                g.members.iter().all(|m| m & CANVAS == 0)
+            });
         // A group picked by its title may hold canvases, which are picked apart from the nodes.
         let canvases: std::collections::BTreeSet<u32> = picks.set.iter().filter(|m| *m & CANVAS != 0).map(|m| m & !CANVAS).collect();
         picks.set.retain(|m| m & CANVAS == 0);
@@ -270,13 +280,16 @@ impl Paint {
         let id = egui::Id::unique(("paint_board_group_box", g.members.clone()));
         let body = ui.interact(rect.intersect(clip), id, Sense::click_and_drag());
         let body = theme::kit::name(ui, body, &format!("{}, collapsed group", g.name));
-        node_frame(&painter, rect, theme::TEXT_MUTED, body.hovered());
+        let groups = &self.joined.links.groups;
+        let colour = groups.iter().position(|x| x == g).map_or(theme::TEXT_MUTED, |k| nodekit::colour_of(groups, k));
+        node_frame(&painter, rect, colour, body.hovered());
         let head = title(rect);
         let count = crate::util::text::pl(format!("{} node(s)", g.members.len()));
         let small = egui::FontId::proportional(text::SMALL * k);
         let end = head.right_center() - vec2(HEAD * k, 0.0);
         let said = painter.text(end, Align2::RIGHT_CENTER, count, small, theme::TEXT_SECONDARY);
-        let at = pos2(head.left() + PAD * k, head.center().y);
+        painter.circle_filled(pos2(head.left() + PAD * k + 5.0 * k, head.center().y), 5.0 * k, colour);
+        let at = pos2(head.left() + PAD * k + 16.0 * k, head.center().y);
         let room = said.left() - at.x - PAD * k;
         theme::text_fit(&painter, at, Align2::LEFT_CENTER, &g.name, egui::FontId::proportional(text::BODY * k), theme::TEXT, room, false);
         let body = body.on_hover_text(format!("{}\nDouble-click to expand", g.name));

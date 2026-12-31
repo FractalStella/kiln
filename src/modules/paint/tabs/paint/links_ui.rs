@@ -170,6 +170,13 @@ impl Joined {
         }
     }
     /// Another project opens.
+    /// Makes the drop of `canvases` into the group at `target` part of where the undo step began, not of the step.
+    pub(super) fn keep_canvases(&mut self, canvases: &std::collections::BTreeSet<u32>, target: Option<usize>) {
+        if let Some(before) = &mut self.before {
+            nodekit::drop_into(&mut before.groups, canvases, target);
+        }
+    }
+
     pub(super) fn load(&mut self, links: Links) {
         *self = Joined { links, fresh: true, ..Default::default() };
     }
