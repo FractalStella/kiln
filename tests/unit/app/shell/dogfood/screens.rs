@@ -23,6 +23,7 @@ const AREAS: [(&str, &str, &str); 3] = [
     ("modelling", "uv_area", "modelling_uv"),
     ("modelling", "texture_area", "modelling_texture"),
     ("modelling", "texture_area paint_text", "modelling_text"),
+    ("modelling", "texture_area fill_layer", "modelling_fill"),
 ];
 
 /// The app on one screen, fresh, so nothing a probe opened stays for the next one.
