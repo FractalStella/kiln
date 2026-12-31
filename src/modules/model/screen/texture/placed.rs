@@ -330,13 +330,9 @@ impl Modelling {
         }
         self.lay_going();
     }
-    /// Undo or redo while something waits: its last change, and before the first one it is taken away.
+    /// Undo or redo of a change of what waits. False when there is none.
     pub(in super::super) fn step_placed(&mut self, redo: bool) -> bool {
-        let done = self.texture.going.as_mut().and_then(|g| g.placed.as_mut()).is_some_and(|p| p.step(redo));
-        if !done && !redo {
-            self.drop_stroke();
-        }
-        done || !redo
+        self.texture.going.as_mut().and_then(|g| g.placed.as_mut()).is_some_and(|p| p.step(redo))
     }
     pub(in super::super) fn can_redo_placed(&self) -> bool {
         self.texture.going.as_ref().and_then(|g| g.placed.as_ref()).is_some_and(Placed::can_redo)
@@ -467,7 +463,18 @@ impl Modelling {
             let held = self.placed(is_flat).and_then(|p| p.grip).map(|g| g.0);
             let cursor = match held.or_else(|| self.grip_at(pos, rect, is_flat)) {
                 Some(Grip::Move) => egui::CursorIcon::Move,
-                Some(Grip::Size | Grip::Wide | Grip::High) => resize_cursor((pos - (a + (d - a) / 2.0)).angle()),
+                Some(grip @ (Grip::Size | Grip::Wide | Grip::High)) => {
+                    let (across, up) = ((b - a).normalized(), (c - a).normalized());
+                    let way = match grip {
+                        Grip::Wide => across,
+                        Grip::High => up,
+                        _ => {
+                            let from_middle = pos - (a + (d - a) / 2.0);
+                            across * from_middle.dot(across).signum() + up * from_middle.dot(up).signum()
+                        }
+                    };
+                    resize_cursor(way.angle())
+                }
                 Some(Grip::Turn) => egui::CursorIcon::Grab,
                 None => egui::CursorIcon::Default,
             };
@@ -475,12 +482,13 @@ impl Modelling {
         }
     }
 }
-/// The middles of its sides, with what a drag of each does. A small one has none, so that there is room to take hold of it.
+/// The middles of its sides, with what a drag of each does. They leave room to take hold of a corner, and of what is between.
 fn sides([a, b, c, d]: [Pos2; 4]) -> impl Iterator<Item = (Pos2, Grip)> {
-    let has_room = |a: Pos2, b: Pos2| a.distance(b) > 5.0 * NEAR;
+    let (wide, high) = (a.distance(b), a.distance(c));
+    let has_room = |along: f32, across: f32| along > 5.0 * NEAR && across > 3.0 * NEAR;
     [(a, b, Grip::High), (c, d, Grip::High), (a, c, Grip::Wide), (b, d, Grip::Wide)]
         .into_iter()
-        .filter(move |(a, b, _)| has_room(*a, *b))
+        .filter(move |(.., grip)| if *grip == Grip::High { has_room(wide, high) } else { has_room(high, wide) })
         .map(|(a, b, grip)| (a + (b - a) / 2.0, grip))
 }
 fn read(path: &Path) -> Option<Img> {

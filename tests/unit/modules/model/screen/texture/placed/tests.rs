@@ -64,3 +64,8 @@ fn words_become_a_picture_and_none_have_none() {
     assert!(made.h > EM as i32 / 3 && made.d.chunks(4).any(|c| c == [200, 10, 10, 255]));
     assert!(words(" ").picture([0; 3]).is_none());
 }
+#[test]
+fn a_flat_box_has_no_handles_over_its_middle() {
+    let count = |w: f32, h: f32| sides([(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(Pos2::from)).count();
+    assert_eq!([count(200.0, 200.0), count(200.0, 40.0), count(200.0, 20.0)], [4, 2, 0]);
+}

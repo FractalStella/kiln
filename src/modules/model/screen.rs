@@ -234,8 +234,12 @@ impl Tab for Modelling {
         self.run_named(action.id);
     }
     fn undo_step(&mut self, redo: bool) -> bool {
+        // What waits goes back one change at a time. Before its first it is kept, to be undone as a step that redo brings back.
         if self.waiting().is_some() {
-            return self.step_placed(redo);
+            let done = self.step_placed(redo);
+            if done || redo {
+                return done;
+            }
         }
         self.give_up();
         loop {
