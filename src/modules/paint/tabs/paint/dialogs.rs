@@ -252,9 +252,10 @@ impl Paint {
             }
             Dialog::ReplaceTemplate(t) => {
                 let question = format!("You have a template called \"{}\". Replace it with this group? The old one is lost.", t.name);
-                let answer = dialog::Dialog::new("Replace template").main("Replace template").icon("replace").destroys().show(ctx, |ui, _| {
-                    ui.label(question);
-                });
+                let answer =
+                    dialog::Dialog::new("Replace template").main("Replace template").icon("replace").destroys().show(ctx, |ui, _| {
+                        ui.label(question);
+                    });
                 if answer == Answer::Main {
                     self.keep_template(&t);
                 }
