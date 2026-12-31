@@ -74,4 +74,6 @@ fn a_canvas_beside_the_current_one_looks_the_same_flat() {
     assert!(d.stale.is_some() && d.gpu.uploaded_bytes == copied);
     d.show(&gpu, true);
     assert!(d.shown_on_gpu, "the layers come back when it is the current canvas again");
+    d.stack.list[0].effects.wiggle.on = true;
+    assert!(d.show_flat(&gpu, Instant::now()).is_none(), "a layer that shakes does not go still");
 }

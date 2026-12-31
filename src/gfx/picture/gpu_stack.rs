@@ -67,6 +67,8 @@ pub struct GpuStack {
     comp: Compositor,
     quad: LayerGeo,
     held: HashMap<(u32, Picture), Held>,
+    /// The grid of each wiggly layer by uid: the pictures of one draw may not share a grid that is bent differently.
+    bent: HashMap<u32, LayerGeo>,
     /// The steps the display texture was last drawn from.
     drawn: Option<Vec<PlanStep>>,
     /// Bytes copied to the GPU so far (tests and the benchmark read it).
@@ -125,6 +127,7 @@ impl GpuStack {
             comp: Compositor::new(g),
             quad: LayerGeo::new(g, 1, 1),
             held: HashMap::new(),
+            bent: HashMap::new(),
             drawn: None,
             uploaded_bytes: 0,
             changed: None,
@@ -190,7 +193,9 @@ impl GpuStack {
         }
         let same = self.drawn.as_ref() == Some(&plan) && self.comp.size == (live.w as u32, live.h as u32);
         // Only the copied area is drawn again when the layers are the same: a dab on a big canvas costs its size (B2).
-        let area = if same { self.changed.flatten() } else { None };
+        let reach = stack.wiggle_reach();
+        let area =
+            if same { self.changed.flatten().map(|r| Rect::new(r.x - reach, r.y - reach, r.w + 2 * reach, r.h + 2 * reach)) } else { None };
         if !self.draw(&plan, live.w as u32, live.h as u32, area) {
             return false;
         }
@@ -283,11 +288,30 @@ impl GpuStack {
             }
         }
     }
+    /// Where the grid of every wiggly layer in `plan` goes, each with a grid of its own in `bent`.
+    fn bend(&mut self, plan: &[PlanStep], w: i32, h: i32) -> HashMap<u32, Vec<[f32; 2]>> {
+        let mut to = HashMap::new();
+        for step in plan {
+            let PlanStep::Draw(PlanDraw { uid, wiggle: Some((wiggle, picture)), .. }) = step else { continue };
+            if to.contains_key(uid) {
+                continue;
+            }
+            let bend = wiggle.bend(w, h, *picture);
+            let (cols, rows) = bend.cells();
+            if self.bent.get(uid).is_none_or(|g| (g.cols, g.rows) != (cols, rows)) {
+                self.bent.insert(*uid, LayerGeo::new(&self.g, cols, rows));
+            }
+            to.insert(*uid, bend.positions());
+        }
+        self.bent.retain(|uid, _| to.contains_key(uid));
+        to
+    }
     /// Draws `plan` into the display texture, only inside `area` when given. False when a picture it names is
     /// missing.
     fn draw(&mut self, plan: &[PlanStep], w: u32, h: u32, area: Option<Rect>) -> bool {
         // New targets hold nothing yet: the whole picture is drawn.
         let area = if self.comp.resize(w, h) { None } else { area };
+        let bends = self.bend(plan, w as i32, h as i32);
         let (wf, hf) = (w as f32, h as f32);
         let whole = [0.0, 0.0, wf, hf];
         let colour = |uid: u32, picture: Picture| match self.held.get(&(uid, picture)).map(|h| &h.kept) {
@@ -311,10 +335,15 @@ impl GpuStack {
                 PlanStep::Begin { opacity, mode } => layers.push(layer(any, *opacity, *mode, GRP_BEGIN)),
                 PlanStep::End => layers.push(layer(any, 1.0, 0, GRP_END)),
                 PlanStep::Draw(d) => {
-                    let PlanDraw { uid, picture, opacity, mode, tint, masked, clip, correction, .. } = d;
+                    let PlanDraw { uid, picture, opacity, mode, tint, masked, clip, correction, wiggle, .. } = d;
                     let Some(color) = colour(*uid, *picture) else { return false };
                     let mut l = layer(color, *opacity, *mode, 0);
                     l.correct = correction.as_ref().map(|c| c.map());
+                    if wiggle.is_some()
+                        && let (Some(geo), Some(to)) = (self.bent.get(uid), bends.get(uid))
+                    {
+                        (l.geo, l.positions, l.smooth) = (geo, to.clone(), true);
+                    }
                     if let Some(t) = tint {
                         l.tint = t.map(|c| c as f32 / 255.0);
                         l.tint_as_colour = true;
@@ -347,6 +376,7 @@ impl GpuStack {
 /// `color` over the whole canvas, as one compositor layer.
 fn whole_layer<'a>(color: &'a GpuTex, quad: &'a LayerGeo, (w, h): (f32, f32), opacity: f32, mode: u8, grp: u8) -> DrawLayer<'a> {
     DrawLayer {
+        smooth: false,
         correct: None,
         shade: [0.0; 4],
         color,

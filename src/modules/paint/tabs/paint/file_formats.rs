@@ -137,7 +137,7 @@ impl ExportJob {
     /// The JSON file that goes beside a sprite sheet: where each frame is and how long it shows.
     pub fn beside(&self) -> Option<String> {
         let (stack, live) = self.layers.as_ref().filter(|_| self.fmt == ExportFmt::Sheet)?;
-        let ms = stack.frame_times();
+        let ms: Vec<u32> = stack.playing().iter().map(|s| s.ms).collect();
         (ms.len() > 1).then(|| Frames { w: live.w as u32, h: live.h as u32, pictures: vec![], ms }.json(self.times))
     }
     /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
@@ -146,7 +146,7 @@ impl ExportJob {
         let ExportJob { fmt, w, h, flat, layers, tags, quality, colour, slots, times } = self;
         let frames = layers.as_ref().filter(|_| fmt.has_frames()).and_then(|(stack, live)| stack.animation(live));
         if fmt == ExportFmt::Gif {
-            return frames.ok_or_else(|| anyhow::anyhow!("this canvas has no frames"))?.gif(times);
+            return frames.ok_or_else(|| anyhow::anyhow!("this canvas does not move"))?.gif(times);
         }
         // A sprite sheet is its frames side by side.
         let (w, flat) = frames.map_or((w, flat), |f| (f.strip_w(), f.strip()));

@@ -60,6 +60,7 @@ impl Paint {
                 head_held: None,
                 view_set: false,
                 sel: Default::default(),
+                inside: vec![],
             },
             joined: Default::default(),
             scribbles: Default::default(),

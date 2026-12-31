@@ -298,6 +298,7 @@ static GROUPS: [Group; 10] = [
                 &[],
             ),
             part("Stabiliser", &[key::STAB_MODE, key::STAB_RADIUS, key::STAB_MASS, key::STAB_DRAG], &[]),
+            part("Wiggle", &[key::WIGGLE, key::WIGGLE_SIZE], &[]),
             part("Thin ends", &[key::TAPER_START, key::TAPER_END, key::TAPER_SIZE, key::TAPER_OPACITY], &[]),
         ],
     },

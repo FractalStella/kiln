@@ -4,7 +4,7 @@
 use super::dots::{Carries, Dot};
 use super::links::{Arrow, CANVAS, End, Links};
 use super::nodes::{Kind, Node, Set};
-use crate::ui::nodekit::{NodeGroup, SLOT};
+use crate::ui::nodekit::{NodeGroup, SLOT, Shown};
 use crate::util::text;
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -69,7 +69,10 @@ impl Template {
         let groups = links.groups.iter().filter(|x| x.members.iter().all(|m| g.members.contains(m)));
         let groups = groups.filter_map(|x| {
             let members: Vec<u32> = x.members.iter().copied().filter(|m| inside(End::Node(*m))).collect();
-            (!members.is_empty()).then(|| NodeGroup { members, home: None, ..x.clone() })
+            (!members.is_empty()).then(|| {
+                let shown = x.shown.iter().filter(|s| members.contains(&s.node)).cloned().collect();
+                NodeGroup { members, home: None, shown, ..x.clone() }
+            })
         });
         let groups = groups.collect();
         let feeds = fed.into_iter().map(|f| f.1).collect();
@@ -157,7 +160,8 @@ impl Links {
             }
             // An undo step tells groups apart by name and colour.
             let name = text::numbered_name(&g.name, " ", |n| self.groups.iter().any(|x| x.name == n));
-            self.groups.push(NodeGroup { name, members, home: None, ..g.clone() });
+            let shown = g.shown.iter().filter_map(|s| Some(Shown { node: *new.get(&s.node)?, set: s.set.clone() })).collect();
+            self.groups.push(NodeGroup { name, members, home: None, shown, ..g.clone() });
         }
         new
     }

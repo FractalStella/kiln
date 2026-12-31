@@ -4,7 +4,7 @@
 use super::super::buf::PixBuf;
 use super::folders::{Node, Place};
 use super::{Layer, Stack};
-use crate::gfx::sprite_sheet::{Frames, MS};
+use crate::gfx::sprite_sheet::MS;
 
 /// The frame showing `at` milliseconds into the loop of frames lasting `ms`, and how long it still shows.
 pub fn due(ms: &[u32], at: u64) -> (usize, u64) {
@@ -85,16 +85,6 @@ impl Stack {
             }
         }
         h.finish()
-    }
-    /// Every frame's picture and time, for files. None when the picture does not move.
-    pub fn animation(&self, live: &PixBuf) -> Option<Frames> {
-        let at = self.frames();
-        (at.len() > 1).then(|| Frames {
-            w: live.w as u32,
-            h: live.h as u32,
-            pictures: at.iter().map(|k| self.frame_flat(live, *k, false)).collect(),
-            ms: self.frame_times(),
-        })
     }
     /// How long each frame shows, in milliseconds.
     pub fn frame_times(&self) -> Vec<u32> {

@@ -77,7 +77,7 @@ impl Doc {
     /// a canvas whose shown picture is not the one it gives away.
     pub(super) fn show_flat(&mut self, gpu: &Gpu, until: Instant) -> Option<eframe::wgpu::TextureView> {
         self.stack.same_size(self.buf.w, self.buf.h);
-        if self.stack.simple() || self.stack.shows_mask() || self.stack.has_guides() {
+        if self.stack.simple() || self.stack.shows_mask() || self.stack.has_guides() || self.stack.moves() {
             return None;
         }
         let whole = self.refresh_view_until(until);
