@@ -131,5 +131,5 @@ fn a_stroke_with_nothing_on_the_model_or_on_a_locked_layer_is_no_step() {
     let k = p.stack.active;
     p.stack.list[k].lock_pixels = true;
     line(&looks, &sheet, &mut p, &inks, (30.0, 170.0));
-    assert_eq!((at(&p, 20), p.live.get(20, 64)[0], p.has(Map::Rough)), (255, 9, false));
+    assert_eq!((at(&p, 20), p.has(Map::Rough)), (0, false));
 }

@@ -2,7 +2,7 @@ use super::*;
 
 const SIZE: i32 = 80;
 
-/// A painting of two layers, "Top" the current one, both with a colour.
+/// A background, an empty layer and "Top", the current one; both ends have a colour.
 fn painting() -> Painting {
     let fill = |c: [u8; 4]| c.repeat((SIZE * SIZE) as usize);
     let (mut stack, mut live) = Stack::with_background(SIZE, SIZE, fill([10, 20, 30, 255]));
@@ -107,11 +107,14 @@ fn a_clipped_layers_map_shows_where_the_colour_of_its_base_does() {
     stroke(&mut p, None, Some(200));
     let k = p.stack.active;
     p.stack.list[k].clipped = true;
-    // The base is painted all over and says nothing of how rough it is.
+    assert_eq!(rough(&mut p), [0; 4], "the base has no paint");
+    // It gets a colour, and says nothing of how rough it is.
+    p.stack.switch(&mut p.live, k - 1);
+    stroke(&mut p, Some([0, 200, 0, 255]), None);
     assert_eq!(rough(&mut p), [200, 200, 200, 255]);
-    p.stack.list[0].opacity = 0.5;
+    p.stack.list[k - 1].opacity = 0.5;
     assert!((127..=128).contains(&rough(&mut p)[3]));
-    p.stack.list[0].shown = false;
+    p.stack.list[k - 1].shown = false;
     assert_eq!(rough(&mut p), [0; 4]);
 }
 
