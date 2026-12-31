@@ -101,7 +101,12 @@ fn an_unplugged_layer_goes_even_when_it_is_the_only_one() {
     s.undo(&mut b);
     assert!(s.list.iter().any(|l| l.uid == boat && l.linked.is_some()), "one step brings back both");
     s.remove_many(&mut b, &[base]);
+    s.track(true);
+    let steps = s.steps().0.len();
     s.unplug(&mut b, boat);
     assert!(s.list.len() == 1 && s.list[0].linked.is_none());
     assert_eq!(s.seen(&b, 2, 2), [0; 4], "an empty layer is left");
+    assert_eq!(s.steps().0.len(), steps + 1);
+    s.undo(&mut b);
+    assert!(s.list.len() == 1 && s.list[0].uid == boat, "and one step takes it back");
 }

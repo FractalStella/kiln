@@ -106,5 +106,12 @@ fn a_changed_colour_is_known_by_where_its_strokes_are() {
 #[test]
 fn a_wired_dot_takes_a_colour_before_one_without_a_wire() {
     let table = slots(&[RED, BLUE], &[RED, BLUE], &[BLUE], &[Some(BLUE), Some(BLUE)], |n| n == 0);
-    assert_eq!(table[0], BLUE);
+    assert_eq!(table, [BLUE, RED]);
+}
+
+#[test]
+fn two_dots_never_stand_for_one_colour() {
+    let old = [RED, BLUE, GREEN];
+    let table = slots(&old, &old, &[BLUE, GREEN], &[Some(BLUE), Some(GREEN), Some(GREEN)], |_| true);
+    assert_eq!(table, [BLUE, RED, GREEN], "the one that lost its colour to another waits");
 }

@@ -73,19 +73,18 @@ fn changed(old: &[[u8; 3]], now: &[Option<[u8; 3]>], found: &[[u8; 3]], wired: i
         .clone()
         .map(|n| other(n).filter(|_| !found.contains(&old[n]) || all.clone().any(|m| m != n && other(m) == Some(old[n]))))
         .collect();
-    let mut table = old.to_vec();
-    for (n, c) in goes.iter().enumerate().filter_map(|(n, c)| Some((n, (*c)?))) {
-        // Two that are one colour now: a dot with a wire has it, then the one that had it before.
+    // Two that are one colour now: a dot with a wire has it, then the one that had it before.
+    let first = |c: [u8; 3]| {
         let has = all.clone().filter(|m| goes[*m].unwrap_or(old[*m]) == c);
-        if has.max_by_key(|m| (wired(*m), goes[*m].is_none(), std::cmp::Reverse(*m))) != Some(n) {
-            continue;
-        }
-        table[n] = c;
-        if let Some(m) = all.clone().find(|m| goes[*m].is_none() && old[*m] == c) {
-            table[m] = old[n];
-        }
+        has.max_by_key(|m| (wired(*m), goes[*m].is_none(), std::cmp::Reverse(*m)))
+    };
+    let mut table: Vec<Option<[u8; 3]>> = all.clone().map(|n| Some(goes[n].unwrap_or(old[n])).filter(|c| first(*c) == Some(n))).collect();
+    // The others wait with a colour nobody has, their own if they can, so no two dots are ever the same one.
+    for n in all.clone().filter(|n| table[*n].is_none()).collect::<Vec<_>>() {
+        let own = std::iter::once(&old[n]).chain(old);
+        table[n] = own.copied().find(|c| !table.contains(&Some(*c)));
     }
-    table
+    table.into_iter().zip(old).map(|(c, old)| c.unwrap_or(*old)).collect()
 }
 
 /// Which colour each dot of a node stands for, so a wire stays on its colour: `old` as it was, `had` the colours of the
