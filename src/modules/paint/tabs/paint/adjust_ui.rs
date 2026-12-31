@@ -45,12 +45,11 @@ impl Paint {
                 }
             }
             ui.separator();
-            if crate::ui::menu::item(ui, "gear", "Canvas settings…").on_hover_text("Name, size and timelapse of this canvas").clicked() {
+            if crate::ui::menu::item(ui, "gear", "Canvas settings…")
+                .on_hover_text("Name, size, Resize and timelapse of this canvas")
+                .clicked()
+            {
                 self.open_canvas_settings();
-                ui.close();
-            }
-            if crate::ui::menu::item(ui, "scale", "Resize canvas…").clicked() {
-                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
                 ui.close();
             }
             if crate::ui::menu::item(ui, "crop", "Trim edges").on_hover_text("Cut off the see-through edges, on every layer").clicked() {

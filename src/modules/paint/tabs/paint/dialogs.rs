@@ -123,15 +123,18 @@ impl Paint {
                     name = Some((d.id, real.clone()));
                 }
                 let Some((id, mut typed)) = name else { return };
-                let mut named = false;
+                let (mut resize, mut named) = (false, false);
                 let form = dialog::Dialog::new("Canvas settings").main("Done").cancel("").width(SETTINGS_W);
-                let answer = form.show(ctx, |ui, _| named = self.canvas_settings(ui, d, cx, &mut typed));
+                let answer = form.show(ctx, |ui, _| (resize, named) = self.canvas_settings(ui, d, cx, &mut typed));
                 // The name is taken when the field is left, or with the window.
-                if (named || !answer.waiting()) && typed != real {
+                if (named || !answer.waiting() || resize) && typed != real {
                     super::gallery::rename(cx, id, &typed);
                     typed = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 }
-                if answer.waiting() {
+                if resize {
+                    self.lapse.replay = None;
+                    next = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1), keep_shape: true });
+                } else if answer.waiting() {
                     next = Some(Dialog::CanvasSettings { name: Some((id, typed)) });
                 } else {
                     self.lapse.replay = None;
@@ -404,10 +407,10 @@ fn name_icon(ui: &mut egui::Ui) {
 mod tests;
 
 impl Paint {
-    /// Name, size and timelapse on the left; the replay and its export on the right. Gives whether the name field was
-    /// left.
-    fn canvas_settings(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx, name: &mut String) -> bool {
-        let mut named = false;
+    /// Name, size and timelapse on the left; the replay and its export on the right. Gives whether Resize was pressed
+    /// and whether the name field was left.
+    fn canvas_settings(&mut self, ui: &mut egui::Ui, d: &Doc, cx: &TabCtx, name: &mut String) -> (bool, bool) {
+        let (mut resize, mut named) = (false, false);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(SETTINGS_COLUMN);
@@ -417,6 +420,7 @@ impl Paint {
                 });
                 crate::theme::kit::form_row(ui, "Size", "", |ui| {
                     ui.label(format!("{} × {} px", d.buf.w, d.buf.h));
+                    resize = crate::theme::btn_icon(ui, "scale", "Resize…").on_hover_text("Resize every layer").clicked();
                 });
                 crate::theme::section(ui, "Timelapse");
                 self.timelapse_record(ui, d.id);
@@ -427,6 +431,6 @@ impl Paint {
                 self.timelapse_exports(ui, d.id, cx);
             });
         });
-        named
+        (resize, named)
     }
 }
