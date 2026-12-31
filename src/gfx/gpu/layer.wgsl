@@ -175,8 +175,23 @@ fn correct(c: vec3<f32>, kind: u32) -> vec3<f32> {
     }
   }
 }
+// The straight-alpha colour at uv, mixed from its four pixels by their alpha (DrawLayer::smooth).
+fn smooth_at(uv: vec2<f32>) -> vec4<f32> {
+  let dim = vec2<f32>(textureDimensions(color_tex));
+  let p = uv * dim - vec2<f32>(0.5); let b = floor(p); let f = p - b;
+  let last = vec2<i32>(dim) - vec2<i32>(1);
+  var sum = vec4<f32>(0.0);
+  for (var j = 0; j <= 1; j = j + 1) { for (var i = 0; i <= 1; i = i + 1) {
+    let t = textureLoad(color_tex, clamp(vec2<i32>(b) + vec2<i32>(i, j), vec2<i32>(0), last), 0);
+    let part = select(1.0 - f.x, f.x, i == 1) * select(1.0 - f.y, f.y, j == 1);
+    sum = sum + vec4<f32>(t.rgb * t.a, t.a) * part;
+  } }
+  if (sum.a <= 0.0) { return vec4<f32>(0.0); }
+  return vec4<f32>(sum.rgb / sum.a, sum.a);
+}
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   var c = textureSample(color_tex, samp, in.uv);
+  if ((u.flags.x & 16u) != 0u) { c = smooth_at(in.uv); }
   if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }
   // Linear blending (flags.z bit 8): every tweak to the source (emboss, tint) works on sRGB numbers, as Paint's CPU
   // path does, so a premultiplied input (flags.w, a stage target, already linear) is encoded first; the colour is

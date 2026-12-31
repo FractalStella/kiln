@@ -146,7 +146,7 @@ fn a_copy_shares_the_rows_it_did_not_change() {
     let kept = f.clone();
     f.set(5, [1.0, 1.0]);
     assert_eq!(kept.get(5), [0.0; 2], "the copy keeps its own values");
-    assert!(Rc::ptr_eq(&f.bands[2], &kept.bands[2]), "rows far from the change stay shared");
-    assert!(!Rc::ptr_eq(&f.bands[0], &kept.bands[0]));
+    assert!(Arc::ptr_eq(&f.bands[2], &kept.bands[2]), "rows far from the change stay shared");
+    assert!(!Arc::ptr_eq(&f.bands[0], &kept.bands[0]));
     assert_eq!(f.get(10 * 199 + 9), [0.0; 2], "the last, shorter band is there");
 }

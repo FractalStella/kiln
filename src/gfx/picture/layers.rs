@@ -23,6 +23,7 @@ mod saving;
 mod settings;
 mod text_layer;
 mod undo;
+mod wiggle;
 pub use super::slots::Slots;
 pub use alone::Row;
 pub use aside::Aside;
@@ -46,6 +47,7 @@ use settings::Meta;
 pub use text_layer::{TextLayer, default_size as text_default_size, image as text_image};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
+pub use wiggle::{PICTURE_MS as WIGGLE_MS, PICTURES as WIGGLE_PICTURES, Wiggle};
 
 /// Layer blend modes. The first seven were saved before the rest; new ones go at the end so old saves keep their modes.
 pub const MODES: [&str; 25] = [
@@ -225,6 +227,7 @@ impl Layer {
             && !self.guide
             && !self.masked()
             && !self.effects.any()
+            && !self.effects.wiggle.on
     }
     /// Nothing a flat picture loses: the default name, no settings, no locks.
     fn keeps_nothing(&self) -> bool {
@@ -257,6 +260,8 @@ pub struct Stack {
     pub active: usize,
     /// The frame shown last (a uid), for a current layer that is in none.
     frame: u32,
+    /// Which copy of the wiggly layers shows now, below `WIGGLE_PICTURES` (`wiggle.rs`).
+    pub picture: u8,
     next: u32,
     /// The undo order, each step with the Unix second it was done (the History panel says how long ago).
     history: Vec<(Step, i64)>,
@@ -355,6 +360,7 @@ impl Default for Stack {
             list: vec![Layer::plain(FIRST, "Layer 1")],
             active: 0,
             frame: 0,
+            picture: 0,
             next: FIRST,
             history: vec![],
             undone: vec![],

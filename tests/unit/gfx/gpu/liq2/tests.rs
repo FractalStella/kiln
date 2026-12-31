@@ -58,6 +58,7 @@ fn contact_sheet() {
             draw(&g, &tex, &l, l.settled_t());
             let (x0, y0) = (cw as f32 / 2.0 - w as f32 / 2.0, ch as f32 / 2.0 - h as f32 / 2.0);
             let rect = |t: &GpuTex, gm: &LayerGeo, r: [f32; 4]| DrawLayer {
+                smooth: false,
                 correct: None,
                 shade: [0.0; 4],
                 grp: 0,

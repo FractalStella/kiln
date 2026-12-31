@@ -10,7 +10,7 @@ use super::lasso::{self, put};
 use super::ops::Img;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// The most control points along one side of the warp grid (5 by 5 cells).
 pub const MESH_MAX: usize = 6;
@@ -41,13 +41,13 @@ const BAND: i32 = 64;
 pub struct Field {
     pub w: i32,
     pub h: i32,
-    bands: Vec<Rc<Vec<[f32; 2]>>>,
+    bands: Vec<Arc<Vec<[f32; 2]>>>,
 }
 
 impl Field {
     pub fn new(w: i32, h: i32) -> Self {
         let (w, h) = (w.max(1), h.max(1));
-        let bands = (0..(h + BAND - 1) / BAND).map(|b| Rc::new(vec![[0.0; 2]; (w * BAND.min(h - b * BAND)) as usize])).collect();
+        let bands = (0..(h + BAND - 1) / BAND).map(|b| Arc::new(vec![[0.0; 2]; (w * BAND.min(h - b * BAND)) as usize])).collect();
         Self { w, h, bands }
     }
     /// The offset of pixel `i` (row by row).
@@ -57,7 +57,7 @@ impl Field {
     }
     pub fn set(&mut self, i: usize, v: [f32; 2]) {
         let band = (self.w * BAND) as usize;
-        Rc::make_mut(&mut self.bands[i / band])[i % band] = v;
+        Arc::make_mut(&mut self.bands[i / band])[i % band] = v;
     }
     fn at(&self, x: i32, y: i32) -> [f32; 2] {
         let (x, y) = (x.clamp(0, self.w - 1), y.clamp(0, self.h - 1));
