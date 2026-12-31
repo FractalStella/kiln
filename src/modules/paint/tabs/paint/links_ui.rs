@@ -357,15 +357,6 @@ impl Paint {
     /// What a canvas is in its booklet, beside its name: its page number, or which cover it is. "" on its own.
     pub(super) fn page_label(&self, id: u32) -> String {
         let chain = self.joined.links.chain(id);
-        let picked = if self.board.sel.canvases.contains(&id) { self.board.sel.len() } else { 1 };
-        let words = if picked > 1 { format!("Group {picked} picked") } else { "Group canvas".to_string() };
-        if menu::item(ui, "group", &format!("{words}  {}", actions::keys(&actions::GROUP_NODES))).clicked() {
-            self.take_canvas(id, false);
-            self.board.sel.canvases.insert(id);
-            self.group_picked();
-            ui.close();
-        }
-        ui.separator();
         if chain.len() < 2 {
             return String::new();
         }
@@ -386,6 +377,15 @@ impl Paint {
         let mut role = self.joined.links.role(id);
         let was = role;
         let chain = self.joined.links.chain(id);
+        let picked = if self.board.sel.canvases.contains(&id) { self.board.sel.len() } else { 1 };
+        let words = if picked > 1 { format!("Group {picked} picked") } else { "Group canvas".to_string() };
+        if menu::item(ui, "group", &format!("{words}  {}", actions::keys(&actions::GROUP_NODES))).clicked() {
+            self.take_canvas(id, false);
+            self.board.sel.canvases.insert(id);
+            self.group_picked();
+            ui.close();
+        }
+        ui.separator();
         for (this, name) in [(Role::Page, "Page"), (Role::Cover, "Cover"), (Role::Double, "Double page"), (Role::BackCover, "Back cover")] {
             // As the menu of an arrow has it: one of each cover in a booklet.
             let free =

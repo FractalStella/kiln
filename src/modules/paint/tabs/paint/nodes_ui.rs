@@ -614,6 +614,8 @@ impl Paint {
         }
         let picked = &self.board.sel.nodes;
         let many = if picked.set.contains(&node.id) { picked.set.len() } else { 1 };
+        let both =
+            if picked.set.contains(&node.id) && !self.board.sel.canvases.is_empty() { many + self.board.sel.canvases.len() } else { 0 };
         let have = |id: &u32| self.joined.links.node(*id).is_some_and(|n| n.kind.has_preview());
         let previews = if many > 1 { picked.set.iter().filter(|id| have(id)).count() } else { usize::from(node.kind.has_preview()) };
         let shown = if node.folded { "Show" } else { "Hide" };
@@ -625,8 +627,6 @@ impl Paint {
             self.fold_picked(!node.folded);
             ui.close();
         }
-        let both =
-            if picked.set.contains(&node.id) && !self.board.sel.canvases.is_empty() { many + self.board.sel.canvases.len() } else { 0 };
         let grouped = match (both, many) {
             (0, 1) => "Group node".to_string(),
             (0, _) => pl(format!("Group {many} node(s)")),

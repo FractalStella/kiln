@@ -152,7 +152,8 @@ fn nodes_are_dragged_out_of_a_group_and_canvases_into_it() {
 
     // Well under the frame, which stays where it was while its node is away.
     let from = rect(&h, 0).center_top() + vec2(0.0, 8.0);
-    drag(&mut h, from, pos2(from.x, rect(&h, 0).bottom() + 80.0));
+    let under = pos2(from.x, rect(&h, 0).bottom() + 80.0);
+    drag(&mut h, from, under);
     assert_eq!(members(&h), vec![second], "let go outside, it leaves");
 
     let canvas = h.state().0.board.board_rects[0];
