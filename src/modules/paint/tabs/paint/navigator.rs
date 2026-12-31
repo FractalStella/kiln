@@ -79,9 +79,12 @@ impl Paint {
         // -179 to 180 (half a turn is one value), so upright sits in the middle of the bar.
         let mut deg = super::view::shown_degrees(self.view.rot);
         let before = deg;
-        let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
         ui.add(crate::theme::BarSlider::new(&mut deg, -179.0..=180.0, "Rotate").icon("rotate", crate::theme::GROUP_4).suffix("°").in_row())
-            .on_hover_text(format!("Turn the view about the middle of the canvas ({keys})"));
+            .on_hover_text(actions::with_both_keys(
+                "Turn the view about the middle of the canvas",
+                &actions::ROTATE_LEFT,
+                &actions::ROTATE_RIGHT,
+            ));
         if deg != before {
             self.turn_view_to(deg.to_radians());
         }

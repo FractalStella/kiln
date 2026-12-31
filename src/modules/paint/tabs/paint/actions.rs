@@ -201,6 +201,15 @@ pub(super) fn with_keys(text: &str, action: &Action) -> String {
     }
 }
 
+/// The same for a control that two actions drive, one each way: "Turn the view (, .)".
+pub(super) fn with_both_keys(text: &str, a: &Action, b: &Action) -> String {
+    let both = format!("{} {}", keys(a), keys(b));
+    match both.trim() {
+        "" => text.to_string(),
+        k => format!("{text} ({k})"),
+    }
+}
+
 /// The same for an action that Esc also does: "Clear the selection (Ctrl+D or Esc)".
 pub(super) fn with_keys_or_esc(text: &str, action: &Action) -> String {
     match crate::ui::keymap::all_keys_label(TAB, action) {
