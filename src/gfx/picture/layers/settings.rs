@@ -35,6 +35,7 @@ pub(super) struct Meta {
     pub(super) effects: Effects,
     pub(super) mask_id: u32,
     pub(super) mask_on: bool,
+    pub(super) panel: u32,
 }
 
 impl Meta {
@@ -67,6 +68,7 @@ impl Meta {
             effects: l.effects,
             mask_id: l.mask_id,
             mask_on: l.mask_on,
+            panel: l.panel,
         }
     }
     /// Gives `l` these settings; it keeps its own uid.
@@ -99,6 +101,7 @@ impl Meta {
             effects,
             mask_id,
             mask_on,
+            panel,
         } = self;
         l.name = name.clone();
         l.shown = *shown;
@@ -126,6 +129,7 @@ impl Meta {
         l.effects = *effects;
         l.mask_id = *mask_id;
         l.mask_on = *mask_on;
+        l.panel = *panel;
     }
     /// What the unsaved check looks at.
     pub(super) fn hash(&self, h: &mut impl std::hash::Hasher) {
@@ -158,10 +162,11 @@ impl Meta {
             effects,
             mask_id,
             mask_on,
+            panel,
         } = self;
         (uid, name, shown, opacity.to_bits(), mode, clipped, keep_alpha, lock_pixels, lock_pos, reference).hash(h);
         (tint_on, tint, folder, isolated, frame, parent, fill, text, linked, effects, mask_id).hash(h);
-        (mask_on, gives, guide).hash(h);
+        (mask_on, gives, guide, panel).hash(h);
         // A ruler has no hash of its own (its points are floats): what the file would hold stands for it.
         rulers.as_ref().map(|r| r.json().to_string()).hash(h);
         correction.as_ref().map(|c| c.mark()).hash(h);
@@ -198,6 +203,7 @@ impl Meta {
             effects,
             mask_id: _,
             mask_on,
+            panel,
         } = self;
         json!({
             "name": name, "shown": shown, "opacity": opacity, "mode": mode, "clipped": clipped, "keep_alpha": keep_alpha,
@@ -206,7 +212,7 @@ impl Meta {
             "text": text.as_ref().map(super::text_layer::json), "rulers": rulers.as_ref().map(RulerLayer::json),
             "correction": correction.as_ref().map(|c| c.json()), "linked": linked, "gives": gives, "guide": guide,
             "flats": flats.as_ref().map(|f| f.json()),
-            "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on,
+            "fx": (*effects != Effects::default()).then(|| effects.json()), "mask_on": mask_on, "panel": panel,
         })
     }
     /// The saved settings `m` of layer `uid`; what is missing (an older file) or wrong is as in a new layer.
@@ -214,6 +220,7 @@ impl Meta {
         let on = |key: &str, unset: bool| m[key].as_bool().unwrap_or(unset);
         Meta {
             uid,
+            panel: m["panel"].as_u64().unwrap_or(0) as u32,
             name: m["name"].as_str().unwrap_or("Layer").to_string(),
             shown: on("shown", true),
             opacity: m["opacity"].as_f64().unwrap_or(1.0) as f32,

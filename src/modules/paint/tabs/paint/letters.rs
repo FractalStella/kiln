@@ -11,7 +11,6 @@ use eframe::egui::{self, Pos2};
 
 mod bubble_rows;
 mod canvas;
-mod font_picker;
 mod panel_canvas;
 mod panel_rows;
 mod previews;
@@ -53,9 +52,7 @@ pub(super) struct Letters {
     /// A font of the picked block was still being made when it was drawn.
     waiting: bool,
     mine: Option<Vec<Style>>,
-    find: String,
-    /// The last frame the list of fonts was open.
-    listed: u64,
+    fonts: crate::ui::font_picker::FontPicker,
     previews: previews::Previews,
     /// The panels as the settings show them, or what the next page starts with.
     pub(super) sheet: Sheet,
@@ -65,8 +62,6 @@ pub(super) struct Letters {
     hold: Option<panel_canvas::Hold>,
     /// The canvas size the next page's measures were made for.
     sheet_size: (i32, i32),
-    /// The current layer has none under it to draw on.
-    lowest: bool,
     /// The user's own style (its place) that waits for a yes to be deleted.
     leaving: Option<usize>,
     /// The last change while typing was a setting, not words.
@@ -106,8 +101,7 @@ impl Default for Letters {
             colour: [0; 4],
             waiting: false,
             mine: None,
-            find: String::new(),
-            listed: 0,
+            fonts: Default::default(),
             previews: Default::default(),
             sheet: Sheet::default(),
             sheet_seen: None,
@@ -115,7 +109,6 @@ impl Default for Letters {
             panel: None,
             hold: None,
             sheet_size: (0, 0),
-            lowest: false,
             leaving: None,
             styling: false,
             wants: vec![],

@@ -1,6 +1,6 @@
 //! Doing what a key, a menu row or a button names (`keys`).
 use super::{
-    Last, Modelling, Tool,
+    Area, Last, Modelling, Tool,
     hold::Held,
     keys::{self, Line},
     select::{self, choose},
@@ -72,7 +72,8 @@ impl Modelling {
         self.give_up();
         self.refused = None;
         let mode = self.mode();
-        if self.run_flat(id) {
+        let is_done = if self.is_texturing() { self.run_texture(id) } else { self.run_flat(id) };
+        if is_done {
             return;
         }
         if let Some(tool) = self.flat.tool(id) {
@@ -110,7 +111,8 @@ impl Modelling {
             super::import::ASK => self.ask_import(),
             "linked_here" => self.linked_here(),
             "mode" => self.turn_mode(),
-            "uv_area" => self.show_flat(!self.flat.is_on),
+            "uv_area" => self.show_area(if self.area == Area::Uv { Area::Model } else { Area::Uv }),
+            "texture_area" => self.show_area(if self.is_texturing() { Area::Model } else { Area::Texture }),
             "points" => self.flat_by(Element::Point, false),
             "edges" => self.flat_by(Element::Edge, false),
             "faces" => self.flat_by(Element::Face, false),
@@ -316,8 +318,12 @@ impl Modelling {
     }
     /// The row of one action.
     pub(super) fn line(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
-        let Some(list) = keys::list_of(self.mode(), id) else { return false };
-        let is_chosen = menu::item(ui, icon(id), &list.row(keys::label(list, id), id)).clicked();
+        let own = Some(&keys::TEXTURE).filter(|list| self.is_texturing() && list.find(id).is_some());
+        let Some(list) = own.or_else(|| keys::list_of(self.mode(), id)) else { return false };
+        let label = keys::label(list, id);
+        // What the Texture area only lends has no key there.
+        let row = if self.is_texturing() && own.is_none() { label.to_owned() } else { list.row(label, id) };
+        let is_chosen = menu::item(ui, icon(id), &row).clicked();
         if is_chosen {
             self.run_named(id);
             ui.close();
@@ -430,6 +436,23 @@ pub(super) fn icon(id: &str) -> &'static str {
         "linked" => "linked",
         "link_copy" => "link",
         "frame" | "frame_all" => "fit",
+        "paint_brush" => "brush",
+        "paint_spray" => "scatter",
+        "paint_erase" => "eraser",
+        "paint_smudge" => "smudge",
+        "paint_soften" => "droplet",
+        "paint_clone" => "stamp",
+        "paint_line" => "line",
+        "paint_rect" => "rect",
+        "paint_ellipse" => "ellipse",
+        "paint_text" => "text",
+        "paint_decal" => "decal",
+        "paint_gradient" => "ramp",
+        "paint_fill" => "bucket",
+        "paint_pick" => "eyedropper",
+        "paint_mirror" => "mirror",
+        "swap_colours" => "swap",
+        "add_layer" | "new_sheet" => "plus",
         _ => "",
     }
 }

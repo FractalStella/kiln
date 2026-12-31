@@ -98,7 +98,8 @@ mod trash;
 mod view;
 mod wires;
 use crate::gfx::picture::{
-    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, slots, soft, symmetry, templates, warp,
+    adjust, blurs, buf, dots, effects, fill, gpu_stack, gradient, lasso, layers, links, nodes, ops, packed, slots, soft, symmetry,
+    templates, warp,
 };
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
@@ -736,6 +737,9 @@ impl Tab for Paint {
         if let Some(d) = doc.as_mut() {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            if d.stack.clip_panels(&mut d.buf) {
+                ctx.request_repaint();
+            }
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.scribbles_upkeep(d);
             self.frames_upkeep(d);

@@ -135,10 +135,16 @@ impl Modelling {
         self.give_up();
         // Who went on working meanwhile keeps their mode, selection and view.
         let is_waited_for = self.mode() == Mode::Object && self.work.revision() == self.importing.scene;
+        let paintings = &mut self.view.paintings;
         self.work.change("Import a file", |state| {
             let new = state.doc.take_in(read.doc);
+            for (theirs, skin) in &read.skins {
+                if let Some(id) = new.sheets.get(theirs) {
+                    paintings.add(*id, skin);
+                }
+            }
             if is_waited_for {
-                state.selection.set(new);
+                state.selection.set(new.roots);
             }
         });
         let mut words = format!("Imported {file}");

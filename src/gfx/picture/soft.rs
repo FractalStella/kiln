@@ -63,6 +63,11 @@ impl Stroke {
     pub fn wants_flat(brush: &Brush) -> bool {
         live::Stroke::wants_flat(brush)
     }
+    /// Whether the brush needs the paint that is there already: it moves, mixes or copies it.
+    pub fn works_on_paint(brush: &Brush) -> bool {
+        use crate::gfx::brush::{engine, settings::key};
+        brush.on(key::WET_ON) || engine::carries_no_paint(brush) || !matches!(Paints::of(brush), Paints::Colour | Paints::Dither)
+    }
     /// Whether the brush's paint goes on to the next stroke (a wet brush that is not cleaned).
     pub fn keeps_paint(brush: &Brush) -> bool {
         live::Stroke::keeps_paint(brush)
@@ -88,8 +93,7 @@ impl Stroke {
     pub fn carried(&self) -> Option<crate::gfx::brush::wet::Carry> {
         self.0.carried()
     }
-    /// `finish_together` on dry paper, for the tests that look at one stroke.
-    #[cfg(test)]
+    /// `finish_together` for one stroke on dry paper.
     pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
         self.0.finish(b, clip(sel));
     }

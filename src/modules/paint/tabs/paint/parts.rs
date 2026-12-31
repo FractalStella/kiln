@@ -200,8 +200,7 @@ pub(super) struct Docks {
 
 /// What the Layers list keeps between frames: previews, picked and dragged layers (layer_panel.rs).
 pub(super) struct LayerList {
-    /// Layer previews by (canvas id, layer uid), with the pixel version they show and when they were made.
-    pub(super) layer_thumbs: HashMap<(u32, u32), layer_panel::Thumb>,
+    pub(super) layer_thumbs: crate::gfx::picture::panel::Thumbs,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     pub(super) layer_marks: std::collections::HashSet<u32>,
     /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
@@ -259,9 +258,9 @@ pub(super) struct Canvases {
     /// Import windows of read pictures, waiting for the open window to close.
     pub(super) imports: std::collections::VecDeque<Dialog>,
     /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
-    pub(super) pngs: packing::Pngs,
+    pub(super) pngs: packed::Pngs,
     /// Pixels copied ahead for the autosave that comes next (`copy_for_autosave`).
-    pub(super) copies: Mutex<HashMap<packing::Key, Arc<Vec<u8>>>>,
+    pub(super) copies: Mutex<HashMap<packed::Key, Arc<Vec<u8>>>>,
     /// The saved layers of canvases not opened yet.
     pub(super) kept: HashMap<u32, Arc<layers::Kept>>,
     /// The file type, JPEG quality, colours and size the Export card opens with: the ones used last.

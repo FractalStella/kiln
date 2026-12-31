@@ -122,6 +122,9 @@ impl Stack {
             return true;
         }
         let a = self.active;
+        if on && self.panel_mask(a) {
+            return false;
+        }
         let incoming = if on {
             let l = &mut self.list[a];
             let at = l.masks.iter().position(|(id, _)| *id == l.mask_id);
@@ -161,6 +164,9 @@ impl Stack {
     }
     /// Takes the current layer's mask away (undo brings it back).
     pub fn delete_mask(&mut self, live: &mut PixBuf) {
+        if self.panel_mask(self.active) {
+            return;
+        }
         self.edit_mask(live, false);
         self.list[self.active].mask_id = 0;
     }

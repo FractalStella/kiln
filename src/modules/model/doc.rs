@@ -36,6 +36,7 @@ mod game;
 pub mod import;
 mod materials;
 pub mod pictures;
+pub mod sheets;
 pub mod steps;
 mod tree;
 pub mod work;
@@ -46,7 +47,7 @@ pub type Id = u32;
 pub const NO_MATERIAL: Id = 0;
 
 /// A number that was never given before in this run.
-fn stamp() -> u64 {
+pub(super) fn stamp() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
     LAST.fetch_add(1, Ordering::Relaxed) + 1
 }
@@ -180,6 +181,8 @@ pub struct Material {
     /// How solid a point of a cut-out picture has to be to show.
     pub cutoff: f32,
     pub double_sided: bool,
+    /// The sheet that it is painted on.
+    pub sheet: Option<Id>,
 }
 impl Default for Material {
     fn default() -> Self {
@@ -194,6 +197,7 @@ impl Default for Material {
             alpha: AlphaMode::Opaque,
             cutoff: 0.5,
             double_sided: false,
+            sheet: None,
         }
     }
 }
@@ -203,6 +207,7 @@ pub struct Doc {
     objects: Vec<Object>,
     bodies: BTreeMap<Id, Arc<Body>>,
     pub materials: Vec<Material>,
+    sheets: Vec<sheets::Sheet>,
     pictures: BTreeMap<Id, Arc<pictures::Picture>>,
     last: Id,
 }
@@ -217,7 +222,8 @@ impl Doc {
             let taken = self.bodies.contains_key(&id)
                 || self.pictures.contains_key(&id)
                 || self.object(id).is_some()
-                || self.materials.iter().any(|m| m.id == id);
+                || self.materials.iter().any(|m| m.id == id)
+                || self.sheet(id).is_some();
             if !taken {
                 return id;
             }

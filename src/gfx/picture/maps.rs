@@ -8,6 +8,8 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod saving;
+
 /// What a picture beside the colour says of the surface, in grey.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Map {
@@ -90,6 +92,36 @@ impl Painting {
     pub fn has(&self, map: Map) -> bool {
         self.pictures().any(|(m, ..)| m == map)
     }
+    /// The maps a layer has pictures for.
+    pub fn maps_of(&self, uid: u32) -> Vec<Map> {
+        Map::ALL.into_iter().filter(|m| self.maps.contains_key(&(*m, uid))).collect()
+    }
+    /// Copies the current layer, or folder with all in it, with its maps.
+    pub fn duplicate(&mut self) {
+        let uids = |s: &Stack| s.list[s.block(s.active)].iter().map(|l| l.uid).collect::<Vec<u32>>();
+        let from = uids(&self.stack);
+        self.stack.duplicate(&mut self.live);
+        for (from, to) in from.into_iter().zip(uids(&self.stack)) {
+            for map in Map::ALL {
+                let copy = self.maps.get(&(map, from)).map(|b| PixBuf::new(b.w, b.h, b.px.clone()));
+                if let Some(copy) = copy {
+                    self.maps.insert((map, to), copy);
+                }
+            }
+        }
+    }
+    /// Why the current layer cannot merge down: the maps would be left behind.
+    pub fn merge_why_not(&self) -> Option<&'static str> {
+        let under = self.stack.active.checked_sub(1).map(|k| self.stack.list[k].uid);
+        let own = Some(self.stack.list[self.stack.active].uid);
+        let has_maps = [own, under].into_iter().flatten().any(|uid| !self.maps_of(uid).is_empty());
+        has_maps.then_some("layers with rough, metal or bumps cannot merge yet")
+    }
+    /// Its layers were changed: every picture made of them has to be made again.
+    pub fn touch(&mut self) {
+        self.live.dirty = Some(self.live.full());
+        self.live.version += 1;
+    }
     /// Ends the stroke on every picture it was laid on, as one undo step.
     pub fn end_stroke(&mut self) {
         let uid = self.stack.list[self.stack.active].uid;
@@ -109,6 +141,8 @@ impl Painting {
             (false, false) => self.stack.push_aside(before, after),
             (false, true) => {}
         }
+        self.stack.fit_undo(&mut self.live);
+        self.stack.forget_lost(&self.live);
         let stack = &self.stack;
         self.maps.retain(|(_, uid), _| stack.may_show(*uid));
     }
@@ -116,6 +150,14 @@ impl Painting {
     pub fn cancel_stroke(&mut self) {
         self.live.cancel();
         self.maps.values_mut().for_each(PixBuf::cancel);
+    }
+    /// How many steps of it are done: undo takes one off.
+    pub fn at(&self) -> u64 {
+        self.stack.at()
+    }
+    /// The step that undo goes back to at most: what was before it is no longer kept.
+    pub fn oldest(&self) -> u64 {
+        self.stack.oldest()
     }
     pub fn undo(&mut self) -> bool {
         self.end_stroke();

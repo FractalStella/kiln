@@ -316,7 +316,7 @@ impl Renderer {
                 rev: 1,
                 tags: Default::default(),
             };
-            let tg = self.upload_texture(&picture);
+            let tg = self.upload_texture(&picture, false);
             self.checker_mat = Some(self.make_mat(&Material::new(0, Some(u32::MAX)), Some(&tg)));
         }
         let key =

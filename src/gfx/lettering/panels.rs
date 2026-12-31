@@ -12,6 +12,8 @@ pub struct Panel {
     pub pts: Vec<Pt>,
     /// Without its frame's line.
     pub bare: bool,
+    /// What its layer folder knows it by; 0 until `Sheet::number` gives it one.
+    pub id: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -200,7 +202,7 @@ fn sound(pts: &[Pt]) -> bool {
 
 impl Panel {
     pub fn new(pts: Vec<Pt>) -> Panel {
-        Panel { pts, bare: false }
+        Panel { pts, bare: false, id: 0 }
     }
     pub fn rect(min: Pt, max: Pt) -> Panel {
         Panel::new(vec![min, [max[0], min[1]], max, [min[0], max[1]]])
@@ -255,9 +257,24 @@ impl Sheet {
         let part = |k: f32| (side * k).round().max(1.0);
         Sheet { line: part(0.0035), gutter: [part(0.014), part(0.028)], margin: part(0.05), ..Sheet::default() }
     }
+    /// Gives every panel without one its own number, past `taken` so a folder never changes panels.
+    pub fn number(&mut self, taken: u32) {
+        let mut next = self.panels.iter().map(|p| p.id).max().unwrap_or(0).max(taken);
+        for p in self.panels.iter_mut().filter(|p| p.id == 0) {
+            next += 1;
+            p.id = next;
+        }
+    }
+    /// How much of each pixel of a `w` by `h` picture lies in panel `n`, row by row.
+    pub fn inside(&self, n: usize, w: i32, h: i32) -> Vec<u8> {
+        let all = Area { x: 0, y: 0, w, h };
+        self.path(n).map_or_else(|| vec![0; all.len()], |path| Cover::of(&path, all).px)
+    }
     /// Puts a saved sheet in order.
     pub fn mend(&mut self) {
         self.panels.retain(|p| sound(&p.pts));
+        // Pages saved before panels had numbers get them on opening, so numbering is never an edit of its own.
+        self.number(0);
         let [across, down] = &mut self.gutter;
         for v in [&mut self.line, across, down, &mut self.margin, &mut self.round, &mut self.wobble] {
             *v = if v.is_finite() { v.max(0.0) } else { 0.0 };
@@ -306,6 +323,10 @@ impl Sheet {
                 out.push(one);
             }
         }
+        // A new layout hands the panels' numbers on in order, so their folders follow.
+        for (new, old) in out.iter_mut().zip(&self.panels) {
+            new.id = old.id;
+        }
         self.panels = out;
     }
     /// The gutter across a line with the normal `n`.
@@ -350,7 +371,7 @@ impl Sheet {
             if let Some((near, far)) = self.halves(&self.panels[n].pts, a, b) {
                 let bare = self.panels[n].bare;
                 self.panels[n].pts = near;
-                self.panels.insert(n + 1, Panel { pts: far, bare });
+                self.panels.insert(n + 1, Panel { pts: far, bare, id: 0 });
                 done = true;
             }
         }

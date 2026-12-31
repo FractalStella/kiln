@@ -16,6 +16,7 @@ mod custom;
 mod frame;
 pub mod material;
 mod materials;
+mod mips;
 pub mod paint;
 mod scene;
 mod surfaces;

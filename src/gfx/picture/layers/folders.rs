@@ -183,12 +183,17 @@ impl Stack {
         self.free_numbered("Folder")
     }
     /// A new empty folder over the current layer or folder, beside it, and makes it current.
-    pub fn add_folder(&mut self, live: &mut PixBuf) {
+    /// An empty folder in folder `parent`, not yet in the list.
+    pub(super) fn new_folder(&mut self, live: &PixBuf, name: String, parent: u32) -> Layer {
         self.next += 1;
-        let mut folder = Layer::plain(self.next, self.free_folder_name());
-        folder.folder = true;
-        folder.parent = self.list[self.active].parent;
+        let mut folder = Layer::plain(self.next, name);
+        (folder.folder, folder.parent) = (true, parent);
         folder.buf = Some(PixBuf::new(live.w, live.h, vec![0u8; live.px.len()]));
+        folder
+    }
+    pub fn add_folder(&mut self, live: &mut PixBuf) {
+        let name = self.free_folder_name();
+        let folder = self.new_folder(live, name, self.list[self.active].parent);
         let at = self.active + 1;
         self.list.insert(at, folder);
         self.switch(live, at);
