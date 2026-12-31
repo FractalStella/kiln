@@ -1,7 +1,7 @@
 //! The settings inside a node of the board: the kit's controls, drawn in a layer of their own that grows with the zoom like
 //! the node. What a kind can be set to is in nodes/specs.rs.
 use super::adjust::{self, CORRECTIONS, FILTERS, GROUPS};
-use super::adjust_form;
+use super::adjust_form::{self, Row};
 use super::board_files::ONE_ZIP;
 use super::booklet::BookFmt;
 use super::nodes::{KEEPS, Kind, Node, Set, packed};
@@ -10,9 +10,12 @@ use super::slots::Slots;
 use super::*;
 use crate::theme::{self, BarSlider};
 use crate::ui::menu;
+use crate::ui::nodekit::Setting;
 use egui::emath::TSTransform;
 
 const FORM_W: f32 = WIDTH - PAD * 2.0;
+/// The room of a pin and the gap after it.
+const PIN_W: f32 = theme::size::ICON_BUTTON + theme::size::GAP_S;
 /// The room controls are given to grow into.
 const FORM_ROOM: f32 = 4096.0;
 /// A row of the form, until it was drawn once and its height is known.
@@ -45,46 +48,82 @@ impl Paint {
         if self.form_height(node) == 0.0 {
             return None;
         }
+        let mut to = node.clone();
+        let open = super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)));
+        let named = format!("Settings of this {} node", node.label().to_lowercase());
+        let scale = self.form_scale();
+        let cover = self.board_form(ui, node.id, (at, k, free, scale), (!open).then_some(&named), |this, form| {
+            this.adjust_rows(form, &mut to, None);
+            this.setting_rows(form, cx, &mut to);
+            if matches!(node.kind, Kind::File | Kind::Booklet) {
+                this.with_pin(form, node.id, None, |this, ui| this.export_button(ui, cx, node.id));
+            }
+        });
+        self.keep_settings(node, to);
+        cover
+    }
+
+    /// Keeps what a form made of the node that `was` there, when it changed something.
+    pub(super) fn keep_settings(&mut self, was: &Node, mut to: Node) {
+        if to == *was {
+            return;
+        }
+        let kind = |n: &Node| n.adjust.as_ref().map(|a| a.kind);
+        if kind(&to) != kind(was) {
+            // The other filter has other settings.
+            for g in &mut self.joined.edit().groups {
+                g.shown.retain(|s| s.node != to.id);
+            }
+        }
+        if to.kind == Kind::Palette && to.ticked(KEEPS) != was.ticked(KEEPS) {
+            let now = self.joined.nodes.colours(to.id);
+            to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
+        }
+        if let Some(n) = self.joined.edit().node_mut(to.id) {
+            *n = to;
+        }
+    }
+
+    /// How much smaller the controls are than their node: in a group there are pins beside them, and no name is cut for that.
+    pub(super) fn form_scale(&self) -> f32 {
+        if self.board.inside.is_empty() { 1.0 } else { FORM_W / (FORM_W + PIN_W) }
+    }
+
+    /// Controls on the board that grow with the zoom, `add`ed from `at` on screen with `k` points to a unit, where `free`
+    /// is not covered; `scale` makes them smaller than their node. How high they were is kept under `key`. With a name for it a cover over them takes the pointer.
+    pub(super) fn board_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: u32,
+        (at, k, free, scale): (Pos2, f32, ERect, f32),
+        cover: Option<&str>,
+        add: impl FnOnce(&mut Self, &mut egui::Ui),
+    ) -> Option<egui::Response> {
         let ctx = ui.ctx().clone();
-        let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", node.id)));
-        let on_screen = TSTransform::new(at.to_vec2(), k);
+        let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", key)));
+        let on_screen = TSTransform::new(at.to_vec2(), k * scale);
         ctx.set_transform_layer(layer, on_screen);
         ctx.set_sublayer(ui.layer_id(), layer);
-        let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W, FORM_ROOM));
-        let form = egui::UiBuilder::new().id_salt(("paint_node_form", node.id)).layer_id(layer).max_rect(room);
+        let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W / scale, FORM_ROOM));
+        let form = egui::UiBuilder::new().id_salt(("paint_node_form", key)).layer_id(layer).max_rect(room);
         let mut form = ui.new_child(form.layout(egui::Layout::top_down(egui::Align::Min)));
         form.set_clip_rect(on_screen.inverse() * free);
         form.spacing_mut().item_spacing.y = theme::size::GAP_M;
-        form.spacing_mut().combo_width = FORM_W;
-        let mut to = node.clone();
-        self.adjust_rows(&mut form, &mut to);
-        self.setting_rows(&mut form, cx, &mut to);
-        if matches!(node.kind, Kind::File | Kind::Booklet) {
-            self.export_button(&mut form, cx, node.id);
-        }
-        if node.kind == Kind::Palette && to.ticked(KEEPS) != node.ticked(KEEPS) {
-            let now = self.joined.nodes.colours(node.id);
-            to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
-        }
-        let height = form.min_rect().height();
-        let cover = (!super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)))).then(|| {
-            let id = egui::Id::unique(("paint_board_node_cover", node.id));
+        form.spacing_mut().combo_width = FORM_W / scale;
+        add(self, &mut form);
+        let height = form.min_rect().height() * scale;
+        let cover = cover.map(|named| {
+            let id = egui::Id::unique(("paint_board_node_cover", key));
             let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
-            theme::kit::name(&mut form, cover, &format!("Settings of this {} node", node.label().to_lowercase()))
+            theme::kit::name(&mut form, cover, named)
         });
-        if self.joined.forms.insert(node.id, height) != Some(height) {
+        if self.joined.forms.insert(key, height) != Some(height) {
             ctx.request_repaint();
-        }
-        if to != *node
-            && let Some(n) = self.joined.edit().node_mut(node.id)
-        {
-            *n = to;
         }
         cover
     }
 
-    /// Which filter or correction it is, and that one's settings.
-    fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node) {
+    fn adjust_kind(&mut self, ui: &mut egui::Ui, node: &mut Node) {
         let Some(a) = &mut node.adjust else { return };
         let was = a.kind;
         let shown = menu::drop_down(ui, was.name(), |ui| {
@@ -106,6 +145,15 @@ impl Paint {
         if a.kind != was && a.kind == adjust::Kind::Halftone {
             a.params.halftone.colour = self.col.c1;
         }
+    }
+
+    /// Which filter or correction it is, and that one's settings; or `only` those with these keys.
+    pub(super) fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node, only: Option<&[&str]>) {
+        if only.is_none() {
+            self.with_pin(ui, node.id, None, |this, ui| this.adjust_kind(ui, node));
+        }
+        let id = node.id;
+        let Some(a) = &mut node.adjust else { return };
         let kept = a.params.clone();
         a.params.show_as(&self.adjust);
         let looked = self.joined.nodes.looked(node.id);
@@ -116,31 +164,43 @@ impl Paint {
             size: looked.map_or([1.0; 2], |l| l.size),
             brush: [self.col.c2, first],
         };
-        adjust_form::form(ui, a.kind, &mut a.params, &picture);
+        adjust_form::form_by(ui, a.kind, &mut a.params, &picture, &mut |ui, what, row| {
+            let key = if let Row::Set(key) = what { Some(key) } else { None };
+            match only {
+                None => self.with_pin(ui, id, key.map(|k| Setting::Key(k.into())), |_, ui| row(ui)),
+                Some(only) if what == Row::Tabs || key.is_some_and(|k| only.contains(&k)) => row(ui),
+                Some(_) => {}
+            }
+        });
         self.adjust.show_as(&a.params);
         a.params.show_as(&kept);
     }
 
-    /// The settings of its kind. One that a wire sets shows what it is set to and takes no change; its own value stays for
-    /// when the wire is cut.
+    /// The settings of its kind.
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {
         for (n, set) in node.kind.spec().sets.iter().enumerate() {
             let top = ui.min_rect().bottom();
-            match self.wire_sets(cx, node.id, n, set) {
-                None => self.setting_row(ui, cx, node, (n, set)),
-                Some(to) => {
-                    let mut shown = node.clone();
-                    if let Some(to) = to {
-                        shown.set(n, to);
-                    }
-                    let why = "A wire sets this: right-click its dot to cut it";
-                    theme::enabled_group(ui, false, why, |ui| self.setting_row(ui, cx, &mut shown, (n, set)));
-                }
-            }
+            self.with_pin(ui, node.id, Some(Setting::Nth(n as u8)), |this, ui| this.wired_row(ui, cx, node, (n, set)));
             let gap = if n == 0 { 0.0 } else { ui.spacing().item_spacing.y };
-            let middle = (top + gap + ui.min_rect().bottom()) * 0.5;
+            let middle = (top + gap + ui.min_rect().bottom()) * 0.5 * self.form_scale();
             if self.joined.rows.insert((node.id, n), middle) != Some(middle) {
                 ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// A setting of a node. One that a wire sets shows what it is set to and takes no change; its own value stays for when
+    /// the wire is cut.
+    pub(super) fn wired_row(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node, (n, set): (usize, &Set)) {
+        match self.wire_sets(cx, node.id, n, set) {
+            None => self.setting_row(ui, cx, node, (n, set)),
+            Some(to) => {
+                let mut shown = node.clone();
+                if let Some(to) = to {
+                    shown.set(n, to);
+                }
+                let why = "A wire sets this: right-click its dot to cut it";
+                theme::enabled_group(ui, false, why, |ui| self.setting_row(ui, cx, &mut shown, (n, set)));
             }
         }
     }
@@ -170,7 +230,8 @@ impl Paint {
                 };
                 // The title of a Number node says it already.
                 if node.label() == name {
-                    field(ui, FORM_W);
+                    let wide = ui.available_width();
+                    field(ui, wide);
                 } else {
                     theme::kit::prop_row(ui, name, HELP, |ui| {
                         let wide = ui.spacing().slider_width;

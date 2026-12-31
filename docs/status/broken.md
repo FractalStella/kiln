@@ -9,3 +9,4 @@ One line per bug: what happens, where, how to see it. Delete the line when fixed
 - kitcheck.sh fails on achievements.gd:162/164 (`g.target` on null): the throwaway project's empty class cache leaves `KilnGoal` untyped. The kitcheck filter now ignores "on a null object"; not re-run with the engine yet (2026-12-11).
 - Paint, linked layers (found in review, 2026-12-29, not seen): a project saved right after a stroke, before a closed canvas took the new picture over its wire, opens with the old picture there until the first canvas changes again.
 - Paint, artboards: moving canvases has no undo, so Ctrl+Z after dragging canvases and nodes picked together puts back only the nodes (board_select.rs `move_picked`).
+- 2026-12-31 (QA-0303): a page with panel folders is drawn by the CPU (`draw_plan` has no step for a masked folder), so painting on a big comic page may be slower.

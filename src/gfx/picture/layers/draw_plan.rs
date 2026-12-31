@@ -5,7 +5,7 @@
 //! composes that frame.
 use super::super::buf::PixBuf;
 use super::folders::Node;
-use super::{Correction, Layer, Stack};
+use super::{Correction, Layer, Stack, Wiggle};
 use std::sync::Arc;
 
 /// One of a layer's pictures, each a texture of its own on the GPU.
@@ -45,6 +45,8 @@ pub struct Draw {
     pub clip: Option<u32>,
     /// A correction layer: what is under it goes through this.
     pub correction: Option<Arc<Correction>>,
+    /// The layer shakes: it is drawn bent like this copy (`Wiggle::bend`).
+    pub wiggle: Option<(Wiggle, u8)>,
 }
 
 /// The layer a clipped layer above it is cut to, as `seen_in` keeps it in `base_alpha`.
@@ -68,13 +70,13 @@ impl Stack {
             return None;
         }
         let mut out = vec![];
-        self.plan_level(&self.tree(), live, &mut out)?;
+        self.plan_level(&self.tree(), live, &self.wiggles(), &mut out)?;
         Some(out)
     }
     fn mask_shows(&self, k: usize, live: &PixBuf) -> bool {
         self.list[k].mask_on && self.mask_px(k, live).is_some()
     }
-    fn plan_level(&self, nodes: &[Node], live: &PixBuf, out: &mut Vec<Step>) -> Option<()> {
+    fn plan_level(&self, nodes: &[Node], live: &PixBuf, wiggles: &[Option<Wiggle>], out: &mut Vec<Step>) -> Option<()> {
         let mut base = Base::Nothing;
         for node in nodes {
             let k = node.index();
@@ -99,13 +101,14 @@ impl Stack {
                 (true, Base::Layer(uid, opacity)) => (Some(uid), opacity.clamp(0.0, 1.0)),
             };
             let tint = l.tint_on.then_some(l.tint);
+            let wiggle = wiggles[k].map(|w| (w, self.picture));
             match node {
                 // Its contents mix straight onto what is below; a fade by opacity or mask has no compositor step.
                 Node::Folder(_, inside) if l.passes_through() => {
                     if masked || l.opacity < 1.0 {
                         return None;
                     }
-                    self.plan_level(inside, live, out)?;
+                    self.plan_level(inside, live, wiggles, out)?;
                 }
                 Node::Folder(_, inside) => {
                     if masked || tint.is_some() || clip.is_some() {
@@ -124,19 +127,31 @@ impl Stack {
                             masked: false,
                             clip: None,
                             correction: None,
+                            wiggle: None,
                         };
                         out.push(Step::Draw(draw));
                         out.push(Step::Begin { opacity: 1.0, mode: 0 });
-                        self.plan_level(inside, live, out)?;
+                        self.plan_level(inside, live, wiggles, out)?;
                         out.push(Step::End);
                     } else {
-                        self.plan_level(inside, live, out)?;
+                        self.plan_level(inside, live, wiggles, out)?;
                     }
                     out.push(Step::End);
                 }
                 Node::Layer(_) if l.correction.is_some() => {
                     let (opacity, correction) = (l.opacity * base_opacity, l.correction.clone());
-                    let d = Draw { k, uid: l.uid, picture: Picture::Table, opacity, mode: l.mode, tint: None, masked, clip, correction };
+                    let d = Draw {
+                        k,
+                        uid: l.uid,
+                        picture: Picture::Table,
+                        opacity,
+                        mode: l.mode,
+                        tint: None,
+                        masked,
+                        clip,
+                        correction,
+                        wiggle,
+                    };
                     out.push(Step::Draw(d));
                 }
                 Node::Layer(_) if effects => {
@@ -153,6 +168,7 @@ impl Stack {
                         masked,
                         clip: None,
                         correction: None,
+                        wiggle,
                     };
                     out.push(Step::Begin { opacity: l.opacity, mode: l.mode });
                     out.push(Step::Draw(draw(Picture::Effects, None, false)));
@@ -161,7 +177,18 @@ impl Stack {
                 }
                 Node::Layer(_) => {
                     let opacity = l.opacity * base_opacity;
-                    let d = Draw { k, uid: l.uid, picture: Picture::Pixels, opacity, mode: l.mode, tint, masked, clip, correction: None };
+                    let d = Draw {
+                        k,
+                        uid: l.uid,
+                        picture: Picture::Pixels,
+                        opacity,
+                        mode: l.mode,
+                        tint,
+                        masked,
+                        clip,
+                        correction: None,
+                        wiggle,
+                    };
                     out.push(Step::Draw(d));
                 }
             }

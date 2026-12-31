@@ -47,7 +47,7 @@ pub(super) const INK_ROW: f32 = 14.0;
 const INK: [f32; 2] = [28.0, 10.0];
 /// A node smaller on screen than this shows everything, but its controls take no pointer: they would be too small to
 /// aim at, and a drag on them should move the node.
-const WORKS_FROM: f32 = 0.8;
+pub(super) const WORKS_FROM: f32 = 0.8;
 /// How much of its colour a title and an edge have over the dock's.
 const TITLE_TINT: f32 = 0.42;
 const EDGE_TINT: f32 = 0.55;
@@ -88,7 +88,7 @@ fn note_sized(per: f32, to: egui::Vec2) -> (i32, [f32; 2]) {
 }
 
 /// The largest part of `free` that `over` leaves.
-fn beside(free: ERect, over: ERect) -> ERect {
+pub(super) fn beside(free: ERect, over: ERect) -> ERect {
     if !free.intersects(over) {
         return free;
     }
@@ -254,7 +254,7 @@ impl Paint {
     }
 
     pub(super) fn node_at(&self, p: Pos2) -> Option<u32> {
-        let shown = |n: &&Node| self.collapsed_group(n.id).is_none() && self.node_rect(n).contains(p);
+        let shown = |n: &&Node| self.stands(n.id) && self.node_rect(n).contains(p);
         self.joined.links.nodes.iter().rev().find(shown).map(|n| n.id)
     }
 
@@ -265,7 +265,7 @@ impl Paint {
         let pointer = ui.ctx().pointer_latest_pos().filter(|p| ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id()));
         self.joined.under_pointer = pointer.filter(|p| self.view.canvas_rect.contains(*p)).and_then(|p| self.node_at(p));
         let mut nodes = self.joined.links.nodes.clone();
-        nodes.retain(|n| self.collapsed_group(n.id).is_none());
+        nodes.retain(|n| self.stands(n.id));
         for (n, node) in nodes.iter().enumerate() {
             let rect = self.node_rect(node);
             if rect.intersects(self.view.canvas_rect) {
@@ -352,7 +352,7 @@ impl Paint {
             menu::right_click(c, |ui| gone |= self.node_menu(ui, node));
         }
         if gone && !self.delete_picked(Some(node.id)) {
-            self.joined.edit().remove_node(node.id);
+            self.remove_nodes(&[node.id].into());
         }
         if node.kind == Kind::Note && body.double_clicked() {
             self.joined.writing = Some(node.id);
@@ -388,6 +388,7 @@ impl Paint {
         let moved = if body.dragged_by(primary) {
             Some((body.total_drag_delta().unwrap_or_default(), body.drag_delta()))
         } else {
+            let k = k * self.form_scale();
             cover.filter(|c| c.dragged_by(primary)).map(|c| (c.total_drag_delta().unwrap_or_default() * k, c.drag_delta() * k))
         };
         let sized = size.as_ref().is_some_and(egui::Response::dragged);
@@ -809,7 +810,7 @@ fn own_grid(count: usize) -> (usize, f32) {
 }
 
 /// What shows through a picture where it is clear.
-fn checks(painter: &egui::Painter, room: ERect) {
+pub(super) fn checks(painter: &egui::Painter, room: ERect) {
     crate::ui::canvas2d::checker_with(painter, room, room.width() / CHECKS, theme::CONTROL, theme::DOCK);
 }
 

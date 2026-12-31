@@ -149,12 +149,14 @@ impl Paint {
         }
     }
     /// The Layer effects tab (QA-0204) of the Layers dock for the current layer: outline, drop shadow and glow,
-    /// each with its switch, colour and sizes.
+    /// each with its switch, colour and sizes, and the wiggle.
     pub(in super::super) fn effects_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        use crate::gfx::brush::settings::{WIGGLE_MAX, WIGGLE_SIZES};
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
         let active = d.stack.active;
+        let wiggle_still = self.wiggle_still(d);
         let l = &d.stack.list[active];
-        let folder = l.folder;
+        let (folder, clipped, may_wiggle) = (l.folder, l.clipped, l.may_wiggle());
         let before = l.effects;
         let mut fx = self.layer_list.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
         let mut apply = false;
@@ -164,16 +166,18 @@ impl Paint {
                 *c = f.map(|v| (v * 255.0).round() as u8);
             }
         };
-        let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str, c: &mut [u8; 4]| {
+        let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str, c: Option<&mut [u8; 4]>| {
             ui.horizontal(|ui| {
                 crate::theme::icon_toggle(ui, on, icon, &format!("{name} on or off"));
                 ui.label(egui::RichText::new(name).color(if *on { FX_TINT } else { crate::theme::TEXT_MUTED }));
-                colour(ui, c);
+                if let Some(c) = c {
+                    colour(ui, c);
+                }
             });
         };
         dock_form(ui, |ui| {
             // An effect that is off shows only its switch: its settings fold away until it is on.
-            head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.rings[0].colour);
+            head(ui, &mut fx.outline.on, "edge", "Outline", Some(&mut fx.outline.rings[0].colour));
             if fx.outline.on {
                 // Nested rings (QA-0262): the first under the header, each next one around it with its own colour.
                 let mut remove = None;
@@ -205,23 +209,38 @@ impl Paint {
                 }
             }
             crate::theme::hairline(ui);
-            head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
+            head(ui, &mut fx.shadow.on, "light", "Drop shadow", Some(&mut fx.shadow.colour));
             if fx.shadow.on {
                 px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
                 px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
                 px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
             }
             crate::theme::hairline(ui);
-            head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
+            head(ui, &mut fx.glow.on, "sparkle", "Glow", Some(&mut fx.glow.colour));
             if fx.glow.on {
                 px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            }
+            if may_wiggle {
+                crate::theme::hairline(ui);
+                crate::theme::enabled_group(ui, !clipped, "A clipped layer moves with the layer it is clipped to", |ui| {
+                    head(ui, &mut fx.wiggle.on, "wind", "Wiggle", None);
+                });
+                if fx.wiggle.on && !clipped {
+                    px_bar(ui, &mut fx.wiggle.amount, 1..=WIGGLE_MAX, "Amount", "move");
+                    px_bar(ui, &mut fx.wiggle.size, WIGGLE_SIZES, "Wavelength", "scale");
+                    if let Some(why) = wiggle_still {
+                        ui.label(egui::RichText::new(why).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+                    }
+                }
             }
             // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
             if !folder {
                 crate::theme::hairline(ui);
-                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| crate::theme::btn_icon(ui, "apply", "Apply effects"))
-                    .inner
-                    .clicked()
+                if crate::theme::enabled_group(ui, fx.any(), "No outline, drop shadow or glow is on", |ui| {
+                    crate::theme::btn_icon(ui, "apply", "Apply effects")
+                })
+                .inner
+                .clicked()
                 {
                     apply = true;
                 }

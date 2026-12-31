@@ -30,6 +30,7 @@ fn fix(g: &Gpu) -> Fix {
 }
 fn rect<'a>(f: &'a Fix, t: &'a GpuTex, r: [f32; 4], blend: Blend) -> DrawLayer<'a> {
     DrawLayer {
+        smooth: false,
         correct: None,
         shade: [0.0; 4],
         grp: 0,
@@ -55,6 +56,7 @@ fn rect<'a>(f: &'a Fix, t: &'a GpuTex, r: [f32; 4], blend: Blend) -> DrawLayer<'
 }
 fn marker<'a>(f: &'a Fix, begin: bool, opacity: f32, blend: Blend) -> DrawLayer<'a> {
     DrawLayer {
+        smooth: false,
         correct: None,
         shade: [0.0; 4],
         grp: if begin { GRP_BEGIN } else { GRP_END },
