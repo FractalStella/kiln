@@ -66,9 +66,24 @@ pub(super) struct SaveJob {
     /// What the module held when its entries were collected.
     held: u64,
     nothing_unsaved: bool,
-    /// Save was asked for once more meanwhile.
-    again: bool,
 }
+
+/// A save asked for that waits until the tabs have copied what they need for it, some in each frame, as an autosave does.
+pub(super) struct SaveWanted {
+    module: &'static Module,
+    path: PathBuf,
+    since: Instant,
+    told: bool,
+}
+
+impl SaveWanted {
+    pub(super) fn is_for(&self, module: Option<&'static Module>, path: &Path) -> bool {
+        module.is_some_and(|m| m.id == self.module.id) && self.path == path
+    }
+}
+
+/// A save begins after this long, also when a tab is still copying.
+const SAVE_PATIENCE: Duration = Duration::from_secs(1);
 
 impl Shell {
     pub(super) fn dirty_modules(&mut self) -> Vec<&'static Module> {
@@ -261,7 +276,7 @@ impl Shell {
             self.finish_writing();
         }
         // What is being saved counts as saved, so an autosave would leave it out, or go away, too early.
-        if self.autosave_job.is_some() || self.save_job.is_some() {
+        if self.autosave_job.is_some() || self.save_job.is_some() || self.save_wanted.is_some() {
             return;
         }
         let dirty = self.dirty_modules();
@@ -392,12 +407,32 @@ impl Shell {
     /// are for a thread. Asked for again meanwhile, it saves once more when that is done.
     pub(super) fn save_beside(&mut self, path: PathBuf) {
         let Some(module) = self.module else { return };
-        if let Some(job) = self.save_job.as_mut().filter(|j| j.module.id == module.id) {
-            job.again = true;
+        if self.save_wanted.as_ref().is_some_and(|w| w.module.id != module.id) {
+            self.finish_save();
+        }
+        self.save_wanted.get_or_insert(SaveWanted { module, path, since: Instant::now(), told: false });
+        crate::ui::files::repaint();
+    }
+
+    /// Begins the save that is wanted once the tabs are ready for it, or `now`.
+    fn begin_wanted(&mut self, now: bool) {
+        if self.save_job.is_some() {
             return;
         }
-        self.finish_save();
-        let began = Instant::now();
+        let Some(wanted) = &mut self.save_wanted else { return };
+        let copying = std::mem::take(&mut self.shared.autosave.copying);
+        if !now && wanted.since.elapsed() < SAVE_PATIENCE && (copying || !wanted.told) {
+            wanted.told = true;
+            self.shared.autosave.soon = true;
+            crate::ui::files::repaint();
+            return;
+        }
+        let Some(SaveWanted { module, path, since, .. }) = self.save_wanted.take() else { return };
+        self.with_module(module, |s| s.begin_save(module, path, since));
+        self.shared.autosave.soon = false;
+    }
+
+    fn begin_save(&mut self, module: &'static Module, path: PathBuf, began: Instant) {
         let Some(file) = self.file_to_save(path, true) else { return };
         let scope = self.scope();
         let held = self.tabs_fp(&scope, true);
@@ -408,11 +443,12 @@ impl Shell {
             let _saving = saving;
             crate::ui::background::aside(|| file.write())
         });
-        self.save_job = Some(SaveJob { module, answer, began, held, nothing_unsaved, again: false });
+        self.save_job = Some(SaveJob { module, answer, began, held, nothing_unsaved });
     }
 
     /// Takes the answer of `save_beside`, with `wait` also when it is still at work.
     pub(super) fn poll_save(&mut self, wait: bool) {
+        self.begin_wanted(wait);
         let Some(job) = &self.save_job else { return };
         let answer = if wait { job.answer.recv().map_err(|_| mpsc::TryRecvError::Disconnected) } else { job.answer.try_recv() };
         if matches!(answer, Err(mpsc::TryRecvError::Empty)) {
@@ -421,7 +457,6 @@ impl Shell {
         let Some(job) = self.save_job.take() else { return };
         self.with_module(job.module, |s| match answer.unwrap_or_else(|_| Err("Save failed: the worker stopped unexpectedly".into())) {
             Ok(file) => {
-                let path = file.path.clone();
                 // Before `saved`: what a tab does after a save is not work.
                 let scope = s.scope();
                 let edited = s.tabs_fp(&scope, true) != job.held;
@@ -433,9 +468,6 @@ impl Shell {
                     s.mark_unsaved();
                 } else {
                     s.mark_clean_soon();
-                }
-                if job.again {
-                    s.save_beside(path);
                 }
             }
             Err(e) => {
@@ -453,7 +485,7 @@ impl Shell {
 
     /// Waits for `save_beside`, also for the save asked for meanwhile.
     pub(super) fn finish_save(&mut self) {
-        while self.save_job.is_some() {
+        while self.save_job.is_some() || self.save_wanted.is_some() {
             self.poll_save(true);
         }
     }

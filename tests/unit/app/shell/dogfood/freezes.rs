@@ -161,6 +161,10 @@ fn paint_freezes() {
     let mut saving = vec![desk.press_save()];
     saving.extend(desk.rest(300));
     tell("Ctrl+S after a stroke", saving);
+    desk.stroke(60);
+    let mut saving = vec![desk.press_save()];
+    saving.extend(desk.rest(300));
+    tell("Ctrl+S right after a stroke", saving);
 }
 
 /// Ctrl+S writes the file beside the window, with the pixels as they were when it was pressed.
@@ -180,7 +184,11 @@ fn ctrl_s_saves_what_was_there_and_says_when_it_could_not() {
     assert!(desk.r.app.save_to(sync.clone()));
     desk.r.app.project_path = Some(file.clone());
     desk.press_save();
-    assert!(desk.r.app.save_job.is_some());
+    let since = Instant::now();
+    while desk.r.app.save_job.is_none() {
+        assert!(since.elapsed() < Duration::from_secs(10), "the save begins");
+        desk.frame(vec![]);
+    }
     // Drawn on, and asked to save again, while it is written.
     desk.stroke(20);
     desk.r.app.finish_save();

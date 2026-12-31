@@ -123,7 +123,7 @@ pub type LaterEntries = Box<dyn FnOnce() -> Vec<(String, Vec<u8>)> + Send + Sync
 /// What the shell and the tabs agree on, so that an autosave never holds up the window.
 #[derive(Default)]
 pub(crate) struct Autosave {
-    /// An autosave comes next: a tab with big things to copy for it copies a part in each frame until then.
+    /// An autosave or a save comes next: a tab with big things to copy for it copies a part in each frame until then.
     pub soon: bool,
     /// Set in a frame by a tab that has more to copy: the autosave waits for another frame.
     pub copying: bool,

@@ -106,7 +106,12 @@ impl Shell {
         self.poll_autosave(false);
         // On Home no module is shown, so there is no baseline, but the open ones may hold unsaved work.
         let settled = self.module.is_none() || self.baseline.is_some() || !self.popped.is_empty();
-        if self.session.is_some() && self.save_job.is_none() && settled && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
+        if self.session.is_some()
+            && self.save_job.is_none()
+            && self.save_wanted.is_none()
+            && settled
+            && self.autosave_at.elapsed() >= AUTOSAVE_EVERY
+        {
             self.autosave_when_ready(ctx);
         }
         // Kiln draws nothing while nobody touches it: without this, what was done last before a pause is never copied.

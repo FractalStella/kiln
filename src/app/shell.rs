@@ -308,6 +308,7 @@ pub struct Shell {
     autosave_at: Instant,
     autosave_job: Option<AutosaveJob>,
     save_job: Option<saving::SaveJob>,
+    save_wanted: Option<saving::SaveWanted>,
     /// When a button or the pen was last down.
     pressed_at: Instant,
     baseline: Option<u64>,
@@ -461,6 +462,7 @@ impl Shell {
             autosave_at: Instant::now(),
             autosave_job: None,
             save_job: None,
+            save_wanted: None,
             pressed_at: Instant::now(),
             baseline: None,
             baseline_frame: 0,
