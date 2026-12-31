@@ -911,3 +911,43 @@ fn lifting_the_pen_leaves_the_stroke_as_it_was() {
         assert!(most <= 2, "{} changed by {most} when the pen lifted", b.name);
     }
 }
+
+/// Temporary measurement (QA-0292): the ring against what the eraser really takes, with the real stroke engine.
+#[test]
+fn ring_against_erased_width() {
+    use crate::gfx::brush::engine::pressure_size_factor;
+    use crate::gfx::brush::kiln;
+    use crate::gfx::brush::seen::ring;
+    let mut table = String::from("\nring and erased widths in px, at quarter/half erased\n");
+    let brushes = kiln::builtins().iter().filter(|b| b.group == "Airbrush" || b.uuid == kiln::DEFAULT);
+    for b in brushes {
+        for size in [30.0, 80.0, 200.0] {
+            for p in [0.15, 0.4, 1.0] {
+                let mut b = b.clone();
+                b.vals.set(key::SIZE, size);
+                let (w, h) = (500_i32, 260_i32);
+                let mut c = BenchCanvas { w, h, px: [0, 0, 0, 255].repeat((w * h) as usize) };
+                let mut s = Stroke::new(&b, (110.0, 130.0), [0; 3], [0; 3], true, false, &Group::new());
+                s.dab(&mut c, (110.0, 130.0), p, None);
+                for x in 1..=70 {
+                    s.move_to(&mut c, (110.0 + x as f32 * 4.0, 130.0), p, None, false);
+                }
+                s.finish(&mut c, None);
+                let wide = |left: u8| (0..h).filter(|&y| c.get(250, y)[3] <= left).count();
+                let most = 255 - (0..h).map(|y| c.get(250, y)[3]).min().unwrap_or(255);
+                let outline = ring(&b);
+                let mean = outline.iter().map(|(x, y)| (x * x + y * y).sqrt()).sum::<f32>() / outline.len() as f32;
+                let full = size * pressure_size_factor(b.vals.dynm(key::SIZE_DYN), p);
+                table += &format!(
+                    "{} size {size} press {p}: ring {:.0} old {:.0} erased {}/{} peak {most}\n",
+                    b.uuid,
+                    full * mean,
+                    full * b.tip_outline().iter().map(|(x, y)| (x * x + y * y).sqrt()).sum::<f32>() / 48.0,
+                    wide(191),
+                    wide(127),
+                );
+            }
+        }
+    }
+    panic!("{table}");
+}
