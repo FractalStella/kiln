@@ -50,6 +50,17 @@ fn one_wire_feeds_all_the_dots_that_picture_went_to() {
 }
 
 #[test]
+fn a_template_keeps_the_settings_its_box_shows() {
+    let (mut l, [blur, blend]) = board();
+    let gone = Shown { node: 99, set: None };
+    l.groups[0].shown = vec![Shown { node: blend, set: Some(1) }, gone, Shown { node: blur, set: None }];
+    let t = Template::of(&l, &l.groups[0]).unwrap();
+    let new = l.put_template(&t, [0, 0], 100);
+    let shown = &l.groups.last().unwrap().shown;
+    assert_eq!(*shown, [Shown { node: new[&blend], set: Some(1) }, Shown { node: new[&blur], set: None }]);
+}
+
+#[test]
 fn undoing_a_second_one_leaves_the_first() {
     let mut l = Links::default();
     l.put_template(&haze(), [0, 0], 200);

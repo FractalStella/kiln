@@ -5,7 +5,7 @@ impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
         if self.board.board_on && !self.board.board_rects.is_empty() {
             self.board.view_set = true;
-            return self.fit_board();
+            return if self.board.inside.is_empty() { self.fit_board() } else { self.fit_inside() };
         }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.view.canvas_rect;
@@ -85,6 +85,19 @@ impl Paint {
     }
     fn flipped(&self, v: egui::Vec2) -> egui::Vec2 {
         if self.view.flip_view { vec2(-v.x, v.y) } else { v }
+    }
+    /// A wheel zooms at the pointer, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
+    pub(super) fn scroll_view(&mut self, ctx: &egui::Context, pointer: Option<Pos2>) {
+        let scroll = crate::ui::touchpad::Scroll::of(ctx);
+        let zd = ctx.input(|i| i.zoom_delta());
+        self.view.pan += scroll.pan;
+        let Some(p) = pointer else { return };
+        if scroll.wheel != 0.0 {
+            self.zoom_at(p, (scroll.wheel * 0.004).exp());
+        }
+        if zd != 1.0 {
+            self.zoom_at(p, zd);
+        }
     }
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
     /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.

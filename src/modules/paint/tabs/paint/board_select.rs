@@ -159,9 +159,8 @@ impl Paint {
         if sel.nodes.set.is_empty() || over.is_some_and(|n| !sel.nodes.set.contains(&n)) {
             return false;
         }
-        for id in std::mem::take(&mut self.board.sel.nodes.set) {
-            self.joined.edit().remove_node(id);
-        }
+        let nodes = std::mem::take(&mut self.board.sel.nodes.set);
+        self.remove_nodes(&nodes);
         if !self.board.sel.canvases.is_empty() {
             self.status = "Canvases stay: Delete only removes nodes".into();
         }
@@ -173,6 +172,9 @@ impl Paint {
         let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
         let new = self.joined.edit().duplicate_nodes(&nodes);
         self.board.sel.clear();
+        if let Some(k) = self.inside_group() {
+            self.join_group(&new.iter().copied().collect(), k, false);
+        }
         self.board.sel.nodes.set.extend(new);
     }
 
@@ -200,7 +202,7 @@ impl Paint {
             if let Some(at) = at {
                 let area = ERect::from_two_pos(band.from, at);
                 let mut held = band.nodes;
-                let touched = |n: &&super::nodes::Node| area.intersects(self.shown_rect(n));
+                let touched = |n: &&super::nodes::Node| self.in_sight(n.id) && area.intersects(self.shown_rect(n));
                 held.extend(self.joined.links.nodes.iter().filter(touched).map(|n| n.id));
                 self.board.sel.nodes.set = held;
                 // A canvas has to be wholly inside, or a box beside a large one would take it along.
@@ -217,13 +219,13 @@ impl Paint {
             }
         }
         let mark = EStroke::new(2.0, theme::ACCENT);
-        let picked = |n: &&super::nodes::Node| self.board.sel.nodes.set.contains(&n.id) && self.collapsed_group(n.id).is_none();
+        let picked = |n: &&super::nodes::Node| self.board.sel.nodes.set.contains(&n.id) && self.stands(n.id);
         for n in self.joined.links.nodes.iter().filter(picked) {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
         let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.things().all(|m| self.board.sel.nodes.set.contains(&m));
         let groups = &self.joined.links.groups;
-        let shown = groups.iter().enumerate().filter(|(k, _)| !crate::ui::nodekit::hidden(groups, *k)).map(|(_, g)| g);
+        let shown = groups.iter().enumerate().filter(|(k, _)| !self.tucked(*k)).map(|(_, g)| g);
         for r in shown.filter(whole).filter_map(|g| self.box_rect(g)) {
             painter.rect_stroke(r.expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }

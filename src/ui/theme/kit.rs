@@ -55,10 +55,12 @@ fn combo_edge(ui: &Ui, button: Id) -> Option<Rect> {
 
 mod chip;
 mod choice;
+mod crumbs;
 pub(super) mod steady;
 mod switch;
 pub use chip::{chip, chip_at, chip_removable, chip_size};
 pub use choice::{Tile, even_widths, segmented, segmented_even, segmented_icons, segmented_rows, segmented_str, side_row, tiles};
+pub use crumbs::crumbs;
 pub use switch::{Mark, switch, tick};
 
 /// The one arrow of everything that opens a list below it: drop-downs, menu buttons, and any button whose label

@@ -51,7 +51,13 @@ impl Paint {
         }
         let mut copied = false;
         let mut pasted = false;
+        let inside = !self.board.inside.is_empty();
         for e in &events {
+            // In a group the canvas is out of sight, and only Undo and Redo are left of its keys.
+            let undoes = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Z | egui::Key::Y, pressed: true, modifiers, .. } if modifiers.command);
+            if inside && !undoes(e) {
+                continue;
+            }
             match e {
                 // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070);
                 // Forward redoes. Only over the canvas, as elsewhere they belong to what is under the pointer.
@@ -201,19 +207,7 @@ impl Paint {
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         // Also over what the board has on it (nodes, name tabs), which take the clicks.
         if resp.contains_pointer() {
-            // A wheel zooms, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
-            let scroll = crate::ui::touchpad::Scroll::of(&ctx);
-            let zd = ctx.input(|i| i.zoom_delta());
-            self.view.pan += scroll.pan;
-            let hp = pointer.pos;
-            if let Some(p) = hp {
-                if scroll.wheel != 0.0 {
-                    self.zoom_at(p, (scroll.wheel * 0.004).exp());
-                }
-                if zd != 1.0 {
-                    self.zoom_at(p, zd);
-                }
-            }
+            self.scroll_view(&ctx, pointer.pos);
         }
         self.back_undoes = resp.hovered() && self.dialog.is_none();
         crate::modules::set_back_is_undo(&ctx, self.back_undoes);

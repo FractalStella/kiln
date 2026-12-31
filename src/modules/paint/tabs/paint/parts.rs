@@ -25,6 +25,8 @@ pub(super) struct Board {
     /// The view has been set once on the board, so opening another canvas does not move it.
     pub(super) view_set: bool,
     pub(super) sel: super::board_select::Picked,
+    /// The groups gone into, the outermost first (inside.rs).
+    pub(super) inside: Vec<super::inside::Level>,
 }
 
 /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).

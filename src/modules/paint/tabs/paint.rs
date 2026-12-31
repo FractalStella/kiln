@@ -58,6 +58,7 @@ mod history_panel;
 mod import_menu;
 mod indexed_ui;
 mod input;
+mod inside;
 mod layer_panel;
 mod letters;
 mod links_ui;
@@ -709,6 +710,10 @@ impl Tab for Paint {
             .show(ui, |ui| {
                 let tags = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map(|t| t.tags);
                 self.view.dpi = tags.unwrap_or_default().dpi;
+                if self.is_inside(doc.is_some()) {
+                    self.inside_ui(ui, cx, &mut doc);
+                    return None;
+                }
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -910,6 +915,7 @@ impl Tab for Paint {
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
             self.joined.load(s.links);
+            self.board.inside.clear();
             self.canvases.refs_shown = s.refs_shown;
             self.rules.guides = s.guides;
             self.rules.aid_check.forget();

@@ -279,6 +279,11 @@ pub(super) fn view_only(id: &str) -> bool {
         )
 }
 
+/// Whether it works on the open canvas's pixels or selection, not on whole layers.
+fn on_pixels(id: &str) -> bool {
+    [SELECT_ALL, DESELECT, ERASE, FILL, TRANSFORM].iter().any(|a| a.id == id)
+}
+
 impl Paint {
     /// Runs the actions the shell or the palette handed over since the last frame. `doc` is the open canvas; actions
     /// on a canvas wait for one. A window over the canvas (New canvas, Import...) has the keys, so they are dropped then.
@@ -313,7 +318,12 @@ impl Paint {
             if id == ERASE.id
                 && let Some(node) = over_node
             {
-                self.joined.edit().remove_node(node);
+                self.remove_nodes(&[node].into());
+                continue;
+            }
+            // In a group the canvas is out of sight.
+            if !self.board.inside.is_empty() && on_pixels(id) {
+                self.status = "Go back to the artboards first: this works on the canvas".into();
                 continue;
             }
             // With words or a panel picked on the canvas the key takes those away.

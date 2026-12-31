@@ -27,11 +27,10 @@ impl Paint {
             }
         };
         // Asked before the template's own frame is there to take it.
-        let round = place.and_then(|_| self.drop_target(at)).map(|t| t.0);
+        let round = self.group_for(place.map(|_| at));
         let new = self.add_template(&template, held, place);
-        let mut groups = self.joined.links.groups.clone();
-        if round.is_some() && nodekit::drop_into(&mut groups, &new, round, true) {
-            self.joined.edit().groups = groups;
+        if let Some(k) = round {
+            self.join_group(&new, k, true);
         }
     }
 

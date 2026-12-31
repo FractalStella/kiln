@@ -480,7 +480,7 @@ impl Paint {
         if !down {
             self.let_go_of_held(ui.ctx().input(|i| crate::ui::pointer::at_or_released(&i.pointer)));
         }
-        self.groups_ui(ui);
+        self.groups_ui(ui, cx);
         self.nodes_ui(ui, cx);
         self.picked_ui(ui);
         self.links_ui(ui, cx);

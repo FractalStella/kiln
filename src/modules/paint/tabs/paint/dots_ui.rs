@@ -30,6 +30,12 @@ pub(super) const GONE: &str = "Missing layer";
 /// The same where the only name is Picture.
 const PICTURE_OUT: f32 = 64.0;
 const NAME_PAD: f32 = 10.0;
+/// How far the dots of what is outside a group stand from its nodes, the least between two, and the room of a name.
+const PORT_OUT: f32 = 72.0;
+const PORT_ROW: f32 = 26.0;
+const PORT_ROOM: f32 = 160.0;
+/// The room at each side of a group's nodes that its ports take.
+pub(super) const PORT_SIDE: f32 = PORT_OUT + PORT_ROOM;
 /// Canvases shorter than this on screen have no dots: they would cover them.
 const DOTS_FROM: f32 = 48.0;
 /// Canvases narrower than this on screen name their dots only when they are the one drawn on.
@@ -106,6 +112,8 @@ pub(super) struct Placed {
     /// The room its name has, 0 without one, and the size of its words.
     room: f32,
     words: f32,
+    /// It is of something outside the group one is in, and stands at the edge of what is inside.
+    port: bool,
 }
 
 impl std::ops::Deref for Placed {
@@ -123,14 +131,17 @@ impl Paint {
         for (id, r) in &self.board.board_rects {
             self.place_canvas_dots(*id, *r, &papers, &mut dots);
         }
-        for node in self.joined.links.nodes.iter().filter(|n| self.collapsed_group(n.id).is_none()) {
+        for node in self.joined.links.nodes.iter().filter(|n| self.stands(n.id)) {
             self.place_node_dots(node, &mut dots);
         }
         let groups = &self.joined.links.groups;
         for (k, g) in groups.iter().enumerate().filter(|(_, g)| g.collapsed) {
-            if !crate::ui::nodekit::hidden(groups, k) {
+            if !self.tucked(k) {
                 self.place_box_dots(g, &mut dots);
             }
+        }
+        if !self.board.inside.is_empty() {
+            self.place_ports(&mut dots);
         }
         self.joined.dots = dots;
     }
@@ -151,7 +162,7 @@ impl Paint {
             let carries = wire.and_then(|w| self.joined.links.carries(&w)).unwrap_or(carries);
             let spot = Spot { wire, adds: dot == Dot::NEW_LAYER, ..Spot::new(End::Canvas(id), way, dot, carries) };
             let at = head.point(if right { wide + out } else { -out }, y);
-            dots.push(Placed { spot, at, out: if right { along } else { -along }, room, words: text::SMALL });
+            dots.push(Placed { spot, at, out: if right { along } else { -along }, room, words: text::SMALL, port: false });
         };
         // Which page is next stands beside the name; booklets read from right to left go left.
         for way in [Way::In, Way::Out] {
@@ -309,7 +320,14 @@ impl Paint {
                 // Beside its control, which has its name.
                 let right = self.view.flip_view;
                 let at = pos2(if right { r.right() } else { r.left() }, r.top() + self.setting_middle(node, n) * k);
-                dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room: 0.0, words: text::SMALL * k });
+                dots.push(Placed {
+                    spot,
+                    at,
+                    out: vec2(if right { 1.0 } else { -1.0 }, 0.0),
+                    room: 0.0,
+                    words: text::SMALL * k,
+                    port: false,
+                });
                 continue;
             }
             let n: &mut usize = &mut rows[usize::from(spot.way.goes_out())];
@@ -323,7 +341,7 @@ impl Paint {
             *n += usize::from(!spot.inside);
             // A colour has its swatch in place of words.
             let room = if ink || (list && spot.way.goes_out()) { 0.0 } else { room };
-            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
+            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k, port: false });
         }
     }
 
@@ -339,7 +357,36 @@ impl Paint {
             let at = pos2(if right { r.right() } else { r.left() }, first + *n as f32 * row);
             *n += 1;
             let room = r.width() * 0.5 - NAME_PAD;
-            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k });
+            dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k, port: false });
+        }
+    }
+
+    /// The other ends of the wires that go into the group one is in or out of it: what comes in at the left of its nodes,
+    /// what goes out at the right, each beside the dot it is joined to.
+    fn place_ports(&self, dots: &mut Vec<Placed>) {
+        let Some(all) = self.inside_bounds() else { return };
+        let inner = |end: End| matches!(end, End::Node(id) if self.in_sight(id));
+        for goes_out in [true, false] {
+            let mut ports: Vec<Placed> = vec![];
+            for a in self.joined.links.arrows.iter().filter(|a| (inner(a.to), inner(a.from)) == (goes_out, !goes_out)) {
+                let Some(carries) = self.joined.links.carries(a) else { continue };
+                let (spot, joined) = if goes_out {
+                    (Spot::new(a.from, a.leaves(), a.out, carries), dots.iter().find(|d| d.wire == Some(*a)))
+                } else {
+                    let from = dots.iter().find(|d| d.end == a.from && d.way == a.leaves() && d.dot == a.out);
+                    (Spot { wire: Some(*a), ..Spot::new(a.to, Way::In, a.into, carries) }, from)
+                };
+                let Some(joined) = joined.filter(|_| ports.iter().all(|p| p.spot != spot)) else { continue };
+                let right = goes_out == self.view.flip_view;
+                let x = if right { all.right() + PORT_OUT } else { all.left() - PORT_OUT };
+                let out = vec2(if right { -1.0 } else { 1.0 }, 0.0);
+                ports.push(Placed { spot, at: pos2(x, joined.at.y), out, room: PORT_ROOM, words: text::SMALL, port: true });
+            }
+            ports.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
+            for n in 1..ports.len() {
+                ports[n].at.y = ports[n].at.y.max(ports[n - 1].at.y + PORT_ROW);
+            }
+            dots.extend(ports);
         }
     }
 
@@ -371,6 +418,15 @@ impl Paint {
     pub(super) fn wires_strength(&self, ctx: &egui::Context) -> f32 {
         let drawing = ctx.animate_bool_with_time(egui::Id::unique("paint_board_fade"), self.drag.is_some(), FADE_TIME);
         1.0 + (FADED - 1.0) * drawing
+    }
+
+    /// What a dot on screen is called: a port by what is outside.
+    pub(super) fn placed_name(&self, dot: &Placed, cx: &TabCtx) -> String {
+        match (dot.port, dot.way.goes_out()) {
+            (false, _) => self.dot_name(dot, cx),
+            (true, true) => self.output_name(dot.end, dot.dot, cx),
+            (true, false) => self.end_name(dot.end, cx),
+        }
     }
 
     /// A dot's name: what comes in through it, or what it is for.
@@ -472,6 +528,14 @@ impl Paint {
             painter.add(egui::Shape::convex_polygon(corners, fill, edge));
         }
         if name.is_empty() || dot.room <= NAME_PAD {
+            return;
+        }
+        if dot.port {
+            let font = egui::FontId::new(dot.words, theme::medium());
+            let said = theme::elide(painter, name, &font, dot.room - NAME_PAD, false);
+            let size = theme::kit::chip_size(painter, &said);
+            let left = if dot.out.x > 0.0 { dot.at.x - NAME_PAD - size.x } else { dot.at.x + NAME_PAD };
+            theme::kit::chip_at(painter, pos2(left, dot.at.y - size.y * 0.5), &said, theme::TEXT);
             return;
         }
         let ink = if dot.adds { theme::TEXT_MUTED } else { theme::TEXT };

@@ -45,35 +45,21 @@ impl Paint {
         if self.form_height(node) == 0.0 {
             return None;
         }
-        let ctx = ui.ctx().clone();
-        let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", node.id)));
-        let on_screen = TSTransform::new(at.to_vec2(), k);
-        ctx.set_transform_layer(layer, on_screen);
-        ctx.set_sublayer(ui.layer_id(), layer);
-        let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W, FORM_ROOM));
-        let form = egui::UiBuilder::new().id_salt(("paint_node_form", node.id)).layer_id(layer).max_rect(room);
-        let mut form = ui.new_child(form.layout(egui::Layout::top_down(egui::Align::Min)));
-        form.set_clip_rect(on_screen.inverse() * free);
-        form.spacing_mut().item_spacing.y = theme::size::GAP_M;
-        form.spacing_mut().combo_width = FORM_W;
         let mut to = node.clone();
-        self.adjust_rows(&mut form, &mut to);
-        self.setting_rows(&mut form, cx, &mut to);
-        if matches!(node.kind, Kind::File | Kind::Booklet) {
-            self.export_button(&mut form, cx, node.id);
-        }
+        let open = super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)));
+        let named = format!("Settings of this {} node", node.label().to_lowercase());
+        let cover = self.board_form(ui, node.id, (at, k, free), (!open).then_some(&named), |this, form| {
+            if to.adjust.is_some() {
+                this.with_pin(form, node.id, None, |this, ui| this.adjust_rows(ui, &mut to));
+            }
+            this.setting_rows(form, cx, &mut to);
+            if matches!(node.kind, Kind::File | Kind::Booklet) {
+                this.export_button(form, cx, node.id);
+            }
+        });
         if node.kind == Kind::Palette && to.ticked(KEEPS) != node.ticked(KEEPS) {
             let now = self.joined.nodes.colours(node.id);
             to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
-        }
-        let height = form.min_rect().height();
-        let cover = (!super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)))).then(|| {
-            let id = egui::Id::unique(("paint_board_node_cover", node.id));
-            let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
-            theme::kit::name(&mut form, cover, &format!("Settings of this {} node", node.label().to_lowercase()))
-        });
-        if self.joined.forms.insert(node.id, height) != Some(height) {
-            ctx.request_repaint();
         }
         if to != *node
             && let Some(n) = self.joined.edit().node_mut(node.id)
@@ -83,8 +69,42 @@ impl Paint {
         cover
     }
 
+    /// Controls on the board that grow with the zoom, `add`ed from `at` on screen with `k` points to a unit, where `free`
+    /// is not covered. How high they were is kept under `key`. With a name for it a cover over them takes the pointer.
+    pub(super) fn board_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: u32,
+        (at, k, free): (Pos2, f32, ERect),
+        cover: Option<&str>,
+        add: impl FnOnce(&mut Self, &mut egui::Ui),
+    ) -> Option<egui::Response> {
+        let ctx = ui.ctx().clone();
+        let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", key)));
+        let on_screen = TSTransform::new(at.to_vec2(), k);
+        ctx.set_transform_layer(layer, on_screen);
+        ctx.set_sublayer(ui.layer_id(), layer);
+        let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W, FORM_ROOM));
+        let form = egui::UiBuilder::new().id_salt(("paint_node_form", key)).layer_id(layer).max_rect(room);
+        let mut form = ui.new_child(form.layout(egui::Layout::top_down(egui::Align::Min)));
+        form.set_clip_rect(on_screen.inverse() * free);
+        form.spacing_mut().item_spacing.y = theme::size::GAP_M;
+        form.spacing_mut().combo_width = FORM_W;
+        add(self, &mut form);
+        let height = form.min_rect().height();
+        let cover = cover.map(|named| {
+            let id = egui::Id::unique(("paint_board_node_cover", key));
+            let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
+            theme::kit::name(&mut form, cover, named)
+        });
+        if self.joined.forms.insert(key, height) != Some(height) {
+            ctx.request_repaint();
+        }
+        cover
+    }
+
     /// Which filter or correction it is, and that one's settings.
-    fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node) {
+    pub(super) fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node) {
         let Some(a) = &mut node.adjust else { return };
         let was = a.kind;
         let shown = menu::drop_down(ui, was.name(), |ui| {
@@ -121,26 +141,31 @@ impl Paint {
         a.params.show_as(&kept);
     }
 
-    /// The settings of its kind. One that a wire sets shows what it is set to and takes no change; its own value stays for
-    /// when the wire is cut.
+    /// The settings of its kind.
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {
         for (n, set) in node.kind.spec().sets.iter().enumerate() {
             let top = ui.min_rect().bottom();
-            match self.wire_sets(cx, node.id, n, set) {
-                None => self.setting_row(ui, cx, node, (n, set)),
-                Some(to) => {
-                    let mut shown = node.clone();
-                    if let Some(to) = to {
-                        shown.set(n, to);
-                    }
-                    let why = "A wire sets this: right-click its dot to cut it";
-                    theme::enabled_group(ui, false, why, |ui| self.setting_row(ui, cx, &mut shown, (n, set)));
-                }
-            }
+            self.with_pin(ui, node.id, Some(n as u8), |this, ui| this.wired_row(ui, cx, node, (n, set)));
             let gap = if n == 0 { 0.0 } else { ui.spacing().item_spacing.y };
             let middle = (top + gap + ui.min_rect().bottom()) * 0.5;
             if self.joined.rows.insert((node.id, n), middle) != Some(middle) {
                 ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// A setting of a node. One that a wire sets shows what it is set to and takes no change; its own value stays for when
+    /// the wire is cut.
+    pub(super) fn wired_row(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node, (n, set): (usize, &Set)) {
+        match self.wire_sets(cx, node.id, n, set) {
+            None => self.setting_row(ui, cx, node, (n, set)),
+            Some(to) => {
+                let mut shown = node.clone();
+                if let Some(to) = to {
+                    shown.set(n, to);
+                }
+                let why = "A wire sets this: right-click its dot to cut it";
+                theme::enabled_group(ui, false, why, |ui| self.setting_row(ui, cx, &mut shown, (n, set)));
             }
         }
     }
@@ -170,7 +195,8 @@ impl Paint {
                 };
                 // The title of a Number node says it already.
                 if node.label() == name {
-                    field(ui, FORM_W);
+                    let wide = ui.available_width();
+                    field(ui, wide);
                 } else {
                     theme::kit::prop_row(ui, name, HELP, |ui| {
                         let wide = ui.spacing().slider_width;
