@@ -400,6 +400,7 @@ impl Doc {
                             if out.len() > start {
                                 let (color, geo) = (out[start].color, out[start].geo);
                                 let mk = |grp, opacity, blend| DrawLayer {
+                                    smooth: false,
                                     correct: None,
                                     shade: [0.0; 4],
                                     grp,
@@ -427,6 +428,7 @@ impl Doc {
                         if d.fx.is_effect(id) {
                             if let Some(p) = d.fx.effect_pass(id, anim, t).filter(|_| fx || anim.is_none()) {
                                 out.push(DrawLayer {
+                                    smooth: false,
                                     correct: None,
                                     shade: [0.0; 4],
                                     grp: 0,
@@ -463,6 +465,7 @@ impl Doc {
                             }
                         }
                         out.push(DrawLayer {
+                            smooth: false,
                             correct: None,
                             shade: l.mesh.shade.uniform(),
                             grp: 0,

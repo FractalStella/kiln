@@ -18,6 +18,9 @@ pub(in super::super) enum Backdrop {
 // not a role: picture
 const GROUNDS: [egui::Color32; 3] = [egui::Color32::from_gray(255), egui::Color32::from_gray(128), egui::Color32::from_gray(0)];
 
+/// The most of the window's height that the list of layers takes.
+const LIST_PART: f32 = 0.4;
+
 /// The window while it is open.
 pub(in super::super) struct Form {
     doc: u32,
@@ -109,7 +112,7 @@ impl Paint {
         ui.separator();
         let ctx = ui.ctx().clone();
         let count = form.rows.len();
-        egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.4).show(ui, |ui| {
+        crate::theme::scroll_list(ui, "paint_rename_layers", ctx.content_rect().height() * LIST_PART, |ui| {
             for (i, (uid, old, typed)) in form.rows.iter_mut().enumerate() {
                 let Some(k) = d.stack.list.iter().position(|l| l.uid == *uid) else { continue };
                 ui.horizontal(|ui| {

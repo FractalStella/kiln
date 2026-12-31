@@ -203,6 +203,7 @@ fn a_fill_layer_is_dragged_without_a_step() {
     p.add_fill(Fill::solid([1, 2, 3, 255]), [None; 3]);
     p.stack.edit_mask(&mut p.live, false);
     p.end_stroke();
+    p.stack.track(true);
     let (at, was) = (p.at(), Fill::solid([1, 2, 3, 255]));
     for v in [50, 60] {
         p.stack.show_fill(&mut p.live, Fill::solid([v; 4]));

@@ -98,7 +98,7 @@ impl Paint {
             let Some(d) = doc.as_ref() else { return };
             // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
             let linear = cx.shared.texture(d.id).is_some_and(|t| t.tags.linear);
-            let frames = d.stack.frames().len();
+            let pictures = d.stack.playing().len();
             // The files of the artboard have the names their nodes say.
             let named = !matches!(picked, Out::Board(_));
             let mut of_node = match picked {
@@ -112,7 +112,7 @@ impl Paint {
             // Why each timelapse file cannot be saved, when it cannot.
             let why = FORMATS.map(|f| {
                 if recorded < MIN_FRAMES {
-                    Some("Nothing recorded on this canvas yet: start it in the Timelapse panel, then paint".to_string())
+                    Some("Nothing recorded on this canvas yet: start it in Canvas settings, then paint".to_string())
                 } else {
                     (!animenc::video_available(f))
                         .then(|| format!("{} needs ffmpeg with its encoder. {}", f.label(), crate::ffmpeg::install_hint()))
@@ -123,11 +123,11 @@ impl Paint {
                 .map(|f| {
                     Format::new(Out::File(f), f.label(), f.tip())
                         .group("This canvas")
-                        .off_when(f.has_frames() && frames < 2, "This canvas has one frame: add more first")
+                        .off_when(f.has_frames() && pictures == 0, "This canvas does not move: add a frame, or paint with a wiggly brush")
                 })
                 .into();
             for ((f, name), why) in FORMATS.into_iter().zip(&names).zip(&why) {
-                let about = "The painting being made, as recorded in the Timelapse panel";
+                let about = "The painting being made, as recorded in Canvas settings";
                 let row = Format::new(Out::Timelapse(f), name, about).group("Timelapse");
                 list.push(row.off_when(why.is_some(), why.as_deref().unwrap_or_default()));
             }
@@ -200,7 +200,7 @@ impl Paint {
             if fmt.has_quality() {
                 quality_row(ui, &mut quality);
             }
-            let across = if fmt == ExportFmt::Sheet { frames as i32 } else { 1 };
+            let across = if fmt == ExportFmt::Sheet { pictures as i32 } else { 1 };
             let longest = (d.buf.w * across).max(d.buf.h);
             // A canvas grown since the last export may no longer fit the size kept from it.
             if longest * times as i32 > MAX_SIDE {
@@ -283,7 +283,7 @@ impl Paint {
         let mut names = std::collections::HashSet::new();
         let mut out = vec![];
         for id in self.canvases.open.clone() {
-            // An animation not looked at since the file opened: its frames are only in the saved layers.
+            // An animation not looked at since the file opened: its pictures are only in the saved layers.
             if !self.canvases.docs.contains_key(&id)
                 && self.canvases.kept.get(&id).is_some_and(|kept| layers::moves(&kept.0))
                 && let Some(d) = self.load_doc(cx, id)

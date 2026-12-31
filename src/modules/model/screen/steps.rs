@@ -262,8 +262,7 @@ impl Modelling {
             settings(ui, doc, o.id, &mut step.what);
         });
         let rect = row.header_response.rect;
-        let right = egui::Rect::from_min_max(egui::pos2(rect.right() - buttons, rect.top()), rect.max);
-        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        let mut side = kit::heading_end(ui, rect, buttons);
         side.spacing_mut().item_spacing.x = 0.0;
         let area = egui::vec2(size::ICON_BUTTON, rect.height());
         let (at, grip) = kit::hand_drawn(&mut side, area, egui::Sense::drag(), "Drag to change the order");

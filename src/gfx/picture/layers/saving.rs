@@ -16,9 +16,12 @@ pub fn png_of(b: &PixBuf) -> Result<Vec<u8>, String> {
 pub fn picture_mark(px: &[u8]) -> u64 {
     crate::auto_export::hash(px)
 }
-/// Whether the saved layers make an animation: more than one of them is a frame.
+/// Whether the saved layers make an animation: more than one of them is a frame, or one shakes.
 pub fn moves(meta: &serde_json::Value) -> bool {
-    meta["layers"].as_array().is_some_and(|l| l.iter().filter(|l| !l["frame"].is_null()).count() > 1)
+    let on = |v: &serde_json::Value| v.as_bool() == Some(true);
+    meta["layers"].as_array().is_some_and(|l| {
+        l.iter().filter(|l| !l["frame"].is_null()).count() > 1 || l.iter().any(|l| on(&l["shown"]) && on(&l["fx"]["wiggle"]["on"]))
+    })
 }
 /// Puts the mark of the flat picture saved with these layers in their record.
 pub fn put_mark(meta: &mut serde_json::Value, mark: u64) {

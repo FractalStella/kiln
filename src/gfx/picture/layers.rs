@@ -17,12 +17,14 @@ mod kind;
 mod linked;
 mod mask;
 mod merging;
+mod panel_folders;
 mod picks;
 mod rulers;
 mod saving;
 mod settings;
 mod text_layer;
 mod undo;
+mod wiggle;
 pub use super::slots::Slots;
 pub use alone::Row;
 pub use aside::Aside;
@@ -47,6 +49,7 @@ use settings::Meta;
 pub use text_layer::{TextLayer, default_size as text_default_size, image as text_image};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
+pub use wiggle::{PICTURE_MS as WIGGLE_MS, PICTURES as WIGGLE_PICTURES, Wiggle};
 
 /// Layer blend modes. The first seven were saved before the rest; new ones go at the end so old saves keep their modes.
 pub const MODES: [&str; 25] = [
@@ -143,6 +146,10 @@ pub struct Layer {
     unread: Option<Vec<u8>>,
     /// With the number of the mask it is.
     mask_unread: Option<(u32, Vec<u8>)>,
+    /// A folder that belongs to a comic panel (QA-0303): the panel's number, 0 for none. Its mask is the panel's
+    /// shape, made again when the panel changes (panel_folders.rs); `panel_made` is what it was made from.
+    pub panel: u32,
+    panel_made: Option<panel_folders::Made>,
     /// Outline, drop shadow and glow (QA-0204), drawn under the layer from its shape; they stay editable.
     pub effects: Effects,
 }
@@ -197,6 +204,8 @@ impl Layer {
             mask_last: 0,
             unread: None,
             mask_unread: None,
+            panel: 0,
+            panel_made: None,
             effects: Effects::default(),
         }
     }
@@ -220,6 +229,7 @@ impl Layer {
             && !self.guide
             && !self.masked()
             && !self.effects.any()
+            && !self.effects.wiggle.on
     }
     /// Nothing a flat picture loses: the default name, no settings, no locks.
     fn keeps_nothing(&self) -> bool {
@@ -252,6 +262,8 @@ pub struct Stack {
     pub active: usize,
     /// The frame shown last (a uid), for a current layer that is in none.
     frame: u32,
+    /// Which copy of the wiggly layers shows now, below `WIGGLE_PICTURES` (`wiggle.rs`).
+    pub picture: u8,
     next: u32,
     /// The undo order, each step with the Unix second it was done (the History panel says how long ago).
     history: Vec<(Step, i64)>,
@@ -350,6 +362,7 @@ impl Default for Stack {
             list: vec![Layer::plain(FIRST, "Layer 1")],
             active: 0,
             frame: 0,
+            picture: 0,
             next: FIRST,
             history: vec![],
             undone: vec![],
@@ -766,16 +779,23 @@ impl Stack {
             self.move_block(live, self.active, past, if up { Place::Above } else { Place::Below });
         }
     }
-    /// Keeps the undo memory of the whole canvas (`live`, every layer and mask, layers kept for bringing back) within
-    /// `CANVAS_UNDO_BUDGET`.
-    pub fn fit_undo(&mut self, live: &mut PixBuf) {
+    /// Every buffer of the canvas that has undo steps: `live`, every layer and mask, layers kept for bringing back.
+    pub fn undo_bufs<'a>(&'a mut self, live: &'a mut PixBuf) -> Vec<&'a mut PixBuf> {
         let mut bufs: Vec<&mut PixBuf> = vec![live];
         let kept = self.removed.iter_mut().flatten().flat_map(|(_, ls)| ls.iter_mut());
         for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {
             bufs.extend(l.buf.as_mut());
             bufs.extend(l.masks.iter_mut().map(|(_, b)| b));
         }
-        super::buf::fit_undo(&mut bufs, super::buf::CANVAS_UNDO_BUDGET);
+        bufs
+    }
+    /// Keeps the undo memory of the whole canvas within `budget`, at most `CANVAS_UNDO_BUDGET`.
+    pub fn fit_undo(&mut self, live: &mut PixBuf, budget: usize) {
+        super::buf::fit_undo(&mut self.undo_bufs(live), budget.min(super::buf::CANVAS_UNDO_BUDGET));
+    }
+    /// The undo memory of the whole canvas.
+    pub fn undo_bytes(&mut self, live: &mut PixBuf) -> usize {
+        self.undo_bufs(live).iter().map(|b| b.undo_bytes()).sum()
     }
     /// Mixes the canvas's colours in `to` from now on, as one undo step.
     pub fn set_blend(&mut self, live: &mut PixBuf, to: BlendSpace) {
@@ -819,7 +839,12 @@ impl Stack {
             let (uid, mask) = match step {
                 Step::Layers(c) => {
                     self.step_layers(live, &c, back);
+                    let more = back && c.joined;
                     self.done(Step::Layers(c), at, back);
+                    // The step it goes with is undone in the same go.
+                    if more {
+                        continue;
+                    }
                     return true;
                 }
                 Step::Canvas(mut c) => {
@@ -894,6 +919,10 @@ impl Stack {
                 self.done(step, at, false);
             }
             self.resync();
+            // A redo goes on with the step joined to this one.
+            if !back && self.undone.last().is_some_and(|(s, _)| s.joined()) {
+                continue;
+            }
             return true;
         }
     }
@@ -931,7 +960,9 @@ impl Stack {
             let (glyph, text) = s.label(&self.list);
             StepRow { glyph, text, at: *at }
         };
-        (self.history.iter().map(row).collect(), self.undone.iter().rev().map(row).collect())
+        // A joined step has no row of its own.
+        let own = |s: &&(Step, i64)| !s.0.joined();
+        (self.history.iter().filter(own).map(row).collect(), self.undone.iter().rev().filter(own).map(row).collect())
     }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool {
         let done = self.step(live, true);

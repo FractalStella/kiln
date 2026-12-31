@@ -1,16 +1,19 @@
 //! The canvas view: fitting, zooming, panning and rotating, and the maps between screen and texel positions.
 use super::*;
 
+/// How far the view zooms out and in: screen points for one pixel of the canvas.
+pub(super) const ZOOMS: [f32; 2] = [0.02, 128.0];
+
 impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
         if self.board.board_on && !self.board.board_rects.is_empty() {
             self.board.view_set = true;
-            return self.fit_board();
+            return if self.board.inside.is_empty() { self.fit_board() } else { self.fit_inside(false) };
         }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.view.canvas_rect;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
+        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(ZOOMS[0]);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.view.pan = vec2((r.width() - w * self.view.zoom) / 2.0, (r.height() - h * self.view.zoom) / 2.0);
         self.view.fit_state = Some((self.view.pan, self.view.zoom));
@@ -86,10 +89,23 @@ impl Paint {
     fn flipped(&self, v: egui::Vec2) -> egui::Vec2 {
         if self.view.flip_view { vec2(-v.x, v.y) } else { v }
     }
+    /// A wheel zooms at the pointer, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
+    pub(super) fn scroll_view(&mut self, ctx: &egui::Context, pointer: Option<Pos2>) {
+        let scroll = crate::ui::touchpad::Scroll::of(ctx);
+        let zd = ctx.input(|i| i.zoom_delta());
+        self.view.pan += scroll.pan;
+        let Some(p) = pointer else { return };
+        if scroll.wheel != 0.0 {
+            self.zoom_at(p, (scroll.wheel * 0.004).exp());
+        }
+        if zd != 1.0 {
+            self.zoom_at(p, zd);
+        }
+    }
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
     /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.
     pub(super) fn zoom_at(&mut self, p: Pos2, f: f32) {
-        let nz = (self.view.zoom * f).clamp(0.02, 128.0);
+        let nz = (self.view.zoom * f).clamp(ZOOMS[0], ZOOMS[1]);
         let o = self.view.canvas_rect.min + self.view.pan + self.board_offset();
         let t = (self.turn(p - o - self.half_page(), -self.view.rot) + self.half_page()) / self.view.zoom;
         self.view.zoom = nz;

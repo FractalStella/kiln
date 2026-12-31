@@ -468,22 +468,30 @@ pub fn pick(ui: &mut Ui, icon: &str, text: &str, selected: bool, tip: &str, add:
 pub fn field(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui)) -> Response {
     let width = ui.available_width().max(60.0);
     let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY));
-    under_wide(ui, button.fill(crate::theme::BAR).corner_radius(2.0), width, add)
+    under_wide(ui, button.fill(crate::theme::BAR).corner_radius(2.0), width, None, add)
 }
 
 /// `field` in the value column of a property row, for a value with a mark of its own before its name (a colour, a
 /// person, an icon): `(mark, name)`. It looks like the drop-downs around it.
 pub fn drop_down<'a>(ui: &mut Ui, value: impl egui::IntoAtoms<'a>, add: impl FnOnce(&mut Ui)) -> Response {
     let width = ui.spacing().combo_width;
-    under_wide(ui, crate::theme::kit::Button::new(value), width, add)
+    under_wide(ui, crate::theme::kit::Button::new(value), width, None, add)
+}
+
+/// `drop_down` in a bar, `width` wide. The list is open under `id`, so picking in it something the button then shows does
+/// not close it.
+pub fn drop_down_in_bar<'a>(ui: &mut Ui, id: Id, value: impl egui::IntoAtoms<'a>, width: f32, add: impl FnOnce(&mut Ui)) -> Response {
+    under_wide(ui, crate::theme::kit::Button::new(value), width, Some(id), add)
 }
 
 /// A button `width` wide with the arrow of a list, and the menu under it at least as wide.
-fn under_wide(ui: &mut Ui, button: crate::theme::kit::Button<'_>, width: f32, add: impl FnOnce(&mut Ui)) -> Response {
+fn under_wide(ui: &mut Ui, button: crate::theme::kit::Button<'_>, width: f32, id: Option<Id>, add: impl FnOnce(&mut Ui)) -> Response {
     let button = button.right_text(crate::theme::kit::arrow()).min_size(vec2(width, size::CONTROL)).truncate();
     // A long value is cut at `width` too: it would push what stands after it out of the row.
     let button = crate::theme::at_most(ui, width, |ui| ui.add(button));
-    of(&button).stays_open().show(|ui| {
+    let menu = of(&button).stays_open();
+    let menu = if let Some(id) = id { menu.id(id) } else { menu };
+    menu.show(|ui| {
         ui.set_min_width(width);
         add(ui)
     });

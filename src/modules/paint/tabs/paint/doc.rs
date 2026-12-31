@@ -148,7 +148,7 @@ impl Doc {
     pub(super) fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
         self.end_peek();
         self.stack.same_size(self.buf.w, self.buf.h);
-        self.stack.fit_undo(&mut self.buf);
+        self.stack.fit_undo(&mut self.buf, buf::CANVAS_UNDO_BUDGET);
         self.shown_at = Some(Instant::now());
         if !on_gpu || self.stack.simple() {
             self.layers_gpu = None;

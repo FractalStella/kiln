@@ -17,6 +17,24 @@ impl Paint {
         }
     }
 
+    /// A wiggly brush (its Wiggle setting) paints on a layer that shakes: one is made when the current layer does not.
+    fn wiggle_begin(&mut self, doc: &mut Doc) {
+        if self.tool == Tool::Eraser || !self.is_soft(self.tool) || !self.lays_colour() || doc.stack.editing_mask() {
+            return;
+        }
+        let vals = &self.kit.brush_for(self.tool).vals;
+        let (amount, size) = (vals.num(key::WIGGLE).round() as u32, vals.num(key::WIGGLE_SIZE).round() as u32);
+        if amount == 0 {
+            return;
+        }
+        if doc.stack.wiggle_layer(&mut doc.buf, layers::Wiggle { on: true, amount, size }) {
+            let name = &doc.stack.list[doc.stack.active].name;
+            self.note(match self.wiggle_still(doc) {
+                Some(why) => format!("{name} is a wiggly layer. {why}"),
+                None => format!("Everything on {name} wiggles"),
+            });
+        }
+    }
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         if !self.adjust_yield(doc) {
             return;
@@ -93,6 +111,8 @@ impl Paint {
             self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
             return;
         }
+        // After every refusal, so a press that paints nothing makes no layer.
+        self.wiggle_begin(doc);
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         // A polygon being clicked out keeps the mode and the selection its first corner started with.

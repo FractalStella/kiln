@@ -5,7 +5,7 @@ use super::*;
 pub(super) struct Lapse {
     /// Timelapse recordings by canvas (QA-0205).
     pub(super) timelapse: HashMap<u32, timelapse::Rec>,
-    /// The recording being played back in the Timelapse dock.
+    /// The recording being played back in Canvas settings.
     pub(super) replay: Option<timelapse::Replay>,
     /// Timelapse export length: Short (spread frames) or Full.
     pub(super) timelapse_short: bool,
@@ -25,6 +25,8 @@ pub(super) struct Board {
     /// The view has been set once on the board, so opening another canvas does not move it.
     pub(super) view_set: bool,
     pub(super) sel: super::board_select::Picked,
+    /// The groups gone into, the outermost first (inside.rs).
+    pub(super) inside: Vec<super::inside::Level>,
 }
 
 /// Guides, drawing rulers and symmetry in use, with what is being dragged (guides.rs, aids.rs, symmetry_ui.rs).
@@ -271,4 +273,10 @@ pub(super) struct Canvases {
     pub(super) export_zip: bool,
     /// The name typed in the Export card, and the canvas it is for.
     pub(super) export_name: Option<(u32, String)>,
+}
+impl Canvases {
+    /// When canvas `id` was last in front, as a Unix second; 0 when it never was.
+    pub(super) fn used_at(&self, id: u32) -> i64 {
+        self.used.get(&id).copied().unwrap_or(0)
+    }
 }

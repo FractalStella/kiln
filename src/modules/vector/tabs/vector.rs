@@ -976,8 +976,7 @@ impl Vector {
     }
 }
 fn fmt(x: f32) -> String {
-    let s = format!("{x:.2}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+    crate::util::text::short_number(x, 2)
 }
 
 impl Tab for Vector {

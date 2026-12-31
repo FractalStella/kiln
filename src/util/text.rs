@@ -195,6 +195,13 @@ pub fn no_minus_zero(number: String) -> String {
     }
 }
 
+/// A number with at most `places` digits after the dot, and no zeros at its end: 1.50 is "1.5", 2.00 is "2".
+pub fn short_number(v: impl Into<f64>, places: usize) -> String {
+    let text = format!("{:.places$}", v.into());
+    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { text.as_str() };
+    no_minus_zero(text.to_string())
+}
+
 /// The first of `name(from)`, `name(from + 1)`... that is not taken.
 pub fn free_name(from: usize, name: impl Fn(usize) -> String, taken: impl Fn(&str) -> bool) -> String {
     (from..).map(name).find(|n| !taken(n)).unwrap_or_default()

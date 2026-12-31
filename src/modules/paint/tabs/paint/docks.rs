@@ -15,14 +15,14 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
     PanelTab { glyph, name, colour }
 }
 
-/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects and Timelapse were floating
+/// Every panel, in the colours of the Docks menu's groups. Fill layer and Layer effects were floating
 /// windows; they are panels like the rest. Sliders are a section of Colour, Tool properties
 /// and the Library tab are gone (owner 2026-12-16): the brush settings open from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
 /// (`Host::load`, through `Tree::forget_unknown`). Brush settings, Symmetry and Filter are in no family and no
 /// template: pop-outs (`ui::dock::popout`) their tool bar button opens, and Filter, there while a filter or
 /// adjustment is open. Gradients is a pop-out too while its tab beside Colour is away.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
+pub(super) const PANELS: [(&str, PanelTab<'static>); 17] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     (PALETTES, tab("chip", "Palettes", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
@@ -32,7 +32,6 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
     ("effects", tab("sparkle", "Effects", GROUP_6)),
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
-    ("timelapse", tab("animate", "Timelapse", GROUP_5)),
     (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
     (super::frames_ui::PANEL, tab("animate", "Frames", GROUP_5)),
     (super::drops::BRUSH, tab("brush", "Brush settings", GROUP_1)),
@@ -47,7 +46,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 18] = [
 pub(super) const FAMILIES: [&[&str]; 6] = [
     &["colour", PALETTES, super::drops::GRADIENT],
     &["brushes"],
-    &["layers", "history", "navigator", "timelapse", "fill", "effects"],
+    &["layers", "history", "navigator", "fill", "effects"],
     &["preview"],
     &[super::quick_panel::PANEL],
     &[super::frames_ui::PANEL],
@@ -87,7 +86,7 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
 }
 
 /// The tabs of the lower dock in the default layout, Layers in front.
-const LOWER_TABS: [&str; 7] = ["layers", "brushes", "history", "navigator", "timelapse", "fill", "effects"];
+const LOWER_TABS: [&str; 6] = ["layers", "brushes", "history", "navigator", "fill", "effects"];
 
 /// One right column of two docks (owner, 2026-12-30: four packed it at 150 %): Colour, and under it everything else
 /// as tabs. The Game preview, Quick access and Frames start hidden and come back from the Docks menu.
@@ -240,8 +239,6 @@ const LEAST_BRUSH_ROWS: f32 = 6.0;
 const TIGHT_BRUSH_ROWS: f32 = 3.0;
 /// The fixed rows above the Layers list: blend and opacity, then the switches. The actions row is `size::FOOTER`.
 const LAYER_CONTROL_ROWS: f32 = 2.0;
-/// The lines of the Timelapse dock that stay in view at its least.
-const TIMELAPSE_ROWS: f32 = 3.0;
 /// The History hint above its list, in rows.
 const HISTORY_HINT_ROWS: f32 = 1.0;
 
@@ -299,7 +296,6 @@ impl Content for Bodies<'_, '_, '_> {
             "history" => paint.history_panel(ui, d),
             "fill" => paint.layer_settings_page(ui, d),
             "effects" => paint.effects_page(ui, d),
-            "timelapse" => paint.timelapse_page(ui, d, self.cx),
             "preview" => paint.game_preview(ui, self.cx, d),
             "navigator" => paint.navigator_tab(ui, self.cx, d),
             super::frames_ui::PANEL => paint.frames_panel(ui, d),
@@ -315,8 +311,6 @@ impl Content for Bodies<'_, '_, '_> {
             "layers" => layers_body(LEAST_LIST_ROWS),
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
             "brushes" => brushes_body(LEAST_BRUSH_ROWS),
-            // The canvas name, the record buttons and the frame count, which a header's height cut off.
-            "timelapse" => size::ROW * TIMELAPSE_ROWS,
             // The set picker and two rows of buttons.
             super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),
@@ -341,7 +335,9 @@ impl Content for Bodies<'_, '_, '_> {
         match panel {
             "fill" => layer.is_some_and(|l| l.fill.is_some() || l.correction.is_some()),
             "effects" => layer.is_some_and(|l| {
-                l.rulers.is_none() && l.correction.is_none() && (l.effects.any() || self.paint.docks.effects_for == Some(l.uid))
+                l.rulers.is_none()
+                    && l.correction.is_none()
+                    && (l.effects.any() || l.effects.wiggle.on || self.paint.docks.effects_for == Some(l.uid))
             }),
             _ => true,
         }

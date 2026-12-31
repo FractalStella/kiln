@@ -1,5 +1,6 @@
 use super::super::adjust;
 use super::*;
+use crate::ui::nodekit::Setting;
 
 const PICTURE: &[Carries] = &[Carries::Picture];
 
@@ -47,6 +48,18 @@ fn one_wire_feeds_all_the_dots_that_picture_went_to() {
     assert_eq!(t.takes(&[Carries::Mask]), [(blur, Dot::Slot(1))], "else the first dot that is free");
     assert!(t.takes(&[Carries::Frames]).is_empty());
     assert_eq!(t.gives(&[Carries::Colours]), None);
+}
+
+#[test]
+fn a_template_keeps_the_settings_its_box_shows() {
+    let (mut l, [blur, blend]) = board();
+    let named = |node| Shown { node, set: Setting::Key("radius".into()) };
+    let nth = |node| Shown { node, set: Setting::Nth(1) };
+    l.groups[0].shown = vec![nth(blend), named(99), named(blur)];
+    let t = Template::of(&l, &l.groups[0]).unwrap();
+    let t: Template = serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+    let new = l.put_template(&t, [0, 0], 100);
+    assert_eq!(l.groups.last().unwrap().shown, [nth(new[&blend]), named(new[&blur])]);
 }
 
 #[test]

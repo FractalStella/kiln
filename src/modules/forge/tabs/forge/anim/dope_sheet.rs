@@ -259,11 +259,7 @@ pub fn parts_of(text: &str) -> Option<(String, Vec<f32>)> {
 
 /// The reverse of `parts_of`.
 pub fn text_of(head: &str, numbers: &[f32]) -> String {
-    let show = |v: &f32| -> String {
-        let text = format!("{v:.4}");
-        let text = text.trim_end_matches('0').trim_end_matches('.');
-        if text.is_empty() || text == "-" || text == "-0" { "0".into() } else { text.to_string() }
-    };
+    let show = |v: &f32| crate::util::text::short_number(*v, 4);
     if head.is_empty() {
         return numbers.first().map(show).unwrap_or_default();
     }

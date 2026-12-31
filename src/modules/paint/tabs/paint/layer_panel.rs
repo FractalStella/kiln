@@ -78,12 +78,6 @@ fn rename_id(uid: u32) -> egui::Id {
     egui::Id::unique(("paint_layer_name", uid))
 }
 
-/// The key `wanted` went down this frame, whoever took it since.
-pub(super) fn pressed(ctx: &egui::Context, wanted: egui::Key) -> bool {
-    let is_it = |e: &egui::Event| matches!(e, egui::Event::Key { key, pressed: true, .. } if *key == wanted);
-    ctx.input(|i| i.raw.events.iter().any(is_it))
-}
-
 /// Opens the name field in the row of the layer `uid`, the current one.
 pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
     ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));

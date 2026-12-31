@@ -79,12 +79,12 @@ fn what_changed_on_one_canvas_only_stays() {
     paint(&mut there.0, &mut there.1, 1, 77);
     let taken = send(&mut there, &mut here).unwrap();
     assert!(!taken.is_clash);
-    assert_eq!(colours(&here.0, &here.1), [55, 77, 40]);
-    assert_eq!(here.0.list[1].opacity, 0.5);
+    assert_eq!(colours(&here.0, &here.1), [55, 40, 77]);
+    assert_eq!(here.0.list[2].opacity, 0.5);
     // What was not sent before still goes.
     assert!(!send(&mut here, &mut there).unwrap().is_clash);
-    assert_eq!(colours(&there.0, &there.1), [55, 77, 40]);
-    assert_eq!(there.0.list[1].opacity, 0.5);
+    assert_eq!(colours(&there.0, &there.1), [55, 40, 77]);
+    assert_eq!(there.0.list[2].opacity, 0.5);
     assert_eq!(send(&mut there, &mut here), None);
 }
 

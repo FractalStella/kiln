@@ -51,7 +51,21 @@ impl Paint {
         }
         let mut copied = false;
         let mut pasted = false;
+        let inside = !self.board.inside.is_empty();
         for e in &events {
+            // In a group the canvas is out of sight, and only Undo and Redo are left of its keys.
+            let undoes = match e {
+                egui::Event::Key { key: egui::Key::Z | egui::Key::Y, modifiers, .. } => modifiers.command,
+                egui::Event::Key { key: egui::Key::ArrowLeft, modifiers, .. } => modifiers.alt,
+                egui::Event::Key { key: egui::Key::BrowserBack | egui::Key::BrowserForward, .. } => true,
+                _ => false,
+            };
+            if inside && !undoes {
+                if matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)) {
+                    self.status = super::inside::OUT_FIRST.into();
+                }
+                continue;
+            }
             match e {
                 // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070);
                 // Forward redoes. Only over the canvas, as elsewhere they belong to what is under the pointer.
@@ -163,6 +177,15 @@ impl Paint {
         let (fx, fy) = self.to_texel_f(pos);
         (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
     }
+    /// A mouse's Back button undoes and its Forward button redoes.
+    pub(super) fn back_button(&mut self, d: &mut Doc, button: egui::PointerButton) {
+        match button {
+            egui::PointerButton::Extra1 => self.undo(d),
+            egui::PointerButton::Extra2 => self.redo(d),
+            _ => {}
+        }
+    }
+
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
         let before = std::mem::replace(&mut self.view.canvas_rect, rect);
@@ -201,19 +224,7 @@ impl Paint {
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         // Also over what the board has on it (nodes, name tabs), which take the clicks.
         if resp.contains_pointer() {
-            // A wheel zooms, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
-            let scroll = crate::ui::touchpad::Scroll::of(&ctx);
-            let zd = ctx.input(|i| i.zoom_delta());
-            self.view.pan += scroll.pan;
-            let hp = pointer.pos;
-            if let Some(p) = hp {
-                if scroll.wheel != 0.0 {
-                    self.zoom_at(p, (scroll.wheel * 0.004).exp());
-                }
-                if zd != 1.0 {
-                    self.zoom_at(p, zd);
-                }
-            }
+            self.scroll_view(&ctx, pointer.pos);
         }
         self.back_undoes = resp.hovered() && self.dialog.is_none();
         crate::modules::set_back_is_undo(&ctx, self.back_undoes);
@@ -321,8 +332,11 @@ impl Paint {
                     }
                     self.drag_button = self.drag.is_some().then_some(button);
                 }
-                egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
-                egui::Event::PointerButton { button: egui::PointerButton::Extra2, pressed: true, .. } if self.back_undoes => self.redo(d),
+                egui::Event::PointerButton {
+                    button: button @ (egui::PointerButton::Extra1 | egui::PointerButton::Extra2),
+                    pressed: true,
+                    ..
+                } if self.back_undoes => self.back_button(d, button),
                 // Only the button that started the drag ends it.
                 egui::Event::PointerButton { pos, button, pressed: false, .. }
                     if !self.stray(pos) && (self.drag.is_none() || self.drag_button.is_none_or(|b| b == button)) =>

@@ -234,6 +234,12 @@ impl Paint {
         }
     }
 
+    /// Drops the wire in hand and closes its menu.
+    pub(super) fn links_let_go(&mut self) {
+        self.joined.pull = None;
+        self.joined.drop = None;
+    }
+
     /// An arrow or its menu has the pointer, so nothing under it does.
     pub(super) fn links_busy(&self) -> bool {
         self.joined.pull.is_some() || self.joined.drop.is_some()
@@ -402,7 +408,7 @@ impl Paint {
         let chain = self.joined.links.chain(id);
         let picked = if self.board.sel.canvases.contains(&id) { self.board.sel.len() } else { 1 };
         let words = if picked > 1 { format!("Group {picked} picked") } else { "Group canvas".to_string() };
-        if menu::item(ui, "group", &format!("{words}  {}", actions::keys(&actions::GROUP_NODES))).clicked() {
+        if menu::item(ui, "group", &actions::menu_label_as(&actions::GROUP_NODES, &words)).clicked() {
             self.take_canvas(id, false);
             self.board.sel.canvases.insert(id);
             self.group_picked();
@@ -472,6 +478,11 @@ impl Paint {
         if !self.board.board_on || !self.off_paper(at) || self.board_takes(at) || self.drag.is_some() || self.dialog.is_some() {
             return;
         }
+        self.open_board_menu(at);
+    }
+
+    /// Opens the menu that adds a node at `at` on screen.
+    pub(super) fn open_board_menu(&mut self, at: Pos2) {
         let place = Some(self.board_point(at));
         self.joined.drop = Some(DropMenu { from: None, at, place, ready: false });
     }
@@ -496,7 +507,7 @@ impl Paint {
             (End::Node(_), Way::Out | Way::Give) => "Drag to a dot of the same shape, click to add a node",
             (End::Node(_), Way::In) => "Drag to what goes in, click to add it",
         };
-        let name = self.dot_name(dot, cx);
+        let name = self.placed_name(dot, cx);
         let mut tip = if name.is_empty() || dot.adds { does.to_string() } else { format!("{name}\n{does}") };
         for a in &joined {
             tip.push_str(&match way.goes_out() {
@@ -667,8 +678,8 @@ impl Paint {
                     None => place.map(|p| self.put_node(offer, p, self.free_width())),
                 };
                 // Put down inside a group, it is in the group.
-                if let Some(id) = id.filter(|_| place.is_some()) {
-                    self.join_group_at(id, at);
+                if let Some(id) = id {
+                    self.join_group_at(id, place.map(|_| at));
                 }
             }
             Some(pick) => self.template_picked(cx, pick, held, place, at),
@@ -707,21 +718,34 @@ impl Paint {
     }
 
     /// How wide a node is that nothing is wired to: as one made from the current canvas.
-    fn free_width(&self) -> f32 {
+    pub(super) fn free_width(&self) -> f32 {
+        if let Some(width) = self.inside_width() {
+            return width;
+        }
         (self.cur_board_rect().width() * NODE_PART).round().max(1.0)
     }
 
     /// Where what is made from the dot of `from` stands and how wide its nodes are: at `place`, or from a click under its
     /// canvas, after the nodes that are there. `shape` is how wide and high it is, in widths of a node.
     fn spot(&self, from: End, place: Option<Pos2>, shape: egui::Vec2) -> Option<(Pos2, f32)> {
+        let outside = !self.board.inside.is_empty() && !matches!(from, End::Node(id) if self.in_sight(id));
         let beside = match from {
+            _ if outside => self.inside_board_rect(),
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
         }?;
-        let width = if matches!(from, End::Canvas(_)) { (beside.width() * NODE_PART).round() } else { beside.width() }.max(1.0);
+        let width = if outside {
+            self.free_width()
+        } else if matches!(from, End::Canvas(_)) {
+            (beside.width() * NODE_PART).round()
+        } else {
+            beside.width()
+        }
+        .max(1.0);
         let at = place.unwrap_or_else(|| {
             let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), shape * width);
-            let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.shown_board_rect(n)).collect();
+            let taken: Vec<ERect> =
+                self.joined.links.nodes.iter().filter(|n| self.in_sight(n.id)).map(|n| self.shown_board_rect(n)).collect();
             while let Some(t) = taken.iter().find(|t| t.intersects(r)) {
                 r = r.translate(vec2(t.right() + gap(width) - r.left(), 0.0));
             }
@@ -817,7 +841,8 @@ impl Paint {
         let links = &self.joined.links;
         let mut ids: Vec<u32> = links.nodes.iter().map(|n| n.id).collect();
         self.joined.nodes.keep(|id| ids.contains(&id));
-        self.joined.forms.retain(|id, _| ids.contains(id));
+        // Those of a group's box go by a node in it.
+        self.joined.forms.retain(|id, _| ids.contains(&(id & !nodekit::SLOT)));
         self.joined.rows.retain(|(id, _), _| ids.contains(id));
         if !self.board.board_on {
             // Put away in the middle of a drag or a note, what was done so far is the step.

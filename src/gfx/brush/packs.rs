@@ -1,4 +1,5 @@
-//! The brush packs Kiln comes with: one for each painting program people know, with brushes that act and look like that
+//! The brush packs Kiln comes with. Wiggly is Kiln's own: lines that keep shaking (QA-0295). Each of the others is for a
+//! painting program people know, with brushes that act and look like that
 //! program's own defaults (owner, 2026-12-28). Every brush is written here with Kiln's settings, tips and grains; nothing
 //! is taken from those programs. `Make` is how a pack writes a brush: a round or picture tip, then only what differs.
 //!
@@ -13,10 +14,11 @@ mod krita;
 mod medibang;
 mod photoshop;
 mod sai;
+mod wiggly;
 
 /// A pack as the Brushes panel lists it.
 pub struct Pack {
-    /// The program its brushes are like. `Brush::pack` holds it, and it starts their ids: `kiln-<id>-<name>`.
+    /// The program its brushes are like, or what they do. `Brush::pack` holds it, and it starts their ids: `kiln-<id>-<name>`.
     pub id: &'static str,
     /// What the interface calls it: never another program's name (docs/design.md).
     pub name: &'static str,
@@ -29,6 +31,7 @@ pub const PACKS: &[Pack] = &[
     Pack { id: "sai", name: "Soft painting", brushes: sai::brushes },
     Pack { id: "medibang", name: "Manga", brushes: medibang::brushes },
     Pack { id: "krita", name: "Art studio", brushes: krita::brushes },
+    Pack { id: "wiggly", name: "Wiggly", brushes: wiggly::brushes },
 ];
 
 /// What the interface calls pack `id`; empty for a brush of no pack.
@@ -239,6 +242,10 @@ impl Make {
     }
     fn scatter(self, v: f32) -> Make {
         self.set(key::SCATTER, v)
+    }
+    /// The line keeps shaking, `amount` pixels far in waves of `size` pixels.
+    fn wiggles(self, amount: f32, size: f32) -> Make {
+        self.set(key::WIGGLE, amount).set(key::WIGGLE_SIZE, size)
     }
     /// Colour that varies from stamp to stamp.
     fn varied(self, hue: f32, sat: f32, bri: f32) -> Make {

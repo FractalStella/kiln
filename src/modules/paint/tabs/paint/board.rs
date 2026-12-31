@@ -139,7 +139,7 @@ impl Paint {
     }
 
     pub(super) fn cur_board_rect(&self) -> ERect {
-        let page = self.view.page_px / self.view.zoom.max(f32::EPSILON);
+        let page = self.view.page_px;
         let at = self.canvases.cur.and_then(|c| self.board.board_pos.get(&c)).map_or(Pos2::ZERO, |p| pos2(p[0] as f32, p[1] as f32));
         self.canvases
             .cur
@@ -269,7 +269,7 @@ impl Paint {
         self.view.zoom = 1.0;
         let all = self.board_all(first);
         let area = self.view.canvas_rect.size() - vec2(80.0, 80.0 + HEAD);
-        let z = (area.x / all.width()).min(area.y / all.height()).max(0.02);
+        let z = (area.x / all.width()).min(area.y / all.height()).max(super::view::ZOOMS[0]);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.view.pan += self.view.canvas_rect.center() + vec2(0.0, HEAD / 2.0) - self.board_all(first).center();
     }
@@ -356,15 +356,18 @@ impl Paint {
             | if self.opts.grid { canvas::F_GRID } else { 0 }
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
             | if self.view.flip_view { canvas::F_FLIP_X } else { 0 };
-        for (n, (id, r)) in self.board.board_rects.clone().into_iter().enumerate() {
-            if Some(id) == self.canvases.cur || !self.board_bounds(r).intersects(rect) {
-                continue;
-            }
+        let mut beside: Vec<(usize, (u32, ERect))> = self.board.board_rects.clone().into_iter().enumerate().collect();
+        beside.retain(|(_, (id, r))| Some(*id) != self.canvases.cur && self.board_bounds(*r).intersects(rect));
+        let flat = self.flat_on_board(&beside.iter().map(|(_, (id, _))| *id).collect::<Vec<_>>());
+        // One slice for all of them.
+        let until = now + PUBLISH_SLICE;
+        for (n, (id, r)) in beside {
             // Turned about its own middle, which is put where the board's turn takes it.
             let (centre, half) = (self.board_centre(r), r.size() * self.view.zoom * 0.5);
             let s = ERect::from_center_size(centre, half * 2.0);
             let Some(d) = self.canvases.docs.get_mut(&id) else { continue };
-            let (view, premul) = d.show(&gpu, self.opts.gpu_drawing);
+            let one = if flat.contains(&id) { d.show_flat(&gpu, until) } else { None };
+            let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
             let full = d.buf.full();
             let u = U {
                 canvas_origin: [s.min.x * ppp, s.min.y * ppp],
@@ -480,7 +483,7 @@ impl Paint {
         if !down {
             self.let_go_of_held(ui.ctx().input(|i| crate::ui::pointer::at_or_released(&i.pointer)));
         }
-        self.groups_ui(ui);
+        self.groups_ui(ui, cx);
         self.nodes_ui(ui, cx);
         self.picked_ui(ui);
         self.links_ui(ui, cx);

@@ -132,7 +132,7 @@ fn show(ui: &egui::Ui, stack: &Stack, rows: &[Listed], dragged: &[u32], landing:
     let first = dragged.first().and_then(|uid| stack.list.iter().find(|l| l.uid == *uid));
     if let (Some(at), Some(first)) = (pointer, first) {
         let (icon, text) = match (&first.correction, dragged.len()) {
-            (_, n) if n > 1 => ("layers", format!("Move {n} layers")),
+            (_, n) if n > 1 => ("layers", crate::util::text::pl(format!("Move {n} layer(s)"))),
             (Some(c), _) => (c.kind.icon(), first.name.clone()),
             _ => (first.kind().icon(), first.name.clone()),
         };

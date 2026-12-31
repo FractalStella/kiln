@@ -4,6 +4,7 @@
 use super::{Doc, Paint};
 use crate::modules::*;
 use crate::theme::{self, kit, size};
+use crate::ui::menu;
 use eframe::egui;
 
 impl Paint {
@@ -45,28 +46,27 @@ impl Paint {
         theme::edge_bar(ui, "paint_canvas_bar", true, |ui| {
             ui.horizontal(|ui| {
                 let name = front.map_or_else(|| "Canvases".to_string(), |f| f.1);
+                let id = egui::Id::unique("paint_canvas_list");
+                let mut list = |ui: &mut egui::Ui| {
+                    listed = true;
+                    self.gallery(ui, cx, doc);
+                };
+                let wide = size::CANVAS_BUTTON_W;
                 let button = match &thumb {
                     Some(t) => {
                         let s = t.size_vec2();
                         let shown = s * (size::ICON / s.x.max(s.y).max(1.0));
-                        kit::Button::new((egui::Image::new((t.id(), shown)), name.as_str()))
+                        let picture = egui::Image::new((t.id(), shown));
+                        menu::drop_down_in_bar(ui, id, (picture, name.as_str()), wide, &mut list)
                     }
-                    None => kit::Button::new(name.as_str()),
+                    None => menu::drop_down_in_bar(ui, id, name.as_str(), wide, &mut list),
                 };
-                let button = button.right_text(kit::arrow()).min_size(egui::vec2(size::CANVAS_BUTTON_W, size::CONTROL)).truncate();
-                let button = theme::at_most(ui, size::CANVAS_BUTTON_W, |ui| ui.add(button));
                 let button = kit::name(ui, button, "Canvas list");
                 if recording {
                     theme::corner_badge(ui.painter(), button.rect, "record", theme::DANGER);
                 }
                 let note = if recording { "\nRecording a timelapse" } else { "" };
-                let button = button.on_hover_text(format!("{name}: all canvases, new, rename and delete{note}"));
-                // Its own id: opening a canvas from the list must not close it.
-                let list = crate::ui::menu::of(&button).stays_open().id(egui::Id::unique("paint_canvas_list"));
-                list.show(|ui| {
-                    listed = true;
-                    self.gallery(ui, cx, doc);
-                });
+                button.on_hover_text(format!("{name}: all canvases, new, rename and delete{note}"));
                 if let Some(at) = at {
                     theme::hint(ui, &format!("{} of {count}", at + 1));
                 }

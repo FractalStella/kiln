@@ -25,8 +25,8 @@ pub use row::{
 };
 pub(super) use section::fold_arrow;
 pub use section::{
-    Fold, FoldResponse, MENU_SECTION_MAX_W, SECTION_ROW, disclosure, fold, group, group_frame, item_card, section, section_card,
-    section_card_fold, section_row, section_title,
+    Fold, FoldResponse, MENU_SECTION_MAX_W, SECTION_ROW, disclosure, fold, group, group_frame, heading_end, item_card, section,
+    section_card, section_card_fold, section_row, section_title,
 };
 
 /// Every control's response passes here once it is drawn: the seam for behaviour all controls share. Feature usage
@@ -55,10 +55,12 @@ fn combo_edge(ui: &Ui, button: Id) -> Option<Rect> {
 
 mod chip;
 mod choice;
+mod crumbs;
 pub(super) mod steady;
 mod switch;
 pub use chip::{chip, chip_at, chip_removable, chip_size};
 pub use choice::{Tile, even_widths, segmented, segmented_even, segmented_icons, segmented_rows, segmented_str, side_row, tiles};
+pub use crumbs::crumbs;
 pub use switch::{Mark, switch, tick};
 
 /// The one arrow of everything that opens a list below it: drop-downs, menu buttons, and any button whose label

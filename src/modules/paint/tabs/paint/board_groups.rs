@@ -3,19 +3,19 @@
 
 use egui::{Align2, Pos2, Rect as ERect, Sense, pos2, vec2};
 
-use super::Paint;
 use super::board::TAG_H;
 use super::dots_ui::Spot;
 use super::links::{CANVAS, End, Way};
-use super::nodes::Node;
+use super::nodes::{Kind, Made, Node};
 use super::nodes_ui::{HEAD, PAD, ROW, WIDTH, more_button, node_frame, title, unit};
+use super::{Paint, TabCtx};
 use crate::theme::{self, text};
 use crate::ui::menu;
-use crate::ui::nodekit::{self, NodeGroup};
+use crate::ui::nodekit::{self, NodeGroup, Setting, Shown};
 
 /// The title of a collapsed group, in the units of a node.
 pub(super) const BOX_HEAD: f32 = HEAD;
-/// A collapsed group's width in board pixels.
+/// A collapsed group's width in board pixels, with only notes in it.
 const BOX_WIDTH: f32 = 240.0;
 /// The room inside a group made empty, in board pixels.
 const EMPTY: [i32; 2] = [480, 320];
@@ -23,15 +23,18 @@ const EMPTY: [i32; 2] = [480, 320];
 impl Paint {
     /// The outermost collapsed group `node` is put away in.
     pub(super) fn collapsed_group(&self, node: u32) -> Option<&NodeGroup> {
-        let holding = self.joined.links.groups.iter().filter(|g| g.collapsed && g.members.contains(&node));
-        holding.rev().max_by_key(|g| g.members.len())
+        let holding = self.joined.links.groups.iter().enumerate();
+        let holding = holding.filter(|(k, g)| g.collapsed && g.members.contains(&node) && !self.entered(*k));
+        holding.rev().map(|(_, g)| g).max_by_key(|g| g.members.len())
     }
 
-    /// The dots of a collapsed group: those of its nodes that have a wire to or from outside it.
+    /// The dots of a collapsed group: those of its nodes that have a wire to or from outside it. On a side without any,
+    /// the first that is free, so that the box can be joined.
     pub(super) fn box_dots(&self, g: &NodeGroup) -> Vec<Spot> {
         let outside = |end: End| !matches!(end, End::Node(id) if g.members.contains(&id));
         let arrows = &self.joined.links.arrows;
         let mut dots = vec![];
+        let mut free: [Option<Spot>; 2] = [None, None];
         for node in self.joined.links.nodes.iter().filter(|n| g.members.contains(&n.id)) {
             for spot in self.node_dots(node) {
                 let crosses = match spot.way {
@@ -40,20 +43,76 @@ impl Paint {
                 };
                 if crosses {
                     dots.push(Spot { inside: false, ..spot });
+                } else if spot.dot.setting().is_none() && !spot.inside {
+                    match spot.way {
+                        Way::In if spot.wire.is_none() => free[0] = free[0].or(Some(spot)),
+                        // What the last node of all makes is what they make together.
+                        Way::Out if !arrows.iter().any(|a| a.from == spot.end) => {
+                            free[1] = free[1].filter(|f: &Spot| f.end == spot.end).or(Some(spot));
+                        }
+                        _ => {}
+                    }
                 }
+            }
+        }
+        for (spot, out) in free.into_iter().zip([false, true]) {
+            if !dots.iter().any(|d| d.way.goes_out() == out) {
+                dots.extend(spot);
             }
         }
         dots
     }
 
+    /// The node whose picture a collapsed group shows: the first that something goes out of.
+    fn box_picture(&self, g: &NodeGroup) -> Option<(u32, f32)> {
+        let End::Node(id) = self.box_dots(g).iter().find(|d| d.way.goes_out())?.end else { return None };
+        match self.joined.nodes.made(id)? {
+            Made::Picture(img, _) => Some((id, img.h as f32 / img.w.max(1) as f32)),
+            _ => None,
+        }
+    }
+
+    /// The settings a collapsed group shows, those of nodes that are still in it.
+    fn box_settings(&self, g: &NodeGroup) -> Vec<Shown> {
+        let there = |s: &&Shown| {
+            let node = self.joined.links.node(s.node).filter(|_| g.members.contains(&s.node));
+            node.is_some_and(|n| match s.set {
+                Setting::Nth(k) => usize::from(k) < n.kind.spec().sets.len(),
+                Setting::Key(_) => n.adjust.is_some(),
+            })
+        };
+        g.shown.iter().filter(there).cloned().collect()
+    }
+
+    /// The number the height of a collapsed group's settings is kept by.
+    fn box_key(g: &NodeGroup) -> u32 {
+        g.things().min().unwrap_or_default() | nodekit::SLOT
+    }
+
+    /// The height of a collapsed group's settings in the units of a node, with the gap under them.
+    fn box_form_height(&self, g: &NodeGroup) -> f32 {
+        match self.box_settings(g).len() {
+            0 => 0.0,
+            n => self.joined.forms.get(&Self::box_key(g)).copied().unwrap_or(n as f32 * ROW) + PAD,
+        }
+    }
+
+    /// The height of the rows of a collapsed group's dots, in the units of a node.
+    fn box_rows(&self, g: &NodeGroup) -> f32 {
+        let dots = self.box_dots(g);
+        let out = dots.iter().filter(|d| d.way.goes_out()).count();
+        (dots.len() - out).max(out).max(1) as f32 * ROW
+    }
+
     /// Where a collapsed group's box is in board pixels: at the upper left of where its nodes are.
     fn box_board_rect(&self, g: &NodeGroup, held: &dyn Fn(u32) -> Option<ERect>) -> Option<ERect> {
         let members = self.joined.links.nodes.iter().filter(|n| g.members.contains(&n.id));
+        // As wide as its nodes, so that its settings are as easy to use as theirs.
+        let wide = members.clone().filter(|n| n.kind != Kind::Note).map(|n| n.width as f32).reduce(f32::max).unwrap_or(BOX_WIDTH);
         let at = members.map(|n| held(n.id).unwrap_or_else(|| self.node_board_rect(n)).min).reduce(|a, b| a.min(b))?;
-        let dots = self.box_dots(g);
-        let out = dots.iter().filter(|d| d.way.goes_out()).count();
-        let tall = BOX_HEAD + (dots.len() - out).max(out).max(1) as f32 * ROW + PAD;
-        Some(ERect::from_min_size(at, vec2(BOX_WIDTH, BOX_WIDTH * tall / WIDTH)))
+        let picture = self.box_picture(g).map_or(0.0, |(_, high)| (WIDTH - PAD * 2.0) * high + PAD);
+        let tall = BOX_HEAD + self.box_rows(g) + PAD + self.box_form_height(g) + picture;
+        Some(ERect::from_min_size(at, vec2(wide, wide * tall / WIDTH)))
     }
 
     /// A collapsed group's box on screen.
@@ -85,7 +144,12 @@ impl Paint {
             return;
         }
         let mut groups = self.joined.links.groups.clone();
-        if let Some(k) = nodekit::group(&mut groups, &picked) {
+        let place = nodekit::group(&mut groups, &picked);
+        if place.is_some() && groups == self.joined.links.groups && place == self.inside_group() {
+            self.status = "These are all the nodes of the group you are in".into();
+            return;
+        }
+        if let Some(k) = place {
             self.board.sel.nodes.rename(k, &groups);
             self.joined.edit().groups = groups;
         }
@@ -95,6 +159,9 @@ impl Paint {
     /// being dragged about in `g` takes the frame with it while it still touches where the frame was, and `g` grows
     /// round it; dragged clear it counts where it was, so the frame stays put to be left (QA-0297).
     pub(super) fn rect_of_member(&self, g: &NodeGroup, id: u32) -> Option<ERect> {
+        if !self.board.inside.is_empty() && !self.group_in_sight(g) {
+            return None;
+        }
         let carried = nodekit::carried(&self.joined.links.groups, g, &self.held_ids(), self.board.sel.by_title);
         let was = !carried && self.board.sel.drag.iter().any(|h| h.0 == id) && !self.stays_in(g);
         self.member_screen_rect(id, &|n| if was { self.taken_from(n) } else { None })
@@ -107,7 +174,7 @@ impl Paint {
 
     /// Whether something of `g` being dragged still touches `g`'s frame as it was before the drag.
     fn stays_in(&self, g: &NodeGroup) -> bool {
-        let groups = &self.joined.links.groups;
+        let groups = &self.seen_groups();
         let Some(k) = groups.iter().position(|x| x == g) else { return false };
         let before = |_: &NodeGroup, id| self.member_screen_rect(id, &|n| self.taken_from(n));
         let Some(frame) = nodekit::frame_rect(groups, k, self.frame_scale(), &before) else { return false };
@@ -147,7 +214,11 @@ impl Paint {
     pub(super) fn new_empty_group(&mut self, at: [i32; 2]) {
         let links = self.joined.edit();
         let k = links.add_empty_group([at[0], at[1], EMPTY[0], EMPTY[1]]);
-        self.board.sel.nodes.rename(k, &links.groups);
+        let slots = links.groups[k].members.iter().copied().collect();
+        if let Some(round) = self.inside_group() {
+            self.join_group(&slots, round, true);
+        }
+        self.board.sel.nodes.rename(k, &self.joined.links.groups);
     }
 
     fn member_board_rect(&self, id: u32) -> Option<ERect> {
@@ -184,13 +255,13 @@ impl Paint {
     pub(super) fn drop_target(&self, p: Pos2) -> Option<(usize, ERect)> {
         let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
         let held = &self.board.sel.drag;
-        let groups = &self.joined.links.groups;
+        let groups = &self.seen_groups();
         // The smallest frame under the pointer is the innermost.
         let over = groups.iter().enumerate().filter_map(|(k, g)| {
             // A group dragged whole does not take itself, and a box holds no canvases: they would stay in sight.
             let own = nodekit::carried(groups, g, &self.held_ids(), self.board.sel.by_title);
             let refused = g.collapsed && held.iter().any(|h| h.0 & CANVAS != 0);
-            let hidden = nodekit::hidden(groups, k);
+            let hidden = self.tucked(k);
             let r = if g.collapsed { self.box_rect(g) } else { nodekit::frame_rect(groups, k, self.frame_scale(), &rect_of) };
             r.filter(|r| !own && !refused && !hidden && r.contains(p)).map(|r| (k, r))
         });
@@ -220,6 +291,10 @@ impl Paint {
             return;
         }
         for k in 0..self.joined.links.groups.len() {
+            // The canvases of a group are not there to be measured.
+            if !self.board.inside.is_empty() && self.joined.links.groups[k].members.iter().any(|m| m & CANVAS != 0) {
+                continue;
+            }
             let g = &mut self.joined.links.groups[k];
             // A box of nothing would be drawn nowhere.
             g.collapsed &= !g.is_empty();
@@ -236,7 +311,7 @@ impl Paint {
         if self.board.sel.drag.is_empty() {
             return;
         }
-        let target = at.and_then(|p| self.drop_target(p)).map(|t| t.0);
+        let target = self.group_for(at);
         let held = self.held_ids();
         let by_title = self.board.sel.by_title;
         let mut groups = self.joined.links.groups.clone();
@@ -249,11 +324,22 @@ impl Paint {
         self.board.sel.drag.clear();
     }
 
-    /// Puts the new node `id` in the group whose frame or box is under `at` on screen, if any.
-    pub(super) fn join_group_at(&mut self, id: u32, at: Pos2) {
-        let Some((target, _)) = self.drop_target(at) else { return };
+    /// The group that takes what is put down at `at` on screen; what lands on no frame is in the group one is in.
+    pub(super) fn group_for(&self, at: Option<Pos2>) -> Option<usize> {
+        at.and_then(|p| self.drop_target(p)).map(|t| t.0).or_else(|| self.inside_group())
+    }
+
+    /// Puts the new node `id` in the group it was put down in, if any.
+    pub(super) fn join_group_at(&mut self, id: u32, at: Option<Pos2>) {
+        if let Some(k) = self.group_for(at) {
+            self.join_group(&[id].into(), k, false);
+        }
+    }
+
+    /// Puts `new` in the group at `k`; `whole` when they are groups themselves and stay so.
+    pub(super) fn join_group(&mut self, new: &std::collections::BTreeSet<u32>, k: usize, whole: bool) {
         let mut groups = self.joined.links.groups.clone();
-        if nodekit::drop_into(&mut groups, &[id].into(), Some(target), false) {
+        if nodekit::drop_into(&mut groups, new, Some(k), whole) {
             self.joined.edit().groups = groups;
         }
     }
@@ -276,11 +362,11 @@ impl Paint {
     /// Whether a group's title or box takes the pointer at `p`.
     pub(super) fn over_group(&self, p: Pos2) -> bool {
         let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
-        let groups = &self.joined.links.groups;
+        let groups = &self.seen_groups();
         let takes = |k: usize| {
             let g = &groups[k];
             let title = || nodekit::frame_title(groups, k, self.frame_scale(), &rect_of);
-            let rect = if g.collapsed { self.box_rect(g).filter(|_| !nodekit::hidden(groups, k)) } else { title() };
+            let rect = if g.collapsed { self.box_rect(g).filter(|_| !self.tucked(k)) } else { title() };
             rect.is_some_and(|r| r.contains(p))
         };
         self.board.board_on && (0..groups.len()).any(takes)
@@ -288,28 +374,28 @@ impl Paint {
 
     /// The frames, under the canvases.
     pub(super) fn draw_groups(&self, painter: &egui::Painter) {
-        nodekit::draw_frames(painter, &self.joined.links.groups, self.frame_scale(), &|g, id| self.rect_of_member(g, id));
+        nodekit::draw_frames(painter, &self.seen_groups(), self.frame_scale(), &|g, id| self.rect_of_member(g, id));
     }
 
     /// The frames' titles and the collapsed boxes; over the canvases, and before the nodes, which lie on top.
-    pub(super) fn groups_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn groups_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         self.follow_homes();
         let (area, scale) = (self.view.canvas_rect, self.frame_scale());
         // Again over the canvases, so a title that takes the pointer is never hidden.
         let painter = ui.painter_at(area);
-        let all = &self.joined.links.groups;
+        let all = &self.seen_groups();
         for k in 0..all.len() {
             let rect_of = |g: &NodeGroup, id| self.rect_of_member(g, id);
             if let Some(t) = nodekit::frame_title(all, k, scale, &rect_of) {
                 // Only behind the dot and name, so a canvas lying over them never hides them.
                 let font = egui::FontId::proportional(text::BODY * scale);
                 let said = painter.layout_no_wrap(all[k].name.clone(), font, theme::TEXT).size().x;
-                let back = ERect::from_min_size(t.min, vec2((34.0 * scale + said).min(t.width()), t.height()));
+                let back = ERect::from_min_size(t.min, vec2(((nodekit::TITLE_NAME_AT + PAD) * scale + said).min(t.width()), t.height()));
                 painter.rect_filled(back.shrink(2.0 * scale), 12.0 * scale, nodekit::title_ground(all, k));
                 nodekit::draw_title(&painter, all, k, scale, &rect_of);
             }
         }
-        let mut groups = self.joined.links.groups.clone();
+        let mut groups = self.seen_groups();
         let mut picks = std::mem::take(&mut self.board.sel.nodes);
         let mut save = None;
         let collapses = |g: &NodeGroup| !g.is_empty() && g.members.iter().all(|m| m & CANVAS == 0);
@@ -327,6 +413,12 @@ impl Paint {
         }
         self.board.sel.nodes = picks;
         if frames.changed {
+            // Those gone into only look open.
+            for (_, g) in self.joined.links.groups.iter().enumerate().filter(|(k, _)| self.entered(*k)) {
+                if let Some(x) = groups.iter_mut().find(|x| x.name == g.name && x.colour == g.colour) {
+                    x.collapsed = g.collapsed;
+                }
+            }
             self.joined.edit().groups = groups;
         }
         if let Some(g) = save {
@@ -348,12 +440,12 @@ impl Paint {
         }
         let groups = self.joined.links.groups.clone();
         for (k, g) in groups.iter().enumerate() {
-            if g.collapsed && !nodekit::hidden(&groups, k) {
+            if g.collapsed && !self.tucked(k) {
                 // Nodes out of sight are picked all together or not at all, so none is deleted or moved unseen.
                 if !g.things().all(|m| self.board.sel.nodes.set.contains(&m)) {
                     self.board.sel.nodes.set.retain(|m| !g.members.contains(m));
                 }
-                self.box_ui(ui, g);
+                self.box_ui(ui, cx, g);
             }
         }
     }
@@ -365,7 +457,11 @@ impl Paint {
     }
 
     fn box_menu(&mut self, ui: &mut egui::Ui, g: &NodeGroup) {
-        if menu::item(ui, "expand", "Expand").clicked() {
+        if menu::item(ui, "open", "Open group").on_hover_text("Go inside, to its nodes and all their settings").clicked() {
+            self.go_inside(g);
+            ui.close();
+        }
+        if menu::item(ui, "expand", "Expand").on_hover_text("Its nodes in place of the box").clicked() {
             self.set_group(g, |groups, k| groups[k].collapsed = false);
             ui.close();
         }
@@ -378,7 +474,7 @@ impl Paint {
         }
     }
 
-    fn box_ui(&mut self, ui: &mut egui::Ui, g: &NodeGroup) {
+    fn box_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, g: &NodeGroup) {
         let Some(rect) = self.box_rect(g) else { return };
         let clip = self.view.canvas_rect;
         if !rect.intersects(clip) {
@@ -397,23 +493,35 @@ impl Paint {
         let small = egui::FontId::proportional(text::SMALL * k);
         let end = head.right_center() - vec2(HEAD * k, 0.0);
         let said = painter.text(end, Align2::RIGHT_CENTER, count, small, theme::TEXT_SECONDARY);
-        painter.circle_filled(pos2(head.left() + PAD * k + 5.0 * k, head.center().y), 5.0 * k, colour);
+        painter.circle_filled(pos2(head.left() + (PAD + nodekit::TITLE_DOT) * k, head.center().y), nodekit::TITLE_DOT * k, colour);
         let at = pos2(head.left() + PAD * k + 16.0 * k, head.center().y);
         let room = said.left() - at.x - PAD * k;
         theme::text_fit(&painter, at, Align2::LEFT_CENTER, &g.name, egui::FontId::proportional(text::BODY * k), theme::TEXT, room, false);
-        let body = body.on_hover_text(format!("{}\nDouble-click to expand", g.name));
+        let body = body.on_hover_text(format!("{}\nDouble-click to go inside", g.name));
+        let cover = self.box_form(ui, cx, g, rect, k);
+        if let Some((node, high)) = self.box_picture(g) {
+            let wide = rect.width() - PAD * 2.0 * k;
+            let shown = ERect::from_min_size(pos2(rect.left() + PAD * k, rect.bottom() - PAD * k - wide * high), vec2(wide, wide * high));
+            if let Some(t) = self.joined.nodes.texture(node) {
+                super::nodes_ui::checks(&painter, shown);
+                painter.image(t.id(), shown, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
+            }
+        }
+        // Over the settings of a box too small to use them, the cover is the box.
+        let any = |of: &dyn Fn(&egui::Response) -> bool| of(&body) || cover.as_ref().is_some_and(of);
 
         let picked = g.things().all(|m| self.board.sel.nodes.set.contains(&m));
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
-        if (body.clicked() || body.drag_started() || body.secondary_clicked()) && !picked {
+        if any(&|r| r.clicked() || r.drag_started() || r.secondary_clicked()) && !picked {
             if !shift {
                 self.board.sel.clear();
             }
             self.board.sel.nodes.set.extend(g.things());
         }
-        if body.dragged_by(egui::PointerButton::Primary) {
+        if any(&|r| r.dragged_by(egui::PointerButton::Primary)) {
             // With the rest of what is picked, as a node's drag.
-            let step = self.board_step(body.drag_delta());
+            // A cover's points are the box's own units.
+            let step = self.board_step(body.drag_delta() + cover.as_ref().map_or(egui::Vec2::ZERO, |c| c.drag_delta() * k));
             // A box is dragged as its group, not out of it, so it is taken as by a title.
             if step != [0, 0] {
                 let nodes = self.board.sel.nodes.set.iter().copied();
@@ -422,13 +530,59 @@ impl Paint {
             }
             self.move_picked(step, self.canvases.cur);
         }
-        if body.double_clicked() {
-            self.set_group(g, |groups, k| groups[k].collapsed = false);
+        if any(&|r| r.double_clicked()) {
+            self.go_inside(g);
         }
-        menu::right_click(&body, |ui| self.box_menu(ui, g));
+        for r in [Some(&body), cover.as_ref()].into_iter().flatten() {
+            menu::right_click(r, |ui| self.box_menu(ui, g));
+        }
         let more_id = egui::Id::unique(("paint_board_group_more", g.members.clone()));
         if let Some(more) = more_button(ui, &painter, rect, k, clip, more_id, "More for this group") {
             menu::of(&more).stays_open().show(|ui| self.box_menu(ui, g));
         }
+    }
+
+    /// The settings a collapsed group shows, under its dots, with the name of each node over its own when they are of several. As `node_form`, the
+    /// answer is the cover over them on a small box.
+    fn box_form(&mut self, ui: &mut egui::Ui, cx: &TabCtx, g: &NodeGroup, rect: ERect, k: f32) -> Option<egui::Response> {
+        let settings = self.box_settings(g);
+        if settings.is_empty() {
+            return None;
+        }
+        let over = self.joined.links.nodes.iter().filter(|n| self.stands(n.id)).map(|n| self.node_rect(n));
+        let free = over.filter(|r| r.intersects(rect)).fold(rect.intersect(self.view.canvas_rect), super::nodes_ui::beside);
+        let at = rect.min + vec2(PAD, BOX_HEAD + PAD + self.box_rows(g)) * k;
+        let named = format!("Settings of {}", g.name);
+        let mut nodes: Vec<Node> = vec![];
+        let cover = (!super::nodes_ui::open(k)).then_some(named.as_str());
+        let cover = self.board_form(ui, Self::box_key(g), (at, k, free, 1.0), cover, |this, ui| {
+            for own in settings.chunk_by(|a, b| a.node == b.node) {
+                let Some(mut node) = this.joined.links.node(own[0].node).cloned() else { continue };
+                ui.push_id(node.id, |ui| {
+                    if own.len() < settings.len() {
+                        ui.label(egui::RichText::new(node.label()).size(text::SMALL).color(theme::TEXT_SECONDARY));
+                    }
+                    let keys = own.iter().filter_map(|s| if let Setting::Key(key) = &s.set { Some(key.as_str()) } else { None });
+                    let keys: Vec<&str> = keys.collect();
+                    if !keys.is_empty() {
+                        this.adjust_rows(ui, &mut node, Some(&keys));
+                    }
+                    for s in own {
+                        if let Setting::Nth(n) = s.set
+                            && let Some(set) = node.kind.spec().sets.get(usize::from(n))
+                        {
+                            this.wired_row(ui, cx, &mut node, (usize::from(n), set));
+                        }
+                    }
+                });
+                nodes.push(node);
+            }
+        });
+        for node in nodes {
+            if let Some(was) = self.joined.links.node(node.id).cloned() {
+                self.keep_settings(&was, node);
+            }
+        }
+        cover
     }
 }

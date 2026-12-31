@@ -58,6 +58,7 @@ mod history_panel;
 mod import_menu;
 mod indexed_ui;
 mod input;
+mod inside;
 mod layer_panel;
 mod letters;
 mod links_ui;
@@ -86,6 +87,7 @@ mod state;
 mod status_bar;
 mod strokes;
 mod symmetry_ui;
+mod thrift;
 mod timelapse;
 mod tip_cursor;
 mod tool_bar;
@@ -300,6 +302,10 @@ enum ResizeMode {
 enum Dialog {
     /// Paint's own settings (`settings_page`).
     Settings,
+    /// The current canvas's name, size and timelapse (`canvas_settings`). `name` is the text typed for that canvas.
+    CanvasSettings {
+        name: Option<(u32, String)>,
+    },
     /// Make a palette from the canvas's colours.
     Extract,
     New(Box<new_texture::Form>),
@@ -643,12 +649,12 @@ impl Tab for Paint {
         self.xform_check(doc.as_mut());
         // Only the key itself means the layer or the node: from the palette or Quick access the action erases, wherever the pointer is.
         // The same for Ctrl+G, which groups layers over the Layers panel.
-        let delete = layer_panel::pressed(&ctx, egui::Key::Delete);
+        let delete = crate::ui::key_list::went_down(&ctx, egui::Key::Delete);
         let group = crate::ui::keymap::keys(actions::TAB, &actions::GROUP_NODES);
         if !delete {
             self.joined.under_pointer = None;
         }
-        if !delete && !group.is_some_and(|k| layer_panel::pressed(&ctx, k.logical_key)) {
+        if !delete && !group.is_some_and(|k| crate::ui::key_list::went_down(&ctx, k.logical_key)) {
             self.layer_list.under_pointer = false;
         }
         self.run_queued(doc.as_mut());
@@ -698,7 +704,10 @@ impl Tab for Paint {
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
                 .resizable(false)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| self.tool_column(ui));
+                .show(ui, |ui| {
+                    let out = self.board.inside.is_empty();
+                    crate::theme::enabled_group(ui, out, inside::OUT_FIRST, |ui| self.tool_column(ui));
+                });
         }
         // The docks stay with no canvas open: Colour and Brushes still work, the others say how to get a canvas.
         self.docks_ui(ui, cx, &mut doc, hidden);
@@ -707,6 +716,10 @@ impl Tab for Paint {
             .show(ui, |ui| {
                 let tags = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map(|t| t.tags);
                 self.view.dpi = tags.unwrap_or_default().dpi;
+                if self.is_inside(doc.is_some()) {
+                    self.inside_ui(ui, cx, &mut doc);
+                    return None;
+                }
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -733,10 +746,14 @@ impl Tab for Paint {
         if let Some(d) = doc.as_mut() {
             self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            if d.stack.clip_panels(&mut d.buf) {
+                ctx.request_repaint();
+            }
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.scribbles_upkeep(d);
             self.frames_upkeep(d);
             self.animation_upkeep(&ctx, d);
+            self.wiggle_upkeep(&ctx, d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
@@ -905,6 +922,7 @@ impl Tab for Paint {
             self.board.board_on = s.board_on;
             self.board.board_pos = s.board_pos;
             self.joined.load(s.links);
+            self.board.inside.clear();
             self.canvases.refs_shown = s.refs_shown;
             self.rules.guides = s.guides;
             self.rules.aid_check.forget();
