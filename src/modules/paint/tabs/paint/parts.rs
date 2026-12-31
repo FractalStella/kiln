@@ -272,3 +272,9 @@ pub(super) struct Canvases {
     /// The name typed in the Export card, and the canvas it is for.
     pub(super) export_name: Option<(u32, String)>,
 }
+impl Canvases {
+    /// When canvas `id` was last in front, as a Unix second; 0 when it never was.
+    pub(super) fn used_at(&self, id: u32) -> i64 {
+        self.used.get(&id).copied().unwrap_or(0)
+    }
+}

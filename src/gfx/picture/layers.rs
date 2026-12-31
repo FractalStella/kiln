@@ -790,16 +790,23 @@ impl Stack {
             self.move_block(live, self.active, past, if up { Place::Above } else { Place::Below });
         }
     }
-    /// Keeps the undo memory of the whole canvas (`live`, every layer and mask, layers kept for bringing back) within
-    /// `CANVAS_UNDO_BUDGET`.
-    pub fn fit_undo(&mut self, live: &mut PixBuf) {
+    /// Every buffer of the canvas that has undo steps: `live`, every layer and mask, layers kept for bringing back.
+    pub fn undo_bufs<'a>(&'a mut self, live: &'a mut PixBuf) -> Vec<&'a mut PixBuf> {
         let mut bufs: Vec<&mut PixBuf> = vec![live];
         let kept = self.removed.iter_mut().flatten().flat_map(|(_, ls)| ls.iter_mut());
         for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {
             bufs.extend(l.buf.as_mut());
             bufs.extend(l.masks.iter_mut().map(|(_, b)| b));
         }
-        super::buf::fit_undo(&mut bufs, super::buf::CANVAS_UNDO_BUDGET);
+        bufs
+    }
+    /// Keeps the undo memory of the whole canvas within `budget`, at most `CANVAS_UNDO_BUDGET`.
+    pub fn fit_undo(&mut self, live: &mut PixBuf, budget: usize) {
+        super::buf::fit_undo(&mut self.undo_bufs(live), budget.min(super::buf::CANVAS_UNDO_BUDGET));
+    }
+    /// The undo memory of the whole canvas.
+    pub fn undo_bytes(&mut self, live: &mut PixBuf) -> usize {
+        self.undo_bufs(live).iter().map(|b| b.undo_bytes()).sum()
     }
     /// Mixes the canvas's colours in `to` from now on, as one undo step.
     pub fn set_blend(&mut self, live: &mut PixBuf, to: BlendSpace) {

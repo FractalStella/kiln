@@ -207,6 +207,35 @@ fn paint_freezes_undo() {
     }
 }
 
+/// Ctrl+Z with ten busy canvases on the board, each recording a timelapse (QA-0294). The speed run of tests.yml gives it
+/// two processor cores and little memory.
+#[test]
+#[ignore = "dev tool: a benchmark"]
+fn paint_many_canvases() {
+    // SAFETY: as in `Desk::new`.
+    unsafe { std::env::set_var("KILN_PAINT_CANVASES", "10") };
+    let mut desk = Desk::new(4);
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("KILN_PAINT_CANVASES") };
+    // Longer than a canvas that was left keeps its layers on the graphics card.
+    let since = Instant::now();
+    let mut idle = vec![];
+    while since.elapsed() < Duration::from_secs(15) {
+        idle.push(desk.frame(vec![]));
+    }
+    tell("ten canvases, nothing done", idle);
+    tell("ten canvases, during a stroke", desk.stroke(60));
+    desk.rest(60);
+    // Few enough that every canvas still has them on a small computer.
+    let (presses, wait) = desk.undo(10);
+    tell("ten canvases, Ctrl+Z", presses);
+    println!("FREEZES ten canvases, Ctrl+Z: other modules have the picture after {wait:.0} ms");
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    for line in status.lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("VmSwap") || l.starts_with("VmHWM")) {
+        println!("FREEZES ten canvases, {line}");
+    }
+}
+
 /// Ctrl+S writes the file beside the window, with the pixels as they were when it was pressed.
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
