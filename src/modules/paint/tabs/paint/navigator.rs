@@ -1,5 +1,5 @@
 //! Paint's Navigator (QA-0173): a small view of the whole picture with the part on screen outlined. Drag inside it to
-//! pan; the zoom slider, Fit and Flip view sit under it. A tab beside Layers and History, which floats like any tab.
+//! pan; the zoom and rotate sliders, Fit and Flip view sit under it. A tab beside Layers and History, which floats like any tab.
 
 use super::*;
 use crate::theme::size;
@@ -10,8 +10,8 @@ const NAV_PIXELS_MAX: usize = 2048;
 const NAV_PIXELS_STEP: usize = 128;
 /// The least the picture is drawn at in a dock too small for it.
 const NAV_LEAST: f32 = 40.0;
-/// The height the zoom slider and the Fit / Flip buttons under the picture take.
-const NAV_CONTROLS_H: f32 = 2.0 * (size::CONTROL + size::GAP_S) + size::GAP_M;
+/// The height the two sliders and the Fit / Flip buttons under the picture take.
+const NAV_CONTROLS_H: f32 = 3.0 * (size::CONTROL + size::GAP_S) + size::GAP_M;
 
 /// The least height of the Navigator's body: a picture big enough to pan by, the controls under it and the gap above.
 pub(super) fn least_body() -> f32 {
@@ -75,6 +75,17 @@ impl Paint {
         if pct != before {
             let factor = (pct / 100.0) / self.view.zoom;
             self.zoom_at(r.center(), factor);
+        }
+        // -180 to 180, so upright sits in the middle of the bar.
+        let mut deg = self.view.rot.to_degrees();
+        if deg > 180.0 {
+            deg -= 360.0;
+        }
+        let before = deg;
+        ui.add(crate::theme::BarSlider::new(&mut deg, -180.0..=180.0, "Rotate").icon("rotate", crate::theme::GROUP_4).suffix("°").in_row())
+            .on_hover_text("Turn the view about the middle of the canvas");
+        if deg != before {
+            self.turn_view_to(deg.to_radians());
         }
         ui.horizontal(|ui| {
             let half = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor();
