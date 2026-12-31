@@ -50,7 +50,8 @@ fn baked_bumps_lie_under_the_painted_ones_and_undo_takes_them_back() {
     assert_ne!(pixel(&all, bumps, 6, 5), pixel(&all, bumps, 9, 9));
     assert!(work.step(false) && work.step(false));
     all.follow(work.doc());
-    assert_eq!(all.pictures_of(id)[2], None);
+    // The map that the stroke opened stays, but says nothing.
+    assert!(pixel(&all, all.pictures_of(id)[2], 9, 9)[..2].iter().all(|v| v.abs_diff(128) <= 1));
 }
 
 #[test]

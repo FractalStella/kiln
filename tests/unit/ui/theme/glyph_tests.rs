@@ -177,7 +177,9 @@ fn a_label_and_its_icon_name_the_same_action() {
     let (mut wrong, mut pairs) = (vec![], 0);
     for (file, source) in sources() {
         // A key list writes an action's own id before its label, not an icon.
-        if ["icons.rs", "key_lists.rs", "keymap.rs", "model/screen/keys.rs"].iter().any(|name| file.replace('\\', "/").ends_with(name)) {
+        let file_path = file.replace('\\', "/");
+        let is_list = ["icons.rs", "key_lists.rs", "keymap.rs", "model/screen/keys.rs"].iter().any(|name| file_path.ends_with(name));
+        if is_list || file_path.contains("model/screen/keys/") {
             continue;
         }
         for (icon, label) in labelled(&source) {

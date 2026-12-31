@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 
 /// An edge is split when it is this much longer than wanted; its halves are then not much too short.
 const TOO_LONG: f32 = 1.33;
-/// Each round halves the longest edges, so this many are enough for a very coarse mesh.
-const ROUNDS: usize = 12;
+/// More than a very coarse mesh needs. A round halves only edges that share no face, so an edge takes a few of them.
+const ROUNDS: usize = 64;
 
 impl Clay {
     /// Splits the edges within `reach` of these places that are longer than `length`. Points keep their numbers, new ones
@@ -44,8 +44,8 @@ fn faces_near(mesh: &Mesh, places: &[Vec3], reach: f32) -> BTreeSet<u32> {
     };
     (0..mesh.face_count() as u32).into_par_iter().filter(touches).collect()
 }
-/// One round: faces with long edges become triangles, or edges that share no face are halved, the longest first. With the ends of each edge that got a point,
-/// in the order of those. None when nothing is too long.
+/// One round: faces with long edges become triangles, or edges that share no face are halved, the longest first. With the
+/// ends of each edge that got a point, in the order of those. None when nothing is too long.
 fn split(mesh: &Mesh, faces: &BTreeSet<u32>, longest: f32) -> Option<(Mesh, Vec<(u32, u32)>)> {
     if mesh.face_count() >= MOST_FACES {
         return None;
