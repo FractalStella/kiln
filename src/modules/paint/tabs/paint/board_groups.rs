@@ -635,7 +635,7 @@ impl Paint {
         let things = self.things_in(Some(k));
         let Some(all) = things.iter().map(|t| t.1).reduce(|a, b| a.union(b)) else { return };
         let zoom = (room.width() / all.width()).min(room.height() / all.height());
-        let until = std::time::Instant::now() + PUBLISH_SLICE;
+        let until = std::time::Instant::now() + super::PUBLISH_SLICE;
         for (thing, r) in things {
             let centre = room.center() + (r.center() - all.center()) * zoom;
             let at = ERect::from_center_size(centre, r.size() * zoom);
