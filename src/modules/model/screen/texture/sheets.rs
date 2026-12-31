@@ -1,7 +1,7 @@
 //! The sheets of the scene, as a panel, and making a new one.
 use super::super::{Modelling, docks};
 use crate::{
-    modules::model::doc::{Id, sheets::Sheet},
+    modules::model::doc::sheets::Sheet,
     theme::{self, kit, size},
     ui::{
         menu,
