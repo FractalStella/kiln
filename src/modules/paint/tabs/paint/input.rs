@@ -416,7 +416,6 @@ impl Paint {
                         self.pen.pen_at = Some((pos, std::time::Instant::now()));
                     }
                     self.pen.pressure = crate::modules::pen_force(self.pen.pressure, phase, force);
-                    self.pen.pen_seen |= force.is_some();
                 }
                 _ => {}
             }

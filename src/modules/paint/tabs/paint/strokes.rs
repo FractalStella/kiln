@@ -303,7 +303,7 @@ impl Paint {
                 stroke.copy_from(s.clone());
             }
             stroke.clear_colours(a[3] == 0, o[3] == 0);
-            stroke.dab(&mut doc.buf, from, self.start_force(), sel);
+            stroke.dab(&mut doc.buf, from, self.force(), sel);
             if start != to {
                 stroke.follow(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
             }

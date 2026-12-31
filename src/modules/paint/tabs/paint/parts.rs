@@ -69,8 +69,6 @@ pub(super) struct KeysWere {
 
 /// The pen: pressure readings, its curve and calibration (pen_curve.rs).
 pub(super) struct Pen {
-    /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
-    pub(super) pen_seen: bool,
     pub(super) pen_at: Option<(Pos2, std::time::Instant)>,
     pub(super) pressure: Option<f32>,
     pub(super) pen_pressure: bool,
