@@ -240,6 +240,20 @@ fn of_a_thin_plate_only_the_side_in_front_shows() {
 }
 
 #[test]
+fn spots_are_all_texels_of_a_part_also_what_is_hidden() {
+    let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, WHOLE), (64, 64));
+    let look = Look::new(&sheet, &[], &front(true), VIEW, Mat4::IDENTITY);
+    let spots = look.spots(&sheet, |_| true);
+    assert_eq!(spots.iter().map(|s| s.0).collect::<Vec<_>>(), sheet.texels_of(|_| true));
+    let at: std::collections::HashMap<u32, Vec2> = spots.into_iter().collect();
+    for t in all(&look, &sheet).iter().filter(|t| !sheet.is_shared(t.i)) {
+        assert!(at[&t.i].distance(t.at) < 1.0);
+    }
+    let turned = Look::new(&sheet, &[], &front(true), VIEW, Mat4::from_rotation_y(std::f32::consts::PI));
+    assert_eq!(turned.spots(&sheet, |_| true).len(), at.len(), "its back is seen");
+}
+
+#[test]
 fn a_place_of_the_picture_is_found_on_the_mesh_in_any_repeat() {
     for uv in [WHOLE, (Vec2::splat(2.0), Vec2::splat(3.0)), (Vec2::splat(-1.0), Vec2::ZERO)] {
         let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, uv), (64, 64));

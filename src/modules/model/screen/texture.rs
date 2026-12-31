@@ -25,7 +25,9 @@ use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
 use std::{ops::RangeInclusive, sync::Arc};
 
+mod gradient;
 mod panels;
+mod placed;
 mod sheets;
 
 /// The flat picture is one large, as the UV map is.
@@ -59,12 +61,15 @@ pub(super) enum Does {
     Line,
     Rect,
     Ellipse,
+    Text,
+    Decal,
+    Gradient,
     Fill,
     Pick,
 }
 impl Does {
     /// The groups of the strip, each tool with the name of its action in `keys` and what its tip says besides.
-    const GROUPS: [&'static [(Does, &'static str, &'static str)]; 3] = [
+    const GROUPS: [&'static [(Does, &'static str, &'static str)]; 4] = [
         &[
             (Does::Paint, "paint_brush", "Paints on the model and on its flat picture"),
             (Does::Spray, "paint_spray", "Soft paint that builds up"),
@@ -78,6 +83,11 @@ impl Does {
             (Does::Line, "paint_line", "Drag from one end to the other, with Shift in steps of 45°"),
             (Does::Rect, "paint_rect", "Drag from corner to corner, with Shift for a square"),
             (Does::Ellipse, "paint_ellipse", "Drag from corner to corner, with Shift for a circle"),
+        ],
+        &[
+            (Does::Text, "paint_text", "Click where the words go"),
+            (Does::Decal, "paint_decal", "Click where the picture goes"),
+            (Does::Gradient, "paint_gradient", "Drag from the first colour to the second"),
         ],
         &[(Does::Pick, "paint_pick", "Takes the colour you click. With a brush, Alt+click does it too")],
     ];
@@ -93,7 +103,7 @@ impl Does {
             Does::Smudge => Some(3),
             Does::Soften => Some(4),
             Does::Clone => Some(5),
-            Does::Rect | Does::Ellipse | Does::Fill | Does::Pick => None,
+            Does::Rect | Does::Ellipse | Does::Text | Does::Decal | Does::Gradient | Does::Fill | Does::Pick => None,
         }
     }
     /// The outline of a tool that is dragged from one end to the other.
@@ -133,6 +143,8 @@ pub(super) struct Texturing {
     brushes: [Brush; 6],
     /// How wide the line around a shape is, in points of the view.
     outline: f32,
+    blend: gradient::Kind,
+    placing: placed::Placing,
     is_filled: bool,
     /// What Clone stamp copies: a sheet and the place on it, in texels.
     copies: Option<(Id, Vec2)>,
@@ -174,6 +186,8 @@ impl Default for Texturing {
             does: Does::default(),
             brushes: [kiln::default_brush(), own(kiln::SPRAY), kiln::default_brush(), own(kiln::SMUDGE), own(kiln::BLUR), own(kiln::CLONE)],
             outline: 6.0,
+            blend: gradient::Kind::default(),
+            placing: placed::Placing::default(),
             is_filled: true,
             copies: None,
             colour: [31, 111, 115],
@@ -224,6 +238,10 @@ struct Going {
     sheet: Id,
     /// One for all sides of the model, or one for each when the brush works on the paint that is there.
     parts: Vec<Part>,
+    /// What a gradient is drawn on, without parts.
+    gradient: Option<gradient::Drag>,
+    /// A decal or words that wait to be kept, also without parts.
+    placed: Option<placed::Placed>,
     /// Whether the brush works on the paint that is there (`Stroke::works_on_paint`).
     works: bool,
     over: Over,
@@ -250,6 +268,12 @@ enum Drawn {
 impl Going {
     fn lay(&mut self, paintings: &mut Paintings) {
         let Some(painting) = paintings.get_mut(self.sheet) else { return };
+        if let Some(gradient) = &self.gradient {
+            return gradient.lay(&self.inks, painting);
+        }
+        if let Some(placed) = &mut self.placed {
+            return placed.lay(&self.over, painting, &self.inks);
+        }
         match &self.over {
             Over::Model { surface, looks } if self.works => {
                 let mut sides: Vec<_> = self.parts.iter_mut().map(|part| &mut part.coat).zip(looks).collect();
@@ -422,14 +446,28 @@ impl Modelling {
         self.texture.surface = Some((made_of, surface.clone()));
         Some(surface)
     }
+    fn look(&self, surface: &Surface) -> Look {
+        self.look_turned(surface, Mat4::IDENTITY)
+    }
+    fn look_turned(&self, surface: &Surface, turned: Mat4) -> Look {
+        let size = self.view.px();
+        Look::new(&surface.sheet, &surface.others, &self.view.cam, (size.0 as i32, size.1 as i32), turned)
+    }
+    /// As `surface`, to paint on in the view: None, with the reason in `refused`, when no object shows the sheet.
+    fn shown_surface(&mut self, sheet: Id) -> Option<Arc<Surface>> {
+        let surface = self.surface(sheet)?;
+        if surface.objects.is_empty() {
+            self.refused = Some("Nothing shows this sheet: give it to a material in Properties");
+            return None;
+        }
+        Some(surface)
+    }
     /// The view of a surface, and with symmetry the one of its other side.
     fn looks(&self, surface: &Surface) -> Vec<Look> {
-        let size = self.view.px();
-        let look = |turned| Look::new(&surface.sheet, &surface.others, &self.view.cam, (size.0 as i32, size.1 as i32), turned);
-        let mut looks = vec![look(Mat4::IDENTITY)];
+        let mut looks = vec![self.look(surface)];
         if self.texture.mirror {
             let about = self.work.selection().active().map_or(Mat4::IDENTITY, |id| self.work.doc().world(id));
-            looks.push(look(about * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)) * about.inverse()));
+            looks.push(self.look_turned(surface, about * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)) * about.inverse()));
         }
         looks
     }
@@ -447,6 +485,9 @@ impl Modelling {
 
     /// Painting with the mouse or the pen. `rect` is the 3D view, or with `is_flat` the flat picture.
     pub(super) fn paint_input(&mut self, ui: &egui::Ui, resp: &egui::Response, rect: Rect, is_flat: bool) {
+        if matches!(self.texture.does, Does::Text | Does::Decal) {
+            return self.place_input(ui, resp, rect, is_flat);
+        }
         let ctx = ui.ctx();
         let is_even = ctx.input(|i| i.modifiers.shift);
         let is_free = !ctx.input(|i| i.key_down(egui::Key::Space));
@@ -471,6 +512,9 @@ impl Modelling {
                             stroke.lean(tablet::tilt().unwrap_or_default());
                             stroke.barrel(tablet::barrel());
                             stroke.follow(&mut coat.over, at, force, None, true);
+                        }
+                        if let Some(gradient) = &mut g.gradient {
+                            gradient.to = if is_even { constrain(true, gradient.from, at) } else { at };
                         }
                         for part in &mut g.parts {
                             if let Drawn::Outline { of, from, to, .. } = &mut part.line {
@@ -515,6 +559,13 @@ impl Modelling {
             self.view.paintings.follow(self.work.doc());
         }
     }
+    /// Lays what is going on on the sheet, shown in this frame and not in the next.
+    fn lay_going(&mut self) {
+        if let Some(g) = &mut self.texture.going {
+            g.lay(&mut self.view.paintings);
+        }
+        self.view.paintings.follow(self.work.doc());
+    }
     fn is_painting(&self, is_flat: bool) -> bool {
         self.texture.going.as_ref().is_some_and(|g| matches!(g.over, Over::Flat) == is_flat)
     }
@@ -527,6 +578,16 @@ impl Modelling {
         } else {
             let at = (pos - rect.min) * self.view.px_per_point();
             (at.x, at.y)
+        }
+    }
+    /// The other way round from `on_paper`.
+    fn to_screen(&self, at: Vec2, rect: Rect, is_flat: bool) -> Pos2 {
+        if is_flat {
+            let at = at / self.sheet_size();
+            self.flat.view.to_screen(rect, WHOLE, vec2(at.x, at.y))
+        } else {
+            let at = at / self.view.px_per_point();
+            rect.min + vec2(at.x, at.y)
         }
     }
     fn sheet_size(&self) -> Vec2 {
@@ -548,6 +609,9 @@ impl Modelling {
         if self.texture.does == Does::Fill {
             return self.fill_at(sheet, at, is_flat);
         }
+        if self.texture.does == Does::Gradient {
+            return self.begin_gradient(sheet, at, is_flat);
+        }
         // As wide on the flat picture as it is on the screen, however far that is zoomed.
         let per_point = if is_flat { self.sheet_size().x / self.flat.view.zoom.max(1.0) } else { self.view.px_per_point() };
         let width = (self.texture.width() * per_point).max(1.0);
@@ -556,10 +620,7 @@ impl Modelling {
         let over = if is_flat {
             Over::Flat
         } else {
-            let Some(surface) = self.surface(sheet) else { return };
-            if surface.objects.is_empty() {
-                return self.refused = Some("Nothing shows this sheet: give it to a material in Properties");
-            }
+            let Some(surface) = self.shown_surface(sheet) else { return };
             let looks = self.looks(&surface);
             Over::Model { surface, looks }
         };
@@ -587,7 +648,7 @@ impl Modelling {
         // As its button is called.
         let does = self.texture.does;
         let name = Does::all().find(|(d, ..)| *d == does).map_or("Paint", |(_, id, _)| keys::label(&keys::TEXTURE, id));
-        self.texture.going = Some(Going { sheet, parts, works, over, inks: self.texture.inks(), name });
+        self.texture.going = Some(Going { sheet, parts, gradient: None, placed: None, works, over, inks: self.texture.inks(), name });
     }
     /// What a brush that copies reads, for a stroke that begins at `at`; None for any other brush. `places` says what
     /// shows in the view, and is empty over the flat picture.
@@ -657,8 +718,7 @@ impl Modelling {
     }
     /// The texel of the sheet at a place of the 3D view, with the look it is seen in.
     fn texel_at(&self, surface: &Surface, at: Vec2) -> Option<Texel> {
-        let size = self.view.px();
-        let look = Look::new(&surface.sheet, &surface.others, &self.view.cam, (size.0 as i32, size.1 as i32), Mat4::IDENTITY);
+        let look = self.look(surface);
         let nearest = |reach: f32| {
             let found = look.texels(&surface.sheet, at - reach, at + reach);
             found.into_iter().min_by(|a, b| a.at.distance_squared(at).total_cmp(&b.at.distance_squared(at)))
@@ -683,16 +743,7 @@ impl Modelling {
     }
     /// Fills all of an object that lies on the sheet.
     fn fill_at(&mut self, sheet: Id, at: (f32, f32), is_flat: bool) {
-        let Some(surface) = self.surface(sheet) else { return };
-        let tri = if is_flat {
-            let place = Vec2::from(at) / self.sheet_size();
-            surface.sheet.tris().iter().position(|t| repeats(t.uv, place))
-        } else {
-            self.texel_at(&surface, at.into()).map(|t| t.tri as usize)
-        };
-        let Some(object) = tri.map(|t| surface.objects[t]) else {
-            return self.refused = Some(if is_flat { "No part of the map is there" } else { ELSEWHERE });
-        };
+        let Some((surface, object)) = self.object_at(sheet, at, is_flat) else { return };
         let texels = surface.sheet.texels_of(|t| surface.objects[t] == object);
         let (inks, colour) = (self.texture.inks(), self.texture.colour);
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
@@ -700,6 +751,21 @@ impl Modelling {
         inks.fill(&texels, colour, painting);
         painting.end_stroke();
         self.note_painted(sheet, "Fill");
+    }
+    /// The object of the sheet at a place, and what is on the sheet; None, with the reason told, where there is none.
+    fn object_at(&mut self, sheet: Id, at: (f32, f32), is_flat: bool) -> Option<(Arc<Surface>, Id)> {
+        let surface = self.surface(sheet)?;
+        let tri = if is_flat {
+            let place = Vec2::from(at) / self.sheet_size();
+            surface.sheet.tris().iter().position(|t| repeats(t.uv, place))
+        } else {
+            self.texel_at(&surface, at.into()).map(|t| t.tri as usize)
+        };
+        let object = tri.map(|t| surface.objects[t]);
+        if object.is_none() {
+            self.refused = Some(if is_flat { "No part of the map is there" } else { ELSEWHERE });
+        }
+        Some((surface, object?))
     }
 
     /// Changes the layers of the current sheet, as one step of undo.
@@ -735,7 +801,7 @@ impl Modelling {
 
     /// The ring of the brush under the mouse.
     pub(super) fn brush_ring(&self, ui: &egui::Ui, resp: &egui::Response) {
-        let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer()) else { return };
+        let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer() && !self.is_placing()) else { return };
         if self.texture.does.brush().is_none() || self.texture.does.outline().is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             return;
@@ -764,6 +830,8 @@ impl Modelling {
         let is_moving = self.flat.view.input(ui, &resp, rect);
         if !is_moving || self.is_stroking() {
             self.paint_input(ui, &resp, rect, true);
+        } else {
+            self.keep_placed(ui, &resp, rect, true);
         }
         let paper = self.flat.view.content_rect(rect, WHOLE);
         let p = ui.painter_at(rect);
@@ -819,18 +887,26 @@ impl Modelling {
     }
 
     /// The tools of the strip, with the two colours at its end.
-    pub(super) fn paint_tiles(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn paint_tiles(&mut self, ui: &mut egui::Ui, fold: usize) {
         let list = &keys::TEXTURE;
-        for (at, group) in Does::GROUPS.into_iter().enumerate() {
+        let (shown, folded) = Does::GROUPS.split_at(Does::GROUPS.len() - fold);
+        for (at, group) in shown.iter().enumerate() {
             if at > 0 {
                 ui.separator();
             }
-            for (does, id, tip) in group {
+            for (does, id, tip) in *group {
                 let is_on = self.texture.does == *does;
                 if theme::tool_tile(ui, super::run::icon(id), keys::label(list, id), is_on, &list.label(id), tip).clicked() {
                     self.run_named(id);
                 }
             }
+        }
+        if !folded.is_empty() {
+            crate::ui::menu::icon(ui, "menu", "More tools", |ui| {
+                for (_, id, _) in folded.iter().copied().flatten() {
+                    self.line(ui, id);
+                }
+            });
         }
     }
     pub(super) fn paint_colours(&mut self, ui: &mut egui::Ui) {
@@ -854,8 +930,16 @@ impl Modelling {
             ("Layer", stack.list[stack.active].name.clone()),
         ])
     }
+    /// The name of what waits to be kept, and what tells it from another.
+    pub(super) fn waiting(&self) -> Option<(&'static str, u64)> {
+        let g = self.texture.going.as_ref()?;
+        let mut mark = std::hash::DefaultHasher::new();
+        g.placed.as_ref()?.mark(&g.inks, &mut mark);
+        Some((g.name, std::hash::Hasher::finish(&mark)))
+    }
     pub(super) fn is_stroking(&self) -> bool {
-        self.texture.going.is_some()
+        // A decal that waits leaves the mouse free for the view.
+        self.texture.going.is_some() && !self.is_placing()
     }
     pub(super) fn is_texturing(&self) -> bool {
         self.area == Area::Texture

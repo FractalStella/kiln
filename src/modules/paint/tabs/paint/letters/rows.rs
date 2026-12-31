@@ -77,7 +77,10 @@ impl Paint {
     /// The Text tool's values in the tool bar.
     pub(in super::super) fn text_values(&mut self, ui: &mut Ui) {
         let t = &mut self.text;
-        t.font_picker(ui);
+        let now = t.look().font.clone();
+        if let Some(id) = t.fonts.show(ui, "paint_text_font", &now) {
+            t.restyle(|l| l.font = id.clone());
+        }
         let mut size = t.look().size;
         if tool_bar::amount(ui, &mut size, 4.0..=MAX_SIZE / 4.0, "Size", tool_bar::PX, "Size of the letters") {
             t.auto_size = false;

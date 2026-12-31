@@ -12,6 +12,7 @@ pub mod dock;
 pub mod egui_util;
 pub mod export_card;
 pub mod files;
+pub mod font_picker;
 pub mod forge_ui;
 pub mod frame_stats;
 pub mod gradient;

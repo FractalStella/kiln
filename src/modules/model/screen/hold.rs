@@ -293,6 +293,8 @@ impl Modelling {
         let is_turning = !self.is_stroking() && self.view.steer(ui.ctx(), resp);
         if !is_turning {
             self.paint_input(ui, resp, self.view.rect, false);
+        } else {
+            self.keep_placed(ui, resp, self.view.rect, false);
         }
         self.view.hover = Default::default();
         self.view.draw(ui, resp.rect, self.work.state(), &HelperGeo::default(), true);

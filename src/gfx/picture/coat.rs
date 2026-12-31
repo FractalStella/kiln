@@ -12,8 +12,11 @@ use std::collections::HashMap;
 mod seen;
 use seen::Seen;
 
+/// How many texels `Inks::blend` works out at a time.
+const PART: usize = 1 << 18;
+
 /// What a stroke lays down.
-#[derive(Clone, Default)]
+#[derive(Clone, PartialEq, Default, Hash)]
 pub struct Inks {
     /// The brush's own colours go on the colour.
     pub colour: bool,
@@ -98,6 +101,20 @@ impl Inks {
         let ink = [f32::from(r), f32::from(g), f32::from(b), 1.0];
         self.put_down(texels.iter().map(|i| (*i, ink)), painting);
     }
+    /// Lays a colour of its own on each of `spots`, texels with a place each, as part of the open stroke.
+    pub fn blend(&self, spots: &[(u32, Vec2)], colour: impl Fn(Vec2) -> [u8; 4] + Sync, painting: &mut Painting) {
+        use rayon::prelude::*;
+        let ink = |(i, at): &(u32, Vec2)| {
+            let [r, g, b, a] = colour(*at).map(f32::from);
+            (*i, [r, g, b, a / 255.0])
+        };
+        // In parts, as a large sheet has millions of texels.
+        let mut paint = Vec::with_capacity(spots.len().min(PART));
+        for part in spots.chunks(PART) {
+            part.par_iter().map(ink).collect_into_vec(&mut paint);
+            self.put_down(paint.iter().copied(), painting);
+        }
+    }
     /// Lays paint, a colour (0 to 255) and its strength for each place, on what the current layer was before the
     /// stroke. A layer that takes no paint stays as it is.
     fn put_down(&self, paint: impl Iterator<Item = (u32, [f32; 4])> + Clone, painting: &mut Painting) {
@@ -145,6 +162,9 @@ impl Coat {
         over.dirty = None;
         over.begin();
         Coat { over, places: HashMap::new(), began: None }
+    }
+    pub fn size(&self) -> (i32, i32) {
+        (self.over.w, self.over.h)
     }
     /// Begins a stroke of a brush that works on the paint that is there, such as one that smudges, over one view of the
     /// sheet. `places` says which texel shows in each pixel of it (`Look::places`).

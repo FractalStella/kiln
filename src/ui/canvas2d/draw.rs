@@ -44,6 +44,12 @@ pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, strok
         p.line_segment([pos2(area.left(), py), pos2(area.right(), py)], stroke);
     }
 }
+/// A square handle of a box, centred on `c`.
+pub fn handle_box(p: &Painter, c: Pos2) {
+    let r = Rect::from_center_size(c, Vec2::splat(14.0));
+    p.rect_filled(r, 2.0, crate::theme::TEXT);
+    p.rect_stroke(r, 2.0, Stroke::new(2.0, crate::theme::ACCENT), eframe::egui::StrokeKind::Outside);
+}
 
 pub fn marquee(p: &Painter, a: Pos2, b: Pos2, color: Color32) {
     let r = Rect::from_two_pos(a, b);

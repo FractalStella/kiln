@@ -192,6 +192,7 @@ impl Tab for Modelling {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.take_pictures();
+        self.take_decal();
         self.take_imports();
         self.view.paintings.follow(self.work.doc());
         self.bar(ui);
@@ -246,10 +247,15 @@ impl Tab for Modelling {
         }
     }
     fn undo_next(&self, redo: bool) -> UndoNext {
+        if let Some((name, _)) = self.waiting() {
+            // `undo_step` keeps it first, so that it is what is undone.
+            return if redo { UndoNext::Nothing } else { UndoNext::Step(name.to_owned()) };
+        }
         self.work.next_step(redo).map_or(UndoNext::Nothing, |name| UndoNext::Step(name.to_owned()))
     }
     fn revision(&self) -> Option<u64> {
-        Some(self.work.revision())
+        let kept = self.work.revision();
+        Some(self.waiting().map_or(kept, |(_, mark)| mark ^ kept))
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let mut out = Entries::new();
