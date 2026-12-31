@@ -206,6 +206,7 @@ window=(
   modules::paint::tabs::paint::layer_panel::tests::the_layer_menu_leaves_no_filter_preview_behind
   modules::paint::tabs::paint::layer_panel::tests::delete_over_the_layers_asks_for_the_layer_and_keeps_its_pixels
   modules::paint::tabs::paint::letters::panel_canvas::tests::panels_are_cut_and_joined_on_their_layer
+  modules::paint::tabs::paint::sheets::tests::a_sheet_opens_with_its_layers_and_goes_back
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
