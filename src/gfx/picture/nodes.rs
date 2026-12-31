@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 pub mod batch;
 mod colours;
 mod flats;
+mod logic;
 mod make;
 mod masks;
 mod offers;
@@ -84,6 +85,18 @@ pub enum Kind {
     Pattern,
     ColourBlind,
     Info,
+    Variations,
+    IfPicture,
+    IfMask,
+    IfColour,
+    IfNumber,
+    YesNo,
+    Logic,
+    CompareNumbers,
+    Number,
+    Maths,
+    Random,
+    Measure,
 }
 
 /// The filter or correction of a node, with its settings.
@@ -195,7 +208,11 @@ impl From<Saved> for Node {
 impl Kind {
     /// Its body is a preview that can be put away; a Note's words and a Layers node's list are the node itself.
     pub fn has_preview(self) -> bool {
-        !matches!(self, Kind::Note | Kind::Layers)
+        !matches!(self, Kind::Note | Kind::Layers) && !self.is_its_settings()
+    }
+    /// It gives what it is set to, so there is nothing to show below its settings.
+    pub fn is_its_settings(self) -> bool {
+        matches!(self, Kind::Variations | Kind::YesNo | Kind::Number)
     }
 }
 
@@ -248,7 +265,11 @@ impl Node {
     }
     /// The parts that change what it makes.
     fn settings(&self) -> Node {
-        let mut n = Node { at: [0; 2], width: 0, text: String::new(), open: vec![], folded: false, ..self.clone() };
+        let mut n = Node { at: [0; 2], width: 0, open: vec![], folded: false, ..self.clone() };
+        // A Variations node gives one dot for each of its names; elsewhere words are for the eye.
+        if n.kind != Kind::Variations {
+            n.text.clear();
+        }
         // The colours of Flat colours come out of the work, they do not change it.
         if n.kind == Kind::Flats {
             n.kept.clear();
@@ -314,6 +335,8 @@ pub enum Value {
     Colours(Arc<Slots>),
     Correction(Arc<Correction>),
     Frames(Arc<Vec<Pic>>),
+    Number(f32),
+    Truth(bool),
 }
 
 /// A value and the version of it: two with the same version are the same.
@@ -551,7 +574,13 @@ impl Nodes {
                 }
                 _ => None,
             };
-            let outs = outs.into_iter().map(|v| v.map(|value| Passed { rev: new_version(), value })).collect();
+            let had = self.shown.get(&id).and_then(|s| s.outs.as_deref()).unwrap_or_default();
+            let passed = |(n, value): (usize, Option<Value>)| {
+                let value = value?;
+                let same = had.get(n).and_then(Option::as_ref).filter(|had| logic::same(&had.value, &value));
+                Some(Passed { rev: same.map_or_else(new_version, |had| had.rev), value })
+            };
+            let outs = outs.into_iter().enumerate().map(passed).collect();
             if let Some((asked, ..)) = self.working.remove(&id) {
                 self.shown.insert(id, Shown { asked, made, outs: Some(outs), looked, own, texture, failed });
             }

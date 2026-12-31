@@ -36,7 +36,7 @@ pub(super) struct Listed {
 struct Pictures {
     stem: String,
     batch: Batch,
-    /// The names of the Switch's pictures, when each is a file.
+    /// The names of the variations, or of the Switch's pictures, when each is a file.
     versions: Vec<String>,
     times: Vec<u32>,
     tags: HashMap<u32, PictureTags>,
@@ -177,7 +177,7 @@ impl Paint {
         if node.kind == Kind::File {
             let sizes = SIZES.into_iter().filter(|(set, _)| node.ticked(*set));
             let names: Vec<String> = sizes.map(|(_, t)| if t == 1 { format!("{stem}.png") } else { format!("{stem}@{t}x.png") }).collect();
-            let each = if node.ticked(ALL_VERSIONS) { ", for each switched picture" } else { "" };
+            let each = if node.ticked(ALL_VERSIONS) { ", for each variation" } else { "" };
             return (self.output_name(wire.from, wire.out, cx), format!("{}{each}", names_line(&names)));
         }
         let pages = match wire.from {
@@ -296,12 +296,21 @@ impl Paint {
         }
         let (mut steps, mut seen) = (vec![], HashMap::new());
         let last = self.step(cx, doc, wire, &mut steps, &mut seen)?;
-        // The Switch nearest to the file is the last of them.
-        let switch = node.ticked(ALL_VERSIONS).then(|| steps.iter().rposition(|s| s.node.kind == Kind::Switch)).flatten();
+        // The last one that the wires into the file come to, a step after all it takes from. A Variations node says what the Switches show.
+        let last_of = |kind: Kind| steps.iter().rposition(|s| s.node.kind == kind);
+        let switch = node.ticked(ALL_VERSIONS).then(|| last_of(Kind::Variations).or_else(|| last_of(Kind::Switch))).flatten();
         let mut versions: Vec<String> = vec![];
         if let Some(s) = switch {
-            for a in self.wires_into(steps[s].node.id) {
-                let name = file_name(&self.output_name(a.from, a.out, cx).replace(": ", " "), "picture");
+            let by = &steps[s].node;
+            let names: Vec<String> = match by.kind {
+                Kind::Variations => by.variations().into_iter().map(String::from).collect(),
+                _ => {
+                    let pictures = self.wires_into(by.id).filter(|a| a.into.setting().is_none());
+                    pictures.map(|a| self.output_name(a.from, a.out, cx).replace(": ", " ")).collect()
+                }
+            };
+            for name in names {
+                let name = file_name(&name, "picture");
                 let name = numbered_name(&name, " ", |n| versions.iter().any(|v| v.eq_ignore_ascii_case(n)));
                 versions.push(name);
             }

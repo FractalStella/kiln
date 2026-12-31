@@ -180,6 +180,33 @@ pub static GROUPS: &[Group] = &[
         ],
     },
     Group {
+        name: "Variations and logic",
+        icon: "fork",
+        what: "Day or night, if, numbers",
+        offers: &[
+            node(
+                Kind::Variations,
+                "Name them, and pick the one to show",
+                "variants versions options enum select layer comp composition master",
+            ),
+            node(
+                Kind::IfPicture,
+                "One picture or another, or none",
+                "condition conditional branch switch boolean show hide visible toggle",
+            ),
+            node(Kind::IfColour, "One colour or palette, or another", "condition conditional branch switch boolean if colour then red"),
+            node(Kind::IfMask, "One mask or another, or none", "condition conditional branch switch boolean"),
+            node(Kind::IfNumber, "One number or another", "condition conditional branch switch boolean value"),
+            node(Kind::YesNo, "A tick that many nodes follow", "boolean bool true false toggle flag"),
+            node(Kind::Logic, "One yes or no from several", "logic boolean all any none xor nand nor invert"),
+            node(Kind::CompareNumbers, "The same, more or less", "equal greater less than condition math maths"),
+            node(Kind::Number, "One number many sliders follow", "value float integer constant slider"),
+            node(Kind::Maths, "Add, multiply, round and more", "math add subtract multiply divide modulo power minimum maximum average"),
+            node(Kind::Random, "By chance, but it stays", "random seed noise dice variation"),
+            node(Kind::Measure, "Its size, light and paint as numbers", "width height brightness average coverage statistics"),
+        ],
+    },
+    Group {
         name: "Line art and repair",
         icon: "nib",
         what: "Extract lines, flats, fill holes",

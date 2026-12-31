@@ -202,6 +202,8 @@ pub enum NodeUse {
     Export,
     /// It tells something and changes nothing.
     Check,
+    /// It counts or decides.
+    Logic,
 }
 
 impl NodeUse {
@@ -214,6 +216,7 @@ impl NodeUse {
             NodeUse::Export => GROUP_4,
             NodeUse::Colours => GROUP_3,
             NodeUse::Check => TEXT_MUTED,
+            NodeUse::Logic => GROUP_1,
         }
     }
 }

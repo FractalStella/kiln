@@ -9,7 +9,7 @@ use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
 use super::sprites::{self, Layout, PIVOTS};
 use super::telling::{LOOKS, MATCHED, TONES, check, colour_blind, info, match_all, print_check, ramp, together};
-use super::{Inks, Job, Kind, Looked, Made, Mask, Pic, Value, Worked, flats, masks, repair, shapes, specs};
+use super::{Inks, Job, Kind, Looked, Made, Mask, Node, Pic, Value, Worked, flats, masks, repair, shapes, specs};
 use crate::util::color::{main_colours, main_colours_by_share, rgb_hex};
 use std::sync::Arc;
 
@@ -27,17 +27,20 @@ impl Job {
     fn pictures(&self, n: usize) -> Vec<&Pic> {
         self.inputs_of(n).filter_map(|v| if let Value::Picture(p) = v { Some(p) } else { None }).collect()
     }
-    fn picture(&self, n: usize) -> Option<&Pic> {
+    pub(super) fn picture(&self, n: usize) -> Option<&Pic> {
         self.pictures(n).first().copied()
     }
     fn masks(&self, n: usize) -> Vec<Mask> {
         self.inputs_of(n).filter_map(|v| if let Value::Mask(m) = v { Some(m.clone()) } else { None }).collect()
     }
-    fn mask(&self, n: usize) -> Option<Mask> {
+    pub(super) fn mask(&self, n: usize) -> Option<Mask> {
         self.masks(n).into_iter().next()
     }
     fn slots(&self, n: usize) -> Option<&Arc<Slots>> {
         self.inputs_of(n).find_map(|v| if let Value::Colours(c) = v { Some(c) } else { None })
+    }
+    pub(super) fn truths(&self, n: usize) -> impl Iterator<Item = bool> {
+        self.inputs_of(n).filter_map(|v| if let Value::Truth(yes) = v { Some(*yes) } else { None })
     }
     fn colours(&self, n: usize) -> Option<&Vec<[u8; 3]>> {
         self.slots(n).map(|s| &s.colours).filter(|c| !c.is_empty())
@@ -64,12 +67,11 @@ impl Job {
         if matches!(self.node.kind, Kind::Filter | Kind::Correction) {
             return self.adjusted().unwrap_or_default();
         }
-        self.made().unwrap_or_default()
+        self.made(self.driven().as_ref().unwrap_or(&self.node)).unwrap_or_default()
     }
 
-    /// None while something it needs is missing.
-    fn made(&self) -> Option<Worked> {
-        let node = &self.node;
+    /// What it makes with `node` as it is set now. None while something it needs is missing.
+    fn made(&self, node: &Node) -> Option<Worked> {
         // A setting as a part of the whole.
         let part = |n: usize| node.value(n) / 100.0;
         Some(match node.kind {
@@ -330,6 +332,18 @@ impl Job {
             }
             Kind::File => told(Made::Picture(self.picture(0)?.small(), None)),
             Kind::Print | Kind::Booklet => told(Made::Print(print_check(&self.pictures(0))?)),
+            Kind::Variations
+            | Kind::IfPicture
+            | Kind::IfMask
+            | Kind::IfColour
+            | Kind::IfNumber
+            | Kind::YesNo
+            | Kind::Logic
+            | Kind::CompareNumbers
+            | Kind::Number
+            | Kind::Maths
+            | Kind::Random
+            | Kind::Measure => self.decided(node)?,
             // `adjusted` does the first two; the others work nothing out.
             Kind::Filter | Kind::Correction | Kind::Layers | Kind::Note => return None,
         })
@@ -365,11 +379,11 @@ fn told(made: Made) -> Worked {
     Worked { made: Some(made), ..Worked::default() }
 }
 
-fn picture(p: Pic) -> Worked {
+pub(super) fn picture(p: Pic) -> Worked {
     Worked { outs: vec![Some(Value::Picture(p.clone()))], ..told(Made::Picture(p.small(), None)) }
 }
 
-fn mask(m: Mask) -> Worked {
+pub(super) fn mask(m: Mask) -> Worked {
     Worked { made: shown_mask(&m), outs: vec![Some(Value::Mask(m))], ..Worked::default() }
 }
 

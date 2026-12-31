@@ -1,20 +1,10 @@
-//! Canvases with nothing on them. One made in Paint and never drawn on goes when its tab is closed, with an Undo on the
-//! message; the others are only offered, under Blank in the canvas list (gallery.rs).
+//! Canvases with nothing on them: they are offered for deleting, under Blank in the canvas list (gallery.rs).
 use super::links::{CANVAS, End};
-use super::trash::Gone;
 use super::{Paint, layers, timelapse};
 use crate::modules::{SharedTex, TabCtx};
 use std::hash::{Hash, Hasher};
 
 impl Paint {
-    /// A canvas with a step in its history, or that a module which can use it has been shown, is never removed unasked.
-    pub(super) fn forget_used(&mut self, cx: &TabCtx) {
-        let docs = &self.canvases.docs;
-        self.canvases.fresh.retain(|id| {
-            !cx.shared.seen_elsewhere(*id) && cx.shared.texture(*id).is_some() && docs.get(id).is_none_or(|d| !d.stack.touched())
-        });
-    }
-
     /// Nothing is on the canvas and nothing in Paint hangs on it.
     pub(super) fn is_blank(&self, cx: &TabCtx, id: u32) -> bool {
         let Some(t) = cx.shared.texture(id) else { return false };
@@ -56,22 +46,6 @@ impl Paint {
             };
         looked.insert(t.id, (now, blank));
         blank
-    }
-
-    /// Removes the canvases closed in the last frame that never had anything on them. Every canvas is back in `docs`
-    /// by then.
-    pub(super) fn drop_closed_blanks(&mut self, cx: &mut TabCtx) {
-        let gone: Vec<Gone> = std::mem::take(&mut self.canvases.closed)
-            .into_iter()
-            .map(|(id, tab)| Gone { id, tab: Some(tab) })
-            .filter(|c| {
-                !self.canvases.open.contains(&c.id)
-                    && self.canvases.fresh.contains(&c.id)
-                    && self.canvases.main != Some(c.id)
-                    && self.is_blank(cx, c.id)
-            })
-            .collect();
-        self.take_out(cx, gone, true);
     }
 }
 

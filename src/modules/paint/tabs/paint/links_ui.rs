@@ -5,12 +5,14 @@ use super::board::{gap, into_view};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{Placed, Spot};
 use super::links::{Arrow, End, Links, Way};
+use super::node_menu::Pick;
 use super::nodes::{self, Job, Kind, Offer};
 use super::*;
 use crate::gfx::booklet::pages::{self, Role};
 use crate::ui::{menu, nodekit};
 
 mod making;
+mod templating;
 
 /// A dot is pressed within this.
 const DOT_HIT: f32 = 11.0;
@@ -52,12 +54,16 @@ pub(super) struct Joined {
     pub(super) naming: bool,
     /// How high the settings of each node (node_form.rs), or a note's words (nodes_ui.rs), were when last drawn.
     pub(super) forms: HashMap<u32, f32>,
+    /// How far down its settings the middle of each setting of a node was, by the node and the setting's place.
+    pub(super) rows: HashMap<(u32, usize), f32>,
     /// The linked layers (wires.rs).
     pub(super) fed: super::wires::Fed,
     /// Files of the board on their way into a folder.
     pub(super) sending: super::board_files::Sending,
     /// The node the pointer was over when the board was last drawn: Delete is about it.
     pub(super) under_pointer: Option<u32>,
+    /// The person's own node templates, read again when the menu that offers them opens.
+    pub(super) templates: Vec<(std::path::PathBuf, templates::Template)>,
 }
 
 /// A dot a wire is pulled from, wherever it is on screen by now.
@@ -90,11 +96,6 @@ pub(super) enum Want {
         from: u32,
         way: Way,
         role: Role,
-        place: Option<Pos2>,
-    },
-    Open {
-        id: u32,
-        from: Held,
         place: Option<Pos2>,
     },
     Palette(Vec<[u8; 3]>),
@@ -250,6 +251,11 @@ impl Paint {
         }
     }
 
+    /// What the wire in hand brings to the nodes other than `end`; nothing for one that is pulled from a dot it goes into.
+    pub(super) fn pulled_out(&self, end: End) -> &'static [Carries] {
+        self.joined.pull.as_ref().filter(|p| p.from.way.goes_out() && p.from.end != end).map_or(&[][..], |p| self.passes(p.from))
+    }
+
     /// What can go through a dot.
     fn passes(&self, held: Held) -> &'static [Carries] {
         match held.end {
@@ -265,11 +271,11 @@ impl Paint {
                 if held.dot.layer().is_some() {
                     return &[Carries::Picture];
                 }
-                let Some((kind, place)) = self.joined.links.node(id).map(|n| n.kind).zip(held.dot.place()) else { return &[] };
+                let Some(kind) = self.joined.links.node(id).map(|n| n.kind) else { return &[] };
                 if held.way.goes_out() {
-                    kind.gives().get(place).map_or(&[][..], |g| std::slice::from_ref(&g.what))
+                    held.dot.place().and_then(|p| kind.gives().get(p)).map_or(&[][..], |g| std::slice::from_ref(&g.what))
                 } else {
-                    kind.takes().get(place).map_or(&[][..], |t| t.what)
+                    kind.takes_at(held.dot).0
                 }
             }
         }
@@ -300,21 +306,22 @@ impl Paint {
             End::Canvas(_) => dot.filter(|d| d.layer().is_some() && passes.contains(&Carries::Picture)).unwrap_or(Dot::Main),
             End::Node(id) => {
                 let Some((kind, name)) = links.node(id).map(|n| (n.kind, n.label())) else { return Err("This node is gone".into()) };
-                let named = |n: usize| dot.is_none_or(|d| d == Dot::nth(n));
                 let found = if held.way.goes_out() {
-                    let taken = |n: usize| links.arrows.iter().any(|a| a.to == end && a.into == Dot::nth(n));
-                    let takes = kind.takes();
-                    let fit: Vec<usize> = (0..takes.len()).filter(|n| named(*n) && fits(takes[*n].what)).collect();
-                    fit.iter().find(|n| takes[**n].many || !taken(**n)).or(fit.first()).copied()
+                    let taken = |into: Dot| links.arrows.iter().any(|a| a.to == end && a.into == into);
+                    let fit: Vec<(Dot, bool)> = kind
+                        .ways_in()
+                        .filter(|(d, what, _)| dot.is_none_or(|n| n == *d) && fits(what))
+                        .map(|(d, _, many)| (d, many))
+                        .collect();
+                    fit.iter().find(|(d, many)| *many || !taken(*d)).or(fit.first()).map(|f| f.0)
                 } else {
-                    kind.gives().iter().enumerate().position(|(n, g)| named(n) && fits(&[g.what]))
+                    kind.gives().iter().enumerate().position(|(n, g)| dot.is_none_or(|d| d == Dot::nth(n)) && fits(&[g.what])).map(Dot::nth)
                 };
                 // The dots of layers are named, not counted.
                 let layer = dot.filter(|d| d.layer().is_some() && !held.way.goes_out() && passes.contains(&Carries::Picture));
                 match found {
                     _ if layer.is_some() => layer.unwrap_or_default(),
-                    Some(n) if held.way.goes_out() => kind.takes()[n].dot(n),
-                    Some(n) => Dot::nth(n),
+                    Some(found) => found,
                     None if passes.contains(&Carries::Page) => {
                         return Err("The pin says which page is next: pull the dot below it to a node".into());
                     }
@@ -582,8 +589,11 @@ impl Paint {
         let (held, at, place, was_ready) = (*from, *at, *place, *ready);
         let pressed = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.latest_pos()).flatten());
         *ready = true;
+        if !was_ready {
+            self.joined.templates = templates::list();
+        }
         let passes = held.map_or(&[][..], |h| self.passes(h));
-        let links = &self.joined.links;
+        let (links, own) = (&self.joined.links, &self.joined.templates);
         let mut picked: Option<Want> = None;
         let mut node = None;
         let mut group = false;
@@ -606,7 +616,7 @@ impl Paint {
                 let Some(held @ Held { end: from, way, .. }) = held else {
                     group = menu::item(ui, "group", "New group").clicked();
                     ui.separator();
-                    node = super::node_menu::rows(ui, None);
+                    node = super::node_menu::rows(ui, None, own);
                     return;
                 };
                 if let End::Canvas(id) = from
@@ -643,48 +653,31 @@ impl Paint {
                         canvas(ui, "plus", "New canvas to paint it on", "A transparent canvas of the same size, wired in here", false);
                     }
                 }
-                if passes.contains(&Carries::Page) || (way == Way::In && passes.contains(&Carries::Picture)) {
-                    let away: Vec<(u32, String)> = cx
-                        .shared
-                        .textures
-                        .iter()
-                        .filter(|t| !self.canvases.open.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
-                        .map(|t| (t.id, t.name.clone()))
-                        .collect();
-                    if away.is_empty() {
-                        menu::item_if(ui, false, "open", "Open a canvas")
-                            .on_disabled_hover_text("Every canvas is open: drag the wire to one");
-                    } else {
-                        menu::sub(ui, "open", "Open a canvas", |ui| {
-                            let names: Vec<&str> = away.iter().map(|(_, name)| name.as_str()).collect();
-                            if let Some(menu::Found::Row(i)) =
-                                menu::find(ui, "Find a canvas", "", &names, |ui, i| menu::item(ui, "", names[i]))
-                            {
-                                picked = Some(Want::Open { id: away[i].0, from: held, place });
-                            }
-                        });
-                    }
-                }
-                node = super::node_menu::rows(ui, Some((passes, way)));
+                node = super::node_menu::rows(ui, Some((passes, way)), own);
             },
         );
         let outside = was_ready
             && pressed.is_some_and(|p| !shown.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l.order < egui::Order::Foreground));
-        if let Some(offer) = node {
-            // Without a wire it is as wide as one made from the current canvas.
-            let id = match held {
-                Some(held) => self.add_node(offer, held, place),
-                None => place.map(|p| self.put_node(offer, p, (self.cur_board_rect().width() * NODE_PART).round().max(1.0))),
-            };
-            // Put down inside a group, it is in the group.
-            if let Some(id) = id.filter(|_| place.is_some()) {
-                self.join_group_at(id, at);
+        let done = picked.is_some() || node.is_some() || group || outside;
+        match node {
+            Some(Pick::Node(offer)) => {
+                // Without a wire it is as wide as one made from the current canvas.
+                let id = match held {
+                    Some(held) => self.add_node(offer, held, place),
+                    None => place.map(|p| self.put_node(offer, p, self.free_width())),
+                };
+                // Put down inside a group, it is in the group.
+                if let Some(id) = id.filter(|_| place.is_some()) {
+                    self.join_group_at(id, at);
+                }
             }
+            Some(pick) => self.template_picked(cx, pick, held, place, at),
+            None => {}
         }
         if group && let Some(p) = place {
             self.new_empty_group([p.x as i32, p.y as i32]);
         }
-        if picked.is_some() || node.is_some() || group || outside {
+        if done {
             self.joined.drop = None;
         }
         self.joined.wanted.extend(picked);
@@ -713,23 +706,32 @@ impl Paint {
         id
     }
 
-    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) -> Option<u32> {
-        let from = held.end;
+    /// How wide a node is that nothing is wired to: as one made from the current canvas.
+    fn free_width(&self) -> f32 {
+        (self.cur_board_rect().width() * NODE_PART).round().max(1.0)
+    }
+
+    /// Where what is made from the dot of `from` stands and how wide its nodes are: at `place`, or from a click under its
+    /// canvas, after the nodes that are there. `shape` is how wide and high it is, in widths of a node.
+    fn spot(&self, from: End, place: Option<Pos2>, shape: egui::Vec2) -> Option<(Pos2, f32)> {
         let beside = match from {
             End::Canvas(id) => self.board_rect(id),
             End::Node(id) => self.joined.links.node(id).map(|n| self.node_board_rect(n)),
-        };
-        let beside = beside?;
+        }?;
         let width = if matches!(from, End::Canvas(_)) { (beside.width() * NODE_PART).round() } else { beside.width() }.max(1.0);
-        // From a click it stands under its canvas, after the nodes that are there.
         let at = place.unwrap_or_else(|| {
-            let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), vec2(width, width));
+            let mut r = ERect::from_min_size(pos2(beside.left(), beside.bottom() + gap(beside.width())), shape * width);
             let taken: Vec<ERect> = self.joined.links.nodes.iter().map(|n| self.shown_board_rect(n)).collect();
             while let Some(t) = taken.iter().find(|t| t.intersects(r)) {
                 r = r.translate(vec2(t.right() + gap(width) - r.left(), 0.0));
             }
             r.min
         });
+        Some((at, width))
+    }
+
+    fn add_node(&mut self, offer: &Offer, held: Held, place: Option<Pos2>) -> Option<u32> {
+        let (at, width) = self.spot(held.end, place, vec2(1.0, 1.0))?;
         let id = self.put_node(offer, at, width);
         // The menu offers only kinds that can be joined, and those that make a picture of nothing.
         match self.wire_to(held, End::Node(id), None) {
@@ -737,14 +739,18 @@ impl Paint {
             Ok(new) => _ = self.joined.edit().join(new),
             Err(_) => {}
         }
-        // Made from a click it may be out of sight: the view slides to it and keeps its zoom (QA-0287).
-        if place.is_none()
-            && let Some(n) = self.joined.links.node(id)
-        {
-            let to = into_view(self.node_rect(n), self.view.canvas_rect);
-            self.view.pan += to;
+        if place.is_none() {
+            self.show_nodes(&[id]);
         }
         Some(id)
+    }
+
+    /// Made from a click nodes may be out of sight: the view slides to them and keeps its zoom (QA-0287).
+    fn show_nodes(&mut self, ids: &[u32]) {
+        let nodes = self.joined.links.nodes.iter().filter(|n| ids.contains(&n.id));
+        if let Some(all) = nodes.map(|n| self.node_rect(n)).reduce(|a, b| a.union(b)) {
+            self.view.pan += into_view(all, self.view.canvas_rect);
+        }
     }
 
     /// Does what the menus of this frame asked for, which takes the project's canvases.
@@ -762,7 +768,6 @@ impl Paint {
             }
             match want {
                 Want::Page { from, way, role, place } => self.add_page(cx, from, way, role, place),
-                Want::Open { id, from, place } => self.open_joined(cx, id, from, place),
                 Want::Palette(colours) => {
                     self.replace_palette(doc.as_mut(), colours);
                     self.note("The node's colours are the palette");
@@ -813,6 +818,7 @@ impl Paint {
         let mut ids: Vec<u32> = links.nodes.iter().map(|n| n.id).collect();
         self.joined.nodes.keep(|id| ids.contains(&id));
         self.joined.forms.retain(|id, _| ids.contains(id));
+        self.joined.rows.retain(|(id, _), _| ids.contains(id));
         if !self.board.board_on {
             // Put away in the middle of a drag or a note, what was done so far is the step.
             // A palette's colour may still be dragged in the Palettes panel, which is one step too.
@@ -858,7 +864,7 @@ impl Paint {
 
 /// Why no dot of the node, of this kind and name, took the wire, and what would fit instead.
 fn no_fit((kind, name): (Kind, &str), goes_out: bool, passes: &[Carries]) -> String {
-    let takes: Vec<Carries> = kind.takes().iter().flat_map(|t| t.what.iter().copied()).collect();
+    let takes: Vec<Carries> = kind.ways_in().flat_map(|(_, what, _)| what.iter().copied()).collect();
     let gives: Vec<Carries> = kind.gives().iter().map(|g| g.what).collect();
     let fits = |of: &[Carries]| of.iter().any(|w| passes.contains(w));
     match goes_out {

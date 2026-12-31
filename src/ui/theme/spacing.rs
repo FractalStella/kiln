@@ -112,6 +112,8 @@ pub mod size {
     pub const DROP_NARROW: f32 = 300.0;
     /// A gallery popover (Paint's canvases).
     pub const GALLERY_W: f32 = 660.0;
+    /// Paint's canvas button.
+    pub const CANVAS_BUTTON_W: f32 = 220.0;
     /// A small tool window (an adjustment).
     pub const WINDOW_NARROW_W: f32 = 340.0;
     /// A log or type-test strip under the work area.

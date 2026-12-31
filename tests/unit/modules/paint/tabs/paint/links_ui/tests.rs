@@ -394,6 +394,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
             id
         });
         links.node_mut(slice).unwrap().values = vec![150.0, 140.0];
+        let yes = links.add_node(Kind::YesNo, [links.nodes.len() as i32 * STEP, 560], WIDE);
         for (n, kind) in kinds.iter().enumerate() {
             let id = links.add_node(*kind, [n as i32 * STEP, TOP], WIDE);
             for (n, takes) in kind.takes().iter().enumerate() {
@@ -403,6 +404,7 @@ fn shot_nodes(name: &str, kinds: &[Kind]) {
                     Carries::Colours => (End::Node(palette), Dot::Main),
                     Carries::Mask => (End::Node(light), Dot::nth(n % 3)),
                     Carries::Frames => (End::Node(slice), Dot::Main),
+                    Carries::Truth => (End::Node(yes), Dot::Main),
                     _ => (End::Canvas(ids[(n + 1) % 3]), Dot::Main),
                 };
                 links.join(Arrow { from, out, to: End::Node(id), into, guide: false }).unwrap();
@@ -426,6 +428,49 @@ fn shots_paint_nodes() {
     let kinds: Vec<Kind> = Kind::all().collect();
     for (n, row) in kinds.chunks(ROW).enumerate() {
         shot_nodes(&format!("paint_nodes_{}", n + 1), row);
+    }
+}
+
+/// A design in two variations: one node picks Day or Night, and a switch, a colour and a part that is left out follow.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_variations() {
+    const WIDE: i32 = 256;
+    const STEP: i32 = 320;
+    const TOP: i32 = 1200;
+    const BELOW: i32 = 460;
+    for (name, picked) in [("day", 0.0), ("night", 1.0)] {
+        crate::test_support::shots::window(&format!("paint_variations_{name}"), |gpu, rs| {
+            let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+            let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+            let links = &mut paint.joined.links;
+            let mut add = |kind: Kind, across: i32, down: i32| links.add_node(kind, [across * STEP, TOP + down], WIDE);
+            let names = add(Kind::Variations, 0, 0);
+            let switch = add(Kind::Switch, 1, 0);
+            let part = add(Kind::IfPicture, 2, 0);
+            let colour = add(Kind::IfColour, 1, BELOW);
+            let solid = add(Kind::Solid, 2, BELOW);
+            let n = links.node_mut(names).unwrap();
+            n.text = "Day, Night".into();
+            n.set(0, picked);
+            let mut join = |from: End, out: Dot, to: u32, into: Dot| {
+                links.join(Arrow { from, out, to: End::Node(to), into, guide: false }).unwrap();
+            };
+            join(End::Canvas(ids[1]), Dot::Main, switch, Dot::Main);
+            join(End::Canvas(ids[2]), Dot::Main, switch, Dot::Main);
+            join(End::Node(names), Dot::Main, switch, Dot::Set(0));
+            join(End::Canvas(ids[1]), Dot::Main, part, Dot::Main);
+            join(End::Node(names), Dot::Slot(1), part, Dot::Set(0));
+            join(End::Node(names), Dot::Slot(1), colour, Dot::Set(0));
+            join(End::Node(colour), Dot::Main, solid, Dot::Set(0));
+            let first = links.node(names).unwrap().clone();
+            move |ui, gpu, rs| {
+                drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+                paint.view.zoom = 1.0;
+                let corner = paint.view.canvas_rect.min + vec2(24.0, 40.0);
+                paint.view.pan += corner - paint.node_rect(&first).min;
+            }
+        });
     }
 }
 
@@ -465,6 +510,34 @@ fn shots_paint_own_colours() {
     });
 }
 
+/// Templates put on a page of the booklet, each with its picture worked out.
+#[test]
+#[ignore = "screenshots: tools/shots.sh"]
+fn shots_paint_templates() {
+    const WIDE: i32 = 150;
+    const HIGH: i32 = 620;
+    crate::test_support::shots::window("paint_templates", |gpu, rs| {
+        let (mut paint, mut shared) = (Paint::new(gpu, rs), Shared::default());
+        let ids = sample_book(&mut paint, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 }, 2);
+        for (row, name) in ["Night scene", "Comic print", "Three colour versions"].into_iter().enumerate() {
+            let t = templates::ready().iter().find(|r| r.template().name == name).unwrap().template();
+            let links = &mut paint.joined.links;
+            let at = [(row / 2) as i32 * 900, 700 + (row % 2) as i32 * HIGH];
+            let new = links.put_template(t, at, WIDE);
+            for (id, dot) in t.takes(&[Carries::Picture]) {
+                links.join(Arrow { into: dot, ..Arrow::new(End::Canvas(ids[1]), End::Node(new[&id])) }).unwrap();
+            }
+        }
+        move |ui, gpu, rs| {
+            drawn(&mut paint, ui, &mut TabCtx { gpu, rs, shared: &mut shared, dt: 0.016 });
+            paint.view.zoom = 0.75;
+            let first = paint.joined.links.nodes[0].clone();
+            let corner = paint.view.canvas_rect.min + vec2(40.0, 60.0);
+            paint.view.pan += corner - paint.node_rect(&first).min;
+        }
+    });
+}
+
 /// The menu that adds a node, as a wire from a canvas's picture opens it: its groups, one of them open, and a search.
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
@@ -475,10 +548,12 @@ fn shots_paint_node_menu() {
         let Some(dir) = dir(size) else { return };
         for (name, group, words) in [
             ("groups", "", ""),
+            ("templates", "Templates", ""),
             ("colour", "Colour and light", ""),
             ("effects", "Effects", ""),
             ("make", "Make a picture", ""),
             ("masks", "Masks", ""),
+            ("logic", "Variations and logic", ""),
             ("search", "", "gradient"),
         ] {
             let (mut paint, mut shared) = (Paint::new(&gpu, &rs), Shared::default());

@@ -428,6 +428,22 @@ pub(super) fn draw(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             line(&[(-1.0, 1.0), (6.2, -6.2)], st);
             line(&[(2.0, -6.8), (6.8, -6.8), (6.8, -2.0)], st);
         }
+        // One of three cards is the one that shows.
+        "variations" => {
+            frame(-8.0, -5.0, 4.5, 10.0, 1.0, thin);
+            block(-2.5, -7.0, 5.0, 14.0, col);
+            frame(3.5, -5.0, 4.5, 10.0, 1.0, thin);
+        }
+        // The four signs of a calculator.
+        "maths" => {
+            line(&[(-7.0, -4.0), (-2.0, -4.0)], st);
+            line(&[(-4.5, -6.5), (-4.5, -1.5)], st);
+            line(&[(2.0, -4.0), (7.0, -4.0)], st);
+            line(&[(-6.5, 2.0), (-2.5, 6.0)], st);
+            line(&[(-6.5, 6.0), (-2.5, 2.0)], st);
+            line(&[(2.0, 2.8), (7.0, 2.8)], st);
+            line(&[(2.0, 5.2), (7.0, 5.2)], st);
+        }
         "dice" => {
             frame(-6.5, -6.5, 13.0, 13.0, 2.0, st);
             for (x, y) in [(-3.0, -3.0), (3.0, -3.0), (0.0, 0.0), (-3.0, 3.0), (3.0, 3.0)] {
@@ -486,6 +502,14 @@ pub(super) fn draw(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
             frame(-7.0, -5.5, 14.0, 11.0, 1.0, st);
             line(&[(-6.0, 3.8), (-2.2, -0.8), (0.8, 2.4), (2.8, 0.4), (6.0, 3.8)], thin);
             dot(3.4, -2.4, 1.2);
+        }
+        "template" => {
+            // Two joined nodes on a sheet.
+            frame(-7.2, -6.5, 14.4, 13.0, 1.5, thin);
+            block(-5.0, -4.0, 4.0, 4.0, col);
+            block(1.0, 0.5, 4.0, 4.0, soft);
+            frame(1.0, 0.5, 4.0, 4.0, 0.5, thin);
+            line(&[(-1.0, -2.0), (3.0, -2.0), (3.0, 0.5)], thin);
         }
         "assets" => {
             frame(-6.8, -6.8, 5.6, 5.6, 0.5, st);

@@ -139,8 +139,6 @@ impl Paint {
             cx.shared.set_texture_tags(id, tags);
         }
         if blank {
-            // As one from the New canvas window: it goes with its tab when nothing was drawn on it.
-            self.canvases.fresh.insert(id);
             if place.is_none() {
                 // No page of the canvas it was asked from, so it moves none: the board gives it a free place.
                 self.select_tex(id);
@@ -163,23 +161,6 @@ impl Paint {
                 Ok(new) => self.joined.rewire(None, Some(new)),
                 Err(why) => self.status = why,
             }
-        }
-        self.join_canvas(id, size, at);
-    }
-
-    pub(super) fn open_joined(&mut self, cx: &TabCtx, id: u32, held: Held, place: Option<Pos2>) {
-        let Some(size) = cx.shared.texture(id).map(|t| vec2(t.w as f32, t.h as f32)) else { return };
-        let at = match held.end {
-            End::Canvas(beside) => self.place_joined(beside, beside, held.way, size, place),
-            End::Node(n) => {
-                let Some(r) = self.joined.links.node(n).map(|n| self.node_board_rect(n)) else { return };
-                let p = place.unwrap_or(pos2(r.left() - gap(size.x), r.top()));
-                [(p.x - size.x) as i32, p.y as i32]
-            }
-        };
-        match self.wire_to(held, End::Canvas(id), None) {
-            Ok(new) => self.joined.rewire(None, Some(new)),
-            Err(why) => self.status = why,
         }
         self.join_canvas(id, size, at);
     }
