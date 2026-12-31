@@ -1,6 +1,11 @@
 //! The canvas view: fitting, zooming, panning and rotating, and the maps between screen and texel positions.
 use super::*;
 
+/// A canvas area smaller than this (in points) is the empty one from before the first frame.
+const HAD_AREA: f32 = 1.0;
+/// The least change of the canvas area's size that counts as a resize.
+const AREA_CHANGED: f32 = 0.5;
+
 impl Paint {
     pub(super) fn fit(&mut self, doc: &Doc) {
         if self.board.board_on && (self.board.bare || !self.board.board_rects.is_empty()) {
@@ -14,6 +19,11 @@ impl Paint {
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.view.pan = vec2((r.width() - w * self.view.zoom) / 2.0, (r.height() - h * self.view.zoom) / 2.0);
         self.view.fit_state = Some((self.view.pan, self.view.zoom));
+    }
+    /// How far the view pans to keep its middle, when its area was `before` and has another size now.
+    pub(super) fn view_resized(&self, before: ERect) -> Option<egui::Vec2> {
+        let by = self.view.canvas_rect.size() - before.size();
+        (before.width() > HAD_AREA && before.height() > HAD_AREA && by.abs().max_elem() > AREA_CHANGED).then_some(by * 0.5)
     }
     pub(super) fn to_texel(&self, p: Pos2) -> (i32, i32) {
         let (x, y) = self.to_texel_f(p);

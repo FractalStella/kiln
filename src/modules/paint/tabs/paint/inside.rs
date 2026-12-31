@@ -29,7 +29,8 @@ pub(super) struct Level {
     /// As it was last seen: an undo step may put another in its place, with its name and colour.
     group: NodeGroup,
     canvas: Option<u32>,
-    /// The view to come back to: its zoom and pan, turn and flip.
+    /// The view to come back to: the area it had, its zoom and pan, turn and flip.
+    area: egui::Vec2,
     zoom: f32,
     pan: egui::Vec2,
     rot: f32,
@@ -126,6 +127,7 @@ impl Paint {
         let level = Level {
             group: g.clone(),
             canvas: self.canvases.cur,
+            area: v.canvas_rect.size(),
             zoom: v.zoom,
             pan: v.pan,
             rot: v.rot,
@@ -154,6 +156,8 @@ impl Paint {
     fn come_out(&mut self, levels: usize) -> Option<u32> {
         let back = self.board.inside.drain(levels.min(self.board.inside.len())..).next()?;
         (self.view.zoom, self.view.pan, self.view.rot, self.view.flip_view) = (back.zoom, back.pan, back.rot, back.flip);
+        // The path bar goes, or was already there: the next frame pans by half of what the area grows from now.
+        self.view.pan += (self.view.canvas_rect.size() - back.area) * 0.5;
         self.view.flip_w = back.flip.then_some(self.view.page_px.x);
         self.let_go_of_board();
         self.see_canvases();
@@ -288,7 +292,7 @@ impl Paint {
     /// The board with no canvas in sight, in place of the canvas.
     fn bare_board(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>) {
         let rect = ui.available_rect_before_wrap();
-        self.view.canvas_rect = rect;
+        let before = std::mem::replace(&mut self.view.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let resp = theme::kit::name(ui, resp, "Artboards");
         let painter = ui.painter_at(rect);
@@ -296,6 +300,8 @@ impl Paint {
         let ctx = ui.ctx().clone();
         if std::mem::take(&mut self.view.fit_pending) {
             self.fit_seen(false);
+        } else if let Some(by) = self.view_resized(before) {
+            self.view.pan += by;
         }
         if resp.contains_pointer() {
             self.scroll_view(&ctx, crate::ui::pointer::Pointer::of(&ctx).pos);

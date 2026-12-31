@@ -57,7 +57,7 @@ fn inside_only_the_groups_own_nodes_are_in_sight() {
         h.run_steps(2);
         let paint = &h.state().0;
         assert!(paint.board.inside.is_empty() && !paint.stands(first) && paint.stands(outside));
-        assert_eq!((paint.view.zoom, paint.view.pan), was);
+        assert!(paint.view.zoom == was.0 && (paint.view.pan - was.1).length() < 0.1, "back to the view there was");
     });
 }
 
