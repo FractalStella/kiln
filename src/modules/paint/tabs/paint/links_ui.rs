@@ -1,5 +1,6 @@
 //! Joining things on the board: wires pulled between the dots of canvases and nodes, and the menu that a wire let go
 //! over empty space opens. The rules are in links.rs, the dots on screen in dots_ui.rs, the nodes' look in nodes_ui.rs.
+use super::actions;
 use super::board::{HEAD as TAB, gap};
 use super::dots::{Carries, Dot, in_words};
 use super::dots_ui::{DOT_OUT, Placed, Spot};
@@ -169,6 +170,18 @@ impl Joined {
         }
     }
     /// Another project opens.
+    /// Makes which group each of `canvases` is in part of where the undo step began, not of the step.
+    pub(super) fn keep_canvases(&mut self, canvases: &std::collections::BTreeSet<u32>) {
+        let Some(before) = &mut self.before else { return };
+        for g in &mut before.groups {
+            g.members.retain(|m| !canvases.contains(m));
+            if let Some(now) = self.links.groups.iter().find(|n| n.name == g.name && n.colour == g.colour) {
+                g.members.extend(now.members.iter().filter(|m| canvases.contains(m)));
+            }
+        }
+        before.groups.retain(nodekit::NodeGroup::stays);
+    }
+
     pub(super) fn load(&mut self, links: Links) {
         *self = Joined { links, fresh: true, ..Default::default() };
     }
@@ -376,6 +389,15 @@ impl Paint {
         let mut role = self.joined.links.role(id);
         let was = role;
         let chain = self.joined.links.chain(id);
+        let picked = if self.board.sel.canvases.contains(&id) { self.board.sel.len() } else { 1 };
+        let words = if picked > 1 { format!("Group {picked} picked") } else { "Group canvas".to_string() };
+        if menu::item(ui, "group", &format!("{words}  {}", actions::keys(&actions::GROUP_NODES))).clicked() {
+            self.take_canvas(id, false);
+            self.board.sel.canvases.insert(id);
+            self.group_picked();
+            ui.close();
+        }
+        ui.separator();
         for (this, name) in [(Role::Page, "Page"), (Role::Cover, "Cover"), (Role::Double, "Double page"), (Role::BackCover, "Back cover")] {
             // As the menu of an arrow has it: one of each cover in a booklet.
             let free =
