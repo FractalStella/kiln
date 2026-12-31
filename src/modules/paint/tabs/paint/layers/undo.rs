@@ -1,6 +1,6 @@
-use super::super::aids::Aid;
 use super::super::buf::PixBuf;
 use super::super::ops::{self, Img};
+use super::aside::{self, Aside, Pair};
 use super::settings::Meta;
 use super::{BlendSpace, Fill, Flats, Layer, Linked, Merge, Remap, RulerLayer, Slots, Stack, TextLayer};
 use std::sync::Arc;
@@ -131,12 +131,12 @@ pub(super) enum Step {
     /// A change of the whole canvas (Resize, Crop, Rotate, Flip): every layer's pictures at once.
     Canvas(Box<Canvas>),
     /// A change of canvas state kept outside the layers (selection, guides, drawing rulers): before and after.
-    Aid(Box<(Aid, Aid)>),
+    Aside(Pair),
     /// The canvas mixes its colours in other numbers (Linear blending): before and after.
     Blend(BlendSpace, BlendSpace),
     /// Pixels and selection changed together (a transform kept), on the layer or on its mask with this number (0 on
     /// the layer): one undo puts both back.
-    Moved(u32, u32, Box<(super::super::selection::SelState, super::super::selection::SelState)>),
+    Moved(u32, u32, Pair),
 }
 
 /// Which picture of a layer a `Pic` is.
@@ -206,7 +206,7 @@ pub(super) struct Canvas {
     /// For a step that leaves the slots as they are: those its pictures are in, as they may change meanwhile.
     slots: Option<Arc<Slots>>,
     /// The guides before and after a step that moved them with the picture.
-    pub(super) aid: Option<Box<(Aid, Aid)>>,
+    pub(super) aside: Option<Pair>,
 }
 
 impl Canvas {
@@ -250,33 +250,23 @@ impl Step {
             },
             Step::Layers(c) => c.label(),
             Step::Canvas(c) => (c.glyph, c.text.to_string()),
-            Step::Aid(c) => c.0.label(&c.1),
+            Step::Aside(c) => c.0.label(&*c.1),
             Step::Blend(_, now) => {
                 ("blend", if *now == BlendSpace::Linear { "Linear blending on" } else { "Linear blending off" }.to_string())
             }
         }
     }
-    /// The selection masks the step holds.
-    fn shapes(&self) -> Vec<&super::super::lasso::Shape> {
-        let both = match self {
-            Step::Aid(c) => match (&c.0, &c.1) {
-                (Aid::Selection(a), Aid::Selection(b)) => [&a.1, &b.1],
-                _ => return vec![],
-            },
-            Step::Moved(_, _, c) => [&c.0.1, &c.1.1],
-            _ => return vec![],
-        };
-        both.into_iter().flatten().collect()
-    }
-    /// The reference images the step took off the canvas, which only it still holds.
-    fn references(&self) -> Vec<&super::super::references::Reference> {
-        let Step::Aid(c) = self else { return vec![] };
-        let (Aid::References(before), Aid::References(after)) = (&c.0, &c.1) else { return vec![] };
-        before.iter().filter(|r| !after.iter().any(|a| a.same(r))).collect()
+    /// The big things it holds for state kept outside the layers (`Aside::weighs`).
+    fn weighs(&self) -> Vec<(usize, usize)> {
+        match self {
+            Step::Aside(c) => c.0.weighs(&*c.1),
+            Step::Moved(_, _, c) => c.0.weighs(&*c.1),
+            _ => vec![],
+        }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(..) | Step::Text(..) | Step::Fill(..) | Step::Aid(_) | Step::Blend(..) | Step::Moved(..) => false,
+            Step::Paint(_) | Step::Mask(..) | Step::Text(..) | Step::Fill(..) | Step::Aside(_) | Step::Blend(..) | Step::Moved(..) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
             Step::Canvas(c) => c.pics.iter().any(|p| p.uid == uid),
         }
@@ -331,13 +321,13 @@ impl Stack {
         self.push(Step::Layers(Box::new(change)));
     }
     /// A change of the selection as one step; `before` and `after` are what undo and redo put back.
-    pub fn push_aid(&mut self, before: Aid, after: Aid) {
-        self.push(Step::Aid(Box::new((before, after))));
+    pub fn push_aside(&mut self, before: impl Aside, after: impl Aside) {
+        self.push(Step::Aside(aside::pair(before, after)));
     }
     /// Pixels written with a change of the selection, as one step (a transform kept).
-    pub fn wrote_moving(&mut self, before: super::super::selection::SelState, after: super::super::selection::SelState) {
+    pub fn wrote_moving(&mut self, before: impl Aside, after: impl Aside) {
         let uid = self.list[self.active].uid;
-        self.push(Step::Moved(uid, self.edited_mask(), Box::new((before, after))));
+        self.push(Step::Moved(uid, self.edited_mask(), aside::pair(before, after)));
     }
     pub(super) fn push(&mut self, step: Step) {
         let len = self.history.len();
@@ -389,18 +379,14 @@ impl Stack {
         let newest = self.removed.len().saturating_sub(1);
         let counted = self.removed.iter().enumerate().filter(|(i, e)| *i < newest || !self.spare(e)).flat_map(|(_, e)| e);
         let away: usize = self.limbo.iter().chain(counted.flat_map(|(_, g)| g)).map(layer).sum();
-        let mut masks = std::collections::HashMap::new();
-        let (mut canvases, mut references) = (0, 0);
+        let (mut canvases, mut asides) = (0, std::collections::HashMap::new());
         for (step, _) in &self.history {
             if let Step::Canvas(c) = step {
                 canvases += c.bytes();
             }
-            references += step.references().iter().map(|r| r.held_bytes()).sum::<usize>();
-            for shape in step.shapes() {
-                masks.insert(Arc::as_ptr(&shape.bits), shape.bits.len());
-            }
+            asides.extend(step.weighs());
         }
-        away + masks_away + canvases + references + masks.values().sum::<usize>()
+        away + masks_away + canvases + asides.values().sum::<usize>()
     }
     /// Past `budget` bytes, first the oldest removals no step needs go, then the oldest steps that hold much, each
     /// with every step before it (those cannot be undone without it). The newest removal and step always stay.
@@ -426,8 +412,7 @@ impl Stack {
                 matches!(step, Step::Canvas(_))
                     || step.masks().into_iter().any(unused)
                     || self.merges.iter().any(|m| m.pos == *i && m.masks().any(unused))
-                    || !step.shapes().is_empty()
-                    || !step.references().is_empty()
+                    || !step.weighs().is_empty()
                     || away.iter().any(|uid| step.uses(*uid) || self.merges.iter().any(|m| m.pos == *i && m.took(*uid)))
             };
             let Some(i) = (0..last).find(heavy) else { return };
@@ -450,7 +435,7 @@ impl Stack {
             let key = match s {
                 Step::Paint(u) | Step::Text(u, _) | Step::Fill(u, _) => (*u, 0),
                 Step::Mask(u, mask) | Step::Moved(u, mask, _) => (*u, *mask),
-                Step::Layers(_) | Step::Canvas(_) | Step::Aid(_) | Step::Blend(..) => continue,
+                Step::Layers(_) | Step::Canvas(_) | Step::Aside(_) | Step::Blend(..) => continue,
             };
             rows.entry(key).or_default().push(i);
         }
@@ -551,14 +536,14 @@ impl Stack {
             colours: None,
             by_slot: false,
             slots,
-            aid: None,
+            aside: None,
         })));
         self.resync();
     }
     /// The canvas-wide step just made also turned `before` into `after`: one undo takes both back.
-    pub fn reshaped_with(&mut self, before: Aid, after: Aid) {
+    pub fn reshaped_with(&mut self, before: impl Aside, after: impl Aside) {
         if let Some((Step::Canvas(c), _)) = self.history.last_mut() {
-            c.aid = Some(Box::new((before, after)));
+            c.aside = Some(aside::pair(before, after));
         }
     }
     /// Makes `colours` the canvas's slots and runs `f`, which recolours a picture in place, on every layer's
@@ -592,7 +577,7 @@ impl Stack {
         self.unpark(live, parked);
         self.lend_colours(live);
         let (glyph, text) = label;
-        let step = Canvas { glyph, text, size, pics, looks, colours: Some(was), by_slot: false, slots: None, aid: None };
+        let step = Canvas { glyph, text, size, pics, looks, colours: Some(was), by_slot: false, slots: None, aside: None };
         self.push(Step::Canvas(Box::new(step)));
         self.resync();
     }
@@ -607,7 +592,7 @@ impl Stack {
         self.carry(live, to);
         if !(more && last && self.undone.is_empty()) {
             let (size, colours) = ((live.w, live.h), Some(Some(was)));
-            let step = Canvas { glyph, text, size, pics: vec![], looks, colours, by_slot: true, slots: None, aid: None };
+            let step = Canvas { glyph, text, size, pics: vec![], looks, colours, by_slot: true, slots: None, aside: None };
             self.push(Step::Canvas(Box::new(step)));
         }
         self.resync();
@@ -671,7 +656,7 @@ impl Stack {
         }
         self.unpark(live, parked);
         let slots = self.colours.clone();
-        let step = Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None, by_slot: false, slots, aid: None };
+        let step = Canvas { glyph: "move", text: "Move folder", size, pics, looks, colours: None, by_slot: false, slots, aside: None };
         self.push(Step::Canvas(Box::new(step)));
         self.resync();
     }

@@ -214,7 +214,7 @@ impl Paint {
             return;
         }
         if let Some((before, after)) = self.joined.before.take().and_then(|b| b.change(&self.joined.links)) {
-            d.stack.push_aid(aids::Aid::Links(before), aids::Aid::Links(after));
+            d.stack.push_aside(aids::Aid::Links(before), aids::Aid::Links(after));
         }
     }
 

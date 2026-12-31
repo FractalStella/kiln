@@ -73,9 +73,10 @@ impl Reference {
     pub(super) fn same(&self, other: &Reference) -> bool {
         Arc::ptr_eq(&self.bytes, &other.bytes)
     }
-    /// The memory it holds: the file as picked, and the picture once it is read.
-    pub(super) fn held_bytes(&self) -> usize {
-        self.bytes.len() + self.picture.get().and_then(|p| p.as_ref()).map_or(0, |p| p.px.len())
+    /// Where its file lies in memory, and the bytes it holds: the file as picked, and the picture once it is read.
+    pub(super) fn held(&self) -> (usize, usize) {
+        let bytes = self.bytes.len() + self.picture.get().and_then(|p| p.as_ref()).map_or(0, |p| p.px.len());
+        (Arc::as_ptr(&self.bytes) as usize, bytes)
     }
 }
 

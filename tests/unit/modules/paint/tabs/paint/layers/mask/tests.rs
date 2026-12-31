@@ -187,13 +187,25 @@ fn masks_no_step_can_bring_back_are_let_go() {
     assert_eq!(s.mask_values(1, &b).unwrap()[5], 0, "the one in use stays");
 }
 
+/// Stands in for a selection: what it is does not matter to the history.
+struct Sel;
+
+impl super::super::Aside for Sel {
+    fn label(&self, _: &dyn super::super::Aside) -> (&'static str, String) {
+        ("hole", "Selection".to_string())
+    }
+    fn weighs(&self, _: &dyn super::super::Aside) -> Vec<(usize, usize)> {
+        vec![]
+    }
+}
+
 #[test]
 fn a_transform_kept_on_a_mask_undoes_with_its_selection() {
     let (mut s, mut b) = masked();
     b.begin();
     b.put(1, 0, [0, 0, 0, 255]);
     b.end();
-    s.wrote_moving((None, None), (None, None));
+    s.wrote_moving(Sel, Sel);
     assert!(s.undo(&mut b));
     assert!(s.editing_mask() && s.applied.is_some());
     assert_eq!(at(&s.flat(&b), 1), RED);

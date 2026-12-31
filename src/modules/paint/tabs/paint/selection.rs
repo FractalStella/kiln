@@ -15,8 +15,8 @@ pub(super) fn same_shape(a: &Option<lasso::Shape>, b: &Option<lasso::Shape>) -> 
 impl Paint {
     /// After an undo or redo: an aid step puts its state back.
     fn apply_selection_step(&mut self, d: &mut Doc) {
-        if let Some(aid) = d.stack.applied.take() {
-            self.put_aid(d, aid);
+        if let Some(aid) = d.stack.applied.take().as_deref().and_then(aids::Aid::of) {
+            self.put_aid(d, aid.clone());
         }
     }
 

@@ -2,6 +2,7 @@ use super::buf::{PixBuf, Rect};
 pub use crate::util::color::BlendSpace;
 
 mod alone;
+mod aside;
 mod blend;
 mod correction;
 mod draw_plan;
@@ -23,6 +24,7 @@ mod text_layer;
 mod undo;
 pub use super::slots::Slots;
 pub use alone::Row;
+pub use aside::Aside;
 pub use blend::mix;
 use blend::{CLEAR, Working, decoded, encoded, fade, mix_at, mix_working, tinted_working};
 pub use correction::Correction;
@@ -270,8 +272,8 @@ pub struct Stack {
     /// The layer shown alone by Alt+click on its eye, and every layer's visibility before, which the next Alt+click
     /// on it puts back.
     solo_was: Option<(u32, Vec<(u32, bool)>)>,
-    /// The canvas state an undo or redo of an aid step asks Paint to put back (aids live in Paint, `aids.rs`).
-    pub applied: Option<super::aids::Aid>,
+    /// The canvas state an undo or redo of a step asks its keeper to put back (`aside.rs`).
+    pub applied: Option<std::sync::Arc<dyn Aside>>,
     /// The numbers this canvas blends colours in (card 238): linear light for new canvases, gamma for files saved
     /// before the setting existed, so they keep their look.
     pub blend: BlendSpace,
@@ -814,7 +816,7 @@ impl Stack {
                 }
                 Step::Canvas(mut c) => {
                     self.swap_canvas(live, &mut c);
-                    self.applied = c.aid.as_ref().map(|a| if back { a.0.clone() } else { a.1.clone() });
+                    self.applied = c.aside.as_ref().map(|a| aside::wanted(a, back));
                     self.done(Step::Canvas(c), at, back);
                     self.resync();
                     return true;
@@ -825,9 +827,9 @@ impl Stack {
                     live.dirty = Some(live.full());
                     return true;
                 }
-                Step::Aid(c) => {
-                    self.applied = Some(if back { c.0.clone() } else { c.1.clone() });
-                    self.done(Step::Aid(c), at, back);
+                Step::Aside(c) => {
+                    self.applied = Some(aside::wanted(&c, back));
+                    self.done(Step::Aside(c), at, back);
                     return true;
                 }
                 Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) => (uid, 0),
@@ -864,7 +866,7 @@ impl Stack {
                     self.list[here].text = Some(now);
                 }
                 Step::Fill(_, f) => self.list[here].fill = Some(if back { f.0 } else { f.1 }),
-                Step::Moved(_, _, c) => self.applied = Some(super::aids::Aid::Selection(if back { c.0.clone() } else { c.1.clone() })),
+                Step::Moved(_, _, c) => self.applied = Some(aside::wanted(c, back)),
                 _ => {}
             }
             if back {

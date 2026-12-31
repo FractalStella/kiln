@@ -772,7 +772,7 @@ impl Paint {
         let shape = x.moved_shape((doc.buf.w, doc.buf.h));
         let after: super::selection::SelState = (shape.as_ref().map(|s| s.area), shape.clone());
         if wrote {
-            doc.stack.wrote_moving(before, after);
+            doc.stack.wrote_moving(super::aids::Aid::Selection(before), super::aids::Aid::Selection(after));
             Self::mark_changed(doc);
         } else if let Some(before) = pending {
             self.edit_aid(doc.id, super::aids::Aid::Selection(before));
