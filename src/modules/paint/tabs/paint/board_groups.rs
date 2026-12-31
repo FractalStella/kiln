@@ -387,7 +387,7 @@ impl Paint {
             // The box will stand where its first canvas does, so that takes the place of its nodes and they go beside.
             let by = there.min - new.min;
             self.move_members(held, [by.x as i32, by.y as i32], None);
-            self.move_nodes(&g.things().collect::<Vec<_>>(), [(new.width() + gap) as i32, 0]);
+            self.joined.make_room(&g.things().collect::<Vec<_>>(), [(new.width() + gap) as i32, 0]);
             return;
         }
         let by = pos2(there.right() + gap, there.top()) - new.min;
@@ -635,12 +635,11 @@ impl Paint {
         let things = self.things_in(Some(k));
         let Some(all) = things.iter().map(|t| t.1).reduce(|a, b| a.union(b)) else { return };
         let zoom = (room.width() / all.width()).min(room.height() / all.height());
-        let until = std::time::Instant::now() + super::PUBLISH_SLICE;
         for (thing, r) in things {
             let centre = room.center() + (r.center() - all.center()) * zoom;
             let at = ERect::from_center_size(centre, r.size() * zoom);
             match thing {
-                Thing::Canvas(id) => self.draw_canvas(painter, id, OnScreen { centre, zoom, rot: 0.0, flip: false, edge: false }, until),
+                Thing::Canvas(id) => self.draw_canvas(painter, id, OnScreen { centre, zoom, rot: 0.0, flip: false, edge: false }),
                 Thing::Node(id) => {
                     if let Some(n) = self.joined.links.node(id) {
                         node_frame(painter, at, unit(at), n.kind.spec().used_for.colour(), false);

@@ -368,8 +368,6 @@ impl Paint {
             return;
         }
         self.board_draw_under(painter);
-        // One slice for all of them.
-        let until = now + PUBLISH_SLICE;
         for (id, r) in self.board.board_rects.clone() {
             if Some(id) != self.canvases.cur && self.board_bounds(r).intersects(self.view.canvas_rect) {
                 let at = OnScreen {
@@ -379,7 +377,7 @@ impl Paint {
                     flip: self.view.flip_view,
                     edge: true,
                 };
-                self.draw_canvas(painter, id, at, until);
+                self.draw_canvas(painter, id, at);
             }
         }
     }
@@ -387,6 +385,8 @@ impl Paint {
     /// What lies under the canvases of the board: the frames of groups and the wires.
     pub(super) fn board_draw_under(&mut self, painter: &egui::Painter) {
         self.board.flat = self.flat_on_board(&self.drawn_canvases());
+        // One slice for all of them.
+        self.board.flat_until = Instant::now() + PUBLISH_SLICE;
         self.place_dots();
         self.draw_groups(&painter.with_clip_rect(self.view.canvas_rect));
         self.draw_wires(painter);
@@ -403,9 +403,8 @@ impl Paint {
         own.chain(small).collect()
     }
 
-    /// Draws a canvas that is not the current one, composing it no longer than `until`. Once a frame for each: its place
-    /// in the list is what it is drawn by.
-    pub(super) fn draw_canvas(&mut self, painter: &egui::Painter, id: u32, at: OnScreen, until: Instant) {
+    /// Draws a canvas that is not the current one. Once a frame for each: its place in the list is what it is drawn by.
+    pub(super) fn draw_canvas(&mut self, painter: &egui::Painter, id: u32, at: OnScreen) {
         let ppp = painter.ctx().pixels_per_point();
         let Some(n) = self.board.all_rects.iter().position(|(i, _)| *i == id) else { return };
         let gpu = self.gpu.clone();
@@ -414,7 +413,7 @@ impl Paint {
         let half = vec2(d.buf.w as f32, d.buf.h as f32) * at.zoom * 0.5;
         // Turned about its own middle, which is put where the board's turn takes it.
         let s = ERect::from_center_size(at.centre, half * 2.0);
-        let one = if self.board.flat.contains(&id) { d.show_flat(&gpu, until) } else { None };
+        let one = if self.board.flat.contains(&id) { d.show_flat(&gpu, self.board.flat_until) } else { None };
         let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
         let full = d.buf.full();
         let flags = if self.srgb_target { canvas::F_SRGB } else { 0 }

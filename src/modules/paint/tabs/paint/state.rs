@@ -60,6 +60,7 @@ impl Paint {
                 bare: false,
                 box_high: vec![],
                 flat: vec![],
+                flat_until: Instant::now(),
                 to_canvas: false,
                 esc_leaves: false,
                 board_acc: egui::Vec2::ZERO,

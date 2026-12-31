@@ -31,6 +31,8 @@ pub(super) struct Board {
     pub(super) box_high: Vec<(Vec<u32>, f32)>,
     /// The canvases drawn as one flat picture, for want of memory (`flat_on_board`).
     pub(super) flat: Vec<u32>,
+    /// Until when those are composed this frame.
+    pub(super) flat_until: Instant,
     /// No canvas is in sight, only nodes and closed groups (inside.rs).
     pub(super) bare: bool,
     /// Goes where the current canvas is: it was picked, or something on it has to be seen.

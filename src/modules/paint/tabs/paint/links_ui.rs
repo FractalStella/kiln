@@ -174,7 +174,6 @@ impl Joined {
             None => {}
         }
     }
-    /// Another project opens.
     /// Makes which group each of `canvases` is in part of where the undo step began, not of the step.
     pub(super) fn keep_canvases(&mut self, canvases: &std::collections::BTreeSet<u32>) {
         let Some(before) = &mut self.before else { return };
@@ -186,7 +185,15 @@ impl Joined {
         }
         before.groups.retain(nodekit::NodeGroup::stays);
     }
-
+    /// Moves `nodes` out of the way of a canvas; as its place is not undone, neither is theirs.
+    pub(super) fn make_room(&mut self, nodes: &[u32], by: [i32; 2]) {
+        self.read_layers(|links| {
+            for n in links.nodes.iter_mut().filter(|n| nodes.contains(&n.id)) {
+                n.at = [n.at[0] + by[0], n.at[1] + by[1]];
+            }
+        });
+    }
+    /// Another project opens.
     pub(super) fn load(&mut self, links: Links) {
         *self = Joined { links, fresh: true, ..Default::default() };
     }

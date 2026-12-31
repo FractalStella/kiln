@@ -236,6 +236,30 @@ fn a_box_stands_where_its_canvases_are_however_far_off_its_nodes() {
     });
 }
 
+#[test]
+fn a_canvas_dropped_on_a_box_of_nodes_takes_their_place_and_they_go_beside() {
+    with_folder(3, |h, ids| {
+        let paint = &mut h.state_mut().0;
+        let node = paint.joined.links.add_node(Kind::Blend, [900, 900], 256);
+        let groups = &mut paint.joined.links.groups;
+        groups.clear();
+        nodekit::group(groups, &[node].into());
+        groups[0].collapsed = true;
+        h.run_steps(3);
+        let paint = &mut h.state_mut().0;
+        let was = paint.box_board_rect(&paint.joined.links.groups[0], &|_| None).unwrap();
+        let at = paint.box_rect(&paint.joined.links.groups[0]).unwrap().center();
+        paint.take_hold(vec![ids[0] | CANVAS], false);
+        paint.let_go_of_held(Some(at));
+        h.run_steps(3);
+        let paint = &h.state().0;
+        assert!(paint.joined.links.groups[0].members.contains(&(ids[0] | CANVAS)));
+        assert_eq!(paint.box_board_rect(&paint.joined.links.groups[0], &|_| None).unwrap().min, was.min, "the box stays");
+        let node = paint.node_board_rect(paint.joined.links.node(node).unwrap());
+        assert!(!node.intersects(paint.board_rect(ids[0]).unwrap()));
+    });
+}
+
 /// A closed group with canvases in it, and the same group from the inside.
 #[test]
 #[ignore = "screenshots: tools/shots.sh"]
