@@ -6,7 +6,11 @@ impl Paint {
         let t = cx.shared.texture(id)?;
         let (w, h) = (t.w as i32, t.h as i32);
         let kept = self.canvases.kept.get(&id);
-        let loaded = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h));
+        let loaded = kept.and_then(|kept| {
+            let (stack, buf) = layers::Stack::load(&kept.0, &kept.1, &t.rgba, w, h)?;
+            self.remember_pngs(&stack, &buf, kept);
+            Some((stack, buf))
+        });
         let news = match &loaded {
             // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
             None => kept.map(|_| format!("{} was changed outside Paint: its layers were replaced by the new picture", t.name)),
@@ -21,7 +25,7 @@ impl Paint {
         let (mut stack, buf) = loaded.unwrap_or_else(|| {
             let (mut stack, buf) = (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec()));
             // Kept layers that no longer make the picture go, but ruler layers add nothing to it: they stay.
-            for r in kept.map(|(meta, _)| layers::Stack::saved_rulers(meta)).unwrap_or_default() {
+            for r in kept.map(|kept| layers::Stack::saved_rulers(&kept.0)).unwrap_or_default() {
                 stack.add_ruler_layer(&buf, r);
             }
             (stack, buf)
@@ -66,31 +70,30 @@ impl Paint {
             self.canvases.docs.insert(d.id, d);
         }
     }
-    /// `Stack::save` with each picture's PNG kept from the last save while its pixels have not changed (B9); `used`
-    /// gathers the kept PNGs this save named.
-    pub(super) fn save_stack(
-        pngs: &Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
-        stack: &layers::Stack,
-        live: &PixBuf,
-        mut used: Option<&mut std::collections::HashSet<(usize, usize, u64)>>,
-    ) -> Result<Option<layers::Kept>, String> {
-        let mut pngs = pngs.lock().unwrap_or_else(|e| e.into_inner());
-        stack.save_with(live, &mut |b| {
-            let key = (b.px.as_ptr() as usize, b.px.len(), b.version);
-            if let Some(u) = used.as_deref_mut() {
-                u.insert(key);
-            }
+    /// `Stack::save` with each picture's PNG kept from the last save while its pixels have not changed (B9).
+    pub(super) fn save_stack(pngs: &packing::Pngs, stack: &layers::Stack, live: &PixBuf) -> Result<Option<Arc<layers::Kept>>, String> {
+        let mut pngs = packing::lock(pngs);
+        let made = stack.save_with(live, &mut |b| {
+            let key = packing::key(b);
             if let Some(p) = pngs.get(&key) {
-                return Ok(p.clone());
+                return Ok(p.to_vec());
             }
             let p = layers::png_of(b)?;
-            pngs.insert(key, p.clone());
+            pngs.insert(key, Arc::new(p.clone()));
             Ok(p)
-        })
+        })?;
+        Ok(made.map(Arc::new))
     }
     pub(super) fn publish(doc: &mut Doc, cx: &mut TabCtx) {
-        let flat = doc.flat();
-        doc.share(cx, flat);
+        if doc.stack.shows_mask() || doc.stack.has_guides() {
+            let flat = doc.stack.flat(&doc.buf);
+            doc.share(cx, flat);
+            return;
+        }
+        let composed = doc.refresh_view();
+        let picture = doc.view.as_ref().filter(|_| composed).unwrap_or(&doc.buf);
+        cx.shared.copy_to_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, &picture.px);
+        doc.shared_now(cx);
     }
     pub(super) fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         if cx.shared.put_by.len() != self.canvases.trash.len() || !self.canvases.trash.keys().all(|id| cx.shared.put_by.contains(id)) {
@@ -100,7 +103,7 @@ impl Paint {
         let mut lost = vec![];
         for (id, d) in &self.canvases.docs {
             if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev.get()) && d.push_at.get().is_none() {
-                match Self::save_stack(&self.canvases.pngs, &d.stack, &d.buf, None) {
+                match Self::save_stack(&self.canvases.pngs, &d.stack, &d.buf) {
                     Ok(Some(made)) => {
                         self.canvases.kept.insert(*id, made);
                     }
@@ -144,10 +147,18 @@ impl Paint {
         let dragging = self.drag.is_some();
         // An open adjustment's preview is not the picture yet: its canvas waits for Apply or Cancel (QA F15).
         let previewing = self.live.as_ref().map(|l| l.doc);
+        let until = Instant::now() + PUBLISH_SLICE;
         for d in self.canvases.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
-                if !dragging && previewing != Some(d.id) && t.elapsed() >= PUBLISH_DELAY {
+                if dragging || previewing == Some(d.id) {
+                    continue;
+                }
+                // Composing every layer of a big canvas is too much for one frame.
+                if t.elapsed() >= PUBLISH_DELAY && d.refresh_view_until(until) {
                     Self::publish(d, cx);
+                } else {
+                    // Also for a canvas that is not the one shown.
+                    crate::ui::files::repaint();
                 }
             }
         }
@@ -361,7 +372,7 @@ impl Paint {
         if let Some(t) = cx.shared.texture(id) {
             layers::put_mark(&mut made.0, layers::picture_mark(&t.rgba));
         }
-        self.canvases.kept.insert(id, made);
+        self.canvases.kept.insert(id, made.into());
     }
     pub(super) fn mark_changed(doc: &Doc) {
         doc.push_at.set(Some(Instant::now()));

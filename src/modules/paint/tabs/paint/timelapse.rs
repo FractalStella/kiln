@@ -31,7 +31,7 @@ pub struct Rec {
     pub on: bool,
     pub w: u32,
     pub h: u32,
-    pub frames: Vec<Vec<u8>>,
+    pub frames: Vec<Arc<Vec<u8>>>,
     pub seen: Option<u32>,
     /// Changes per frame (0 counts as 1): doubled each time the frames are thinned, so the old and the new part of
     /// a long recording stay evenly spaced and play at one speed (B10).
@@ -146,6 +146,7 @@ pub fn length_secs(n: usize, short: bool) -> f32 {
 impl Rec {
     /// Adds a frame unless it is the same as the last one. Returns whether it was added.
     pub fn push(&mut self, png: Vec<u8>) -> bool {
+        let png = Arc::new(png);
         if self.frames.last() == Some(&png) {
             return false;
         }
@@ -175,7 +176,7 @@ impl Rec {
     pub fn capture_later(&mut self, cw: u32, ch: u32, rgba: std::sync::Arc<Vec<u8>>) {
         self.size_for(cw, ch);
         let (w, h) = (self.w, self.h);
-        self.making = Some(std::thread::spawn(move || frame_png(cw, ch, &rgba, w, h)));
+        self.making = Some(std::thread::spawn(move || crate::ui::background::aside(|| frame_png(cw, ch, &rgba, w, h))));
     }
     /// Adds the frame the worker finished, if it did; false while one is still being made.
     pub fn take_made(&mut self) -> bool {
@@ -200,7 +201,7 @@ pub fn frame_png(cw: u32, ch: u32, rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8
 }
 
 /// The recording as a clip at `FPS`: all frames or `SHORT_FRAMES` of them, then the last held for `HOLD_SECS`.
-pub fn clip(frames: &[Vec<u8>], w: u32, h: u32, short: bool) -> anyhow::Result<animenc::Clip> {
+pub fn clip(frames: &[Arc<Vec<u8>>], w: u32, h: u32, short: bool) -> anyhow::Result<animenc::Clip> {
     let want = if short { SHORT_FRAMES } else { frames.len() };
     let mut out = Vec::new();
     for i in pick(frames.len(), want) {
@@ -446,7 +447,7 @@ impl Paint {
     }
 
     /// The recordings as project files: `timelapse/<canvas>.json` and its frames `timelapse/<canvas>_<k>.png`.
-    pub(super) fn timelapse_files(&self) -> Vec<(String, Vec<u8>)> {
+    pub(super) fn timelapse_files(&self) -> LaterEntries {
         let mut out = Vec::new();
         let deleted = self.canvases.trash.iter().filter(|(_, t)| !t.blank).filter_map(|(id, t)| Some((id, t.rec.as_ref()?)));
         for (id, r) in self.lapse.timelapse.iter().chain(deleted) {
@@ -454,12 +455,12 @@ impl Paint {
                 continue;
             }
             let meta = Meta { on: r.on, w: r.w, h: r.h, every: r.every };
-            out.push((format!("timelapse/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
+            out.push((format!("timelapse/{id}.json"), Arc::new(serde_json::to_vec(&meta).unwrap_or_default())));
             for (k, f) in r.frames.iter().enumerate() {
                 out.push((format!("timelapse/{id}_{k}.png"), f.clone()));
             }
         }
-        out
+        Box::new(move || out.into_iter().map(|(name, bytes)| (name, bytes.to_vec())).collect())
     }
 
     pub(super) fn load_timelapse(&mut self, e: &HashMap<String, Vec<u8>>) {
@@ -470,7 +471,7 @@ impl Paint {
                 continue;
             };
             let Some(m) = crate::project::parse::<Meta>(bytes) else { continue };
-            let frames: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("timelapse/{id}_{k}.png")).cloned()).collect();
+            let frames = (0..).map_while(|k| e.get(&format!("timelapse/{id}_{k}.png")).cloned().map(Arc::new)).collect();
             self.lapse.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, every: m.every, ..Default::default() });
         }
     }
@@ -478,8 +479,12 @@ impl Paint {
     /// What the unsaved check counts of the recordings.
     pub(super) fn timelapse_revision(&self, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
-        let mut ids: Vec<_> =
-            self.lapse.timelapse.iter().map(|(id, r)| (*id, r.on, r.w, r.h, r.frames.len(), r.frames.last().map(Vec::len))).collect();
+        let mut ids: Vec<_> = self
+            .lapse
+            .timelapse
+            .iter()
+            .map(|(id, r)| (*id, r.on, r.w, r.h, r.frames.len(), r.frames.last().map(|png| png.len())))
+            .collect();
         ids.sort();
         ids.hash(h);
     }

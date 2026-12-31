@@ -1,8 +1,10 @@
 //! Work beside the window: it runs on a thread of its own, and the window is drawn again when its answer is there.
 use std::{
+    path::PathBuf,
     sync::{
+        Mutex, OnceLock,
         atomic::{AtomicUsize, Ordering},
-        mpsc::{Receiver, TryRecvError, channel},
+        mpsc::{Receiver, SendError, Sender, TryRecvError, channel},
     },
     time::{Duration, Instant},
 };
@@ -32,6 +34,56 @@ pub fn done<T>(slot: &mut Option<Pending<T>>) -> Option<Option<T>> {
     };
     *slot = None;
     Some(got)
+}
+
+/// Runs `work` with its parallel parts (rayon) on threads of their own, and waits for it: call it on a worker thread.
+/// The window's thread shares rayon's usual threads. While other work fills those, a brush stroke queues behind it.
+pub fn aside<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    let pool = POOL.get_or_init(|| {
+        // Half of the processor: the other half stays free for the window.
+        let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).max(1));
+        rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("kiln-aside-{i}")).build().ok()
+    });
+    match pool {
+        Some(pool) => pool.install(work),
+        None => work(),
+    }
+}
+
+/// A file on its way to the disk (`write`).
+struct Write {
+    path: PathBuf,
+    bytes: Vec<u8>,
+    failed: Box<dyn FnOnce(std::io::Error) + Send>,
+    _saving: Saving,
+}
+
+impl Write {
+    fn run(self) {
+        if let Err(e) = crate::util::files::save_file(&self.path, &self.bytes) {
+            (self.failed)(e);
+        }
+    }
+}
+
+/// Saves a file (`util::files::save_file`) without holding up the window: making a file safe on the disk can take a
+/// tenth of a second while something big is written too. Files are written one at a time in the order they came, so the
+/// newest version of one stays. `failed` runs on the writing thread. Kiln does not close before it is done.
+pub fn write(path: PathBuf, bytes: Vec<u8>, failed: impl FnOnce(std::io::Error) + Send + 'static) {
+    static WRITER: Mutex<Option<Sender<Write>>> = Mutex::new(None);
+    let file = Write { path, bytes, failed: Box::new(failed), _saving: saving() };
+    let mut writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    let to = writer.get_or_insert_with(|| {
+        let (tx, rx) = channel::<Write>();
+        std::thread::spawn(move || rx.into_iter().for_each(Write::run));
+        tx
+    });
+    // The writing thread is gone only when it broke down.
+    if let Err(SendError(file)) = to.send(file) {
+        *writer = None;
+        file.run();
+    }
 }
 
 static SAVING: AtomicUsize = AtomicUsize::new(0);
