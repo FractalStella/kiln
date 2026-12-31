@@ -475,7 +475,10 @@ impl Shell {
     /// Saves before it returns, for what needs the file right after. Save itself is `save_beside`.
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
         // The one that was asked for is this one.
-        self.save_wanted = self.save_wanted.take().filter(|w| !w.is_for(self.module, &path));
+        if self.save_wanted.as_ref().is_some_and(|w| w.is_for(self.module, &path)) {
+            self.save_wanted = None;
+            self.shared.autosave.soon = false;
+        }
         self.finish_save();
         let began = Instant::now();
         let Some(file) = self.file_to_save(path, false) else { return false };

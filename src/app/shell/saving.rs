@@ -180,6 +180,19 @@ impl Shell {
         h
     }
 
+    /// What the current module's file is made of, to tell whether it changed while it was written.
+    fn held_now(&mut self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let scope = self.scope();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.tabs_fp(&scope, true).hash(&mut h);
+        // Any module can rename a picture, and no tab counts that.
+        for t in self.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)) {
+            (t.id, &t.name).hash(&mut h);
+        }
+        h.finish()
+    }
+
     pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
         let mut h = self.tabs_fp(scope, full);
         // Every file saves the shared textures, whatever its tabs count: unsaved ones must bring up the save prompt.
@@ -209,6 +222,12 @@ impl Shell {
             .any(|m| self.tab_work(m));
         if !left {
             self.saving_work = None;
+            let saving = self.save_job.is_some() || self.save_wanted.is_some();
+            self.finish_save();
+            if saving && !self.dirty_modules().is_empty() {
+                // That save may have failed, and told so: nothing is closed over it.
+                return;
+            }
             if !matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) || self.dirty_modules().is_empty() {
                 self.perform(act, ctx);
             }
@@ -434,8 +453,7 @@ impl Shell {
 
     fn begin_save(&mut self, module: &'static Module, path: PathBuf, began: Instant) {
         let Some(file) = self.file_to_save(path, true) else { return };
-        let scope = self.scope();
-        let held = self.tabs_fp(&scope, true);
+        let held = self.held_now();
         self.mark_clean_soon();
         let nothing_unsaved = self.dirty_modules().is_empty();
         let saving = crate::ui::background::saving();
@@ -458,8 +476,7 @@ impl Shell {
         self.with_module(job.module, |s| match answer.unwrap_or_else(|_| Err("Save failed: the worker stopped unexpectedly".into())) {
             Ok(file) => {
                 // Before `saved`: what a tab does after a save is not work.
-                let scope = s.scope();
-                let edited = s.tabs_fp(&scope, true) != job.held;
+                let edited = s.held_now() != job.held;
                 // Told also when it ends inside a save that is quiet.
                 let quiet = std::mem::replace(&mut s.quiet_save, false);
                 s.saved(file, job.began, job.nothing_unsaved);
