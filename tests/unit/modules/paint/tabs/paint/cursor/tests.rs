@@ -71,3 +71,12 @@ fn the_held_key_starts_at_the_same_size_and_follows_the_distance() {
     assert_eq!(hold_size(centre, centre, 2.0, 500.0), 1.0);
     assert_eq!(hold_size(centre, centre - vec2(0.0, 900.0), 2.0, 500.0), 500.0);
 }
+
+#[test]
+fn drawing_leaves_the_tool_picture_off() {
+    assert_eq!(
+        look(Tool::Fill, None, false, false, SelMode::Replace).without_icon(),
+        Look::Tool { tool: Tool::Fill, cross: true, icon: false, badge: Badge::None }
+    );
+    assert_eq!(look(Tool::Text, None, false, false, SelMode::Replace).without_icon(), Look::Text);
+}
