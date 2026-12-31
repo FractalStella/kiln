@@ -11,7 +11,8 @@ fn a_triangle_holds_what_lies_in_it_whichever_way_it_turns() {
 }
 #[test]
 fn every_tool_of_the_strip_is_an_action() {
-    for (_, id) in Does::ALL {
+    for (_, id, tip) in Does::all() {
+        assert!(!tip.is_empty(), "{id}");
         assert!(keys::TEXTURE.find(id).is_some(), "{id}");
     }
 }
@@ -48,7 +49,7 @@ fn what_is_copied_is_found_on_a_sheet_that_repeats() {
 #[test]
 fn every_tool_with_a_brush_takes_its_own() {
     let t = Texturing::default();
-    for (does, id) in Does::ALL {
+    for (does, id, _) in Does::all() {
         if let Some(k) = does.brush() {
             assert!(does.takes(&t.brushes[k]), "{id}");
         }

@@ -63,7 +63,7 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.circle_filled(c + vec2(-1.0, -5.5), 1.0, col);
         }
         Icon::Smudge => crate::theme::glyph(p, "smudge", c, col),
-        Icon::Blur => crate::theme::glyph(p, "drop", c, col),
+        Icon::Blur => crate::theme::glyph(p, "droplet", c, col),
         Icon::Clone => crate::theme::glyph(p, "stamp", c, col),
         Icon::Heal => {
             // A sticking plaster set at a slant, with two dots in its pad (QA-0188).

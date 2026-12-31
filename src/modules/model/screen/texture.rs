@@ -42,7 +42,7 @@ const CHECKER: f32 = 8.0;
 const REACHES: [f32; 4] = [1.0, 4.0, 16.0, 64.0];
 /// In how many repeats of the sheet a click on the flat picture looks, each way: a broken file can have millions.
 const REPEATS: usize = 100;
-/// How far from what Stamp copies the nearest pixel that shows it can be, in texels: a coarse view skips many.
+/// How far from what Clone stamp copies the nearest pixel that shows it can be, in texels: a coarse view skips many.
 const COPIED_NEAR: f32 = 64.0;
 const ELSEWHERE: &str = "That surface is not on this sheet: pick its sheet under Sheets";
 
@@ -63,20 +63,27 @@ pub(super) enum Does {
     Pick,
 }
 impl Does {
-    /// With the name of its action in `keys`.
-    pub(super) const ALL: [(Does, &'static str); 11] = [
-        (Does::Paint, "paint_brush"),
-        (Does::Spray, "paint_spray"),
-        (Does::Erase, "paint_erase"),
-        (Does::Smudge, "paint_smudge"),
-        (Does::Soften, "paint_soften"),
-        (Does::Clone, "paint_clone"),
-        (Does::Line, "paint_line"),
-        (Does::Rect, "paint_rect"),
-        (Does::Ellipse, "paint_ellipse"),
-        (Does::Fill, "paint_fill"),
-        (Does::Pick, "paint_pick"),
+    /// The groups of the strip, each tool with the name of its action in `keys` and what its tip says besides.
+    const GROUPS: [&'static [(Does, &'static str, &'static str)]; 3] = [
+        &[
+            (Does::Paint, "paint_brush", "Paints on the model and on its flat picture"),
+            (Does::Spray, "paint_spray", "Soft paint that builds up"),
+            (Does::Erase, "paint_erase", "Takes away what is on this layer"),
+            (Does::Fill, "paint_fill", "Fills all of an object that lies on this sheet"),
+            (Does::Smudge, "paint_smudge", "Drags the paint along"),
+            (Does::Clone, "paint_clone", "Copies from where you Alt+click: every stroke begins there again"),
+            (Does::Soften, "paint_soften", "Blurs the paint under it"),
+        ],
+        &[
+            (Does::Line, "paint_line", "Drag from one end to the other, with Shift in steps of 45°"),
+            (Does::Rect, "paint_rect", "Drag from corner to corner, with Shift for a square"),
+            (Does::Ellipse, "paint_ellipse", "Drag from corner to corner, with Shift for a circle"),
+        ],
+        &[(Does::Pick, "paint_pick", "Takes the colour you click. With a brush, Alt+click does it too")],
     ];
+    pub(super) fn all() -> impl Iterator<Item = &'static (Does, &'static str, &'static str)> {
+        Self::GROUPS.into_iter().flatten()
+    }
     /// Which of the brushes it holds.
     fn brush(self) -> Option<usize> {
         match self {
@@ -127,7 +134,7 @@ pub(super) struct Texturing {
     /// How wide the line around a shape is, in points of the view.
     outline: f32,
     is_filled: bool,
-    /// What Stamp copies: a sheet and the place on it, in texels.
+    /// What Clone stamp copies: a sheet and the place on it, in texels.
     copies: Option<(Id, Vec2)>,
     colour: [u8; 3],
     second: [u8; 3],
@@ -383,7 +390,7 @@ impl Modelling {
     }
     /// Does an action of `keys::TEXTURE`. False for those that every area has.
     pub(super) fn run_texture(&mut self, id: &str) -> bool {
-        if let Some((does, _)) = Does::ALL.iter().find(|(_, name)| *name == id) {
+        if let Some((does, ..)) = Does::all().find(|(_, name, _)| *name == id) {
             self.texture.does = *does;
             return true;
         }
@@ -579,7 +586,7 @@ impl Modelling {
         let parts = coats.into_iter().map(|coat| self.texture.begin(coat, &brush, at, (blend, keeps), source.as_ref())).collect();
         // As its button is called.
         let does = self.texture.does;
-        let name = Does::ALL.iter().find(|(d, _)| *d == does).map_or("Paint", |(_, id)| keys::label(&keys::TEXTURE, id));
+        let name = Does::all().find(|(d, ..)| *d == does).map_or("Paint", |(_, id, _)| keys::label(&keys::TEXTURE, id));
         self.texture.going = Some(Going { sheet, parts, works, over, inks: self.texture.inks(), name });
     }
     /// What a brush that copies reads, for a stroke that begins at `at`; None for any other brush. `places` says what
@@ -594,14 +601,15 @@ impl Modelling {
             None => place,
             Some(places) => {
                 let (size, w) = (self.sheet_size(), self.view.px().0 as usize);
-                let k = nearest(places, place, size).ok_or("What Stamp copies is out of sight: turn to it, or Alt+click another place")?;
+                let k = nearest(places, place, size)
+                    .ok_or("What Clone stamp copies is out of sight: turn to it, or Alt+click another place")?;
                 Vec2::new((k % w) as f32, (k / w) as f32)
             }
         };
         let off = from - Vec2::from(at);
         Ok(Some(Source { off: (off.x.round() as i32, off.y.round() as i32), all: None }))
     }
-    /// Remembers what Stamp copies.
+    /// Remembers what Clone stamp copies.
     fn copy_from(&mut self, sheet: Id, at: (f32, f32), is_flat: bool) {
         let place = if is_flat {
             Some(Vec2::from(at))
@@ -705,6 +713,26 @@ impl Modelling {
         self.note_painted(sheet, name);
     }
 
+    /// Where Clone stamp copies from, in either view.
+    pub(super) fn copies_mark(&mut self, ui: &egui::Ui, rect: Rect, is_flat: bool) {
+        let Some((sheet, place)) = self.texture.copies.filter(|_| self.texture.does == Does::Clone) else { return };
+        if self.sheet() != Some(sheet) {
+            return;
+        }
+        let at = if is_flat {
+            let at = place / self.sheet_size();
+            self.flat.view.to_screen(rect, WHOLE, vec2(at.x, at.y))
+        } else {
+            let Some(on) = self.surface(sheet).and_then(|surface| surface.sheet.on_mesh(place)) else { return };
+            let (at, _, is_ahead) = self.view.cam.project(on, Vec2::new(rect.width(), rect.height()));
+            if !is_ahead {
+                return;
+            }
+            rect.min + vec2(at.x, at.y)
+        };
+        crate::ui::canvas2d::source_mark(&ui.painter_at(rect), at, self.texture.width() / 2.0);
+    }
+
     /// The ring of the brush under the mouse.
     pub(super) fn brush_ring(&self, ui: &egui::Ui, resp: &egui::Response) {
         let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer()) else { return };
@@ -765,6 +793,7 @@ impl Modelling {
         }
         let name = self.work.doc().sheet(sheet).map(|s| format!("{}, {} × {}", s.name, s.size[0], s.size[1]));
         super::view_text(&p, rect.min + vec2(theme::size::INSET, theme::size::GAP_M), &name.unwrap_or_default(), theme::TEXT);
+        self.copies_mark(ui, rect, true);
         self.brush_ring(ui, &resp);
     }
     /// The sheet's colour as egui draws it. Only what changed is sent again.
@@ -791,11 +820,16 @@ impl Modelling {
 
     /// The tools of the strip, with the two colours at its end.
     pub(super) fn paint_tiles(&mut self, ui: &mut egui::Ui) {
-        for (does, id) in Does::ALL {
-            let list = &keys::TEXTURE;
-            let tile = theme::tool_tile(ui, super::run::icon(id), keys::label(list, id), self.texture.does == does, &list.label(id), "");
-            if tile.clicked() {
-                self.run_named(id);
+        let list = &keys::TEXTURE;
+        for (at, group) in Does::GROUPS.into_iter().enumerate() {
+            if at > 0 {
+                ui.separator();
+            }
+            for (does, id, tip) in group {
+                let is_on = self.texture.does == *does;
+                if theme::tool_tile(ui, super::run::icon(id), keys::label(list, id), is_on, &list.label(id), tip).clicked() {
+                    self.run_named(id);
+                }
             }
         }
     }

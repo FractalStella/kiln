@@ -164,6 +164,22 @@ impl Sheet {
         }
         (0..own.len() as u32).filter(|i| own[*i as usize]).collect()
     }
+    /// Where on the mesh a place of the picture is, in texels: the first of them when several share it.
+    pub fn on_mesh(&self, place: Vec2) -> Option<Vec3> {
+        let at = place / Vec2::new(self.size.0 as f32, self.size.1 as f32);
+        self.tris.iter().find_map(|t| {
+            let [a, b, c] = t.uv;
+            // The repeats of the picture that the triangle reaches; none for one that lies nowhere.
+            let (lo, hi) = ((a.min(b).min(c) - at).ceil().as_ivec2(), (a.max(b).max(c) - at).floor().as_ivec2());
+            let area = (b - a).perp_dot(c - a);
+            (area != 0.0 && area.is_finite()).then_some(())?;
+            (lo.y..=hi.y).flat_map(|y| (lo.x..=hi.x).map(move |x| Vec2::new(x as f32, y as f32))).find_map(|repeat| {
+                let p = at + repeat - a;
+                let (v, w) = (p.perp_dot(c - a) / area, (b - a).perp_dot(p) / area);
+                (v >= 0.0 && w >= 0.0 && v + w <= 1.0).then(|| t.at[0] * (1.0 - v - w) + t.at[1] * v + t.at[2] * w)
+            })
+        })
+    }
     /// Whether several places on the mesh take their colour from texel `i`.
     pub fn is_shared(&self, i: u32) -> bool {
         self.shared[i as usize]

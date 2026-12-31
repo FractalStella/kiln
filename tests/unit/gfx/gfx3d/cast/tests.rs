@@ -238,3 +238,16 @@ fn of_a_thin_plate_only_the_side_in_front_shows() {
         }
     }
 }
+
+#[test]
+fn a_place_of_the_picture_is_found_on_the_mesh_in_any_repeat() {
+    for uv in [WHOLE, (Vec2::splat(2.0), Vec2::splat(3.0)), (Vec2::splat(-1.0), Vec2::ZERO)] {
+        let sheet = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, uv), (64, 64));
+        // The picture's top is the mesh's.
+        for (place, on) in [(Vec2::new(6.4, 3.2), Vec3::new(-0.8, 0.9, 0.0)), (Vec2::new(48.0, 48.0), Vec3::new(0.5, -0.5, 0.0))] {
+            assert!(sheet.on_mesh(place).unwrap().distance(on) < 1e-4, "{uv:?} {place}");
+        }
+    }
+    let half = Sheet::new(square(Vec2::NEG_ONE, Vec2::ONE, 0.0, (Vec2::ZERO, Vec2::splat(0.5))), (64, 64));
+    assert_eq!(half.on_mesh(Vec2::splat(48.0)), None, "nothing lies there");
+}

@@ -23,6 +23,17 @@ pub fn checker_with(p: &Painter, area: Rect, cell: f32, a: Color32, b: Color32) 
     }
 }
 
+/// Where a brush that copies takes its paint from: a ring with a cross.
+pub fn source_mark(p: &Painter, centre: Pos2, radius: f32) {
+    let r = radius.max(5.0);
+    let (across, down) = (vec2(r, 0.0) * 0.5, vec2(0.0, r) * 0.5);
+    for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, crate::theme::ACCENT)] {
+        p.circle_stroke(centre, r, Stroke::new(w, c));
+        p.line_segment([centre - across, centre + across], Stroke::new(w, c));
+        p.line_segment([centre - down, centre + down], Stroke::new(w, c));
+    }
+}
+
 pub fn unit_grid(p: &Painter, area: Rect, cols: u32, rows: u32, step: f32, stroke: Stroke) {
     for x in 0..=cols {
         let px = area.left() + x as f32 * step;

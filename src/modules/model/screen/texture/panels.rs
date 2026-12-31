@@ -195,12 +195,14 @@ impl Modelling {
                         }
                     }
                     if t.does == Does::Clone {
-                        docks::note(ui, "Alt+click what to copy. Every stroke copies from there again");
+                        docks::note(ui, "Alt+click what to copy");
                     }
                 } else if t.does.outline().is_some() {
-                    ui.add(kit::Checkbox::new(&mut t.is_filled, "Filled"));
-                    let slider = theme::slider(&mut t.outline, WIDTHS).max_decimals(0);
-                    let help = "The line around the shape, in points of the screen";
+                    kit::prop_row(ui, "Filled", "Filled in, or only the line around the shape", |ui| {
+                        theme::named(ui.add(kit::Checkbox::without_text(&mut t.is_filled)), "Filled");
+                    });
+                    let slider = theme::slider(&mut t.outline, WIDTHS).max_decimals(0).suffix(" px");
+                    let help = "On the screen: come closer for a finer line";
                     theme::enabled_group(ui, !t.is_filled, "Untick Filled for a line", |ui| {
                         kit::slider_row(ui, "Line width", help, false, slider);
                     });

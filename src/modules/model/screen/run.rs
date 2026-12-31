@@ -440,7 +440,7 @@ pub(super) fn icon(id: &str) -> &'static str {
         "paint_spray" => "scatter",
         "paint_erase" => "eraser",
         "paint_smudge" => "smudge",
-        "paint_soften" => "drop",
+        "paint_soften" => "droplet",
         "paint_clone" => "stamp",
         "paint_line" => "line",
         "paint_rect" => "rect",

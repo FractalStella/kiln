@@ -523,7 +523,7 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 l((-6.5, y), (1.0, y), Stroke::new(1.8, col.gamma_multiply(0.7 - k as f32 * 0.2)));
             }
         }
-        "drop" => {
+        "droplet" => {
             // A water drop (QA-0142).
             let mut pts = vec![pt(0.0, -6.5)];
             let (from, to) = (58.0_f32.to_radians(), 302.0_f32.to_radians());
