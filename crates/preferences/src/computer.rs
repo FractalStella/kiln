@@ -1,13 +1,19 @@
-//! The page "This computer": who the user is here. Their commits and cards carry it.
-use egui::{Id, Ui};
+//! The page "This computer": who the user is here, which their commits and cards carry, and where new projects go.
+use egui::{Id, Label, RichText, Ui};
 use kiln_controls::message::note;
 use kiln_controls::{Button, Field, Property, field, section};
 use kiln_git::folder::identity;
-use kiln_look::colours::INFO;
+use kiln_look::Icon;
+use kiln_look::colours::{INFO, TEXT};
+use kiln_look::sizes::gap;
+use kiln_project::list::Projects;
 use kiln_project::people::{Person, me, set_me};
+use kiln_project::project::Project;
+use kiln_saving::Asked;
+use kiln_saving::choose::Choose;
 use kiln_system::background::{self, Job};
 use kiln_window::{Level, Requests};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub(crate) struct Computer {
@@ -15,12 +21,15 @@ pub(crate) struct Computer {
     me: Option<Person>,
     from_git: Option<Job<Option<(String, String)>>>,
     git_has_none: bool,
+    /// The list of projects, for the folder that new ones go in. Read when the page opens.
+    projects: Option<Projects>,
+    choosing: Option<Asked>,
 }
 
 impl Computer {
     /// Another page is shown: the next time it reads again.
     pub fn leave(&mut self) {
-        (self.me, self.git_has_none) = (None, false);
+        (self.me, self.git_has_none, self.projects) = (None, false, None);
     }
 
     /// Draws the page. `state` is the folder for what Kiln remembers.
@@ -62,6 +71,62 @@ impl Computer {
         });
         if self.git_has_none {
             note(ui, INFO, "Git has no name on this computer. Type yours above.");
+        }
+        ui.add_space(gap::L);
+        self.place(ui, state, kiln);
+    }
+
+    /// Where new projects go.
+    fn place(&mut self, ui: &mut Ui, state: &Path, kiln: &mut Requests) {
+        let projects = self.projects.get_or_insert_with(|| {
+            let read = Projects::load(state).unwrap_or_else(|e| {
+                kiln.say_more(Level::Error, "The list of projects could not be read", e.to_string());
+                kiln_settings::kept::Loaded { value: Projects::default(), damaged: None }
+            });
+            if let Some(old) = read.damaged {
+                kiln.say_more(Level::Warning, "The list of projects could not be read. The old file is kept", old.display().to_string());
+            }
+            read.value
+        });
+        let (now, is_own) = (projects.home(), projects.home.is_some());
+        section::heading(ui, "Projects");
+        let about = "Each new or cloned project gets a folder of its own in it. Projects that you have stay where they are";
+        let mut is_usual = false;
+        Property::new("Folder for new projects").about(about).show(ui, |ui| {
+            ui.vertical(|ui| {
+                let words = now.as_ref().map_or_else(|| "Not set".into(), |folder| folder.display().to_string());
+                ui.add(Label::new(RichText::new(words).color(TEXT)).wrap());
+                ui.horizontal(|ui| {
+                    let change = Button::new("Change…").on_if(self.choosing.is_none()).why_off("Choose the folder first");
+                    if change.show(ui).clicked() {
+                        let choose = Choose::folder("Where new projects go");
+                        let choose = if let Some(now) = &now { choose.starts_in(now) } else { choose };
+                        self.choosing = Some(choose.ask(ui.ctx()));
+                    }
+                    let usual = Button::icon(Icon::Refresh, "Use the usual folder").tip("Kiln, in your documents");
+                    is_usual = usual.on_if(is_own).why_off("It is the usual folder").show(ui).clicked();
+                });
+            });
+        });
+        if is_usual {
+            self.put(state, kiln, None);
+        }
+    }
+
+    /// Takes the folder that the user chose, also when another page or module shows by then.
+    pub fn chosen(&mut self, state: &Path, kiln: &mut Requests) {
+        let Some(folder) = Asked::answer(&mut self.choosing).and_then(|folders| folders.into_iter().next()) else { return };
+        if Project::folder_of(&folder).is_some() {
+            return kiln.say(Level::Warning, "This folder is in a project. Choose one outside your projects");
+        }
+        self.put(state, kiln, Some(folder));
+    }
+
+    /// Saves where new projects go. None is the usual folder.
+    fn put(&mut self, state: &Path, kiln: &mut Requests, folder: Option<PathBuf>) {
+        match Projects::change(state, |list| list.home = folder) {
+            Ok(list) => self.projects = Some(list.value),
+            Err(e) => kiln.say_more(Level::Error, "The folder for new projects was not saved", e.to_string()),
         }
     }
 

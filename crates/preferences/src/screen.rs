@@ -43,7 +43,7 @@ static PAGES: ActionList = ActionList {
             Action::new("keys", "Change keys").icon(Icon::Keyboard),
             Action::new("storage", "Storage: what Kiln keeps on this computer").icon(Icon::Archive),
             Action::new("yours", "Export or import your settings").icon(Icon::Export),
-            Action::new("computer", "Your name on this computer").icon(Icon::User),
+            Action::new("computer", "Your name, and the folder for new projects").icon(Icon::User),
             Action::new("about", "About Kiln and its licences").icon(Icon::Info),
         ],
     )],
@@ -140,6 +140,7 @@ impl Module for Screen {
         }
         self.look.chosen(ui.ctx(), &preferences);
         self.yours.chosen(ui.ctx(), &preferences);
+        self.computer.chosen(&preferences.folders.state, kiln);
         CentralPanel::default().frame(Frame::NONE.fill(see_through::fill(ui.ctx(), DOCK))).show(ui, |ui| {
             let mut room = ui.available_rect_before_wrap();
             let wide = room.width() >= LIST_FROM;
@@ -177,9 +178,11 @@ impl Module for Screen {
         });
     }
 
-    fn hidden(&mut self, ctx: &Context, _kiln: &mut Requests) {
-        self.look.chosen(ctx, &Preferences::of(ctx));
-        self.yours.chosen(ctx, &Preferences::of(ctx));
+    fn hidden(&mut self, ctx: &Context, kiln: &mut Requests) {
+        let preferences = Preferences::of(ctx);
+        self.look.chosen(ctx, &preferences);
+        self.yours.chosen(ctx, &preferences);
+        self.computer.chosen(&preferences.folders.state, kiln);
     }
 
     fn run(&mut self, action: &'static Action, _kiln: &mut Requests) {

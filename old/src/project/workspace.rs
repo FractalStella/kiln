@@ -36,7 +36,6 @@ pub enum Ask {
     Switch(Option<PathBuf>),
     Import(PathBuf),
     Pin(PathBuf),
-    SaveRoot,
 }
 
 /// The game folder picked for Import from Godot: a stock Godot game (project.godot) or a Kiln game (game.kgame).
@@ -153,13 +152,6 @@ pub fn menu_more(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             }
         });
     });
-    if crate::ui::menu::item(ui, "folder", "Change default folder…")
-        .on_hover_text(format!("Change where files outside a project, and new projects, go. Now: {}", ws.root().display()))
-        .clicked()
-    {
-        ask = Some(Ask::SaveRoot);
-        ui.close();
-    }
     ask
 }
 

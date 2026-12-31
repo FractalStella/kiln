@@ -74,7 +74,7 @@ impl Page {
             Page::Keys => "keyboard shortcuts hotkeys change",
             Page::Storage => "space disk folder size remove delete library downloads programs cache projects",
             Page::Yours => "export import save bring backup copy move another computer library undo",
-            Page::Computer => "name git you me team commits",
+            Page::Computer => "name git you me team commits default folder new projects place",
             Page::About => "version licence license credits third-party software fonts components",
         }
     }

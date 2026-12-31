@@ -8,7 +8,9 @@ use kiln_commands::Keys;
 use kiln_look::Density;
 use kiln_panels::Fit;
 use kiln_preferences::{Interface, Page, SETTINGS};
+use kiln_project::list::Projects;
 use kiln_project::people::{Person, me, set_me};
+use kiln_project::project::Project;
 use kiln_window::{Request, zoom};
 
 #[test]
@@ -172,6 +174,32 @@ fn without_a_name_git_is_offered() {
     settings.wait("an answer of git", |settings| {
         me(&settings.folders.state).unwrap().value.is_some() || settings.shows("Git has no name on this computer")
     });
+}
+
+#[test]
+fn new_projects_go_in_the_folder_that_the_user_chose() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut settings = open(&folder, Page::Computer);
+    let state = settings.folders.state.clone();
+    let home = || Projects::load(&state).unwrap().value.home;
+    // One in a project is refused.
+    let project = folder.path().join("Moss");
+    Project::create(&project, "Moss").unwrap();
+    *settings.files.lock().unwrap() = vec![project];
+    let before = home();
+    settings.click("Change…");
+    settings.wait_said("This folder is in a project");
+    assert_eq!(home(), before);
+    // The answer counts also when another page shows by then.
+    let games = folder.path().join("games");
+    *settings.files.lock().unwrap() = vec![games.clone()];
+    settings.click("Change…");
+    settings.click("Storage");
+    settings.wait("the folder", |_| home().as_ref() == Some(&games));
+    settings.click("This computer");
+    assert!(settings.shows(&games.display().to_string()));
+    settings.click("Use the usual folder");
+    assert_eq!(home(), None);
 }
 
 #[test]

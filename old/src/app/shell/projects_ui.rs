@@ -38,12 +38,6 @@ impl Shell {
                 }
                 self.save_workspace();
             }
-            Ask::SaveRoot => {
-                let start = self.ws.root();
-                crate::ui::files::pick_folder("workspace_root", move || {
-                    crate::ui::files::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
-                });
-            }
         }
     }
     pub(super) fn project_files(&mut self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
@@ -589,11 +583,6 @@ impl Shell {
         crate::github_login::window(ctx);
         self.version_window(ctx);
         self.rename_window(ctx);
-        if let Some(folder) = crate::ui::files::take("workspace_root") {
-            self.ws.save_root = Some(folder.clone());
-            self.save_workspace();
-            notify(Level::Success, format!("New files will go in {}", folder.display()));
-        }
         for (kind, payload) in crate::modules::mailbox::take("workspace") {
             match kind.as_str() {
                 "home" => {
