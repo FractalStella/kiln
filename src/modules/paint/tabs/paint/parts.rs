@@ -214,6 +214,10 @@ pub(super) struct LayerList {
     pub(super) under: Option<layer_panel::Under>,
     /// Delete was pressed over the panel: it takes the layer away when it is next drawn.
     pub(super) delete_wanted: bool,
+    /// The layer whose name field opens when the panel is next drawn (F2).
+    pub(super) rename_wanted: Option<u32>,
+    /// What the previews of the batch rename window stand on.
+    pub(super) rename_backdrop: layer_panel::rename::Backdrop,
 }
 
 /// The canvases: their pictures, the tabs, reference images and what is being loaded or saved (canvases.rs, loading.rs).
