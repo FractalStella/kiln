@@ -646,7 +646,7 @@ pub fn group_frames(
                 ui.close();
             }
             if collapses(&groups[k])
-                && crate::ui::menu::item(ui, "collapse", "Collapse").on_hover_text("One box in place of the nodes").clicked()
+                && crate::ui::menu::item(ui, "collapse", "Collapse").on_hover_text("One box in place of what is in it").clicked()
             {
                 groups[k].collapsed = true;
                 out.changed = true;

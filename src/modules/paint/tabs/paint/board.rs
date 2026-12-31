@@ -51,6 +51,16 @@ pub(super) struct Header {
     pub(super) edge: egui::Vec2,
 }
 
+/// Where a canvas is drawn: its middle, how many points a pixel of it is, and the view's turn and flip.
+pub(super) struct OnScreen {
+    pub(super) centre: Pos2,
+    pub(super) zoom: f32,
+    pub(super) rot: f32,
+    pub(super) flip: bool,
+    /// Whether the edge of a canvas on the board goes round it.
+    pub(super) edge: bool,
+}
+
 /// What a name tab says and how it looks.
 struct Said<'a> {
     page: &'a str,
@@ -141,10 +151,7 @@ impl Paint {
     pub(super) fn cur_board_rect(&self) -> ERect {
         let page = self.view.page_px;
         let at = self.canvases.cur.and_then(|c| self.board.board_pos.get(&c)).map_or(Pos2::ZERO, |p| pos2(p[0] as f32, p[1] as f32));
-        self.canvases
-            .cur
-            .and_then(|c| self.board.board_rects.iter().find(|(i, _)| *i == c))
-            .map_or_else(|| ERect::from_min_size(at, page), |(_, r)| *r)
+        self.canvases.cur.and_then(|c| self.board_rect(c)).unwrap_or_else(|| ERect::from_min_size(at, page))
     }
 
     /// Where the middle of a board canvas is on screen with the view turned or flipped.
@@ -187,8 +194,9 @@ impl Paint {
 
     /// Gives every canvas a place (new ones go right of the others) and remembers their sizes for this frame.
     pub(super) fn place_on_board(&mut self, cx: &TabCtx) {
-        self.board.board_rects.clear();
         if !self.board.board_on {
+            self.board.all_rects.clear();
+            self.see_canvases();
             self.board.sel.clear();
             return;
         }
@@ -199,9 +207,24 @@ impl Paint {
                 right = Some(right.map_or(p[0] + w, |r| r.max(p[0] + w)));
             }
         }
+        // In a group a new canvas is put beside what is there, and belongs to it.
+        let round = self.inside_group();
+        let mut there = round.and_then(|_| self.seen_board_rect());
+        let mut all = vec![];
         for id in self.canvases.open.clone() {
             let Some((w, h)) = size(id) else { continue };
-            let p = self.board.board_pos.get(&id).copied().unwrap_or_else(|| {
+            let placed = self.board.board_pos.get(&id).copied();
+            if let (None, Some(k)) = (placed, round) {
+                self.put_canvas_in(id, k);
+            }
+            let placed = placed.or_else(|| {
+                let home = self.joined.links.groups[round?].home;
+                let at = there.map_or(home.map(|[x, y, ..]| [x, y]), |t| Some([(t.right() + gap(w as f32)) as i32, t.top() as i32]))?;
+                let new = ERect::from_min_size(pos2(at[0] as f32, at[1] as f32), vec2(w as f32, h as f32));
+                there = Some(there.map_or(new, |t| t.union(new)));
+                Some(at)
+            });
+            let p = placed.unwrap_or_else(|| {
                 let old = self.canvases.was_at.remove(&id).filter(|p| {
                     let here = ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32));
                     self.canvases.open.iter().all(|o| match (self.board.board_pos.get(o), size(*o)) {
@@ -216,8 +239,11 @@ impl Paint {
                 p
             });
             self.board.board_pos.insert(id, p);
-            self.board.board_rects.push((id, ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32))));
+            all.push((id, ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32))));
         }
+        self.board.all_rects = all;
+        self.measure_boxes();
+        self.see_canvases();
     }
 
     /// Loads the open canvases that are not current, so the board can draw them.
@@ -262,22 +288,17 @@ impl Paint {
             || (press.is_none() && !down && self.board.head_held.is_none() && pointer.is_none_or(|p| head.contains(p)))
     }
 
-    /// Fits every canvas of the board in the view.
+    /// Fits what is in sight on the board in the view.
     pub(super) fn fit_board(&mut self) {
-        let Some(first) = self.board.board_rects.first().map(|(_, r)| *r) else { return };
         // Measured as it is on screen, turned and flipped; sizes there grow with the zoom.
         self.view.zoom = 1.0;
-        let all = self.board_all(first);
+        let Some(all) = self.seen_bounds() else { return };
         let area = self.view.canvas_rect.size() - vec2(80.0, 80.0 + HEAD);
         let z = (area.x / all.width()).min(area.y / all.height()).max(super::view::ZOOMS[0]);
         self.view.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
-        self.view.pan += self.view.canvas_rect.center() + vec2(0.0, HEAD / 2.0) - self.board_all(first).center();
-    }
-
-    /// The upright rectangle on screen that holds every canvas of the board.
-    fn board_all(&self, first: ERect) -> ERect {
-        let canvases = self.board.board_rects.iter().fold(self.board_bounds(first), |a, (_, r)| a.union(self.board_bounds(*r)));
-        self.joined.links.nodes.iter().fold(canvases, |a, n| a.union(self.shown_rect(n)))
+        if let Some(all) = self.seen_bounds() {
+            self.view.pan += self.view.canvas_rect.center() + vec2(0.0, HEAD / 2.0) - all.center();
+        }
     }
 
     /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
@@ -335,8 +356,8 @@ impl Paint {
 
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
     /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
-    pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
-        let now = std::time::Instant::now();
+    pub(super) fn board_draw(&mut self, painter: &egui::Painter) {
+        let now = Instant::now();
         // Not the current canvas: it is drawn right after this, and coming back to Paint should not copy it all again.
         for (id, d) in self.canvases.docs.iter_mut() {
             if Some(*id) != self.canvases.cur {
@@ -346,49 +367,80 @@ impl Paint {
         if !self.board.board_on {
             return;
         }
+        self.board_draw_under(painter);
+        for (id, r) in self.board.board_rects.clone() {
+            if Some(id) != self.canvases.cur && self.board_bounds(r).intersects(self.view.canvas_rect) {
+                let at = OnScreen {
+                    centre: self.board_centre(r),
+                    zoom: self.view.zoom,
+                    rot: self.view.rot,
+                    flip: self.view.flip_view,
+                    edge: true,
+                };
+                self.draw_canvas(painter, id, at);
+            }
+        }
+    }
+
+    /// What lies under the canvases of the board: the frames of groups and the wires.
+    pub(super) fn board_draw_under(&mut self, painter: &egui::Painter) {
+        self.board.flat = self.flat_on_board(&self.drawn_canvases());
+        // One slice for all of them.
+        self.board.flat_until = Instant::now() + PUBLISH_SLICE;
         self.place_dots();
         self.draw_groups(&painter.with_clip_rect(self.view.canvas_rect));
         self.draw_wires(painter);
-        let rect = self.view.canvas_rect;
+    }
+
+    /// The canvases on screen, in their place or small on the box of a closed group.
+    fn drawn_canvases(&self) -> Vec<u32> {
+        let on_screen = |r: ERect| r.intersects(self.view.canvas_rect);
+        let own = self.board.board_rects.iter().filter(|(_, r)| on_screen(self.board_bounds(*r))).map(|(id, _)| *id);
+        let groups = self.joined.links.groups.iter().enumerate();
+        let boxes = groups.filter(|(k, g)| g.collapsed && !self.tucked(*k) && self.box_rect(g).is_some_and(on_screen));
+        let small = boxes.flat_map(|(k, _)| self.things_in(Some(k)));
+        let small = small.filter_map(|(thing, _)| if let inside::Thing::Canvas(id) = thing { Some(id) } else { None });
+        own.chain(small).collect()
+    }
+
+    /// Draws a canvas that is not the current one. Once a frame for each: its place in the list is what it is drawn by.
+    pub(super) fn draw_canvas(&mut self, painter: &egui::Painter, id: u32, at: OnScreen) {
+        let ppp = painter.ctx().pixels_per_point();
+        let Some(n) = self.board.all_rects.iter().position(|(i, _)| *i == id) else { return };
         let gpu = self.gpu.clone();
-        // Flip view mirrors the whole board: each canvas here, its place in `board_centre`.
+        let Some(d) = self.canvases.docs.get_mut(&id) else { return };
+        let rect = self.view.canvas_rect;
+        let half = vec2(d.buf.w as f32, d.buf.h as f32) * at.zoom * 0.5;
+        // Turned about its own middle, which is put where the board's turn takes it.
+        let s = ERect::from_center_size(at.centre, half * 2.0);
+        let one = if self.board.flat.contains(&id) { d.show_flat(&gpu, self.board.flat_until) } else { None };
+        let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
+        let full = d.buf.full();
         let flags = if self.srgb_target { canvas::F_SRGB } else { 0 }
             | if self.opts.grid { canvas::F_GRID } else { 0 }
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
-            | if self.view.flip_view { canvas::F_FLIP_X } else { 0 };
-        let mut beside: Vec<(usize, (u32, ERect))> = self.board.board_rects.clone().into_iter().enumerate().collect();
-        beside.retain(|(_, (id, r))| Some(*id) != self.canvases.cur && self.board_bounds(*r).intersects(rect));
-        let flat = self.flat_on_board(&beside.iter().map(|(_, (id, _))| *id).collect::<Vec<_>>());
-        // One slice for all of them.
-        let until = now + PUBLISH_SLICE;
-        for (n, (id, r)) in beside {
-            // Turned about its own middle, which is put where the board's turn takes it.
-            let (centre, half) = (self.board_centre(r), r.size() * self.view.zoom * 0.5);
-            let s = ERect::from_center_size(centre, half * 2.0);
-            let Some(d) = self.canvases.docs.get_mut(&id) else { continue };
-            let one = if flat.contains(&id) { d.show_flat(&gpu, until) } else { None };
-            let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
-            let full = d.buf.full();
-            let u = U {
-                canvas_origin: [s.min.x * ppp, s.min.y * ppp],
-                zoom: self.view.zoom * ppp,
-                ppp,
-                tex_size: [d.buf.w as f32, d.buf.h as f32],
-                flags: flags | if premul { canvas::F_PREMUL } else { 0 },
-                mode: 0,
-                adj: [0.0; 4],
-                sel: [full.x as f32, full.y as f32, full.w as f32, full.h as f32],
-                m: [0.0; 4],
-                p0: [0.0; 4],
-                p1: [0.0; 4],
-                glow_col: [0.0; 4],
-                area: [0.0; 4],
-                reps: [0.0; 4],
-                turn: [self.view.rot.cos(), self.view.rot.sin(), 0.0, 0.0],
-            };
-            painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view }));
-            crate::wallpaper::exclude(ERect::from_center_size(centre, super::view::inscribed(half, self.view.rot) * 2.0).intersect(rect));
-        }
+            | if at.flip { canvas::F_FLIP_X } else { 0 }
+            | if at.edge { 0 } else { canvas::F_NO_EDGE }
+            | if premul { canvas::F_PREMUL } else { 0 };
+        let u = U {
+            canvas_origin: [s.min.x * ppp, s.min.y * ppp],
+            zoom: at.zoom * ppp,
+            ppp,
+            tex_size: [d.buf.w as f32, d.buf.h as f32],
+            flags,
+            mode: 0,
+            adj: [0.0; 4],
+            sel: [full.x as f32, full.y as f32, full.w as f32, full.h as f32],
+            m: [0.0; 4],
+            p0: [0.0; 4],
+            p1: [0.0; 4],
+            glow_col: [0.0; 4],
+            area: [0.0; 4],
+            reps: [0.0; 4],
+            turn: [at.rot.cos(), at.rot.sin(), 0.0, 0.0],
+        };
+        painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view }));
+        crate::wallpaper::exclude(ERect::from_center_size(at.centre, super::view::inscribed(half, at.rot) * 2.0).intersect(rect));
     }
 
     /// Draws every canvas's frame and header, and moves canvases dragged by their header.

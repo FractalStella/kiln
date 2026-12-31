@@ -234,6 +234,7 @@ impl Paint {
         self.lapse.timelapse_clear_armed = None;
         self.board.board_pos.clear();
         self.joined = Default::default();
+        self.board.inside.clear();
         self.preview.open = false;
         self.board.view_set = false;
         self.rules.guides.clear();
@@ -313,31 +314,36 @@ impl Paint {
     pub(super) fn select_tex(&mut self, id: u32) {
         // Also how a picture another module sends here ("Paint on it") becomes a canvas of this file.
         self.canvases.own.insert(id);
+        self.board.to_canvas = true;
         if self.canvases.cur != Some(id) {
-            self.line_from = None;
-            self.rules.sym_arm = false;
-            // The turned board pivots about the current canvas, so keep the new one where the turn has it.
-            let turned_at = self.board_turned_centre(id);
-            self.canvases.cur = Some(id);
-            if let Some(at) = turned_at {
-                self.board_keep_centre(id, at);
-            }
-            // While the selection's canvas is out drawing this frame, a drag, transform or selection under way
-            // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
-            // this canvas's own (C12). Otherwise the swap happens now.
-            self.view.fit_pending = true;
-            if self.pick.sel_of.is_none() || self.pick.sel_of != self.pick.doc_open {
-                if let (Some(of), Some(sel)) = (self.pick.sel_of, self.pick.sel) {
-                    self.pick.sels.insert(of, (sel, self.pick.shape.clone()));
-                }
-                self.restore_sel();
-            }
+            self.work_on(id);
             if self.board.board_on && self.board.view_set {
-                self.view.fit_pending = false;
                 self.board_reveal(id);
+            } else {
+                self.view.fit_pending = true;
             }
         }
         self.open_tab(id);
+    }
+    /// Makes `id` the current canvas; what is seen stays where it is.
+    pub(super) fn work_on(&mut self, id: u32) {
+        self.line_from = None;
+        self.rules.sym_arm = false;
+        // The turned board pivots about the current canvas, so keep the new one where the turn has it.
+        let turned_at = self.board_turned_centre(id);
+        self.canvases.cur = Some(id);
+        if let Some(at) = turned_at {
+            self.board_keep_centre(id, at);
+        }
+        // While the selection's canvas is out drawing this frame, a drag, transform or selection under way
+        // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
+        // this canvas's own (C12). Otherwise the swap happens now.
+        if self.pick.sel_of.is_none() || self.pick.sel_of != self.pick.doc_open {
+            if let (Some(of), Some(sel)) = (self.pick.sel_of, self.pick.sel) {
+                self.pick.sels.insert(of, (sel, self.pick.shape.clone()));
+            }
+            self.restore_sel();
+        }
     }
     pub(super) fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 {
         let id = self.new_tex(cx, name, w as u32, h as u32, px);

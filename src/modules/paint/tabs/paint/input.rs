@@ -5,11 +5,6 @@ use crate::gfx::brush::settings::key;
 /// How far, in points, an Alt + right press must move before it sizes the tip instead of picking a colour.
 const SIZE_DRAG_SLOP: f32 = 3.0;
 
-/// A canvas area smaller than this (in points) is the empty one from before the first frame.
-const HAD_AREA: f32 = 1.0;
-/// The least change of the canvas area's size that counts as a resize.
-const AREA_CHANGED: f32 = 0.5;
-
 /// The empty canvas's "Paste picture" button, by its place in the row.
 pub(super) const START_PASTE: usize = 2;
 
@@ -51,16 +46,16 @@ impl Paint {
         }
         let mut copied = false;
         let mut pasted = false;
-        let inside = !self.board.inside.is_empty();
+        let bare = self.board.bare;
         for e in &events {
-            // In a group the canvas is out of sight, and only Undo and Redo are left of its keys.
+            // With no canvas in sight only Undo and Redo are left of its keys.
             let undoes = match e {
                 egui::Event::Key { key: egui::Key::Z | egui::Key::Y, modifiers, .. } => modifiers.command,
                 egui::Event::Key { key: egui::Key::ArrowLeft, modifiers, .. } => modifiers.alt,
                 egui::Event::Key { key: egui::Key::BrowserBack | egui::Key::BrowserForward, .. } => true,
                 _ => false,
             };
-            if inside && !undoes {
+            if bare && !undoes {
                 if matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)) {
                     self.status = super::inside::OUT_FIRST.into();
                 }
@@ -138,6 +133,7 @@ impl Paint {
                                 self.clear_sel(doc);
                             }
                         }
+                        K::Escape if self.pick.sel.is_none() => self.board.esc_leaves = true,
                         K::Escape => self.deselect(),
                         _ => {}
                     }
@@ -208,12 +204,12 @@ impl Paint {
                 self.fit(d);
                 self.view.fit_pending = false;
             }
-        } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
+        } else if let Some(by) = self.view_resized(before) {
             // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
             if self.view.fit_state == Some((self.view.pan, self.view.zoom)) && self.pick.xform.is_none() {
                 self.fit(d);
             } else {
-                self.view.pan += (rect.size() - before.size()) * 0.5;
+                self.view.pan += by;
             }
         }
         self.view.flip_w = self.view.flip_view.then_some(d.buf.w as f32);
@@ -480,7 +476,7 @@ impl Paint {
             });
         }
         self.xform_paint(d);
-        self.board_draw(&painter, ctx.pixels_per_point());
+        self.board_draw(&painter);
         let (view, premul) = self.show_canvas(d);
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.view.pan + self.board_offset();
