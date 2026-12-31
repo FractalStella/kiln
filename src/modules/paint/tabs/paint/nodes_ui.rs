@@ -20,6 +20,10 @@ pub(super) const PAD: f32 = 8.0;
 const ROUND: f32 = 6.0;
 const SWATCHES_ACROSS: usize = 4;
 const SWATCH: f32 = 34.0;
+/// More colours of its own than this a node shows in rows of twice as many, half as high.
+const FEW: usize = 8;
+/// The part of a changed colour's swatch, from its corner, that shows what it was.
+const WAS: f32 = 0.45;
 const BAR: f32 = 12.0;
 const RAMP_ROW: f32 = 22.0;
 const MATCH_ROW: f32 = 40.0;
@@ -161,7 +165,12 @@ impl Paint {
             (_, Some(Made::Ramps(r))) => r.len() as f32 * RAMP_ROW,
             (_, Some(Made::Match(m))) => m.len() as f32 * MATCH_ROW,
             (_, Some(Made::Picture(img, shares))) => {
-                (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32 + if shares.is_some() { LINE + PAD } else { 0.0 }
+                (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32
+                    + if shares.is_some() { LINE + PAD } else { 0.0 }
+                    + self.joined.nodes.own(node.id).map_or(0.0, |own| {
+                        let (across, high) = own_grid(own.colours.len());
+                        PAD + own.colours.len().div_ceil(across) as f32 * high
+                    })
             }
             // Two pictures in one, the second below the first.
             (_, Some(Made::Compare(img))) => (WIDTH - PAD * 2.0) * img.h as f32 / img.w.max(1) as f32 * 0.5,
@@ -348,6 +357,9 @@ impl Paint {
             theme::text_fit(painter, at, align, words, font(text::SMALL, k), ink, wide, false);
         };
         let mut swatches: Vec<(ERect, [u8; 3], Option<f32>)> = vec![];
+        let changes = node.kind == Kind::Palette || node.has_own();
+        // What each colour was in the picture, for a node that changes them.
+        let began = self.joined.nodes.own(node.id).map_or_else(Vec::new, |own| own.began().to_vec());
         match self.joined.nodes.made(node.id) {
             None => line(room.center(), egui::Align2::CENTER_CENTER, self.joined.nodes.says(node), theme::TEXT_MUTED, room.width()),
             Some(Made::Colours(colours)) => {
@@ -388,6 +400,14 @@ impl Paint {
                     checks(painter, at);
                     painter.image(t.id(), at, whole, theme::NO_TINT);
                 }
+                if let Some(own) = self.joined.nodes.own(node.id) {
+                    let (across, high) = own_grid(own.colours.len());
+                    let cell = vec2(room.width() / across as f32, high * k);
+                    for (n, c) in own.colours.iter().enumerate() {
+                        let by = vec2((n % across) as f32 * cell.x, PAD * k + (n / across) as f32 * cell.y);
+                        swatches.push((ERect::from_min_size(at.left_bottom() + by, cell).shrink(k), *c, None));
+                    }
+                }
                 if let Some([dark, middle, light]) = shares.map(|s| s.map(|v| (v * 100.0).round())) {
                     let said = format!("Dark {dark}%   Middle {middle}%   Light {light}%");
                     line(
@@ -423,14 +443,21 @@ impl Paint {
         }
         for (n, (r, c, share)) in swatches.into_iter().enumerate() {
             painter.rect_filled(r, 2.0 * k, solid(c));
+            let was = began.get(n).filter(|was| **was != c);
+            if let Some(was) = was {
+                let side = r.height() * WAS;
+                let corner = vec![r.min, r.min + vec2(side, 0.0), r.min + vec2(0.0, side)];
+                painter.add(egui::Shape::convex_polygon(corner, solid(*was), EStroke::NONE));
+            }
             let spot = r.intersect(self.view.canvas_rect);
             if !spot.is_positive() || k < WORKS_FROM {
                 continue;
             }
             let hex = crate::util::color::rgb_hex(c);
             let resp = ui.interact(spot, egui::Id::unique(("paint_board_swatch", node.id, n)), Sense::click());
-            let edit = if node.kind == Kind::Palette { ", double-click to change it" } else { "" };
+            let edit = if changes { ", double-click to change it" } else { "" };
             let part = share.map_or(String::new(), |s| format!(", {:.0}% of the picture", s * 100.0));
+            let part = was.map_or(part, |was| format!(", was {}", crate::util::color::rgb_hex(*was)));
             let resp = theme::kit::name(ui, resp, &format!("Paint with {hex}"))
                 .on_hover_text(format!("{hex}{part}\nClick to paint with it, right-click for the second colour{edit}"));
             if resp.hovered() {
@@ -441,22 +468,22 @@ impl Paint {
             } else if resp.secondary_clicked() {
                 self.set_color(2, c);
             }
-            if node.kind == Kind::Palette {
+            if changes {
                 self.palette_swatch(ui, node, n, &resp, c);
             }
         }
     }
 
-    /// The picker of colour `n` of a Palette node. A palette that is changed keeps its colours from then on.
+    /// The picker of colour `n` of a node whose colours are changed in it. One that is changed keeps them from then on.
     fn palette_swatch(&mut self, ui: &mut egui::Ui, node: &Node, n: usize, swatch: &egui::Response, shown: [u8; 3]) {
         // What it shows is worked out beside the window, too late for a colour that is being dragged.
-        let held = node.slots.as_ref().filter(|_| node.holds());
-        let was = held.and_then(|h| h.colours.get(n)).copied().unwrap_or(shown);
+        let now = self.joined.nodes.slots(node);
+        let was = now.as_ref().and_then(|s| s.colours.get(n)).copied().unwrap_or(shown);
         let mut c = was;
         if !crate::ui::colour::change(ui, swatch, &mut c) {
             return;
         }
-        if let Some(to) = self.joined.nodes.slots(node).and_then(|s| s.with_colour(n, c))
+        if let Some(to) = now.and_then(|s| s.with_colour(n, c))
             && let Some(node) = self.joined.edit().node_mut(node.id)
         {
             node.hold(to);
@@ -579,7 +606,7 @@ impl Paint {
 
     /// The rows of a node's menu; true when the node is to go.
     fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) -> bool {
-        let wants = node.kind.spec().wants;
+        let wants = node.wants();
         if node.kind == Kind::Note && menu::item(ui, "edit", "Edit note").clicked() {
             self.joined.writing = Some(node.id);
             ui.close();
@@ -589,6 +616,21 @@ impl Paint {
             let ready = matches!(self.joined.nodes.made(node.id), Some(Made::Picture(..)));
             if menu::item_if(ui, ready, "plus", "Make a canvas of it").on_disabled_hover_text(wants).clicked() {
                 self.joined.wanted.push(Want::Copy(node.id));
+                ui.close();
+            }
+        }
+        if node.has_own() {
+            let off = match self.joined.nodes.own(node.id) {
+                Some(_) if node.slots.is_some() => None,
+                Some(_) => Some("These are the picture's own colours"),
+                None if self.joined.nodes.made(node.id).is_some() => Some("A wired palette gives the colours"),
+                None => Some(wants),
+            };
+            let back = menu::item_if(ui, off.is_none(), "reset", "Reset colours");
+            if back.on_disabled_hover_text(off.unwrap_or_default()).clicked() {
+                if let Some(n) = self.joined.edit().node_mut(node.id) {
+                    n.slots = None;
+                }
                 ui.close();
             }
         }
@@ -651,6 +693,11 @@ impl Paint {
         }
         false
     }
+}
+
+/// How many of `count` colours of its own a node shows in a row, and how high a row is.
+fn own_grid(count: usize) -> (usize, f32) {
+    if count > FEW { (SWATCHES_ACROSS * 2, SWATCH * 0.5) } else { (count.clamp(1, SWATCHES_ACROSS), SWATCH) }
 }
 
 /// What shows through a picture where it is clear.
