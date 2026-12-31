@@ -393,6 +393,7 @@ pub static TEXTURE: KeyList = KeyList::new(
             &[
                 plain("add_layer", "New layer"),
                 plain("fill_layer", "Fill layer"),
+                plain("rasterize_layer", "Rasterize layer"),
                 plain("new_sheet", "New sheet"),
                 plain("open_in_paint", "Open in Paint"),
             ],
@@ -629,7 +630,7 @@ pub const TEXTURE_MENUS: &[(&str, &[Line])] = &[
             Do("paint_mirror"),
         ],
     ),
-    ("Layer", &[Do("add_layer"), Do("fill_layer"), Gap, Do("new_sheet"), Do("open_in_paint")]),
+    ("Layer", &[Do("add_layer"), Do("fill_layer"), Do("rasterize_layer"), Gap, Do("new_sheet"), Do("open_in_paint")]),
 ];
 /// The menus of the bar.
 pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {

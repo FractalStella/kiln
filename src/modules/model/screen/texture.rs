@@ -57,6 +57,7 @@ const REACHES: [f32; 4] = [1.0, 4.0, 16.0, 64.0];
 const REPEATS: usize = 100;
 /// How far from what Clone stamp copies the nearest pixel that shows it can be, in texels: a coarse view skips many.
 const COPIED_NEAR: f32 = 64.0;
+const NO_SHEET: &str = "Make a sheet to paint on first: New sheet, under Sheets";
 const ELSEWHERE: &str = "That surface is not on this sheet: pick its sheet under Sheets";
 
 /// What the mouse does in the Texture area.
@@ -146,6 +147,12 @@ pub(super) struct Lays {
     pub(super) on: bool,
     /// 0 to 1. For bumps the middle is the surface itself.
     pub(super) value: f32,
+}
+
+impl Lays {
+    fn grey(self) -> Option<u8> {
+        self.on.then_some((self.value.clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
 }
 
 pub(super) struct Texturing {
@@ -387,8 +394,7 @@ impl Texturing {
         self.brush().is_some_and(Stroke::works_on_paint)
     }
     fn inks(&self) -> Inks {
-        let grey = |l: Lays| l.on.then_some((l.value.clamp(0.0, 1.0) * 255.0).round() as u8);
-        Inks { colour: self.lays_colour, greys: self.lays.map(grey), erase: self.does == Does::Erase }
+        Inks { colour: self.lays_colour, greys: self.lays.map(Lays::grey), erase: self.does == Does::Erase }
     }
     /// Another scene is open.
     pub(super) fn forget(&mut self) {
@@ -452,11 +458,15 @@ impl Modelling {
             "paint_mirror" => t.mirror ^= true,
             "new_sheet" => self.new_sheet(),
             "fill_layer" => {
-                let ([r, g, b], greys) = (t.colour, t.inks().greys);
-                self.change_layers("New fill layer", |p| p.add_fill(Fill::solid([r, g, b, u8::MAX]), greys));
+                let solid = |[r, g, b]: [u8; 3]| [r, g, b, u8::MAX];
+                // A pattern picked later has the second colour between its marks.
+                let fill = Fill { paper: solid(t.second), ..Fill::solid(solid(t.colour)) };
+                let greys = t.inks().greys;
+                self.change_layers("New fill layer", |p| p.add_fill(fill, greys));
             }
             "open_in_paint" => self.open_in_paint(),
             "add_layer" => self.change_layers("New layer", |p| p.stack.add(&mut p.live, None, None)),
+            "rasterize_layer" => self.rasterize_layer(),
             _ => return false,
         }
         true
@@ -509,7 +519,7 @@ impl Modelling {
     /// Why nothing can be painted now.
     fn why_not_paint(&self, sheet: Option<Id>) -> Option<&'static str> {
         let Some(painting) = sheet.and_then(|id| self.view.paintings.get(id)) else {
-            return Some("Make a sheet to paint on first: New sheet, under Sheets");
+            return Some(NO_SHEET);
         };
         let inks = self.texture.inks();
         let lays_nothing =
@@ -807,7 +817,8 @@ impl Modelling {
     /// Changes the layers of the current sheet, as one step of undo.
     pub(super) fn change_layers(&mut self, name: &str, change: impl FnOnce(&mut crate::gfx::picture::maps::Painting)) {
         self.give_up();
-        let Some(sheet) = self.sheet() else { return };
+        self.view.paintings.follow(self.work.doc());
+        let Some(sheet) = self.sheet() else { return self.refused = Some(NO_SHEET) };
         let Some(painting) = self.view.paintings.get_mut(sheet) else { return };
         change(painting);
         painting.touch();

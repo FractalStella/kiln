@@ -981,6 +981,14 @@ pub(super) fn draw_glyph(p: &Painter, id: &str, c: Pos2, col: Color32) -> bool {
                 p.add(Shape::closed_line(vec![pt(0.0, o - 3.2), pt(7.5, *o), pt(0.0, o + 3.2), pt(-7.5, *o)], Stroke::new(1.2, cl)));
             }
         }
+        // The layers with the top one full of colour.
+        "filled_layer" => {
+            for o in [4.0f32, 0.0] {
+                p.add(Shape::line(vec![pt(-7.5, o), pt(0.0, o + 3.2), pt(7.5, o)], Stroke::new(1.2, a(col, 150))));
+            }
+            let top = vec![pt(0.0, -7.2), pt(7.5, -4.0), pt(0.0, -0.8), pt(-7.5, -4.0)];
+            p.add(Shape::convex_polygon(top, col, Stroke::NONE));
+        }
         "portrait" | "landscape" => {
             let size = if id == "portrait" { vec2(10.0, 14.0) } else { vec2(14.0, 10.0) };
             let page = Rect::from_center_size(c, size);

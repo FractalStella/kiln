@@ -9,7 +9,7 @@ use crate::modules::{
 impl Modelling {
     pub(super) fn open_in_paint(&mut self) {
         self.give_up();
-        let Some(sheet) = self.sheet() else { return self.refused = Some("Make a sheet first: New sheet, under Sheets") };
+        let Some(sheet) = self.sheet() else { return self.refused = Some(super::NO_SHEET) };
         self.view.paintings.follow(self.work.doc());
         let name = self.work.doc().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         let Some((painting, lent)) = self.view.paintings.lent(sheet) else { return };

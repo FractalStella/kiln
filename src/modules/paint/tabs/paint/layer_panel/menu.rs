@@ -120,7 +120,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         };
         item(ui, true, "", "plus", &format!("New layer above   {}", keys(&NEW_LAYER)), Menu::Above);
         item(ui, true, "", "plus", "New layer below", Menu::Below);
-        item(ui, true, "", "bucket", "New solid fill layer", Menu::SolidFill);
+        item(ui, true, "", "filled_layer", "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", "New pattern layer", Menu::PatternFill);
         crate::ui::menu::sub(ui, "sliders", "New correction layer", |ui| {
             for kind in CORRECTIONS {

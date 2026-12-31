@@ -1,6 +1,6 @@
 //! The panels of the Texture area: the layers of the sheet, and the brush with what it lays down.
 use super::super::{Modelling, docks, keys};
-use super::{Does, WIDTHS, map_ink, map_tip};
+use super::{Does, Lays, WIDTHS, map_ink, map_tip};
 use crate::{
     gfx::{
         brush::{kiln, library, model::Brush, settings::key},
@@ -246,20 +246,28 @@ impl Modelling {
                     let help = "The first of the two colours beside the tools";
                     kit::prop_row(ui, "Colour", help, |ui| tick(ui, &mut t.lays_colour, "Colour"));
                     for (map, lays) in Map::ALL.into_iter().zip(&mut t.lays) {
-                        kit::prop_row(ui, map.name(), map_tip(map), |ui| {
-                            tick(ui, &mut lays.on, map.name());
-                            if shows_value {
-                                let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
-                                ui.painter().rect_filled(rect, theme::SPACE_XS, map_ink(lays.value));
-                                let slider = theme::slider(&mut lays.value, 0.0..=1.0).max_decimals(2).named(map.name());
-                                theme::enabled_group(ui, lays.on, "Tick it to paint it", |ui| ui.add(slider));
-                            }
-                        });
+                        map_row(ui, map, lays, shows_value.then_some("Tick it to paint it"));
                     }
                 });
             });
         });
     }
+}
+
+/// The row of one map: whether it is laid down, and how strongly. `why_off` says why the value is greyed while it is not
+/// ticked; None shows no value. True when it was changed.
+pub(super) fn map_row(ui: &mut egui::Ui, map: Map, lays: &mut Lays, why_off: Option<&str>) -> bool {
+    let was = *lays;
+    kit::prop_row(ui, map.name(), map_tip(map), |ui| {
+        theme::named(ui.add(kit::Checkbox::without_text(&mut lays.on)), map.name());
+        if let Some(why) = why_off {
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+            ui.painter().rect_filled(rect, theme::SPACE_XS, map_ink(lays.value));
+            let slider = theme::slider(&mut lays.value, 0.0..=1.0).max_decimals(2).named(map.name());
+            theme::enabled_group(ui, lays.on, why, |ui| ui.add(slider));
+        }
+    });
+    was != *lays
 }
 
 fn pick_brush(ui: &mut egui::Ui, brushes: &[&Brush]) -> Option<Brush> {

@@ -67,7 +67,12 @@ impl Modelling {
         let was = sheet.and_then(|sheet| self.only(sheet));
         let mut now = was;
         let name = materials.iter().find(|(id, _)| Some(*id) == now).map_or("All materials", |(_, name)| name);
-        theme::enabled_group(ui, materials.len() > 1, "The sheet has one material: there is nothing else to keep paint off", |ui| {
+        let why = match materials.len() {
+            _ if sheet.is_none() => super::NO_SHEET,
+            0 => "No material uses this sheet",
+            _ => "The sheet has one material: there is nothing else to keep paint off",
+        };
+        theme::enabled_group(ui, materials.len() > 1, why, |ui| {
             let label = if is_short { "" } else { name };
             menu::pick(ui, "filter", label, now.is_some(), &format!("Takes paint: {name}"), |ui| {
                 menu::value(ui, &mut now, None, "All materials");
@@ -103,9 +108,11 @@ impl Modelling {
             ui.separator();
             let tip = "A layer of one colour all over the sheet. Paint on its mask to choose where it shows";
             let icon = super::super::run::icon(FILL_LAYER);
-            if theme::tool_tile(ui, icon, keys::label(list, FILL_LAYER), false, &list.label(FILL_LAYER), tip).clicked() {
-                self.run_named(FILL_LAYER);
-            }
+            theme::enabled_group(ui, self.sheet().is_some(), super::NO_SHEET, |ui| {
+                if theme::tool_tile(ui, icon, keys::label(list, FILL_LAYER), false, &list.label(FILL_LAYER), tip).clicked() {
+                    self.run_named(FILL_LAYER);
+                }
+            });
         } else {
             menu::icon(ui, "menu", "More tools", |ui| {
                 self.line(ui, FILL_LAYER);
@@ -118,8 +125,7 @@ impl Modelling {
     pub(in super::super) fn paint_colours(&mut self, ui: &mut egui::Ui, is_wide: bool) {
         // Laid out from the end.
         let label = if is_wide { "Open in Paint" } else { "" };
-        let why = "Make a sheet to paint on first: New sheet, under Sheets";
-        theme::enabled_group(ui, self.sheet().is_some(), why, |ui| {
+        theme::enabled_group(ui, self.sheet().is_some(), super::NO_SHEET, |ui| {
             let tip =
                 keys::TEXTURE.tip("Open the sheet in Paint, with its layers: the model follows what you paint there", "open_in_paint");
             if theme::icon_text_button(ui, super::super::run::icon("open_in_paint"), label, false, &tip).clicked() {
@@ -128,6 +134,7 @@ impl Modelling {
         });
         if is_wide {
             self.swatches(ui);
+            ui.add_space(size::GAP_M);
         }
         colour::button(ui, &mut self.texture.second).on_hover_text("Second colour");
         if theme::icon_btn(ui, "swap", &keys::TEXTURE.tip("Swap the two colours", "swap_colours")).clicked() {
@@ -138,9 +145,11 @@ impl Modelling {
     /// The colours picked last. They stay where they are when one is taken.
     pub(super) fn swatches(&mut self, ui: &mut egui::Ui) {
         let wide = (size::ICON + theme::SPACE_XS) * SWATCHES as f32;
+        // As high as the controls beside them, or they stand lower.
+        let high = ui.spacing().interact_size.y;
         let row = egui::Layout::left_to_right(egui::Align::Center);
         let t = &mut self.texture;
-        let press = ui.allocate_ui_with_layout(egui::vec2(wide, size::ICON), row, |ui| colour::quick(ui, SWATCHES, t.colour)).inner;
+        let press = ui.allocate_ui_with_layout(egui::vec2(wide, high), row, |ui| colour::quick(ui, SWATCHES, t.colour)).inner;
         match press {
             Some(Press::Pick(c)) => t.colour = c,
             Some(Press::Second(c)) => t.second = c,

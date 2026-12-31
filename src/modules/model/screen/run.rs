@@ -454,7 +454,8 @@ pub(super) fn icon(id: &str) -> &'static str {
         "swap_colours" => "swap",
         "add_layer" | "new_sheet" => "plus",
         "open_in_paint" => "paint",
-        "fill_layer" => "layers",
+        "fill_layer" => "filled_layer",
+        "rasterize_layer" => "pixels",
         _ => "",
     }
 }
