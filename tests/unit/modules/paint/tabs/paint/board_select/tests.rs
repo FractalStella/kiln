@@ -85,7 +85,13 @@ fn a_group_and_a_hidden_preview_are_undo_steps_and_kept() {
     let mut links = super::super::links::Links::default();
     let id = links.add_node(Kind::Palette, [0, 0], 240);
     let before = links.clone();
-    links.groups.push(crate::ui::nodekit::NodeGroup { name: "Colours".into(), members: vec![id], collapsed: false, colour: None });
+    links.groups.push(crate::ui::nodekit::NodeGroup {
+        name: "Colours".into(),
+        members: vec![id],
+        collapsed: false,
+        colour: None,
+        home: None,
+    });
     links.node_mut(id).unwrap().folded = true;
     let (was, now) = before.change(&links).unwrap();
 
@@ -176,6 +182,7 @@ fn a_subgroup_dragged_whole_takes_its_frame_and_leaves_the_one_round_it() {
     let [inner, outer] = [0, 1].map(|k| paint.joined.links.groups[k].clone());
     let was = paint.rect_of_member(&outer, a).unwrap();
     paint.take_hold(vec![a]);
+    paint.board.sel.by_title = true;
     paint.move_nodes(&[a], [0, 500]);
     assert_eq!(paint.rect_of_member(&outer, a).unwrap(), was, "the frame it can leave stays");
     assert_ne!(paint.rect_of_member(&inner, a).unwrap(), was, "its own follows it");
