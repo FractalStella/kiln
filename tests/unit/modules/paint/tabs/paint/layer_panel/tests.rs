@@ -26,8 +26,10 @@ fn the_line_of_a_linked_layer_says_where_it_is_edited() {
     let line = |s: &layers::Stack, canvas| look_line(&s.list[0], Some(&Origin { canvas, name: "Sketch".into() })).0;
     assert_eq!(line(&s, Some(7)), "Edited on Sketch · 100 % Normal");
     assert_eq!(line(&s, None), "Made by Sketch · 100 % Normal");
-    s.list[0].wired = false;
-    assert_eq!(look_line(&s.list[0], None).0, "Was linked · 100 % Normal", "what it came from is gone");
+    s.list[0].guide = true;
+    assert_eq!(line(&s, Some(7)), "Guide · Edited on Sketch · 100 % Normal");
+    (s.list[0].guide, s.list[0].wired) = (false, false);
+    assert_eq!(look_line(&s.list[0], None).0, "Was linked · 100 % Normal", "its wire is gone");
 }
 
 #[test]

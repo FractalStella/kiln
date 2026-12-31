@@ -286,6 +286,35 @@ fn a_canvas_made_from_another_goes_on_with_its_name() {
     assert_eq!(made(one, Role::BackCover).1, "a back cover");
 }
 
+/// A blank canvas asked for beside a page that has a next one is no page between them.
+#[test]
+fn a_blank_canvas_moves_no_page() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let [one, two] = b.ids();
+    let (paint, shared) = b.h.state_mut();
+    paint.joined.links.connect(End::Canvas(one), End::Canvas(two)).unwrap();
+    let before = [one, two].map(|id| paint.board.board_pos[&id]);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    paint.add_canvas(&mut cx, picture_of(one), None, true);
+    paint.place_on_board(&cx);
+    let new = paint.canvases.cur.unwrap();
+    assert_eq!([one, two].map(|id| paint.board.board_pos[&id]), before);
+    let (_, at) = *paint.board.board_rects.iter().find(|(id, _)| *id == new).unwrap();
+    assert!(paint.board.board_rects.iter().all(|(id, r)| *id == new || !r.intersects(at)));
+}
+
+/// What a node makes of nothing has no canvas to be named after.
+#[test]
+fn a_canvas_of_a_generated_picture_is_called_what_its_node_is() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut b = bench(&gpu, &rs);
+    let (paint, shared) = b.h.state_mut();
+    let node = End::Node(paint.joined.links.add_node(Kind::Generate, [0, 500], 100));
+    let cx = TabCtx { gpu: &gpu, rs: &rs, shared, dt: 0.016 };
+    assert_eq!(paint.name_after(&cx, node, 0, Role::Page), paint.end_name(node, &cx));
+}
+
 /// Every letter of a note would else be a step, and push the canvas's strokes out of its history.
 #[test]
 fn a_note_is_one_undo_step_however_long() {
