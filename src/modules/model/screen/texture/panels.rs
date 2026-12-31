@@ -8,7 +8,7 @@ use crate::{
             gradient,
             layers::{Layer, LayerKind},
             maps::{Map, Painting},
-            panel,
+            panel::{self, drag},
         },
     },
     theme::{self, kit, size},
@@ -25,6 +25,9 @@ const PREVIEW_PIXELS: usize = PREVIEW as usize * 2;
 /// The sample of the brush.
 const SAMPLE: [usize; 2] = [280, 48];
 const SAMPLE_WIDTH: f32 = 14.0;
+
+/// The step of a layer that goes to another place, by its buttons or by a drag.
+const MOVE: &str = "Move a layer";
 
 /// What a button or a row of the Layers panel does.
 #[derive(Clone, Copy, PartialEq)]
@@ -55,7 +58,7 @@ impl Ask {
             Ask::Duplicate => "Duplicate a layer",
             Ask::AddMask => "Add a mask",
             Ask::Merge => "Merge down",
-            Ask::Up | Ask::Down => "Move a layer",
+            Ask::Up | Ask::Down => MOVE,
             Ask::Delete => "Delete a layer",
         }
     }
@@ -114,10 +117,12 @@ impl Modelling {
             });
             layer_buttons(ui, painting, &mut ask);
         });
+        let mut moved = None;
         let thumbs = &mut self.texture.thumbs;
         thumbs.prune(sheet, &painting.stack);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            let mut rows = vec![];
             for k in (0..painting.stack.list.len()).rev().filter(|k| !painting.stack.folded_away(*k)).collect::<Vec<_>>() {
                 let picture = (&painting.stack, &painting.live);
                 let small = thumbs.layer(ui.ctx(), sheet, picture, k, PREVIEW_PIXELS);
@@ -131,8 +136,15 @@ impl Modelling {
                     mask,
                     maps,
                 };
-                renamed |= row.show(ui, k, &mut painting.stack.list[k], &mut self.texture.renaming, &mut ask);
+                let (is_renamed, resp) = row.show(ui, k, &mut painting.stack.list[k], &mut self.texture.renaming, &mut ask);
+                renamed |= is_renamed;
+                if resp.drag_started() {
+                    self.texture.held = Some(painting.stack.list[k].uid);
+                }
+                let level = resp.rect.left() + row.depth as f32 * crate::ui::tree_list::INDENT;
+                rows.push(drag::Listed { k, rect: resp.rect, level });
             }
+            moved = drag::layers(ui, &painting.stack, &rows, &mut self.texture.held, &[]);
         });
         if has_new_mix {
             painting.touch();
@@ -144,7 +156,9 @@ impl Modelling {
             self.texture.mixes = !is_settled;
             self.note_painted(sheet, "Change a layer");
         }
-        if let Some(ask) = ask {
+        if let Some((uids, drag::Landing { to, place })) = moved {
+            self.change_layers(MOVE, |p| p.stack.move_many(&mut p.live, &uids, to, place));
+        } else if let Some(ask) = ask {
             self.give_up();
             if ask.step().is_empty() {
                 if let Some(painting) = self.view.paintings.get_mut(sheet) {
@@ -295,8 +309,15 @@ struct LayerRow {
     maps: Vec<Map>,
 }
 impl LayerRow {
-    /// Shows the row of layer `k`; true when its name was changed.
-    fn show(&self, ui: &mut egui::Ui, k: usize, l: &mut Layer, renaming: &mut Option<u32>, ask: &mut Option<Ask>) -> bool {
+    /// Shows the row of layer `k`: whether its name was changed, and the row.
+    fn show(
+        &self,
+        ui: &mut egui::Ui,
+        k: usize,
+        l: &mut Layer,
+        renaming: &mut Option<u32>,
+        ask: &mut Option<Ask>,
+    ) -> (bool, egui::Response) {
         let is_renaming = *renaming == Some(l.uid);
         let (name, uid) = (l.name.clone(), l.uid);
         let look = format!("{:.0} % {}", l.opacity * 100.0, panel::mode_shown(l));
@@ -368,7 +389,7 @@ impl LayerRow {
         } else if shown.row.clicked() && !self.is_active {
             *ask = Some(Ask::Pick(k));
         }
-        renamed
+        (renamed, shown.row)
     }
 }
 

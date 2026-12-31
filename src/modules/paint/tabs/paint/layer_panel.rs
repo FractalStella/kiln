@@ -2,15 +2,15 @@ use super::actions::{MERGE_DOWN, NEW_LAYER, with_keys};
 use super::adjust::{Kind, Params};
 use super::wires::Origin;
 use super::{Doc, Paint, lasso, layers};
-use crate::gfx::picture::panel::{self, mode_shown, paintless};
+use crate::gfx::picture::panel::{self, drag, mode_shown, paintless};
 use crate::theme::size;
 use eframe::egui;
 
 mod clip;
-mod drag;
 mod menu;
 mod pages;
 pub(super) mod rename;
+pub(super) use drag::targets;
 use menu::{Menu, RowFacts, row_menu};
 pub(super) use pages::Under;
 
@@ -53,12 +53,6 @@ const MASK_TINT: egui::Color32 = crate::theme::GROUP_7;
 /// A menu label for one layer or folder, or for `n` picked layers ("Delete layer", "Delete 3 layers").
 pub(super) fn for_picks(verb: &str, n: usize, what: &str) -> String {
     if n > 1 { crate::util::text::pl(format!("{verb} {n} layer(s)")) } else { format!("{verb} {what}") }
-}
-
-/// The layers a menu entry or a key acts on: every picked layer when the row is one of two or more picks, else the
-/// row alone.
-pub(super) fn targets(marks: &[u32], row: u32) -> Vec<u32> {
-    if marks.len() > 1 && marks.contains(&row) { marks.to_vec() } else { vec![row] }
 }
 
 /// What a button of the actions row over the list does.
@@ -462,7 +456,7 @@ impl Paint {
             }
             // Under the drag's marks, which fade the dragged rows and say where they land.
             clip::lines(ui, &d.stack, &rows);
-            moved = self.drag_layers(ui, d, &rows, &marks);
+            moved = drag::layers(ui, &d.stack, &rows, &mut self.layer_list.layer_drag, &marks);
         });
         if let Some(from) = go_to {
             self.select_tex(from);

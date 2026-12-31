@@ -155,3 +155,20 @@ fn a_layer_with_maps_does_not_merge() {
     stroke(&mut p, None, Some(80));
     assert!(p.merge_why_not().is_some());
 }
+
+#[test]
+fn a_fill_layer_lays_one_grey_on_a_map_and_goes_back() {
+    let mut p = Painting::new(Stack::default(), PixBuf::new(4, 4, vec![0; 64]));
+    p.stack.track(true);
+    p.add_fill(Fill::solid([200, 10, 10, 255]), [Some(40), None, None]);
+    p.stack.track(true);
+    assert!(p.stack.editing_mask());
+    assert_eq!(Map::ALL.map(|m| p.fill_of(m)), [Some(40), None, None]);
+    let at = p.at();
+    p.refill_map(Map::Rough, Some(90));
+    p.refill_map(Map::Metal, Some(255));
+    p.end_stroke();
+    assert_eq!((p.at(), Map::ALL.map(|m| p.fill_of(m))), (at + 1, [Some(90), Some(255), None]));
+    p.undo();
+    assert_eq!(Map::ALL.map(|m| p.fill_of(m)), [Some(40), None, None]);
+}

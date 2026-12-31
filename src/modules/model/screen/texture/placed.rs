@@ -371,9 +371,20 @@ impl Modelling {
         };
         let Some((over, size, seen)) = self.paper(sheet, is_flat) else { return };
         let height = if is_text { image.h as f32 / EM * LINE_PART } else { DECAL_PART } * size.1 as f32;
+        let within = if is_flat { self.takes(sheet) } else { None };
         let at = Spot { middle: at, height: height.max(LEAST), wide: 1.0, turn: 0.0 };
-        let placed =
-            Placed { image, made_of, at, grip: None, past: vec![], ahead: vec![], settled: at, coat: Coat::new(size), drawn: None, seen };
+        let placed = Placed {
+            image,
+            made_of,
+            at,
+            grip: None,
+            past: vec![],
+            ahead: vec![],
+            settled: at,
+            coat: Coat::new(size).within(within),
+            drawn: None,
+            seen,
+        };
         let name = if is_text { "Text" } else { "Decal" };
         let inks = self.texture.inks();
         self.texture.going = Some(Going { sheet, parts: vec![], gradient: None, placed: Some(placed), works: false, over, inks, name });

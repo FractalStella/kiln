@@ -7,7 +7,7 @@ use crate::gfx::brush::live::{erased, over};
 use crate::gfx::gfx3d::cast::{Look, Sheet, Texel};
 use crate::util::color::BlendSpace;
 use glam::Vec2;
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 mod seen;
 use seen::Seen;
@@ -33,6 +33,8 @@ pub struct Coat {
     places: HashMap<u32, Vec<(Place, [f32; 4])>>,
     /// What `over` began as, for a brush that works on the paint that is there: only what became of it is laid.
     began: Option<Seen>,
+    /// The texels a stroke over the flat picture keeps to; None for all of them.
+    within: Option<Arc<Vec<bool>>>,
 }
 
 /// The look and the triangle a texel is seen through.
@@ -161,7 +163,11 @@ impl Coat {
         let mut over = PixBuf::new(size.0, size.1, vec![0; (size.0 * size.1 * 4) as usize]);
         over.dirty = None;
         over.begin();
-        Coat { over, places: HashMap::new(), began: None }
+        Coat { over, places: HashMap::new(), began: None, within: None }
+    }
+    /// Keeps a stroke over the flat picture to the texels of `within`, by their number.
+    pub fn within(self, within: Option<Arc<Vec<bool>>>) -> Coat {
+        Coat { within, ..self }
     }
     pub fn size(&self) -> (i32, i32) {
         (self.over.w, self.over.h)
@@ -179,7 +185,7 @@ impl Coat {
         let mut over = PixBuf::new(size.0, size.1, began.px.clone());
         over.dirty = None;
         over.begin();
-        Coat { over, places: HashMap::new(), began: Some(began) }
+        Coat { over, places: HashMap::new(), began: Some(began), within: None }
     }
     /// Lays what was drawn since the last call on the current layer of `painting`. Each of `looks` is a view of
     /// `sheet`: more than one paints with symmetry. Every texel is made again from what it was before the stroke, so
@@ -207,17 +213,19 @@ impl Coat {
         let size = (self.over.w, self.over.h);
         let Some(drawn) = self.over.dirty.take().filter(|_| painting.size() == size) else { return };
         let area = drawn.clip(size.0, size.1);
+        let within = self.within.clone();
+        let takes = |x: i32, y: i32| within.as_ref().is_none_or(|w| w[(y * size.0 + x) as usize]);
         if self.began.is_some() {
             if painting.stack.why_not(Edit::Paint).is_none() {
                 for y in area.y..area.y + area.h {
-                    (area.x..area.x + area.w).for_each(|x| put(&mut painting.live, (x, y), self.over.get(x, y)));
+                    (area.x..area.x + area.w).filter(|x| takes(*x, y)).for_each(|x| put(&mut painting.live, (x, y), self.over.get(x, y)));
                 }
             }
             return;
         }
         let mut paint = Vec::with_capacity((area.w * area.h).max(0) as usize);
         for y in area.y..area.y + area.h {
-            for x in area.x..area.x + area.w {
+            for x in (area.x..area.x + area.w).filter(|x| takes(*x, y)) {
                 let [r, g, b, a] = self.over.get(x, y).map(f32::from);
                 paint.push(((y * size.0 + x) as u32, [r, g, b, a / 255.0]));
             }

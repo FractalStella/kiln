@@ -388,7 +388,15 @@ pub static TEXTURE: KeyList = KeyList::new(
                 mouse("straight", "Straight line or gradient, square or circle", "Shift+drag"),
             ],
         ),
-        ("Layers and sheets", &[plain("add_layer", "New layer"), plain("new_sheet", "New sheet")]),
+        (
+            "Layers and sheets",
+            &[
+                plain("add_layer", "New layer"),
+                plain("fill_layer", "Fill layer"),
+                plain("new_sheet", "New sheet"),
+                plain("open_in_paint", "Open in Paint"),
+            ],
+        ),
         (
             "View",
             &[
@@ -621,7 +629,7 @@ pub const TEXTURE_MENUS: &[(&str, &[Line])] = &[
             Do("paint_mirror"),
         ],
     ),
-    ("Layer", &[Do("add_layer"), Gap, Do("new_sheet")]),
+    ("Layer", &[Do("add_layer"), Do("fill_layer"), Gap, Do("new_sheet"), Do("open_in_paint")]),
 ];
 /// The menus of the bar.
 pub fn menus(mode: Mode) -> &'static [(&'static str, &'static [Line])] {

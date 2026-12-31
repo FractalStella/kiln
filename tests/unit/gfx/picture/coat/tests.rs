@@ -147,6 +147,16 @@ fn a_stroke_on_the_flat_picture_is_laid_pixel_for_pixel() {
     assert_eq!(p.at(), 1);
 }
 #[test]
+fn a_stroke_on_the_flat_picture_keeps_to_the_texels_it_is_given() {
+    let mut p = painting([0, 0, 0, 255]);
+    let mut own = vec![false; (SIZE * SIZE) as usize];
+    own[(7 * SIZE + 5) as usize] = true;
+    let mut coat = Coat::new((SIZE, SIZE)).within(Some(Arc::new(own)));
+    (5..8).for_each(|x| coat.over.put(x, 7, [255, 0, 0, 255]));
+    coat.lay_flat(&mut p, &Inks { colour: true, greys: [None; 3], erase: false });
+    assert_eq!((p.live.get(5, 7), p.live.get(6, 7)), ([255, 0, 0, 255], [0; 4]));
+}
+#[test]
 fn a_fill_covers_the_texels_of_the_triangles_it_is_given() {
     let (sheet, mut p) = (sheet(), painting([0, 0, 0, 255]));
     let texels = sheet.texels_of(|t| t < 2);

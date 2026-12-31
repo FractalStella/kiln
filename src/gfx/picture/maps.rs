@@ -2,7 +2,7 @@
 //! and how high it is there. The one `Stack` keeps the layers, so their order, opacity, masks and undo hold for every
 //! map at once; the other maps only keep pixels, by the layer's number.
 use super::buf::{PixBuf, Rect};
-use super::layers::{Aside, Source, Stack};
+use super::layers::{Aside, Copied, Fill, Shares, Source, Stack};
 use crate::util::color::BlendSpace;
 use std::any::Any;
 use std::collections::HashMap;
@@ -28,6 +28,11 @@ impl Map {
             Map::Bumps => "Bumps",
         }
     }
+}
+
+/// One pixel of a map, or one that says nothing.
+fn solid(grey: Option<u8>) -> [u8; 4] {
+    grey.map_or([0; 4], |g| [g, g, g, u8::MAX])
 }
 
 type Tiles = Vec<(Rect, Vec<u8>)>;
@@ -101,13 +106,52 @@ impl Painting {
         let uids = |s: &Stack| s.list[s.block(s.active)].iter().map(|l| l.uid).collect::<Vec<u32>>();
         let from = uids(&self.stack);
         self.stack.duplicate(&mut self.live);
-        for (from, to) in from.into_iter().zip(uids(&self.stack)) {
+        self.copy_maps(from.into_iter().zip(uids(&self.stack)));
+    }
+    /// Gives layers the maps of others: the number of the one that has them, then of the one that gets a copy.
+    fn copy_maps(&mut self, pairs: impl IntoIterator<Item = (u32, u32)>) {
+        for (from, to) in pairs {
             for map in Map::ALL {
                 let copy = self.maps.get(&(map, from)).map(|b| PixBuf::new(b.w, b.h, b.px.clone()));
                 if let Some(copy) = copy {
                     self.maps.insert((map, to), copy);
                 }
             }
+        }
+    }
+    /// Takes the layers back that were changed on another canvas (`Stack::take_over`). They keep the maps they have
+    /// here. False when they are of another size.
+    pub fn take_over(&mut self, from: Copied, shares: &mut Shares) -> bool {
+        if from.size() != self.size() {
+            return false;
+        }
+        let replaced = self.stack.take_over(&mut self.live, from, shares);
+        self.copy_maps(replaced);
+        true
+    }
+    /// A new layer of one colour that lays `greys` (in `Map::ALL`'s order) on the maps too, with a mask to paint where it shows.
+    pub fn add_fill(&mut self, fill: Fill, greys: [Option<u8>; 3]) {
+        self.stack.add_fill(&mut self.live, fill);
+        let (w, h) = self.size();
+        for (map, grey) in Map::ALL.into_iter().zip(greys) {
+            if let Some(grey) = grey {
+                let px = solid(Some(grey)).repeat(w as usize * h as usize);
+                self.put_picture(map, self.stack.list[self.stack.active].uid, PixBuf::new(w, h, px));
+            }
+        }
+        self.stack.add_mask(&mut self.live, None);
+    }
+    /// What the current layer, a fill layer, lays on `map`.
+    pub fn fill_of(&self, map: Map) -> Option<u8> {
+        let buf = self.maps.get(&(map, self.stack.list[self.stack.active].uid))?;
+        (buf.px[3] > 0).then_some(buf.px[0])
+    }
+    /// Lays another grey on `map`, or none, all over the current layer. `end_stroke` makes it a step.
+    pub fn refill_map(&mut self, map: Map, grey: Option<u8>) {
+        let buf = self.open(map);
+        buf.begin();
+        for y in 0..buf.h {
+            (0..buf.w).for_each(|x| buf.put(x, y, solid(grey)));
         }
     }
     /// Why the current layer cannot merge down: the maps would be left behind.

@@ -228,6 +228,8 @@ pub(super) struct Canvases {
     pub(super) docs: HashMap<u32, Doc>,
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     pub(super) linked: Option<u32>,
+    /// The canvases that are the sheet of a model, until Kiln closes.
+    pub(super) sheets: HashMap<u32, sheets::Sheet>,
     pub(super) cur: Option<u32>,
     /// Every canvas of the file (canvas_button.rs) and the reference images floating over each canvas (references.rs).
     pub(super) open: Vec<u32>,

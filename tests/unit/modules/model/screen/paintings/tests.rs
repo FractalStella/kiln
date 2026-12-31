@@ -174,3 +174,25 @@ fn a_new_sheet_with_the_number_of_an_undone_one_begins_empty() {
     all.follow(work.doc());
     assert_eq!((all.get(id).unwrap().size(), all.get(id).unwrap().at()), ((32, 32), 0));
 }
+
+#[test]
+fn one_map_shows_alone_as_greys() {
+    let (mut work, id) = scene();
+    let mut all = Paintings { shows: Shows::One(Map::Rough), ..Default::default() };
+    all.follow(work.doc());
+    let flat = Some(all.flat_of(id));
+    assert_ne!(flat, Some(id));
+    assert_eq!(pixel(&all, flat, 5, 5), [153, 153, 153, 255]);
+    stroke(&mut work, &mut all, id, None, Some((Map::Rough, [255; 4])));
+    assert_eq!((pixel(&all, flat, 5, 5), pixel(&all, flat, 6, 5)), ([255; 4], [153, 153, 153, 255]));
+    // The next stroke only sends what it painted.
+    stroke(&mut work, &mut all, id, None, Some((Map::Rough, [0, 0, 0, 255])));
+    assert_eq!(pixel(&all, flat, 5, 5), [0, 0, 0, 255]);
+    assert_eq!(all.touched(flat.unwrap()).unwrap().area, [5, 5, 1, 1]);
+    all.shows = Shows::One(Map::Bumps);
+    all.follow(work.doc());
+    assert_eq!(pixel(&all, flat, 5, 5), [LEVEL, LEVEL, LEVEL, 255]);
+    all.shows = Shows::Colour;
+    all.follow(work.doc());
+    assert_eq!((all.flat_of(id), all.picture(flat.unwrap()).is_some()), (id, false));
+}

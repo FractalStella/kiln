@@ -30,6 +30,7 @@ impl Paint {
                 cur: None,
                 open: vec![],
                 own: Default::default(),
+                sheets: Default::default(),
                 looked: Default::default(),
                 reopen_wanted: false,
                 was_at: Default::default(),

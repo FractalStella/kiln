@@ -81,6 +81,7 @@ mod references;
 mod scribbles;
 mod sel_bar;
 mod selection;
+mod sheets;
 mod state;
 mod status_bar;
 mod strokes;

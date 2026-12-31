@@ -155,6 +155,9 @@ impl Paint {
                 // Composing every layer of a big canvas is too much for one frame.
                 if t.elapsed() >= PUBLISH_DELAY && d.refresh_view_until(until) {
                     Self::publish(d, cx);
+                    if let Some(sheet) = self.canvases.sheets.get(&d.id) {
+                        sheet.send(d);
+                    }
                 } else {
                     // Also for a canvas that is not the one shown.
                     crate::ui::files::repaint();
@@ -169,6 +172,7 @@ impl Paint {
             match ev {
                 SharedEvent::Removed(id) => {
                     self.canvases.docs.remove(&id);
+                    self.canvases.sheets.remove(&id);
                     self.pick.sels.remove(&id);
                     if self.pick.sel_of == Some(id) {
                         self.pick.sel_of = None;

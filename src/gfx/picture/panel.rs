@@ -8,6 +8,8 @@ use eframe::egui;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+pub mod drag;
+
 /// The blend mode dropdown beside the opacity bar.
 const LAYER_MODE_W: f32 = 128.0;
 /// The blend modes as indices into `layers::MODES`, like modes together: plain, darkening, lightening, contrast,

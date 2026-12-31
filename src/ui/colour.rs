@@ -467,6 +467,13 @@ fn card(
     }
 }
 
+/// One row of `n` colours at hand, for a tool strip: those picked last in any module, then the basic ones. A right click
+/// picks the second colour.
+pub fn quick(ui: &mut Ui, n: usize, now: [u8; 3]) -> Option<Press> {
+    let row = quick_colours(ui.ctx(), n);
+    Swatches::new(&row, size::ICON).picked(Some(now)).second().show(ui)
+}
+
 fn recent_id() -> egui::Id {
     egui::Id::unique("colour_recent")
 }

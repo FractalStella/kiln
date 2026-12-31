@@ -403,6 +403,7 @@ impl Modelling {
     fn properties(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if self.is_texturing() {
+                self.fill_part(ui);
                 self.sheet_part(ui);
             }
             let mut last = self.adjustable().cloned();

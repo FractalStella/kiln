@@ -203,11 +203,8 @@ impl Stack {
             self.next += 1;
             uids.insert(l.uid, self.next);
             let name = if k == self.active { format!("{} copy", l.name) } else { l.name.clone() };
-            let mut copy = Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, "") };
-            Meta::of(l).put(&mut copy);
-            copy.flats_made = l.flats_made.clone();
-            (copy.name, copy.open, copy.reference) = (name, l.open, false);
-            copy.copy_mask(self.mask_copy(k, live));
+            let mut copy = self.copy_of(k, live, self.next);
+            (copy.name, copy.reference) = (name, false);
             copies.push(copy);
         }
         for c in &mut copies {
