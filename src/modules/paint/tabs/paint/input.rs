@@ -481,7 +481,7 @@ impl Paint {
             });
         }
         self.xform_paint(d);
-        self.board_draw(&painter, ctx.pixels_per_point());
+        self.board_draw(&painter);
         let (view, premul) = self.show_canvas(d);
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.view.pan + self.board_offset();

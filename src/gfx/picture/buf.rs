@@ -508,6 +508,10 @@ impl PixBuf {
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
+    /// How many bytes its undo entries hold.
+    pub fn undo_bytes(&self) -> usize {
+        self.undo_bytes
+    }
     /// How many undo entries this buffer still holds (`trim` drops the oldest).
     pub fn undo_len(&self) -> usize {
         self.undo.len()

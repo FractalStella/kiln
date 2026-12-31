@@ -162,6 +162,7 @@ impl Paint {
             }
         }
         self.feed_wires(cx);
+        self.fit_undo();
         self.canvases.docs.remove(&id)
     }
     pub(super) fn consume_shared_events(&mut self, cx: &mut TabCtx) {

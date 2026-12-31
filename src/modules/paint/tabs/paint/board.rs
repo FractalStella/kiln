@@ -356,8 +356,8 @@ impl Paint {
 
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
     /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
-    pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
-        let now = std::time::Instant::now();
+    pub(super) fn board_draw(&mut self, painter: &egui::Painter) {
+        let now = Instant::now();
         // Not the current canvas: it is drawn right after this, and coming back to Paint should not copy it all again.
         for (id, d) in self.canvases.docs.iter_mut() {
             if Some(*id) != self.canvases.cur {
@@ -367,9 +367,9 @@ impl Paint {
         if !self.board.board_on {
             return;
         }
-        self.place_dots();
-        self.draw_groups(&painter.with_clip_rect(self.view.canvas_rect));
-        self.draw_wires(painter);
+        self.board_draw_under(painter);
+        // One slice for all of them.
+        let until = now + PUBLISH_SLICE;
         for (id, r) in self.board.board_rects.clone() {
             if Some(id) != self.canvases.cur && self.board_bounds(r).intersects(self.view.canvas_rect) {
                 let at = OnScreen {
@@ -379,13 +379,34 @@ impl Paint {
                     flip: self.view.flip_view,
                     edge: true,
                 };
-                self.draw_canvas(painter, id, at, ppp);
+                self.draw_canvas(painter, id, at, until);
             }
         }
     }
 
-    /// Draws a canvas that is not the current one. Once a frame for each: its place in the list is what it is drawn by.
-    pub(super) fn draw_canvas(&mut self, painter: &egui::Painter, id: u32, at: OnScreen, ppp: f32) {
+    /// What lies under the canvases of the board: the frames of groups and the wires.
+    pub(super) fn board_draw_under(&mut self, painter: &egui::Painter) {
+        self.board.flat = self.flat_on_board(&self.drawn_canvases());
+        self.place_dots();
+        self.draw_groups(&painter.with_clip_rect(self.view.canvas_rect));
+        self.draw_wires(painter);
+    }
+
+    /// The canvases on screen, in their place or small on the box of a closed group.
+    fn drawn_canvases(&self) -> Vec<u32> {
+        let on_screen = |r: ERect| r.intersects(self.view.canvas_rect);
+        let own = self.board.board_rects.iter().filter(|(_, r)| on_screen(self.board_bounds(*r))).map(|(id, _)| *id);
+        let groups = self.joined.links.groups.iter().enumerate();
+        let boxes = groups.filter(|(k, g)| g.collapsed && !self.tucked(*k) && self.box_rect(g).is_some_and(on_screen));
+        let small = boxes.flat_map(|(k, _)| self.things_in(Some(k)));
+        let small = small.filter_map(|(thing, _)| if let inside::Thing::Canvas(id) = thing { Some(id) } else { None });
+        own.chain(small).collect()
+    }
+
+    /// Draws a canvas that is not the current one, composing it no longer than `until`. Once a frame for each: its place
+    /// in the list is what it is drawn by.
+    pub(super) fn draw_canvas(&mut self, painter: &egui::Painter, id: u32, at: OnScreen, until: Instant) {
+        let ppp = painter.ctx().pixels_per_point();
         let Some(n) = self.board.all_rects.iter().position(|(i, _)| *i == id) else { return };
         let gpu = self.gpu.clone();
         let Some(d) = self.canvases.docs.get_mut(&id) else { return };
@@ -393,7 +414,8 @@ impl Paint {
         let half = vec2(d.buf.w as f32, d.buf.h as f32) * at.zoom * 0.5;
         // Turned about its own middle, which is put where the board's turn takes it.
         let s = ERect::from_center_size(at.centre, half * 2.0);
-        let (view, premul) = d.show(&gpu, self.opts.gpu_drawing);
+        let one = if self.board.flat.contains(&id) { d.show_flat(&gpu, until) } else { None };
+        let (view, premul) = one.map_or_else(|| d.show(&gpu, self.opts.gpu_drawing), |view| (view, false));
         let full = d.buf.full();
         let flags = if self.srgb_target { canvas::F_SRGB } else { 0 }
             | if self.opts.grid { canvas::F_GRID } else { 0 }

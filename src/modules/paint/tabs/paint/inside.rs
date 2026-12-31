@@ -329,9 +329,7 @@ impl Paint {
             self.canvases.docs.insert(id, d);
             id
         });
-        self.place_dots();
-        self.draw_groups(&painter);
-        self.draw_wires(&painter);
+        self.board_draw_under(&painter);
         // As on the board: before the nodes and wires, so the move and the change of group are one undo step.
         if !down {
             self.let_go_of_held(ctx.input(|i| crate::ui::pointer::at_or_released(&i.pointer)));

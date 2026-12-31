@@ -169,7 +169,7 @@ impl Paint {
     /// The project's canvases in the chosen order, each in its part of the list.
     fn listed(&self, cx: &TabCtx, order: Order) -> Vec<Shown> {
         let now = crate::util::time::unix_now();
-        let used = |id: u32| self.canvases.used.get(&id).copied().unwrap_or(0);
+        let used = |id: u32| self.canvases.used_at(id);
         let mut all: Vec<&SharedTex> = cx.shared.textures.iter().filter(|t| self.canvases.own.contains(&t.id)).collect();
         match order {
             Order::Used => all.sort_by_key(|t| std::cmp::Reverse(used(t.id))),

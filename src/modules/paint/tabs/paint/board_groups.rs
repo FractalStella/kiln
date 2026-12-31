@@ -635,12 +635,12 @@ impl Paint {
         let things = self.things_in(Some(k));
         let Some(all) = things.iter().map(|t| t.1).reduce(|a, b| a.union(b)) else { return };
         let zoom = (room.width() / all.width()).min(room.height() / all.height());
-        let ppp = painter.ctx().pixels_per_point();
+        let until = std::time::Instant::now() + PUBLISH_SLICE;
         for (thing, r) in things {
             let centre = room.center() + (r.center() - all.center()) * zoom;
             let at = ERect::from_center_size(centre, r.size() * zoom);
             match thing {
-                Thing::Canvas(id) => self.draw_canvas(painter, id, OnScreen { centre, zoom, rot: 0.0, flip: false, edge: false }, ppp),
+                Thing::Canvas(id) => self.draw_canvas(painter, id, OnScreen { centre, zoom, rot: 0.0, flip: false, edge: false }, until),
                 Thing::Node(id) => {
                     if let Some(n) = self.joined.links.node(id) {
                         node_frame(painter, at, unit(at), n.kind.spec().used_for.colour(), false);
