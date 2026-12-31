@@ -75,7 +75,7 @@ impl View {
             picker: Picker::default(),
             cam: Cam::default(),
             // Edges behind the surface show only with X-ray.
-            options: ViewOpts { xray: false, ..Default::default() },
+            options: ViewOpts { xray: false, side_light: true, ..Default::default() },
             look: Look::default(),
             env,
             hover: Hover::default(),

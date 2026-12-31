@@ -1,6 +1,8 @@
 use anyhow::Context as _;
 use serde_json::{Value, json};
 
+use crate::formats::glb;
+
 const PRESETS: [&str; 18] = [
     "happy",
     "angry",
@@ -39,14 +41,6 @@ const REQUIRED: [&str; 15] = [
     "rightFoot",
 ];
 
-fn parts(glb: &[u8]) -> Option<(Value, &[u8])> {
-    if glb.len() < 20 || &glb[0..4] != b"glTF" {
-        return None;
-    }
-    let n = u32::from_le_bytes(glb[12..16].try_into().ok()?) as usize;
-    Some((serde_json::from_slice(glb.get(20..20 + n)?).ok()?, glb.get(20 + n..)?))
-}
-
 fn bone_name(role: u8, side: i8) -> Option<String> {
     let sided = |name: &str| {
         if side == 0 { None } else { Some(format!("{}{name}", if side > 0 { "left" } else { "right" })) }
@@ -75,8 +69,8 @@ fn bone_name(role: u8, side: i8) -> Option<String> {
 
 /// Turns a skinned GLB into a VRM 1.0: humanoid bones by role, expressions from morph target names, the meta block with
 /// the strictest permissions.
-pub fn wrap(glb: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option<(u8, i8)>) -> anyhow::Result<Vec<u8>> {
-    let (mut j, tail) = parts(glb).context("The model could not be read back as glTF")?;
+pub fn wrap(file: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option<(u8, i8)>) -> anyhow::Result<Vec<u8>> {
+    let (mut j, tail) = glb::split(file).context("The model could not be read back as glTF")?;
     let nodes = j["nodes"].as_array().cloned().unwrap_or_default();
     let mut bones = serde_json::Map::new();
     let mut spines = vec![];
@@ -133,18 +127,7 @@ pub fn wrap(glb: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option
         used.push(json!("VRMC_vrm"));
     }
     j["extensionsUsed"] = Value::Array(used);
-    let mut text = serde_json::to_vec(&j)?;
-    while text.len() % 4 != 0 {
-        text.push(b' ');
-    }
-    let mut out = b"glTF".to_vec();
-    out.extend(2u32.to_le_bytes());
-    out.extend(((20 + text.len() + tail.len()) as u32).to_le_bytes());
-    out.extend((text.len() as u32).to_le_bytes());
-    out.extend(b"JSON");
-    out.extend(text);
-    out.extend(tail);
-    Ok(out)
+    Ok(glb::join(&j, tail)?)
 }
 
 #[cfg(test)]

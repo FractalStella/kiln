@@ -319,7 +319,9 @@ impl Paint {
                     } else if button == egui::PointerButton::Secondary && modifiers.alt && self.pick.xform.is_none() && self.sizes_tip() {
                         let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
-                    } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
+                    } else if (button == egui::PointerButton::Primary
+                        // A right-click off the paper of the artboards opens their menu (`board_menu`), and draws nothing.
+                        || button == egui::PointerButton::Secondary && !(self.board.board_on && self.off_paper(pos)))
                         && self.pick.xform.is_none()
                     {
                         self.begin_draw(

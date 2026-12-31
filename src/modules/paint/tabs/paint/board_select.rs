@@ -89,13 +89,16 @@ impl Paint {
     /// board well off every canvas. The other tools (Move, selections, shapes) keep their drags that start off the paper.
     pub(super) fn band_starts(&self, p: Pos2) -> bool {
         let paints = matches!(self.tool, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Fill | Tool::Flats | Tool::Pick);
-        self.board.board_on
-            && paints
-            && !self.board.board_rects.iter().any(|(_, r)| {
-                let v = self.turn(p - self.board_centre(*r), -self.view.rot);
-                let h = r.size() * self.view.zoom * 0.5 + Vec2::splat(OFF_PAPER);
-                v.x.abs() <= h.x && v.y.abs() <= h.y
-            })
+        self.board.board_on && paints && self.off_paper(p)
+    }
+
+    /// Whether `p` is further from every canvas of the board than a stroke reaches in from.
+    pub(super) fn off_paper(&self, p: Pos2) -> bool {
+        !self.board.board_rects.iter().any(|(_, r)| {
+            let v = self.turn(p - self.board_centre(*r), -self.view.rot);
+            let h = r.size() * self.view.zoom * 0.5 + Vec2::splat(OFF_PAPER);
+            v.x.abs() <= h.x && v.y.abs() <= h.y
+        })
     }
 
     pub(super) fn begin_band(&mut self, from: Pos2, shift: bool) {
@@ -112,7 +115,8 @@ impl Paint {
             return;
         }
         let held = self.board.sel.nodes.set.iter().copied().chain(self.board.sel.canvases.iter().map(|c| c | CANVAS)).collect();
-        self.take_hold(held);
+        self.take_hold(held, false);
+        self.shift_homes(by);
         let nodes: Vec<u32> = self.board.sel.nodes.set.iter().copied().collect();
         self.move_nodes(&nodes, by);
         for id in self.board.sel.canvases.clone() {
@@ -217,7 +221,7 @@ impl Paint {
         for n in self.joined.links.nodes.iter().filter(picked) {
             painter.rect_stroke(self.node_rect(n).expand(3.0), 8.0, mark, egui::StrokeKind::Outside);
         }
-        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.members.iter().all(|m| self.board.sel.nodes.set.contains(m));
+        let whole = |g: &&crate::ui::nodekit::NodeGroup| g.collapsed && g.things().all(|m| self.board.sel.nodes.set.contains(&m));
         let groups = &self.joined.links.groups;
         let shown = groups.iter().enumerate().filter(|(k, _)| !crate::ui::nodekit::hidden(groups, *k)).map(|(_, g)| g);
         for r in shown.filter(whole).filter_map(|g| self.box_rect(g)) {
