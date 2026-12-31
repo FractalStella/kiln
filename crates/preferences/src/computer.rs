@@ -103,7 +103,7 @@ impl Computer {
                         let choose = if let Some(now) = &now { choose.starts_in(now) } else { choose };
                         self.choosing = Some(choose.ask(ui.ctx()));
                     }
-                    let usual = Button::icon(Icon::Refresh, "Use the usual folder").tip("Kiln, in your documents");
+                    let usual = Button::icon(Icon::Reset, "Use the usual folder").tip("Kiln, in your documents");
                     is_usual = usual.on_if(is_own).why_off("It is the usual folder").show(ui).clicked();
                 });
             });
