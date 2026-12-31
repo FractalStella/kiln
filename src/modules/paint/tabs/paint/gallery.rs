@@ -368,7 +368,6 @@ pub(super) fn rename(cx: &mut TabCtx, id: u32, typed: &str) {
 
 /// The heading of a part of the list: it folds the part, and `add` draws at its right end. Gives whether it is open.
 fn heading(ui: &mut egui::Ui, title: &str, count: usize, folded: bool, add: impl FnOnce(&mut egui::Ui)) -> bool {
-    let half = ui.available_width() * 0.5;
     let fold = kit::Fold::new(format!("{title}  {count}")).id_salt(("paint_canvas_part", title)).default_open(!folded);
-    fold.head_with(ui, half, add)
+    fold.head_with(ui, add)
 }

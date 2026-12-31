@@ -27,6 +27,9 @@ fn heading_font(ui: &Ui) -> FontId {
     FontId::new(egui::TextStyle::Body.resolve(ui.style()).size, semibold())
 }
 
+/// How much of a heading `Fold::head_with` gives to what stands at its end: a button of a few words in a menu's heading.
+const HEAD_END_PART: f32 = 0.6;
+
 /// The room for a heading. A menu's available width is the whole screen: a full-width heading would stretch it.
 fn heading_width(ui: &Ui) -> f32 {
     if is_in_menu(ui) { ui.available_width().min(MENU_SECTION_MAX_W) } else { ui.available_width() }
@@ -216,8 +219,9 @@ impl<'a> Fold<'a> {
         self.header(ui).0.is_open()
     }
 
-    /// `head` with what `add` draws, from the right, on the last `width` of the heading.
-    pub fn head_with(self, ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    /// `head` with what `add` draws, from the right, over the end of the heading. The title keeps the rest.
+    pub fn head_with(self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> bool {
+        let width = heading_width(ui) * HEAD_END_PART;
         let (state, resp) = self.room_right(width).header(ui);
         add(&mut heading_end(ui, resp.rect, width));
         state.is_open()
