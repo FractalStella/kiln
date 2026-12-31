@@ -268,6 +268,9 @@ fn a_wire_into_a_setting_brings_what_the_setting_takes_and_is_saved() {
     let into = |from: u32, to: u32, n: u8| Arrow { into: Dot::Set(n), ..Arrow::new(End::Node(from), End::Node(to)) };
     l.connect(End::Node(names), End::Node(switch)).unwrap();
     assert_eq!(l.arrows, [into(names, switch, 0)], "it finds the setting by itself");
+    let maths = l.add_node(Kind::Maths, [0, 0], 100);
+    l.connect(End::Node(number), End::Node(maths)).unwrap();
+    assert_eq!(l.arrows.pop(), Some(into(number, maths, 1)), "A, not what it works out");
     // A setting holds one wire.
     l.join(into(number, switch, 0)).unwrap();
     assert_eq!(l.arrows, [into(number, switch, 0)]);

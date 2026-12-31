@@ -296,9 +296,9 @@ impl Paint {
         }
         let (mut steps, mut seen) = (vec![], HashMap::new());
         let last = self.step(cx, doc, wire, &mut steps, &mut seen)?;
-        // The last of them is the one nearest to the file. A Variations node says what the Switches show.
-        let nearest = |kind: Kind| steps.iter().rposition(|s| s.node.kind == kind);
-        let switch = node.ticked(ALL_VERSIONS).then(|| nearest(Kind::Variations).or_else(|| nearest(Kind::Switch))).flatten();
+        // The last one that the wires into the file come to, a step after all it takes from. A Variations node says what the Switches show.
+        let last_of = |kind: Kind| steps.iter().rposition(|s| s.node.kind == kind);
+        let switch = node.ticked(ALL_VERSIONS).then(|| last_of(Kind::Variations).or_else(|| last_of(Kind::Switch))).flatten();
         let mut versions: Vec<String> = vec![];
         if let Some(s) = switch {
             let by = &steps[s].node;

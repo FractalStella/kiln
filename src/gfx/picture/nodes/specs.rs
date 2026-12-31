@@ -1019,9 +1019,12 @@ impl Kind {
             None => into.place().and_then(|p| self.takes().get(p)).map_or((&[], false), |t| (t.what, t.many)),
         }
     }
-    /// Every dot a wire can go into, the settings last: what it takes, and whether it takes many.
+    /// Every dot a wire can go into: what it takes, and whether it takes many. A wire that names none goes to the first that
+    /// fits, so the settings come last, and of them the choices: a number dropped on Maths is its A, not what it works out.
     pub fn ways_in(self) -> impl Iterator<Item = (Dot, &'static [Carries], bool)> {
-        let sets = (0..self.spec().sets.len()).map(move |n| (Dot::Set(n as u8), self.set_takes(n), false));
+        let mut order: Vec<usize> = (0..self.spec().sets.len()).collect();
+        order.sort_by_key(|n| matches!(self.spec().sets[*n], Set::Choice { .. }));
+        let sets = order.into_iter().map(move |n| (Dot::Set(n as u8), self.set_takes(n), false));
         self.takes().iter().enumerate().map(|(n, t)| (t.dot(n), t.what, t.many)).chain(sets.filter(|s| !s.1.is_empty()))
     }
     /// Whether the menu of a wire that brings one of `passes` offers it: by a dot that is there to see.
