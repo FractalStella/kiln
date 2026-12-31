@@ -1,4 +1,5 @@
 # Untested: only compiled, or only tested headless
+- 2026-12-31 (remove timelapse from Export window, branch claude/remove-timelapse-export): compiled in CI only, not run. Export window no longer lists timelapse; Canvas settings keeps it. Try: Export window lists no Timelapse group; Canvas settings timelapse export still works.
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 - 2026-12-31 (QA-0302, timelapse: faster frame shrinking and record_new, branch claude/project-thread-7moaxm): not run, speed not measured, never seen on screen. Try: Image > Canvas settings (rename, Resize, record, replay, export, Record every new canvas); the status bar's Timelapse word.
