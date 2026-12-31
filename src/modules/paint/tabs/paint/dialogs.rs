@@ -103,6 +103,9 @@ impl Paint {
             });
         };
         match dlg {
+            Dialog::RenameLayers(form) => {
+                next = self.rename_many_window(ctx, form, doc.as_mut()).map(Dialog::RenameLayers);
+            }
             Dialog::Settings => {
                 let form = dialog::Dialog::new("Paint settings").main("Done").cancel("");
                 if form.show(ctx, |ui, _| self.settings_page(ui)).waiting() {
