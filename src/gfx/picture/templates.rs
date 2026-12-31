@@ -70,7 +70,7 @@ impl Template {
         let groups = groups.filter_map(|x| {
             let members: Vec<u32> = x.members.iter().copied().filter(|m| inside(End::Node(*m))).collect();
             (!members.is_empty()).then(|| {
-                let shown = x.shown.iter().filter(|s| members.contains(&s.node)).copied().collect();
+                let shown = x.shown.iter().filter(|s| members.contains(&s.node)).cloned().collect();
                 NodeGroup { members, home: None, shown, ..x.clone() }
             })
         });
@@ -160,7 +160,7 @@ impl Links {
             }
             // An undo step tells groups apart by name and colour.
             let name = text::numbered_name(&g.name, " ", |n| self.groups.iter().any(|x| x.name == n));
-            let shown = g.shown.iter().filter_map(|s| Some(Shown { node: *new.get(&s.node)?, ..*s })).collect();
+            let shown = g.shown.iter().filter_map(|s| Some(Shown { node: *new.get(&s.node)?, set: s.set.clone() })).collect();
             self.groups.push(NodeGroup { name, members, home: None, shown, ..g.clone() });
         }
         new

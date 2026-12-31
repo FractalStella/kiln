@@ -9,15 +9,19 @@ use egui::{Rect as ERect, Sense, vec2};
 use super::aids::Aid;
 use super::dots_ui::PORT_SIDE;
 use super::nodes::{Kind, Node};
-use super::nodes_ui::WIDTH;
+use super::nodes_ui::{WIDTH, WORKS_FROM};
 use super::{Doc, Paint, TabCtx};
-use crate::theme::{self, text};
-use crate::ui::nodekit::{self, NodeGroup, Shown};
+use crate::theme;
+use crate::ui::nodekit::{self, NodeGroup, Setting, Shown};
 
+/// Why something that works on the canvas does nothing in a group.
+pub(super) const OUT_FIRST: &str = "Go back to the artboards first: this works on the canvas";
 /// The view when one goes in is set for this many frames: how high the nodes are is known once they were drawn.
 const SETTLES: u8 = 3;
 /// The room round the nodes when they are fitted in the view.
 const ROUND: f32 = 40.0;
+/// The size of the note in an empty group.
+const NOTE: f32 = 240.0;
 /// How many points of the screen a node's unit is at most when the view is fitted.
 const LARGEST: f32 = 1.25;
 
@@ -210,17 +214,25 @@ impl Paint {
             l.settles > 0
         });
         if settles || std::mem::take(&mut self.view.fit_pending) {
-            self.fit_inside();
+            self.fit_inside(settles);
             ctx.request_repaint();
         }
         if resp.contains_pointer() {
             self.scroll_view(&ctx, crate::ui::pointer::Pointer::of(&ctx).pos);
         }
         self.mouse = None;
-        self.back_undoes = false;
-        crate::modules::set_back_is_undo(&ctx, false);
+        self.back_undoes = resp.hovered() && self.dialog.is_none();
+        crate::modules::set_back_is_undo(&ctx, self.back_undoes);
         if let Some(d) = doc.as_mut().filter(|_| self.dialog.is_none()) {
             self.handle_keys(ui, d);
+            // A mouse's Back and Forward buttons, as over the canvas.
+            let pressed = |b| self.back_undoes && ctx.input(|i| i.pointer.button_pressed(b));
+            let (back, forward) = (pressed(egui::PointerButton::Extra1), pressed(egui::PointerButton::Extra2));
+            if back {
+                self.undo(d);
+            } else if forward {
+                self.redo(d);
+            }
         }
         let (space, shift, down) = ctx.input(|i| {
             (i.key_down(egui::Key::Space) && !self.keys_were.field, i.modifiers.shift || i.modifiers.command, i.pointer.any_down())
@@ -245,8 +257,10 @@ impl Paint {
         self.picked_ui(ui);
         self.links_ui(ui, cx);
         if self.inside_nodes().next().is_none() {
-            let font = egui::FontId::proportional(text::BODY);
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, "Right-click to add a node", font, theme::TEXT_MUTED);
+            let middle = ERect::from_center_size(rect.center(), vec2(rect.width().min(NOTE), NOTE));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(middle), |ui| {
+                theme::empty_note(ui, "group", "Nothing in this group", "Right-click to add a node");
+            });
         }
     }
 
@@ -271,14 +285,21 @@ impl Paint {
         self.inside_nodes().filter(|n| n.kind != Kind::Note).map(|n| n.width as f32).reduce(f32::max)
     }
 
-    pub(super) fn fit_inside(&mut self) {
-        let area = self.view.canvas_rect.shrink2(vec2(PORT_SIDE + ROUND, ROUND));
+    /// Puts what is in the group in the view, all of it. When one comes in it is `large` enough to work on at least, and
+    /// its upper left shows when there is more than fits.
+    pub(super) fn fit_inside(&mut self, large: bool) {
         let Some(all) = self.inside_board_rect() else { return };
-        let width = self.free_width();
-        let fits = (area.width() / all.width()).min(area.height() / all.height());
-        self.view.zoom = fits.min(LARGEST * WIDTH / width).max(0.02);
+        let [left, right] = self.port_sides().map(|ports| if ports { PORT_SIDE + ROUND } else { ROUND });
+        let view = self.view.canvas_rect;
+        let area = ERect::from_min_max(view.min + vec2(left, ROUND), view.max - vec2(right, ROUND));
+        // Board pixels to a unit of a node.
+        let per = self.free_width() / WIDTH;
+        let fits = (area.width() / all.width()).min(area.height() / all.height()).min(LARGEST / per);
+        self.view.zoom = if large { fits.max(WORKS_FROM / per) } else { fits.max(0.02) };
         if let Some(shown) = self.inside_bounds() {
-            self.view.pan += self.view.canvas_rect.center() - shown.center();
+            let mut to = area.center() - shown.size() * 0.5;
+            to = to.max(area.min);
+            self.view.pan += to - shown.min;
         }
     }
 
@@ -298,10 +319,11 @@ impl Paint {
     }
 
     /// Draws a row of a node's settings. In a group it has a pin before it, which shows the setting on the group's box.
-    pub(super) fn with_pin(&mut self, ui: &mut egui::Ui, node: u32, set: Option<u8>, row: impl FnOnce(&mut Self, &mut egui::Ui)) {
+    pub(super) fn with_pin(&mut self, ui: &mut egui::Ui, node: u32, set: Setting, row: impl FnOnce(&mut Self, &mut egui::Ui)) {
         let Some(k) = self.inside_group() else { return row(self, ui) };
         let this = Shown { node, set };
         ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
             let was = self.joined.links.groups[k].shown.contains(&this);
             let mut on = was;
             let tip = if was { "Take it off the group's box" } else { "Show it on the group's box too" };

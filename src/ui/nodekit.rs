@@ -27,12 +27,20 @@ pub struct NodeGroup {
 }
 
 /// A setting of a node that the collapsed group round it shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shown {
     pub node: u32,
-    /// Its place among the node's settings; None for those a node has as one form.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub set: Option<u8>,
+    pub set: Setting,
+}
+
+/// Which setting of a node.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Setting {
+    /// By its place among the node's settings.
+    Nth(u8),
+    /// By its name in the form of the node's filter or correction.
+    Named(String),
 }
 
 impl NodeGroup {

@@ -47,7 +47,7 @@ pub(super) const INK_ROW: f32 = 14.0;
 const INK: [f32; 2] = [28.0, 10.0];
 /// A node smaller on screen than this shows everything, but its controls take no pointer: they would be too small to
 /// aim at, and a drag on them should move the node.
-const WORKS_FROM: f32 = 0.8;
+pub(super) const WORKS_FROM: f32 = 0.8;
 /// How much of its colour a title and an edge have over the dock's.
 const TITLE_TINT: f32 = 0.42;
 const EDGE_TINT: f32 = 0.55;
@@ -388,6 +388,7 @@ impl Paint {
         let moved = if body.dragged_by(primary) {
             Some((body.total_drag_delta().unwrap_or_default(), body.drag_delta()))
         } else {
+            let k = k * self.form_scale();
             cover.filter(|c| c.dragged_by(primary)).map(|c| (c.total_drag_delta().unwrap_or_default() * k, c.drag_delta() * k))
         };
         let sized = size.as_ref().is_some_and(egui::Response::dragged);

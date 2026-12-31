@@ -16,6 +16,7 @@ impl Paint {
         // The status text is taken for the frame, so the right side can change `self`.
         let status = std::mem::take(&mut self.status);
         let lays = self.lays_colour();
+        let inside = !self.board.inside.is_empty();
         let scribbling = doc.and_then(|d| self.scribbles.shows_in(d.id));
         crate::theme::status_bar(
             ui,
@@ -38,6 +39,8 @@ impl Paint {
                 }
                 if scribbling == Some(Duration::ZERO) {
                     crate::theme::hint(ui, "Working out the flat colours…");
+                } else if status.is_empty() && inside {
+                    crate::theme::hint(ui, "Right-click adds a node. A pin shows a setting on the group's box");
                 } else if status.is_empty() && doc.is_some() && lays {
                     crate::theme::hint(ui, "Right button paints with the second colour");
                 }

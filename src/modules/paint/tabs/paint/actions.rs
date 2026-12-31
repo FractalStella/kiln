@@ -97,7 +97,7 @@ pub(super) const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 13] = [
+const MOUSE: [Action; 15] = [
     Action::gesture("size_drag", "Brush size (sideways) and opacity (up and down)", "Alt+right drag"),
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
@@ -111,6 +111,8 @@ const MOUSE: [Action; 13] = [
     Action::new("board_more", "Pick more nodes or canvases on the artboards").mouse("Shift+click or Ctrl+click").not_in_palette(),
     Action::new("board_box", "Box pick on the artboards").mouse("Drag on the empty board with a painting tool").not_in_palette(),
     Action::new("board_add", "Add a node or group on the artboards").mouse("Right-click the empty board").not_in_palette(),
+    Action::gesture("group_open", "Go inside a collapsed group", "Double-click its box"),
+    Action::gesture("group_leave", "Come out of a group", "Esc, or Back over the board"),
 ];
 
 /// What the mouse and the fixed keys do with the Text and Panels tools, for F1 only (`letters/`).
@@ -323,7 +325,7 @@ impl Paint {
             }
             // In a group the canvas is out of sight.
             if !self.board.inside.is_empty() && on_pixels(id) {
-                self.status = "Go back to the artboards first: this works on the canvas".into();
+                self.status = super::inside::OUT_FIRST.into();
                 continue;
             }
             // With words or a panel picked on the canvas the key takes those away.

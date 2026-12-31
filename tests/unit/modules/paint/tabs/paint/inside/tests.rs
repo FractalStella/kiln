@@ -117,11 +117,8 @@ fn shots_paint_inside() {
             let (out, dot) = t.gives(&[Carries::Picture]).unwrap();
             let file = links.add_node(Kind::File, [420, 620], 256);
             links.join(Arrow { out: dot, into: Dot::Main, ..Arrow::new(End::Node(new[&out]), End::Node(file)) }).unwrap();
-            // A form of a correction and a single setting, when there is one.
-            let forms = links.nodes.iter().filter(|n| n.adjust.is_some()).map(|n| Shown { node: n.id, set: None }).take(1);
-            let single = links.nodes.iter().filter(|n| n.id != file && !n.kind.spec().sets.is_empty());
-            let single = single.map(|n| Shown { node: n.id, set: Some(0) }).take(1);
-            let shown = forms.chain(single).collect();
+            let named = |node: usize, name: &str| Shown { node: links.nodes[node].id, set: Setting::Named(name.into()) };
+            let shown = vec![named(0, "Brightness"), named(2, "Amount")];
             links.groups[0].shown = shown;
             links.groups[0].collapsed = true;
             let mut frames = 0;

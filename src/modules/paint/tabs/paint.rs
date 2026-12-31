@@ -694,7 +694,10 @@ impl Tab for Paint {
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
                 .resizable(false)
                 .frame(crate::theme::flush_dock())
-                .show(ui, |ui| self.tool_column(ui));
+                .show(ui, |ui| {
+                    let out = self.board.inside.is_empty();
+                    crate::theme::enabled_group(ui, out, inside::OUT_FIRST, |ui| self.tool_column(ui));
+                });
         }
         // The docks stay with no canvas open: Colour and Brushes still work, the others say how to get a canvas.
         self.docks_ui(ui, cx, &mut doc, hidden);

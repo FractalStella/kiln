@@ -54,8 +54,16 @@ impl Paint {
         let inside = !self.board.inside.is_empty();
         for e in &events {
             // In a group the canvas is out of sight, and only Undo and Redo are left of its keys.
-            let undoes = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Z | egui::Key::Y, pressed: true, modifiers, .. } if modifiers.command);
-            if inside && !undoes(e) {
+            let undoes = match e {
+                egui::Event::Key { key: egui::Key::Z | egui::Key::Y, modifiers, .. } => modifiers.command,
+                egui::Event::Key { key: egui::Key::ArrowLeft, modifiers, .. } => modifiers.alt,
+                egui::Event::Key { key: egui::Key::BrowserBack | egui::Key::BrowserForward, .. } => true,
+                _ => false,
+            };
+            if inside && !undoes {
+                if matches!(e, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)) {
+                    self.status = super::inside::OUT_FIRST.into();
+                }
                 continue;
             }
             match e {

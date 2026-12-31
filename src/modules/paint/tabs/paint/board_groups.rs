@@ -11,7 +11,7 @@ use super::nodes_ui::{HEAD, PAD, ROW, WIDTH, more_button, node_frame, title, uni
 use super::{Paint, TabCtx};
 use crate::theme::{self, text};
 use crate::ui::menu;
-use crate::ui::nodekit::{self, NodeGroup, Shown};
+use crate::ui::nodekit::{self, NodeGroup, Setting, Shown};
 
 /// The title of a collapsed group, in the units of a node.
 pub(super) const BOX_HEAD: f32 = HEAD;
@@ -76,9 +76,12 @@ impl Paint {
     fn box_settings(&self, g: &NodeGroup) -> Vec<Shown> {
         let there = |s: &&Shown| {
             let node = self.joined.links.node(s.node).filter(|_| g.members.contains(&s.node));
-            node.is_some_and(|n| s.set.map_or(n.adjust.is_some(), |k| usize::from(k) < n.kind.spec().sets.len()))
+            node.is_some_and(|n| match s.set {
+                Setting::Nth(k) => usize::from(k) < n.kind.spec().sets.len(),
+                Setting::Named(_) => n.adjust.is_some(),
+            })
         };
-        g.shown.iter().filter(there).copied().collect()
+        g.shown.iter().filter(there).cloned().collect()
     }
 
     /// The number the height of a collapsed group's settings is kept by.
@@ -454,7 +457,7 @@ impl Paint {
     }
 
     fn box_menu(&mut self, ui: &mut egui::Ui, g: &NodeGroup) {
-        if menu::item(ui, "open", "Open").on_hover_text("Go inside, to its nodes and all their settings").clicked() {
+        if menu::item(ui, "open", "Open group").on_hover_text("Go inside, to its nodes and all their settings").clicked() {
             self.go_inside(g);
             ui.close();
         }
@@ -518,7 +521,8 @@ impl Paint {
         if any(&|r| r.dragged_by(egui::PointerButton::Primary)) {
             // With the rest of what is picked, as a node's drag.
             // A cover's points are the box's own units.
-            let step = self.board_step(body.drag_delta() + cover.as_ref().map_or(egui::Vec2::ZERO, |c| c.drag_delta() * k));
+            let step =
+                self.board_step(body.drag_delta() + cover.as_ref().map_or(egui::Vec2::ZERO, |c| c.drag_delta() * k * self.form_scale()));
             // A box is dragged as its group, not out of it, so it is taken as by a title.
             if step != [0, 0] {
                 let nodes = self.board.sel.nodes.set.iter().copied();
@@ -553,22 +557,24 @@ impl Paint {
         let mut nodes: Vec<Node> = vec![];
         let cover = (!super::nodes_ui::open(k)).then_some(named.as_str());
         let cover = self.board_form(ui, Self::box_key(g), (at, k, free), cover, |this, ui| {
-            for s in settings {
-                if nodes.last().is_none_or(|n| n.id != s.node) {
-                    let Some(node) = this.joined.links.node(s.node) else { continue };
+            for own in settings.chunk_by(|a, b| a.node == b.node) {
+                let Some(mut node) = this.joined.links.node(own[0].node).cloned() else { continue };
+                ui.push_id(node.id, |ui| {
                     ui.label(egui::RichText::new(node.label()).size(text::SMALL).color(theme::TEXT_SECONDARY));
-                    nodes.push(node.clone());
-                }
-                let Some(node) = nodes.last_mut() else { continue };
-                let salt = (s.node, s.set);
-                ui.push_id(salt, |ui| match s.set.map(usize::from) {
-                    None => this.adjust_rows(ui, node),
-                    Some(n) => {
-                        if let Some(set) = node.kind.spec().sets.get(n) {
-                            this.wired_row(ui, cx, node, (n, set));
+                    let names = own.iter().filter_map(|s| if let Setting::Named(n) = &s.set { Some(n.as_str()) } else { None });
+                    let names: Vec<&str> = names.collect();
+                    if !names.is_empty() {
+                        this.adjust_rows(ui, &mut node, Some(&names));
+                    }
+                    for s in own {
+                        if let Setting::Nth(n) = s.set
+                            && let Some(set) = node.kind.spec().sets.get(usize::from(n))
+                        {
+                            this.wired_row(ui, cx, &mut node, (usize::from(n), set));
                         }
                     }
                 });
+                nodes.push(node);
             }
         });
         for node in nodes {

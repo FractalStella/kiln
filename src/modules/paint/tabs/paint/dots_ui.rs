@@ -31,10 +31,10 @@ pub(super) const GONE: &str = "Missing layer";
 const PICTURE_OUT: f32 = 64.0;
 const NAME_PAD: f32 = 10.0;
 /// How far the dots of what is outside a group stand from its nodes, the least between two, and the room of a name.
-const PORT_OUT: f32 = 72.0;
+const PORT_OUT: f32 = 48.0;
 const PORT_ROW: f32 = 26.0;
-const PORT_ROOM: f32 = 160.0;
-/// The room at each side of a group's nodes that its ports take.
+const PORT_ROOM: f32 = 130.0;
+/// The room beside a group's nodes that its ports take, on a side that has any.
 pub(super) const PORT_SIDE: f32 = PORT_OUT + PORT_ROOM;
 /// Canvases shorter than this on screen have no dots: they would cover them.
 const DOTS_FROM: f32 = 48.0;
@@ -359,6 +359,11 @@ impl Paint {
             let room = r.width() * 0.5 - NAME_PAD;
             dots.push(Placed { spot, at, out: vec2(if right { 1.0 } else { -1.0 }, 0.0), room, words: text::SMALL * k, port: false });
         }
+    }
+
+    /// Whether there are ports at the left, and at the right, of the group one is in.
+    pub(super) fn port_sides(&self) -> [bool; 2] {
+        [false, true].map(|right| self.joined.dots.iter().any(|d| d.port && (d.out.x < 0.0) == right))
     }
 
     /// The other ends of the wires that go into the group one is in or out of it: what comes in at the left of its nodes,

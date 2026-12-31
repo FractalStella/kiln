@@ -10,9 +10,12 @@ use super::slots::Slots;
 use super::*;
 use crate::theme::{self, BarSlider};
 use crate::ui::menu;
+use crate::ui::nodekit::Setting;
 use egui::emath::TSTransform;
 
 const FORM_W: f32 = WIDTH - PAD * 2.0;
+/// The room of a pin and the gap after it.
+const PIN_W: f32 = theme::size::ICON_BUTTON + theme::size::GAP_S;
 /// The room controls are given to grow into.
 const FORM_ROOM: f32 = 4096.0;
 /// A row of the form, until it was drawn once and its height is known.
@@ -49,9 +52,7 @@ impl Paint {
         let open = super::nodes_ui::open(super::nodes_ui::unit(self.node_rect(node)));
         let named = format!("Settings of this {} node", node.label().to_lowercase());
         let cover = self.board_form(ui, node.id, (at, k, free), (!open).then_some(&named), |this, form| {
-            if to.adjust.is_some() {
-                this.with_pin(form, node.id, None, |this, ui| this.adjust_rows(ui, &mut to));
-            }
+            this.adjust_rows(form, &mut to, None);
             this.setting_rows(form, cx, &mut to);
             if matches!(node.kind, Kind::File | Kind::Booklet) {
                 this.export_button(form, cx, node.id);
@@ -66,6 +67,13 @@ impl Paint {
         if to == *was {
             return;
         }
+        let kind = |n: &Node| n.adjust.as_ref().map(|a| a.kind);
+        if kind(&to) != kind(was) {
+            // The other filter has other settings.
+            for g in &mut self.joined.edit().groups {
+                g.shown.retain(|s| s.node != to.id);
+            }
+        }
         if to.kind == Kind::Palette && to.ticked(KEEPS) != was.ticked(KEEPS) {
             let now = self.joined.nodes.colours(to.id);
             to.slots = (to.ticked(KEEPS) && !now.is_empty()).then(|| Slots::of(&now));
@@ -73,6 +81,11 @@ impl Paint {
         if let Some(n) = self.joined.edit().node_mut(to.id) {
             *n = to;
         }
+    }
+
+    /// How much smaller the controls are than their node: in a group there are pins beside them, and no name is cut for that.
+    pub(super) fn form_scale(&self) -> f32 {
+        if self.board.inside.is_empty() { 1.0 } else { FORM_W / (FORM_W + PIN_W) }
     }
 
     /// Controls on the board that grow with the zoom, `add`ed from `at` on screen with `k` points to a unit, where `free`
@@ -86,18 +99,20 @@ impl Paint {
         add: impl FnOnce(&mut Self, &mut egui::Ui),
     ) -> Option<egui::Response> {
         let ctx = ui.ctx().clone();
+        let scale = self.form_scale();
+        let k = k * scale;
         let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique(("paint_board_node_form", key)));
         let on_screen = TSTransform::new(at.to_vec2(), k);
         ctx.set_transform_layer(layer, on_screen);
         ctx.set_sublayer(ui.layer_id(), layer);
-        let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W, FORM_ROOM));
+        let room = ERect::from_min_size(Pos2::ZERO, vec2(FORM_W / scale, FORM_ROOM));
         let form = egui::UiBuilder::new().id_salt(("paint_node_form", key)).layer_id(layer).max_rect(room);
         let mut form = ui.new_child(form.layout(egui::Layout::top_down(egui::Align::Min)));
         form.set_clip_rect(on_screen.inverse() * free);
         form.spacing_mut().item_spacing.y = theme::size::GAP_M;
-        form.spacing_mut().combo_width = FORM_W;
+        form.spacing_mut().combo_width = FORM_W / scale;
         add(self, &mut form);
-        let height = form.min_rect().height();
+        let height = form.min_rect().height() * scale;
         let cover = cover.map(|named| {
             let id = egui::Id::unique(("paint_board_node_cover", key));
             let cover = form.interact(form.min_rect(), id, Sense::click_and_drag());
@@ -109,8 +124,7 @@ impl Paint {
         cover
     }
 
-    /// Which filter or correction it is, and that one's settings.
-    pub(super) fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node) {
+    fn adjust_kind(&mut self, ui: &mut egui::Ui, node: &mut Node) {
         let Some(a) = &mut node.adjust else { return };
         let was = a.kind;
         let shown = menu::drop_down(ui, was.name(), |ui| {
@@ -132,6 +146,15 @@ impl Paint {
         if a.kind != was && a.kind == adjust::Kind::Halftone {
             a.params.halftone.colour = self.col.c1;
         }
+    }
+
+    /// Which filter or correction it is, and that one's settings; or `only` those with these names.
+    pub(super) fn adjust_rows(&mut self, ui: &mut egui::Ui, node: &mut Node, only: Option<&[&str]>) {
+        if only.is_none() {
+            self.adjust_kind(ui, node);
+        }
+        let id = node.id;
+        let Some(a) = &mut node.adjust else { return };
         let kept = a.params.clone();
         a.params.show_as(&self.adjust);
         let looked = self.joined.nodes.looked(node.id);
@@ -142,7 +165,11 @@ impl Paint {
             size: looked.map_or([1.0; 2], |l| l.size),
             brush: [self.col.c2, first],
         };
-        adjust_form::form(ui, a.kind, &mut a.params, &picture);
+        adjust_form::form_by(ui, a.kind, &mut a.params, &picture, &mut |ui, name, row| match only {
+            None => self.with_pin(ui, id, Setting::Named(name.into()), |_, ui| row(ui)),
+            Some(only) if only.contains(&name) => row(ui),
+            Some(_) => {}
+        });
         self.adjust.show_as(&a.params);
         a.params.show_as(&kept);
     }
@@ -151,9 +178,9 @@ impl Paint {
     fn setting_rows(&mut self, ui: &mut egui::Ui, cx: &TabCtx, node: &mut Node) {
         for (n, set) in node.kind.spec().sets.iter().enumerate() {
             let top = ui.min_rect().bottom();
-            self.with_pin(ui, node.id, Some(n as u8), |this, ui| this.wired_row(ui, cx, node, (n, set)));
+            self.with_pin(ui, node.id, Setting::Nth(n as u8), |this, ui| this.wired_row(ui, cx, node, (n, set)));
             let gap = if n == 0 { 0.0 } else { ui.spacing().item_spacing.y };
-            let middle = (top + gap + ui.min_rect().bottom()) * 0.5;
+            let middle = (top + gap + ui.min_rect().bottom()) * 0.5 * self.form_scale();
             if self.joined.rows.insert((node.id, n), middle) != Some(middle) {
                 ui.ctx().request_repaint();
             }

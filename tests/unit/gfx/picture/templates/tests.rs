@@ -1,5 +1,6 @@
 use super::super::adjust;
 use super::*;
+use crate::ui::nodekit::Setting;
 
 const PICTURE: &[Carries] = &[Carries::Picture];
 
@@ -52,12 +53,13 @@ fn one_wire_feeds_all_the_dots_that_picture_went_to() {
 #[test]
 fn a_template_keeps_the_settings_its_box_shows() {
     let (mut l, [blur, blend]) = board();
-    let gone = Shown { node: 99, set: None };
-    l.groups[0].shown = vec![Shown { node: blend, set: Some(1) }, gone, Shown { node: blur, set: None }];
+    let named = |node| Shown { node, set: Setting::Named("Radius".into()) };
+    let nth = |node| Shown { node, set: Setting::Nth(1) };
+    l.groups[0].shown = vec![nth(blend), named(99), named(blur)];
     let t = Template::of(&l, &l.groups[0]).unwrap();
+    let t: Template = serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
     let new = l.put_template(&t, [0, 0], 100);
-    let shown = &l.groups.last().unwrap().shown;
-    assert_eq!(*shown, [Shown { node: new[&blend], set: Some(1) }, Shown { node: new[&blur], set: None }]);
+    assert_eq!(l.groups.last().unwrap().shown, [nth(new[&blend]), named(new[&blur])]);
 }
 
 #[test]
