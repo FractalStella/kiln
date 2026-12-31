@@ -68,7 +68,13 @@ jobs:
         run: |
           export -n WAYLAND_DISPLAY DISPLAY
           names=$(grep -oE '^  (modules::paint|app::shell::dogfood|app::shell::audit)::[a-z0-9_:]+' tools/test.sh | grep -v 'monkey\|hostile')
-          cargo test --profile quick --lib -- --ignored --exact --test-threads=2 $names
+          cargo test --profile quick --lib -- --ignored --exact --test-threads=2 $names || bad=1
+          # Does this one fail without this branch too?
+          git fetch -q origin release && git checkout -q --detach FETCH_HEAD
+          echo "== on release"
+          cargo test --profile quick --lib -- --ignored --exact app::shell::dogfood::nothing_follows_you_into_another_project || true
+          git checkout -q --detach "$GITHUB_SHA"
+          exit ${bad:-0}
       - name: Kiln and the public boards server together
         run: env -u WAYLAND_DISPLAY -u DISPLAY tools/boards_server_test.sh
 
