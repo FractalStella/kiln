@@ -30,6 +30,7 @@ impl Paint {
                 cur: None,
                 open: vec![],
                 fresh: Default::default(),
+                own: Default::default(),
                 closed: vec![],
                 looked: Default::default(),
                 closed_tabs: vec![],

@@ -108,6 +108,8 @@ pub struct Shared {
     pub(crate) seen_to: u32,
     /// Numbers of deleted textures that a module still keeps something of (Paint's trash).
     pub(crate) put_by: std::collections::BTreeSet<u32>,
+    /// The textures of the file opened last, for a tab that keeps to its own file's (`Tab::own_textures`).
+    pub(crate) opened: Vec<u32>,
     pub files: Vec<SharedFile>,
     /// Next free id in `files`; ids start at 1.
     pub next_file: u32,
@@ -856,6 +858,11 @@ pub trait Tab {
     /// steps return `Some(steps.revision())`. None lets the shell compare whole
     /// saves instead (correct, but slow for big documents).
     fn revision(&self) -> Option<u64> {
+        None
+    }
+    /// The shared textures that belong to this tab's file, when not all of them do: a file made only of such tabs
+    /// saves no others.
+    fn own_textures(&self) -> Option<&std::collections::BTreeSet<u32>> {
         None
     }
     /// The saved entries that hold only how the tab looks (which view is open, where the playhead is): they go into the

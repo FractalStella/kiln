@@ -1,6 +1,7 @@
 # Untested: only compiled, or only tested headless
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+- 2026-12-31 (QA-0298, Paint lists only its own file's canvases): compiled only, tests not run, not seen on screen. Try: open a .kpaint with Model or Library also open, and File > New then; only that file's canvases show. Library's Paint button and a double click on a texture open it in Paint. A .kpaint saved before this may already hold other files' canvases: delete them once.
 - 2026-12-31 (Paint: layer keys and batch rename, QA-0304 and QA-0301, branch claude/project-thread-5yqgys): compiled in CI only, tests not run, window not seen. Try: Ctrl+G with layers picked and with artboard nodes picked, Ctrl+Shift+G, F2 with one and several picked, the rename window on white, grey and black.
 - 2026-12-31 (QA-0293, Ctrl+V of a picture in Paint, branch claude/project-thread-v73ucu): compiled on CI only, its test not run, never tried with a real clipboard. Also not tried: close after only a picture paste or a cut, which should ask to save. Try on Windows and Linux (X11 and Wayland): lasso part of a picture, Ctrl+C, Ctrl+V; then Ctrl+V a screenshot, both with a canvas open and with none.
 - 2026-12-31 (Paint: airbrush ring and pressure, QA-0292, branch claude/project-thread-ydglem): never compiled or run in this session (CI runs the tests), never tried with a real pen. A brush already in use keeps its old settings until it is picked again or reset.

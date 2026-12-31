@@ -99,7 +99,7 @@ impl Paint {
         if cx.shared.put_by.len() != self.canvases.trash.len() || !self.canvases.trash.keys().all(|id| cx.shared.put_by.contains(id)) {
             cx.shared.put_by = self.canvases.trash.keys().copied().collect();
         }
-        let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
+        let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).filter(|id| self.canvases.own.contains(id)).collect();
         let mut lost = vec![];
         for (id, d) in &self.canvases.docs {
             if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev.get()) && d.push_at.get().is_none() {
@@ -129,7 +129,13 @@ impl Paint {
         if self.canvases.cur.is_none_or(|c| !ids.contains(&c)) {
             // The checker of a new model or level is no canvas anyone made: Paint starts empty instead of on it.
             // One with a tab first, so that a deleted canvas does not open one that was put away.
-            let mut there = cx.shared.textures.iter().filter(|t| !crate::gfx::scene3d::is_starter_texture(t)).map(|t| t.id).peekable();
+            let mut there = cx
+                .shared
+                .textures
+                .iter()
+                .filter(|t| ids.contains(&t.id) && !crate::gfx::scene3d::is_starter_texture(t))
+                .map(|t| t.id)
+                .peekable();
             let first = there.peek().copied();
             self.canvases.cur = there.find(|id| self.canvases.open.contains(id)).or(first);
             self.reset_view_state();
@@ -219,6 +225,7 @@ impl Paint {
         self.canvases.refs.clear();
         self.canvases.open.clear();
         self.canvases.fresh.clear();
+        self.canvases.own.clear();
         self.canvases.closed.clear();
         self.canvases.looked.borrow_mut().clear();
         self.canvases.closed_tabs.clear();
@@ -313,6 +320,8 @@ impl Paint {
         self.view.fit_pending = true;
     }
     pub(super) fn select_tex(&mut self, id: u32) {
+        // Also how a picture another module sends here ("Paint on it") becomes a canvas of this file.
+        self.canvases.own.insert(id);
         if self.canvases.cur != Some(id) {
             self.line_from = None;
             self.rules.sym_arm = false;
@@ -341,6 +350,7 @@ impl Paint {
     }
     pub(super) fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 {
         let id = cx.shared.add_texture(name, w as u32, h as u32, px);
+        self.canvases.own.insert(id);
         self.select_tex(id);
         id
     }
