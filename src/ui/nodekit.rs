@@ -17,6 +17,39 @@ pub struct NodeGroup {
     /// before there were colours: their place in the list picks one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colour: Option<u8>,
+    /// Where a group made empty stands while nothing is in it: left, top, width and height in the graph's units. Such a
+    /// group is kept until it is deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<[i32; 4]>,
+}
+
+impl NodeGroup {
+    /// Whether it stays in the list: an empty one only if it was made so.
+    pub fn stays(&self) -> bool {
+        !self.members.is_empty() || self.home.is_some()
+    }
+
+    /// Whether dragging `held` moves the group itself rather than taking things out of it: all of it is held, and it was
+    /// taken by its title or holds several.
+    pub fn moves_whole(&self, held: &BTreeSet<u32>, by_title: bool) -> bool {
+        !self.members.is_empty() && self.members.iter().all(|m| held.contains(m)) && (by_title || self.members.len() > 1)
+    }
+}
+
+/// What a frame asks `rect_of` for in place of members when it has none: the group's `home`.
+pub const HOME: u32 = u32::MAX;
+
+fn next_group(groups: &[NodeGroup], members: Vec<u32>, home: Option<[i32; 4]>) -> NodeGroup {
+    let colours = crate::theme::GROUPS.len() as u8;
+    let used = |c: u8| groups.iter().enumerate().any(|(i, g)| g.colour.unwrap_or(i as u8 % colours) == c);
+    let colour = Some((0..colours).find(|c| !used(*c)).unwrap_or(groups.len() as u8 % colours));
+    NodeGroup { name: format!("Group {}", groups.len() + 1), members, collapsed: false, colour, home }
+}
+
+/// A group with nothing in it yet, standing at `home`; its place in the list.
+pub fn add_empty(groups: &mut Vec<NodeGroup>, home: [i32; 4]) -> usize {
+    groups.push(next_group(groups, vec![], Some(home)));
+    groups.len() - 1
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -49,7 +82,8 @@ impl Layout {
 /// the other. Of two with the same members the later one is inside. Whether `inner` is inside `outer`.
 pub fn inside(groups: &[NodeGroup], inner: usize, outer: usize) -> bool {
     let (a, b) = (&groups[inner].members, &groups[outer].members);
-    inner != outer && a.iter().all(|m| b.contains(m)) && (a.len() < b.len() || inner > outer)
+    // An empty group lies in none: as a set it would lie in all of them.
+    inner != outer && !a.is_empty() && a.iter().all(|m| b.contains(m)) && (a.len() < b.len() || inner > outer)
 }
 
 /// How many levels of groups lie in the group at `k`.
@@ -80,12 +114,8 @@ pub fn group(groups: &mut Vec<NodeGroup>, members: &BTreeSet<u32>) -> Option<usi
             g.members.retain(|m| !members.contains(m));
         }
     }
-    groups.retain(|g| !g.members.is_empty());
-    let colours = crate::theme::GROUPS.len() as u8;
-    let used = |c: u8| groups.iter().enumerate().any(|(i, g)| g.colour.unwrap_or(i as u8 % colours) == c);
-    let colour = Some((0..colours).find(|c| !used(*c)).unwrap_or(groups.len() as u8 % colours));
-    let name = format!("Group {}", groups.len() + 1);
-    groups.push(NodeGroup { name, members: members.iter().copied().collect(), collapsed: false, colour });
+    groups.retain(NodeGroup::stays);
+    groups.push(next_group(groups, members.iter().copied().collect(), None));
     Some(groups.len() - 1)
 }
 
@@ -94,15 +124,15 @@ pub fn forget_member(groups: &mut Vec<NodeGroup>, id: u32) {
     for g in groups.iter_mut() {
         g.members.retain(|m| *m != id);
     }
-    groups.retain(|g| !g.members.is_empty());
+    groups.retain(NodeGroup::stays);
 }
 
 /// Puts `moved` in the group at `target` and those round it, and takes it out of the others, as dragging it there does;
-/// true when something changed. A group whose members were all dragged moved as one: it keeps them.
-pub fn drop_into(groups: &mut Vec<NodeGroup>, moved: &BTreeSet<u32>, target: Option<usize>) -> bool {
+/// true when something changed. A group that moved whole (`NodeGroup::moves_whole`) keeps its members.
+pub fn drop_into(groups: &mut Vec<NodeGroup>, moved: &BTreeSet<u32>, target: Option<usize>, by_title: bool) -> bool {
     let before = groups.clone();
     for (k, g) in groups.iter_mut().enumerate() {
-        if before[k].members.iter().all(|m| moved.contains(m)) {
+        if before[k].moves_whole(moved, by_title) {
             continue;
         }
         if target.is_some_and(|t| t == k || inside(&before, t, k)) {
@@ -111,7 +141,7 @@ pub fn drop_into(groups: &mut Vec<NodeGroup>, moved: &BTreeSet<u32>, target: Opt
             g.members.retain(|m| !moved.contains(m));
         }
     }
-    groups.retain(|g| !g.members.is_empty());
+    groups.retain(NodeGroup::stays);
     *groups != before
 }
 
@@ -132,7 +162,7 @@ enum Hold {
 pub struct Picks {
     pub set: BTreeSet<u32>,
     hold: Hold,
-    renaming: Option<(Vec<u32>, String)>,
+    renaming: Option<(Vec<u32>, String, Option<u8>)>,
 }
 
 impl Picks {
@@ -158,7 +188,8 @@ impl Picks {
     }
     /// Opens the name of a group for writing.
     pub fn rename(&mut self, group: usize, groups: &[NodeGroup]) {
-        self.renaming = Some((groups[group].members.clone(), groups[group].name.clone()));
+        let g = &groups[group];
+        self.renaming = Some((g.members.clone(), g.name.clone(), g.colour));
     }
     /// A group's name is being written, so Esc is its own.
     pub fn renaming(&self) -> bool {
@@ -349,7 +380,8 @@ pub fn frame_rect(groups: &[NodeGroup], k: usize, scale: f32, rect_of: &dyn Fn(&
         return None;
     }
     let mut r = Rect::NOTHING;
-    for m in &g.members {
+    let home: &[u32] = if g.members.is_empty() && g.home.is_some() { &[HOME] } else { &[] };
+    for m in g.members.iter().chain(home) {
         if let Some(x) = rect_of(g, *m) {
             r = r.union(x);
         }
@@ -447,6 +479,8 @@ pub struct Frames {
     /// A group was renamed or taken apart.
     pub changed: bool,
     pub over: bool,
+    /// The group `moves` is of, which an empty one can't be told by.
+    pub moved: Option<usize>,
 }
 
 /// The titles of the groups: drag to move, double-click to rename, right-click for more.
@@ -464,21 +498,22 @@ pub fn group_frames(
     let mut drop_group = None;
     // A name whose field is no longer shown (scrolled away, group changed) is let go.
     let shown = |k: usize| frame_title(groups, k, scale, rect_of).is_some_and(|t| t.intersects(area));
-    if picks.renaming.as_ref().is_some_and(|r| !(0..groups.len()).any(|k| groups[k].members == r.0 && shown(k))) {
+    if picks.renaming.as_ref().is_some_and(|r| !(0..groups.len()).any(|k| groups[k].members == r.0 && groups[k].colour == r.2 && shown(k)))
+    {
         picks.renaming = None;
     }
     // Those round others first, so the title of one inside takes the pointer.
     let mut order: Vec<usize> = (0..groups.len()).collect();
     order.sort_by_key(|&k| std::cmp::Reverse(height(groups, k)));
     // Of two groups with the same members, one name is written at a time.
-    let writes = picks.renaming.as_ref().and_then(|r| groups.iter().position(|g| g.members == r.0));
+    let writes = picks.renaming.as_ref().and_then(|r| groups.iter().position(|g| g.members == r.0 && g.colour == r.2));
     for k in order {
         let Some(t) = frame_title(groups, k, scale, rect_of) else { continue };
         let s = t.intersect(area);
         if !s.is_positive() {
             continue;
         }
-        if let Some((_, name)) = picks.renaming.as_mut().filter(|_| writes == Some(k)) {
+        if let Some((_, name, _)) = picks.renaming.as_mut().filter(|_| writes == Some(k)) {
             let edit =
                 ui.put(s.shrink2(vec2(6.0, 3.0)), crate::theme::kit::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
             // Asked before the focus is: a field given it back never says that it lost it.
@@ -504,6 +539,7 @@ pub fn group_frames(
         }
         if r.dragged() {
             out.moves = Some((groups[k].members.clone(), r.drag_delta()));
+            out.moved = Some(k);
         }
         if r.double_clicked() {
             picks.rename(k, groups);
@@ -527,7 +563,11 @@ pub fn group_frames(
                 out.changed = true;
                 ui.close();
             }
-            if crate::ui::menu::item(ui, "ungroup", "Ungroup").on_hover_text("What is in it stays; only the group goes").clicked() {
+            let (words, tip) = match groups[k].members.is_empty() {
+                true => ("Delete group", "The empty group goes"),
+                false => ("Ungroup", "What is in it stays; only the group goes"),
+            };
+            if crate::ui::menu::item(ui, "ungroup", words).on_hover_text(tip).clicked() {
                 drop_group = Some(k);
                 ui.close();
             }

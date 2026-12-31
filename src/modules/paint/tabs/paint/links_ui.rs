@@ -171,11 +171,16 @@ impl Joined {
         }
     }
     /// Another project opens.
-    /// Makes the drop of `canvases` into the group at `target` part of where the undo step began, not of the step.
-    pub(super) fn keep_canvases(&mut self, canvases: &std::collections::BTreeSet<u32>, target: Option<usize>) {
-        if let Some(before) = &mut self.before {
-            nodekit::drop_into(&mut before.groups, canvases, target);
+    /// Makes which group each of `canvases` is in part of where the undo step began, not of the step.
+    pub(super) fn keep_canvases(&mut self, canvases: &std::collections::BTreeSet<u32>) {
+        let Some(before) = &mut self.before else { return };
+        for g in &mut before.groups {
+            g.members.retain(|m| !canvases.contains(m));
+            if let Some(now) = self.links.groups.iter().find(|n| n.name == g.name && n.colour == g.colour) {
+                g.members.extend(now.members.iter().filter(|m| canvases.contains(m)));
+            }
         }
+        before.groups.retain(nodekit::NodeGroup::stays);
     }
 
     pub(super) fn load(&mut self, links: Links) {
@@ -579,6 +584,7 @@ impl Paint {
         let links = &self.joined.links;
         let mut picked: Option<Want> = None;
         let mut node = None;
+        let mut group = false;
         let shown = menu::at_point(
             ctx,
             egui::Id::unique("paint_board_add"),
@@ -596,6 +602,8 @@ impl Paint {
             },
             |ui| {
                 let Some(held @ Held { end: from, way, .. }) = held else {
+                    group = menu::item(ui, "group", "New group").clicked();
+                    ui.separator();
                     node = super::node_menu::rows(ui, None);
                     return;
                 };
@@ -653,7 +661,10 @@ impl Paint {
                 (None, None) => {}
             }
         }
-        if picked.is_some() || node.is_some() || outside {
+        if group && let Some(p) = place {
+            self.new_empty_group([p.x as i32, p.y as i32]);
+        }
+        if picked.is_some() || node.is_some() || group || outside {
             self.joined.drop = None;
         }
         self.joined.wanted.extend(picked);
