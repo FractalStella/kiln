@@ -12,7 +12,7 @@ use kiln_project::project::{Error, NEW, Project};
 use kiln_saving::Asked;
 use kiln_saving::choose::Choose;
 use kiln_system::background::{self, Job};
-use kiln_window::{Level, Request, Requests};
+use kiln_window::{Kind, Level, Request, Requests};
 use std::path::{Path, PathBuf};
 
 /// Why nothing in the window can be used while the project is made.
@@ -20,6 +20,8 @@ const BUSY: &str = "The project is being made";
 
 /// The open window.
 pub(crate) struct NewProject {
+    /// The module that the user wanted to work in. It opens in the new project.
+    first: Option<&'static Kind>,
     name: String,
     /// Where the project's own folder goes. None when this computer has no usual place.
     parent: Option<PathBuf>,
@@ -37,10 +39,17 @@ struct Made {
 }
 
 impl Home {
-    /// Opens the window.
-    pub(crate) fn ask_new_project(&mut self) {
+    /// The user wants to work in a module and has no project: offers to make one, and opens the module in it.
+    pub fn new_project_for(&mut self, kind: &'static Kind) {
+        if self.why_busy().is_empty() {
+            self.ask_new_project(Some(kind));
+        }
+    }
+
+    /// Opens the window. `first`: the module to open in the new project.
+    pub(crate) fn ask_new_project(&mut self, first: Option<&'static Kind>) {
         let parent = self.place_for_new();
-        self.new_project = Some(NewProject { name: String::new(), parent, choosing: None, making: None, trouble: String::new() });
+        self.new_project = Some(NewProject { first, name: String::new(), parent, choosing: None, making: None, trouble: String::new() });
     }
 
     /// The folder for new projects. None when this computer has no usual place.
@@ -59,7 +68,11 @@ impl Home {
         let answer = dialog.show(ctx, |ui, buttons| {
             let is_busy = new.making.is_some();
             // In the place of that line, so that nothing moves.
-            let line = if is_busy { "Making the project…" } else { "One folder for a game and all its files." };
+            let line = match new.first {
+                _ if is_busy => "Making the project…".into(),
+                Some(kind) => format!("{} works in a project: one folder for a game and all its files.", kind.name),
+                None => "One folder for a game and all its files.".into(),
+            };
             ui.label(RichText::new(line).color(TEXT_SECONDARY));
             ui.add_space(gap::S);
             tip::group_on_if(ui, !is_busy, BUSY, |ui| new.rows(ui));
@@ -84,6 +97,7 @@ impl Home {
         let Some(new) = &mut self.new_project else { return };
         match background::take(&mut new.making) {
             Some(Some(Ok(Made { project, no_git }))) => {
+                let first = new.first;
                 self.new_project = None;
                 if let Some((words, why)) = no_git {
                     kiln.say_more(Level::Warning, words, why);
@@ -91,6 +105,9 @@ impl Home {
                 // Now, and not only when it opens: the user can still stay where they are, to save something first.
                 self.change_projects(kiln, |list| list.add(&project));
                 kiln.ask(Request::Project(Some(project.folder)));
+                if let Some(kind) = first {
+                    kiln.ask(Request::Show(kind.id));
+                }
             }
             Some(Some(Err(why))) => new.trouble = why,
             Some(None) => new.trouble = "The project could not be made".into(),

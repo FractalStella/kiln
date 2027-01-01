@@ -21,10 +21,11 @@ kiln_settings = { path = "../settings" }
 kiln_undo = { path = "../undo" }
 kiln_window = { path = "../window" }
 kiln_work = { path = "../work" }
+semver = "1"
+serde_json = "1"
 
 [dev-dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
 egui_kittest = "0.38.1"
 kiln_home = { path = "../home" }
-semver = "1"
 tempfile = "3"

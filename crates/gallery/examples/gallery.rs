@@ -37,12 +37,13 @@ fn main() -> eframe::Result {
         if word == "kiln" {
             let folder = folder.join("kiln");
             let home = Rc::new(RefCell::new(Home::open(Folders::inside(&folder), semver::Version::new(1, 0, 0)).0));
-            let (same, third) = (home.clone(), home.clone());
+            let (same, third, fourth) = (home.clone(), home.clone(), home.clone());
             let draw: DrawHome = Box::new(move |ui, kinds, kiln| home.borrow_mut().show(ui, kinds, |_| {}, kiln));
             let pretended = Pretended {
                 home: Some(draw),
                 go_on: Some(Box::new(move |ctx, kiln| same.borrow_mut().go_on(ctx, kiln))),
                 set_up: Some(Box::new(move |project| third.borrow_mut().set_up(project))),
+                make_project: Some(Box::new(move |kind| fourth.borrow_mut().new_project_for(kind))),
                 ..Pretended::default()
             };
             return Ok(Box::new(App::Kiln(Box::new(start_kiln(&cc.egui_ctx, &folder, pretended)))));

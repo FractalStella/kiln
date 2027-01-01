@@ -281,7 +281,7 @@ impl KilnWindow {
         self.keys(&ctx, None);
         let of = match self.page {
             Page::Home => None,
-            Page::Canvas => self.views[0].module,
+            Page::Canvas => self.views[0].module.or(Some(BOARD_ID)),
             Page::Screen(id) => Some(id),
         };
         self.wallpaper(ui, of);

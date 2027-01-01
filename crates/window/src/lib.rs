@@ -32,6 +32,7 @@ mod views;
 mod window;
 pub mod zoom;
 
+pub use find::board;
 pub use hands::{Document, State};
 pub use messages::Level;
 pub use module::{Asks, Files, Kind, Loaded, Look, Module, Now, Picture, Request, Requests, Screen, ScreenKind};

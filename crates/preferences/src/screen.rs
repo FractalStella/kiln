@@ -7,7 +7,7 @@ use kiln_controls::{DropDown, Field, choice};
 use kiln_look::colours::{DOCK, GROUP_2, SEPARATOR, TEXT, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap, text};
 use kiln_look::{Icon, see_through};
-use kiln_window::{Kind, Module, Now, Requests};
+use kiln_window::{Now, Requests, Screen, ScreenKind};
 
 /// The widest a page grows; on a wider screen it stands in the middle.
 const PAGE: f32 = 760.0;
@@ -16,18 +16,15 @@ const LIST: f32 = 240.0;
 /// Narrower than this, the list is a drop-down above the page.
 const LIST_FROM: f32 = 640.0;
 
-/// The settings, for the program's list of modules.
-pub static SETTINGS: Kind = Kind {
+/// The settings, for the program's list of screens.
+pub static SETTINGS: ScreenKind = ScreenKind {
     id: "settings",
     name: "Settings",
     icon: Icon::Gear,
     colour: GROUP_2,
     about: "How Kiln looks, its keys, what it keeps on this computer, and what it is made with.",
-    files: None,
-    is_plain: false,
-    has_example: false,
     actions: &[&PAGES],
-    make: |_| Box::new(Screen::default()),
+    make: |_| Box::new(SettingsScreen::default()),
 };
 
 /// An action for each page, so that the search of Kiln finds them.
@@ -51,7 +48,7 @@ static PAGES: ActionList = ActionList {
 };
 
 #[derive(Default)]
-struct Screen {
+struct SettingsScreen {
     page: Page,
     typed: String,
     look: look::Look,
@@ -62,7 +59,7 @@ struct Screen {
     about: about::Shown,
 }
 
-impl Screen {
+impl SettingsScreen {
     /// Shows a page. What was open or asked on it before is forgotten.
     fn go(&mut self, page: Page) {
         if self.page != page {
@@ -132,7 +129,7 @@ fn column<R>(ui: &mut Ui, span: Rangef, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.scope_builder(UiBuilder::new().max_rect(rect), add).inner
 }
 
-impl Module for Screen {
+impl Screen for SettingsScreen {
     fn show(&mut self, ui: &mut Ui, kiln: &mut Requests) {
         let preferences = Preferences::of(ui.ctx());
         if let Some(of) = preferences.asked_keys() {

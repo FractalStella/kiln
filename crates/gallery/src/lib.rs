@@ -18,9 +18,6 @@ mod press;
 /// Pretended modules, which the tests of the window use too.
 #[path = "../../window/tests/common/pretend.rs"]
 pub mod pretend;
-/// The pretended project of the big canvas, which its tests use too.
-#[path = "../../work/tests/module/project.rs"]
-pub mod pretend_project;
 mod set;
 pub mod work;
 

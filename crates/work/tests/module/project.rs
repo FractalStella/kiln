@@ -16,6 +16,7 @@ use kiln_undo::{Document, Limit, Steps, Undo};
 use kiln_work::board::{BoardView, Face, Sheet};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const PICTURE: Form = Form { key: "picture", name: "picture", colour: 6, sets: None };
 pub const SHAPE: Form = Form { key: "shape", name: "shape", colour: 4, sets: None };
@@ -23,7 +24,7 @@ pub const SHAPE: Form = Form { key: "shape", name: "shape", colour: 4, sets: Non
 pub const SIZE: Vec2 = vec2(320.0, 200.0);
 /// How wide a line in a picture is, and how high the picture on a node.
 const LINE: f32 = 6.0;
-const SHOWN: f32 = 100.0;
+pub const SHOWN: f32 = 100.0;
 
 /// A line in a picture.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +69,7 @@ fn each(asked: &kiln_nodes::kind::Asked, change: impl Fn(&mut Line)) -> Vec<Opti
     vec![Some(Arc::new(Lines(all)))]
 }
 
-const OF_PICTURES: &[Kind] = &[
+pub const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "fade",
         name: "Fade",
@@ -128,7 +129,7 @@ const fn offer(kind: &'static str, what: &'static str, also: &'static str) -> Of
     Offer { kind, set: None, what, also }
 }
 
-const MENU: &[MenuGroup] = &[
+pub const MENU: &[MenuGroup] = &[
     MenuGroup { name: "Filters", colour: 6, offers: &[offer("fade", "Less strong", "opacity"), offer("recolour", "One colour", "tint")] },
     MenuGroup { name: "Pictures", colour: 3, offers: &[offer("flip", "Turned over", "mirror"), offer("stack", "On each other", "merge")] },
 ];
@@ -140,6 +141,55 @@ pub struct Paper {
     pub form: Form,
     pub layers: Vec<(Id, From)>,
     version: u64,
+}
+
+impl Paper {
+    pub fn new(form: Form, drawn: Drawn) -> Paper {
+        let mut new = Paper { drawn, form, layers: vec![], version: 0 };
+        new.changed();
+        new
+    }
+    /// What it shows is another thing now. No two papers have the same version, also when one takes the place of the other.
+    pub fn changed(&mut self) {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        self.version = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    }
+    /// Lets the tool draw lines in it.
+    pub fn scribble(&mut self, ui: &Ui, sheet: &Sheet) {
+        let Some(at) = sheet.tool.as_ref().and_then(|tool| tool.interact_pointer_pos()) else { return };
+        let at = sheet.view.to_picture(at).clamp(Pos2::ZERO, SIZE.to_pos2());
+        if ui.input(|i| i.pointer.primary_pressed()) {
+            let ink = GROUPS[self.drawn.0.len() % GROUPS.len()];
+            self.drawn.0.push(Line { points: vec![at, at + Vec2::splat(0.1)], ink });
+            self.changed();
+        } else if ui.input(|i| i.pointer.primary_down())
+            && let Some(line) = self.drawn.0.last_mut().filter(|line| line.points.last() != Some(&at))
+        {
+            line.points.push(at);
+            self.changed();
+        }
+    }
+    /// Draws it with what comes in through its wires.
+    pub fn show(&self, ui: &Ui, at: Rect, follow: Option<&Follow>) {
+        let ground = if self.form == PICTURE { PAPER } else { PAPER_TEXT };
+        ui.painter().rect_filled(at, 0.0, ground);
+        for (_, from) in &self.layers {
+            if let Some(below) = follow.and_then(|follow| follow.passed(from)).and_then(|passed| is::<Lines>(&*passed.thing)) {
+                paint(ui.painter(), &below.0, at);
+            }
+        }
+        paint(ui.painter(), &self.drawn.0, at);
+    }
+}
+
+/// Draws what a node gives, above its settings.
+pub fn show_node(ui: &Ui, node: Place, at: Rect, follow: Option<&Follow>) {
+    let at = Rect::from_center_size(at.center(), SIZE * (at.size() / SIZE).min_elem());
+    ui.painter().rect(at, 0.0, PAPER, Stroke::new(1.0, SEPARATOR), StrokeKind::Inside);
+    let from = From { place: node, dot: Dot::new("picture") };
+    if let Some(lines) = follow.and_then(|follow| follow.passed(&from)).and_then(|passed| is::<Lines>(&*passed.thing)) {
+        paint(ui.painter(), &lines.0, at);
+    }
 }
 
 impl Content for Paper {
@@ -162,22 +212,22 @@ impl Content for Paper {
     fn take(&mut self, _: &Dot, from: &From, _: &Form) -> Dot {
         let id = Id::random();
         self.layers.push((id, from.clone()));
-        self.version += 1;
+        self.changed();
         Dot::of("layer", id)
     }
     fn follow(&mut self, into: &Dot, from: &From) {
         self.layers.iter_mut().filter(|(id, _)| Some(*id) == into.of).for_each(|(_, own)| *own = from.clone());
-        self.version += 1;
+        self.changed();
     }
     fn lose(&mut self, into: &Dot) -> Option<Lost> {
         let at = self.layers.iter().position(|(id, _)| Some(*id) == into.of)?;
-        self.version += 1;
+        self.changed();
         Some(Lost { held: Box::new((at, self.layers.remove(at))), bytes: 100 })
     }
     fn give_back(&mut self, lost: Lost) {
         if let Ok(held) = lost.held.downcast::<(usize, (Id, From))>() {
             self.layers.insert(held.0.min(self.layers.len()), held.1);
-            self.version += 1;
+            self.changed();
         }
     }
     fn shows(&self, _: &Dot, received: &[(Dot, Arc<dyn Thing>)]) -> Option<Arc<dyn Thing>> {
@@ -231,40 +281,16 @@ impl Face for Hands<'_> {
     fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet) {
         self.asked.push(canvas);
         let Some(paper) = self.papers.get_mut(&canvas) else { return };
-        if let Some(at) = sheet.tool.as_ref().filter(|_| paper.form == PICTURE).and_then(|tool| tool.interact_pointer_pos()) {
-            let at = sheet.view.to_picture(at).clamp(Pos2::ZERO, SIZE.to_pos2());
-            if ui.input(|i| i.pointer.primary_pressed()) {
-                let ink = GROUPS[paper.drawn.0.len() % GROUPS.len()];
-                paper.drawn.0.push(Line { points: vec![at, at + Vec2::splat(0.1)], ink });
-                paper.version += 1;
-            } else if ui.input(|i| i.pointer.primary_down())
-                && let Some(line) = paper.drawn.0.last_mut().filter(|line| line.points.last() != Some(&at))
-            {
-                line.points.push(at);
-                paper.version += 1;
-            }
+        if paper.form == PICTURE {
+            paper.scribble(ui, sheet);
         }
-        let ground = if paper.form == PICTURE { PAPER } else { PAPER_TEXT };
-        ui.painter().rect_filled(sheet.at, 0.0, ground);
-        for (_, from) in &paper.layers {
-            let passed = self.follow.and_then(|follow| follow.passed(from));
-            if let Some(below) = passed.and_then(|passed| is::<Lines>(&*passed.thing)) {
-                paint(ui.painter(), &below.0, sheet.at);
-            }
-        }
-        paint(ui.painter(), &paper.drawn.0, sheet.at);
+        paper.show(ui, sheet.at, self.follow);
     }
     fn height(&self, _: Place) -> f32 {
         SHOWN
     }
     fn show(&mut self, ui: &mut Ui, node: Place, at: Rect) {
-        let at = Rect::from_center_size(at.center(), SIZE * (at.size() / SIZE).min_elem());
-        ui.painter().rect(at, 0.0, PAPER, Stroke::new(1.0, SEPARATOR), StrokeKind::Inside);
-        let from = From { place: node, dot: Dot::new("picture") };
-        let passed = self.follow.and_then(|follow| follow.passed(&from));
-        if let Some(lines) = passed.and_then(|passed| is::<Lines>(&*passed.thing)) {
-            paint(ui.painter(), &lines.0, at);
-        }
+        show_node(ui, node, at, self.follow);
     }
 }
 
@@ -365,7 +391,7 @@ impl Project {
     fn add(&mut self, document: Id, form: Form, name: &str, at: [i32; 2], drawn: Vec<Vec<Pos2>>) -> Place {
         let place = Place::canvas(document, Id::random());
         let lines = drawn.into_iter().enumerate().map(|(n, points)| Line { points, ink: GROUPS[(n + 5) % GROUPS.len()] });
-        self.papers.insert(place, Paper { drawn: Drawn(lines.collect()), form, layers: vec![], version: 1 });
+        self.papers.insert(place, Paper::new(form, Drawn(lines.collect())));
         drop(self.change(|whole| whole.add_canvas(place, Canvas { name: name.into(), at, ..Canvas::default() })));
         place
     }
@@ -420,7 +446,7 @@ impl Project {
             && let (Some(undo), Some(paper)) = (self.drawings.get_mut(&open), self.papers.get_mut(&open))
         {
             undo.go_to(&mut paper.drawn, done);
-            paper.version += 1;
+            paper.changed();
             return;
         }
         let mut hands = Hands { papers: &mut self.papers, follow: None, asked: vec![] };

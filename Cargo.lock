@@ -2187,6 +2187,7 @@ dependencies = [
  "kiln_gallery",
  "kiln_home",
  "kiln_look",
+ "kiln_nodes",
  "kiln_pictures",
  "kiln_preferences",
  "kiln_project",
@@ -2350,6 +2351,7 @@ dependencies = [
  "kiln_window",
  "kiln_work",
  "semver",
+ "serde_json",
  "tempfile",
 ]
 

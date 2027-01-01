@@ -1,6 +1,6 @@
 //! The page of the big canvas: a pretended project with two modules, Pictures and Shapes. Canvases of Pictures can be scribbled
 //! in. What is done on the board has one undo, and what is drawn in a canvas its own.
-use crate::pretend_project::Project;
+use crate::pretend::project::Project;
 use egui::{Key, Modifiers, Ui};
 use kiln_controls::Button;
 use kiln_look::Icon;

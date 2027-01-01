@@ -35,7 +35,7 @@ pub struct App {
 
 impl App {
     /// Starts everything that is in the window. `installed` is this Kiln on the disk, which new versions replace: it is told
-    /// when the window is open, the sign that an update worked. A beta has modules that a finished Kiln does not have.
+    /// when the window is open, the sign that an update worked. A beta has a screen that a finished Kiln does not have.
     pub fn new(ctx: &Context, folders: Folders, arguments: &Arguments, is_beta: bool, installed: Option<Installed>) -> App {
         kiln_look::apply(ctx);
         let (program, trouble) = Kiln::new(ctx, &folders, is_beta, installed.clone());
@@ -48,8 +48,9 @@ impl App {
             window.do_it(Request::Open(std::path::absolute(file).unwrap_or_else(|_| file.clone())), ctx);
         }
         if let Some(module) = &arguments.module {
-            match crate::modules::all(is_beta).iter().find(|kind| kind.id == module) {
-                Some(kind) => window.do_it(Request::Show(kind.id), ctx),
+            let screens = crate::modules::screens(is_beta).iter().map(|screen| screen.id);
+            match crate::modules::all().iter().map(|kind| kind.id).chain(screens).find(|id| id == module) {
+                Some(id) => window.do_it(Request::Show(id), ctx),
                 None => window.say(Level::Warning, format!("There is no module {module}")),
             }
         }

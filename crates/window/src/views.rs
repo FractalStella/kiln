@@ -2,7 +2,7 @@
 //! show the same canvas. What they looked at is kept in the project, on this computer.
 use crate::module::{Kind, Request};
 use crate::open::OpenProject;
-use crate::window::{KilnWindow, LEAST};
+use crate::window::{BOARD_ID, KilnWindow, LEAST};
 use egui::{Context, Id as WidgetId, Pos2, Rect, Ui, UiBuilder, ViewportBuilder, ViewportCommand, ViewportId, pos2};
 use kiln_base::files::save_json;
 use kiln_controls::message::Card;
@@ -243,7 +243,7 @@ impl KilnWindow {
                 .with_min_inner_size(LEAST);
             ctx.show_viewport_immediate(viewport(id), builder, |ui, _| {
                 let (ctx, place) = (ui.ctx().clone(), Some(id));
-                self.wallpaper(ui, self.views[self.at(place)].module);
+                self.wallpaper(ui, self.views[self.at(place)].module.or(Some(BOARD_ID)));
                 self.dropped(&ctx, place);
                 self.keys(&ctx, place);
                 let (bar, below) = ui.max_rect().split_top_bottom_at_y(ui.max_rect().top() + TOP_BAR);

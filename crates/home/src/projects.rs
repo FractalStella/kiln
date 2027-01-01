@@ -30,7 +30,7 @@ impl Home {
         let why_busy = self.why_busy();
         let new = Button::new("New project…").with_icon(Icon::Plus).width(width).tip("Makes one folder for a game and all its files");
         if new.on_if(why_busy.is_empty()).why_off(why_busy).show(ui).clicked() {
-            self.ask_new_project();
+            self.ask_new_project(None);
         }
         ui.add_space(gap::S);
         let (name, about) = if self.is_cloning() {
@@ -60,7 +60,7 @@ impl Home {
         if none.clicked() && kiln.project.is_some() {
             kiln.ask(Request::Project(None));
         }
-        tip::titled(none, "No project", "For quick work. New files do not belong to a project");
+        tip::titled(none, "No project", "Closes the open project");
         if self.has_no_list {
             message::note(ui, DANGER, "The list of projects could not be read");
             if Button::new("Try again").with_icon(Icon::Refresh).show(ui).clicked() {
@@ -92,8 +92,10 @@ impl Home {
         });
         let row = row.row;
         states::focus_ring(ui, &row);
-        if row.clicked() && !seen.is_open {
-            if seen.is_there {
+        if row.clicked() {
+            if seen.is_open {
+                kiln.ask(Request::Canvas);
+            } else if seen.is_there {
                 kiln.ask(Request::Project(Some(known.folder.clone())));
             } else {
                 kiln.say(Level::Warning, format!("The folder of {} is not there now", known.name));

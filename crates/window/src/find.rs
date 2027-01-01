@@ -17,6 +17,12 @@ const MODULES: Group = Group { kind: "module", project: None };
 /// What the user calls the big canvas.
 const BOARD_NAME: &str = "Big canvas";
 
+/// The big canvas in the help, the keys and the wallpapers, where it stands beside the modules.
+pub fn board() -> Chapter {
+    let about = "All modules of the project on one canvas. Each has a group there, and wires join what is in them.";
+    Chapter { id: BOARD_ID, title: BOARD_NAME, about, lists: BOARD.to_vec(), topics: vec![] }
+}
+
 impl KilnWindow {
     /// Everything the search finds now, and what picking it does.
     fn entries(&self, ctx: &Context) -> Vec<(Entry, Request)> {
@@ -137,8 +143,7 @@ impl KilnWindow {
     pub(crate) fn show_help(&mut self, ctx: &Context) {
         let Some(mut help) = self.help.take() else { return };
         let kiln = Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: self.program.topics(None) };
-        let about = "All modules of the project on one canvas. Each has a group there, and wires join what is in them.";
-        let board = Chapter { id: BOARD_ID, title: BOARD_NAME, about, lists: BOARD.to_vec(), topics: self.program.topics(Some(BOARD_ID)) };
+        let board = Chapter { topics: self.program.topics(Some(BOARD_ID)), ..board() };
         let screens = self.program.screens().iter().map(|screen| {
             let topics = self.program.topics(Some(screen.id));
             Chapter { id: screen.id, title: screen.name, about: screen.about, lists: screen.actions.to_vec(), topics }
