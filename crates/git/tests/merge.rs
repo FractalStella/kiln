@@ -322,7 +322,7 @@ impl kiln_git::repo::Files for Stuck<'_> {
         // A folder in its place cannot be written as a file.
         std::fs::remove_file(self.0.join(file)).unwrap();
         std::fs::create_dir(self.0.join(file)).unwrap();
-        Some(kiln_git::repo::Combined { bytes: b"x".into(), clashes: vec![] })
+        Some(kiln_git::repo::Combined { bytes: b"x".into(), ..Default::default() })
     }
 }
 

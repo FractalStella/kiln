@@ -23,11 +23,14 @@ pub struct Kind {
     /// What the module numbers in it.
     pub items: &'static [Items],
     /// How the module itself makes one of two versions: of the one that both began with, mine and theirs. It also says what
-    /// both changed, of which mine stays. None when one of them is damaged. Without it, each entry is merged as it is.
+    /// both changed, of which mine stays, and what else the user should know. None when one of them is damaged. Without it, each entry is merged as it is.
     pub merge: Option<Merge>,
 }
 
-pub type Merge = fn(&Entries, &Entries, &Entries) -> Option<(Entries, Vec<String>)>;
+pub type Merge = fn(&Entries, &Entries, &Entries) -> Option<(Entries, Vec<String>, Vec<String>)>;
+
+/// Gets the file, and what was settled in it.
+pub type Tell<'a> = &'a (dyn Fn(&str, &[String]) + Sync);
 
 /// A project, for git.
 pub struct Shared<'a> {
@@ -36,6 +39,8 @@ pub struct Shared<'a> {
     pub me: Option<&'a Person>,
     /// The documents of all modules.
     pub kinds: &'a [Kind],
+    /// Tells the user what was settled without asking when a file was put together.
+    pub tell: Option<Tell<'a>>,
 }
 
 impl Shared<'_> {
@@ -71,9 +76,9 @@ impl Shared<'_> {
     ) -> Option<Combined> {
         // The rest is what only one of them changed, which needs nobody who knows the file.
         if let Some(base) = base.filter(|base| *base != mine && *base != theirs && mine != theirs) {
-            let damaged = || Combined { bytes: mine.into(), clashes: vec!["One of the versions is damaged".into()] };
+            let damaged = || Combined { bytes: mine.into(), clashes: vec!["One of the versions is damaged".into()], told: vec![] };
             if file.rsplit('/').next() == Some(grid::FILE) {
-                let merged = grid::merge(base, mine, theirs).map(|(bytes, clashes)| Combined { bytes, clashes });
+                let merged = grid::merge(base, mine, theirs).map(|(bytes, clashes, told)| Combined { bytes, clashes, told });
                 return Some(merged.unwrap_or_else(damaged));
             }
             let kind = |bytes: &[u8]| identify(&bytes[..bytes.len().min(START)]).filter(|(form, _)| *form == Form::InProject);
@@ -85,7 +90,7 @@ impl Shared<'_> {
             }
         }
         let items = |name: &str| kinds.iter().find(|kind| kind.name == name).map(|kind| kind.items.to_vec()).unwrap_or_default();
-        merge(file, base, mine, theirs, items).map(|merged| Combined { bytes: merged.bytes, clashes: merged.clashes })
+        merge(file, base, mine, theirs, items).map(|merged| Combined { bytes: merged.bytes, clashes: merged.clashes, told: vec![] })
     }
 }
 
@@ -97,9 +102,9 @@ fn merge_whole(merge: Merge, project: &Project, versions: [&[u8]; 3]) -> Option<
     let read = |bytes| document::read(bytes, Some(project)).ok().filter(|opened| opened.missing.is_empty()).map(|opened| opened.document);
     let [base, mine, theirs] = versions.map(read);
     let (base, mine, theirs) = (base?, mine?, theirs?);
-    let (entries, clashes) = merge(&base.entries, &mine.entries, &theirs.entries)?;
+    let (entries, clashes, told) = merge(&base.entries, &mine.entries, &theirs.entries)?;
     let whole = Document { kind: mine.kind, kiln_version: mine.kiln_version.max(theirs.kiln_version), entries };
-    Some(Combined { bytes: document::write_in(project, &whole).ok()?.into_bytes(), clashes })
+    Some(Combined { bytes: document::write_in(project, &whole).ok()?.into_bytes(), clashes, told })
 }
 
 impl Files for Shared<'_> {
@@ -130,6 +135,12 @@ impl Files for Shared<'_> {
 
     fn keep(&self, file: &str, bytes: &[u8]) -> Result<()> {
         self.project.keep("project", &self.project.folder.join(file), bytes).map(|_| ()).map_err(failed)
+    }
+
+    fn tell(&self, file: &str, told: &[String]) {
+        if let Some(tell) = self.tell {
+            tell(file, told);
+        }
     }
 
     fn merge(&self, file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Combined> {

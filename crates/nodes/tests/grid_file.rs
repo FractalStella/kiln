@@ -81,9 +81,9 @@ fn two_people_on_the_big_canvas() {
     mine.documents.get_mut(&drawing).unwrap().at = [50, 60];
     theirs.comments.insert(Id::random(), Comment { text: "Theirs".into(), ..Comment::default() });
     let old = Version::new(1, 0, 0);
-    let (merged, clashes) =
+    let (merged, clashes, told) =
         grid::merge(&bytes(&base, old.clone()), &bytes(&mine, old.clone()), &bytes(&theirs, Version::new(1, 1, 0))).unwrap();
-    assert!(clashes.is_empty(), "{clashes:?}");
+    assert!(clashes.is_empty() && told.is_empty(), "{clashes:?} {told:?}");
     let file: Map<String, Value> = serde_json::from_slice(&merged).unwrap();
     assert_eq!((&file["kiln"], &file["kiln_version"]), (&json!("grid"), &json!("1.1.0")));
     let (_at, project, _) = project();
@@ -96,8 +96,18 @@ fn two_people_on_the_big_canvas() {
     // Both gave the group another name: mine stays, and it is told.
     mine.groups.get_mut(&group).unwrap().name = "Drawings".into();
     theirs.groups.get_mut(&group).unwrap().name = "Pictures".into();
-    let (merged, clashes) = grid::merge(&bytes(&base, old.clone()), &bytes(&mine, old.clone()), &bytes(&theirs, old.clone())).unwrap();
+    let (merged, clashes, told) =
+        grid::merge(&bytes(&base, old.clone()), &bytes(&mine, old.clone()), &bytes(&theirs, old.clone())).unwrap();
+    assert!(told.is_empty(), "{told:?}");
     assert_eq!(clashes, ["the name of Drawings on the big canvas"]);
     assert!(String::from_utf8(merged).unwrap().contains("Drawings"));
+    // What one deleted and the other changed stays, and that is told.
+    mine = base.clone();
+    mine.documents.remove(&drawing);
+    theirs = base.clone();
+    theirs.documents.get_mut(&drawing).unwrap().at = [1, 2];
+    let (_, clashes, told) = grid::merge(&bytes(&base, old.clone()), &bytes(&mine, old.clone()), &bytes(&theirs, old.clone())).unwrap();
+    assert!(clashes.is_empty() && told.len() == 1, "{clashes:?} {told:?}");
+
     assert!(grid::merge(&bytes(&base, old.clone()), b"<<<<<<< mine", &bytes(&theirs, old)).is_none());
 }

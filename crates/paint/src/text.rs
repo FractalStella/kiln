@@ -31,7 +31,23 @@ pub struct Read {
     pub kept: Vec<Wrong>,
 }
 
-/// Writes a drawing as its text and its pictures.
+/// The drawing without the fields that this Kiln does not know of a mask or of few colours that are gone: they went with them.
+pub fn tidy(drawing: &Drawing) -> Drawing {
+    let mut tidy = drawing.clone();
+    for (id, layers) in &mut tidy.canvases {
+        if let Some(canvas) = tidy.board.canvases.get_mut(id).filter(|_| layers.colours().is_none()) {
+            canvas.other.shift_remove("colours");
+        }
+        let is_loose = |layer: &&Layer| layer.mask.is_none() && layer.other.contains_key("mask");
+        let loose: Vec<Id> = layers.list().iter().filter(is_loose).map(|layer| layer.id).collect();
+        for layer in loose {
+            layers.get_mut(layer).and_then(|layer| layer.other.remove("mask"));
+        }
+    }
+    tidy
+}
+
+/// Writes a drawing as its text and its pictures. Give it one that is [`tidy`].
 pub fn write(drawing: &Drawing) -> (Map<String, Value>, Pictures) {
     // Every field is named, so that one that is new cannot be forgotten here.
     let Drawing { board, canvases, main, palette, other, files: _ } = drawing;

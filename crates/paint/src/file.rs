@@ -7,7 +7,7 @@
 //! ```
 //! Anything else in it belongs to a later step or a newer Kiln, and is saved again as it was.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Result;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,9 +16,11 @@ use image::ExtendedColorType;
 use kiln_documents::document::{self, Document, Missing};
 use kiln_documents::entries::Entries;
 use kiln_documents::pieces::damaged;
-use kiln_layers::Pixels;
+use kiln_layers::{Kind, Layer, Pixels};
 use kiln_nodes::fields::Wrong;
+use kiln_nodes::id::Id;
 use kiln_pictures::{open::decode_rgba, save::png};
+use rayon::iter::Either;
 use rayon::prelude::*;
 use semver::Version;
 use serde_json::{Map, Value};
@@ -58,6 +60,7 @@ impl Saved {
 
 /// Makes the entries of a file. Fails when they would not open again as the same drawing: then the old file has to stay.
 pub fn to_entries(drawing: &Drawing, saved: &Saved) -> Result<Entries> {
+    let drawing = &text::tidy(drawing);
     let (file, pictures) = text::write(drawing);
     check(drawing, &file, &pictures)?;
     let encode = |(entry, pixels): (String, Pixels)| -> Result<_> {
@@ -95,20 +98,38 @@ pub fn from_entries(mut entries: Entries, saved: &Saved) -> Result<Read> {
     let file: Value = entries.json(TEXT)?.ok_or_else(|| damaged("it has no drawing in it"))?;
     entries.0.remove(TEXT);
     let Value::Object(file) = file else { return Err(damaged("its drawing cannot be read")) };
-    let (pictures, files): (BTreeMap<_, _>, _) =
+    let (pictures, mut files): (BTreeMap<_, _>, BTreeMap<_, _>) =
         entries.0.into_iter().partition(|(entry, _)| PICTURES.iter().any(|start| entry.starts_with(start)));
     let decode = |(entry, bytes): (String, Vec<u8>)| {
-        let (w, h, rows) = decode_rgba(&bytes)?;
-        let pixels = Pixels::from_rows([w, h], rows.as_chunks().0)?.packed();
-        Some((entry, (pixels, Arc::new(bytes))))
+        let rows = decode_rgba(&bytes);
+        let pixels = rows.and_then(|(w, h, rows)| Some(Pixels::from_rows([w, h], rows.as_chunks().0)?.packed()));
+        match pixels {
+            Some(pixels) => Either::Left((entry, (pixels, Arc::new(bytes)))),
+            // It is missing for its layer, which tells it.
+            None => Either::Right((entry, bytes)),
+        }
     };
-    // One that cannot be read is missing: its layer tells it.
-    let decoded: Encoded = pictures.into_par_iter().filter_map(decode).collect();
+    let (mut decoded, unread): (Encoded, BTreeMap<_, _>) = pictures.into_par_iter().partition_map(decode);
     let pictures = decoded.iter().map(|(entry, (pixels, _))| (entry.clone(), pixels.clone())).collect();
     let mut read = text::read(file, &pictures).map_err(damaged)?;
+    // Those that no layer here has can be of something that only a newer Kiln knows.
+    let owned = owned(&read.drawing);
+    files.extend(unread.into_iter().filter(|(entry, _)| !owned.contains(entry)));
+    let loose = decoded.extract_if(.., |entry, _| !owned.contains(entry));
+    files.extend(loose.map(|(entry, (_, bytes))| (entry, Arc::unwrap_or_clone(bytes))));
     read.drawing.files = Arc::new(Entries(files));
     saved.set(decoded);
     Ok(read)
+}
+
+/// The pictures that the layers of a drawing say they have. Not those of a kind that this Kiln does not know and could not read.
+fn owned(drawing: &Drawing) -> BTreeSet<String> {
+    let of_layer = |canvas: Id, layer: &Layer| {
+        let is_nothing = matches!(&layer.kind, Kind::Unknown(_, pixels) if *pixels == Pixels::new(pixels.size()));
+        [(!is_nothing).then(|| picture_of(canvas, layer.id)), layer.mask.as_ref().map(|_| mask_of(canvas, layer.id))]
+    };
+    let all = drawing.canvases.iter().flat_map(|(canvas, layers)| layers.list().iter().flat_map(|layer| of_layer(*canvas, layer)));
+    all.flatten().collect()
 }
 
 /// Opens a drawing. What in it is wrong is told, and the user is asked before the file is saved over.

@@ -37,6 +37,9 @@ pub fn run(names: &[String], kinds: &[Kind], mut say: impl FnMut(String)) -> i32
     let (bytes, clashes) = match Shared::merge(kinds, project.as_ref(), name, base.as_deref(), &own, &their) {
         Some(merged) => {
             let is_whole = merged.clashes.is_empty();
+            if is_whole {
+                merged.told.iter().for_each(|told| say(format!("{name}: {told}")));
+            }
             // Nothing could open it with marks in it, so mine stays.
             (if is_whole { merged.bytes } else { own }, merged.clashes)
         }

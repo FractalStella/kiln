@@ -105,9 +105,9 @@ fn read_text(id: Id, bytes: &[u8]) -> Result<Grid> {
     Ok(Grid { board, other: file, wrongs, mended })
 }
 
-/// Two people changed the big canvas: gives one of both, and what both set to something else, in words. Of that, mine stays.
-/// None when one of the versions cannot be read.
-pub fn merge(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<(Vec<u8>, Vec<String>)> {
+/// Two people changed the big canvas: gives one of both, what both set to something else, in words, of which mine
+/// stays, and what was settled without asking. None when one of the versions cannot be read.
+pub fn merge(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<(Vec<u8>, Vec<String>, Vec<String>)> {
     let read = |bytes: &[u8]| {
         let file = serde_json::from_slice::<Map<String, Value>>(bytes).ok()?;
         let is_known = file.get("kiln")?.as_str() == Some(KIND) && file.get("format")?.as_u64()? <= FORMAT;
@@ -130,7 +130,9 @@ pub fn merge(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<(Vec<u8>, Vec<St
         }
     };
     let clashes = merged.clashes.iter().map(says).collect();
-    Some((to_text(&merged.file.into()).into_bytes(), clashes))
+    let kept = |place: &String| format!("{} stays: one of you deleted it, and the other changed it", says(place));
+    let told = merged.kept.iter().map(kept).collect();
+    Some((to_text(&merged.file.into()).into_bytes(), clashes, told))
 }
 
 /// The text of the file. Fails when it does not read back as the same canvas: then the old file has to stay.

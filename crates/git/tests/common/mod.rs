@@ -75,7 +75,7 @@ impl Files for Words {
             let new: Vec<_> = theirs.lines().filter(|word| !base.contains(word) && !mine.contains(word)).collect();
             let clashes = if mine.contains('x') && new.contains(&"y") { vec!["x or y".into()] } else { vec![] };
             let all: Vec<_> = mine.lines().chain(new.into_iter().filter(|word| clashes.is_empty() || *word != "y")).collect();
-            Combined { bytes: format!("{}\n", all.join("\n")).into(), clashes }
+            Combined { bytes: format!("{}\n", all.join("\n")).into(), clashes, told: vec![] }
         })
     }
 }

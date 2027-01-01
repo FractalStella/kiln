@@ -53,7 +53,7 @@ impl Mate {
     }
 
     pub fn shared(&self) -> Shared<'_> {
-        Shared { project: &self.project, me: Some(&self.me), kinds: KINDS }
+        Shared { project: &self.project, me: Some(&self.me), kinds: KINDS, tell: None }
     }
 
     pub fn at(&self, name: &str) -> PathBuf {

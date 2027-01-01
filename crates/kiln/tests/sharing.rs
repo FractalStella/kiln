@@ -1,5 +1,6 @@
 //! Tests of people who share real drawings, and the big canvas that they stand on.
 
+#[path = "../../sharing/tests/common/mod.rs"]
 mod common;
 
 use kiln_git::merge::Merged;
@@ -8,21 +9,19 @@ use kiln_nodes::board::{Board, Comment};
 use kiln_nodes::grid::{self, Grid};
 use kiln_nodes::id::Id;
 use kiln_paint::Drawing;
-use kiln_paint::file::{EXTENSION, KIND, Saved, open, save};
-use kiln_paint::merge::merge_entries;
-use kiln_sharing::shared::{Kind, Shared};
+use kiln_paint::file::{Saved, open, save};
+use kiln_program::modules::DOCUMENTS;
+use kiln_sharing::shared::Shared;
 use semver::Version;
 use serde_json::Map;
 
 use common::{Mate, team};
 
-/// The documents as Kiln has them.
-const KINDS: &[Kind] = &[Kind { name: KIND, extension: EXTENSION, items: &[], merge: Some(merge_entries) }];
 const NAME: &str = "hero.kpaint";
 const VERSION: Version = Version::new(1, 0, 0);
 
 fn shared(mate: &Mate) -> Shared<'_> {
-    Shared { kinds: KINDS, ..mate.shared() }
+    Shared { kinds: DOCUMENTS, ..mate.shared() }
 }
 
 fn saved(mate: &Mate, drawing: &Drawing) {

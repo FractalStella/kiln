@@ -214,6 +214,26 @@ fn a_colour_that_one_took_out_is_no_paint_of_theirs() {
 }
 
 #[test]
+fn few_colours_that_only_one_has_count_as_a_whole() {
+    let (base, canvas, [_, red, _]) = few();
+    let off = changed(&base, canvas, |layers| layers.set_colours(None));
+    let theirs = recoloured(&base, canvas, |few| few.with_colour(red, BLUE));
+    let asked = merged(&base, &off, &theirs, &Answers::new());
+    assert_eq!(asked.questions.len(), 1, "{:?}", asked.questions);
+    assert!(asked.drawing.canvases[&canvas].colours().is_none());
+    assert_eq!(pixels(&asked.drawing, canvas, 1).get([15, 15]), [200, 30, 20, 255]);
+    let picked = merged(&base, &off, &theirs, &all(&asked, Answer::Theirs));
+    assert!(picked.drawing.canvases[&canvas] == theirs.canvases[&canvas]);
+    // Both turned them on, each in their own way.
+    let asked = merged(&off, &base, &theirs, &Answers::new());
+    assert_eq!(asked.questions.len(), 1, "{:?}", asked.questions);
+    assert!(asked.drawing.canvases[&canvas] == base.canvases[&canvas]);
+    // When only one of them did, there is nothing to ask.
+    let only = merged(&off, &off, &theirs, &Answers::new());
+    assert!(only.questions.is_empty() && only.drawing.canvases[&canvas] == theirs.canvases[&canvas]);
+}
+
+#[test]
 fn the_palette_and_the_places_of_layers_come_together() {
     let (mut base, canvas) = start();
     let names = ["a", "b", "c"];
@@ -243,8 +263,8 @@ fn files_come_together_only_when_all_are_whole() {
     let (base, canvas) = start();
     let (mine, theirs) = (painted(&base, canvas, 0, BLUE, 30.0), painted(&base, canvas, 1, GREEN, 60.0));
     let [base_file, mine_file, theirs_file] = [&base, &mine, &theirs].map(entries);
-    let (both, clashes) = merge_entries(&base_file, &mine_file, &theirs_file).unwrap();
-    assert!(clashes.is_empty());
+    let (both, clashes, told) = merge_entries(&base_file, &mine_file, &theirs_file).unwrap();
+    assert!(clashes.is_empty() && told.is_empty());
     assert!(opened(&both) == merge(&base, &mine, &theirs, &Answers::new()).unwrap().drawing);
     let mut broken = text(&theirs_file);
     broken["canvases"][0]["size"] = json!("large");

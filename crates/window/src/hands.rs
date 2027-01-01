@@ -4,9 +4,9 @@ use crate::disk::{self, Read};
 use crate::messages::Level;
 use crate::module::{Kind, Module, Request, Requests};
 use crate::previews::Previews;
-use egui::{Color32, Context, Rect, TextureId, Ui, Vec2, pos2};
+use egui::{Context, Rect, TextureId, Ui, Vec2, pos2};
 use kiln_controls::message::Card;
-use kiln_look::colours::{BAR, WARNING};
+use kiln_look::colours::{BAR, NO_TINT, WARNING};
 use kiln_look::{Icon, sizes::gap};
 use kiln_nodes::board::{Content, Contents, Lost, Place};
 use kiln_nodes::id::Id;
@@ -352,5 +352,5 @@ const STOPPED: f32 = 220.0;
 
 /// Draws a picture over a part of the screen.
 fn picture_at(ui: &Ui, picture: TextureId, at: Rect) {
-    ui.painter().image(picture, at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    ui.painter().image(picture, at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), NO_TINT);
 }

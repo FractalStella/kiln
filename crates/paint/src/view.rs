@@ -10,8 +10,8 @@ use kiln_work::picture;
 pub struct View {
     card: Option<(Shown, Option<OnScreen>)>,
     made: Made,
-    /// What the processor mixed last, and of which layers.
-    sent: Option<(Layers, bool, TextureHandle)>,
+    /// What the processor mixed last, of which layers, with which copy of those that shake, and whether it is sharp.
+    sent: Option<(Layers, Option<u8>, bool, TextureHandle)>,
 }
 
 impl View {
@@ -50,8 +50,8 @@ impl View {
 
     /// Slow on a large canvas: all of it is mixed and sent again after every change.
     fn by_processor(&mut self, ctx: &Context, layers: &Layers, wave: Option<u8>, is_sharp: bool) -> TextureId {
-        let is_still = |(last, was_sharp, _): &&(Layers, bool, TextureHandle)| {
-            *was_sharp == is_sharp && (wave.is_none() || !layers.moves()) && layers.change_since(last) == Change::Nothing
+        let is_still = |(last, was, was_sharp, _): &&(Layers, Option<u8>, bool, TextureHandle)| {
+            *was_sharp == is_sharp && (*was == wave || !layers.moves()) && layers.change_since(last) == Change::Nothing
         };
         if let Some((.., texture)) = self.sent.as_ref().filter(is_still) {
             return texture.id();
@@ -60,7 +60,7 @@ impl View {
         let options = if is_sharp { TextureOptions::NEAREST } else { TextureOptions::LINEAR };
         let texture = picture::upload(ctx, "canvas", layers.size().map(|side| side as usize), mixed.as_flattened(), options);
         let id = texture.id();
-        self.sent = Some((layers.clone(), is_sharp, texture));
+        self.sent = Some((layers.clone(), wave, is_sharp, texture));
         id
     }
 }

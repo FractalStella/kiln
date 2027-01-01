@@ -1,7 +1,7 @@
 //! The page of Paint's drawing core: one canvas to draw on with every brush, with its layers, undo, and a file to save and open
 //! again. It is a page to try it, and not how Paint looks.
 use crate::undo_by_keys;
-use egui::{Event, PointerButton, Pos2, Rect, Stroke, TouchPhase, Ui, pos2, vec2};
+use egui::{Color32, Event, PointerButton, Pos2, Rect, Stroke, TouchPhase, Ui, pos2, vec2};
 use kiln_brushes::settings::key;
 use kiln_brushes::{Brush, Group, Pen, Setup, packs};
 use kiln_controls::colour::checker;
@@ -24,8 +24,8 @@ use std::io::{Error, Result};
 use std::path::PathBuf;
 
 const LIST: [Panel; 3] = [
-    Panel::new("brushes", "Brushes", Icon::Brush).tip("Every brush of Kiln").colour(GROUP_8).least(180.0),
-    Panel::new("brush", "Brush", Icon::Sliders).tip("The colours and the size of the brush").least(150.0),
+    Panel::new("brushes", "Brushes", Icon::Brush).tip("Pick a brush, by kind").colour(GROUP_8).least(180.0),
+    Panel::new("brush", "Brush", Icon::Sliders).tip("Its colours, size and opacity").least(150.0),
     Panel::new("layers", "Layers", Icon::Layers).tip("What the canvas is made of").least(180.0),
 ];
 const UNDO: UndoKeys = UndoKeys { undo: "Ctrl+Z", redo: "Ctrl+Y" };
@@ -34,6 +34,10 @@ const SIZE: [u32; 2] = [1280, 800];
 const CHECK: f32 = 12.0;
 /// From this zoom on, pixels show as squares.
 const SHARP: f32 = 2.0;
+/// The ring around the brush, dark and light so that it shows on every paint, and how wide each line is.
+const RING_DARK: Color32 = Color32::BLACK; // not a role: it has to show on any paint
+const RING_LIGHT: Color32 = Color32::WHITE; // not a role: it has to show on any paint
+const RING: f32 = 1.0;
 /// What brushes paint with that copies from elsewhere, and what runs a filter: their places in the list of the setting.
 const COPIES: [usize; 2] = [2, 3];
 const FILTERS: usize = 4;
@@ -110,15 +114,17 @@ impl Work {
     fn bar(&mut self, ui: &mut Ui) {
         let past = self.painting.undo().past();
         let (mut to, mut job) = (undo_by_keys(ui, past.done(), false), None);
+        let has_saved = place().exists();
         let (erases, canvas) = (&mut self.erases, &mut self.canvas);
         let left = |ui: &mut Ui| {
             to = history::undo_buttons(ui, past, None, UNDO).or(to);
             Button::icon(Icon::Eraser, "Erase with this brush").switches(erases).show(ui);
-            if Button::quiet("Save").with_icon(Icon::Save).show(ui).on_hover_text("Saves to one file, for this page only").clicked() {
-                job = Some(Work::save as fn(&mut Work) -> Result<String>);
+            if Button::quiet("Save").with_icon(Icon::Save).tip("In one file that is only for this page").show(ui).clicked() {
+                job = Some((Work::save as fn(&mut Work) -> Result<String>, "save"));
             }
-            if Button::quiet("Open again").show(ui).on_hover_text("Opens what was saved").clicked() {
-                job = Some(Work::open);
+            let open = Button::quiet("Open saved canvas").with_icon(Icon::Open).on_if(has_saved).why_off("Nothing is saved yet");
+            if open.show(ui).clicked() {
+                job = Some((Work::open, "open"));
             }
         };
         let right = |ui: &mut Ui| canvas::zoom_buttons(ui, canvas, true, ZoomKeys::default());
@@ -127,10 +133,10 @@ impl Work {
             self.painting.go_to(to);
             self.find_layer();
         }
-        if let Some(job) = job {
+        if let Some((job, what)) = job {
             self.said = match job(self) {
                 Ok(words) => (words, false),
-                Err(error) => (error.to_string(), true),
+                Err(error) => (format!("Kiln could not {what} the canvas: {error}"), true),
             };
         }
     }
@@ -144,10 +150,10 @@ impl Work {
             _ => "",
         };
         let left = |ui: &mut Ui| {
-            bar::message(ui, words, if *is_wrong { DANGER } else { SUCCESS });
             if !hint.is_empty() {
                 bar::hint(ui, hint);
             }
+            bar::message(ui, words, if *is_wrong { DANGER } else { SUCCESS });
         };
         bar::status(ui, "paint_status", left, |ui| _ = bar::fact(ui, "canvas", &format!("{w} × {h}")));
     }
@@ -164,7 +170,8 @@ impl Work {
         let path = place();
         let read = file::open(&path, &self.saved)?;
         let layers = read.drawing.canvases.into_values().next().ok_or_else(|| Error::other("The file has no canvas"))?;
-        self.painting = Painting::new(layers);
+        // It is a step, so that what was drawn since can come back.
+        self.painting.change(true, |now| *now = layers);
         self.find_layer();
         Ok(match read.wrongs.len() {
             0 => format!("Opened {}", path.display()),
@@ -261,7 +268,7 @@ impl Work {
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for brush in packs::all().iter().filter(|brush| brush.group == self.group) {
                 let row = Row::new(ui.scope_id().with(&brush.id), &brush.name).selected(brush.id == self.brush.id);
-                let row = row.column(packs::name_of(&brush.pack), 80.0, "The pack it comes with");
+                let row = row.column(packs::name_of(&brush.pack), 80.0, if brush.pack.is_empty() { "" } else { "The pack it comes with" });
                 if row.show(ui, |_, _| ()).row.on_hover_text(&brush.note).clicked() {
                     self.brush = brush.clone();
                 }
@@ -288,7 +295,7 @@ impl Work {
         let Some(layer) = self.painting.layers().get(self.layer) else { return };
         let (mut blend, mut opacity) = (layer.blend, layer.opacity);
         let list = kiln_base::blend::Blend::ALL.map(|(blend, _, name)| (blend, name));
-        let mixed = Property::new("Mixes as").show(ui, |ui| DropDown::of(ui, "How the layer mixes", &mut blend, &list));
+        let mixed = Property::new("Blend mode").show(ui, |ui| DropDown::of(ui, "Blend mode of the layer", &mut blend, &list));
         let slider = |ui: &mut Ui| Slider::new(&mut opacity, 0.0..=1.0, "Opacity of the layer").percent().bare().show(ui);
         let slid = Property::new("Opacity").show(ui, slider);
         if mixed.changed() || slid.changed() || slid.drag_stopped() {
@@ -331,19 +338,29 @@ impl Work {
             self.layer = added.flatten().unwrap_or(id);
         }
         for (icon, name, up) in [(Icon::Up, "Move the layer up", true), (Icon::Down, "Move the layer down", false)] {
-            if Button::icon(icon, name).show(ui).clicked() {
+            // A copy of the layers costs almost nothing, and shows whether there is a place to go to.
+            let can = self.painting.layers().clone().shift(id, up);
+            let why = if up { "It is the highest" } else { "It is the lowest" };
+            if Button::icon(icon, name).on_if(can).why_off(why).show(ui).clicked() {
                 self.painting.change(true, |layers| layers.shift(id, up));
             }
         }
-        if Button::icon(Icon::Merge, "Merge with the layer below").show(ui).clicked() {
-            let merged = self.painting.layers().below(id).and_then(|below| self.painting.merge(&[below, id]));
-            match merged {
+        let layers = self.painting.layers();
+        let below = layers.below(id).and_then(|below| layers.merge_why_not(&[below, id]).map_or(Ok(below), Err));
+        let can_remove = layers.can_remove(&[id]);
+        let merge = Button::icon(Icon::Merge, "Merge with the layer below");
+        let merge = merge.on_if(below.is_ok()).why_off(below.err().unwrap_or_default());
+        if merge.show(ui).clicked()
+            && let Ok(below) = below
+        {
+            match self.painting.merge(&[below, id]) {
                 Ok(merged) => self.layer = merged,
                 Err(why) => self.said = (why.into(), true),
             }
         }
-        if Button::icon(Icon::Delete, "Delete the layer").show(ui).clicked() && !self.painting.remove(&[id]) {
-            self.said = ("The last layer has to stay".into(), true);
+        let delete = Button::icon(Icon::Delete, "Delete the layer").on_if(can_remove).why_off("The last layer has to stay");
+        if delete.show(ui).clicked() {
+            self.painting.remove(&[id]);
         }
         self.find_layer();
     }
@@ -367,13 +384,13 @@ impl Content for Work {
         }
         let is_sharp = self.canvas.zoom() >= SHARP;
         let picture = self.view.show(ui.ctx(), self.painting.layers(), None, is_sharp);
-        shown.painter.image(picture, on_screen, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), egui::Color32::WHITE);
+        shown.painter.image(picture, on_screen, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), NO_TINT);
 
         if let Some(at) = Pointer::of(ui.ctx()).pos.filter(|_| over) {
             let radius = self.brush.num(key::SIZE) / 2.0 * self.canvas.zoom();
-            // Dark and light, so it shows on every colour.
-            shown.painter.circle_stroke(at, radius + 1.0, Stroke::new(1.0, egui::Color32::BLACK));
-            shown.painter.circle_stroke(at, radius, Stroke::new(1.0, egui::Color32::WHITE));
+            for (ink, radius) in [(RING_DARK, radius + RING), (RING_LIGHT, radius)] {
+                shown.painter.circle_stroke(at, radius, Stroke::new(RING, ink));
+            }
         }
     }
 

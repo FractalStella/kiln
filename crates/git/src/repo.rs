@@ -49,6 +49,9 @@ pub trait Files {
 
     /// Puts two versions of a file together. None for a type it does not know: then it is merged as text.
     fn merge(&self, file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Combined>;
+
+    /// Called with [`Combined::told`] when such a file was put together, whatever job needed it.
+    fn tell(&self, _file: &str, _told: &[String]) {}
 }
 
 /// Two versions of a file in one.
@@ -58,6 +61,8 @@ pub struct Combined {
     pub bytes: Vec<u8>,
     /// What both changed. When there is any, the user is asked.
     pub clashes: Vec<String>,
+    /// What was settled without asking, and the user should know, such as a layer that one deleted and the other changed.
+    pub told: Vec<String>,
 }
 
 /// The folder of a project, for everything that changes it with git. One job runs at a time, also with several Kilns open.

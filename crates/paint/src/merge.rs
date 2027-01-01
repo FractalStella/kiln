@@ -61,14 +61,14 @@ const CANVASES: &str = "canvases";
 /// Puts two versions of a drawing together. `base` is what both began with.
 pub fn merge(base: &Drawing, mine: &Drawing, theirs: &Drawing, answers: &Answers) -> Result<Merged, String> {
     let mut questions = vec![];
-    let mut sides = [base.clone(), mine.clone(), theirs.clone()];
+    let mut sides = [base, mine, theirs].map(text::tidy);
     settle_sizes(&mut sides, answers, &mut questions);
     let was = sides.clone();
     settle_colours(&mut sides, answers, &mut questions);
 
     let mut files = vec![];
     for (place, side) in sides.iter().enumerate() {
-        let (mut file, _) = text::write(side);
+        let (mut file, _) = text::write(&text::tidy(side));
         // Without it, the first colour that each of them adds looks like two lists that have nothing in common.
         file.entry("palette").or_insert_with(|| json!([]));
         for_each_picture(&mut file, |canvas, layer, is_mask, item| {
@@ -116,9 +116,9 @@ pub fn merge(base: &Drawing, mine: &Drawing, theirs: &Drawing, answers: &Answers
 /// The field of a copied layer that says which layer had its picture.
 const PICTURE_OF: &str = "picture_of";
 
-/// The same for entries of files, as `kiln_sharing` has them: one file of two, and what both changed. None when one of them
-/// cannot be read, or is not whole.
-pub fn merge_entries(base: &Entries, mine: &Entries, theirs: &Entries) -> Option<(Entries, Vec<String>)> {
+/// The same for entries of files, as `kiln_sharing` has them: one file of two, what both changed, and what was settled
+/// without asking. None when one of them cannot be read, or is not whole.
+pub fn merge_entries(base: &Entries, mine: &Entries, theirs: &Entries) -> Option<(Entries, Vec<String>, Vec<String>)> {
     let read = |entries: &Entries| from_entries(entries.clone(), &Saved::default()).ok().filter(|read| read.wrongs.is_empty());
     let [base, mine, theirs] = [read(base)?.drawing, read(mine)?.drawing, read(theirs)?.drawing];
     if base.board.id != mine.board.id || theirs.board.id != mine.board.id {
@@ -126,7 +126,7 @@ pub fn merge_entries(base: &Entries, mine: &Entries, theirs: &Entries) -> Option
     }
     let merged = merge(&base, &mine, &theirs, &Answers::new()).ok()?;
     let entries = to_entries(&merged.drawing, &Saved::default()).ok()?;
-    Some((entries, merged.questions.into_iter().map(|question| question.says).collect()))
+    Some((entries, merged.questions.into_iter().map(|question| question.says).collect(), merged.told))
 }
 
 /// The canvases that all three have.
@@ -164,6 +164,20 @@ fn settle_colours(sides: &mut [Drawing; 3], answers: &Answers, questions: &mut V
         if lists[0] == lists[1] && lists[0] == lists[2] {
             continue;
         }
+        // Without colours in one of them there is no list to put together: one of the two counts as a whole.
+        if lists.iter().any(Value::is_null) {
+            let place = format!("{CANVASES}/{id}/colours");
+            let mut counts = if lists[0] == lists[1] { 2 } else { 1 };
+            if lists[1] != lists[0] && lists[2] != lists[0] && lists[1] != lists[2] {
+                if answers.get(&place) == Some(&Answer::Theirs) {
+                    counts = 2;
+                }
+                let says = format!("{}: you both changed its few colours", name_of(&sides[1], id));
+                questions.push(Question { place, says, can_both: false });
+            }
+            set_all(sides, id, all[counts].as_deref());
+            continue;
+        }
         let rules = Rules { is_quiet: |_| false, is_one: |_| false };
         let merged = merge_values(&lists[0], &lists[1], &lists[2], rules);
         let mut value = merged.value;
@@ -180,12 +194,14 @@ fn settle_colours(sides: &mut [Drawing; 3], answers: &Answers, questions: &mut V
             };
             questions.push(Question { place, says: format!("{}: {what}", name_of(&sides[1], id)), can_both: false });
         }
-        let to: Option<FewColours> = colours_of(value);
-        for side in &mut *sides {
-            if let Some(layers) = side.canvases.get_mut(&id) {
-                layers.set_colours(to.clone());
-            }
-        }
+        set_all(sides, id, colours_of(value).as_ref());
+    }
+}
+
+/// Gives a canvas the same few colours in all versions, or none.
+fn set_all(sides: &mut [Drawing; 3], id: Id, to: Option<&FewColours>) {
+    for layers in sides.iter_mut().filter_map(|side| side.canvases.get_mut(&id)) {
+        layers.set_colours(to.cloned());
     }
 }
 
@@ -331,7 +347,7 @@ fn add_theirs(file: &mut Value, place: &str) {
     if let Some(item) = copy.as_object_mut() {
         // One layer at a time has it.
         item.shift_remove("reference");
-        // The mask stays with the first: its picture belongs to that one.
+        // Both have the same mask.
         if let Some(mask) = item.get_mut("mask").filter(|mask| mask.is_object()) {
             mask[PICTURE_OF] = layer.into();
         }

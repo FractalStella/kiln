@@ -179,8 +179,12 @@ impl Repo<'_> {
                 left.push(file);
                 continue;
             }
+            let mut told = vec![];
             let (bytes, is_done) = match self.files.merge(&file, base.as_deref(), mine, theirs) {
-                Some(made) if made.clashes.is_empty() => (made.bytes, true),
+                Some(made) if made.clashes.is_empty() => {
+                    told = made.told;
+                    (made.bytes, true)
+                }
                 Some(_) => (mine.clone(), false),
                 None => match merge_as_text(base.as_deref(), mine, theirs, OnClash::Mark(self.marks())) {
                     Some(made) => made,
@@ -188,6 +192,9 @@ impl Repo<'_> {
                 },
             };
             save_file(&at, bytes).map_err(|why| Error::Failed(format!("{file}: {why}")))?;
+            if !told.is_empty() {
+                self.files.tell(&file, &told);
+            }
             if is_done { self.settle(&file)? } else { left.push(file) }
         }
         Ok(left)
@@ -225,11 +232,18 @@ impl Repo<'_> {
             }
             return Git::at(self.folder, ["rm", "--cached", "-q", "--ignore-unmatch", "--", file]).bytes().map(|_| ());
         };
+        let mut told = vec![];
         let both = other.and_then(|other| match self.files.merge(file, base.as_deref(), &chosen, &other) {
-            Some(made) => Some(made.bytes),
+            Some(made) => {
+                told = made.told;
+                Some(made.bytes)
+            }
             None => merge_as_text(base.as_deref(), &chosen, &other, OnClash::KeepMine).map(|(bytes, _)| bytes),
         });
         save_file(&at, both.unwrap_or(chosen)).map_err(|why| Error::Failed(format!("{file}: {why}")))?;
+        if !told.is_empty() {
+            self.files.tell(file, &told);
+        }
         self.settle(file)
     }
 

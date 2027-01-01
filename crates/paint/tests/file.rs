@@ -108,7 +108,9 @@ fn what_a_newer_kiln_wrote_is_kept() {
     let file = full_file();
     let mut newer = text(&file);
     newer.insert("glow".into(), json!({"deep": [1, 2.5]}));
-    let canvas = newer["canvases"][0].as_object_mut().unwrap();
+    // The canvases are in the order of their ids, which are random.
+    let place = newer["canvases"].as_array().unwrap().iter().position(|canvas| canvas["name"] == "Hero").unwrap();
+    let canvas = newer["canvases"][place].as_object_mut().unwrap();
     canvas.insert("weather".into(), "rain".into());
     let layers = canvas["layers"].as_array_mut().unwrap();
     layers[0]["smell"] = json!("old");
@@ -118,14 +120,38 @@ fn what_a_newer_kiln_wrote_is_kept() {
     correction["correction"] = json!({"kind": "dream", "depth": 3});
     let mut newer_file = with_text(&file, &newer);
     newer_file.add("sounds/1", vec![1, 2, 3]);
+    // Pictures of something that only it knows, one of them in a form of its own.
+    newer_file.add_picture("pixels/of/a/frame", 1, 1, &[1, 2, 3, 4]).unwrap();
+    newer_file.add("mask/of/a/frame", vec![9]);
     let read = from_entries(newer_file, &Saved::default()).unwrap();
     assert!(read.wrongs.is_empty() && read.kept.len() == 1, "{:?} {:?}", read.wrongs, read.kept);
     let again = entries(&read.drawing);
     let after = text(&again);
     assert_eq!(after["glow"], newer["glow"]);
-    assert_eq!(after["canvases"][0]["weather"], "rain");
-    assert_eq!(after["canvases"][0]["layers"], newer["canvases"][0]["layers"]);
+    assert_eq!(after["canvases"][place]["weather"], "rain");
+    assert_eq!(after["canvases"][place]["layers"], newer["canvases"][place]["layers"]);
     assert_eq!(again.bytes("sounds/1"), Some(&[1, 2, 3][..]));
+    assert!(again.picture("pixels/of/a/frame").is_some() && again.bytes("mask/of/a/frame") == Some(&[9]));
+}
+
+#[test]
+fn what_is_not_known_of_a_mask_or_of_few_colours_goes_with_them() {
+    let mut layers = simple();
+    let top = layers.list()[1].id;
+    layers.get_mut(top).unwrap().mask = Some(kiln_layers::Mask::open(SIZE));
+    layers.set_colours(kiln_layers::few::FewColours::new(&[[255; 3], RED], None));
+    let (drawing, canvas) = Drawing::new("Hero", layers);
+    let file = entries(&drawing);
+    let mut newer = text(&file);
+    newer["canvases"][0]["colours"]["glow"] = true.into();
+    newer["canvases"][0]["layers"][1]["mask"]["soft"] = 5.into();
+    let mut read = opened(&with_text(&file, &newer));
+    assert_eq!(text(&entries(&read)), newer);
+    let layers = read.canvases.get_mut(&canvas).unwrap();
+    layers.set_colours(None);
+    layers.get_mut(top).unwrap().mask = None;
+    let after = text(&entries(&read));
+    assert!(after["canvases"][0].get("colours").is_none() && after["canvases"][0]["layers"][1].get("mask").is_none(), "{after:?}");
 }
 
 #[test]
