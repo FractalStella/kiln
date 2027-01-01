@@ -17,6 +17,7 @@ fn projects_are_remembered_with_what_the_user_says_about_them() {
         let gamma = list.find(&projects[2].folder).unwrap();
         (gamma.pinned, gamma.notes) = (true, "mine".into());
         list.last = Some(projects[2].folder.clone());
+        list.latest = list.last.clone();
     })
     .unwrap();
     projects[2].change(|about| about.name = "Delta".into()).unwrap();
@@ -26,7 +27,7 @@ fn projects_are_remembered_with_what_the_user_says_about_them() {
     assert_eq!(Projects::load(&state).unwrap().value, list);
 
     let list = Projects::change(&state, |list| list.forget(&projects[2].folder)).unwrap().value;
-    assert_eq!((list.known.len(), list.last), (2, None));
+    assert_eq!((list.known.len(), list.last, list.latest), (2, None, None));
     assert!(projects[2].folder.exists());
 }
 

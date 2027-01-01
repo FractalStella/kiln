@@ -13,7 +13,7 @@ use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choi
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::{Document, Limit, Steps, Undo};
-use kiln_work::board::{BoardView, Face, Sheet};
+use kiln_work::board::{BoardView, Face, Offered, Sheet};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -308,6 +308,9 @@ pub struct Project {
     pub states: BTreeMap<Place, State>,
     /// The canvases that were drawn in the last frame.
     pub asked: Vec<Place>,
+    /// What was picked in the add menu of the program's own, and the module that was pressed last.
+    pub offered: Vec<Offered>,
+    pub module: Option<String>,
 }
 
 impl Project {
@@ -326,6 +329,8 @@ impl Project {
             follow: Follow::new(),
             states: BTreeMap::new(),
             asked: vec![],
+            offered: vec![],
+            module: None,
         }
     }
 
@@ -423,6 +428,8 @@ impl Project {
         for (name, change) in done.steps {
             self.steps.add(&name, change);
         }
+        self.offered.extend(done.offered);
+        self.module = done.module.or(self.module.take());
         if let Some(template) = done.template {
             self.view.templates.push((Default::default(), template));
         }

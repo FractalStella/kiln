@@ -2399,13 +2399,17 @@ dependencies = [
  "kiln_game",
  "kiln_git",
  "kiln_look",
+ "kiln_nodes",
  "kiln_project",
  "kiln_saving",
  "kiln_settings",
  "kiln_system",
+ "kiln_undo",
  "kiln_window",
+ "kiln_work",
  "semver",
  "serde",
+ "serde_json",
  "tempfile",
 ]
 

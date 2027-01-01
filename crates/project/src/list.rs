@@ -98,6 +98,7 @@ impl Projects {
     pub fn forget(&mut self, folder: &Path) {
         self.known.retain(|known| known.folder != folder);
         self.last.take_if(|last| last == folder);
+        self.latest.take_if(|latest| latest == folder);
     }
 
     /// The projects in the order to show them: those that are pinned first, then by name.

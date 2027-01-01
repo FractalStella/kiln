@@ -3,120 +3,14 @@ mod module;
 
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Vec2, pos2, vec2};
-use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use kiln_nodes::board::{Board, Item, Place};
+use kiln_nodes::board::{Item, Place};
 use kiln_nodes::id::Id;
 use kiln_nodes::logic::REROUTE;
-use kiln_nodes::wires::Wire;
 use kiln_work::board::Thing;
-use module::common::harness;
+use module::desk::{Desk, SCREEN};
 use module::project::{Line, Project, SIZE};
 use std::collections::BTreeMap;
-
-const SCREEN: Vec2 = vec2(1200.0, 800.0);
-
-struct Desk<'a>(Harness<'a, Project>);
-
-impl Desk<'_> {
-    fn new(project: Project) -> Self {
-        Desk(harness(SCREEN, project, |ui, project: &mut Project| project.show(ui)))
-    }
-    fn project(&mut self) -> &mut Project {
-        self.0.state_mut()
-    }
-    fn at(&self, place: Place) -> Rect {
-        self.0.state().view.place_of(place).expect("it is on the board")
-    }
-    /// The name above a canvas.
-    fn name(&self, canvas: Place) -> Pos2 {
-        self.at(canvas).left_top() + vec2(14.0, -12.0)
-    }
-    /// The title of a node.
-    fn head(&self, node: Place) -> Pos2 {
-        let at = self.at(node);
-        at.center_top() + vec2(0.0, at.width() * 0.05)
-    }
-    fn steps(&mut self, count: usize) {
-        self.0.run_steps(count);
-    }
-    fn button(&mut self, button: PointerButton, at: Pos2, pressed: bool, modifiers: Modifiers) {
-        self.0.event(Event::PointerButton { pos: at, button, pressed, modifiers });
-        self.steps(1);
-    }
-    fn move_to(&mut self, at: Pos2) {
-        self.0.event(Event::PointerMoved(at));
-        self.steps(2);
-    }
-    /// Presses, and goes on to each of these places.
-    fn hold(&mut self, way: &[Pos2]) {
-        self.move_to(way[0]);
-        self.button(PointerButton::Primary, way[0], true, Modifiers::NONE);
-        for at in &way[1..] {
-            self.move_to(*at);
-        }
-    }
-    fn let_go(&mut self, at: Pos2) {
-        self.button(PointerButton::Primary, at, false, Modifiers::NONE);
-        self.steps(3);
-    }
-    fn drag(&mut self, from: Pos2, to: Pos2) {
-        self.hold(&[from, from + (to - from) * 0.5, to]);
-        self.let_go(to);
-    }
-    fn click_with(&mut self, button: PointerButton, at: Pos2, modifiers: Modifiers) {
-        // Long enough after the last one not to be a double click.
-        self.steps(12);
-        self.move_to(at);
-        self.0.event(Event::ModifiersChanged(modifiers));
-        self.button(button, at, true, modifiers);
-        self.button(button, at, false, modifiers);
-        self.0.event(Event::ModifiersChanged(Modifiers::NONE));
-        self.steps(3);
-    }
-    fn click(&mut self, at: Pos2) {
-        self.click_with(PointerButton::Primary, at, Modifiers::NONE);
-    }
-    fn double_click(&mut self, at: Pos2) {
-        self.steps(12);
-        self.move_to(at);
-        for pressed in [true, false, true, false] {
-            self.button(PointerButton::Primary, at, pressed, Modifiers::NONE);
-        }
-        self.steps(3);
-    }
-    fn key(&mut self, modifiers: Modifiers, key: Key) {
-        self.0.key_press_modifiers(modifiers, key);
-        self.steps(3);
-    }
-    fn type_in(&mut self, words: &str) {
-        self.0.event(Event::Text(words.into()));
-        self.steps(2);
-        self.key(Modifiers::NONE, Key::Enter);
-    }
-    fn press(&mut self, name: &str) {
-        let at = self.0.get_all_by_label(name).next().expect(name).rect().center();
-        self.click(at);
-    }
-    fn has(&self, name: &str) -> bool {
-        self.0.query_all_by_label(name).next().is_some()
-    }
-    fn wires(&mut self) -> Vec<Wire> {
-        self.project().change(|whole| whole.wires())
-    }
-    fn joined(&mut self, from: Place, to: Place) -> bool {
-        self.wires().iter().any(|wire| wire.from.place == from && wire.to.place == to)
-    }
-    fn board(&self) -> &Board {
-        let project = self.0.state();
-        &project.boards[&project.pictures]
-    }
-    fn undo(&mut self) {
-        let done = self.project().done();
-        self.project().go_to(done - 1);
-        self.steps(3);
-    }
-}
 
 /// All that undo has to bring back.
 fn seen(project: &Project) -> String {
