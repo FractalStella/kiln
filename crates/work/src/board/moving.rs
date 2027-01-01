@@ -38,7 +38,8 @@ impl Moving {
             for id in board.groups.keys() {
                 let inside = board.all_in(*id);
                 let is_picked = board.round(*id).into_iter().any(|round| picked.contains(&Thing::Group(*document, round)));
-                let has_all = !inside.is_empty() && inside.iter().all(|item| items.contains(&Place { document: *document, item: *item }));
+                // The only thing in a group can still be dragged out of it.
+                let has_all = inside.len() > 1 && inside.iter().all(|item| items.contains(&Place { document: *document, item: *item }));
                 if is_picked || has_all {
                     groups.insert((*document, *id));
                 }
@@ -48,6 +49,9 @@ impl Moving {
     }
     pub fn items(&self) -> impl Iterator<Item = Place> {
         self.items.iter().copied()
+    }
+    pub fn groups(&self) -> impl Iterator<Item = (Id, Id)> {
+        self.groups.iter().copied()
     }
     pub fn carries(&self, place: Place) -> bool {
         self.items.contains(&place)
@@ -100,14 +104,14 @@ impl BoardView {
         for document in moving.documents() {
             change.and(put_down(desk, frame, &moving, document));
         }
-        let mut name = if moving.items.len() == 1 || self.picked.len() == 1 { "Move" } else { "Move things" };
+        let mut name = format!("Move {}", self.picked_words());
         if let Some(wire) = &moving.wire
             && let Some(node) = moving.items().next()
         {
             match desk.whole().insert(node, wire) {
                 Ok(joined) => {
                     change.and(joined);
-                    name = "Put in a wire";
+                    name = "Put node in a wire".into();
                 }
                 Err(why) => self.refuse(ui, &why),
             }

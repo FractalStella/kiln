@@ -64,7 +64,7 @@ impl BoardView {
                 continue;
             }
             let Some(comment) = desk.boards.get(&place.document).and_then(|board| board.comments.get(&place.item.id())) else { continue };
-            let (words, size) = (comment.text.clone(), comment.size);
+            let words = comment.text.clone();
             let zoom = frame.view.zoom;
             let mut layer = self.layer(ui, frame, (place, "comment"), at.min, zoom);
             let own = Rect::from_min_size(Pos2::ZERO, at.size() / zoom);
@@ -86,15 +86,17 @@ impl BoardView {
             self.show_menu(desk, thing, &hit);
             tip::titled(hit.on_hover_cursor(CursorIcon::Grab), "Comment", "Drag to move it. Double-click to change it");
             if let Some(by) = self.corner(&mut layer, frame, place, own, is_picked) {
-                let size = [0, 1].map(|side| (size[side] as f32 + by[side]).max(LEAST).round() as u32);
                 self.does(desk, "Resize comment", format!("{place:?} size"), |whole| {
-                    whole.edit_comment(place, |comment| comment.size = size)
+                    whole.edit_comment(place, |comment| {
+                        comment.size = [0, 1].map(|side| (comment.size[side] as f32 + by[side]).max(LEAST).round() as u32);
+                    })
                 });
             }
         }
     }
 
-    /// The corner that makes a picked thing larger. Gives how far it is dragged since the last frame, in units of the layer.
+    /// The corner that makes a picked thing larger. Gives how far it is dragged since it was pressed, on the board: single steps
+    /// would be lost where things have whole sizes.
     pub(super) fn corner(&self, layer: &mut Ui, frame: &Frame, place: Place, own: Rect, is_picked: bool) -> Option<Vec2> {
         if !is_picked || frame.moves_view {
             return None;
@@ -107,7 +109,8 @@ impl BoardView {
             layer.painter().line_segment([own.max - vec2(way, gap::XS), own.max - vec2(gap::XS, way)], Stroke::new(BORDER, ink));
         }
         let hit = hit.on_hover_cursor(CursorIcon::ResizeNwSe);
-        hit.dragged().then(|| crate::hand::drag_step(&hit)).filter(|by| *by != Vec2::ZERO)
+        let (from, to) = layer.input(|i| (i.pointer.press_origin(), i.pointer.latest_pos()));
+        hit.dragged().then(|| Some((to? - from?) / frame.view.zoom)).flatten()
     }
 
     /// The field for what is typed now. It takes what was typed when it is left, and Esc drops it.

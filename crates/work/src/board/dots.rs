@@ -7,6 +7,7 @@ use egui::{PointerButton, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use kiln_controls::{by_hand, tip};
 use kiln_look::colours::{BACKGROUND, TEXT, faded};
 use kiln_look::sizes::gap;
+use kiln_nodes::logic::REROUTE;
 
 /// How large a dot is on screen, its ring, and what the pointer feels of it.
 const RADIUS: f32 = 5.0;
@@ -29,7 +30,7 @@ impl BoardView {
         };
         let Some(at) = at.filter(|at| at.expand(GRAB).intersects(frame.area)) else { return };
         let is_near = frame.pointer.is_some_and(|p| at.expand(gap::XL).contains(p)) || self.picked.contains(&thing);
-        let is_reroute = (at.width() - at.height()).abs() < 0.5;
+        let is_reroute = matches!(owner, Owner::Item(place) if desk.whole().node(place).is_some_and(|node| node.kind == REROUTE));
         let is_large = at.height() >= if is_reroute { LEAST_REROUTE } else { LEAST };
         for dot in frame.laid.dots_of(owner) {
             let fits = self.pull.as_mut().map(|pull| pull.fits(desk, dot));

@@ -79,7 +79,7 @@ impl Pull {
     /// Begins at a dot. A wire that goes in there is taken along by that end.
     pub fn begin(desk: &mut Desk, frame: &Frame, dot: &LaidDot) -> Pull {
         let wires = &frame.laid.wires;
-        let taken = wires.iter().find(|wire| !dot.out && wire.to.place == dot.place && wire.to.dot == dot.dot).cloned();
+        let taken = frame.laid.wire_into(dot.place, &dot.dot).filter(|_| !dot.out).cloned();
         let end = match &taken {
             Some(wire) => End::Out(wire.from.clone()),
             None if dot.out => End::Out(From { place: dot.place, dot: dot.dot.clone() }),
@@ -168,7 +168,7 @@ impl BoardView {
             (Over::Dot { wire, .. }, taken) if taken.as_ref() == Some(&*wire) => {}
             (Over::Dot { wire, .. }, taken) => match desk.whole().join(wire.from, wire.to) {
                 Ok(mut change) => {
-                    let name = if taken.is_some() { "Move wire" } else { "Join" };
+                    let name = if taken.is_some() { "Move wire" } else { "Join wire" };
                     if let Some(old) = taken {
                         change.and(desk.whole().cut(&old.to));
                     }
@@ -244,8 +244,7 @@ pub(super) fn ink(desk: &mut Desk, frame: &Frame, dot: &LaidDot) -> Color32 {
     let from = if dot.out {
         Some(From { place: dot.place, dot: dot.dot.clone() })
     } else {
-        let into = |wire: &&Wire| wire.to.place == dot.place && wire.to.dot == dot.dot;
-        frame.laid.wires.iter().find(into).filter(|_| dot.wired).map(|wire| wire.from.clone())
+        frame.laid.wire_into(dot.place, &dot.dot).map(|wire| wire.from.clone())
     };
     let whole = desk.whole();
     let form = from.and_then(|from| whole.form(&from)).or_else(|| {

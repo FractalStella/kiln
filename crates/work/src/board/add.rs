@@ -3,7 +3,7 @@ use super::comments::Typed;
 use super::laid::{HEAD, scale_of};
 use super::menus::next_colour;
 use super::pull::End;
-use super::view::{BoardView, Frame};
+use super::view::{BACK, BoardView, Frame};
 use super::{Desk, Thing, WIDTH, colour};
 use crate::canvas::View;
 use egui::{Painter, Pos2, Rect, Ui, pos2};
@@ -12,13 +12,15 @@ use kiln_controls::section;
 use kiln_look::Icon;
 use kiln_look::colours::{NOTE, TEXT_MUTED};
 use kiln_look::sizes::gap;
-use kiln_nodes::board::{self, Group, Node, Place, Whole};
+use kiln_nodes::board::{self, Board, Group, Node, Place, Whole};
 use kiln_nodes::form::Form;
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::{Kind, Offer};
 use kiln_nodes::logic::REROUTE;
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The size of a new empty group on screen.
 const GROUP: [f32; 2] = [320.0, 220.0];
@@ -42,6 +44,11 @@ impl Adding {
     pub fn joined(self, end: End) -> Adding {
         Adding { end: Some(end), ..self }
     }
+    /// Whether what its wire is joined to is still there.
+    pub fn is_there(&self, boards: &BTreeMap<Id, Board>) -> bool {
+        let has = |place: Place| boards.get(&place.document).is_some_and(|board| board.has(place.item));
+        self.end.as_ref().is_none_or(|end| has(end.place()))
+    }
 }
 
 /// A row of the menu.
@@ -57,6 +64,7 @@ enum Row {
 impl BoardView {
     /// Opens the menu in the middle of what is in sight, for a button of the module.
     pub fn open_add(&mut self) {
+        self.show_full_screen(None);
         self.asks_add = true;
     }
 
@@ -76,6 +84,9 @@ impl BoardView {
     /// Draws the menu while it is open, and adds what is picked in it.
     pub(super) fn show_adding(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame) {
         if std::mem::take(&mut self.asks_add) {
+            if frame.focus.is_some() {
+                return self.tell(ui, format!("Leave focus first ({BACK})"), vec![]);
+            }
             self.adding = Some(Adding::at(frame.area.center(), &frame.view));
         }
         let Some(adding) = self.adding.take() else { return };
@@ -130,7 +141,9 @@ impl BoardView {
                 }
             }
         }
-        let templates = self.templates.iter().enumerate().filter(|(_, (_, template))| match (end, form) {
+        // One of another module would be full of nodes that this one does not know.
+        let own = self.templates.iter().enumerate().filter(|(_, (_, template))| Arc::ptr_eq(&template.board().kinds, &kinds));
+        let templates = own.filter(|(_, (_, template))| match (end, form) {
             (None, _) => true,
             (Some(End::Out(_)), form) => form.is_some_and(|form| !template.takes(&form).is_empty()),
             (Some(End::In(to)), _) => template.gives(|form| whole.fits(form, to)).is_some(),

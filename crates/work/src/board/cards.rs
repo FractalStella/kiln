@@ -91,9 +91,12 @@ impl BoardView {
         }
         if let Some(by) = self.corner(ui, frame, place, own, is_picked) {
             // Larger as a whole, so that what is in it stays as it is laid out.
-            let scale = node.scale / frame.view.zoom;
-            let width = ((WIDTH + by.x) * scale).clamp(WIDTHS[0], WIDTHS[1]).round() as u32;
-            self.does(desk, "Resize node", format!("{place:?} width"), |whole| whole.edit_node(place, |node| node.width = Some(width)));
+            self.does(desk, "Resize node", format!("{place:?} width"), |whole| {
+                whole.edit_node(place, |node| {
+                    let was = node.width.map_or(WIDTH, |width| width as f32);
+                    node.width = Some((was + by.x).clamp(WIDTHS[0], WIDTHS[1]).round() as u32);
+                })
+            });
         }
     }
 }

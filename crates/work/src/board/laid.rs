@@ -161,6 +161,8 @@ pub(super) struct Laid {
     pub dots: Vec<LaidDot>,
     pub wires: Vec<Wire>,
     by_dot: HashMap<(Place, Dot, bool), usize>,
+    /// The wires by where they go.
+    by_end: HashMap<(Place, Dot), usize>,
     /// Where each item is, on screen. One in a closed group is where the group is.
     pub shown: HashMap<Place, Rect>,
     /// Where each item is on the board, also one that is put away. What is being dragged is where it was.
@@ -198,6 +200,7 @@ impl Setup<'_> {
 impl Laid {
     pub fn new(desk: &mut Desk, setup: &Setup) -> Laid {
         let mut laid = Laid { wires: desk.whole().wires(), ..Laid::default() };
+        laid.by_end = laid.wires.iter().enumerate().map(|(n, wire)| ((wire.to.place, wire.to.dot.clone()), n)).collect();
         let taken: BTreeSet<(Place, Dot)> = laid.wires.iter().map(|wire| (wire.from.place, wire.from.dot.clone())).collect();
         let documents: Vec<Id> = desk.boards.keys().copied().collect();
         for document in documents {
@@ -214,6 +217,10 @@ impl Laid {
     /// The dots of an item or a closed group.
     pub fn dots_of(&self, owner: Owner) -> impl Iterator<Item = &LaidDot> {
         self.of.get(&owner).into_iter().flatten().map(|n| &self.dots[*n])
+    }
+    /// The wire that goes in there.
+    pub fn wire_into(&self, place: Place, dot: &Dot) -> Option<&Wire> {
+        self.by_end.get(&(place, dot.clone())).map(|n| &self.wires[*n])
     }
     /// What is there on screen, the topmost first. Of a group only its box counts.
     pub fn thing_at(&self, at: Pos2) -> Option<Thing> {
@@ -290,11 +297,17 @@ impl Laid {
         let mut frames: BTreeMap<Id, Option<Rect>> = BTreeMap::new();
         let mut open: Vec<Id> = board.groups.keys().filter(|id| closed_round(Some(**id)).is_none()).copied().collect();
         open.sort_by_key(|id| std::cmp::Reverse(board.round(*id).len()));
+        let mut members: BTreeMap<Id, Vec<Item>> = BTreeMap::new();
+        for item in on_board.keys() {
+            if let Some(group) = board.group_of(*item) {
+                members.entry(group).or_default().push(*item);
+            }
+        }
         for id in &open {
             let moving = setup.moving.is_some_and(|moving| moving.carries_group(document, *id));
             let aside = setup.moving.filter(|_| moving).map_or(Vec2::ZERO, |moving| moving.by);
-            let own = board.items_in(*id).map(|item| {
-                let at = setup.on_screen(on_board[&item], aside);
+            let own = members.get(id).into_iter().flatten().map(|item| {
+                let at = setup.on_screen(on_board[item], aside);
                 if matches!(item, Item::Canvas(_)) { at.with_min_y(at.top() - NAME) } else { at }
             });
             let inside = board.groups.iter().filter(|(_, group)| group.group == Some(*id)).filter_map(|(inner, _)| {
@@ -391,7 +404,7 @@ impl Laid {
         for (n, (node, setting)) in group.settings.iter().enumerate().filter(|(_, (_, setting))| setting.takes().is_some()) {
             let dot = Dot::new(setting.field.key);
             let at = pos2(group.at.left(), y(group.settings_top() + (n as f32 + 0.5) * SETTING - gap::S * 0.5));
-            let wired = self.wires.iter().any(|wire| wire.to.place == *node && wire.to.dot == dot);
+            let wired = self.wire_into(*node, &dot).is_some();
             seen.insert((*node, dot.clone(), false));
             dots.push(LaidDot {
                 place: *node,
@@ -418,8 +431,9 @@ impl Laid {
             }
         }
         // What the group makes as a whole can be used without opening it.
+        let is_used: BTreeSet<Place> = taken.iter().map(|(place, _)| *place).collect();
         if counts[1] == 0
-            && let Some(place) = group.holds.iter().rev().find(|place| !self.wires.iter().any(|wire| wire.from.place == **place))
+            && let Some(place) = group.holds.iter().rev().find(|place| !is_used.contains(place))
             && let Some((dot, name)) = first_out(desk, *place)
         {
             let wired = taken.contains(&(*place, dot.clone()));

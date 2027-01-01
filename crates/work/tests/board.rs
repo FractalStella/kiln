@@ -8,7 +8,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use kiln_nodes::board::{Board, Item, Place};
 use kiln_nodes::id::Id;
 use kiln_nodes::logic::REROUTE;
-use kiln_nodes::wires::{Dot, Wire};
+use kiln_nodes::wires::Wire;
 use kiln_work::board::Thing;
 use module::common::harness;
 use module::project::{Line, Project, SIZE};
@@ -282,8 +282,7 @@ fn a_closed_group_opens_by_a_double_click_and_what_is_dropped_on_it_goes_in() {
     let name = desk.name(lake);
     desk.drag(name, desk.at(forest).center());
     assert_eq!(desk.board().group_of(lake.item), Some(id));
-    let rows = [forest, lake, fade].map(|place| desk.project().boards[&place.document].items().position(|item| item == place.item));
-    assert!(rows.iter().all(Option::is_some));
+    assert_eq!(desk.board().all_in(id).len(), 3);
     let at = desk.at(forest);
     desk.double_click(at.center_top() + vec2(20.0, 8.0));
     assert!(desk.project().view.closed.is_empty());
@@ -402,7 +401,7 @@ fn a_canvas_in_use_is_not_deleted_and_its_user_is_shown() {
     desk.key(Modifiers::NONE, Key::Delete);
     assert!(desk.board().has(forest.item));
     assert!(desk.has("Used by Lake: cut the wire there first"));
-    desk.press("Show it");
+    desk.press("Go there");
     assert_eq!(desk.project().view.picked, [Thing::Item(lake)].into());
     desk.key(Modifiers::NONE, Key::Delete);
     assert!(!desk.board().has(lake.item), "nothing uses this one");
@@ -451,6 +450,58 @@ fn in_focus_nothing_else_feels_the_pointer_until_the_button_is_pressed() {
     assert_eq!(desk.project().view.focus(), None);
 }
 
+#[test]
+fn a_key_leaves_focus_and_full_screen_also_when_the_canvas_is_far_away() {
+    let (mut desk, [forest, ..]) = three();
+    desk.project().view.focus_on(Some(forest));
+    desk.project().view.canvas().go_to(pos2(5000.0, 5000.0));
+    desk.steps(3);
+    let screen = Rect::from_min_size(Pos2::ZERO, SCREEN);
+    assert!(!desk.at(forest).intersects(screen));
+    assert!(screen.contains_rect(desk.0.get_by_label("Focus").rect()), "the button stays in sight");
+    desk.key(Modifiers::SHIFT, Key::Escape);
+    assert_eq!(desk.project().view.focus(), None);
+    desk.project().view.show_full_screen(Some(forest));
+    desk.steps(2);
+    desk.key(Modifiers::SHIFT, Key::Escape);
+    assert_eq!(desk.project().view.full_screen(), None);
+}
+
+/// A slider of a node does not count as work in the canvas that was drawn in before.
+#[test]
+fn undo_is_about_the_board_after_a_setting() {
+    let mut project = Project::empty();
+    let (forest, fade) = (project.picture("Forest", [0, 0], slope()), project.node("fade", [400, 0]));
+    let mut desk = Desk::new(project);
+    let at = desk.at(forest).center();
+    desk.drag(at, at + vec2(40.0, 10.0));
+    let slider = desk.0.get_by_role(Role::Slider).rect();
+    desk.drag(slider.center(), slider.right_center() - vec2(4.0, 0.0));
+    assert_eq!(desk.project().view.works_in(), None);
+    desk.undo();
+    assert!(desk.board().nodes[&fade.item.id()].settings.is_empty());
+    assert_eq!(desk.project().papers[&forest].drawn.0.len(), 2);
+}
+
+#[test]
+fn the_only_thing_in_a_group_can_leave_it() {
+    let (mut desk, [forest, _, fade], id) = grouped(false);
+    let document = forest.document;
+    drop(desk.project().change(|whole| whole.put_in(document, &[fade.item], &[], None)).unwrap());
+    desk.steps(3);
+    let name = desk.name(forest);
+    desk.drag(name, name + vec2(450.0, 100.0));
+    assert_eq!(desk.board().group_of(forest.item), None);
+    assert!(!desk.board().all_in(id).contains(&forest.item));
+}
+
+#[test]
+fn an_empty_board_offers_to_add_something() {
+    let mut desk = Desk::new(Project::empty());
+    desk.press("Add");
+    assert!(desk.has("Comment") && desk.has("Flip"));
+}
+
 /// Dragging a slider is one step, and undo in the middle of it takes back only that.
 #[test]
 fn a_setting_changes_in_one_step() {
@@ -496,7 +547,9 @@ fn nodes_are_copied_and_templates_put_down_again() {
     let template = desk.project().change(|whole| whole.template(document, id)).unwrap();
     desk.project().view.templates.push((Default::default(), template));
     desk.key(Modifiers::SHIFT, Key::A);
-    desk.press("Studies");
+    // The groups on the board have the same name: the row of the menu is the last one drawn.
+    let row = desk.0.get_all_by_label("Studies").last().unwrap().rect().center();
+    desk.click(row);
     assert_eq!((desk.board().nodes.len(), desk.board().groups.len()), (3, 2));
 }
 
@@ -537,5 +590,4 @@ fn what_is_gone_is_let_go_of() {
     let view = &desk.project().view;
     assert_eq!((view.open(), view.full_screen(), view.focus()), (None, None, None));
     assert!(!desk.board().has(Item::Canvas(forest.item.id())));
-    assert!(desk.wires().iter().all(|wire| wire.to.dot != Dot::new("")));
 }

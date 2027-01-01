@@ -10,10 +10,10 @@ use crate::canvas::{SelectBox, View, grid};
 use crate::hand::rests;
 use egui::emath::TSTransform;
 use egui::{Key, LayerId, Modifiers, PointerButton, Pos2, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
-use kiln_controls::{Button, by_hand, keyboard};
+use kiln_controls::{Button, by_hand, keyboard, message};
 use kiln_look::Icon;
 use kiln_look::colours::{BACKGROUND, BAR, SEPARATOR, SHADOW, TEXT, WARNING, faded};
-use kiln_look::sizes::{BORDER, CONTROL, ROUND, gap, text};
+use kiln_look::sizes::{BORDER, CONTROL, ICON_BUTTON, ROUND, gap, text};
 use kiln_nodes::board::{Board, Item, Place};
 use kiln_nodes::follow::State;
 use kiln_nodes::id::Id;
@@ -35,6 +35,8 @@ const EDGE_SPEED: f32 = 900.0;
 const DIM: u8 = 150;
 /// How long a reason stays, in seconds.
 const TOLD: f64 = 8.0;
+/// The key that leaves full screen and focus.
+pub(super) const BACK: &str = "Shift+Esc";
 /// How wide a reason gets before it goes on in the next line.
 const TOLD_WIDTH: f32 = 320.0;
 
@@ -212,7 +214,10 @@ impl BoardView {
     }
     /// Shows what is picked, or everything when nothing is.
     pub fn show_picked(&mut self) {
-        self.wanted = Some(Want::Picked);
+        match &mut self.full {
+            Some(full) => full.canvas.fit(),
+            None => self.wanted = Some(Want::Picked),
+        }
     }
     /// Brings something in sight when it is not.
     pub fn reveal(&mut self, place: Place) {
@@ -247,6 +252,7 @@ impl BoardView {
     pub(super) fn did(&mut self, name: impl Into<String>, change: Change) {
         self.end_doing();
         if !change.is_empty() {
+            self.in_hand = false;
             self.done.steps.push((name.into(), change));
         }
     }
@@ -263,6 +269,7 @@ impl BoardView {
         }
         let change = make(&mut desk.whole());
         if !change.is_empty() {
+            self.in_hand = false;
             self.doing = Some(Doing { name: name.into(), what, change });
         }
     }
@@ -320,6 +327,7 @@ impl BoardView {
         let id = ui.scope_id().with(("board", name));
         let area = rect.intersect(ui.clip_rect());
         self.forget_gone(&desk);
+        self.hear_back(ui);
 
         let on_top = ui.input(|i| i.pointer.latest_pos()).filter(|p| area.contains(*p));
         let is_own = |layer: LayerId| layer == ui.layer_id() || self.layers.contains(&layer);
@@ -343,6 +351,19 @@ impl BoardView {
         std::mem::take(&mut self.done)
     }
 
+    /// The key that leaves full screen or focus. It is heard wherever the pointer is, as the button can be far away.
+    fn hear_back(&mut self, ui: &Ui) {
+        let is_in = self.full.is_some() || self.focus.is_some();
+        if !is_in || keyboard::is_taken(ui.ctx()) || !ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Escape)) {
+            return;
+        }
+        if self.full.is_some() {
+            self.show_full_screen(None);
+        } else {
+            self.focus_on(None);
+        }
+    }
+
     /// Lets go of what is no longer on a board: another person or an undo can take it away.
     fn forget_gone(&mut self, desk: &Desk) {
         let has = |place: &Place| desk.boards.get(&place.document).is_some_and(|board| board.has(place.item));
@@ -355,7 +376,9 @@ impl BoardView {
         self.open = self.open.filter(has);
         self.focus = self.focus.filter(has);
         self.full.take_if(|full| !has(&full.place));
-        self.moving.take_if(|moving| !moving.items().all(|place| has(&place)));
+        self.moving
+            .take_if(|moving| !moving.items().all(|place| has(&place)) || !moving.groups().all(|(document, id)| has_group(&document, &id)));
+        self.adding.take_if(|adding| !adding.is_there(desk.boards));
         self.pull.take_if(|pull| !has(&pull.place()));
         self.typing.take_if(|typing| !typing.is_there(desk.boards));
     }
@@ -433,6 +456,11 @@ impl BoardView {
         self.show_boxes(ui, desk, frame);
         self.show_cards(ui, desk, frame);
         self.show_above(ui, desk, frame, place);
+        if frame.laid.shown.is_empty() && frame.laid.groups.is_empty() && self.adding.is_none() && self.typing.is_none() {
+            let card = message::Card::empty("Nothing here yet", "Everything you add stands here, and wires join it");
+            let mut middle = ui.new_child(UiBuilder::new().max_rect(area).id_salt("nothing"));
+            self.asks_add |= card.action_with_icon(Icon::Plus, "Add").show(&mut middle, area).is_some();
+        }
 
         self.empty_board(ui, frame, &back);
         self.move_things(ui, desk, frame);
@@ -486,17 +514,18 @@ impl BoardView {
         let words =
             above.painter().layout(told.words.clone(), font, TEXT, TOLD_WIDTH.min(frame.area.width() - 2.0 * gap::XXL).max(CONTROL));
         let has_button = !told.about.is_empty();
-        let button = if has_button { kiln_controls::button::width(above, "Show it") + gap::L } else { 0.0 };
-        let size = words.size() + vec2(2.0 * gap::L + button + gap::L, 2.0 * gap::M);
+        let button = if has_button { kiln_controls::button::width(above, "Go there") + gap::L } else { 0.0 };
+        let size = words.size() + vec2(3.0 * gap::L + button + ICON_BUTTON, 2.0 * gap::M);
         let at = Rect::from_center_size(pos2(frame.area.center().x, frame.area.bottom() - gap::XXL - size.y * 0.5), size);
         above.painter().rect(at, ROUND, BAR, egui::Stroke::new(BORDER, SEPARATOR), egui::StrokeKind::Inside);
         above.painter().rect_filled(at.with_max_x(at.left() + gap::XS), ROUND, WARNING);
         let hit = by_hand::at(above, at, frame.id.with("told"), Sense::click(), &told.words);
         above.painter().galley(pos2(at.left() + gap::L, at.center().y - words.size().y * 0.5), words, TEXT);
-        let mut ends = hit.clicked();
+        let close = Rect::from_center_size(pos2(at.right() - gap::S - ICON_BUTTON * 0.5, at.center().y), Vec2::splat(ICON_BUTTON));
+        let mut ends = hit.clicked() || above.place(close, |ui: &mut Ui| Button::icon(Icon::Close, "Close").small().show(ui)).clicked();
         if let Some(place) = told.about.first().copied() {
-            let room = Rect::from_min_size(pos2(at.right() - gap::M - button, at.center().y - CONTROL * 0.5), vec2(button, CONTROL));
-            if above.place(room, |ui: &mut Ui| Button::new("Show it").show(ui)).clicked() {
+            let room = Rect::from_min_size(pos2(close.left() - gap::S - button, at.center().y - CONTROL * 0.5), vec2(button, CONTROL));
+            if above.place(room, |ui: &mut Ui| Button::new("Go there").show(ui)).clicked() {
                 self.picked = [Thing::Item(place)].into();
                 self.reveal(place);
                 ends = true;
@@ -590,7 +619,8 @@ impl BoardView {
     fn keys(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame) {
         let in_canvas = |p: Pos2| frame.laid.canvases.iter().any(|item| Some(item.place) == self.open && item.at.contains(p));
         let hears = frame.pointer.is_some_and(|p| !self.picked.is_empty() || !in_canvas(p));
-        if !hears || frame.focus.is_some() || self.typing.is_some() || keyboard::is_taken(ui.ctx()) {
+        let is_busy = self.typing.is_some() || self.pull.is_some() || self.moving.is_some();
+        if !hears || frame.focus.is_some() || is_busy || keyboard::is_taken(ui.ctx()) {
             return;
         }
         let pressed = |modifiers: Modifiers, key: Key| ui.input_mut(|i| i.consume_key(modifiers, key));
@@ -609,6 +639,9 @@ impl BoardView {
         if pressed(Modifiers::COMMAND, Key::D) {
             self.duplicate_picked(desk);
         }
+        if pressed(Modifiers::NONE, Key::F2) {
+            self.rename_picked(desk);
+        }
         if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
             self.delete_picked(ui, desk);
         }
@@ -617,7 +650,7 @@ impl BoardView {
         {
             self.adding = Some(Adding::at(at, &frame.view));
         }
-        if self.pull.is_none() && self.moving.is_none() && !self.picked.is_empty() && pressed(Modifiers::NONE, Key::Escape) {
+        if !self.picked.is_empty() && pressed(Modifiers::NONE, Key::Escape) {
             self.picked.clear();
         }
     }
@@ -634,6 +667,20 @@ impl BoardView {
         self.picked.iter().flat_map(of).collect()
     }
 
+    /// What is picked, as the name of a step says it.
+    pub(super) fn picked_words(&self) -> String {
+        let one = match self.picked.first() {
+            Some(Thing::Group(..)) => "group",
+            Some(Thing::Item(place)) => match place.item {
+                Item::Canvas(_) => "canvas",
+                Item::Node(_) => "node",
+                Item::Comment(_) => "comment",
+            },
+            None => "things",
+        };
+        if self.picked.len() > 1 { format!("{} things", self.picked.len()) } else { one.into() }
+    }
+
     /// Deletes what is picked, or says who still uses it.
     pub(super) fn delete_picked(&mut self, ui: &Ui, desk: &mut Desk) {
         let items: Vec<Place> = self.picked_items(desk).into_iter().collect();
@@ -647,7 +694,7 @@ impl BoardView {
                 change.and(desk.whole().ungroup(document, &[id]));
             }
         }
-        let name = if self.picked.len() == 1 { "Delete".into() } else { format!("Delete {} things", self.picked.len()) };
+        let name = format!("Delete {}", self.picked_words());
         self.picked.clear();
         self.did(name, change);
     }
@@ -666,7 +713,7 @@ impl BoardView {
         }
         if !new.is_empty() {
             self.picked = new;
-            self.did("Duplicate", change);
+            self.did(format!("Duplicate {}", self.picked_words()), change);
         }
     }
 
@@ -683,16 +730,15 @@ impl BoardView {
     pub(super) fn canvas_buttons(&mut self, ui: &mut Ui, place: Place) {
         let is_full = self.full_screen() == Some(place);
         let (icon, name) = if is_full { (Icon::LeaveFullScreen, "Back to the board") } else { (Icon::FullScreen, "Full screen") };
-        if Button::icon(icon, name).small().show(ui).clicked() {
+        if Button::icon(icon, name).small().keys(if is_full { BACK } else { "" }).show(ui).clicked() {
             self.show_full_screen((!is_full).then_some(place));
         }
         if is_full {
             return;
         }
         let on = self.focus == Some(place);
-        let tip =
-            if on { "Everything else feels the pointer again" } else { "Only this canvas feels the pointer, until you press this again" };
-        if Button::icon(Icon::Focus, "Focus").small().chosen(on).tip(tip).show(ui).clicked() {
+        let tip = if on { "Unlocks everything else" } else { "Locks everything but this canvas, until you press this again" };
+        if Button::icon(Icon::Focus, "Focus").small().chosen(on).keys(if on { BACK } else { "" }).tip(tip).show(ui).clicked() {
             self.focus_on((!on).then_some(place));
         }
     }

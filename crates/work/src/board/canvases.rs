@@ -6,7 +6,7 @@ use super::{Desk, Sheet, Thing};
 use crate::canvas::View;
 use egui::{Align2, CursorIcon, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2};
 use kiln_controls::text::one_line;
-use kiln_controls::{by_hand, tip};
+use kiln_controls::{by_hand, menu, tip};
 use kiln_look::colours::{ACCENT, BACKGROUND, BAR, CONTROL_EDGE, SELECTED, SEPARATOR, TEXT};
 use kiln_look::fonts::medium;
 use kiln_look::sizes::{BORDER, ICON_BUTTON, ROUND, SELECTED_EDGE, gap, text};
@@ -48,7 +48,8 @@ impl BoardView {
         }
         let (edge, width) = match (self.picked.contains(&Thing::Item(place)), self.open == Some(place)) {
             (true, _) => (ACCENT, SELECTED_EDGE),
-            (_, true) => (CONTROL_EDGE, SELECTED_EDGE),
+            // Bright while undo and the tools are about it.
+            (_, true) => (if self.in_hand { ACCENT } else { CONTROL_EDGE }, SELECTED_EDGE),
             _ => (SEPARATOR, BORDER),
         };
         ui.painter().rect_stroke(at, 0.0, Stroke::new(width, edge), StrokeKind::Outside);
@@ -89,9 +90,14 @@ impl BoardView {
         let name = desk.whole().name(place);
         let room = (at.width() - buttons - 2.0 * gap::M).max(LEAST);
         let words = one_line(ui.painter(), &name, FontId::new(text::BODY, medium()), TEXT, room);
-        // In sight also when the top of the canvas is not.
-        let stays = frame.area.top().min(at.bottom() - NAME).max(strip.top());
-        let pill = Rect::from_min_size(pos2(strip.left(), stays), vec2(words.size().x + 2.0 * gap::M, NAME - gap::XS));
+        // In sight also when the corner of the canvas is not. In focus it never leaves, as it is the way out.
+        let size = vec2(words.size().x + 2.0 * gap::M, NAME - gap::XS);
+        let all = vec2(size.x + buttons, NAME);
+        let mut corner = frame.area.min.min(at.max - all).max(strip.min);
+        if frame.focus == Some(place) {
+            corner = corner.min(frame.area.max - all).max(frame.area.min);
+        }
+        let pill = Rect::from_min_size(corner, size);
         let thing = Thing::Item(place);
         let hit = by_hand::at(ui, pill, frame.id.with((place, "name")), Sense::click_and_drag(), &format!("Name of {name}"));
         let fill = if self.picked.contains(&thing) { SELECTED } else { BAR };
@@ -104,6 +110,8 @@ impl BoardView {
             }
             self.show_menu(desk, thing, &hit);
             tip::titled(hit.on_hover_cursor(CursorIcon::Grab), &name, "Drag to move it. Double-click to rename it");
+        } else {
+            menu::right_click(&hit, |ui| self.room_items(ui, place));
         }
         if has_buttons {
             let room = Rect::from_min_size(pill.right_top() + vec2(gap::S, 0.0), vec2(buttons, NAME));

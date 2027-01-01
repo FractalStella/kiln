@@ -116,6 +116,9 @@ impl BoardView {
             let is_picked = self.picked.contains(&Thing::Group(group.document, group.id));
             let lands = self.lands(group);
             ui.painter().rect(whole, ROUND, BAR, edge(is_picked, lands, faded(tint, 160)), StrokeKind::Outside);
+            if lands {
+                ui.painter().rect_filled(whole, ROUND, faded(tint, 60));
+            }
             self.group_title(ui, desk, frame, group, &hit, &name);
             let readable = group.scale >= READABLE;
             if readable {
