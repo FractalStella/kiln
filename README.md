@@ -24,8 +24,9 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 
 ## The new folders
 They are in `crates/`. Each is a crate of its own and uses only the ones above it in this list.
-- `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, chance, colours, files, geometry, JSON).
+- `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, chance, colours and mixing them, files, geometry, JSON).
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
+- `gpu/`: pictures on the graphics card, and the mixer that lays them over each other (`crates/gpu/src/mixer.rs`): blend modes, masks, groups, corrections, and only the part that changed. The processor does the same sums with `base::blend` and `base::correct`, and the tests compare the two. It knows no layers and no module.
 - `system/`: everything that talks to the computer. Running other programs, finding and starting the user's code editor, the clipboard, work on threads of its own, pens, the buttons of controllers and tablets (`crates/system/src/controllers.rs`), what is dropped on a window, and Windows shutting down. A window is only a number here (`crates/system/src/window.rs`).
 - `auth/`: signing in to GitHub, making a repository there, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.
 - `git/`: runs the `git` program: it reads the state and the history of a project, and does every job on them (commits, undoing, branches, merging, stored changes, pulling and pushing, changing old commits). It knows nothing about the types of files: what is above it says how two versions of one become one (`crates/git/src/repo.rs`, `Files`).
@@ -83,6 +84,7 @@ Run them in the root folder of the repository, on the `architecture` branch.
 | open its page with the code editor | `cargo run -p kiln_gallery --example gallery -- code` |
 | open its page with the search, the help, the keys, saving and exporting | `cargo run -p kiln_gallery --example gallery -- window` |
 | open the whole window of Kiln with its Home, and pretended modules | `cargo run -p kiln_gallery --example gallery -- kiln` |
+| write pictures of every blend mode, by the graphics card and by the processor, to compare them | `cargo run -p kiln_gpu --example modes -- FOLDER` |
 | run all tests | `cargo test --workspace` |
 | run the tests of one folder, here `crates/panels` | `cargo test -p kiln_panels` |
 | run one test by its name | `cargo test -p kiln_panels name_of_the_test` |

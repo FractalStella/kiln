@@ -1,7 +1,9 @@
 //! The lowest layer of Kiln: small helpers that know nothing about the rest of it.
 
+pub mod blend;
 pub mod chance;
 pub mod colour;
+pub mod correct;
 pub mod diff;
 pub mod files;
 pub mod geom;

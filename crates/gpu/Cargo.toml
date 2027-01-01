@@ -1,0 +1,17 @@
+[package]
+name = "kiln_gpu"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+kiln_base = { path = "../base" }
+# The version of eframe, whose card Kiln draws with.
+wgpu = { version = "30", default-features = false, features = ["wgsl"] }
+
+[dev-dependencies]
+kiln_pictures = { path = "../pictures" }
+# A card for the tests, without a window.
+wgpu = { version = "30", default-features = false, features = ["dx12", "gles", "vulkan", "wgsl"] }
