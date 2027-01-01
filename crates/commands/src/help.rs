@@ -57,6 +57,8 @@ pub struct Chapter {
     pub title: &'static str,
     /// One line on what it is for, or "".
     pub about: &'static str,
+    /// The help has a button that opens it.
+    pub opens: bool,
     pub lists: Vec<&'static ActionList>,
     pub topics: Vec<Topic>,
 }
@@ -183,7 +185,7 @@ impl Help {
                         topic.show(ui);
                         // What a module is for comes with the way to it.
                         if let Page::Topic(id, 0) = topic.page
-                            && id != kiln.id
+                            && of.iter().any(|chapter| chapter.id == id && chapter.opens)
                             && Button::new(format!("Open {}", topic.chapter)).show(ui).clicked()
                         {
                             opens = Some(id);

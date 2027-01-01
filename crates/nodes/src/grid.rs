@@ -91,7 +91,11 @@ fn read_text(id: Id, bytes: &[u8]) -> Result<Grid> {
             return Ok(Grid { wrongs: vec![Wrong { at: FILE.into(), says }], ..Grid::empty(id) });
         }
     };
-    if file.get("format").and_then(Value::as_u64).is_some_and(|format| format > FORMAT) {
+    if file.get("kiln").and_then(Value::as_str) != Some(KIND) {
+        return Err(damaged("project.kgrid does not say that it is a big canvas. Kiln leaves it alone"));
+    }
+    // Only Kiln writes it, so anything but a whole number is of a newer one.
+    if file.get("format").and_then(Value::as_u64).is_none_or(|format| format > FORMAT) {
         return Err(damaged("a newer Kiln saved its big canvas, in a way that this one cannot read. Update Kiln first"));
     }
     HEADER.iter().for_each(|key| _ = file.shift_remove(*key));

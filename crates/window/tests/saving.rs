@@ -3,8 +3,10 @@ mod common;
 
 use common::*;
 use egui::{Key, Modifiers};
+use kiln_nodes::board::Place;
 use kiln_nodes::{grid, save};
 use kiln_window::{Level, Request};
+use kiln_work::board::Thing;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -308,4 +310,81 @@ fn quitting_waits_for_a_copy_that_is_written() {
         kiln.harness.step();
     }
     assert_eq!(lines(&sent), 1);
+}
+
+/// Deletes the drawing that is in this file, on the big canvas.
+fn delete(kiln: &mut Kiln, file: &Path) {
+    let id = kiln.document(file);
+    let canvas = *kiln.project().boards[&id].canvases.keys().next().unwrap();
+    let view = &mut kiln.window().views[0].board;
+    view.go_into(None);
+    view.picked = [Thing::Item(Place::canvas(id, canvas))].into();
+    kiln.ask(Request::Run("big_canvas", "big_canvas", "delete"));
+    assert!(!kiln.project().boards.contains_key(&id));
+}
+
+#[test]
+fn a_deleted_drawing_comes_back_by_undo_or_with_its_file() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 2), ("tree", 1)]);
+    let hero = art(&moss, "hero");
+    kiln.save();
+    let bytes = fs::read(&hero).unwrap();
+    // Nobody went into it, so only its file has all of it.
+    delete(&mut kiln, &hero);
+    kiln.save();
+    assert!(!hero.exists());
+    kiln.ctrl(Key::Z);
+    kiln.save();
+    assert_eq!(lines(&hero), 2);
+    // The other way: git or the user puts the file back.
+    let id = kiln.document(&hero);
+    delete(&mut kiln, &hero);
+    kiln.save();
+    fs::write(&hero, bytes).unwrap();
+    kiln.ask(Request::LookAgain);
+    kiln.until("the drawing", |kiln| kiln.open.as_ref().unwrap().boards.contains_key(&id));
+    assert_eq!(kiln.document(&hero), id, "it is the same one, and no copy");
+    kiln.save();
+    assert_eq!(lines(&hero), 2, "a save leaves it alone");
+}
+
+#[test]
+fn work_that_never_was_saved_comes_back_beside_what_has_its_name_now() {
+    let (at, moss, mut kiln) = with_drawings(&[]);
+    kiln.ask(Request::New("draw"));
+    kiln.key(NONE, Key::L);
+    crash(kiln);
+    let new = art(&moss, "New drawing");
+    drawing(&new, 5);
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    kiln.click_button("Bring it back");
+    kiln.until("the work", |kiln| kiln.open.as_ref().is_some_and(|open| open.has_unsaved() && open.documents.len() == 2));
+    kiln.save();
+    assert_eq!((lines(&new), lines(&art(&moss, "New drawing 2"))), (5, 1));
+}
+
+#[test]
+fn a_file_that_breaks_its_module_does_not_keep_the_others_away() {
+    let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
+    drawing(&art(&moss, "hero"), 1);
+    pretend::bad_drawing(&art(&moss, "bad"));
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    kiln.open_project(&moss);
+    assert_eq!(kiln.project().documents.len(), 1);
+    assert!(kiln.said().contains("could not be read"), "{}", kiln.said());
+    kiln.go_into(&art(&moss, "hero"));
+    kiln.key(NONE, Key::L);
+    kiln.save();
+    assert_eq!(lines(&art(&moss, "hero")), 2);
+}
+
+#[test]
+fn a_file_that_was_just_put_in_the_project_opens_at_once() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 1)]);
+    let tree = art(&moss, "tree");
+    drawing(&tree, 2);
+    kiln.ask(Request::Open(tree.clone()));
+    kiln.until("all of it", |kiln| kiln.views[0].board.open().is_some());
+    assert_eq!(kiln.document(&tree), kiln.window().views[0].board.open().unwrap().document);
 }

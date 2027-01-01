@@ -7,6 +7,7 @@ use crate::messages::Level;
 use crate::module::{Asks, Files, Kind, Loaded, Look, Request, Requests, Said};
 use crate::previews::{Previews, Wanted};
 use egui::{Context, Pos2, Rect, Vec2, pos2, vec2};
+use kiln_base::files::is_same_place;
 use kiln_base::text::{count, numbered_name};
 use kiln_documents::document;
 use kiln_look::colours::GROUPS;
@@ -88,8 +89,9 @@ struct CanvasStep {
 impl CanvasStep {
     fn turn(&mut self, (hands, marks): &mut (Hands<'_>, &mut Marks), redo: bool) {
         let Some(kind) = hands.documents.get(&self.canvas.document).map(|document| document.kind.id) else { return };
-        hands.ask(kind, |module, _| module.turn(self.canvas, &mut self.held, redo));
-        self.turned.turn(redo, marks);
+        if hands.modules.tell(kind, |module| module.turn(self.canvas, &mut self.held, redo)).is_some() {
+            self.turned.turn(redo, marks);
+        }
     }
 }
 
@@ -223,9 +225,17 @@ impl OpenProject {
                 continue;
             }
             let id = board.id;
-            if let Some(renamed) = self.documents.get_mut(&id).filter(|document| !document.file.exists()) {
+            let is_known = self.boards.contains_key(&id);
+            if let Some(renamed) = self.documents.get_mut(&id).filter(|document| is_known && !document.file.exists()) {
                 (renamed.file, renamed.stamp) = (file, stamp);
                 continue;
+            }
+            if self.modules.tell(kind.id, |module| module.seen(id, light)).is_none() {
+                continue;
+            }
+            if self.documents.contains_key(&id) {
+                // It was deleted here, and someone put its file back: Undo must not bring it a second time.
+                self.start_over(id);
             }
             let mut document = Document::new(kind, file, stamp);
             document.backs_up = !wrongs.is_empty();
@@ -236,26 +246,30 @@ impl OpenProject {
             }
             self.documents.insert(id, document);
             self.boards.insert(id, board);
-            let mut hands = hands!(self);
-            hands.ask(kind.id, |module, _| module.seen(id, light));
-            let asks = hands.kiln.taken();
-            self.asks.add(asks);
             if is_copy {
                 // Until it is saved, the file has the id of the other one.
                 self.changed(Mark::Board(id));
             }
-            if !self.boards[&self.grid].documents.contains_key(&id) {
-                let group = self.group_for(kind, None).0;
-                let at = self.free_in(group, id);
-                let grid = self.boards.get_mut(&self.grid).expect("the board of the project is always there");
-                grid.documents.insert(id, Standing { at, group: Some(group), ..Standing::default() });
-                self.changed(Mark::Board(self.grid));
-            }
+            self.place(kind, id);
         }
         if !failed.is_empty() {
             let words = format!("{} could not be read, so it is not on the big canvas", count(failed.len(), "file"));
             self.says(Level::Error, words, Some(failed.join("\n\n")));
         }
+    }
+
+    /// Gives a document a free place in the group of its module, when the big canvas does not know it.
+    fn place(&mut self, kind: &'static Kind, id: Id) {
+        if self.boards[&self.grid].documents.contains_key(&id) {
+            return;
+        }
+        let group = self.group_for(kind, None).0;
+        let at = self.free_in(group, id);
+        let grid = self.boards.get_mut(&self.grid).expect("the board of the project is always there");
+        grid.documents.insert(id, Standing { at, group: Some(group), ..Standing::default() });
+        self.changed(Mark::Board(self.grid));
+        // Undoing what added the group would take it away from under this one.
+        self.steps.start_over();
     }
 
     /// Shows a message in the next frame.
@@ -360,6 +374,14 @@ impl OpenProject {
 
     /// Undoes it, or does it again.
     pub(crate) fn step(&mut self, view: &mut BoardView, redo: bool) {
+        let canvas = view.works_in();
+        let stopped = match canvas {
+            Some(canvas) => self.kind_of(canvas.document).filter(|kind| self.modules.is_stopped(kind.id)),
+            None => self.modules.lost(),
+        };
+        if let Some(kind) = stopped {
+            return self.says(Level::Info, format!("{} stopped. Press Try again in its group first", kind.name), None);
+        }
         let mut hands = hands!(self);
         let worked = match view.works_in() {
             Some(canvas) => {
@@ -383,6 +405,11 @@ impl OpenProject {
         self.asks.add(asks);
         if let Err(why) = worked {
             self.modules.last_breaks(words_of(why));
+        }
+        if let Some(canvas) = canvas.filter(|canvas| self.kind_of(canvas.document).is_some_and(|kind| self.modules.is_stopped(kind.id))) {
+            // It broke in the middle of a step, so nobody knows how the canvas is now.
+            self.drawn.remove(&canvas);
+            self.changed(Mark::Canvas(canvas));
         }
     }
 
@@ -510,10 +537,8 @@ impl OpenProject {
 
     /// The document in this file.
     pub fn in_file(&self, file: &Path) -> Option<Id> {
-        let real = |file: &Path| std::fs::canonicalize(file).unwrap_or_else(|_| file.into());
-        let file = real(file);
         let there = self.documents.iter().filter(|(id, _)| self.boards.contains_key(id));
-        there.into_iter().find(|(_, document)| document.file == file || real(&document.file) == file).map(|(id, _)| *id)
+        there.into_iter().find(|(_, document)| is_same_place(&document.file, file)).map(|(id, _)| *id)
     }
 
     /// The module whose things these are.
@@ -523,10 +548,11 @@ impl OpenProject {
 
     /// Reads all of a document on a thread, when nobody did.
     pub(crate) fn open_soon(&mut self, id: Id, ctx: &Context) {
-        let Some(document) = self.documents.get_mut(&id).filter(|document| matches!(document.state, State::Seen) && document.job.is_none())
-        else {
-            return;
+        let modules = &self.modules;
+        let is_wanted = |document: &&mut Document| {
+            matches!(document.state, State::Seen) && document.job.is_none() && modules.takes_work(document.kind.id)
         };
+        let Some(document) = self.documents.get_mut(&id).filter(is_wanted) else { return };
         let Some(files) = document.kind.files else { return };
         let (file, wake) = (document.file.clone(), ctx.clone());
         document.job = Some(background::start(move || wake.request_repaint(), move || disk::load(&files, &file, id)));
@@ -583,7 +609,8 @@ impl OpenProject {
 
     /// Whether what this mark is about is another one than in its file.
     fn differs(&self, mark: Mark) -> bool {
-        self.marks.get(&mark) != self.saved.get(&mark)
+        let at = |marks: &Marks| marks.get(&mark).copied().unwrap_or_default();
+        at(&self.marks) != at(&self.saved)
     }
 
     /// Whether a document has to be written, or its file put away.
@@ -626,7 +653,11 @@ impl OpenProject {
         for id in unsaved {
             let (kind, file) = (self.documents[&id].kind, self.documents[&id].file.clone());
             let Some(board) = self.boards.get(&id).cloned() else {
-                gone.push((id, kind, file));
+                // Undo can bring it back, and its file will not be there.
+                self.open_now(id);
+                if self.documents[&id].is_open() {
+                    gone.push((id, kind, file));
+                }
                 continue;
             };
             let source = match self.source(id) {
@@ -636,7 +667,9 @@ impl OpenProject {
                     continue;
                 }
             };
-            let Document { stamp, backs_up, .. } = self.documents[&id];
+            let Document { stamp, mut backs_up, .. } = self.documents[&id];
+            // What it gives may be half changed.
+            backs_up |= self.modules.is_stopped(kind.id);
             documents.push(ToWrite { id, kind, file, is_new: stamp.is_none(), source, board, backs_up });
         }
         let grid = self.differs(Mark::Board(self.grid));
@@ -648,6 +681,14 @@ impl OpenProject {
         let wake = ctx.clone();
         let job = background::start(move || wake.request_repaint(), move || disk::write(todo));
         self.saving = Some(Saving { marks: self.marks.clone(), job: Some(job), _stay: background::stay_open() });
+    }
+
+    /// Reads all of a document now.
+    fn open_now(&mut self, id: Id) {
+        let mut hands = hands!(self);
+        hands.open_now(id);
+        let asks = hands.kiln.taken();
+        self.asks.add(asks);
     }
 
     /// What a document is written from now.
@@ -712,7 +753,8 @@ impl OpenProject {
             Some(Err(e)) => failed.push(format!("{}\n{e}", grid::file_of(&self.project).display())),
             None => {}
         }
-        self.project.about = written.project.about;
+        // The rest can have been changed meanwhile.
+        self.project.about.kiln_version = written.project.about.kiln_version;
         let is_fine = failed.is_empty();
         if !is_fine {
             self.says(Level::Error, format!("{} not saved", was(failed.len())), Some(failed.join("\n\n")));
@@ -741,7 +783,10 @@ impl OpenProject {
         for id in unsaved {
             let document = &self.documents[&id];
             let (kind, name, file) = (document.kind, document.name(), document.file.clone());
+            let own = document.stamp;
             let (source, board, version, path) = (self.source(id), self.boards[&id].clone(), version.clone(), file.clone());
+            // A new one has only the name of a file that is not there yet, and that another one can take.
+            let own = own.map(|_| file);
             let work = move || {
                 let loaded = match source.map_err(std::io::Error::other)? {
                     Source::Module(loaded) => loaded,
@@ -749,7 +794,7 @@ impl OpenProject {
                 };
                 disk::document_of(kind, &loaded, &board, &version)
             };
-            all.push(Unsaved { id, changes: self.marks_of(id), kind: kind.id.into(), name, file: Some(file), work: Box::new(work) });
+            all.push(Unsaved { id, changes: self.marks_of(id), kind: kind.id.into(), name, file: own, work: Box::new(work) });
         }
         all
     }
@@ -773,31 +818,31 @@ impl OpenProject {
         })
     }
 
-    /// Puts work in the place of what is there, after a crash. It is not saved then.
-    pub(crate) fn bring_back(&mut self, kind: &'static Kind, file: PathBuf, document: document::Document, ctx: &Context) -> Result<()> {
+    /// Puts work in the place of what is there, after a crash. It is not saved then. `file` is None for a document that never
+    /// was, and that the user knew by `name`.
+    pub(crate) fn bring_back(
+        &mut self,
+        kind: &'static Kind,
+        file: Option<PathBuf>,
+        name: &str,
+        document: document::Document,
+        ctx: &Context,
+    ) -> Result<()> {
         let files = kind.files.ok_or_else(|| std::io::Error::other("this module opens no files"))?;
-        let Look { board, .. } = (files.look)(None, &document.entries)?;
+        let Look { board, .. } = disk::look_in(&files, &document.entries, None)?;
         let id = board.id;
-        let loaded = (files.load)(id, document.entries)?;
-        if !self.modules.start(kind, ctx) {
+        let loaded = disk::load_from(&files, document.entries, id)?;
+        if !self.modules.start(kind, ctx) || self.modules.tell(kind.id, |module| module.open(id, loaded)).is_none() {
             return Err(std::io::Error::other("its module stopped"));
         }
-        let now = Document { state: State::Open, ..Document::new(kind, file.clone(), stamp(&file)) };
+        let stamp = file.as_deref().and_then(stamp);
+        let file = file.unwrap_or_else(|| self.project.folder.join(files.folder).join(format!("{name}.{}", files.end)));
+        let now = Document { state: State::Open, ..Document::new(kind, file, stamp) };
         self.documents.insert(id, now);
         self.boards.insert(id, board);
-        self.ask(kind.id, |module, _| module.open(id, loaded));
         self.changed(Mark::Board(id));
         self.start_over(id);
-        if !self.boards[&self.grid].documents.contains_key(&id) {
-            let group = self.group_for(kind, None).0;
-            let at = self.free_in(group, id);
-            self.boards
-                .get_mut(&self.grid)
-                .expect("it is always there")
-                .documents
-                .insert(id, Standing { at, group: Some(group), ..Standing::default() });
-            self.changed(Mark::Board(self.grid));
-        }
+        self.place(kind, id);
         Ok(())
     }
 
@@ -839,6 +884,11 @@ impl OpenProject {
             return;
         }
         let (name, kind, file) = (document.name(), document.kind, document.file.clone());
+        if !self.modules.takes_work(kind.id) {
+            // It is asked again until the user lets it go on.
+            return;
+        }
+        let document = document_mut(&mut self.documents, id);
         if now.is_none() {
             document.stamp = None;
             // Nobody has the rest of it.
@@ -871,16 +921,20 @@ impl OpenProject {
                 return self.says(Level::Error, words, Some(format!("{}\n{e}", file.display())));
             }
         };
+        let light = look.light;
+        let told = self.modules.tell(kind.id, |module| match loaded {
+            Some(loaded) => module.open(id, loaded),
+            None => module.seen(id, light),
+        });
+        if told.is_none() {
+            return;
+        }
         let document = document_mut(&mut self.documents, id);
         (document.stamp, document.job, document.backs_up) = (now, None, !look.wrongs.is_empty());
         if !was_open {
             document.state = State::Seen;
         }
         self.boards.insert(id, look.board);
-        self.ask(kind.id, |module, _| match loaded {
-            Some(loaded) => module.open(id, loaded),
-            None => module.seen(id, look.light),
-        });
         self.start_over(id);
         ctx.request_repaint();
         self.says(Level::Info, format!("{name} was changed by another program, and is up to date again"), None);
@@ -915,14 +969,19 @@ impl OpenProject {
         }
     }
 
-    /// The documents whose files are there: nothing else can have their ids.
+    /// The documents that are here or have a file still: one that was deleted for good can come back, as another one.
+    fn kept(&self) -> impl Iterator<Item = (&Id, &Document)> {
+        self.documents.iter().filter(|(id, document)| self.boards.contains_key(id) || document.stamp.is_some())
+    }
+
+    /// The ids of documents with their files. Nothing else can have them as long as the files are there.
     pub(crate) fn there(&self) -> Vec<(Id, PathBuf)> {
-        self.documents.iter().map(|(id, document)| (*id, document.file.clone())).chain([(self.grid, self.project.folder.clone())]).collect()
+        self.kept().map(|(id, document)| (*id, document.file.clone())).chain([(self.grid, self.project.folder.clone())]).collect()
     }
 
     /// The files of documents that are known.
     pub(crate) fn files(&self) -> BTreeSet<PathBuf> {
-        self.documents.values().map(|document| document.file.clone()).collect()
+        self.kept().map(|(_, document)| document.file.clone()).collect()
     }
 }
 

@@ -3,16 +3,25 @@
 mod common;
 
 use common::{PICTURE, Project, from_first, picture_kinds};
-use kiln_nodes::board::{Board, Canvas, Comment, Group, Node, Place, Shown};
+use kiln_nodes::board::{Board, Canvas, Comment, Group, Node, Place, Shown, Standing};
 use kiln_nodes::fields::Field;
 use kiln_nodes::id::Id;
 use kiln_nodes::merge::merge;
 use kiln_nodes::save::{
-    CANVAS_FIELDS, COMMENT_FIELDS, FROM_FIELDS, GROUP_FIELDS, NODE_FIELDS, read, read_from, reads_back, write, write_from,
+    CANVAS_FIELDS, COMMENT_FIELDS, DOCUMENT_FIELDS, FROM_FIELDS, GROUP_FIELDS, NODE_FIELDS, read, read_from, reads_back, write, write_from,
 };
 use kiln_nodes::templates;
 use kiln_nodes::wires::{Dot, From, Took};
 use serde_json::{Map, Value, json};
+
+/// What a file has, with the fields of each.
+const LISTS: [(&str, &[Field]); 5] = [
+    ("canvases", CANVAS_FIELDS),
+    ("nodes", NODE_FIELDS),
+    ("comments", COMMENT_FIELDS),
+    ("groups", GROUP_FIELDS),
+    ("documents", DOCUMENT_FIELDS),
+];
 
 /// A board on which every field is something else than at the start.
 fn full() -> Board {
@@ -48,7 +57,9 @@ fn full() -> Board {
         module: None,
         other: map(json!({"x": 1})),
     };
-    board.groups = [(group, inner), (outer, Group { name: "All".into(), ..Group::default() })].into();
+    board.groups = [(group, inner), (outer, Group { name: "All".into(), module: Some("paint".into()), ..Group::default() })].into();
+    let standing = Standing { at: [9, -9], group: Some(outer), other: map(json!({"locked": true})) };
+    board.documents.insert(Id::random(), standing);
     board
 }
 
@@ -82,8 +93,8 @@ fn what_is_as_at_the_start_is_not_written() {
 #[test]
 fn every_field_that_is_written_is_in_its_list() {
     let file = write(&full());
-    let newer = ["size", "glow", "x"];
-    for (list, fields) in [("canvases", CANVAS_FIELDS), ("nodes", NODE_FIELDS), ("comments", COMMENT_FIELDS), ("groups", GROUP_FIELDS)] {
+    let newer = ["size", "glow", "x", "bold", "locked"];
+    for (list, fields) in LISTS {
         let items = file[list].as_array().unwrap();
         let keys: Vec<_> = items.iter().flat_map(|item| item.as_object().unwrap().keys()).collect();
         for key in &keys {
@@ -97,9 +108,7 @@ fn every_field_that_is_written_is_in_its_list() {
 
 #[test]
 fn each_field_that_is_broken_is_told() {
-    let lists: [(&str, &[Field]); 4] =
-        [("canvases", CANVAS_FIELDS), ("nodes", NODE_FIELDS), ("comments", COMMENT_FIELDS), ("groups", GROUP_FIELDS)];
-    for (list, field) in lists.into_iter().flat_map(|(list, fields)| fields.iter().map(move |field| (list, field))) {
+    for (list, field) in LISTS.into_iter().flat_map(|(list, fields)| fields.iter().map(move |field| (list, field))) {
         let board = full();
         let mut file = write(&board);
         // No field holds a list with this in it, or only that.

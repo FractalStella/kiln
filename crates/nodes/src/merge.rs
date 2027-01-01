@@ -20,10 +20,16 @@ pub struct Merged {
 }
 
 /// Whether this is where an item stands, and not a setting that has the same name. When both moved the same thing, mine stays
-/// and nobody is asked. It is taken whole: the left of one and the top of the other is a place that nobody chose.
+/// and nobody is asked. It is taken whole: the left of one and the top of the other is a place that nobody chose. The group of a
+/// document is a place too: two people who open a new drawing first each make a group for its module.
 fn is_place(place: &str) -> bool {
     let parts: Vec<_> = place.split('/').collect();
-    matches!(parts[..], ["canvases" | "nodes" | "comments" | "groups" | "documents", _, "at" | "home" | "width"] | ["comments", _, "size"])
+    matches!(
+        parts[..],
+        ["canvases" | "nodes" | "comments" | "groups" | "documents", _, "at" | "home" | "width"]
+            | ["comments", _, "size"]
+            | ["documents", _, "group"]
+    )
 }
 
 /// Puts two versions of a board together, as they are in files. `base` is what both began with. Read the result with

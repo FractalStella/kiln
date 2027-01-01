@@ -37,6 +37,7 @@ impl Kiln {
             id,
             title,
             about,
+            opens: true,
             lists: actions.to_vec(),
             topics: vec![],
         }));

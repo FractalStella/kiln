@@ -73,9 +73,9 @@ impl KilnWindow {
 
     /// The button that opens the menu of what can be added to the big canvas.
     fn add_button(&mut self, ui: &mut Ui, place: Where) -> Rect {
-        // In a canvas the keys are for what is drawn there.
-        let is_heard = self.views[self.at(place)].board.hears().iter().any(|list| list.id == ACTIONS.id);
-        let keys = if is_heard { ACTIONS.keys(ui.ctx(), "add") } else { String::new() };
+        // In a canvas the keys are for what is drawn there. They need the pointer over the big canvas, but the button must not
+        // become narrower under a pointer that comes to it.
+        let keys = if self.views[self.at(place)].board.works_in().is_none() { ACTIONS.keys(ui.ctx(), "add") } else { String::new() };
         let add = Button::quiet("Add").with_icon(Icon::Plus).tip("A module, a document, a node or a comment").keys(keys);
         let shown = add.show(ui);
         if shown.clicked() {
@@ -136,9 +136,9 @@ impl KilnWindow {
             }
             if bar.width() >= STATE_FROM {
                 ui.add_space(gap::M);
-                if save_state(ui, open.is_saving(), &open.unsaved_names()).clicked() {
-                    asked = Some(Request::Save);
-                }
+            }
+            if save_state(ui, open.is_saving(), &open.unsaved_names(), bar.width() >= STATE_FROM).clicked() {
+                asked = Some(Request::Save);
             }
         }
         if view.is_none() {
@@ -256,13 +256,20 @@ impl KilnWindow {
         let can_close = view.is_some() || matches!(self.page, Page::Screen(_));
         let single = self.document_here(view).map(|_| Request::SaveSingle);
         let none = "Open a project first";
+        let no_new = module.map_or("Click in the group of a module first".into(), |module| format!("{} has no files yet", module.name));
         let rows = [
-            (new, Icon::Plus, Some(Fixed::New), kind.map(|kind| Request::New(kind.id)), "Click in the group of a module first"),
+            (new, Icon::Plus, Some(Fixed::New), kind.map(|kind| Request::New(kind.id)), no_new.as_str()),
             ("Open…".into(), Icon::Folder, Some(Fixed::Open), self.opens_files().then_some(Request::ChooseFile), "No module has files yet"),
             ("Save".into(), Icon::Save, Some(Fixed::Save), is_open.then_some(Request::Save), none),
             ("Save a copy as one file…".into(), Icon::Export, None, single, "Click in a canvas first"),
             ("New view".into(), Icon::PopOut, Some(Fixed::NewView), is_open.then_some(Request::NewView), none),
-            ("Close".into(), Icon::Close, Some(Fixed::Close), can_close.then_some(Request::Close), "This closes another view, or a screen"),
+            (
+                "Close".into(),
+                Icon::Close,
+                Some(Fixed::Close),
+                can_close.then_some(Request::Close),
+                "Only another view or a screen can be closed",
+            ),
         ];
         for (name, icon, key, request, why) in rows {
             let keys = key.map(Fixed::keys).unwrap_or_default();
@@ -439,8 +446,8 @@ fn undo_item(next: Option<String>, redo: bool) -> Item<'static> {
     Item::new(words).icon(icon).keys(keys).on_if(next.is_some()).why_off(why)
 }
 
-/// Whether everything is saved. A click saves it.
-fn save_state(ui: &mut Ui, is_saving: bool, unsaved: &[String]) -> Response {
+/// Whether everything is saved. A click saves it. Without `words` it is an icon, grey when there is nothing to save.
+fn save_state(ui: &mut Ui, is_saving: bool, unsaved: &[String], words: bool) -> Response {
     const MOST: usize = 8;
     let (state, mut about) = match (is_saving, unsaved) {
         (true, _) => ("Saving…", "The project is being written".to_string()),
@@ -452,6 +459,10 @@ fn save_state(ui: &mut Ui, is_saving: bool, unsaved: &[String]) -> Response {
     };
     if unsaved.len() > MOST && !is_saving {
         about += &format!("\nand {} more", unsaved.len() - MOST);
+    }
+    if !words {
+        let can_save = !is_saving && !unsaved.is_empty();
+        return Button::icon(Icon::Save, state).tip(about.clone()).keys(Fixed::Save.keys()).on_if(can_save).why_off(about).show(ui);
     }
     let (p, font) = (ui.painter().clone(), FontId::proportional(text::SMALL));
     // Room for the longest one, so that nothing beside it moves.

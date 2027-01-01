@@ -60,7 +60,8 @@ impl Home {
         if none.clicked() && kiln.project.is_some() {
             kiln.ask(Request::Project(None));
         }
-        tip::titled(none, "No project", "Closes the open project");
+        let about = if kiln.project.is_some() { "Closes the open project" } else { "No project is open" };
+        tip::titled(none, "No project", about);
         if self.has_no_list {
             message::note(ui, DANGER, "The list of projects could not be read");
             if Button::new("Try again").with_icon(Icon::Refresh).show(ui).clicked() {

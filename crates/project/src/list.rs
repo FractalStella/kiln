@@ -1,6 +1,6 @@
 //! The user's projects on this computer, and what they say about them for themselves.
 
-use std::fs;
+use kiln_base::files::is_same_place;
 use std::io::Result;
 use std::path::{Path, PathBuf};
 
@@ -89,9 +89,7 @@ impl Projects {
 
     /// Finds the project in a folder, also when the path is written another way (a link, `..`).
     pub fn find(&mut self, folder: &Path) -> Option<&mut Known> {
-        let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.into());
-        let wanted = real(folder);
-        self.known.iter_mut().find(|known| known.folder == folder || real(&known.folder) == wanted)
+        self.known.iter_mut().find(|known| is_same_place(&known.folder, folder))
     }
 
     /// Takes a project off the list. Its folder is not touched.

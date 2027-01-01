@@ -17,7 +17,9 @@ use std::collections::BTreeSet;
 /// Why some things cannot be in one group.
 const PARTS: &str = "Select all of each drawing, or things of one drawing only";
 /// Why a module has no group round it, and cannot lose its own.
-const MODULE: &str = "This is the group of a module";
+pub(super) const MODULE: &str = "This is the group of a module";
+/// Why a drawing and something beside its module have no group.
+const MODULES: &str = "What is in a module stays there, so select only things of one module";
 
 impl BoardView {
     /// The menu of a right click on a thing.
@@ -238,6 +240,12 @@ impl BoardView {
             !round.iter().skip(1).any(|round| groups.contains(round))
         };
         let outer: Vec<Id> = groups.iter().filter(|key| outer(key)).map(|(_, id)| *id).collect();
+        let board = &boards[&document];
+        let inside = groups.iter().flat_map(|(_, id)| board.all_in(*id)).chain(items.iter().map(|place| place.item)).collect::<Vec<_>>();
+        let modules: BTreeSet<Option<Id>> = inside.iter().map(|item| board.module_round(board.group_of(*item))).collect();
+        if modules.len() > 1 && inside.iter().any(|item| matches!(item, board::Item::Document(_))) {
+            return Err(MODULES);
+        }
         let is_free = |place: &&Place| !stands.round_item(boards, **place).iter().any(|round| groups.contains(round));
         Ok((document, items.iter().filter(is_free).map(|place| place.item).collect(), outer))
     }

@@ -195,6 +195,12 @@ fn is_same_folder(entry: &DirEntry, folder: &Path) -> bool {
     entry.file_type().is_dir() && fs::canonicalize(entry.path()).is_ok_and(|real| real == folder)
 }
 
+/// Tells whether two paths lead to the same file or folder, also when one is written another way (a link, `..`).
+pub fn is_same_place(a: &Path, b: &Path) -> bool {
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.into());
+    a == b || real(a) == real(b)
+}
+
 /// The text of a path with `/` between its parts on every system, for files that also open on another one.
 pub fn slashed(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")

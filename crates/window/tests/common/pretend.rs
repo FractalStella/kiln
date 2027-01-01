@@ -120,6 +120,9 @@ type All = BTreeMap<At, Paper>;
 const BOARD: &str = "board.json";
 const WIRES: &str = "wires.json";
 
+/// A file with this breaks its module.
+const BREAKS: &str = "breaks.json";
+
 /// The nodes that both modules have.
 fn kinds() -> Arc<Kinds> {
     static KINDS: LazyLock<Arc<Kinds>> = LazyLock::new(|| Arc::new(Kinds::new(&[OF_PICTURES], MENU)));
@@ -127,6 +130,7 @@ fn kinds() -> Arc<Kinds> {
 }
 
 fn look(id: Option<Id>, entries: &Entries) -> Result<Look> {
+    assert!(entries.bytes(BREAKS).is_none(), "this file breaks the module that reads it");
     let board: Map<String, Value> = entries.json(BOARD)?.ok_or_else(|| Error::other("it has no board"))?;
     let own = board.get("id").and_then(Value::as_str).and_then(|id| id.parse().ok()).ok_or_else(|| Error::other("it has no id"))?;
     let id = id.unwrap_or(own);
@@ -428,12 +432,24 @@ impl Screen for Plain {
 
 /// Writes a drawing with one canvas that has so many lines.
 pub fn drawing(file: &Path, lines: usize) {
+    save_drawing(file, lines, false);
+}
+
+/// Writes a drawing that breaks the module when it is read.
+pub fn bad_drawing(file: &Path) {
+    save_drawing(file, 1, true);
+}
+
+fn save_drawing(file: &Path, lines: usize, breaks: bool) {
     let (id, canvas) = (Id::random(), Id::random());
     let mut board = Board::new(id, kinds());
     board.canvases.insert(canvas, Canvas { name: "First".into(), ..Canvas::default() });
     let paper = Paper::new(PICTURE, Drawn((0..lines).map(line).collect()));
     let loaded: Loaded = Box::new(All::from([(At::canvas(id, canvas), paper)]));
-    let entries = write(&loaded, &board).unwrap();
+    let mut entries = write(&loaded, &board).unwrap();
+    if breaks {
+        entries.add_json(BREAKS, &true).unwrap();
+    }
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     document::save(file, &Document { kind: "draw".into(), kiln_version: VERSION, entries }).unwrap();
 }

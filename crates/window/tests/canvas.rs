@@ -272,6 +272,10 @@ fn a_module_that_breaks_takes_nothing_with_it() {
     assert_eq!(kiln.window().messages.list()[0].level, Level::Error);
     kiln.ask(Request::Show("shapes"));
     assert!(kiln.shows("The panel of Shapes"));
+    // Nothing is undone in it meanwhile: it would say that it did, and the work would pass for saved.
+    kiln.go_into(&art(&moss, "hero"));
+    kiln.ctrl(Key::Z);
+    assert!(kiln.said().contains("Press Try again in its group first"), "{}", kiln.said());
     // What was done before is still there, and can be saved.
     assert_eq!(kiln.unsaved()[0], "hero");
     kiln.ask(Request::Show("draw"));

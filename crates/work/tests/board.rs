@@ -315,7 +315,7 @@ fn full_screen_comes_back_to_the_same_place() {
     let zoom = desk.project().view.canvas().zoom();
     assert!(zoom > 2.0, "it fills the room: {zoom}");
     desk.project().view.canvas().zoom_to(5.0);
-    desk.press("Back to the board");
+    desk.press("Leave full screen");
     assert_eq!(desk.project().view.full_screen(), None);
     assert!((desk.at(forest).min - was.min).length() < 1.0 && (desk.at(forest).width() - was.width()).abs() < 1.0);
 }
@@ -485,4 +485,16 @@ fn what_is_gone_is_let_go_of() {
     let view = &desk.project().view;
     assert_eq!((view.open(), view.full_screen(), view.focus()), (None, None, None));
     assert!(!desk.board().has(Item::Canvas(forest.item.id())));
+}
+
+#[test]
+fn delete_is_not_about_what_full_screen_hides() {
+    let (mut desk, [forest, ..]) = three();
+    desk.click(desk.name(forest));
+    desk.project().view.show_full_screen(Some(forest));
+    desk.steps(3);
+    desk.move_to(SCREEN.to_pos2() * 0.5);
+    desk.key(Modifiers::NONE, Key::Delete);
+    assert!(desk.board().canvases.contains_key(&forest.item.id()));
+    assert_eq!(desk.project().view.full_screen(), Some(forest));
 }

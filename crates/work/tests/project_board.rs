@@ -143,6 +143,9 @@ fn a_module_that_another_uses_is_not_deleted() {
     let [front, _, _, star] = three.places;
     three.desk.project().join(star, front, "layer");
     let (grid, shapes, draw) = (three.grid, three.shapes, three.draw);
+    three.desk.project().view.picked = [Thing::Group(grid, draw)].into();
+    three.desk.steps(2);
+    assert_eq!(three.desk.project().view.off("ungroup"), Some("This is the group of a module"));
     let mut delete = |group| {
         three.desk.project().view.picked = [Thing::Group(grid, group)].into();
         three.desk.project().view.run("delete");

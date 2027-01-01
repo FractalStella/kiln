@@ -18,7 +18,7 @@ The small window button at the top opens one more window on the same big canvas,
 A button of a game controller can run any action, and so can those of a graphics tablet that the computer takes for a controller. In Settings, Keys, click the keys of an action and press the button. It works beside the keys, while you are in a window of Kiln. Undo, Save and the other keys of Kiln itself are there under Everywhere.
 
 # Saving and recovery
-Save keeps everything in the project at once, and you can work on meanwhile. The top bar says Unsaved as long as something is not. Kiln copies what is not saved every 2 minutes, and offers it back after a crash.
+Save keeps everything in the project at once, and you can work on meanwhile. The top bar says Unsaved as long as something is not; in a narrow window its disk lights up then. Kiln copies what is not saved every 2 minutes, and offers it back after a crash.
 
 # Dropping files
 Drop a file of the project on the window to go to it. One of another project opens that project first.

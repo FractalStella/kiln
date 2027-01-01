@@ -221,11 +221,11 @@ impl KilnWindow {
         }
         for work in documents {
             let kind = self.program.kinds().iter().find(|kind| kind.id == work.kind);
-            let (Some(kind), Some(file)) = (kind, work.file.clone()) else {
+            let Some(kind) = kind else {
                 failed.push(format!("{}: this Kiln does not have its module", work.name));
                 continue;
             };
-            if let Err(e) = left.read(work).and_then(|document| open.bring_back(kind, file, document, ctx)) {
+            if let Err(e) = left.read(work).and_then(|document| open.bring_back(kind, work.file.clone(), &work.name, document, ctx)) {
                 failed.push(format!("{}: {e}", work.name));
             }
         }

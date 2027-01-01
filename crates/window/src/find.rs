@@ -20,7 +20,7 @@ const BOARD_NAME: &str = "Big canvas";
 /// The big canvas in the help, the keys and the wallpapers, where it stands beside the modules.
 pub fn board() -> Chapter {
     let about = "All modules of the project on one canvas. Each has a group there, and wires join what is in them.";
-    Chapter { id: BOARD_ID, title: BOARD_NAME, about, lists: BOARD.to_vec(), topics: vec![] }
+    Chapter { id: BOARD_ID, title: BOARD_NAME, about, opens: false, lists: BOARD.to_vec(), topics: vec![] }
 }
 
 impl KilnWindow {
@@ -141,17 +141,17 @@ impl KilnWindow {
     /// The help of a module.
     fn chapter(&self, kind: &'static Kind) -> Chapter {
         let topics = self.program.topics(Some(kind.id));
-        Chapter { id: kind.id, title: kind.name, about: kind.about, lists: kind.actions.to_vec(), topics }
+        Chapter { id: kind.id, title: kind.name, about: kind.about, opens: true, lists: kind.actions.to_vec(), topics }
     }
 
     /// Draws the help while it is open.
     pub(crate) fn show_help(&mut self, ctx: &Context) {
         let Some(mut help) = self.help.take() else { return };
-        let kiln = Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: self.program.topics(None) };
+        let kiln = Chapter { id: "kiln", title: "Kiln", about: "", opens: false, lists: vec![], topics: self.program.topics(None) };
         let board = Chapter { topics: self.program.topics(Some(BOARD_ID)), ..board() };
         let screens = self.program.screens().iter().map(|screen| {
             let topics = self.program.topics(Some(screen.id));
-            Chapter { id: screen.id, title: screen.name, about: screen.about, lists: screen.actions.to_vec(), topics }
+            Chapter { id: screen.id, title: screen.name, about: screen.about, opens: true, lists: screen.actions.to_vec(), topics }
         });
         let modules = self.program.kinds().iter().map(|kind| self.chapter(kind));
         let modules: Vec<Chapter> = [board].into_iter().chain(modules).chain(screens).collect();

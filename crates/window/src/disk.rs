@@ -1,8 +1,10 @@
 //! What is read and written of a project, on threads. Without a screen.
+use crate::hands::words_of;
 use crate::module::{Files, Kind, Loaded, Look};
 use kiln_base::files::{files_in, is_not_source, save_file};
 use kiln_base::text::numbered_name;
 use kiln_documents::document::{self, Document};
+use kiln_documents::entries::Entries;
 use kiln_nodes::board::Board;
 use kiln_nodes::grid::{self, Grid};
 use kiln_nodes::id::Id;
@@ -13,6 +15,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{Error, Result};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -87,9 +90,33 @@ pub(crate) fn look_at(mut files: Vec<(&'static Kind, PathBuf)>, taken: &mut BTre
     found
 }
 
+/// The ids of documents whose files are there. One that is gone can have another name now.
+pub(crate) fn ids_there(documents: Vec<(Id, PathBuf)>) -> BTreeSet<Id> {
+    documents.into_iter().filter(|(_, file)| file.exists()).map(|(id, _)| id).collect()
+}
+
+/// Lets a module work on a file. When it panics, only that file fails, and not all that is read or written with it.
+fn guarded<R>(job: impl FnOnce() -> Result<R>) -> Result<R> {
+    catch_unwind(AssertUnwindSafe(job)).unwrap_or_else(|why| Err(Error::other(format!("its module stopped: {}", words_of(why)))))
+}
+
 /// Looks at one document.
 pub(crate) fn look(files: &Files, file: &Path, id: Option<Id>) -> Result<Look> {
-    (files.look)(id, &document::open_texts(file)?.entries)
+    look_in(files, &document::open_texts(file)?.entries, id).or_else(|e| match document::open(file) {
+        // A very large text is kept in pieces, as pictures are.
+        Ok(opened) => look_in(files, &opened.document.entries, id),
+        Err(_) => Err(e),
+    })
+}
+
+/// The same for what was read.
+pub(crate) fn look_in(files: &Files, entries: &Entries, id: Option<Id>) -> Result<Look> {
+    guarded(|| (files.look)(id, entries))
+}
+
+/// Makes what a module works with of what was read.
+pub(crate) fn load_from(files: &Files, entries: Entries, id: Id) -> Result<Loaded> {
+    guarded(|| (files.load)(id, entries))
 }
 
 /// All of a document, and the names of the parts that its file lacks.
@@ -99,13 +126,13 @@ pub(crate) type Read = (Loaded, Vec<String>);
 pub(crate) fn load(files: &Files, file: &Path, id: Id) -> Result<Read> {
     let opened = document::open(file)?;
     let missing = opened.missing.into_iter().map(|missing| missing.entry).collect();
-    Ok(((files.load)(id, opened.document.entries)?, missing))
+    Ok((load_from(files, opened.document.entries, id)?, missing))
 }
 
 /// Makes the document of what a module has.
 pub(crate) fn document_of(kind: &Kind, loaded: &Loaded, board: &Board, version: &Version) -> Result<Document> {
     let files = kind.files.ok_or_else(|| Error::other("this module saves nothing"))?;
-    Ok(Document { kind: kind.id.into(), kiln_version: version.clone(), entries: (files.write)(loaded, board)? })
+    Ok(Document { kind: kind.id.into(), kiln_version: version.clone(), entries: guarded(|| (files.write)(loaded, board))? })
 }
 
 /// Where the small picture of a canvas is.
@@ -117,7 +144,7 @@ pub(crate) fn picture_of(project: &Project, kind: &Kind, canvas: Id) -> Result<P
 pub(crate) fn keep_pictures(project: &Project, kind: &Kind, loaded: &Loaded, board: &Board) -> Result<()> {
     let Some(files) = kind.files else { return Ok(()) };
     for id in board.canvases.keys() {
-        let Some(picture) = (files.picture)(loaded, board, *id, PICTURE) else { continue };
+        let Some(picture) = guarded(|| Ok((files.picture)(loaded, board, *id, PICTURE)))? else { continue };
         let [w, h] = picture.size;
         save_file(picture_of(project, kind, *id)?, png_small(w, h, &picture.rgba).map_err(Error::other)?)?;
     }

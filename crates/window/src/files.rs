@@ -5,7 +5,7 @@ use crate::module::{Kind, Request, Requests};
 use crate::views::Where;
 use crate::window::KilnWindow;
 use egui::{Context, ViewportId};
-use kiln_base::files::slashed;
+use kiln_base::files::{is_same_place, slashed};
 use kiln_nodes::id::Id;
 use kiln_project::project::Project;
 use kiln_saving::{Asked, Choose};
@@ -61,8 +61,19 @@ impl KilnWindow {
 
     /// Goes to the document in a file. Its project is opened first.
     pub(crate) fn open_file(&mut self, file: &Path, ctx: &Context, place: Where) {
-        if !self.program.kinds().iter().any(|kind| kind.opens(file)) {
+        let Some(kind) = self.program.kinds().iter().copied().find(|kind| kind.opens(file)) else {
             return self.say(Level::Info, format!("No module opens {}", name_of(file)));
+        };
+        let here = Project::folder_of(file);
+        if let (Some(open), Some(folder)) = (&mut self.open, here)
+            && is_same_place(&open.project.folder, folder)
+            && open.in_file(file).is_none()
+            && file.exists()
+        {
+            // It was put there a moment ago.
+            let found = disk::look_at(vec![(kind, file.into())], &mut disk::ids_there(open.there()));
+            open.take_in(found, ctx);
+            self.take_asks(ctx, place);
         }
         if let Some(open) = &self.open
             && let Some(id) = open.in_file(file)
@@ -71,11 +82,11 @@ impl KilnWindow {
             self.enter_document(Some(id), place, true);
             return self.is_recent(file);
         }
-        let Some(folder) = Project::folder_of(file) else {
+        let Some(folder) = here else {
             let words = format!("{} is in no project. Put it in the folder of one, and open it from there", name_of(file));
             return self.say(Level::Info, words);
         };
-        let is_here = self.open.as_ref().is_some_and(|open| is_same(&open.project.folder, folder));
+        let is_here = self.open.as_ref().is_some_and(|open| is_same_place(&open.project.folder, folder));
         if is_here {
             return self.fail(format!("{} could not be opened", name_of(file)), format!("{}\nIt is not on the big canvas", file.display()));
         }
@@ -157,7 +168,7 @@ impl KilnWindow {
                 let (id, Some(files)) = (*id, Asked::answer(asked)) else { return };
                 self.single = None;
                 let (Some(file), Some(open)) = (files.into_iter().next(), &mut self.open) else { return };
-                if open.files().iter().any(|own| is_same(own, &file)) {
+                if open.files().iter().any(|own| is_same_place(own, &file)) {
                     return self.say(Level::Warning, format!("{} is in the project. Give the copy another name", name_of(&file)));
                 }
                 let Some(write) = open.single(id, self.program.version()) else { return };
@@ -212,12 +223,11 @@ impl KilnWindow {
     pub(crate) fn find_new(&mut self, ctx: &Context) {
         let Some(open) = self.open.as_ref().filter(|_| self.finding.is_none()) else { return };
         let (folder, known, kinds) = (open.project.folder.clone(), open.files(), self.program.kinds().to_vec());
-        let (there, wake) = (open.there(), ctx.clone());
+        let (taken, wake) = (open.there(), ctx.clone());
         let find = move || {
             let files = disk::documents_in(&folder, &kinds).into_iter().filter(|(_, file)| !known.contains(file)).collect();
             // One that is gone has another name now.
-            let mut taken = there.into_iter().filter(|(_, file)| file.exists()).map(|(id, _)| id).collect();
-            disk::look_at(files, &mut taken)
+            disk::look_at(files, &mut disk::ids_there(taken))
         };
         self.finding = Some(background::start(move || wake.request_repaint_of(ViewportId::ROOT), find));
     }
@@ -247,12 +257,6 @@ impl KilnWindow {
         let inside = self.project().and_then(|project| file.strip_prefix(&project.folder).ok());
         inside.map_or_else(|| file.display().to_string(), slashed)
     }
-}
-
-/// Whether two paths lead to the same place.
-fn is_same(a: &Path, b: &Path) -> bool {
-    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.into());
-    a == b || real(a) == real(b)
 }
 
 /// The name of a file.

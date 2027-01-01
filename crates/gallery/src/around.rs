@@ -134,8 +134,14 @@ impl WindowPage {
             Some(Done::Closed) => self.search = None,
             Some(Done::Starred(_)) | None => {}
         }
-        let kiln =
-            Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: Topic::read("# Projects\nA project is a folder.") };
+        let kiln = Chapter {
+            id: "kiln",
+            title: "Kiln",
+            about: "",
+            opens: false,
+            lists: vec![],
+            topics: Topic::read("# Projects\nA project is a folder."),
+        };
         match self.help.as_mut().and_then(|help| help.show(ctx, &kiln, &chapters(), true)) {
             Some(After::Open(_)) => self.help = None,
             Some(After::ChangeKeys(module)) => (self.help, self.keys) = (None, ChangeKeys::of(module)),
@@ -146,7 +152,7 @@ impl WindowPage {
 }
 
 fn chapters() -> Vec<Chapter> {
-    vec![Chapter { id: "draw", title: "Draw", about: "Draws pictures.", lists: vec![&DRAW], topics: Topic::read(TOPICS) }]
+    vec![Chapter { id: "draw", title: "Draw", about: "Draws pictures.", opens: true, lists: vec![&DRAW], topics: Topic::read(TOPICS) }]
 }
 
 impl Files {

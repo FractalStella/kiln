@@ -53,9 +53,17 @@ fn a_damaged_canvas_opens_as_far_as_it_can_be_read() {
     fs::write(&file, "{ \"groups\": [").unwrap();
     assert_eq!(grid::read(&file, id).unwrap().wrongs.len(), 1);
     let (good, bad) = (Id::random().to_string(), "not an id");
-    fs::write(&file, json!({"format": 1, "comments": [{"id": good, "text": "Here"}, {"id": bad}], "groups": 5}).to_string()).unwrap();
+    fs::write(
+        &file,
+        json!({"kiln": "grid", "format": 1, "comments": [{"id": good, "text": "Here"}, {"id": bad}], "groups": 5}).to_string(),
+    )
+    .unwrap();
     let read = grid::read(&file, id).unwrap();
     assert_eq!((read.board.comments.len(), read.wrongs.len()), (1, 2));
-    fs::write(&file, json!({"format": 99}).to_string()).unwrap();
-    assert!(grid::read(&file, id).is_err(), "one of a newer Kiln is not saved over");
+    for file_of_others in
+        [json!({"kiln": "grid", "format": 99}), json!({"kiln": "grid", "format": "2"}), json!({"kiln": "grid"}), json!({})]
+    {
+        fs::write(&file, file_of_others.to_string()).unwrap();
+        assert!(grid::read(&file, id).is_err(), "{file_of_others} would be saved over");
+    }
 }

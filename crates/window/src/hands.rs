@@ -108,10 +108,37 @@ impl Modules {
     }
     /// A module broke: it is not drawn any more until the user says so.
     fn breaks(&mut self, kind: &'static str, words: String, is_deep: bool) {
-        if let Some(running) = self.all.iter_mut().find(|running| running.kind.id == kind && running.broke.is_none()) {
-            self.news.push((running.kind, words.clone()));
-            running.broke = Some(Broke { words, is_deep });
+        let Some(running) = self.all.iter_mut().find(|running| running.kind.id == kind) else { return };
+        match &mut running.broke {
+            Some(broke) => broke.is_deep |= is_deep,
+            None => {
+                self.news.push((running.kind, words.clone()));
+                running.broke = Some(Broke { words, is_deep });
+            }
         }
+    }
+    /// Whether it broke, however that was.
+    pub(crate) fn is_stopped(&self, kind: &str) -> bool {
+        self.of(kind).is_some_and(|running| running.broke.is_some())
+    }
+    /// Whether it still takes documents: also when it only broke while it was drawn.
+    pub(crate) fn takes_work(&self, kind: &str) -> bool {
+        self.of(kind).is_some_and(|running| running.broke.as_ref().is_none_or(|broke| !broke.is_deep))
+    }
+    /// One that takes no work now: what it holds cannot be changed back and forth.
+    pub(crate) fn lost(&self) -> Option<&'static Kind> {
+        self.all.iter().map(|running| running.kind).find(|kind| !self.takes_work(kind.id))
+    }
+    /// Gives a module something that it must not miss. None when it did not take it.
+    pub(crate) fn tell<R>(&mut self, kind: &str, tell: impl FnOnce(&mut dyn Module) -> R) -> Option<R> {
+        if !self.takes_work(kind) {
+            return None;
+        }
+        let running = self.all.iter_mut().find(|running| running.kind.id == kind)?;
+        let id = running.kind.id;
+        self.asked.set(Some(id));
+        let told = catch_unwind(AssertUnwindSafe(|| tell(&mut *running.module)));
+        told.map_err(|why| self.breaks(id, words_of(why), true)).ok()
     }
     /// Notes what broke at a question.
     pub(crate) fn take_fell(&mut self) {
@@ -132,7 +159,7 @@ impl Modules {
     }
     /// The same, also of one that broke while it was drawn: its work is most often whole.
     pub(crate) fn peek_anyway<R>(&self, kind: &str, ask: impl FnOnce(&dyn Module) -> R) -> Option<R> {
-        let running = self.of(kind).filter(|running| running.broke.as_ref().is_none_or(|broke| !broke.is_deep))?;
+        let running = self.of(kind).filter(|_| self.takes_work(kind))?;
         self.look(running, ask)
     }
     /// Asks it, and notes when it breaks at that.
@@ -175,8 +202,8 @@ impl<'a> Hands<'a> {
 
     /// The module of a document, also when it broke while it was drawn: its work is most often whole.
     fn module(&self, document: Id) -> Option<&Running> {
-        let running = self.modules.of(self.kind_of(document)?.id)?;
-        running.broke.as_ref().is_none_or(|broke| !broke.is_deep).then_some(running)
+        let kind = self.kind_of(document)?.id;
+        self.modules.of(kind).filter(|_| self.modules.takes_work(kind))
     }
     fn module_mut(&mut self, document: Id) -> Option<&mut Box<dyn Module>> {
         let kind = self.kind_of(document)?.id;
@@ -187,7 +214,9 @@ impl<'a> Hands<'a> {
 
     /// Reads all of a document now, when nobody did: something is about to change in it.
     pub fn open_now(&mut self, id: Id) {
-        let Some(document) = self.documents.get_mut(&id).filter(|document| matches!(document.state, State::Seen)) else { return };
+        let modules = &*self.modules;
+        let is_wanted = |document: &&mut Document| matches!(document.state, State::Seen) && modules.takes_work(document.kind.id);
+        let Some(document) = self.documents.get_mut(&id).filter(is_wanted) else { return };
         // What a thread reads meanwhile would come too late.
         document.job = None;
         let Some(files) = &document.kind.files else { return };
@@ -201,13 +230,16 @@ impl<'a> Hands<'a> {
         let (kind, name) = (document.kind.id, document.name());
         match read {
             Ok((loaded, missing)) => {
+                // One that did not take it gets it again once it goes on.
+                if self.modules.tell(kind, |module| module.open(id, loaded)).is_none() {
+                    return;
+                }
                 document.state = State::Open;
                 if !missing.is_empty() {
                     document.backs_up = true;
                     let words = format!("Parts of {name} are missing. Kiln keeps the old file when you save it");
                     self.kiln.say_more(Level::Warning, words, missing.join("\n"));
                 }
-                self.ask(kind, |module, _| module.open(id, loaded));
             }
             Err(e) => {
                 let file = document.file.display().to_string();
@@ -277,6 +309,13 @@ impl Face for Hands<'_> {
             return;
         };
         let kind = running.kind;
+        if at.width() < CARD.x || at.height() < CARD.y {
+            // Zoomed out, its words would be cut off.
+            if running.broke.is_some() {
+                Icon::Warning.draw(ui.painter(), at.center(), WARNING);
+            }
+            return;
+        }
         if let Some(broke) = &running.broke {
             let card = Rect::from_min_max(at.min, pos2(at.right(), (at.top() + STOPPED).min(at.bottom())));
             ui.painter().rect_filled(card, 0.0, BAR);
@@ -284,6 +323,8 @@ impl Face for Hands<'_> {
             let about = "Your work was copied, as far as it could be read. Everything else in Kiln goes on.";
             if Card::error(&title, about, &broke.words).part().show(ui, card).is_some() {
                 self.modules.mend(kind.id);
+                // It may have missed files.
+                self.kiln.ask(Request::LookAgain);
             }
             return;
         }
@@ -304,6 +345,8 @@ impl Face for Hands<'_> {
 
 /// How large a canvas is whose module broke.
 const NO_SIZE: f32 = 256.0;
+/// The least room for a card in the group of a module.
+const CARD: Vec2 = Vec2::new(300.0, 200.0);
 /// How high the note is that a module stopped.
 const STOPPED: f32 = 220.0;
 

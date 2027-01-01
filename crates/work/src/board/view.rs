@@ -106,6 +106,8 @@ pub struct BoardView {
     pub(super) asked: Vec<&'static str>,
     /// Whether the keys were for the board in the last frame, and not for what is drawn in a canvas.
     pub(super) takes_keys: bool,
+    /// The group of a module is picked: it has no group round it, and stays.
+    pub(super) picked_module: bool,
     pub(super) typing: Option<Typing>,
     doing: Option<Doing>,
     told: Option<Told>,
@@ -177,6 +179,7 @@ impl BoardView {
             asks_add: false,
             asked: vec![],
             takes_keys: false,
+            picked_module: false,
             typing: None,
             doing: None,
             told: None,
@@ -269,6 +272,11 @@ impl BoardView {
     /// The canvases and nodes that were in sight in the last frame: what `Follow::refresh` has to work out.
     pub fn in_sight(&self) -> &[Place] {
         &self.in_sight
+    }
+    /// Ends the change that is no step yet, and gives it: for a view that goes away in the middle of one.
+    pub fn end(&mut self) -> Vec<(String, Change)> {
+        self.end_doing();
+        std::mem::take(&mut self.done.steps)
     }
     /// The change that is no step yet, by its name: a slider that is still being dragged.
     pub fn unkept(&self) -> Option<&str> {
@@ -375,6 +383,8 @@ impl BoardView {
             let picture = Rect::from_min_size(Pos2::ZERO, desk.face.size(place));
             let (view, moves_view) = canvas.step(ui, id, rect, picture, pointer.is_some());
             let frame = Frame { id, view, area, pointer, moves_view, laid: Laid::default(), states, focus: None };
+            // Delete would be about a canvas that is out of sight.
+            self.takes_keys = false;
             self.show_full(ui, &mut desk, &frame, place);
         } else {
             self.show_board(ui, &mut desk, name, (id, rect, area), pointer, states);
@@ -677,6 +687,11 @@ impl BoardView {
         let is_over = frame.pointer.is_some_and(|p| !self.picked.is_empty() || !in_canvas(p));
         let is_busy = self.typing.is_some() || self.pull.is_some() || self.moving.is_some() || frame.focus.is_some();
         self.takes_keys = is_over && !is_busy;
+        let is_module = |thing: &Thing| {
+            let Thing::Group(document, id) = thing else { return false };
+            desk.boards.get(document).and_then(|board| board.groups.get(id)).is_some_and(|group| group.module.is_some())
+        };
+        self.picked_module = self.picked.iter().any(is_module);
         let asked = std::mem::take(&mut self.asked);
         if is_busy {
             return;
@@ -786,7 +801,7 @@ impl BoardView {
     /// What the user reads about the canvas in full screen or focus, for its two buttons.
     pub(super) fn canvas_buttons(&mut self, ui: &mut Ui, place: Place) {
         let is_full = self.full_screen() == Some(place);
-        let (icon, name) = if is_full { (Icon::LeaveFullScreen, "Back to the board") } else { (Icon::FullScreen, "Full screen") };
+        let (icon, name) = if is_full { (Icon::LeaveFullScreen, "Leave full screen") } else { (Icon::FullScreen, "Full screen") };
         if Button::icon(icon, name).small().keys(actions::keys(ui.ctx(), if is_full { "back" } else { "full_screen" })).show(ui).clicked() {
             self.show_full_screen((!is_full).then_some(place));
         }

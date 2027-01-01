@@ -269,3 +269,14 @@ fn builds_are_no_source_only_on_top() {
         assert_eq!((is_not_source(name, true), is_not_source(name, false)), (on_top, deeper), "{name}");
     }
 }
+
+#[test]
+fn two_ways_to_write_a_path_are_the_same_place() {
+    let at = folder(&["art/hero.png"]);
+    let hero = at.path().join("art").join("hero.png");
+    assert!(is_same_place(&hero, &at.path().join("art").join("..").join("art").join("hero.png")));
+    assert!(!is_same_place(&hero, at.path()));
+    // What is not there is only the same when it is written the same.
+    let gone = at.path().join("gone.png");
+    assert!(is_same_place(&gone, &gone) && !is_same_place(&gone, &hero));
+}

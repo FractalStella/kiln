@@ -1,4 +1,5 @@
 //! What can be done on the board with a key, from a menu or the search.
+use super::menus::MODULE;
 use super::view::BoardView;
 use egui::{Context, Key, Modifiers};
 use kiln_commands::{Action, ActionList};
@@ -51,7 +52,7 @@ pub const ACTIONS: ActionList = ActionList {
 /// For the canvas that the user is in. Heard wherever the pointer is.
 pub const ROOM: ActionList = ActionList {
     id: "big_canvas_room",
-    title: "Room for one canvas",
+    title: "The canvas you are in",
     groups: &[(
         "Canvas",
         &[
@@ -88,6 +89,7 @@ impl BoardView {
             "full_screen" | "focus" if self.open().is_none() => Some("Click in a canvas first"),
             "back" if self.full_screen().is_none() && self.focus().is_none() => Some("No canvas is in full screen or in focus"),
             "add" | "group" | "ungroup" | "duplicate" | "rename" | "delete" if self.focus().is_some() => Some("Leave focus first"),
+            "group" | "ungroup" if self.picked_module => Some(MODULE),
             "group" | "duplicate" | "delete" if self.picked.is_empty() => Some("Select something first"),
             "ungroup" | "close_group" if !self.picked.iter().any(|thing| matches!(thing, super::Thing::Group(..))) => {
                 Some("Select a group first")

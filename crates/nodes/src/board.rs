@@ -645,7 +645,8 @@ impl Whole<'_> {
             let inside = board.all_in(group);
             !inside.is_empty() && inside.iter().all(|item| is_copied(*item))
         };
-        let groups = board.groups.iter().filter(|(id, _)| is_whole(**id));
+        // A module has one group only.
+        let groups = board.groups.iter().filter(|(id, group)| group.module.is_none() && is_whole(**id));
         copied.groups = groups.map(|(id, group)| (*id, group.clone())).collect();
         let (new, change) = self.put(document, &copied, true, |at| [at[0].saturating_add(aside[0]), at[1].saturating_add(aside[1])], 1.0);
         (new.into_values().collect(), change)

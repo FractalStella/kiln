@@ -321,7 +321,14 @@ fn mend_modules(board: &mut Board, mended: &mut Vec<Wrong>) {
         }
     }
     let go = |group: &mut Option<Id>| *group = group.map(|id| goes.get(&id).copied().unwrap_or(id));
-    board.groups.retain(|id, _| !goes.contains_key(id));
+    for (from, to) in &goes {
+        // What a newer Kiln wrote in it, and the settings that it showed, go along.
+        let (Some(gone), Some(stays)) = (board.groups.remove(from), board.groups.get_mut(to)) else { continue };
+        for (key, value) in gone.other {
+            stays.other.entry(key).or_insert(value);
+        }
+        stays.shown.extend(gone.shown);
+    }
     board.groups.values_mut().for_each(|group| go(&mut group.group));
     board.canvases.values_mut().for_each(|canvas| go(&mut canvas.group));
     board.nodes.values_mut().for_each(|node| go(&mut node.group));

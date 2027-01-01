@@ -113,3 +113,22 @@ fn a_module_that_two_people_added_has_one_group() {
     let group = found.board.module_group("paint");
     assert!(group.is_some() && found.board.documents.values().all(|standing| standing.group == group));
 }
+
+#[test]
+fn two_people_who_open_the_same_drawing_first_are_not_asked_about_its_group() {
+    let document = Id::random();
+    let file = |group: Id, newer: &str| -> Map<String, Value> {
+        let file = json!({
+            "groups": [{"id": group.to_string(), "name": "Paint", "module": "paint", newer: 1}],
+            "documents": [{"id": document.to_string(), "group": group.to_string()}],
+        });
+        file.as_object().unwrap().clone()
+    };
+    let merged = merge(&Map::new(), &file(Id::random(), "of_mine"), &file(Id::random(), "of_theirs"));
+    assert!(merged.clashes.is_empty(), "{:?}", merged.clashes);
+    let found = read(Id::random(), picture_kinds(), &merged.file);
+    let group = found.board.module_group("paint").unwrap();
+    assert_eq!((found.board.groups.len(), found.board.documents[&document].group), (1, Some(group)));
+    let other = &found.board.groups[&group].other;
+    assert!(other.contains_key("of_mine") && other.contains_key("of_theirs"), "{other:?}");
+}

@@ -1,5 +1,5 @@
 //! What the disk says: the files of the open project, and the projects of this computer.
-use kiln_base::files::{is_not_source, look_through};
+use kiln_base::files::{is_not_source, is_same_place, look_through};
 use kiln_project::list::{Known, Projects};
 use kiln_project::project::Project;
 use kiln_window::Kind;
@@ -114,10 +114,9 @@ pub fn projects(state: &Path, before: &[Listed], open: Option<&Path>) -> Result<
 
 /// Looks at the folder of a project. It can take long: the folder can be on a computer that is off.
 pub fn look(folder: &Path, open: Option<&Path>) -> Seen {
-    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.into());
     Seen {
         is_there: folder.is_dir(),
-        is_open: open.is_some_and(|open| real(open) == real(folder)),
+        is_open: open.is_some_and(|open| is_same_place(open, folder)),
         version: Project::open(folder).ok().and_then(|project| project.about.kiln_version),
     }
 }

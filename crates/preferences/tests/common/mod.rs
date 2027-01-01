@@ -77,7 +77,7 @@ pub fn open_sized(folder: &Path, page: Page, size: Vec2) -> Settings {
             let answers = answers.clone();
             answer_with(ctx, move |_| std::mem::take(&mut *answers.lock().unwrap()));
             Keys::open(&own).unwrap().value.share(ctx);
-            let chapter = |id, title, list| Chapter { id, title, about: "", lists: vec![list], topics: vec![] };
+            let chapter = |id, title, list| Chapter { id, title, about: "", opens: true, lists: vec![list], topics: vec![] };
             let modules = vec![chapter("draw", "Draw", &DRAWING), chapter("board", "Board", &BOARD)];
             // One module is for judging colours.
             assert!(Backdrop::share(ctx, &own, vec!["draw"]).1.is_none());

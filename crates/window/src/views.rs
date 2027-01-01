@@ -232,6 +232,13 @@ impl KilnWindow {
 
     /// Closes the window of a view.
     pub(crate) fn close_view(&mut self, id: u64) {
+        for view in self.views.iter_mut().filter(|view| view.id == id) {
+            // A slider that is still held.
+            let steps = view.board.end();
+            if let Some(open) = &mut self.open {
+                steps.into_iter().for_each(|(name, change)| open.keep(&name, change));
+            }
+        }
         self.views.retain(|view| view.id == 0 || view.id != id);
     }
 

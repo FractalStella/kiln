@@ -39,7 +39,7 @@ pub struct Kept {
     pub kind: String,
     /// What the user knew it by.
     pub name: String,
-    /// Its own file, when it was saved once.
+    /// Its own file. None when it never was saved.
     pub file: Option<PathBuf>,
     /// The name of the copy.
     copy: String,

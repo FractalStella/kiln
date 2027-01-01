@@ -114,14 +114,15 @@ fn chapters() -> Vec<Chapter> {
         id: "draw",
         title: "Draw",
         about: "Draws pictures.",
+        opens: true,
         lists: vec![&DRAW],
         topics: Topic::read("# Brushes\nA brush paints.\n[Space+drag] Move the view"),
     };
-    vec![draw, Chapter { id: "over", title: "Layouts", about: "", lists: vec![&OVER], topics: vec![] }]
+    vec![draw, Chapter { id: "over", title: "Layouts", about: "", opens: false, lists: vec![&OVER], topics: vec![] }]
 }
 
 fn kiln() -> Chapter {
-    Chapter { id: "kiln", title: "Kiln", about: "", lists: vec![], topics: Topic::read("# Projects\nA folder.") }
+    Chapter { id: "kiln", title: "Kiln", about: "", opens: false, lists: vec![], topics: Topic::read("# Projects\nA folder.") }
 }
 
 fn help<'a>(size: egui::Vec2, about: Option<&'static str>) -> Harness<'a, (Help, Option<After>)> {
