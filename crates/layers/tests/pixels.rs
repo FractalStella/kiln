@@ -105,3 +105,26 @@ fn changing_all_pixels_leaves_no_square_behind() {
     let plain = pixels.map(|_| [0, 0, 0, 255]);
     assert!(plain.is_empty() && plain.get([69, 69]) == [0, 0, 0, 255]);
 }
+
+#[test]
+fn chosen_squares_change_with_what_is_given_for_each() {
+    for is_shared in [false, true] {
+        let (before, mut own) = (busy(1), 0);
+        let mut now = before.clone();
+        // In any order, and only these.
+        let jobs = vec![([1, 1], BLUE), ([0, 0], RED)];
+        now.change_squares(
+            jobs,
+            is_shared,
+            &mut own,
+            || 0,
+            |count, at, square, colour| {
+                *count += 1;
+                square[at[0] as usize] = colour;
+            },
+        );
+        assert_eq!([now.get([0, 0]), now.get([65, 64])], [RED, BLUE]);
+        assert_eq!(now.changed_since(&before).len(), 2);
+        assert_eq!(own, if is_shared { 0 } else { 2 });
+    }
+}

@@ -10,7 +10,6 @@ pub mod lettering;
 pub mod letters;
 pub mod packing;
 pub mod picture;
-pub mod pigment;
 pub mod rig2d;
 pub mod scene3d;
 pub mod screenfx;

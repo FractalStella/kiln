@@ -18,3 +18,9 @@ Kiln's drop target on Windows (crates/system/src/drops/windows.rs) follows winit
 
 # SDL_GameControllerDB | zlib License
 The list that says which button is which on game controllers, inside the crate gilrs. Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org> (https://github.com/mdqinc/SDL_GameControllerDB).
+
+# spectral.js | MIT License
+By Ronald van Wijnen. Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in crates/brushes/src/pigment.rs (brushes that mix their colour like paint).
+
+# Krita's default brushes | CC0 1.0 Universal (public domain)
+By Timothée Giet, Ramon Miranda, David Revoy and others (https://krita.org). Sizes, pressure curves and spacing of the brushes of the pack Art studio follow theirs (crates/brushes/src/packs/art_studio.rs); no picture of theirs is used.

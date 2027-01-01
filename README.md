@@ -43,6 +43,7 @@ They are in `crates/`. Each is a crate of its own and uses only the ones above i
 - `undo/`: undo and redo for every module: the names and times of the steps, how many are kept, and how much memory they may use. It knows nothing about the interface.
 - `nodes/`: the node system that every module uses: canvases, nodes, groups, the wires between them with every reason to refuse one, working out again what changed, undo, templates, and saving, where each field is checked with one list (`crates/nodes/src/save.rs`). It draws nothing and knows no module: a module describes its kinds of nodes (`Kinds` in `crates/nodes/src/kind.rs`) and answers for what its canvases hold (`Content` in `crates/nodes/src/board.rs`). The project's own board, on which its documents stand in the groups of their modules, is `project.kgrid` (`crates/nodes/src/grid.rs`). `work/` shows all of it.
 - `layers/`: the layers of a painted canvas: pixels in squares of 64 that copies share (`crates/layers/src/pixels.rs`), folders, masks, fills, corrections, effects, lines that shake, few colours and old consoles, merging, and mixing it all (`crates/layers/src/mix.rs`, and `card.rs` for the graphics card). A copy of all layers costs almost nothing, which is how undo works. It reads no files.
+- `brushes/`: brushes and the strokes they draw on a layer, as the pen moves (`crates/brushes/src/stroke.rs`): stamps, wet paint, pigment, smudging, copying. What a brush can do is one list (`crates/brushes/src/settings/table.rs`), which also checks what is in a file. The brushes that Kiln comes with are in `packs/`; the user's own are files in their library (`library.rs`). It knows no interface and no filters: who starts a stroke gives it the pen, the colours and the filters (`Setup`).
 - `look/`: how everything looks: colours, sizes, densities, fonts, icons, and what a row or a button looks like in each state. It holds no controls. `docs/design.md` has the rules.
 - `controls/`: everything the user works with: buttons, menus, dialogs, windows, fields, sliders, lists, tabs, tips, the colour picker and the calendar. No other folder makes a control (a test checks it).
 - `panels/`: the panels around the work of a module: docks that the user moves, folds, floats and puts in windows of their own, workspaces, what happens in a small window, and the bars, the column of tools and the tabs of open documents. A module gives a list of panels and draws what is in them (`Content` in `crates/panels/src/panel.rs`); it saves the layout itself.
@@ -86,7 +87,9 @@ Run them in the root folder of the repository, on the `architecture` branch.
 | open its page with the search, the help, the keys, saving and exporting | `cargo run -p kiln_gallery --example gallery -- window` |
 | open the whole window of Kiln with its Home, and pretended modules | `cargo run -p kiln_gallery --example gallery -- kiln` |
 | write pictures of every blend mode, by the graphics card and by the processor, to compare them | `cargo run -p kiln_gpu --example modes -- FOLDER` |
-| time a long stroke on a large canvas | `cargo run --release -p kiln_layers --example speed` |
+| time a long change on a large canvas | `cargo run --release -p kiln_layers --example speed` |
+| time long strokes of several brushes on a large canvas | `cargo run --release -p kiln_brushes --example speed` |
+| write a picture of a stroke of every brush | `cargo run --release -p kiln_brushes --example samples -- FOLDER` |
 | run all tests | `cargo test --workspace` |
 | run the tests of one folder, here `crates/panels` | `cargo test -p kiln_panels` |
 | run one test by its name | `cargo test -p kiln_panels name_of_the_test` |

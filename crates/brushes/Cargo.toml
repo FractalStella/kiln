@@ -1,0 +1,24 @@
+[package]
+name = "kiln_brushes"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }
+# A brush is a file with everything in it, as a drawing outside a project is.
+kiln_documents = { path = "../documents" }
+kiln_layers = { path = "../layers" }
+# The list that checks the fields of a saved brush.
+kiln_nodes = { path = "../nodes" }
+kiln_pictures = { path = "../pictures" }
+kiln_settings = { path = "../settings" }
+rayon = "1"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+# As in documents/: the same order of keys and the same numbers as before.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"

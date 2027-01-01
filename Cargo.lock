@@ -2255,6 +2255,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_brushes"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+ "kiln_documents",
+ "kiln_layers",
+ "kiln_nodes",
+ "kiln_pictures",
+ "kiln_settings",
+ "rayon",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kiln_code"
 version = "0.0.0"
 dependencies = [

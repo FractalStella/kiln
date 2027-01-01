@@ -148,21 +148,40 @@ impl Pixels {
 
     /// Changes an area, its squares on all cores. `f` gets each square with the part of it that is in the area.
     pub fn change(&mut self, area: Area, f: impl Fn(&Part, &mut Square) + Sync) {
-        let parts: Vec<Part> = self.parts(area).collect();
-        let Some(last) = parts.last() else { return };
-        let (first, last, empty) = (parts[0].square, last.square, self.empty);
-        let (across, wide) = (count(self.size)[0] as usize, (last[0] - first[0] + 1) as usize);
-        let rows = first[1] as usize * across..(last[1] as usize + 1) * across;
-        let list = Arc::make_mut(&mut self.squares);
-        let inside = list[rows].chunks_mut(across).flat_map(|row| &mut row[first[0] as usize..][..wide]);
-        let job = |(square, part): (&mut Option<Arc<Square>>, &Part)| {
-            f(part, Arc::make_mut(square.get_or_insert_with(|| Arc::new([empty; SIDE * SIDE]))));
+        let parts: Vec<([u32; 2], Part)> = self.parts(area).map(|part| (part.square, part)).collect();
+        let is_shared = parts.len() >= PARALLEL;
+        self.change_squares(parts, is_shared, &mut (), || (), |_, _, square, part| f(&part, square));
+    }
+
+    /// Changes some squares, each with what `f` needs for it, on all cores when `is_shared`. `f` can keep something from one
+    /// square to the next: `own`, or on all cores what `more` makes for each.
+    pub fn change_squares<J: Send, K>(
+        &mut self,
+        mut jobs: Vec<([u32; 2], J)>,
+        is_shared: bool,
+        own: &mut K,
+        more: impl Fn() -> K + Sync + Send,
+        f: impl Fn(&mut K, [u32; 2], &mut Square, J) + Sync,
+    ) {
+        if jobs.is_empty() {
+            return;
+        }
+        jobs.sort_by_key(|(at, _)| self.index(*at));
+        let (places, empty): (Vec<usize>, _) = (jobs.iter().map(|(at, _)| self.index(*at)).collect(), self.empty);
+        let (mut rest, mut passed) = (Arc::make_mut(&mut self.squares).as_mut_slice(), 0);
+        let mut squares = Vec::with_capacity(jobs.len());
+        for place in places {
+            let (square, after) = rest[place - passed..].split_first_mut().expect("each square is in the picture, and comes once");
+            squares.push(square);
+            (rest, passed) = (after, place + 1);
+        }
+        let job = |own: &mut K, ((at, job), square): (([u32; 2], J), &mut Option<Arc<Square>>)| {
+            f(own, at, Arc::make_mut(square.get_or_insert_with(|| Arc::new([empty; SIDE * SIDE]))), job);
         };
-        let jobs: Vec<_> = inside.zip(&parts).collect();
-        if jobs.len() < PARALLEL {
-            jobs.into_iter().for_each(job);
+        if is_shared {
+            jobs.into_par_iter().zip(squares).for_each_init(more, job);
         } else {
-            jobs.into_par_iter().for_each(job);
+            jobs.into_iter().zip(squares).for_each(|one| job(own, one));
         }
     }
 

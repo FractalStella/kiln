@@ -6,27 +6,6 @@ const SIZE: [usize; 2] = [96, 24];
 const MAX: f32 = 16.0;
 
 #[test]
-fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
-    for b in kiln::builtins().iter().chain(kiln::retired()) {
-        assert!(kiln::GROUPS.contains(&b.group.as_str()), "{} has an unknown group", b.name);
-        let px = stroke(b, [255, 255, 255], SIZE, MAX);
-        assert!(px.px.chunks(4).any(|c| c[3] > 0), "{} drew nothing", b.name);
-    }
-}
-
-#[test]
-fn smudge_and_blur_previews_show_the_smear_over_stripes() {
-    for name in [kiln::SMUDGE, kiln::BLUR] {
-        let b = kiln::find(name).unwrap();
-        let px = stroke(b, [255, 255, 255], SIZE, MAX);
-        let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
-        let stripes = (0..SIZE[1]).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();
-        assert!(stripes.len() >= 2, "{name}: two stripe colours at the edge");
-        assert!((0..SIZE[0]).any(|x| (0..SIZE[1]).any(|y| !stripes.contains(&plain(x, y)))), "{name}: the stroke changed the stripes");
-    }
-}
-
-#[test]
 fn brush_samples_are_capped_keeping_the_recently_shown() {
     let ctx = egui::Context::default();
     let tex = |n: usize| ctx.load_texture(format!("t{n}"), egui::ColorImage::filled([1, 1], egui::Color32::WHITE), Default::default());

@@ -1,0 +1,42 @@
+//! Brushes, and the strokes they draw on a layer: stamps, wet paint, pigment, and brushes that move what is there.
+
+mod blend;
+mod blurred;
+pub mod brush;
+mod chance;
+mod copied;
+mod dab;
+mod damp;
+mod deform;
+mod edges;
+mod engines;
+pub mod file;
+mod filter;
+mod grain;
+mod hue;
+mod lay;
+pub mod library;
+mod lifted;
+pub mod packs;
+mod pictures;
+pub mod pigment;
+mod planner;
+mod point;
+mod ring;
+mod round;
+mod sample;
+pub mod settings;
+mod smear;
+pub mod stroke;
+pub mod tips;
+mod wet;
+
+pub use blurred::carries_no_paint;
+pub use brush::{Brush, Picture};
+pub use damp::Damp;
+pub use filter::{Filters, Part, Sample, Whole};
+pub use grain::Paper;
+pub use ring::ring;
+pub use sample::sample;
+pub use stroke::{Group, Pen, Setup, Source, Stroke};
+pub use wet::Carry;

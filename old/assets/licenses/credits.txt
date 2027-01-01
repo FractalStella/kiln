@@ -13,12 +13,6 @@ Copyright (c) 2024 Julian Benda, (c) 2020 Brook Jensen (https://github.com/JBend
 # JSON for Modern C++ | MIT License
 Copyright (c) 2013-2022 Niels Lohmann (https://json.nlohmann.me). Part of inkcpp, in Kiln's engine.
 
-# spectral.js | MIT License
-By Ronald van Wijnen. Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in src/gfx/pigment (Paint's Pigment colour mixing).
-
-# Krita's default brushes | CC0 1.0 Universal (public domain)
-By Timothée Giet, Ramon Miranda, David Revoy and others (https://krita.org). Sizes, pressure curves and spacing of Paint's Art studio brushes follow theirs (src/gfx/brush/packs/krita.rs); no picture of theirs is used.
-
 # SQLite | Public domain
 A C library built into Kiln (https://sqlite.org).
 
