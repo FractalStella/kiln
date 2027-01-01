@@ -8,12 +8,15 @@ publish = false
 [dependencies]
 egui = { version = "0.38.1", default-features = false }
 kiln_base = { path = "../base" }
+kiln_brushes = { path = "../brushes" }
 kiln_code = { path = "../code" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
 kiln_documents = { path = "../documents" }
+kiln_layers = { path = "../layers" }
 kiln_look = { path = "../look" }
 kiln_nodes = { path = "../nodes" }
+kiln_paint = { path = "../paint" }
 kiln_panels = { path = "../panels" }
 kiln_project = { path = "../project" }
 kiln_saving = { path = "../saving" }
@@ -25,7 +28,8 @@ semver = "1"
 serde_json = "1"
 
 [dev-dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
+eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "wayland", "x11"] }
 egui_kittest = "0.38.1"
+kiln_gpu = { path = "../gpu" }
 kiln_home = { path = "../home" }
 tempfile = "3"

@@ -1,17 +1,20 @@
 //! A project whose changes go through git.
 
 use kiln_documents::data::FOLDER;
+use kiln_documents::document::{self, Document, Form, identify};
+use kiln_documents::entries::Entries;
 use kiln_documents::in_git;
 use kiln_git::folder::{identity, tracked};
 use kiln_git::repo::{Combined, Files, Repo};
 use kiln_git::run::{Error, Result};
 use kiln_merge::file::{OF_THE_ENGINE, merge};
 use kiln_merge::items::Items;
+use kiln_nodes::grid;
 use kiln_project::people::Person;
 use kiln_project::project::Project;
 
 /// A kind of document, as the module that it belongs to describes it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Kind {
     /// What the document says it is, such as `paint`.
     pub name: &'static str,
@@ -19,7 +22,12 @@ pub struct Kind {
     pub extension: &'static str,
     /// What the module numbers in it.
     pub items: &'static [Items],
+    /// How the module itself makes one of two versions: of the one that both began with, mine and theirs. It also says what
+    /// both changed, of which mine stays. None when one of them is damaged. Without it, each entry is merged as it is.
+    pub merge: Option<Merge>,
 }
+
+pub type Merge = fn(&Entries, &Entries, &Entries) -> Option<(Entries, Vec<String>)>;
 
 /// A project, for git.
 pub struct Shared<'a> {
@@ -46,17 +54,52 @@ impl Shared<'_> {
         if !tracked(&self.project.folder) {
             return Ok(());
         }
-        let extensions = self.kinds.iter().map(|kind| kind.extension).chain(OF_THE_ENGINE);
+        let extensions = self.kinds.iter().map(|kind| kind.extension).chain(OF_THE_ENGINE).chain(["kgrid"]);
         let rules: Vec<_> = extensions.map(|extension| format!("*.{extension} merge=kiln")).collect();
         let rules: Vec<_> = rules.iter().map(String::as_str).collect();
         self.project.tell_git(&rules).map_err(|why| Error::Failed(why.to_string()))
     }
 
-    /// What git calls when it merges a file, with what the modules said about it.
-    pub(crate) fn merge(kinds: &[Kind], file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Combined> {
+    /// What git calls when it merges a file, with what the modules said about it. `project` is the one that the file is in.
+    pub(crate) fn merge(
+        kinds: &[Kind],
+        project: Option<&Project>,
+        file: &str,
+        base: Option<&[u8]>,
+        mine: &[u8],
+        theirs: &[u8],
+    ) -> Option<Combined> {
+        // The rest is what only one of them changed, which needs nobody who knows the file.
+        if let Some(base) = base.filter(|base| *base != mine && *base != theirs && mine != theirs) {
+            let damaged = || Combined { bytes: mine.into(), clashes: vec!["One of the versions is damaged".into()] };
+            if file.rsplit('/').next() == Some(grid::FILE) {
+                let merged = grid::merge(base, mine, theirs).map(|(bytes, clashes)| Combined { bytes, clashes });
+                return Some(merged.unwrap_or_else(damaged));
+            }
+            let kind = |bytes: &[u8]| identify(&bytes[..bytes.len().min(START)]).filter(|(form, _)| *form == Form::InProject);
+            let own = kind(mine).filter(|own| [base, theirs].iter().all(|other| kind(other).as_ref() == Some(own)));
+            let merge = own.and_then(|(_, name)| kinds.iter().find(|kind| kind.name == name)?.merge);
+            if let Some(merge) = merge {
+                let whole = project.and_then(|project| merge_whole(merge, project, [base, mine, theirs]));
+                return Some(whole.unwrap_or_else(damaged));
+            }
+        }
         let items = |name: &str| kinds.iter().find(|kind| kind.name == name).map(|kind| kind.items.to_vec()).unwrap_or_default();
         merge(file, base, mine, theirs, items).map(|merged| Combined { bytes: merged.bytes, clashes: merged.clashes })
     }
+}
+
+/// How many bytes `identify` needs.
+const START: usize = 256;
+
+/// Lets a module merge its documents, with their pictures and sounds. None when one of the three is not whole.
+fn merge_whole(merge: Merge, project: &Project, versions: [&[u8]; 3]) -> Option<Combined> {
+    let read = |bytes| document::read(bytes, Some(project)).ok().filter(|opened| opened.missing.is_empty()).map(|opened| opened.document);
+    let [base, mine, theirs] = versions.map(read);
+    let (base, mine, theirs) = (base?, mine?, theirs?);
+    let (entries, clashes) = merge(&base.entries, &mine.entries, &theirs.entries)?;
+    let whole = Document { kind: mine.kind, kiln_version: mine.kiln_version.max(theirs.kiln_version), entries };
+    Some(Combined { bytes: document::write_in(project, &whole).ok()?.into_bytes(), clashes })
 }
 
 impl Files for Shared<'_> {
@@ -90,7 +133,7 @@ impl Files for Shared<'_> {
     }
 
     fn merge(&self, file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Combined> {
-        Shared::merge(self.kinds, file, base, mine, theirs)
+        Shared::merge(self.kinds, Some(self.project), file, base, mine, theirs)
     }
 }
 

@@ -1,6 +1,6 @@
 //! Every control Kiln has on one page, in every state, to look at and try, all the panels and bars on another, and
-//! the work areas on a third, the big canvas on a fourth, the code editor on a fifth, and what stands around every module on a
-//! sixth: the gallery.
+//! the work areas on a third, the big canvas on a fourth, the code editor on a fifth, what stands around every module on a
+//! sixth, and a canvas to draw on, with Paint's brushes and layers, on a seventh: the gallery.
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
@@ -12,6 +12,7 @@ pub mod board;
 pub mod code;
 mod lists;
 mod messages;
+pub mod paint;
 pub mod panels;
 mod pick;
 mod press;
@@ -25,12 +26,13 @@ use around::WindowPage;
 use board::BoardPage;
 use code::CodePage;
 use egui::output::OutputEvent;
-use egui::{Id, ScrollArea, Ui, UiBuilder, vec2};
+use egui::{Id, Key, Modifiers, ScrollArea, Ui, UiBuilder, vec2};
 use kiln_controls::list::view::ListMode;
 use kiln_controls::*;
 use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::gap;
+use paint::PaintPage;
 use panels::PanelsPage;
 use std::collections::HashMap;
 use work::WorkPage;
@@ -66,6 +68,20 @@ pub struct Gallery {
     pub board: BoardPage,
     pub code: CodePage,
     pub window: WindowPage,
+    pub canvas: PaintPage,
+}
+
+/// Undo and redo by their keys, which Kiln's window hears by itself: how many steps should be done then. `unkept` is whether
+/// there is a change that is no step yet.
+fn undo_by_keys(ui: &Ui, done: usize, unkept: bool) -> Option<usize> {
+    if keyboard::is_taken(ui.ctx()) {
+        return None;
+    }
+    let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key));
+    if pressed(Key::Z) {
+        return Some(if unkept { done } else { done.saturating_sub(1) });
+    }
+    pressed(Key::Y).then_some(done + 1)
 }
 
 /// The pages of the gallery.
@@ -78,6 +94,8 @@ pub enum Page {
     Board,
     Code,
     Window,
+    /// The canvas of Paint.
+    Paint,
 }
 
 /// What can float over the page.
@@ -117,6 +135,7 @@ impl Default for Gallery {
             board: BoardPage::default(),
             code: CodePage::default(),
             window: WindowPage::default(),
+            canvas: PaintPage::default(),
         }
     }
 }
@@ -156,6 +175,7 @@ impl Gallery {
             Page::Board => return self.board.show(ui),
             Page::Code => return self.code.show(ui),
             Page::Window => return self.window.show(ui),
+            Page::Paint => return self.canvas.show(ui),
             Page::Controls => {}
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -194,6 +214,7 @@ impl Gallery {
                 (Page::Board, "Big canvas"),
                 (Page::Code, "Code"),
                 (Page::Window, "Window"),
+                (Page::Paint, "Paint"),
             ];
             choice::row(ui, &mut self.page, &pages.map(|(page, name)| choice::Choice::new(page, name)));
             if self.page != Page::Controls {

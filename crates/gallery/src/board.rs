@@ -1,7 +1,8 @@
 //! The page of the big canvas: a pretended project with two modules, Pictures and Shapes. Canvases of Pictures can be scribbled
 //! in. What is done on the board has one undo, and what is drawn in a canvas its own.
 use crate::pretend::project::Project;
-use egui::{Key, Modifiers, Ui};
+use crate::undo_by_keys;
+use egui::Ui;
 use kiln_controls::Button;
 use kiln_look::Icon;
 use kiln_look::sizes::gap;
@@ -29,7 +30,7 @@ impl Default for BoardPage {
 impl BoardPage {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut to = self.keys(ui);
+        let mut to = undo_by_keys(ui, self.project.done(), self.project.view.unkept().is_some());
         // Both ends of the bar change it, one after the other.
         let project = RefCell::new(&mut self.project);
         let left = |ui: &mut Ui| {
@@ -68,18 +69,5 @@ impl BoardPage {
             project.go_to(to);
         }
         project.show(ui);
-    }
-
-    /// Undo and redo by their keys. In Kiln the window hears them.
-    fn keys(&self, ui: &Ui) -> Option<usize> {
-        if kiln_controls::keyboard::is_taken(ui.ctx()) {
-            return None;
-        }
-        let done = self.project.done();
-        let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key));
-        if pressed(Key::Z) {
-            return Some(if self.project.view.unkept().is_some() { done } else { done.saturating_sub(1) });
-        }
-        pressed(Key::Y).then_some(done + 1)
     }
 }

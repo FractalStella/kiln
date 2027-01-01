@@ -1,0 +1,28 @@
+[package]
+name = "kiln_paint"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+image = { version = "0.25.10", default-features = false }
+kiln_base = { path = "../base" }
+kiln_brushes = { path = "../brushes" }
+kiln_documents = { path = "../documents" }
+kiln_layers = { path = "../layers" }
+kiln_merge = { path = "../merge" }
+kiln_nodes = { path = "../nodes" }
+kiln_pictures = { path = "../pictures" }
+kiln_undo = { path = "../undo" }
+kiln_work = { path = "../work" }
+rayon = "1"
+semver = "1"
+serde = "1"
+# As in documents/: the same order of keys and the same numbers as before.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[dev-dependencies]
+kiln_project = { path = "../project" }
+tempfile = "3"

@@ -1,0 +1,207 @@
+//! A canvas that is worked on: strokes on its layers, undo, and deleted layers to bring back. A frame takes in every point that
+//! the pen gave, then shows the stroke once.
+
+use kiln_brushes::stroke::works_on_paint;
+use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
+use kiln_layers::{Area, Bin, Edit, Kind, Layers, Made, Pixels, Removed};
+use kiln_nodes::id::Id;
+use kiln_undo::{Limit, Undo};
+
+/// How much undo a canvas keeps. Steps share the squares that did not change, so this is many strokes.
+const LIMIT: Limit = Limit { steps: 200, bytes: 512 << 20 };
+
+/// A canvas with its undo.
+pub struct Painting {
+    layers: Layers,
+    undo: Undo<Layers>,
+    bin: Bin,
+    stroke: Option<Drawn>,
+    /// Paper that earlier strokes left wet, and on which layer.
+    damp: (Option<On>, Damp),
+    /// The paint that the last stroke left on a brush, by the id of the brush.
+    carried: Option<(String, Carry)>,
+}
+
+/// What is painted on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct On {
+    pub layer: Id,
+    /// Its mask, and not the layer itself.
+    pub mask: bool,
+}
+
+/// The stroke that is being drawn.
+struct Drawn {
+    on: On,
+    stroke: Stroke,
+    brush: String,
+    keeps_paint: bool,
+    name: &'static str,
+    /// The colours it paints with, for a canvas with few colours. None for a brush that works on what is there.
+    inks: Vec<[u8; 3]>,
+    before: Pixels,
+}
+
+impl Painting {
+    pub fn new(layers: Layers) -> Painting {
+        let undo = Undo::new(&layers, LIMIT);
+        Painting { layers, undo, bin: Bin::default(), stroke: None, damp: (None, Damp::default()), carried: None }
+    }
+
+    /// As it is now, with what is drawn of a stroke so far.
+    pub fn layers(&self) -> &Layers {
+        &self.layers
+    }
+
+    /// The steps, for the undo buttons and the history.
+    pub fn undo(&self) -> &Undo<Layers> {
+        &self.undo
+    }
+
+    pub fn is_drawing(&self) -> bool {
+        self.stroke.is_some()
+    }
+
+    /// Changes the layers, and makes one step of it, which is named after what changed. A change that is not over, such as
+    /// that of a slider, is made with `is_over` false until the last one. Nothing happens during a stroke.
+    pub fn change<T>(&mut self, is_over: bool, change: impl FnOnce(&mut Layers) -> T) -> Option<T> {
+        if self.is_drawing() {
+            return None;
+        }
+        let made = change(&mut self.layers);
+        if is_over {
+            self.undo.keep_with(&self.layers, Layers::step_name);
+        }
+        Some(made)
+    }
+
+    /// Deletes layers. They can be brought back also when undo has forgotten them. False when something has to stay.
+    pub fn remove(&mut self, ids: &[Id]) -> bool {
+        let Some(removed) = self.change(true, |layers| layers.remove(ids)).flatten() else { return false };
+        self.bin.put(removed);
+        true
+    }
+
+    /// Lays layers together, as [`Layers::merge`] does. Those that went can be brought back.
+    pub fn merge(&mut self, ids: &[Id]) -> Result<Id, &'static str> {
+        if let Some(why) = self.layers.merge_why_not(ids) {
+            return Err(why);
+        }
+        let merged = self.change(true, |layers| layers.merge(&mut Made::default(), ids)).flatten();
+        let (id, removed) = merged.ok_or("These layers cannot be merged now")?;
+        self.bin.put(removed);
+        Ok(id)
+    }
+
+    /// What [`Painting::bring_back`] would bring back.
+    pub fn removed(&self) -> Option<&Removed> {
+        self.bin.next(&self.layers)
+    }
+
+    /// Brings back the layers that were deleted last and are not there. Gives the last one.
+    pub fn bring_back(&mut self) -> Option<Id> {
+        if self.is_drawing() {
+            return None;
+        }
+        let removed = self.bin.take(&self.layers)?;
+        self.change(true, |layers| layers.bring_back(&removed)).flatten()
+    }
+
+    /// The pen lands. What the layers say counts more than `setup`: whether the opacity is locked, and how colours mix.
+    /// Without a stroke, it says why not.
+    pub fn press(&mut self, brush: &Brush, mut setup: Setup, on: On, pen: &Pen, group: &Group) -> Result<(), &'static str> {
+        if let Some(why) = self.layers.why_not(Edit::Paint, on.layer, on.mask) {
+            return Err(why);
+        }
+        self.cancel();
+        let layer = self.layers.get(on.layer).ok_or("This layer is gone: pick another one")?;
+        setup.lock_opacity |= layer.keep_alpha && !on.mask;
+        setup.space = self.layers.space;
+        let inks = if works_on_paint(brush) || setup.erase { vec![] } else { vec![setup.colour, setup.second] };
+        let name = if setup.erase { "Erase" } else { "Brush stroke" };
+        let mut stroke = Stroke::new(brush, setup, group);
+        let keeps_paint = Stroke::keeps_paint(brush);
+        if let Some((id, paint)) = self.carried.take().filter(|_| keeps_paint)
+            && id == brush.id
+        {
+            stroke.resume(paint);
+        }
+        // Another layer is other paper.
+        if self.damp.0 != Some(on) {
+            self.damp = (Some(on), Damp::default());
+        }
+        let pixels = pixels_of(&mut self.layers, on).ok_or("This layer has no pixels to paint on")?;
+        let before = pixels.clone();
+        stroke.follow(pixels, pen, true);
+        self.stroke = Some(Drawn { on, stroke, brush: brush.id.clone(), keeps_paint, name, inks, before });
+        Ok(())
+    }
+
+    /// Does something with the stroke and the pixels it is on.
+    fn with_stroke<T>(&mut self, job: impl FnOnce(&mut Stroke, &mut Pixels) -> T) -> Option<T> {
+        let drawn = self.stroke.as_mut()?;
+        Some(job(&mut drawn.stroke, pixels_of(&mut self.layers, drawn.on)?))
+    }
+
+    /// Takes in a point of the pen. It is drawn by the next [`Painting::show`].
+    pub fn follow(&mut self, pen: &Pen) {
+        self.with_stroke(|stroke, pixels| stroke.follow(pixels, pen, true));
+    }
+
+    /// The pen is down and did not move. Whether the brush goes on painting, and so has to be asked again.
+    pub fn rest(&mut self, pen: &Pen) -> bool {
+        self.with_stroke(|stroke, pixels| stroke.rest(pixels, pen)).unwrap_or_default()
+    }
+
+    /// Draws what came in, once in each frame.
+    pub fn show(&mut self) {
+        self.with_stroke(|stroke, pixels| stroke.show(pixels));
+    }
+
+    /// The pen lifts: ends the stroke, which becomes one step. `now` is in seconds, on the clock of the pen.
+    pub fn lift(&mut self, now: f64) {
+        let Some(mut drawn) = self.stroke.take() else { return };
+        let Some(pixels) = pixels_of(&mut self.layers, drawn.on) else { return };
+        drawn.stroke.finish(pixels, &mut self.damp.1, now);
+        let parts = pixels.changed_since(&drawn.before);
+        let area = parts.iter().fold(Area::default(), |all, part| all.join(&part.area));
+        // A mask has no colours.
+        if let Some(colours) = self.layers.colours().cloned().filter(|_| !drawn.on.mask)
+            && let Some(pixels) = pixels_of(&mut self.layers, drawn.on)
+        {
+            colours.snap_stroke(pixels, area, &drawn.inks);
+        }
+        if drawn.keeps_paint {
+            self.carried = drawn.stroke.carried().map(|paint| (drawn.brush, paint));
+        }
+        self.undo.keep(&self.layers, drawn.name);
+    }
+
+    /// Takes the stroke back that is being drawn.
+    pub fn cancel(&mut self) {
+        if let Some(drawn) = self.stroke.take()
+            && let Some(pixels) = pixels_of(&mut self.layers, drawn.on)
+        {
+            *pixels = drawn.before;
+        }
+    }
+
+    /// Undoes or redoes until so many steps are done. During a stroke, only the stroke goes. False when nothing moved.
+    pub fn go_to(&mut self, done: usize) -> bool {
+        if self.is_drawing() {
+            self.cancel();
+            return true;
+        }
+        self.undo.go_to(&mut self.layers, done)
+    }
+}
+
+/// The pixels of a layer painted by hand, or those of its mask.
+fn pixels_of(layers: &mut Layers, on: On) -> Option<&mut Pixels> {
+    let layer = layers.get_mut(on.layer)?;
+    match (on.mask, &mut layer.kind) {
+        (true, _) => layer.mask.as_mut().map(|mask| &mut mask.pixels),
+        (false, Kind::Paint(pixels)) => Some(pixels),
+        _ => None,
+    }
+}

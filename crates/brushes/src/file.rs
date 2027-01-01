@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use kiln_base::text::file_name;
 use kiln_documents::document::{self, Document};
-use kiln_nodes::fields::{Choice, Field, Holds, Start, Wrong, check, thin};
+use kiln_nodes::fields::{Choice, Field, Holds, Start, Wrong, check, exact, thin};
 use kiln_nodes::id::Id;
 use semver::Version;
 use serde_json::{Map, Value, json};
@@ -112,11 +112,6 @@ static OWN_CURVES: [Field; INPUTS.len()] = {
 };
 /// How bent a curve can be.
 const CURVE: Holds = Holds::Amount(0.05, 20.0);
-
-/// The number with the fewest digits that reads back as `v`: 0.1, and not 0.10000000149.
-fn exact(v: f32) -> f64 {
-    v.to_string().parse().expect("a number reads back from its own text")
-}
 
 /// Saves a brush. `version` is that of this Kiln.
 pub fn save(path: &Path, brush: &Brush, version: &Version) -> Result<()> {

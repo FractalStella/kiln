@@ -96,10 +96,15 @@ pub fn save(path: &Path, document: &Document) -> Result<()> {
     };
     // Saving matters more than the copy, so a copy that fails does not stop it.
     let _ = project.back_up_every(COPY_EVERY, "project", &path);
-    data::with(&project, |data| {
+    save_file(&path, write_in(&project, document)?)
+}
+
+/// The text of a document that is in a project. Its big data is in `project-data/` then.
+pub fn write_in(project: &Project, document: &Document) -> Result<String> {
+    data::with(project, |data| {
         let text = to_text(&to_value(document, data)?);
         data.finish()?;
-        save_file(&path, text)
+        Ok(text)
     })
 }
 
@@ -124,21 +129,25 @@ pub fn save_single(path: &Path, document: &Document) -> Result<()> {
 /// Opens a document in either form.
 pub fn open(path: &Path) -> Result<Opened> {
     let path = absolute(path)?;
-    let bytes = fs::read(&path)?;
+    read(&fs::read(&path)?, project_of(&path).as_ref())
+}
+
+/// Reads a document that is not in a file of its own, such as an older version that git has. `project` is the one it is of.
+pub fn read(bytes: &[u8], project: Option<&Project>) -> Result<Opened> {
     let (form, kind) = identify(&bytes[..bytes.len().min(256)]).ok_or_else(|| damaged("this is not a file of Kiln"))?;
     let (text, (entries, lost)) = match form {
         Form::Single => {
-            let (text, pieces) = read_single(&bytes)?;
+            let (text, pieces) = read_single(bytes)?;
             let entries = put_together(entries_of(&text)?, &pieces);
             (text, entries)
         }
         Form::InProject => {
-            let text: Value = serde_json::from_slice(&bytes)?;
+            let text: Value = serde_json::from_slice(bytes)?;
             let texts = entries_of(&text)?;
-            let project = project_of(&path).ok_or_else(|| {
+            let project = project.ok_or_else(|| {
                 damaged("its pictures and sounds are in its project. Open it there, or save it as a single file there first")
             })?;
-            let entries = data::with(&project, |data| {
+            let entries = data::with(project, |data| {
                 let done = put_together(texts, data);
                 let lost: Vec<_> = done.1.iter().flat_map(|lost| &lost.pieces).copied().collect();
                 if lost.is_empty() {

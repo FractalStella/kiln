@@ -20,6 +20,7 @@ use crate::board::Board;
 use crate::fields::Wrong;
 use crate::id::Id;
 use crate::kind::Kinds;
+use crate::merge;
 use crate::save::{self, reads_back};
 
 /// The file, in the folder of the project.
@@ -102,6 +103,34 @@ fn read_text(id: Id, bytes: &[u8]) -> Result<Grid> {
     let save::Read { board, wrongs, mended } = save::read(id, no_kinds(), &file);
     file.retain(|key, _| !LISTS.contains(&key.as_str()));
     Ok(Grid { board, other: file, wrongs, mended })
+}
+
+/// Two people changed the big canvas: gives one of both, and what both set to something else, in words. Of that, mine stays.
+/// None when one of the versions cannot be read.
+pub fn merge(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<(Vec<u8>, Vec<String>)> {
+    let read = |bytes: &[u8]| {
+        let file = serde_json::from_slice::<Map<String, Value>>(bytes).ok()?;
+        let is_known = file.get("kiln")?.as_str() == Some(KIND) && file.get("format")?.as_u64()? <= FORMAT;
+        let kiln: Version = file.get("kiln_version")?.as_str()?.parse().ok()?;
+        is_known.then_some((file, kiln))
+    };
+    let [base, mut mine, mut theirs] = [read(base)?, read(mine)?, read(theirs)?];
+    // Nobody chose the version, so nobody is asked about it.
+    let newer = Value::from(mine.1.max(theirs.1).to_string());
+    [&mut mine.0, &mut theirs.0].into_iter().for_each(|file| _ = file.insert("kiln_version".into(), newer.clone()));
+    let merged = merge::merge(&base.0, &mine.0, &theirs.0);
+    let says = |place: &String| {
+        let mut steps = place.split('/');
+        let (list, id, what) = (steps.next().unwrap_or_default(), steps.next(), steps.next());
+        let item = merged.file.get(list).and_then(Value::as_array).into_iter().flatten().find(|item| item["id"].as_str() == id);
+        let name = item.and_then(|item| item["name"].as_str()).filter(|name| !name.is_empty());
+        match (name, what) {
+            (Some(name), Some(what)) => format!("the {what} of {name} on the big canvas"),
+            _ => format!("the {list} on the big canvas"),
+        }
+    };
+    let clashes = merged.clashes.iter().map(says).collect();
+    Some((to_text(&merged.file.into()).into_bytes(), clashes))
 }
 
 /// The text of the file. Fails when it does not read back as the same canvas: then the old file has to stay.

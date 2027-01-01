@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use kiln_base::colour::{parse_rgb, rgb_hex};
+use kiln_base::colour::{parse_hex, parse_rgb, rgb_hex, rgba_hex};
 use serde_json::{Map, Value, json};
 
 use crate::id::Id;
@@ -28,6 +28,8 @@ pub enum Holds {
     Words,
     /// Such as `#d64a3e`.
     Colour,
+    /// A colour that can be clear: `#d64a3e80` is half as opaque as `#d64a3e`.
+    Pixel,
     Choice(&'static [Choice]),
     Id,
     /// So many of the same, such as a place.
@@ -61,6 +63,7 @@ pub enum Start {
     Amount(f64),
     Words(&'static str),
     Colour([u8; 3]),
+    Pixel([u8; 4]),
     /// A row of so many zeros.
     Zeros(usize),
     /// A list with nothing in it.
@@ -92,6 +95,7 @@ impl Start {
             Start::Amount(number) => number.into(),
             Start::Words(words) => words.into(),
             Start::Colour(colour) => rgb_hex(colour).into(),
+            Start::Pixel(pixel) => rgba_hex(pixel).into(),
             Start::Zeros(count) => vec![0; count].into(),
             Start::Empty => json!([]),
         })
@@ -101,6 +105,16 @@ impl Start {
 /// Reads a colour as `rgb_hex` writes it, and in no other form.
 pub fn read_colour(text: &str) -> Option<[u8; 3]> {
     parse_rgb(text).filter(|colour| rgb_hex(*colour) == text)
+}
+
+/// Reads a colour with its opacity as `rgba_hex` writes it, and in no other form.
+pub fn read_pixel(text: &str) -> Option<[u8; 4]> {
+    parse_hex(text).filter(|pixel| rgba_hex(*pixel) == text)
+}
+
+/// The number with the fewest digits that reads back as `v`: 0.1, and not 0.10000000149. For writing it to a file.
+pub fn exact(v: f32) -> f64 {
+    v.to_string().parse().expect("a number reads back from its own text")
 }
 
 /// Whether two values are the same, whether they were written with a point or not.
@@ -144,6 +158,7 @@ impl Holds {
             }
             Holds::Words => must(value.is_string(), "text"),
             Holds::Colour => must(value.as_str().and_then(read_colour).is_some(), "a colour such as #d64a3e"),
+            Holds::Pixel => must(value.as_str().and_then(read_pixel).is_some(), "a colour such as #d64a3e or #d64a3e80"),
             Holds::Id => must(value.as_str().is_some_and(|id| id.parse::<Id>().is_ok()), "32 digits or letters from a to f"),
             Holds::Choice(choices) => {
                 let is_one = choices.iter().any(|choice| value == choice.key);

@@ -5,6 +5,12 @@ pub fn rgb_hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+/// The same with the opacity, which is left out of a solid colour: half-clear red is "#ff000080".
+pub fn rgba_hex([r, g, b, a]: [u8; 4]) -> String {
+    let solid = rgb_hex([r, g, b]);
+    if a == 255 { solid } else { format!("{solid}{a:02x}") }
+}
+
 /// Reads a colour with its opacity from text: "#f80", "#ff8800" or "#ff880080", with or without the "#". None when it is
 /// not a colour. Without an opacity it is solid (255).
 pub fn parse_hex(text: &str) -> Option<[u8; 4]> {

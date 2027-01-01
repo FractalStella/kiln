@@ -70,6 +70,28 @@ impl Pixels {
         })
     }
 
+    /// The same picture in less memory: the plain colour that most of its squares have becomes that of the empty ones. For one
+    /// that was just opened, such as a white background.
+    pub fn packed(self) -> Pixels {
+        let plain = |part: &Part| {
+            let Some(square) = self.square(part.square) else { return Some(self.empty) };
+            let first = square[part.rows().next()?.1.start];
+            part.rows().all(|(_, row)| square[row].iter().all(|pixel| *pixel == first)).then_some(first)
+        };
+        let mut counts: HashMap<Pixel, usize> = HashMap::new();
+        let parts: Vec<Part> = self.parts(self.area()).collect();
+        let found: Vec<Pixel> = parts.par_iter().filter_map(plain).collect();
+        found.into_iter().for_each(|colour| *counts.entry(colour).or_default() += 1);
+        // Two that are there as often: always the same one wins.
+        let most = counts.into_iter().max_by_key(|(colour, count)| (*count, *colour)).map_or(self.empty, |(colour, _)| colour);
+        if most == self.empty {
+            return self;
+        }
+        let mut packed = Pixels::filled(self.size, most);
+        packed.write(self.area(), &self.read(self.area()));
+        packed
+    }
+
     /// Makes every pixel from its place, on all cores. `f` gets a square to fill, which is as the empty ones are, and the part
     /// of the canvas it covers.
     pub fn make(size: [u32; 2], empty: Pixel, f: impl Fn(&Part, &mut Square) + Sync) -> Pixels {

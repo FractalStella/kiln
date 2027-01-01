@@ -2,10 +2,11 @@
 //! with the names of three files that hold the common version, mine and theirs. The result goes into mine.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, absolute};
 
 use kiln_git::merge::{OnClash, merge_text};
 use kiln_git::run::{Git, Result};
+use kiln_project::project::{About, Project};
 
 use crate::shared::{Kind, Shared};
 
@@ -29,7 +30,11 @@ pub fn run(names: &[String], kinds: &[Kind], mut say: impl FnMut(String)) -> i32
     let (Ok(base), Ok(own), Ok(their)) = (fs::read(base), fs::read(mine), fs::read(theirs)) else { return 2 };
     // git gives an empty file when there is no common version.
     let base = Some(base).filter(|base| !base.is_empty());
-    let (bytes, clashes) = match Shared::merge(kinds, name, base.as_deref(), &own, &their) {
+    // git starts it in the folder of the repository, in which the project can be a folder too.
+    // Its `project.kproject` can be halfway through the same merge, and nothing in there matters here.
+    let folder = absolute(name).ok().and_then(|file| Project::folder_of(&file).map(Path::to_path_buf));
+    let project = folder.map(|folder| Project { folder, about: About::default() });
+    let (bytes, clashes) = match Shared::merge(kinds, project.as_ref(), name, base.as_deref(), &own, &their) {
         Some(merged) => {
             let is_whole = merged.clashes.is_empty();
             // Nothing could open it with marks in it, so mine stays.

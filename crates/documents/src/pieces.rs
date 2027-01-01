@@ -109,9 +109,13 @@ fn read_name(text: &Value) -> Option<Name> {
 /// The names of all pieces that the text of a document uses. It looks for anything that can be a name instead of reading the
 /// JSON, so it also finds them in a file with the marks of a clash in git. It can find too many, never too few.
 pub fn names_in(text: &[u8]) -> impl Iterator<Item = Name> {
-    text.split(|byte| *byte == b'"').filter(|part| part.len() == 32).filter_map(|part| {
+    let mut before: &[u8] = b"";
+    text.split(|byte| *byte == b'"').filter_map(move |part| {
+        // Pieces are only in lists. What a key is followed by, as in `"id": "..."`, looks the same and is something else: each
+        // of those would be searched in all that git ever had.
+        let is_field = std::mem::replace(&mut before, part).trim_ascii() == b":";
         let mut name = Name::default();
-        hex::decode_to_slice(part, &mut name).ok().map(|()| name)
+        (!is_field && part.len() == 32 && hex::decode_to_slice(part, &mut name).is_ok()).then_some(name)
     })
 }
 

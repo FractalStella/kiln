@@ -976,7 +976,6 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "egui_glow",
- "glow",
  "glutin",
  "glutin-winit",
  "image",
@@ -2185,9 +2184,11 @@ dependencies = [
  "kiln_controls",
  "kiln_downloads",
  "kiln_gallery",
+ "kiln_gpu",
  "kiln_home",
  "kiln_look",
  "kiln_nodes",
+ "kiln_paint",
  "kiln_pictures",
  "kiln_preferences",
  "kiln_project",
@@ -2354,13 +2355,17 @@ dependencies = [
  "egui",
  "egui_kittest",
  "kiln_base",
+ "kiln_brushes",
  "kiln_code",
  "kiln_commands",
  "kiln_controls",
  "kiln_documents",
+ "kiln_gpu",
  "kiln_home",
+ "kiln_layers",
  "kiln_look",
  "kiln_nodes",
+ "kiln_paint",
  "kiln_panels",
  "kiln_project",
  "kiln_saving",
@@ -2493,6 +2498,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_paint"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "image",
+ "kiln_base",
+ "kiln_brushes",
+ "kiln_documents",
+ "kiln_layers",
+ "kiln_merge",
+ "kiln_nodes",
+ "kiln_pictures",
+ "kiln_project",
+ "kiln_undo",
+ "kiln_work",
+ "rayon",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kiln_panels"
 version = "0.0.0"
 dependencies = [
@@ -2616,6 +2644,7 @@ dependencies = [
  "kiln_documents",
  "kiln_git",
  "kiln_merge",
+ "kiln_nodes",
  "kiln_project",
  "semver",
  "tempfile",
@@ -2697,6 +2726,7 @@ dependencies = [
  "kiln_base",
  "kiln_commands",
  "kiln_controls",
+ "kiln_gpu",
  "kiln_look",
  "kiln_nodes",
  "kiln_system",

@@ -1,0 +1,141 @@
+//! The file of a drawing: a document of Kiln with a text, and a picture for each layer and each mask.
+//!
+//! ```text
+//! drawing.json              the canvases, layers, nodes and all else
+//! pixels/<canvas>/<layer>   a PNG. A layer that is one colour everywhere has none
+//! mask/<canvas>/<layer>     the same for its mask
+//! ```
+//! Anything else in it belongs to a later step or a newer Kiln, and is saved again as it was.
+
+use std::collections::BTreeMap;
+use std::io::Result;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use image::ExtendedColorType;
+use kiln_documents::document::{self, Document, Missing};
+use kiln_documents::entries::Entries;
+use kiln_documents::pieces::damaged;
+use kiln_layers::Pixels;
+use kiln_nodes::fields::Wrong;
+use kiln_pictures::{open::decode_rgba, save::png};
+use rayon::prelude::*;
+use semver::Version;
+use serde_json::{Map, Value};
+
+use crate::drawing::Drawing;
+use crate::layer::{Pictures, mask_of, picture_of};
+use crate::text;
+pub use crate::text::Read;
+
+/// The kind of document that it is.
+pub const KIND: &str = "paint";
+/// What its files end with.
+pub const EXTENSION: &str = "kpaint";
+const TEXT: &str = "drawing.json";
+/// The starts of the names of pictures: see `picture_of` and `mask_of`.
+const PICTURES: [&str; 2] = ["pixels/", "mask/"];
+
+/// Pictures with their PNGs, by the names of their entries.
+type Encoded = BTreeMap<String, (Pixels, Arc<Vec<u8>>)>;
+
+/// The pictures of a drawing as they were last saved or opened, so that only those that changed are made into PNGs again. Keep
+/// one beside each open drawing.
+#[derive(Default)]
+pub struct Saved(Mutex<Encoded>);
+
+impl Saved {
+    /// The PNG of a picture that did not change.
+    fn get(&self, entry: &str, pixels: &Pixels) -> Option<Arc<Vec<u8>>> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(entry).filter(|(saved, _)| pixels.changed_since(saved).is_empty()).map(|(_, png)| png.clone())
+    }
+
+    fn set(&self, all: Encoded) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = all;
+    }
+}
+
+/// Makes the entries of a file. Fails when they would not open again as the same drawing: then the old file has to stay.
+pub fn to_entries(drawing: &Drawing, saved: &Saved) -> Result<Entries> {
+    let (file, pictures) = text::write(drawing);
+    check(drawing, &file, &pictures)?;
+    let encode = |(entry, pixels): (String, Pixels)| -> Result<_> {
+        let bytes = match saved.get(&entry, &pixels) {
+            Some(bytes) => bytes,
+            None => {
+                let [w, h] = pixels.size();
+                let rows = pixels.read(pixels.area());
+                Arc::new(png(w, h, rows.as_flattened(), ExtendedColorType::Rgba8).map_err(std::io::Error::other)?)
+            }
+        };
+        Ok((entry, (pixels, bytes)))
+    };
+    let encoded: Encoded = pictures.into_par_iter().map(encode).collect::<Result<_>>()?;
+    let mut entries = drawing.files.as_ref().clone();
+    entries.add_json(TEXT, &file)?;
+    encoded.iter().for_each(|(entry, (_, bytes))| entries.add(entry, bytes.as_ref().clone()));
+    saved.set(encoded);
+    Ok(entries)
+}
+
+/// Reads the text back before it is saved.
+fn check(drawing: &Drawing, file: &Map<String, Value>, pictures: &Pictures) -> Result<()> {
+    let refuse = |why: String| damaged(format!("it would not open again as it is now, so the file from before was left alone ({why})"));
+    let read = text::read(file.clone(), pictures).map_err(refuse)?;
+    if let Some(wrong) = read.wrongs.iter().chain(&read.mended).next() {
+        return Err(refuse(wrong.to_string()));
+    }
+    let again = Drawing { files: drawing.files.clone(), ..read.drawing };
+    if again == *drawing { Ok(()) } else { Err(refuse("something in it reads back differently".into())) }
+}
+
+/// Reads the entries of a file. Fails only when nothing can be made of them.
+pub fn from_entries(mut entries: Entries, saved: &Saved) -> Result<Read> {
+    let file: Value = entries.json(TEXT)?.ok_or_else(|| damaged("it has no drawing in it"))?;
+    entries.0.remove(TEXT);
+    let Value::Object(file) = file else { return Err(damaged("its drawing cannot be read")) };
+    let (pictures, files): (BTreeMap<_, _>, _) =
+        entries.0.into_iter().partition(|(entry, _)| PICTURES.iter().any(|start| entry.starts_with(start)));
+    let decode = |(entry, bytes): (String, Vec<u8>)| {
+        let (w, h, rows) = decode_rgba(&bytes)?;
+        let pixels = Pixels::from_rows([w, h], rows.as_chunks().0)?.packed();
+        Some((entry, (pixels, Arc::new(bytes))))
+    };
+    // One that cannot be read is missing: its layer tells it.
+    let decoded: Encoded = pictures.into_par_iter().filter_map(decode).collect();
+    let pictures = decoded.iter().map(|(entry, (pixels, _))| (entry.clone(), pixels.clone())).collect();
+    let mut read = text::read(file, &pictures).map_err(damaged)?;
+    read.drawing.files = Arc::new(Entries(files));
+    saved.set(decoded);
+    Ok(read)
+}
+
+/// Opens a drawing. What in it is wrong is told, and the user is asked before the file is saved over.
+pub fn open(path: &Path, saved: &Saved) -> Result<Read> {
+    let opened = document::open(path)?;
+    if opened.document.kind != KIND {
+        return Err(damaged("it is no drawing"));
+    }
+    let mut read = from_entries(opened.document.entries, saved)?;
+    let lost: Vec<Wrong> = opened.missing.iter().filter_map(|missing| lost(&read.drawing, missing)).collect();
+    read.wrongs.extend(lost);
+    Ok(read)
+}
+
+/// Says that a part of a picture is gone. None for one that is gone as a whole: its layer told that already.
+fn lost(drawing: &Drawing, Missing { entry, pieces }: &Missing) -> Option<Wrong> {
+    if *pieces == 0 {
+        return None;
+    }
+    let owner = drawing.canvases.iter().find_map(|(canvas, layers)| {
+        layers.list().iter().find(|layer| [picture_of(*canvas, layer.id), mask_of(*canvas, layer.id)].contains(entry))
+    });
+    let says = format!("{} of its picture could not be found. They show as a checkerboard", kiln_base::text::count(*pieces, "square"));
+    Some(Wrong { at: owner.map_or_else(|| entry.clone(), |layer| layer.name.clone()), says })
+}
+
+/// Saves a drawing, in the form that fits the place. `version` is that of this Kiln.
+pub fn save(path: &Path, drawing: &Drawing, saved: &Saved, version: &Version) -> Result<()> {
+    document::save(path, &Document { kind: KIND.into(), kiln_version: version.clone(), entries: to_entries(drawing, saved)? })
+}

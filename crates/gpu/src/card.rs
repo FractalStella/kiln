@@ -16,7 +16,7 @@ pub struct Card {
 }
 
 /// A picture on the card.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
     pub(crate) texture: Texture,
     pub(crate) view: TextureView,

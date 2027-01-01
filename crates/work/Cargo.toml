@@ -11,6 +11,7 @@ image = { version = "0.25.10", default-features = false }
 kiln_base = { path = "../base" }
 kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
+kiln_gpu = { path = "../gpu" }
 kiln_look = { path = "../look" }
 kiln_nodes = { path = "../nodes" }
 kiln_system = { path = "../system" }

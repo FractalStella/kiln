@@ -15,6 +15,14 @@ pub fn all() -> &'static [&'static Kind] {
     ALL
 }
 
+/// How git merges the documents of each module, when two people changed the same one.
+pub const DOCUMENTS: &[kiln_sharing::shared::Kind] = &[kiln_sharing::shared::Kind {
+    name: kiln_paint::file::KIND,
+    extension: kiln_paint::file::EXTENSION,
+    items: &[],
+    merge: Some(kiln_paint::merge::merge_entries),
+}];
+
 /// Every screen that is no module.
 pub fn screens(is_beta: bool) -> &'static [&'static ScreenKind] {
     static FINISHED: &[&ScreenKind] = &[&SETTINGS];
@@ -82,6 +90,7 @@ static GALLERY_ACTIONS: ActionList = ActionList {
             Action::new("board", "Show the big canvas"),
             Action::new("code", "Show the code editor"),
             Action::new("window", "Show search, help and saving"),
+            Action::new("paint", "Show a canvas to draw on"),
         ],
     )],
 };
@@ -94,6 +103,7 @@ fn page_of(action: &str) -> Page {
         "board" => Page::Board,
         "code" => Page::Code,
         "window" => Page::Window,
+        "paint" => Page::Paint,
         _ => Page::Controls,
     }
 }

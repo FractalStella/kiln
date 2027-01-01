@@ -19,6 +19,7 @@ pub const KINDS: &[Kind] = &[Kind {
     name: "paint",
     extension: "kpaint",
     items: &[Items { list: "layers", links: &["on"], within: None, counter: None, entries: Some("layers/") }],
+    merge: None,
 }];
 
 /// Gives git settings of its own, so that those of this computer do not matter.

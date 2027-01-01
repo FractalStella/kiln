@@ -206,11 +206,17 @@ impl Layers {
         if let Some(colours) = &self.colours {
             colours.snap_layer(&mut layer);
         }
+        layer.reference &= !self.has_reference();
         let (at, folder) = self.slot(place, self.place(to)?);
         let id = layer.id;
         layer.folder = folder;
         self.list.insert(at, layer);
         Some(id)
+    }
+
+    /// Whether a layer is the reference already. One at a time has it.
+    fn has_reference(&self) -> bool {
+        self.list.iter().any(|layer| layer.reference)
     }
 
     /// The place in the list, and the folder, of what goes next to the layer at `to`.
@@ -334,11 +340,12 @@ impl Layers {
             let Some(own) = layers.last().filter(|_| layers.iter().all(|layer| self.get(layer.id).is_none())) else { continue };
             let (at, folder) = self.nearest_slot(*at, own.folder);
             last = Some(own.id);
-            let count = layers.len();
+            let (count, has_reference) = (layers.len(), self.has_reference());
             let back = layers.iter().cloned().map(|mut layer| {
                 if let Some(now) = &self.colours {
                     now.take_over(&mut layer, removed.colours.as_deref());
                 }
+                layer.reference &= !has_reference;
                 layer
             });
             let back: Vec<Layer> = back.collect();

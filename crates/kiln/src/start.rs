@@ -4,7 +4,7 @@ use crate::arguments::Arguments;
 use crate::input::Input;
 use crate::place::Follow;
 use crate::updates::{self, Installed};
-use crate::{crash, icon, version};
+use crate::{card, crash, icon, modules, version};
 use eframe::egui_wgpu::WgpuSetup;
 use eframe::{NativeOptions, Renderer, wgpu};
 use egui::ViewportBuilder;
@@ -29,8 +29,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     // Git starts Kiln for every file that it merges.
     if arguments.first().is_some_and(|first| first == driver::FLAG) {
         let names: Vec<String> = arguments[1..].iter().map(|name| name.to_string_lossy().into_owned()).collect();
-        // The modules say what is in their documents, once they are here.
-        let answer = driver::run(&names, &[], |words| eprintln!("{words}"));
+        let answer = driver::run(&names, modules::DOCUMENTS, |words| eprintln!("{words}"));
         return ExitCode::from(u8::try_from(answer).unwrap_or(1));
     }
     let read = match Arguments::read(arguments.iter().cloned()) {
@@ -63,6 +62,9 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     let asked = restarts.clone();
     let open = move |cc: &eframe::CreationContext<'_>| {
         let input = Input::start(&folders, cc);
+        if let Some(state) = &cc.wgpu_render_state {
+            card::give(&cc.egui_ctx, state);
+        }
         let app = App::new(&cc.egui_ctx, folders, &read, version::is_beta(), installed);
         let app = app.follows(place).hears(input).tells(trouble).restarts(asked);
         Ok(Box::new(app) as Box<dyn eframe::App>)
