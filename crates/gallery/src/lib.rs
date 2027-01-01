@@ -1,5 +1,6 @@
 //! Every control Kiln has on one page, in every state, to look at and try, all the panels and bars on another, and
-//! the work areas on a third, the code editor on a fourth, and what stands around every module on a fifth: the gallery.
+//! the work areas on a third, the big canvas on a fourth, the code editor on a fifth, and what stands around every module on a
+//! sixth: the gallery.
 //!
 //! - **Add a new control here too.** `tests/nothing_missing.rs` fails until it is, and for a new option as well.
 //! - `cargo run -p kiln_gallery --example gallery` opens it in a window of its own.
@@ -7,6 +8,7 @@
 //! - The tests in `tests/every_control.rs` draw this page, so what is here is also checked: names, text that is cut off,
 //!   things that move under the pointer.
 pub mod around;
+pub mod board;
 pub mod code;
 mod lists;
 mod messages;
@@ -16,10 +18,14 @@ mod press;
 /// Pretended modules, which the tests of the window use too.
 #[path = "../../window/tests/common/pretend.rs"]
 pub mod pretend;
+/// The pretended project of the big canvas, which its tests use too.
+#[path = "../../work/tests/module/project.rs"]
+pub mod pretend_project;
 mod set;
 pub mod work;
 
 use around::WindowPage;
+use board::BoardPage;
 use code::CodePage;
 use egui::output::OutputEvent;
 use egui::{Id, ScrollArea, Ui, UiBuilder, vec2};
@@ -60,6 +66,7 @@ pub struct Gallery {
     pub page: Page,
     pub panels: PanelsPage,
     pub work: WorkPage,
+    pub board: BoardPage,
     pub code: CodePage,
     pub window: WindowPage,
 }
@@ -71,6 +78,7 @@ pub enum Page {
     Controls,
     Panels,
     Work,
+    Board,
     Code,
     Window,
 }
@@ -109,6 +117,7 @@ impl Default for Gallery {
             page: Page::default(),
             panels: PanelsPage::default(),
             work: WorkPage::default(),
+            board: BoardPage::default(),
             code: CodePage::default(),
             window: WindowPage::default(),
         }
@@ -147,6 +156,7 @@ impl Gallery {
         match self.page {
             Page::Panels => return self.panels.show(ui),
             Page::Work => return self.work.show(ui),
+            Page::Board => return self.board.show(ui),
             Page::Code => return self.code.show(ui),
             Page::Window => return self.window.show(ui),
             Page::Controls => {}
@@ -184,6 +194,7 @@ impl Gallery {
                 (Page::Controls, "Controls"),
                 (Page::Panels, "Panels"),
                 (Page::Work, "Work areas"),
+                (Page::Board, "Big canvas"),
                 (Page::Code, "Code"),
                 (Page::Window, "Window"),
             ];

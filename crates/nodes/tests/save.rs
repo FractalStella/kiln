@@ -3,11 +3,13 @@
 mod common;
 
 use common::{PICTURE, Project, from_first, picture_kinds};
-use kiln_nodes::board::{Board, Canvas, Group, Node, Place, Shown};
+use kiln_nodes::board::{Board, Canvas, Comment, Group, Node, Place, Shown};
 use kiln_nodes::fields::Field;
 use kiln_nodes::id::Id;
 use kiln_nodes::merge::merge;
-use kiln_nodes::save::{CANVAS_FIELDS, FROM_FIELDS, GROUP_FIELDS, NODE_FIELDS, read, read_from, reads_back, write, write_from};
+use kiln_nodes::save::{
+    CANVAS_FIELDS, COMMENT_FIELDS, FROM_FIELDS, GROUP_FIELDS, NODE_FIELDS, read, read_from, reads_back, write, write_from,
+};
 use kiln_nodes::templates;
 use kiln_nodes::wires::{Dot, From, Took};
 use serde_json::{Map, Value, json};
@@ -34,6 +36,8 @@ fn full() -> Board {
     board.nodes.insert(node, blur);
     let wires = vec![(Id::random(), far), (Id::random(), own)];
     board.nodes.insert(other, Node { kind: "stack".into(), takes: [("pictures".into(), Took::Many(wires))].into(), ..Node::default() });
+    let note = Comment { text: "Later".into(), at: [5, 6], size: [7, 8], group: Some(group), other: map(json!({"bold": true})) };
+    board.comments.insert(Id::random(), note);
     let shown = vec![Shown { node, setting: "size".into(), other: Map::new() }];
     let inner = Group { name: "Hero".into(), colour: 3, home: Some([1, 2, 3, 4]), shown, group: Some(outer), other: map(json!({"x": 1})) };
     board.groups = [(group, inner), (outer, Group { name: "All".into(), ..Group::default() })].into();
@@ -71,7 +75,7 @@ fn what_is_as_at_the_start_is_not_written() {
 fn every_field_that_is_written_is_in_its_list() {
     let file = write(&full());
     let newer = ["size", "glow", "x"];
-    for (list, fields) in [("canvases", CANVAS_FIELDS), ("nodes", NODE_FIELDS), ("groups", GROUP_FIELDS)] {
+    for (list, fields) in [("canvases", CANVAS_FIELDS), ("nodes", NODE_FIELDS), ("comments", COMMENT_FIELDS), ("groups", GROUP_FIELDS)] {
         let items = file[list].as_array().unwrap();
         let keys: Vec<_> = items.iter().flat_map(|item| item.as_object().unwrap().keys()).collect();
         for key in &keys {
@@ -85,7 +89,8 @@ fn every_field_that_is_written_is_in_its_list() {
 
 #[test]
 fn each_field_that_is_broken_is_told() {
-    let lists: [(&str, &[Field]); 3] = [("canvases", CANVAS_FIELDS), ("nodes", NODE_FIELDS), ("groups", GROUP_FIELDS)];
+    let lists: [(&str, &[Field]); 4] =
+        [("canvases", CANVAS_FIELDS), ("nodes", NODE_FIELDS), ("comments", COMMENT_FIELDS), ("groups", GROUP_FIELDS)];
     for (list, field) in lists.into_iter().flat_map(|(list, fields)| fields.iter().map(move |field| (list, field))) {
         let board = full();
         let mut file = write(&board);

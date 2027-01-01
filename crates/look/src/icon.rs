@@ -26,6 +26,14 @@ macro_rules! icons {
 
         impl Icon {
             pub const ALL: &[Icon] = &[$(Icon::$name,)*];
+
+            /// The icon with this name, for what is described without this folder, such as a kind of node.
+            pub fn named(name: &str) -> Option<Icon> {
+                match name {
+                    $(stringify!($name) => Some(Icon::$name),)*
+                    _ => None,
+                }
+            }
         }
     };
 }
@@ -167,6 +175,11 @@ icons! {
     Expand,
     /// For: collapse, fold, close every.
     Collapse,
+    /// One canvas on the whole work area, and back.
+    FullScreen,
+    LeaveFullScreen,
+    /// Only this canvas counts.
+    Focus,
     // Playing, debugging and animation: `icon/play.rs`.
     /// For: play, run, preview, listen, test, simulate, start debugging, continue.
     Play,

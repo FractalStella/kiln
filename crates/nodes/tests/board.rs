@@ -3,7 +3,7 @@
 mod common;
 
 use common::{PICTURE, Project, picture_kinds, shape_kinds};
-use kiln_nodes::board::{Group, Shown};
+use kiln_nodes::board::{Comment, Group, Shown};
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::Kinds;
 use kiln_nodes::wires::{Dot, Refused, To};
@@ -34,19 +34,23 @@ fn everything_on_the_board_can_be_undone() {
     let document = project.pictures;
     let (front, back) = (project.picture("Front"), project.picture("Back"));
     let (blur, stack) = (project.node("blur"), project.node("stack"));
-    project.there_and_back(|whole| whole.put_at(&[(front, [5, 6]), (blur, [-7, 8])]));
+    project.there_and_back(|whole| whole.add_comment(document, Comment::default()).1);
+    let note = project.whole().add_comment(document, Comment { text: "Later".into(), size: [200, 80], ..Comment::default() }).0;
+    project.there_and_back(|whole| whole.put_at(&[(front, [5, 6]), (blur, [-7, 8]), (note, [9, 9])]));
+    project.there_and_back(|whole| whole.edit_comment(note, |comment| comment.text = "Now".into()));
     project.there_and_back(|whole| whole.edit_canvas(front, |canvas| canvas.name = "Side".into()));
     project.there_and_back(|whole| whole.edit_node(blur, |node| node.folded = true));
     project.there_and_back(|whole| whole.set(blur, "size", json!(40.0)).unwrap());
-    project.there_and_back(|whole| whole.duplicate(document, &[blur.item.id(), stack.item.id()], [10, 10]).1);
+    project.there_and_back(|whole| whole.duplicate(document, &[blur.item, stack.item, note.item], [10, 10]).1);
     project.there_and_back(|whole| whole.join(common::from_first(front), To { place: blur, dot: Dot::new("picture") }).unwrap());
     project.there_and_back(|whole| whole.join(common::from_first(blur), To { place: back, dot: Dot::new("layer") }).unwrap());
     project.there_and_back(|whole| whole.join(common::from_first(front), To { place: stack, dot: Dot::new("pictures") }).unwrap());
-    project
-        .there_and_back(|whole| whole.group(document, &[front.item, blur.item], &[], Group { name: "Hero".into(), ..Group::default() }).1);
+    project.there_and_back(|whole| {
+        whole.group(document, &[front.item, blur.item, note.item], &[], Group { name: "Hero".into(), ..Group::default() }).1
+    });
     let wire = project.whole().wires_into(back)[0].clone();
     project.there_and_back(|whole| whole.cut(&wire.to));
-    project.there_and_back(|whole| whole.remove(&[front, blur, stack]).unwrap_or_else(|why| panic!("{why}")));
+    project.there_and_back(|whole| whole.remove(&[front, blur, stack, note]).unwrap_or_else(|why| panic!("{why}")));
 }
 
 #[test]
@@ -146,13 +150,13 @@ fn copies_keep_the_wires_that_come_in() {
     project.join(front, first, "picture");
     project.join(first, second, "picture");
     project.join(second, out, "picture");
-    let (new, _) = project.whole().duplicate(document, &[first.item.id(), second.item.id()], [10, 20]);
+    let (new, _) = project.whole().duplicate(document, &[first.item, second.item], [10, 20]);
     assert_eq!(new.len(), 2);
     let wires = project.whole().wires();
-    let into_new: Vec<_> = wires.iter().filter(|wire| new.contains(&wire.to.place.item.id())).map(|wire| wire.from.place).collect();
+    let into_new: Vec<_> = wires.iter().filter(|wire| new.contains(&wire.to.place.item)).map(|wire| wire.from.place).collect();
     assert!(into_new.contains(&front));
-    assert!(into_new.iter().any(|place| new.contains(&place.item.id())), "the wire between them is copied too");
+    assert!(into_new.iter().any(|place| new.contains(&place.item)), "the wire between them is copied too");
     assert_eq!(project.whole().wires_into(out)[0].from.place, second, "what goes out stays with the first one");
-    assert_eq!(project.boards[&document].nodes[&new[0]].at, [10, 20]);
+    assert_eq!(project.boards[&document].nodes[&new[0].id()].at, [10, 20]);
     assert_eq!(project.drawn(front).form, PICTURE);
 }

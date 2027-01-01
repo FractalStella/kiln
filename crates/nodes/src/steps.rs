@@ -5,7 +5,7 @@ use std::mem;
 
 use kiln_undo::Step;
 
-use crate::board::{Canvas, Group, Lost, Node, Place, Whole};
+use crate::board::{Canvas, Comment, Group, Lost, Node, Place, Whole};
 use crate::id::Id;
 use crate::wires::{Dot, From};
 
@@ -24,6 +24,7 @@ pub(crate) enum Part {
     /// The document, the id, and what it was or will be. None when it was not there.
     Canvas(Id, Id, Option<Canvas>),
     Node(Id, Id, Option<Node>),
+    Comment(Id, Id, Option<Comment>),
     Group(Id, Id, Option<Group>),
     /// What a canvas holds. None while it is there.
     Content(Place, Option<Lost>),
@@ -33,7 +34,7 @@ pub(crate) enum Part {
     Follow(Place, Dot, From),
 }
 
-/// Roughly what a canvas, a node or a group needs in memory on a board. Their settings are short.
+/// Roughly what a canvas, a node, a comment or a group needs in memory on a board. Their settings are short.
 const SMALL: usize = 500;
 
 impl Change {
@@ -63,6 +64,7 @@ impl Part {
             // A board that is closed cannot be changed, and its steps go with it.
             Part::Canvas(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.canvases, *id, held))),
             Part::Node(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.nodes, *id, held))),
+            Part::Comment(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.comments, *id, held))),
             Part::Group(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.groups, *id, held))),
             Part::Content(place, held) => match held.take() {
                 Some(lost) => contents.give_back(*place, lost),

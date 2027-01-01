@@ -27,7 +27,17 @@ const NOT_SHOWN: &[(&str, &[&str])] = &[
     ("what the zoom buttons use", &["Canvas::zoom", "Canvas::zoom_to"]),
     (
         "what a module asks or tells a work area, in its own code",
-        &["Canvas::view_in", "NodeCanvas::reopen", "NodeCanvas::open_add_at", "picture::most"],
+        &[
+            "Canvas::view_in",
+            "BoardView::go_into",
+            "BoardView::full_screen",
+            "BoardView::show_full_screen",
+            "BoardView::focus",
+            "BoardView::focus_on",
+            "BoardView::reveal",
+            "BoardView::place_of",
+            "picture::most",
+        ],
     ),
     ("corrects what a pen sends, for the window", &["pointer::steady_hover"]),
     ("what a pen sends, for the window and for what draws with it", &["pen::absorb", "pen::events"]),

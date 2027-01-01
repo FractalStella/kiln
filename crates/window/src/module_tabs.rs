@@ -14,8 +14,6 @@ use kiln_look::{fonts, states};
 
 /// The button that lists the tabs that do not fit.
 const MORE: f32 = 48.0;
-/// The names of the colours a group can have.
-const COLOURS: [&str; 8] = ["Red", "Orange", "Olive", "Green", "Teal", "Blue", "Violet", "Pink"];
 
 /// What stands in the row.
 #[derive(Clone, Copy)]
@@ -181,7 +179,7 @@ impl KilnWindow {
             }
             let own = order.group_of(kind.id);
             for (i, group) in order.groups.iter().enumerate().filter(|(i, _)| Some(*i) != own) {
-                let name = if group.name.is_empty() { COLOURS[usize::from(group.colour) % 8] } else { &group.name };
+                let name = if group.name.is_empty() { GROUP_NAMES[usize::from(group.colour) % 8] } else { &group.name };
                 if Item::new(format!("Put in the group {name}")).thing(Icon::Group, colour_of(group.colour)).show(ui).clicked() {
                     *did = Some(Did::Join(kind.id, i));
                 }
@@ -228,8 +226,8 @@ impl KilnWindow {
                 *did = Some(Did::Rename(at));
             }
             Item::new("Colour").thing(Icon::Group, colour).sub(ui, |ui| {
-                for (i, name) in COLOURS.iter().enumerate() {
-                    let icon = if i == usize::from(group.colour) % COLOURS.len() { Icon::Check } else { Icon::Group };
+                for (i, name) in GROUP_NAMES.iter().enumerate() {
+                    let icon = if i == usize::from(group.colour) % GROUP_NAMES.len() { Icon::Check } else { Icon::Group };
                     if Item::new(*name).thing(icon, GROUPS[i]).show(ui).clicked() {
                         *did = Some(Did::Colour(at, i as u8));
                     }

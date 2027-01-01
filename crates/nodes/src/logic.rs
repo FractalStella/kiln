@@ -49,13 +49,13 @@ const GIVES_NUMBER: &[Gives] = &[Gives { key: "number", name: "Number", form: NU
 const GIVES_YES_NO: &[Gives] = &[Gives { key: "yes", name: "Yes or no", form: YES_NO }];
 const YES: Setting = tick("yes", "Yes", true);
 /// A reroute names the form of what goes in. This stands there while nothing does.
-const ANYTHING: Form = Form { key: "anything", name: "anything", sets: None };
+const ANYTHING: Form = Form { key: "anything", name: "anything", colour: 0, sets: None };
 
 pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "number",
         name: "Number",
-        icon: "variable",
+        icon: "Variable",
         tip: "One number for many nodes: wire it to their sliders",
         wants: "Type a number",
         takes: &[],
@@ -66,7 +66,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "maths",
         name: "Maths",
-        icon: "maths",
+        icon: "Function",
         tip: "Adds, multiplies, rounds and more. A and B can be typed or wired",
         wants: "Type two numbers",
         takes: &[],
@@ -77,7 +77,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "random",
         name: "Random number",
-        icon: "dice",
+        icon: "Dice",
         tip: "A number by chance that stays the same until you change the seed",
         wants: "Type two numbers",
         takes: &[],
@@ -93,7 +93,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "if_number",
         name: "If, for numbers",
-        icon: "fork",
+        icon: "Fork",
         tip: "One number when it is yes, another when it is no",
         wants: "Type two numbers",
         takes: &[],
@@ -104,7 +104,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "yes_no",
         name: "Yes or no",
-        icon: "checkbox",
+        icon: "Checkbox",
         tip: "One tick for many nodes: wire it to If nodes and to the ticks of others",
         wants: "Tick it",
         takes: &[],
@@ -115,7 +115,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "logic",
         name: "And, or, not",
-        icon: "trigger",
+        icon: "Trigger",
         tip: "One yes or no from several: when all are yes, when any is, or when none is",
         wants: "Join a yes or no",
         takes: &[Takes { key: "each", name: "Yes or no", forms: &[YES_NO], many: true, needed: true }],
@@ -126,7 +126,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "compare_numbers",
         name: "Compare numbers",
-        icon: "condition",
+        icon: "Condition",
         tip: "Whether a number is the same as another, more or less",
         wants: "Type two numbers",
         takes: &[],
@@ -137,7 +137,7 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: REROUTE,
         name: "Reroute",
-        icon: "node",
+        icon: "Connector",
         tip: "A point that a wire goes through, to lead it round other things",
         wants: "Join anything",
         takes: &[Takes { key: "in", name: "Anything", forms: &[], many: false, needed: true }],
@@ -149,8 +149,7 @@ pub(crate) const KINDS: &[Kind] = &[
 
 pub(crate) const MENU: MenuGroup = MenuGroup {
     name: "Logic",
-    icon: "fork",
-    what: "Numbers, yes or no, if",
+    colour: 1,
     offers: &[
         offer("if_number", "One number or another", "condition conditional branch switch boolean value"),
         offer("yes_no", "A tick that many nodes follow", "boolean bool true false toggle flag"),

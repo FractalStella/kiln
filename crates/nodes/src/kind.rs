@@ -19,6 +19,7 @@ pub struct Kind {
     /// Its name in files. Never changes.
     pub key: &'static str,
     pub name: &'static str,
+    /// The name of an icon of `kiln_look`, such as "Layers".
     pub icon: &'static str,
     /// What it does, for its tip.
     pub tip: &'static str,
@@ -181,9 +182,8 @@ impl Asked {
 #[derive(Clone, Copy, Debug)]
 pub struct MenuGroup {
     pub name: &'static str,
-    pub icon: &'static str,
-    /// Some of what is in it.
-    pub what: &'static str,
+    /// Which of the colours for groups its nodes have.
+    pub colour: u8,
     pub offers: &'static [Offer],
 }
 
@@ -220,6 +220,10 @@ impl Kinds {
     }
     pub fn get(&self, key: &str) -> Option<&'static Kind> {
         self.kinds.get(key).copied()
+    }
+    /// Which of the colours for groups a kind has: that of its part of the menu. None for one that the menu does not offer.
+    pub fn colour(&self, key: &str) -> Option<u8> {
+        self.menu.iter().find(|group| group.offers.iter().any(|offer| offer.kind == key)).map(|group| group.colour)
     }
     pub fn all(&self) -> impl Iterator<Item = &'static Kind> {
         self.kinds.values().copied()

@@ -80,6 +80,8 @@ pub const GROUP_6: Color32 = hex(0x5cb4ef);
 pub const GROUP_7: Color32 = hex(0xa3a0f3);
 pub const GROUP_8: Color32 = hex(0xd58ecf);
 pub const GROUPS: [Color32; 8] = [GROUP_1, GROUP_2, GROUP_3, GROUP_4, GROUP_5, GROUP_6, GROUP_7, GROUP_8];
+/// What the user calls them.
+pub const GROUP_NAMES: [&str; 8] = ["Red", "Orange", "Olive", "Green", "Teal", "Blue", "Violet", "Pink"];
 
 // 3D axes: red, green, blue, as in other 3D tools.
 pub const AXIS_X: Color32 = hex(0xeb4e42);

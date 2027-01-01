@@ -40,6 +40,7 @@ static GALLERY_ACTIONS: ActionList = ActionList {
             Action::new("controls", "Show the controls"),
             Action::new("panels", "Show the panels and bars"),
             Action::new("work", "Show the work areas"),
+            Action::new("board", "Show the big canvas"),
             Action::new("code", "Show the code editor"),
             Action::new("window", "Show search, help and saving"),
         ],
@@ -51,6 +52,7 @@ fn page_of(action: &str) -> Page {
     match action {
         "panels" => Page::Panels,
         "work" => Page::Work,
+        "board" => Page::Board,
         "code" => Page::Code,
         "window" => Page::Window,
         _ => Page::Controls,

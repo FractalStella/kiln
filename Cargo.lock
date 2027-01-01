@@ -2341,6 +2341,7 @@ dependencies = [
  "kiln_documents",
  "kiln_home",
  "kiln_look",
+ "kiln_nodes",
  "kiln_panels",
  "kiln_project",
  "kiln_saving",
@@ -2640,9 +2641,11 @@ dependencies = [
  "kiln_base",
  "kiln_controls",
  "kiln_look",
+ "kiln_nodes",
  "kiln_system",
  "kiln_undo",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

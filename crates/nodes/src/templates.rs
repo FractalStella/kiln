@@ -24,7 +24,7 @@ use crate::wires::{Dot, From, Took};
 /// What a file says. One with a higher number is of a newer Kiln and is left alone.
 const FORMAT: u64 = 1;
 
-/// A group of nodes to use again.
+/// A group of nodes to use again, with the comments in it.
 #[derive(Clone, Debug)]
 pub struct Template {
     pub name: String,
@@ -125,8 +125,14 @@ impl Whole<'_> {
         let mut board = Board::new(document, from.kinds.clone());
         let nodes = from.all_in(group).into_iter().filter_map(|item| if let Item::Node(id) = item { Some(id) } else { None });
         board.nodes = nodes.map(|id| (id, from.nodes[&id].clone())).collect();
-        let corner = |side: usize| board.nodes.values().map(|node| node.at[side]).min();
+        let comments = from.comments.iter().filter(|(_, comment)| comment.group.is_some_and(|own| from.round(own).contains(&group)));
+        board.comments = comments.map(|(id, comment)| (*id, comment.clone())).collect();
+        let places = || board.nodes.values().map(|node| node.at).chain(board.comments.values().map(|comment| comment.at));
+        let corner = |side: usize| places().map(|at| at[side]).min();
         let (left, top) = (corner(0)?, corner(1)?);
+        if board.nodes.is_empty() {
+            return None;
+        }
         let is_inside = |place: Place| place.document == document && matches!(place.item, Item::Node(id) if board.nodes.contains_key(&id));
         let mut fed: BTreeMap<From, Vec<At>> = BTreeMap::new();
         let mut out = None;
@@ -137,17 +143,21 @@ impl Whole<'_> {
                 _ => {}
             }
         }
-        // A group in it comes along when a node is in it, or in a group inside it.
-        let has_node = |id: &Id| from.all_in(*id).iter().any(|item| matches!(item, Item::Node(_)));
-        let groups = from.groups.iter().filter(|(id, _)| from.round(**id).contains(&group) && has_node(id));
+        // A group in it comes along when something else than canvases is in it, or in a group inside it.
+        let has_more = |id: &Id| from.all_in(*id).iter().any(|item| !matches!(item, Item::Canvas(_)));
+        let groups = from.groups.iter().filter(|(id, _)| from.round(**id).contains(&group) && has_more(id));
         board.groups = groups.map(|(id, group)| (*id, group.clone())).collect();
         let inside: BTreeSet<Id> = board.nodes.keys().copied().collect();
         let keep = |from: &From| {
             let is_kept = from.place.document == document && matches!(from.place.item, Item::Node(id) if inside.contains(&id));
             is_kept.then(|| from.clone())
         };
+        let from_corner = |at: [i32; 2]| [at[0].saturating_sub(left), at[1].saturating_sub(top)];
+        for comment in board.comments.values_mut() {
+            comment.at = from_corner(comment.at);
+        }
         for node in board.nodes.values_mut() {
-            node.at = [node.at[0].saturating_sub(left), node.at[1].saturating_sub(top)];
+            node.at = from_corner(node.at);
             node.takes = std::mem::take(&mut node.takes).into_iter().filter_map(|(key, took)| Some((key, took.each(keep)?))).collect();
         }
         for (id, own) in &mut board.groups {
@@ -164,7 +174,7 @@ impl Whole<'_> {
     pub fn put_template(&mut self, document: Id, template: &Template, at: [i32; 2], scale: f64) -> (BTreeMap<Id, Place>, Change) {
         let place = |own: [i32; 2]| [0, 1].map(|side| at[side].saturating_add((f64::from(own[side]) * scale).round() as i32));
         let (new, change) = self.put(document, &template.board, false, place, scale);
-        (new.into_iter().map(|(old, new)| (old, Place::node(document, new))).collect(), change)
+        (new.into_iter().map(|(old, item)| (old, Place { document, item })).collect(), change)
     }
 
     /// Joins one wire to each of these dots of a template that was just put down. What does not fit is left out.

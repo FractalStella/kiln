@@ -156,6 +156,7 @@ impl Whole<'_> {
                 let wires = takes.flat_map(|(key, took)| took.wires().map(move |(of, from)| (Dot { key: key.clone(), of }, from.clone())));
                 wires.map(|(dot, from)| wire(dot, from)).collect()
             }
+            Item::Comment(_) => vec![],
         }
     }
 
@@ -209,6 +210,11 @@ impl Whole<'_> {
         }
         let Some(form) = self.form(from) else { return Some(Refused::NothingComes) };
         self.does_not_fit(&form, to, &mut vec![])
+    }
+
+    /// Whether a dot takes this form, whatever brings it.
+    pub fn fits(&self, form: &Form, to: &To) -> bool {
+        self.does_not_fit(form, to, &mut vec![]).is_none()
     }
 
     /// Why a dot does not take this form. Through a reroute, everything after it has to take it too.

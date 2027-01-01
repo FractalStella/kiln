@@ -1,12 +1,10 @@
-//! The page of work areas: a small pretended document that a canvas, nodes, a timeline, a curve and a gradient all work
-//! on. A ball goes over a picture; the timeline moves it, the curve and the gradient colour the picture. All of it has one
+//! The page of work areas: a small pretended document that a canvas, a timeline, a curve and a gradient all work on.
+//! A ball goes over a picture; the timeline moves it, the curve and the gradient colour the picture. All of it has one
 //! undo.
-mod nodes;
 mod time;
 
 use egui::{Pos2, Rect, Stroke, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use kiln_base::gradient::{Stop, colour_at, evenly, tidy};
-use kiln_controls::choice::{self, Choice};
 use kiln_controls::menu::Item;
 use kiln_controls::{Button, message};
 use kiln_look::Icon;
@@ -21,7 +19,6 @@ use kiln_work::gradient::{self, Editor};
 use kiln_work::hand::{self, drag_start, drag_step};
 use kiln_work::history::{self, History, UndoKeys};
 use kiln_work::{Canvas, picture};
-use nodes::Sums;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use time::{Clock, Keys};
@@ -50,7 +47,6 @@ pub struct Paper {
     pub dots: Vec<Pos2>,
     pub points: Vec<[f32; 2]>,
     pub stops: Vec<Stop>,
-    pub sums: Sums,
     pub keys: Keys,
 }
 
@@ -58,13 +54,6 @@ impl Document for Paper {
     fn bytes_beside(&self, _: &Self) -> usize {
         size_of::<Self>() + self.stops.len() * size_of::<Stop>()
     }
-}
-
-/// What shows in the middle.
-#[derive(Clone, Copy, PartialEq)]
-enum Shows {
-    Canvas,
-    Nodes,
 }
 
 /// The page.
@@ -79,16 +68,13 @@ pub struct Desk {
     pub undo: Undo<Paper>,
     /// What the change that is under way is called in the history.
     doing: &'static str,
-    shows: Shows,
     canvas: Canvas,
     select: SelectBox,
     dragged: bool,
     picked: BTreeSet<usize>,
-    pub nodes: kiln_work::NodeCanvas,
     clock: Clock,
     /// The picture, and the curve and colours it was made of.
     picture: Option<(TextureHandle, Vec<[f32; 2]>, Vec<Stop>)>,
-    said: String,
 }
 
 impl Default for WorkPage {
@@ -97,67 +83,42 @@ impl Default for WorkPage {
             dots: vec![pos2(60.0, 60.0), pos2(120.0, 130.0), pos2(250.0, 50.0)],
             points: vec![[0.0, 0.0], [0.35, 0.6], [1.0, 1.0]],
             stops: evenly(&[[38, 20, 84], [190, 50, 110], [255, 140, 50], [255, 225, 130]]),
-            sums: Sums::start(),
             keys: Keys::start(),
         };
         let desk = Desk {
             undo: Undo::new(&paper, Limit::default()),
             paper,
             doing: "",
-            shows: Shows::Canvas,
             canvas: Canvas::new().zooms(0.1..=32.0).fits_up_to(8.0),
             select: SelectBox::default(),
             dragged: false,
             picked: BTreeSet::new(),
-            nodes: kiln_work::NodeCanvas::new(),
             clock: Clock::default(),
             picture: None,
-            said: String::new(),
         };
         WorkPage { panels: Panels::new(LIST, start()).row(Room::ROW).work_share(0.4), desk }
     }
 }
 
 impl WorkPage {
-    /// The page with the nodes in the middle.
-    pub fn show_nodes(&mut self) {
-        self.desk.shows = Shows::Nodes;
-    }
-
     pub fn show(&mut self, ui: &mut Ui) {
         let Self { panels, desk } = self;
         ui.spacing_mut().item_spacing.y = 0.0;
-        let shows = desk.shows;
         let mut to = None;
         // Both ends of the bar change it, one after the other.
         let desk = RefCell::new(desk);
         let left = |ui: &mut Ui| {
-            let mut desk = desk.borrow_mut();
-            let desk = &mut **desk;
-            choice::row(ui, &mut desk.shows, &[Choice::new(Shows::Canvas, "Canvas"), Choice::new(Shows::Nodes, "Nodes")]);
+            let desk = desk.borrow();
             to = history::undo_buttons(ui, desk.undo.past(), desk.unkept(), UNDO);
-            if shows == Shows::Nodes {
-                nodes::buttons(ui, &mut desk.nodes);
-            }
         };
         let right = |ui: &mut Ui| {
             let mut desk = desk.borrow_mut();
-            let Desk { canvas, nodes, picked, paper, .. } = &mut **desk;
-            let canvas = if shows == Shows::Canvas { canvas } else { &mut nodes.canvas };
+            let Desk { canvas, picked, paper, .. } = &mut **desk;
             canvas::zoom_buttons(ui, canvas, true, ZoomKeys::default());
-            if shows == Shows::Canvas {
-                view_menu(ui, canvas, picked.iter().filter_map(|n| paper.dots.get(*n)));
-            }
+            view_menu(ui, canvas, picked.iter().filter_map(|n| paper.dots.get(*n)));
         };
         bar::module(ui, "work", Slots::new().left(left).right(right));
         let desk = desk.into_inner();
-        let facts = |ui: &mut Ui| {
-            if shows == Shows::Nodes {
-                let (cards, wires) = desk.nodes.drawn();
-                bar::fact(ui, "nodes", &format!("{cards} nodes and {wires} wires in view"));
-            }
-        };
-        bar::status(ui, "work_status", |ui| bar::message(ui, &desk.said, WARNING), facts);
         ui.spacing_mut().item_spacing.y = gap::S;
         desk.clock.run(ui, &desk.paper.keys);
         desk.go(to);
@@ -193,7 +154,6 @@ impl Desk {
         if let Some(to) = to {
             self.undo.go_to(&mut self.paper, to);
             self.picked.clear();
-            self.nodes.picked.clear();
         }
     }
 
@@ -291,16 +251,6 @@ impl Desk {
         }
     }
 
-    fn nodes(&mut self, ui: &mut Ui) {
-        let done = self.nodes.show(ui, "Sums", &mut self.paper.sums);
-        if let Some(name) = done.finished {
-            self.doing = name;
-        }
-        if let Some(why) = done.refused {
-            self.said = why;
-        }
-    }
-
     fn curve(&mut self, ui: &mut Ui) {
         let points = &mut self.paper.points;
         let line: Vec<[f32; 2]> = (0..=50).map(|n| n as f32 / 50.0).map(|x| [x, height_at(points, x)]).collect();
@@ -345,10 +295,7 @@ fn height_at(points: &[[f32; 2]], x: f32) -> f32 {
 
 impl Content for Desk {
     fn work(&mut self, ui: &mut Ui) {
-        match self.shows {
-            Shows::Canvas => self.canvas(ui),
-            Shows::Nodes => self.nodes(ui),
-        }
+        self.canvas(ui);
     }
 
     fn panel(&mut self, ui: &mut Ui, panel: &str) {

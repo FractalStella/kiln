@@ -1,0 +1,94 @@
+//! The big canvas: everything that stands on the boards of `kiln_nodes`, side by side on one view. Canvases are pictures with
+//! their name above them, nodes are cards with settings, and wires join them. It knows no module: a module that is drawn here
+//! gives a [`Face`], and the kinds of nodes, their settings and the reasons to refuse a wire come from `kiln_nodes`.
+//!
+//! - [`BoardView`] is what the program keeps. [`BoardView::show`] draws everything and does what the user asks for, and gives
+//!   the changes, each one step of undo.
+//! - Which groups are closed, and what is picked, is only on this computer, so it is kept here and not on a board.
+mod add;
+mod canvases;
+mod cards;
+mod comments;
+mod dots;
+mod form;
+mod frames;
+mod laid;
+mod map;
+mod menus;
+mod moving;
+mod pull;
+mod view;
+mod wire;
+
+pub use view::{BoardView, Done};
+
+use crate::canvas::View;
+use egui::{Color32, Rect, Response, Ui, Vec2};
+use kiln_look::colours::GROUPS;
+use kiln_nodes::board::{Board, Contents, Place, Whole};
+use kiln_nodes::id::Id;
+use std::collections::BTreeMap;
+
+/// The width of a node in its own units. One that is made wider is larger as a whole, with all that is in it.
+pub const WIDTH: f32 = 200.0;
+
+/// How what stands on the boards looks. One of them draws for all modules, and passes each call on.
+pub trait Face: Contents {
+    /// How large a canvas is.
+    fn size(&self, canvas: Place) -> Vec2;
+    /// Draws what is in a canvas and lets its tool work on it. Called only for what is in sight. A module that is not open
+    /// draws a still picture.
+    fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet);
+    /// How high the picture is that a node shows above its settings, in the units of the node. 0 for none.
+    fn height(&self, _node: Place) -> f32 {
+        0.0
+    }
+    /// Draws that picture.
+    fn show(&mut self, _ui: &mut Ui, _node: Place, _at: Rect) {}
+}
+
+/// Where a canvas is drawn.
+pub struct Sheet {
+    /// Turns places on screen into places in the canvas and back. Its `rect` is the whole work area.
+    pub view: View,
+    /// The canvas on screen. Parts of it can be out of sight.
+    pub at: Rect,
+    /// The pointer, for the tool in use. None while the view is moved, and for a canvas that the user is not in.
+    pub tool: Option<Response>,
+    /// It is the canvas that the user is in.
+    pub is_open: bool,
+}
+
+/// Something that can be picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Thing {
+    Item(Place),
+    /// A group with all that is in it, by its document and its id.
+    Group(Id, Id),
+}
+
+impl Thing {
+    pub fn document(self) -> Id {
+        match self {
+            Thing::Item(place) => place.document,
+            Thing::Group(document, _) => document,
+        }
+    }
+}
+
+/// The boards, and what draws them.
+struct Desk<'a> {
+    boards: &'a mut BTreeMap<Id, Board>,
+    face: &'a mut (dyn Face + 'a),
+}
+
+impl Desk<'_> {
+    fn whole(&mut self) -> Whole<'_> {
+        Whole { boards: self.boards, contents: self.face }
+    }
+}
+
+/// One of the colours for groups, by its number in a file.
+fn colour(number: u8) -> Color32 {
+    GROUPS[usize::from(number) % GROUPS.len()]
+}

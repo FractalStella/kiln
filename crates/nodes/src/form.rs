@@ -11,6 +11,8 @@ pub struct Form {
     pub key: &'static str,
     /// What the user reads, such as "picture".
     pub name: &'static str,
+    /// Which of the colours for groups its wires have.
+    pub colour: u8,
     /// The settings of a node that it can set. None for what sets none.
     pub sets: Option<Sets>,
 }
@@ -65,8 +67,8 @@ impl fmt::Debug for dyn Thing {
     }
 }
 
-pub const NUMBER: Form = Form { key: "number", name: "number", sets: Some(Sets::Number) };
-pub const YES_NO: Form = Form { key: "yes_no", name: "yes or no", sets: Some(Sets::YesNo) };
+pub const NUMBER: Form = Form { key: "number", name: "number", colour: 1, sets: Some(Sets::Number) };
+pub const YES_NO: Form = Form { key: "yes_no", name: "yes or no", colour: 2, sets: Some(Sets::YesNo) };
 
 /// What a `NUMBER` wire brings.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -15,11 +15,12 @@ use crate::kind::Kinds;
 use crate::steps::{Change, Part};
 use crate::wires::{Dot, From, Refused, Took};
 
-/// What can have wires.
+/// What stands on a board by itself. A comment has no dots, so no wire goes to one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
     Canvas(Id),
     Node(Id),
+    Comment(Id),
 }
 
 /// An item, and the document it is in.
@@ -68,6 +69,21 @@ pub struct Node {
     pub other: Map<String, Value>,
 }
 
+/// Words on the board, for people.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Comment {
+    pub text: String,
+    pub at: [i32; 2],
+    /// Width and height.
+    pub size: [u32; 2],
+    /// The group it is in.
+    pub group: Option<Id>,
+    /// Fields that a newer Kiln wrote.
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
 /// Canvases, nodes and other groups that stand together. What is in it says so itself.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -105,6 +121,7 @@ pub struct Board {
     pub kinds: Arc<Kinds>,
     pub canvases: BTreeMap<Id, Canvas>,
     pub nodes: BTreeMap<Id, Node>,
+    pub comments: BTreeMap<Id, Comment>,
     pub groups: BTreeMap<Id, Group>,
 }
 
@@ -113,6 +130,8 @@ pub struct Board {
 pub trait Content {
     /// The dots on its right.
     fn gives(&self) -> Vec<Given>;
+    /// The dots on its left that a new wire can go to.
+    fn takes(&self) -> Vec<Free>;
     /// The wires that come into it, each with the dot it goes to.
     fn receives(&self) -> Vec<(Dot, From)>;
     /// Why the dot does not take this, as the user reads it. None when it does. The canvas decides what it makes of it.
@@ -140,6 +159,14 @@ pub struct Given {
     pub form: Form,
 }
 
+/// A dot on the left of a canvas that is still free.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Free {
+    pub dot: Dot,
+    /// What a wire makes there, such as "New layer".
+    pub name: String,
+}
+
 /// Something that was taken away and can come back. Only what took it away can read it.
 pub struct Lost {
     pub held: Box<dyn Any + Send>,
@@ -165,9 +192,12 @@ pub struct Whole<'a> {
     pub contents: &'a mut dyn Contents,
 }
 
+/// What something is called that has no name.
+const NAMELESS: &str = "Something without a name";
+
 impl Item {
     pub fn id(self) -> Id {
-        let (Item::Canvas(id) | Item::Node(id)) = self;
+        let (Item::Canvas(id) | Item::Node(id) | Item::Comment(id)) = self;
         id
     }
 }
@@ -179,18 +209,32 @@ impl Place {
     pub fn node(document: Id, id: Id) -> Place {
         Place { document, item: Item::Node(id) }
     }
+    pub fn comment(document: Id, id: Id) -> Place {
+        Place { document, item: Item::Comment(id) }
+    }
 }
 
 impl Board {
     /// A board with nothing on it.
     pub fn new(id: Id, kinds: Arc<Kinds>) -> Board {
-        Board { id, kinds, canvases: BTreeMap::new(), nodes: BTreeMap::new(), groups: BTreeMap::new() }
+        let (canvases, nodes, comments, groups) = Default::default();
+        Board { id, kinds, canvases, nodes, comments, groups }
+    }
+    /// What the user calls an item.
+    pub fn name(&self, item: Item) -> String {
+        let name = match item {
+            Item::Canvas(id) => self.canvases.get(&id).map(|canvas| canvas.name.clone()),
+            Item::Node(id) => self.nodes.get(&id).map(|node| self.kinds.get(&node.kind).map_or(node.kind.clone(), |kind| kind.name.into())),
+            Item::Comment(id) => self.comments.get(&id).map(|_| "Comment".into()),
+        };
+        name.filter(|name| !name.is_empty()).unwrap_or_else(|| NAMELESS.into())
     }
     /// Whether the item is on it.
     pub fn has(&self, item: Item) -> bool {
         match item {
             Item::Canvas(id) => self.canvases.contains_key(&id),
             Item::Node(id) => self.nodes.contains_key(&id),
+            Item::Comment(id) => self.comments.contains_key(&id),
         }
     }
     /// The group that an item is in itself.
@@ -198,12 +242,17 @@ impl Board {
         match item {
             Item::Canvas(id) => self.canvases.get(&id)?.group,
             Item::Node(id) => self.nodes.get(&id)?.group,
+            Item::Comment(id) => self.comments.get(&id)?.group,
         }
     }
-    /// The canvases and nodes that are in a group itself, not in a group inside it.
+    /// Everything that stands on it by itself.
+    pub fn items(&self) -> impl Iterator<Item = Item> + '_ {
+        let canvases = self.canvases.keys().map(|id| Item::Canvas(*id));
+        canvases.chain(self.nodes.keys().map(|id| Item::Node(*id))).chain(self.comments.keys().map(|id| Item::Comment(*id)))
+    }
+    /// The items that are in a group itself, not in a group inside it.
     pub fn items_in(&self, group: Id) -> impl Iterator<Item = Item> + '_ {
-        let canvases = self.canvases.iter().filter(move |(_, canvas)| canvas.group == Some(group)).map(|(id, _)| Item::Canvas(*id));
-        canvases.chain(self.nodes.iter().filter(move |(_, node)| node.group == Some(group)).map(|(id, _)| Item::Node(*id)))
+        self.items().filter(move |item| self.group_of(*item) == Some(group))
     }
     /// A group and the groups round it, from the inside out. Each once, also when a damaged file has them in a circle.
     pub fn round(&self, group: Id) -> Vec<Id> {
@@ -220,7 +269,7 @@ impl Board {
         let round = |node: Id| self.group_of(Item::Node(node)).map_or(vec![], |own| self.round(own));
         shown.iter().filter(|shown| round(shown.node).contains(&group)).cloned().collect()
     }
-    /// All canvases and nodes in a group and in the groups inside it.
+    /// All items in a group and in the groups inside it.
     pub fn all_in(&self, group: Id) -> Vec<Item> {
         let inside = self.groups.keys().filter(|id| self.round(**id).contains(&group));
         inside.flat_map(|id| self.items_in(*id)).collect()
@@ -230,14 +279,7 @@ impl Board {
 impl Whole<'_> {
     /// What the user calls an item.
     pub fn name(&self, place: Place) -> String {
-        let board = self.boards.get(&place.document);
-        let name = board.and_then(|board| match place.item {
-            Item::Canvas(id) => board.canvases.get(&id).map(|canvas| canvas.name.clone()),
-            Item::Node(id) => {
-                board.nodes.get(&id).map(|node| board.kinds.get(&node.kind).map_or(node.kind.clone(), |kind| kind.name.into()))
-            }
-        });
-        name.filter(|name| !name.is_empty()).unwrap_or_else(|| "Something without a name".into())
+        self.boards.get(&place.document).map_or(NAMELESS.into(), |board| board.name(place.item))
     }
 
     pub fn node(&self, place: Place) -> Option<&Node> {
@@ -267,6 +309,13 @@ impl Whole<'_> {
         (Place::node(document, id), change)
     }
 
+    /// Puts a comment on the board, and says which it is.
+    pub fn add_comment(&mut self, document: Id, comment: Comment) -> (Place, Change) {
+        let (id, mut change) = (Id::random(), Change::default());
+        self.turn(Part::Comment(document, id, Some(comment)), &mut change);
+        (Place::comment(document, id), change)
+    }
+
     /// Changes a canvas on the board: its name, for example.
     pub fn edit_canvas(&mut self, place: Place, edit: impl FnOnce(&mut Canvas)) -> Change {
         let id = place.item.id();
@@ -278,6 +327,13 @@ impl Whole<'_> {
     pub fn edit_node(&mut self, place: Place, edit: impl FnOnce(&mut Node)) -> Change {
         let now = self.node(place).cloned();
         self.edit(now, edit, |new| Part::Node(place.document, place.item.id(), Some(new)))
+    }
+
+    /// Changes a comment: its text, for example.
+    pub fn edit_comment(&mut self, place: Place, edit: impl FnOnce(&mut Comment)) -> Change {
+        let id = place.item.id();
+        let now = self.boards.get(&place.document).and_then(|board| board.comments.get(&id)).cloned();
+        self.edit(now, edit, |new| Part::Comment(place.document, id, Some(new)))
     }
 
     /// Changes a group: its name, for example. `put_in` changes the group it is in.
@@ -322,6 +378,7 @@ impl Whole<'_> {
             change.and(match place.item {
                 Item::Canvas(_) => self.edit_canvas(*place, |canvas| canvas.at = *at),
                 Item::Node(_) => self.edit_node(*place, |node| node.at = *at),
+                Item::Comment(_) => self.edit_comment(*place, |comment| comment.at = *at),
             });
         }
         change
@@ -358,10 +415,7 @@ impl Whole<'_> {
         let left = left.into_iter().chain(groups.iter().filter_map(|id| board.groups.get(id)?.group)).collect();
         for item in items {
             let place = Place { document, item: *item };
-            change.and(match item {
-                Item::Canvas(_) => self.edit_canvas(place, |canvas| canvas.group = into),
-                Item::Node(_) => self.edit_node(place, |node| node.group = into),
-            });
+            change.and(self.set_group(place, into));
         }
         for group in groups {
             change.and(self.edit_group(document, *group, |group| group.group = into));
@@ -369,6 +423,15 @@ impl Whole<'_> {
         self.drop_shown(document, &mut change);
         self.drop_empty(document, left, &mut change);
         Ok(change)
+    }
+
+    /// Writes down the group that an item is in.
+    fn set_group(&mut self, place: Place, group: Option<Id>) -> Change {
+        match place.item {
+            Item::Canvas(_) => self.edit_canvas(place, |canvas| canvas.group = group),
+            Item::Node(_) => self.edit_node(place, |node| node.group = group),
+            Item::Comment(_) => self.edit_comment(place, |comment| comment.group = group),
+        }
     }
 
     /// Lets groups show only settings of nodes that are in them.
@@ -389,11 +452,7 @@ impl Whole<'_> {
             let items: Vec<Item> = board.items_in(*id).collect();
             let inside: Vec<Id> = board.groups.iter().filter(|(_, group)| group.group == Some(*id)).map(|(id, _)| *id).collect();
             for item in items {
-                let place = Place { document, item };
-                change.and(match item {
-                    Item::Canvas(_) => self.edit_canvas(place, |canvas| canvas.group = round),
-                    Item::Node(_) => self.edit_node(place, |node| node.group = round),
-                });
+                change.and(self.set_group(Place { document, item }, round));
             }
             for group in inside {
                 change.and(self.edit_group(document, group, |group| group.group = round));
@@ -445,21 +504,27 @@ impl Whole<'_> {
                     self.turn(Part::Node(document, id, None), &mut change);
                     self.drop_shown(document, &mut change);
                 }
+                Item::Comment(_) => self.turn(Part::Comment(document, id, None), &mut change),
             }
             self.drop_empty(document, left, &mut change);
         }
         Ok(change)
     }
 
-    /// Copies nodes of one document, `aside` of where they are, with the wires between them and those that come into them.
-    /// Wires that go out stay with the first ones. A group is copied when all of it is. Gives the new nodes.
-    pub fn duplicate(&mut self, document: Id, nodes: &[Id], aside: [i32; 2]) -> (Vec<Id>, Change) {
+    /// Copies nodes and comments of one document, `aside` of where they are, with the wires between them and those that come
+    /// into them. Wires that go out stay with the first ones. A group is copied when all of it is. Canvases are not: what is
+    /// in one is copied by its module. Gives the new items.
+    pub fn duplicate(&mut self, document: Id, items: &[Item], aside: [i32; 2]) -> (Vec<Item>, Change) {
         let Some(board) = self.boards.get(&document) else { return (vec![], Change::default()) };
         let mut copied = Board::new(document, board.kinds.clone());
-        copied.nodes = board.nodes.iter().filter(|(id, _)| nodes.contains(id)).map(|(id, node)| (*id, node.clone())).collect();
+        let is_copied = |item: Item| !matches!(item, Item::Canvas(_)) && items.contains(&item);
+        let nodes = board.nodes.iter().filter(|(id, _)| is_copied(Item::Node(**id)));
+        copied.nodes = nodes.map(|(id, node)| (*id, node.clone())).collect();
+        let comments = board.comments.iter().filter(|(id, _)| is_copied(Item::Comment(**id)));
+        copied.comments = comments.map(|(id, comment)| (*id, comment.clone())).collect();
         let is_whole = |group: Id| {
-            let items = board.all_in(group);
-            !items.is_empty() && items.iter().all(|item| matches!(item, Item::Node(id) if nodes.contains(id)))
+            let inside = board.all_in(group);
+            !inside.is_empty() && inside.iter().all(|item| is_copied(*item))
         };
         let groups = board.groups.iter().filter(|(id, _)| is_whole(**id));
         copied.groups = groups.map(|(id, group)| (*id, group.clone())).collect();
@@ -467,8 +532,8 @@ impl Whole<'_> {
         (new.into_values().collect(), change)
     }
 
-    /// Puts copies of the nodes and groups of `from` on a board, each with a new id. Wires from outside come along with
-    /// `from_outside`. `place` says where each goes, and `scale` how much wider it is. Gives the new id of each node.
+    /// Puts copies of the nodes, comments and groups of `from` on a board, each with a new id. Wires from outside come along
+    /// with `from_outside`. `place` says where each goes, and `scale` how much wider it is. Gives the new item of each.
     pub(crate) fn put(
         &mut self,
         document: Id,
@@ -476,7 +541,7 @@ impl Whole<'_> {
         from_outside: bool,
         place: impl Fn([i32; 2]) -> [i32; 2],
         scale: f64,
-    ) -> (BTreeMap<Id, Id>, Change) {
+    ) -> (BTreeMap<Id, Item>, Change) {
         let mut change = Change::default();
         let new = |ids: Vec<Id>| -> BTreeMap<Id, Id> { ids.into_iter().map(|id| (id, Id::random())).collect() };
         let nodes = new(from.nodes.keys().copied().collect());
@@ -492,9 +557,10 @@ impl Whole<'_> {
             let copy = Group { shown: shown.collect(), home, group: group_here(group.group), ..group.clone() };
             self.turn(Part::Group(document, groups[id], Some(copy)), &mut change);
         }
+        let scaled = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
         for (id, node) in &from.nodes {
             let mut copy = Node { at: place(node.at), group: group_here(node.group), takes: BTreeMap::new(), ..node.clone() };
-            copy.width = node.width.map(|width| ((f64::from(width) * scale).round() as u32).max(1));
+            copy.width = node.width.map(scaled);
             let here = |source: &From| {
                 let inside = match source.place {
                     Place { document, item: Item::Node(id) } if document == from.id => nodes.get(&id),
@@ -508,6 +574,13 @@ impl Whole<'_> {
             copy.takes = node.takes.iter().filter_map(|(key, took)| Some((key.clone(), took.each(here)?))).collect();
             self.turn(Part::Node(document, nodes[id], Some(copy)), &mut change);
         }
-        (nodes, change)
+        let mut made: BTreeMap<Id, Item> = nodes.into_iter().map(|(old, new)| (old, Item::Node(new))).collect();
+        for (id, comment) in &from.comments {
+            let (new, size) = (Id::random(), comment.size.map(scaled));
+            let copy = Comment { at: place(comment.at), size, group: group_here(comment.group), ..comment.clone() };
+            self.turn(Part::Comment(document, new, Some(copy)), &mut change);
+            made.insert(*id, Item::Comment(new));
+        }
+        (made, change)
     }
 }

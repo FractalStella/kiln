@@ -70,11 +70,6 @@ fn no_text_is_cut_off_small_or_on_another_in_any_density() {
 /// The pages of panels, work areas, code and the window, in a window of every size a user may have.
 #[test]
 fn no_text_of_the_other_pages_is_cut_off_or_on_another_in_any_density() {
-    let nodes = || {
-        let mut page = Gallery::on(Page::Work);
-        page.work.show_nodes();
-        page
-    };
     let code = || {
         let mut page = Gallery::on(Page::Code);
         // Long lines go on below: otherwise they are cut where the view ends, as they should.
@@ -84,7 +79,7 @@ fn no_text_of_the_other_pages_is_cut_off_or_on_another_in_any_density() {
     let pages: [(&str, &dyn Fn() -> Gallery); 5] = [
         ("Panels", &|| Gallery::on(Page::Panels)),
         ("Canvas", &|| Gallery::on(Page::Work)),
-        ("Nodes", &nodes),
+        ("Big canvas", &|| Gallery::on(Page::Board)),
         ("Code", &code),
         ("Keys", &|| Gallery::on(Page::Window)),
     ];
@@ -118,7 +113,7 @@ fn tab_hides_the_panels_and_shows_them_again() {
 
 #[test]
 fn everything_on_the_other_pages_has_a_name() {
-    for (page, least) in [(Page::Panels, 40), (Page::Work, 40), (Page::Code, 25), (Page::Window, 25)] {
+    for (page, least) in [(Page::Panels, 40), (Page::Work, 35), (Page::Board, 25), (Page::Code, 25), (Page::Window, 25)] {
         all_named(page, least);
     }
 }

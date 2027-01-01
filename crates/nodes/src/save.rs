@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use crate::board::{Board, Canvas, Group, Item, Node, Place};
+use crate::board::{Board, Canvas, Comment, Group, Item, Node, Place};
 use crate::fields::{Field, Holds, Start, Wrong, check, thin};
 use crate::id::Id;
 use crate::kind::Kinds;
@@ -37,6 +37,14 @@ pub const NODE_FIELDS: &[Field] = &[
     Field { key: "text", holds: Holds::Words, start: Start::Words("") },
     Field { key: "colours", holds: Holds::List(&Holds::Colour), start: Start::Empty },
     Field { key: "folded", holds: Holds::YesNo, start: Start::YesNo(false) },
+    GROUP,
+];
+
+pub const COMMENT_FIELDS: &[Field] = &[
+    ID,
+    Field { key: "text", holds: Holds::Words, start: Start::Words("") },
+    AT,
+    Field { key: "size", holds: Holds::Row(2, &Holds::Whole(0, i32::MAX as i64)), start: Start::Zeros(2) },
     GROUP,
 ];
 
@@ -76,8 +84,14 @@ pub struct Read {
 pub fn write(board: &Board) -> Map<String, Value> {
     let canvases = board.canvases.iter().map(|(id, canvas)| item(*id, canvas, CANVAS_FIELDS, None));
     let nodes = board.nodes.iter().map(|(id, node)| item(*id, node, NODE_FIELDS, Some(write_takes(&node.takes, board.id))));
+    let comments = board.comments.iter().map(|(id, comment)| item(*id, comment, COMMENT_FIELDS, None));
     let groups = board.groups.iter().map(|(id, group)| item(*id, group, GROUP_FIELDS, None));
-    let lists = [("canvases", canvases.collect()), ("nodes", nodes.collect()), ("groups", groups.collect::<Value>())];
+    let lists = [
+        ("canvases", canvases.collect()),
+        ("nodes", nodes.collect()),
+        ("comments", comments.collect()),
+        ("groups", groups.collect::<Value>()),
+    ];
     lists.into_iter().filter(|(_, list)| *list != json!([])).map(|(key, list)| (key.into(), list)).collect()
 }
 
@@ -116,7 +130,8 @@ pub fn write_from(from: &From, own: Id) -> Map<String, Value> {
     let Place { document, item } = from.place;
     let (key, id) = match item {
         Item::Canvas(id) => ("canvas", id),
-        Item::Node(id) => ("node", id),
+        // Nothing goes out of a comment.
+        Item::Node(id) | Item::Comment(id) => ("node", id),
     };
     let text = |id: Id| Value::from(id.to_string());
     let fields = [
@@ -154,9 +169,12 @@ pub fn read(id: Id, kinds: Arc<Kinds>, file: &Map<String, Value>) -> Read {
     let mut items = |key: &str, fields: &[Field], wrongs: &mut Vec<Wrong>| read_items(file, key, fields, &mut seen, wrongs);
     let canvases = items("canvases", CANVAS_FIELDS, &mut read.wrongs);
     let nodes = items("nodes", NODE_FIELDS, &mut read.wrongs);
+    let comments = items("comments", COMMENT_FIELDS, &mut read.wrongs);
     let groups = items("groups", GROUP_FIELDS, &mut read.wrongs);
     read.board.canvases =
         canvases.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Canvas>(item, &name, &mut read.wrongs)?))).collect();
+    read.board.comments =
+        comments.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Comment>(item, &name, &mut read.wrongs)?))).collect();
     read.board.groups =
         groups.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Group>(item, &name, &mut read.wrongs)?))).collect();
     for (node, name, mut item) in nodes {
@@ -185,8 +203,8 @@ pub fn read(id: Id, kinds: Arc<Kinds>, file: &Map<String, Value>) -> Read {
 /// Whether a file that is about to be saved gives back the same board. When not, the old file has to stay.
 pub fn reads_back(board: &Board, file: &Map<String, Value>) -> bool {
     let read = read(board.id, board.kinds.clone(), file);
-    let Board { canvases, nodes, groups, .. } = &read.board;
-    read.wrongs.is_empty() && read.mended.is_empty() && (canvases, nodes, groups) == (&board.canvases, &board.nodes, &board.groups)
+    let all = |board: &Board| (board.canvases.clone(), board.nodes.clone(), board.comments.clone(), board.groups.clone());
+    read.wrongs.is_empty() && read.mended.is_empty() && all(&read.board) == all(board)
 }
 
 /// Reads one list of items: the id of each, what the user calls it, and its other fields, checked. `seen` are the ids that
@@ -283,6 +301,7 @@ fn mend_groups(board: &mut Board, mended: &mut Vec<Wrong>) {
     };
     board.canvases.values_mut().for_each(|canvas| keep(&mut canvas.group, &canvas.name));
     board.nodes.values_mut().for_each(|node| keep(&mut node.group, &node.kind));
+    board.comments.values_mut().for_each(|comment| keep(&mut comment.group, &comment.text));
     board.groups.values_mut().for_each(|group| keep(&mut group.group, &group.name));
     // From the last id down, so that everyone who has this file mends it the same way.
     for id in there.iter().rev() {

@@ -438,6 +438,22 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
                 pen.line(&[(-3.2, way * wing), (0.0, way * tip), (3.2, way * wing)], st);
             }
         }
+        Icon::FullScreen | Icon::LeaveFullScreen => {
+            // Two arrows from the middle to the corners, or back.
+            let goes_out = icon == Icon::FullScreen;
+            let (tip, tail, wing) = if goes_out { (6.5, 1.5, 2.0) } else { (1.5, 6.5, 6.0) };
+            for way in [-1.0f32, 1.0] {
+                pen.line(&[(way * tail, -way * tail), (way * tip, -way * tip)], st);
+                pen.line(&[(way * wing, -way * tip), (way * tip, -way * tip), (way * tip, -way * wing)], st);
+            }
+        }
+        Icon::Focus => {
+            pen.circle_stroke(Pos2::ZERO, 4.6, st);
+            pen.dot(0.0, 0.0, 1.6);
+            for (x, y) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                pen.line(&[(x * 4.6, y * 4.6), (x * 7.5, y * 7.5)], st);
+            }
+        }
         _ => return false,
     }
     true

@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 #[path = "../../../controls/tests/common/mod.rs"]
 pub mod common;
-pub mod graph;
+pub mod project;
 
 use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase, Vec2, vec2};
 

@@ -147,12 +147,6 @@ impl Canvas {
     pub fn go_to(&mut self, middle: Pos2) {
         self.ask = Some(Ask::Middle(middle));
     }
-    /// Puts this place in the middle at this zoom, at once.
-    pub(crate) fn stand(&mut self, middle: Pos2, zoom: f32) {
-        (self.middle, self.zoom, self.fitted) = (middle, self.within(zoom), None);
-        // What a module asked for before the first frame still counts.
-        self.ask = self.ask.take().filter(|ask| !matches!(ask, Ask::Fit));
-    }
     /// Moves over the picture by this much of it, at once.
     pub(crate) fn slide(&mut self, by: Vec2) {
         if by != Vec2::ZERO {

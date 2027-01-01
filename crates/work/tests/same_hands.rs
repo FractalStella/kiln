@@ -3,9 +3,9 @@ mod module;
 
 use egui::{Color32, Event, Key, PointerButton, Pos2, Rect, Vec2, pos2, vec2};
 use kiln_work::time::{Graph, Line, Setup};
-use kiln_work::{Canvas, NodeCanvas, Timeline};
+use kiln_work::{Canvas, Timeline};
 use module::common::Screen;
-use module::graph::Nodes;
+use module::project::Project;
 use module::*;
 
 const AT: Pos2 = pos2(600.0, 300.0);
@@ -21,11 +21,11 @@ fn areas() -> Vec<(&'static str, Area)> {
         let view = paper.draw(events, |ui| canvas.show(ui, "Drawing", Rect::from_min_size(Pos2::ZERO, vec2(400.0, 200.0))).view);
         (view.zoom, view.to_screen(pos2(200.0, 100.0)))
     });
-    let (mut desk, mut cards, mut graph) = (screen(), NodeCanvas::new(), Nodes::default());
-    let nodes: Area = Box::new(move |events| {
+    let (mut desk, mut project) = (screen(), Project::start());
+    let board: Area = Box::new(move |events| {
         let view = desk.draw(events, |ui| {
-            cards.show(ui, "Nodes", &mut graph);
-            cards.canvas.view_in(ui.min_rect())
+            project.show(ui);
+            project.view.canvas().view_in(ui.min_rect())
         });
         (view.zoom, view.to_screen(pos2(200.0, 100.0)))
     });
@@ -48,7 +48,7 @@ fn areas() -> Vec<(&'static str, Area)> {
             })
         })
     };
-    let mut all = vec![("canvas", flat), ("nodes", nodes), ("timeline", time(false)), ("graph", time(true))];
+    let mut all = vec![("canvas", flat), ("board", board), ("timeline", time(false)), ("graph", time(true))];
     for (_, area) in &mut all {
         (0..5).for_each(|_| _ = area(vec![]));
     }

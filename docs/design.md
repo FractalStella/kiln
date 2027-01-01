@@ -161,13 +161,15 @@ From top to bottom: the tabs of open documents, the module's bar, the bar of the
 The bars of the module and of the tool go on to a second line when they are too narrow; they never cut a control.
 
 ## Work areas
-They are in `crates/work`: the canvas, the nodes, the timeline and its graph, curves and gradients.
+They are in `crates/work`: the canvas, the big canvas with its nodes, the timeline and its graph, curves and gradients.
 
 - **The same hands everywhere.** The wheel zooms around the pointer, Shift and the wheel slide sideways, two fingers on a touchpad slide, a pinch zooms. The middle button, or Space with a drag, moves the view; a tool then leaves the pointer alone. Over a list, such as the names of a timeline, the wheel scrolls. A module never reads the wheel itself (`hand::read`).
 - **Zoom.** Every canvas has `canvas::zoom_buttons` at the right end of the module's bar: smaller, the percentage (a click gives 100%), larger, show all. A timeline has `time::zoom_slider`; a double click on its ruler shows the whole clip.
-- **What is dragged lands where it is let go.** A click never moves what it hits; beside the keys of a timeline it sets the playhead. A drag beside things opens a box that selects; Shift or Ctrl adds to what is selected, Esc drops the box. Only on the empty canvas of nodes a drag moves the view, and with Shift it opens the box.
+- **What is dragged lands where it is let go.** A click never moves what it hits; beside the keys of a timeline it sets the playhead. A drag beside things opens a box that selects; Shift or Ctrl adds to what is selected, Esc drops the box.
 - **Undo says what it undoes**: "Undo: Move node". A module names every step, as short as a button. One drag, or one text that was typed, is one step (`hand::rests`); a change that is not over yet is already what Undo names (`unkept`). The buttons are `history::undo_buttons`, the panel is `history::History`.
-- **Nodes.** Zoomed out far, a card shows only its name. A map stands in the corner. A wire that cannot be says why.
+- **The big canvas** has the canvases and nodes of a whole project. A click on a canvas goes in it, and the tool works with that same press; it is moved by its name, a node and a group by their title. Undo is about the drawing while the user is in a canvas, and about the board otherwise. Zoomed out far, a node shows only its name. A map stands in the corner when not all is in sight.
+- **Full screen and focus** are the two buttons beside the name of a canvas. Full screen gives it the whole work area, and the same button goes back to where the view was. In focus everything else is dark and feels nothing; only the button or its entry in the menu ends it, never a click beside.
+- **Wires.** While one is pulled, the dots that it fits light up, and what it cannot go on says why. Let go on nothing, it opens the add menu. Near the edge the view goes along, faster the nearer. What cannot be done on the board, such as deleting a canvas in use, says why at its foot, with a button that goes there.
 - **The graph of a timeline** stands at its foot, on the same scale. The names at the left hide and show lines. The wheel zooms time, and over the numbers at the left the values. They fit by themselves until the user zooms or moves them. Shift moves a key only in time, Ctrl only its value; Alt moves one handle alone.
 - A right click on a point of a curve or a handle of a gradient takes it away. On a key or a node it opens the menu.
 - What cannot be used now, such as a timeline while the game runs, says why in its middle (`Setup::locked`).
@@ -175,7 +177,7 @@ They are in `crates/work`: the canvas, the nodes, the timeline and its graph, cu
 | To | Use |
 |---|---|
 | show a picture or a scene to work on | `Canvas`, with `canvas::grid` and `canvas::Ruler` |
-| join things by wires | `NodeCanvas` |
+| show canvases and nodes, joined by wires | `BoardView` |
 | set values over time | `Timeline`, and `time::Graph` for their curves |
 | show sound or film over time | `time::TimeView`, `time::ruler` and `time::playhead`, with lanes of its own |
 | say how one value answers another | `curve::CurveView` |

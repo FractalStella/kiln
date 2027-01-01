@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use kiln_nodes::board::{Board, Canvas, Content, Contents, Given, Lost, Node, Place, Whole};
+use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Lost, Node, Place, Whole};
 use kiln_nodes::fields::Choice;
 use kiln_nodes::form::{Form, Plain, Sets, Thing, is};
 use kiln_nodes::id::Id;
@@ -14,9 +14,9 @@ use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::Step;
 
-pub const PICTURE: Form = Form { key: "picture", name: "picture", sets: None };
-pub const SHAPE: Form = Form { key: "shape", name: "shape", sets: None };
-pub const PALETTE: Form = Form { key: "palette", name: "palette", sets: Some(Sets::Colour) };
+pub const PICTURE: Form = Form { key: "picture", name: "picture", colour: 7, sets: None };
+pub const SHAPE: Form = Form { key: "shape", name: "shape", colour: 5, sets: None };
+pub const PALETTE: Form = Form { key: "palette", name: "palette", colour: 2, sets: Some(Sets::Colour) };
 
 /// A picture or a shape: what it is made of, in words.
 #[derive(Debug, PartialEq)]
@@ -52,7 +52,7 @@ const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "blur",
         name: "Blur",
-        icon: "blur",
+        icon: "Blend",
         tip: "Makes a picture less sharp",
         wants: "Join a picture",
         takes: ONE_PICTURE,
@@ -78,7 +78,7 @@ const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "stack",
         name: "Stack",
-        icon: "layers",
+        icon: "Layers",
         tip: "Puts pictures on each other",
         wants: "Join pictures",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
@@ -92,7 +92,7 @@ const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "palette",
         name: "Palette",
-        icon: "palette",
+        icon: "Eyedropper",
         tip: "The colours of a picture",
         wants: "Join a picture",
         takes: ONE_PICTURE,
@@ -105,7 +105,7 @@ const OF_PICTURES: &[Kind] = &[
 const OF_SHAPES: &[Kind] = &[Kind {
     key: "bevel",
     name: "Bevel",
-    icon: "cube",
+    icon: "Cube",
     tip: "Rounds the edges of a shape",
     wants: "Join a shape",
     takes: &[Takes { key: "shape", name: "Shape", forms: &[SHAPE], many: false, needed: true }],
@@ -116,8 +116,7 @@ const OF_SHAPES: &[Kind] = &[Kind {
 
 const MENU: &[MenuGroup] = &[MenuGroup {
     name: "Filters",
-    icon: "blur",
-    what: "Blur",
+    colour: 2,
     offers: &[
         Offer { kind: "blur", set: None, what: "Less sharp", also: "gaussian" },
         Offer { kind: "blur", set: Some(["edge", "hard"]), what: "With hard edges", also: "" },
@@ -161,6 +160,9 @@ impl Content for Drawn {
         let whole = Given { dot: Dot::new(WHOLE), name: "All of it".into(), form: self.form };
         let layers = self.layers.iter().map(|layer| Given { dot: Dot::of("layer", layer.id), name: "Layer".into(), form: self.form });
         [whole].into_iter().chain(layers).collect()
+    }
+    fn takes(&self) -> Vec<Free> {
+        vec![Free { dot: Dot::new("layer"), name: "New layer".into() }]
     }
     fn receives(&self) -> Vec<(Dot, From)> {
         self.layers.iter().map(|layer| (Dot::of("layer", layer.id), layer.from.clone())).collect()
@@ -227,7 +229,9 @@ pub struct Project {
 }
 
 /// All that can be seen of a project.
-pub type Seen = Vec<(BTreeMap<Id, Canvas>, BTreeMap<Id, Node>, BTreeMap<Id, kiln_nodes::board::Group>, Vec<(Place, String, Vec<Layer>)>)>;
+pub type Seen = Vec<(Canvases, Others, Vec<(Place, String, Vec<Layer>)>)>;
+type Canvases = BTreeMap<Id, Canvas>;
+type Others = (BTreeMap<Id, Node>, BTreeMap<Id, Comment>, BTreeMap<Id, kiln_nodes::board::Group>);
 
 impl Project {
     pub fn new() -> Project {
@@ -268,7 +272,7 @@ impl Project {
         let of = |board: &Board| {
             let drawn = self.contents.0.iter().filter(|(place, _)| place.document == board.id);
             let drawn = drawn.map(|(place, drawn)| (*place, drawn.drawn.clone(), drawn.layers.clone())).collect();
-            (board.canvases.clone(), board.nodes.clone(), board.groups.clone(), drawn)
+            (board.canvases.clone(), (board.nodes.clone(), board.comments.clone(), board.groups.clone()), drawn)
         };
         self.boards.values().map(of).collect()
     }
@@ -291,7 +295,7 @@ impl Project {
 pub fn from_first(place: Place) -> From {
     let key = match place.item {
         kiln_nodes::board::Item::Canvas(_) => WHOLE,
-        kiln_nodes::board::Item::Node(_) => "picture",
+        _ => "picture",
     };
     From { place, dot: Dot::new(key) }
 }
