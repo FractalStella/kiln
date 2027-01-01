@@ -3,7 +3,7 @@ Right-click a module to pin it, or to hide it from Home. Pinned ones open with C
 Start typing to search. New project makes a folder for a game and all its files, and git keeps its history. Where that folder goes is in Settings, This computer. Clone from Git downloads a project from its address, and you can hide that window and work on. Open a folder makes a project of work you already have. When it holds a Godot game, Kiln asks whether to make it a Kiln game. Right-click a project to pin it, to open its settings or to take it off the list.
 
 # Project settings
-They are in the menu of the project at the top, and in the menu of a right-click on a project on Home. Each change is saved at once. The name, the jam link and the folders are saved in the project, so teammates get them. The colour, the notes and the pin stay on this computer. Under Folders you choose where each kind of file goes, and you can add kinds of your own.
+They are in the menu of the project at the top, and in the menu of a right-click on a project on Home. Each change is saved at once. The name, the folders and whether the game's files go into Git are saved in the project, so teammates get them. The colour, the notes, the pin and Update on save stay on this computer. Under Folders you choose where each kind of file goes, and you can add kinds of your own.
 
 # Undo and redo
 Each open file has its own undo and redo, which act in the one you are looking at. Closing a file clears its history.
