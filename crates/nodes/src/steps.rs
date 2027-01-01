@@ -1,0 +1,106 @@
+//! Undo of what is done on the board: each change remembers only what it touched, so what was drawn in a canvas since stays.
+
+use std::collections::BTreeMap;
+use std::mem;
+
+use kiln_undo::Step;
+
+use crate::board::{Canvas, Group, Lost, Node, Place, Whole};
+use crate::id::Id;
+use crate::wires::{Dot, From};
+
+/// A change of the board, to give to `kiln_undo::Steps`. Nothing in it means that nothing changed.
+#[derive(Default)]
+#[must_use = "a change that is not kept cannot be undone"]
+pub struct Change {
+    pub(crate) parts: Vec<Part>,
+}
+
+/// One part of a change. Each holds the other side of what is there now, so turning it round again is its undo.
+pub(crate) enum Part {
+    /// The document, the id, and what it was or will be. None when it was not there.
+    Canvas(Id, Id, Option<Canvas>),
+    Node(Id, Id, Option<Node>),
+    Group(Id, Id, Option<Group>),
+    /// What a canvas holds. None while it is there.
+    Content(Place, Option<Lost>),
+    /// What a wire brought into this dot of a canvas. None while it is there.
+    Brought(Place, Dot, Option<Lost>),
+    /// Where what a canvas received comes from.
+    Follow(Place, Dot, From),
+}
+
+/// Roughly what a canvas, a node or a group needs in memory on a board. Their settings are short.
+const SMALL: usize = 500;
+
+impl Change {
+    /// Whether nothing changed: then there is no step to add.
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+    /// Makes one step of this change and the one after it.
+    pub fn and(&mut self, next: Change) {
+        self.parts.extend(next.parts);
+    }
+}
+
+/// Swaps one entry with the one held. It may not be there on either side.
+fn swap<T>(map: &mut BTreeMap<Id, T>, id: Id, held: &mut Option<T>) {
+    *held = match held.take() {
+        Some(new) => map.insert(id, new),
+        None => map.remove(&id),
+    };
+}
+
+impl Part {
+    /// Swaps what is there with what this part holds.
+    pub(crate) fn turn(&mut self, whole: &mut Whole) {
+        let Whole { boards, contents } = whole;
+        match self {
+            // A board that is closed cannot be changed, and its steps go with it.
+            Part::Canvas(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.canvases, *id, held))),
+            Part::Node(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.nodes, *id, held))),
+            Part::Group(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.groups, *id, held))),
+            Part::Content(place, held) => match held.take() {
+                Some(lost) => contents.give_back(*place, lost),
+                None => *held = contents.remove(*place),
+            },
+            Part::Brought(place, dot, held) => {
+                let Some(content) = contents.get_mut(*place) else { return };
+                match held.take() {
+                    Some(lost) => content.give_back(lost),
+                    None => *held = content.lose(dot),
+                }
+            }
+            Part::Follow(place, dot, from) => {
+                let Some(content) = contents.get_mut(*place) else { return };
+                let now = content.receives().into_iter().find(|(own, _)| own == dot);
+                // The layer can be gone since: then there is nothing to follow.
+                if let Some((_, now)) = now {
+                    content.follow(dot, from);
+                    *from = now;
+                }
+            }
+        }
+    }
+
+    /// Roughly how much memory it needs.
+    fn bytes(&self) -> usize {
+        match self {
+            Part::Content(_, lost) | Part::Brought(_, _, lost) => lost.as_ref().map_or(0, |lost| lost.bytes) + mem::size_of::<Part>(),
+            _ => SMALL,
+        }
+    }
+}
+
+impl Step<Whole<'_>> for Change {
+    fn undo(&mut self, whole: &mut Whole<'_>) {
+        self.parts.iter_mut().rev().for_each(|part| part.turn(whole));
+    }
+    fn redo(&mut self, whole: &mut Whole<'_>) {
+        self.parts.iter_mut().for_each(|part| part.turn(whole));
+    }
+    fn bytes(&self) -> usize {
+        self.parts.iter().map(Part::bytes).sum()
+    }
+}

@@ -170,19 +170,6 @@ fn every_kind_is_listed_once_with_dots_that_fit_it() {
 }
 
 #[test]
-fn a_board_saved_before_nodes_had_settings_keeps_them() {
-    let read = |json: &str| serde_json::from_str::<Node>(json).unwrap();
-    let old = |kind: &str| {
-        read(&format!(r#"{{"id":3,"kind":"{kind}","at":[1,2],"width":90,"count":12,"look":"mirrored","by_light":true,"text":""}}"#))
-    };
-    assert_eq!((specs::COUNT[old("palette").picked(0)], old("check").picked(0), old("recolour").picked(0)), (12, 2, 1));
-    let mut n = Node::new(4, Kind::Filter, [0, 0], 80);
-    n.adjust.as_mut().unwrap().params.blur_px = 7.0;
-    n.set(1, 0.5);
-    assert_eq!(read(&serde_json::to_string(&n).unwrap()), n);
-}
-
-#[test]
 fn a_colour_setting_keeps_its_colour() {
     let mut n = Node::new(1, Kind::ColourMask, [0, 0], 80);
     for c in [[255, 254, 253], [0, 0, 1], [18, 52, 86]] {
@@ -208,42 +195,12 @@ fn split_inks_shows_a_dot_for_each_ink() {
 }
 
 #[test]
-fn work_is_done_again_only_when_it_would_turn_out_different() {
-    let j = job(Kind::Filter, pictures(vec![plain(1, [9; 4], 4, 4)]));
-    let mut moved = Job {
-        node: j.node.clone(),
-        inputs: j.inputs.clone(),
-        taken: false,
-        read: None,
-        wired: vec![],
-        had: vec![],
-        marks: Default::default(),
-    };
-    moved.node.at = [50, 60];
-    moved.node.adjust.as_mut().unwrap().params.channel = 2;
-    assert!(moved.asked() == j.asked(), "where it is and what is edited change nothing");
-    moved.node.adjust.as_mut().unwrap().params.blur_px = 9.0;
-    assert!(moved.asked() != j.asked());
-}
-
-#[test]
 fn index_colours_follows_the_palette_it_matched() {
     let palette = Slots::of(&[[255, 0, 0], [0, 0, 0]]).with_colour(0, [10, 10, 60]).unwrap();
     let picture = Value::Picture(plain(1, [230, 20, 10, 255], 4, 4));
     let done = job(Kind::Index, vec![(0, picture), (1, Value::Colours(Arc::new(palette)))]).run();
     let Some(Value::Picture(p)) = &done.outs[0] else { panic!("no picture") };
     assert_eq!(p.rgba[..4], [10, 10, 60, 255], "red is that slot still, though black is nearer to its colour now");
-}
-
-#[test]
-fn a_palette_saved_with_a_plain_list_still_keeps_it() {
-    let mut n = Node::new(1, Kind::Palette, [0, 0], 100);
-    n.set(KEEPS, 1.0);
-    let mut v = serde_json::to_value(&n).unwrap();
-    v["kept"] = serde_json::json!([[1, 2, 3], [4, 5, 6]]);
-    let n: Node = serde_json::from_value(v).unwrap();
-    assert!(n.holds());
-    assert_eq!(n.slots.unwrap().colours, [[1, 2, 3], [4, 5, 6]]);
 }
 
 /// A picture half in `a`, half in `b`.

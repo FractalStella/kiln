@@ -1,0 +1,19 @@
+[package]
+name = "kiln_nodes"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+getrandom = "0.4"
+kiln_base = { path = "../base" }
+kiln_merge = { path = "../merge" }
+kiln_system = { path = "../system" }
+kiln_undo = { path = "../undo" }
+serde = { version = "1", features = ["derive"] }
+# As in documents/: the same order of keys and the same numbers as before.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,193 @@
+//! Templates: a group of nodes with their settings and the wires between them, to put down again anywhere. Those of the user
+//! are a file each, in a folder for each module, and are there in every project.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::Result;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use kiln_base::files::{has_ext, save_json};
+use kiln_base::text::{file_name, numbered_name};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::board::{Board, Item, Place, Whole};
+use crate::form::Form;
+use crate::id::Id;
+use crate::kind::Kinds;
+use crate::save;
+use crate::steps::Change;
+use crate::wires::{Dot, From, Took};
+
+/// What a file says. One with a higher number is of a newer Kiln and is left alone.
+const FORMAT: u64 = 1;
+
+/// A group of nodes to use again.
+#[derive(Clone, Debug)]
+pub struct Template {
+    pub name: String,
+    /// Its nodes and the groups in it. The upper left corner of them all is at 0, 0.
+    board: Board,
+    /// The dots that had a wire from outside, those of one source together: one wire feeds them all again.
+    feeds: Vec<Vec<At>>,
+    /// The dot that gave what went on outside.
+    out: Option<At>,
+}
+
+/// A dot of one of its nodes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct At {
+    pub node: Id,
+    pub dot: String,
+}
+
+/// What is in the file besides the board.
+#[derive(Serialize, Deserialize)]
+struct File {
+    format: u64,
+    name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    feeds: Vec<Vec<At>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    out: Option<At>,
+    #[serde(flatten)]
+    board: Map<String, Value>,
+}
+
+impl Template {
+    /// Its nodes.
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    /// The dots that a wire with this goes to: those that one wire from outside fed, else the first that is free. None of
+    /// them when it takes no such thing.
+    pub fn takes(&self, form: &Form) -> Vec<At> {
+        let fits = |at: &At| {
+            let kind = self.board.nodes.get(&at.node).and_then(|node| self.board.kinds.get(&node.kind));
+            kind.and_then(|kind| kind.takes(&at.dot)).is_some_and(|takes| takes.forms.is_empty() || takes.forms.contains(form))
+        };
+        let is_fed = |at: &At| self.feeds.iter().flatten().any(|fed| fed == at) || self.board.nodes[&at.node].takes.contains_key(&at.dot);
+        let dots = self.board.nodes.iter().flat_map(|(id, node)| {
+            let takes = self.board.kinds.get(&node.kind).map_or(&[][..], |kind| kind.takes);
+            takes.iter().map(|takes| At { node: *id, dot: takes.key.into() })
+        });
+        let free = dots.filter(|at| !is_fed(at)).map(|at| vec![at]);
+        let all = self.feeds.iter().cloned().chain(free);
+        all.map(|dots| dots.into_iter().filter(fits).collect::<Vec<_>>()).find(|dots| !dots.is_empty()).unwrap_or_default()
+    }
+
+    /// The dot that gives something for which `fits` says yes: the one that went on outside, else one of a node that
+    /// nothing in it uses.
+    pub fn gives(&self, fits: impl Fn(&Form) -> bool) -> Option<At> {
+        let kind = |id: &Id| self.board.nodes.get(id).and_then(|node| self.board.kinds.get(&node.kind));
+        let is_right = |at: &At| kind(&at.node).and_then(|kind| kind.gives(&at.dot)).is_some_and(|gives| fits(&gives.form));
+        let used: BTreeSet<Item> =
+            self.board.nodes.values().flat_map(|node| node.takes.values().flat_map(Took::wires)).map(|(_, from)| from.place.item).collect();
+        let ends = self.board.nodes.keys().filter(|id| !used.contains(&Item::Node(**id)));
+        let dots = ends.flat_map(|id| {
+            let gives = kind(id).map_or(&[][..], |kind| kind.gives);
+            gives.iter().map(|gives| At { node: *id, dot: gives.key.into() })
+        });
+        self.out.clone().filter(&is_right).or_else(|| { dots }.find(&is_right))
+    }
+
+    /// As it is in a file.
+    fn file(&self) -> File {
+        let (feeds, out) = (self.feeds.clone(), self.out.clone());
+        File { format: FORMAT, name: self.name.clone(), feeds, out, board: save::write(&self.board) }
+    }
+
+    /// Reads one. None when it is damaged, of a newer Kiln, or empty.
+    fn read(bytes: &[u8], kinds: Arc<Kinds>) -> Option<Template> {
+        let file: File = serde_json::from_slice(bytes).ok().filter(|file: &File| file.format <= FORMAT)?;
+        let board = save::read(Id::random(), kinds, &file.board).board;
+        (!board.nodes.is_empty()).then_some(Template { name: file.name, board, feeds: file.feeds, out: file.out })
+    }
+}
+
+impl Whole<'_> {
+    /// What is in a group, by its name. None without a node in it. Canvases stay behind: a wire from one is a wire from
+    /// outside.
+    pub fn template(&self, document: Id, group: Id) -> Option<Template> {
+        let from = self.boards.get(&document)?;
+        let mut board = Board::new(document, from.kinds.clone());
+        let nodes = from.all_in(group).into_iter().filter_map(|item| if let Item::Node(id) = item { Some(id) } else { None });
+        board.nodes = nodes.map(|id| (id, from.nodes[&id].clone())).collect();
+        let corner = |side: usize| board.nodes.values().map(|node| node.at[side]).min();
+        let (left, top) = (corner(0)?, corner(1)?);
+        let is_inside = |place: Place| place.document == document && matches!(place.item, Item::Node(id) if board.nodes.contains_key(&id));
+        let mut fed: BTreeMap<From, Vec<At>> = BTreeMap::new();
+        let mut out = None;
+        for wire in self.wires() {
+            match (is_inside(wire.from.place), is_inside(wire.to.place)) {
+                (false, true) => fed.entry(wire.from).or_default().push(At { node: wire.to.place.item.id(), dot: wire.to.dot.key }),
+                (true, false) => out = out.or(Some(At { node: wire.from.place.item.id(), dot: wire.from.dot.key })),
+                _ => {}
+            }
+        }
+        // A group in it comes along when a node is in it, or in a group inside it.
+        let has_node = |id: &Id| from.all_in(*id).iter().any(|item| matches!(item, Item::Node(_)));
+        let groups = from.groups.iter().filter(|(id, _)| **id != group && from.round(**id).contains(&group) && has_node(id));
+        board.groups = groups.map(|(id, group)| (*id, group.clone())).collect();
+        let inside: BTreeSet<Id> = board.nodes.keys().copied().collect();
+        let keep = |from: &From| {
+            let is_kept = from.place.document == document && matches!(from.place.item, Item::Node(id) if inside.contains(&id));
+            is_kept.then(|| from.clone())
+        };
+        for node in board.nodes.values_mut() {
+            node.at = [node.at[0].saturating_sub(left), node.at[1].saturating_sub(top)];
+            node.group = node.group.filter(|id| *id != group);
+            node.takes = std::mem::take(&mut node.takes).into_iter().filter_map(|(key, took)| Some((key, took.each(keep)?))).collect();
+        }
+        for own in board.groups.values_mut() {
+            own.group = own.group.filter(|id| *id != group);
+            own.home = None;
+            own.shown.retain(|shown| inside.contains(&shown.node));
+        }
+        Some(Template { name: from.groups.get(&group)?.name.clone(), board, feeds: fed.into_values().collect(), out })
+    }
+
+    /// Puts a template on a board with its upper left corner at `at`, and everything in it `scale` times as large. Gives the
+    /// place that each of its nodes has now, by the id it has in the template.
+    pub fn put_template(&mut self, document: Id, template: &Template, at: [i32; 2], scale: f64) -> (BTreeMap<Id, Place>, Change) {
+        let place = |own: [i32; 2]| [0, 1].map(|side| at[side].saturating_add((f64::from(own[side]) * scale).round() as i32));
+        let (new, change) = self.put(document, &template.board, false, place, scale);
+        (new.into_iter().map(|(old, new)| (old, Place::node(document, new))).collect(), change)
+    }
+
+    /// Joins one wire to each of these dots of a template that was just put down. What does not fit is left out.
+    pub fn feed_template(&mut self, from: &From, dots: &[At], put: &BTreeMap<Id, Place>) -> Change {
+        let mut change = Change::default();
+        for at in dots {
+            let Some(place) = put.get(&at.node) else { continue };
+            change.and(self.join(from.clone(), crate::wires::To { place: *place, dot: Dot::new(&at.dot) }).unwrap_or_default());
+        }
+        change
+    }
+}
+
+/// The user's own templates in a folder, by name, with the file of each.
+pub fn list(folder: &Path, kinds: &Arc<Kinds>) -> Vec<(PathBuf, Template)> {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    let read = |path: PathBuf| Some((path.clone(), Template::read(&fs::read(&path).ok()?, kinds.clone())?));
+    let mut all: Vec<_> = files.filter(|path| has_ext(path, &["json"])).filter_map(read).collect();
+    all.sort_by_key(|(_, template)| template.name.to_lowercase());
+    all
+}
+
+/// Whether two names are the same to people.
+pub fn is_same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// Keeps a template, in place of the one with its name.
+pub fn save(folder: &Path, template: &Template) -> Result<()> {
+    let old = list(folder, &template.board.kinds).into_iter().find(|(_, old)| is_same_name(&old.name, &template.name));
+    let new = || {
+        let name = numbered_name(&file_name(&template.name, "Template"), " ", |name| folder.join(format!("{name}.json")).exists());
+        folder.join(format!("{name}.json"))
+    };
+    save_json(old.map_or_else(new, |(path, _)| path), &template.file())
+}

@@ -6,57 +6,10 @@ use super::specs::Set;
 use super::{Job, Kind, Made, Node, Pic, Value, Worked, packed};
 use std::sync::Arc;
 
-/// What Maths does, in the order of `OPS`, which boards count on: new ones go at the end.
-pub(super) const SUMS: &[&str] = &[
-    "A + B",
-    "A − B",
-    "A × B",
-    "A ÷ B",
-    "Remainder of A ÷ B",
-    "A to the power B",
-    "The smaller one",
-    "The larger one",
-    "Halfway between",
-    "Round A to steps of B",
-];
-const OPS: [fn(f32, f32) -> f32; SUMS.len()] = [
-    |a, b| a + b,
-    |a, b| a - b,
-    |a, b| a * b,
-    |a, b| a / b,
-    f32::rem_euclid,
-    f32::powf,
-    f32::min,
-    f32::max,
-    |a, b| (a + b) * 0.5,
-    |a, b| if b == 0.0 { a } else { (a / b).round() * b },
-];
-
-/// What Compare numbers asks, in the order of `TESTS`.
-pub(super) const ASKS: &[&str] = &["A is B", "A is not B", "A is more than B", "A is less than B", "A is at least B", "A is at most B"];
-const TESTS: [fn(f32, f32) -> bool; ASKS.len()] = [
-    |a, b| near(a, b),
-    |a, b| !near(a, b),
-    |a, b| a > b && !near(a, b),
-    |a, b| a < b && !near(a, b),
-    |a, b| a > b || near(a, b),
-    |a, b| a < b || near(a, b),
-];
-
-/// When And, or, not says yes, in the order of `HOLDS`.
-pub(super) const RULES: &[&str] = &["Yes when all are", "Yes when any is", "Yes when none is", "Yes when just one is"];
-/// From how many say yes, and how many there are.
-const HOLDS: [fn(usize, usize) -> bool; RULES.len()] = [|yes, all| yes == all, |yes, _| yes > 0, |yes, _| yes == 0, |yes, _| yes == 1];
-
 /// The most variations a node names, each with a dot of its own.
 pub(super) const VARIATIONS: usize = 12;
 /// Those of a node that names none.
 const UNNAMED: [&str; 2] = ["First", "Second"];
-
-/// Whether two numbers are the same but for what counting with fractions loses.
-fn near(a: f32, b: f32) -> bool {
-    (a - b).abs() <= f32::EPSILON * 8.0 * a.abs().max(b.abs()).max(1.0)
-}
 
 /// A number as a node shows it.
 fn said(v: f32) -> String {
@@ -97,10 +50,6 @@ impl Set {
 }
 
 impl Node {
-    /// Whether a Random number has a whole number between its ends: there is none from 1.2 to 1.8.
-    pub fn has_whole(&self) -> bool {
-        self.value(0).min(self.value(1)).ceil() <= self.value(0).max(self.value(1)).floor()
-    }
     /// The names a Variations node has, always one at least.
     pub fn variations(&self) -> Vec<&str> {
         let own: Vec<&str> = self.text.split(',').map(str::trim).filter(|n| !n.is_empty()).take(VARIATIONS).collect();
@@ -131,27 +80,7 @@ impl Job {
                 let which = Some(number(picked as f32 + 1.0));
                 Worked { outs: [which].into_iter().chain(is).collect(), ..Worked::default() }
             }
-            Kind::YesNo => Worked { outs: vec![Some(Value::Truth(node.ticked(0)))], ..Worked::default() },
-            Kind::Number => Worked { outs: vec![Some(number(node.value(0)))], ..Worked::default() },
-            Kind::Maths => answer(number(OPS[node.picked(0).min(OPS.len() - 1)](a, b))),
-            Kind::CompareNumbers => answer(Value::Truth(TESTS[node.picked(0).min(TESTS.len() - 1)](a, b))),
-            Kind::Logic => {
-                let all: Vec<bool> = self.truths(0).collect();
-                if all.is_empty() {
-                    return None;
-                }
-                let yes = all.iter().filter(|yes| **yes).count();
-                answer(Value::Truth(HOLDS[node.picked(0).min(HOLDS.len() - 1)](yes, all.len())))
-            }
-            Kind::Random => {
-                let (from, to) = (node.value(0).min(node.value(1)), node.value(0).max(node.value(1)));
-                let part = hash32(node.picked(2) as u32) as f32 / u32::MAX as f32;
-                let whole = |v: f32| (from.ceil() + (v * (to.floor() - from.ceil() + 1.0)).floor()).min(to.floor());
-                let whole_there = node.ticked(3) && node.has_whole();
-                answer(number(if whole_there { whole(part) } else { from + (to - from) * part }))
-            }
             Kind::Measure => measure(self.picture(0)?),
-            Kind::IfNumber => answer(number(if node.ticked(0) { a } else { b })),
             Kind::IfColour => {
                 let n = if node.ticked(0) { 1 } else { 2 };
                 let wired = self.inputs.iter().filter(|(dot, _)| dot.setting() == Some(n));

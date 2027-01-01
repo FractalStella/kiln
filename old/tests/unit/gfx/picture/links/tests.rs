@@ -76,84 +76,9 @@ fn arrows_only_carry_what_the_node_takes() {
     assert!(l.connect(End::Node(note), End::Node(recolour)).is_err());
 }
 
-/// Undo on one canvas leaves what was joined since on others.
-#[test]
-fn an_undo_step_holds_only_what_it_changed() {
-    let before = canvases(&[1, 2]);
-    let mut now = before.clone();
-    now.insert(1, 5, Way::Out);
-    now.set_role(5, Role::Double);
-    let (undo, redo) = before.change(&now).unwrap();
-    assert!(now.change(&now).is_none());
-    let mut later = now.clone();
-    later.connect(End::Canvas(8), End::Canvas(9)).unwrap();
-    later.put(&undo, |_| true);
-    assert_eq!((later.chain(1), later.chain(8), later.role(5)), (vec![1, 2], vec![8, 9], Role::Page));
-    later.put(&redo, |_| true);
-    assert_eq!((later.chain(1), later.role(5)), (vec![1, 5, 2], Role::Double));
-}
-
-#[test]
-fn undo_brings_back_a_deleted_node_with_its_arrows() {
-    let mut l = Links::default();
-    let id = l.add_node(Kind::Palette, [3, 4], 100);
-    l.connect(End::Canvas(1), End::Node(id)).unwrap();
-    let was = l.clone();
-    l.remove_node(id);
-    let (undo, _) = was.change(&l).unwrap();
-    l.put(&undo, |_| true);
-    assert_eq!(l, was);
-}
-
-/// Undo on another canvas may bring a deleted node back: a new one must not have taken its number.
-#[test]
-fn a_node_never_gets_the_number_of_a_deleted_one() {
-    let mut l = Links::default();
-    let old = l.add_node(Kind::Palette, [0, 0], 100);
-    let was = l.clone();
-    l.remove_node(old);
-    let (undo, _) = was.change(&l).unwrap();
-    let new = l.add_node(Kind::Note, [0, 0], 100);
-    l.put(&undo, |_| true);
-    assert_eq!((l.node(old).unwrap().kind, l.node(new).unwrap().kind), (Kind::Palette, Kind::Note));
-}
-
-#[test]
-fn a_saved_board_drops_what_is_not_there() {
-    let mut l = canvases(&[1, 2, 3]);
-    l.set_role(3, Role::BackCover);
-    l.arrows.push(Arrow::new(End::Canvas(1), End::Node(44)));
-    l.tidy(|id| id != 3);
-    assert_eq!(l, canvases(&[1, 2]));
-}
-
 /// A picture of `from` that is layer `layer` in `to`.
 fn picture(from: u32, to: u32, layer: u32) -> Arrow {
     Arrow { into: Dot::Layer(layer), ..Arrow::new(End::Canvas(from), End::Canvas(to)) }
-}
-
-/// A board of the first version with nodes names no dots: its arrows are pages, and find the dot that takes them.
-#[test]
-fn a_board_saved_before_dots_had_names_loads_as_it_was() {
-    let saved = r#"{"arrows":[
-        {"from":{"canvas":1},"to":{"canvas":2}},
-        {"from":{"node":1},"to":{"node":2}},
-        {"from":{"canvas":2},"to":{"node":2}}],
-        "nodes":[{"id":1,"kind":"palette","at":[0,0],"width":100},{"id":2,"kind":"recolour","at":[0,0],"width":100}]}"#;
-    let mut l: Links = serde_json::from_str(saved).unwrap();
-    l.tidy(|_| true);
-    assert_eq!(l.chain(2), [1, 2]);
-    let into = |from: End, to: End| l.arrows.iter().find(|a| (a.from, a.to) == (from, to)).map(|a| a.into);
-    assert_eq!(into(End::Canvas(2), End::Node(2)), Some(Dot::Main));
-    assert_eq!(into(End::Node(1), End::Node(2)), Some(Dot::Slot(1)), "the palette goes to the second dot of Recolour");
-}
-
-#[test]
-fn a_wire_keeps_its_dots_when_it_is_saved() {
-    let mut l = canvases(&[1, 2]);
-    l.join(Arrow { out: Dot::Layer(7), guide: true, ..picture(1, 2, 3) }).unwrap();
-    let again: Links = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
-    assert_eq!(again, l);
 }
 
 #[test]
@@ -176,16 +101,6 @@ fn pictures_go_round_in_no_circle_but_guides_may() {
     assert!(l.join(Arrow { guide: true, ..picture(3, 1, 5) }).is_ok());
     // The reading order has nothing to do with it.
     assert!(l.connect(End::Canvas(3), End::Canvas(1)).is_ok());
-}
-
-/// Shades held a canvas and a palette in old boards, and showed the palette's colours.
-#[test]
-fn an_old_board_keeps_the_palette_of_its_shades() {
-    let mut l = Links::default();
-    let (palette, shades) = (l.add_node(Kind::Palette, [0, 0], 100), l.add_node(Kind::Shades, [0, 0], 100));
-    l.arrows = vec![Arrow::new(End::Node(palette), End::Node(shades)), Arrow::new(End::Canvas(1), End::Node(shades))];
-    l.tidy(|_| true);
-    assert_eq!(l.inputs(shades).collect::<Vec<_>>(), [End::Node(palette)]);
 }
 
 #[test]
@@ -222,26 +137,6 @@ fn a_booklet_node_takes_the_pages_and_leaves_them_joined() {
     assert!(l.join(Arrow { into: Dot::Page, ..Arrow::new(a, End::Node(file)) }).is_err(), "a file takes a picture, not pages");
 }
 
-/// A Switch counts its pictures by their order.
-#[test]
-fn the_order_of_wires_into_one_dot_is_kept() {
-    let mut l = Links::default();
-    let make = l.add_node(Kind::Generate, [0, 0], 100);
-    let switch = l.add_node(Kind::Switch, [0, 0], 100);
-    let from = [End::Node(make), End::Canvas(1), End::Canvas(2)];
-    from.into_iter().for_each(|f| l.connect(f, End::Node(switch)).unwrap());
-    let order = |l: &Links| l.inputs(switch).collect::<Vec<_>>();
-    l.tidy(|_| true);
-    assert_eq!(order(&l), from, "loading");
-    let was = l.clone();
-    l.cut(l.arrows[0]);
-    let (before, after) = was.change(&l).unwrap();
-    l.put(&before, |_| true);
-    assert_eq!(order(&l), from, "undo");
-    l.put(&after, |_| true);
-    assert_eq!(order(&l), from[1..], "redo");
-}
-
 #[test]
 fn a_canvas_may_take_the_palette_made_from_it() {
     let mut l = Links::default();
@@ -260,26 +155,3 @@ fn a_canvas_may_take_the_palette_made_from_it() {
     assert!(l.refuses(&wire(End::Node(shades))).is_none());
 }
 
-#[test]
-fn a_wire_into_a_setting_brings_what_the_setting_takes_and_is_saved() {
-    let mut l = Links::default();
-    let [names, number, yes, switch, blend] =
-        [Kind::Variations, Kind::Number, Kind::YesNo, Kind::Switch, Kind::Blend].map(|k| l.add_node(k, [0, 0], 100));
-    let into = |from: u32, to: u32, n: u8| Arrow { into: Dot::Set(n), ..Arrow::new(End::Node(from), End::Node(to)) };
-    l.connect(End::Node(names), End::Node(switch)).unwrap();
-    assert_eq!(l.arrows, [into(names, switch, 0)], "it finds the setting by itself");
-    let maths = l.add_node(Kind::Maths, [0, 0], 100);
-    l.connect(End::Node(number), End::Node(maths)).unwrap();
-    assert_eq!(l.arrows.pop(), Some(into(number, maths, 1)), "A, not what it works out");
-    // A setting holds one wire.
-    l.join(into(number, switch, 0)).unwrap();
-    assert_eq!(l.arrows, [into(number, switch, 0)]);
-    l.join(into(number, blend, 1)).unwrap();
-    assert!(l.refuses(&into(yes, blend, 1)).is_some(), "an opacity is no yes or no");
-    assert!(l.refuses(&into(yes, number, 0)).is_some(), "a Number is set by hand");
-    let json = serde_json::to_string(&l).unwrap();
-    assert!(json.contains(r#""into":{"set":1}"#), "{json}");
-    let mut read: Links = serde_json::from_str(&json).unwrap();
-    read.tidy(|_| true);
-    assert_eq!(read.arrows, l.arrows);
-}

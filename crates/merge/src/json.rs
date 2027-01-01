@@ -60,6 +60,36 @@ type Inside<'a> = &'a mut dyn FnMut(&mut Merge, Option<&Value>, &Value, &Value, 
 #[derive(Default)]
 pub(crate) struct Merge {
     pub clashes: Vec<String>,
+    /// See `Values::kept`.
+    kept: Vec<String>,
+    rules: Option<Rules>,
+}
+
+/// How a module wants its values to be merged, where that differs from the usual way.
+#[derive(Clone, Copy)]
+pub struct Rules {
+    /// Whether nobody is asked about what is in this place, such as `nodes/4f0c/at`: when both changed it, mine stays.
+    pub is_quiet: fn(&str) -> bool,
+    /// Whether a value only makes sense as a whole. When both changed it, it is never mixed.
+    pub is_one: fn(&Value) -> bool,
+}
+
+/// Two versions of a value in one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Values {
+    pub value: Value,
+    /// Where both changed the same thing. It is as in mine.
+    pub clashes: Vec<String>,
+    /// The items of lists that one removed and the other changed. They stay.
+    pub kept: Vec<String>,
+}
+
+/// Puts two versions of a value together by these rules. An item that one removed and the other changed stays, and is told
+/// apart from what has to be asked about.
+pub fn merge_values(base: &Value, mine: &Value, theirs: &Value, rules: Rules) -> Values {
+    let mut merge = Merge { rules: Some(rules), ..Merge::default() };
+    let value = merge.values(Some(base), mine, theirs, "");
+    Values { value, clashes: merge.clashes, kept: merge.kept }
 }
 
 impl Merge {
@@ -75,6 +105,10 @@ impl Merge {
         }
         if base == Some(mine) {
             return theirs.clone();
+        }
+        if self.rules.is_some_and(|rules| (rules.is_one)(mine) || (rules.is_one)(theirs)) {
+            self.clash(place);
+            return mine.clone();
         }
         match (mine, theirs) {
             (Value::Object(mine), Value::Object(theirs)) => {
@@ -110,12 +144,20 @@ impl Merge {
     ) -> Map<String, Value> {
         let was = |key: &String| base.and_then(|base| base.get(key));
         let mut whole = Map::new();
+        // What both changed of this is as in mine, also when that is nothing.
+        let is_mine = |key: &String| {
+            let is_quiet = self.rules.is_some_and(|rules| (rules.is_quiet)(&under(place, key)));
+            is_quiet && was(key) != mine.get(key) && was(key) != theirs.get(key)
+        };
+        let quiet: Vec<&String> = mine.keys().chain(theirs.keys()).filter(|key| is_mine(key)).collect();
         for (key, own) in mine {
-            if let Some(value) = self.one(was(key), Some(own), theirs.get(key), &under(place, key), inside) {
+            if quiet.contains(&key) {
+                whole.insert(key.clone(), own.clone());
+            } else if let Some(value) = self.one(was(key), Some(own), theirs.get(key), &under(place, key), inside) {
                 whole.insert(key.clone(), value);
             }
         }
-        for (key, their) in theirs.iter().filter(|(key, _)| !mine.contains_key(*key)) {
+        for (key, their) in theirs.iter().filter(|(key, _)| !mine.contains_key(*key) && !quiet.contains(key)) {
             if let Some(value) = self.one(was(key), None, Some(their), &under(place, key), inside) {
                 whole.insert(key.clone(), value);
             }
@@ -150,7 +192,7 @@ impl Merge {
         // A position or a colour: the place of each number says what it is.
         let is_row = |list: &[Value]| list.len() == mine.len() && list.iter().all(is_number);
         if base.is_some() && [old, mine, theirs].into_iter().all(is_row) {
-            let mut inside = Merge::default();
+            let mut inside = Merge { rules: self.rules, ..Merge::default() };
             let numbers = old.iter().zip(mine.iter().zip(theirs));
             let merged: Vec<_> = numbers.map(|(old, (mine, theirs))| inside.values(Some(old), mine, theirs, place)).collect();
             if !inside.clashes.is_empty() || is_twice(&merged) {
@@ -195,6 +237,13 @@ impl Merge {
         let (first, second) = if ours == was && others != was { (theirs, mine) } else { (mine, theirs) };
         let one = |merge: &mut Merge, item: &Value| {
             let id = name(item, key);
+            if merge.rules.is_some() && own.contains_key(&id) != their.contains_key(&id) {
+                let (was, now) = (old.get(&id), own.get(&id).or(their.get(&id)));
+                if was.is_some() && was != now {
+                    merge.kept.push(under(place, &id));
+                    return now.cloned();
+                }
+            }
             let inside: Inside = &mut |merge, b, m, t, place| merge.values(b, m, t, place);
             merge.one(old.get(&id), own.get(&id), their.get(&id), &under(place, &id), inside)
         };

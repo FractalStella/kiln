@@ -1,0 +1,221 @@
+//! Tests of working out again what changed, and of the logic nodes.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use common::{BLURRED, Made, Project, from_first};
+use kiln_nodes::board::Place;
+use kiln_nodes::follow::{Follow, State};
+use kiln_nodes::form::{Number, YesNo, is};
+use kiln_nodes::wires::{Dot, From, To};
+use serde_json::{Value, json};
+
+/// The tests that count how often something was worked out run one after the other.
+static ALONE: Mutex<()> = Mutex::new(());
+
+/// Goes on until nothing is being worked out, as frames do.
+fn settle(follow: &mut Follow, project: &mut Project, wanted: &[Place]) -> BTreeMap<Place, State> {
+    let since = Instant::now();
+    loop {
+        let states = follow.refresh(&project.whole(), wanted, || {});
+        if !states.values().any(|state| *state == State::Working) {
+            return states;
+        }
+        assert!(since.elapsed() < Duration::from_secs(20), "it never ends");
+        sleep(Duration::from_millis(1));
+    }
+}
+
+fn words(follow: &Follow, place: Place) -> Option<String> {
+    follow.passed(&from_first(place)).and_then(|passed| is::<Made>(&*passed.thing)).map(|made| made.0.clone())
+}
+
+#[test]
+fn a_change_goes_on_to_what_uses_it_and_to_nothing_else() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, side, back) = (project.picture("Front"), project.picture("Side"), project.picture("Back"));
+    let (blur, other) = (project.node("blur"), project.node("blur"));
+    project.join(front, blur, "picture");
+    project.join(side, other, "picture");
+    project.join(blur, back, "layer");
+    settle(&mut follow, &mut project, &[back, other]);
+    assert_eq!(words(&follow, back).as_deref(), Some("Back+blur(Front,10)"));
+    let other_was = follow.passed(&from_first(other)).unwrap().version;
+    let before = BLURRED.load(Ordering::SeqCst);
+    project.drawn(front).draw("!");
+    let states = follow.refresh(&project.whole(), &[back, other], || {});
+    assert_eq!((&states[&blur], &states[&back], &states[&other]), (&State::Working, &State::Working, &State::Ready));
+    assert_eq!(words(&follow, back).as_deref(), Some("Back+blur(Front,10)"), "what was there stays until then");
+    settle(&mut follow, &mut project, &[back, other]);
+    assert_eq!(words(&follow, back).as_deref(), Some("Back+blur(Front!,10)"));
+    assert_eq!(BLURRED.load(Ordering::SeqCst), before + 1);
+    assert_eq!(follow.passed(&from_first(other)).unwrap().version, other_was);
+}
+
+#[test]
+fn a_result_that_stays_the_same_ends_there() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, first, second) = (project.picture("Front"), project.node("blur"), project.node("blur"));
+    project.join(front, first, "picture");
+    project.join(first, second, "picture");
+    drop(project.whole().set(first, "size", json!(60)).unwrap());
+    settle(&mut follow, &mut project, &[second]);
+    let before = BLURRED.load(Ordering::SeqCst);
+    drop(project.whole().set(first, "size", json!(70)).unwrap());
+    settle(&mut follow, &mut project, &[second]);
+    assert_eq!(BLURRED.load(Ordering::SeqCst), before + 1, "only the first one ran");
+    drop(project.whole().put_at(&[(first, [500, 500])]));
+    settle(&mut follow, &mut project, &[second]);
+    assert_eq!(BLURRED.load(Ordering::SeqCst), before + 1, "moving a node changes nothing");
+}
+
+#[test]
+fn only_what_is_wanted_is_worked_out() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, blur, other) = (project.picture("Front"), project.node("blur"), project.node("blur"));
+    project.join(front, blur, "picture");
+    project.join(front, other, "picture");
+    let states = settle(&mut follow, &mut project, &[blur]);
+    assert_eq!(states.keys().copied().collect::<Vec<_>>(), {
+        let mut all = vec![front, blur];
+        all.sort();
+        all
+    });
+    assert!(follow.passed(&from_first(other)).is_none());
+}
+
+#[test]
+fn a_node_says_why_it_gives_nothing() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, blur, unknown) = (project.picture("Front"), project.node("blur"), project.node("of_a_newer_kiln"));
+    assert_eq!(settle(&mut follow, &mut project, &[blur])[&blur], State::Waits);
+    project.join(front, blur, "picture");
+    assert_eq!(settle(&mut follow, &mut project, &[blur])[&blur], State::Ready);
+    drop(project.whole().set(blur, "size", json!(13)).unwrap());
+    assert_eq!(settle(&mut follow, &mut project, &[blur])[&blur], State::Failed("13 is not a good size".into()));
+    assert!(matches!(settle(&mut follow, &mut project, &[unknown])[&unknown], State::Failed(_)));
+    let wire = project.whole().wires_into(blur)[0].clone();
+    drop(project.whole().cut(&wire.to));
+    assert_eq!(settle(&mut follow, &mut project, &[blur])[&blur], State::Waits);
+    drop(project.whole().remove(&[front]));
+    follow.forget_gone(&project.whole());
+    assert!(follow.passed(&from_first(front)).is_none());
+}
+
+#[test]
+fn a_change_goes_through_documents() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (hero, house) = (project.shape("Hero"), project.picture("House"));
+    project.join(hero, house, "layer");
+    settle(&mut follow, &mut project, &[house]);
+    project.drawn(hero).draw(" with a hat");
+    settle(&mut follow, &mut project, &[house]);
+    assert_eq!(words(&follow, house).as_deref(), Some("House+Hero with a hat"));
+}
+
+#[test]
+fn a_wire_sets_a_setting_between_its_limits() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, blur, number) = (project.picture("Front"), project.node("blur"), project.node("number"));
+    project.join(front, blur, "picture");
+    drop(project.whole().set(number, "number", json!(-5)).unwrap());
+    let from = From { place: number, dot: Dot::new("number") };
+    drop(project.whole().join(from, To { place: blur, dot: Dot::new("size") }).unwrap());
+    settle(&mut follow, &mut project, &[blur]);
+    assert_eq!(words(&follow, blur).as_deref(), Some("blur(Front,0)"));
+}
+
+/// What a logic node gives with these settings.
+fn answer(kind: &str, settings: &[(&str, Value)]) -> Value {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let node = project.node(kind);
+    for (key, value) in settings {
+        drop(project.whole().set(node, key, value.clone()).unwrap());
+    }
+    settle(&mut follow, &mut project, &[node]);
+    given(&follow, node)
+}
+
+/// The number or the yes or no that a node gives.
+fn given(follow: &Follow, node: Place) -> Value {
+    let passed = |key: &str| follow.passed(&From { place: node, dot: Dot::new(key) }).map(|passed| passed.thing.clone());
+    match (passed("number"), passed("yes")) {
+        (Some(number), _) => is::<Number>(&*number).unwrap().0.into(),
+        (_, Some(yes)) => is::<YesNo>(&*yes).unwrap().0.into(),
+        _ => Value::Null,
+    }
+}
+
+#[test]
+fn maths_works_out_each_sum() {
+    let sums = [
+        ("add", 9.5),
+        ("subtract", 5.5),
+        ("multiply", 15.0),
+        ("divide", 3.75),
+        ("remainder", 1.5),
+        ("power", 56.25),
+        ("smaller", 2.0),
+        ("larger", 7.5),
+        ("halfway", 4.75),
+        ("round", 8.0),
+    ];
+    for (sum, right) in sums {
+        assert_eq!(answer("maths", &[("sum", json!(sum)), ("a", json!(7.5)), ("b", json!(2.0))]), json!(right), "{sum}");
+    }
+    assert_eq!(answer("maths", &[("sum", json!("divide")), ("b", json!(0))]), json!(0.0), "nothing divides by zero");
+}
+
+#[test]
+fn numbers_are_compared_without_the_loss_of_fractions() {
+    let ask =
+        |question: &str, a: f64, b: f64| answer("compare_numbers", &[("question", json!(question)), ("a", json!(a)), ("b", json!(b))]);
+    assert_eq!(ask("is", 0.1 + 0.2, 0.3), json!(true));
+    for (question, right) in [("is", false), ("is_not", true), ("more", true), ("less", false), ("at_least", true), ("at_most", false)] {
+        assert_eq!(ask(question, 3.0, 2.0), json!(right), "{question}");
+    }
+}
+
+#[test]
+fn logic_makes_one_answer_of_several() {
+    for (rule, right) in [("all", false), ("any", true), ("none", false), ("one", true)] {
+        let (mut project, mut follow) = (Project::new(), Follow::new());
+        let (yes, no, logic) = (project.node("yes_no"), project.node("yes_no"), project.node("logic"));
+        drop(project.whole().set(no, "yes", json!(false)).unwrap());
+        drop(project.whole().set(logic, "rule", json!(rule)));
+        for place in [yes, no] {
+            let from = From { place, dot: Dot::new("yes") };
+            drop(project.whole().join(from, To { place: logic, dot: Dot::new("each") }).unwrap());
+        }
+        settle(&mut follow, &mut project, &[logic]);
+        assert_eq!(given(&follow, logic), json!(right), "{rule}");
+    }
+}
+
+#[test]
+fn chance_stays_between_its_ends_and_is_the_same_again() {
+    for seed in 1..40 {
+        let number = answer("random", &[("from", json!(6)), ("to", json!(2)), ("seed", json!(seed))]).as_f64().unwrap();
+        assert!((2.0..=6.0).contains(&number) && number.fract() == 0.0, "{number}");
+    }
+    let between = answer("random", &[("from", json!(1.2)), ("to", json!(1.8))]).as_f64().unwrap();
+    assert!((1.2..=1.8).contains(&between), "there is no whole number there");
+    assert_eq!(answer("random", &[]), answer("random", &[]));
+}
+
+#[test]
+fn if_gives_one_of_two_numbers() {
+    let ask = |yes: bool| answer("if_number", &[("yes", json!(yes)), ("then", json!(4)), ("otherwise", json!(5))]);
+    assert_eq!((ask(true), ask(false)), (json!(4.0), json!(5.0)));
+}

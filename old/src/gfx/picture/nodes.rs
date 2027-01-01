@@ -144,67 +144,6 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-/// A node as files have it. Before nodes had settings of their own a Palette had `count`, a Check view `look` and a
-/// Recolour `by_light`; the colours a Palette kept were `kept`, a plain list.
-#[derive(Deserialize)]
-struct Saved {
-    id: u32,
-    kind: Kind,
-    at: [i32; 2],
-    width: i32,
-    #[serde(default)]
-    values: Vec<f32>,
-    #[serde(default)]
-    adjust: Option<Adjust>,
-    #[serde(default)]
-    text: String,
-    #[serde(default)]
-    open: Vec<u32>,
-    #[serde(default)]
-    slots: Option<Slots>,
-    #[serde(default)]
-    kept: Vec<[u8; 3]>,
-    #[serde(default)]
-    count: Option<usize>,
-    #[serde(default)]
-    look: Option<String>,
-    #[serde(default)]
-    by_light: bool,
-    #[serde(default)]
-    folded: bool,
-    #[serde(default)]
-    held: u32,
-}
-
-impl From<Saved> for Node {
-    fn from(s: Saved) -> Node {
-        let palette = s.kind == Kind::Palette;
-        let mut node = Node {
-            values: s.values,
-            text: s.text,
-            slots: s.slots.or_else(|| palette.then(|| Slots::of(&s.kept))).and_then(Slots::sound),
-            kept: if palette { vec![] } else { s.kept },
-            open: s.open,
-            folded: s.folded,
-            held: s.held,
-            ..Node::new(s.id, s.kind, s.at, s.width)
-        };
-        if s.adjust.is_some() {
-            node.adjust = s.adjust;
-        }
-        let was = match s.kind {
-            Kind::Palette => s.count.and_then(|n| specs::COUNT.iter().position(|c| *c == n)),
-            Kind::Check => s.look.and_then(|l| ["grey", "tones", "mirrored", "blurred"].iter().position(|n| *n == l)),
-            Kind::Recolour => s.by_light.then_some(1),
-            _ => None,
-        };
-        if let Some(n) = was.filter(|_| node.values.is_empty()) {
-            node.set(0, n as f32);
-        }
-        node
-    }
-}
-
 impl Kind {
     /// Its body is a preview that can be put away; a Note's words and a Layers node's list are the node itself.
     pub fn has_preview(self) -> bool {
@@ -337,19 +276,6 @@ pub enum Value {
     Frames(Arc<Vec<Pic>>),
     Number(f32),
     Truth(bool),
-}
-
-/// A value and the version of it: two with the same version are the same.
-#[derive(Clone)]
-pub struct Passed {
-    pub rev: u64,
-    pub value: Value,
-}
-
-/// A version that nothing had yet. Those of canvases are below them (`canvas_version`).
-pub fn new_version() -> u64 {
-    static NEXT: AtomicU64 = AtomicU64::new(1 << 63);
-    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 pub fn canvas_version(id: u32, rev: u32) -> u64 {

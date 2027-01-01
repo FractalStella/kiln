@@ -2427,6 +2427,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_nodes"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "kiln_base",
+ "kiln_merge",
+ "kiln_system",
+ "kiln_undo",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kiln_panels"
 version = "0.0.0"
 dependencies = [
