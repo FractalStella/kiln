@@ -1,0 +1,217 @@
+//! What is read and written of a project, on threads. Without a screen.
+use crate::module::{Files, Kind, Loaded, Look};
+use kiln_base::files::{files_in, is_not_source, save_file};
+use kiln_base::text::numbered_name;
+use kiln_documents::document::{self, Document};
+use kiln_nodes::board::Board;
+use kiln_nodes::grid::{self, Grid};
+use kiln_nodes::id::Id;
+use kiln_pictures::save::png_small;
+use kiln_project::project::Project;
+use semver::Version;
+use serde_json::{Map, Value};
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::{Error, Result};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+/// How many pixels wide or high a saved picture of a canvas is at most.
+pub(crate) const PICTURE: u32 = 512;
+/// The folder with what others made for the engine.
+const ADDONS: &str = "addons";
+
+/// What the disk says of a file: when it was written, and its size.
+pub(crate) type Stamp = Option<(SystemTime, u64)>;
+
+/// Reads it. None when the file is not there.
+pub(crate) fn stamp(file: &Path) -> Stamp {
+    let about = fs::metadata(file).ok()?;
+    Some((about.modified().ok()?, about.len()))
+}
+
+/// A document that was found in the project.
+pub(crate) struct Found {
+    pub kind: &'static Kind,
+    pub file: PathBuf,
+    /// Before it was read, so that a change meanwhile is seen.
+    pub stamp: Stamp,
+    pub look: Result<Look>,
+    /// Its file has the id of another one, and it got a new one.
+    pub is_copy: bool,
+}
+
+/// Everything that stands on the big canvas of a project.
+pub(crate) struct Scan {
+    pub grid: Grid,
+    pub grid_stamp: Stamp,
+    pub found: Vec<Found>,
+}
+
+/// The files in a project that the modules made.
+pub(crate) fn documents_in(folder: &Path, kinds: &[&'static Kind]) -> Vec<(&'static Kind, PathBuf)> {
+    let kinds: Vec<_> = kinds.iter().copied().filter(|kind| kind.files.is_some()).collect();
+    if kinds.is_empty() {
+        return vec![];
+    }
+    let kind_of = |file: &Path| kinds.iter().copied().find(|kind| kind.opens(file));
+    let skip = |name: &str| name == ADDONS || is_not_source(name, false);
+    let files = files_in(folder, skip, |file| kind_of(file).is_some());
+    files.into_iter().filter_map(|file| Some((kind_of(&file)?, file))).collect()
+}
+
+/// Reads the big canvas and looks at every document.
+pub(crate) fn scan(project: &Project, id: Id, kinds: &[&'static Kind]) -> Result<Scan> {
+    let file = grid::file_of(project);
+    let grid_stamp = stamp(&file);
+    let grid = grid::read(&file, id)?;
+    Ok(Scan { grid, grid_stamp, found: look_at(documents_in(&project.folder, kinds), &mut BTreeSet::from([id])) })
+}
+
+/// Looks at these files. `taken`: the ids that there are already. Of two files with one id, the copy gets a new one.
+pub(crate) fn look_at(mut files: Vec<(&'static Kind, PathBuf)>, taken: &mut BTreeSet<Id>) -> Vec<Found> {
+    // A copy has a longer name than what it was copied from: "Hero (2)", "Hero copy".
+    files.sort_by_cached_key(|(_, file)| (file.file_name().unwrap_or_default().len(), file.clone()));
+    let mut found = vec![];
+    for (kind, file) in files {
+        let Some(files) = kind.files else { continue };
+        let stamp = stamp(&file);
+        let mut look = look(&files, &file, None);
+        let is_copy = look.as_ref().is_ok_and(|look| taken.contains(&look.board.id));
+        if is_copy {
+            look = self::look(&files, &file, Some(Id::random()));
+        }
+        taken.extend(look.as_ref().ok().map(|look| look.board.id));
+        found.push(Found { kind, file, stamp, look, is_copy });
+    }
+    found
+}
+
+/// Looks at one document.
+pub(crate) fn look(files: &Files, file: &Path, id: Option<Id>) -> Result<Look> {
+    (files.look)(id, &document::open_texts(file)?.entries)
+}
+
+/// All of a document, and the names of the parts that its file lacks.
+pub(crate) type Read = (Loaded, Vec<String>);
+
+/// Reads all of a document.
+pub(crate) fn load(files: &Files, file: &Path, id: Id) -> Result<Read> {
+    let opened = document::open(file)?;
+    let missing = opened.missing.into_iter().map(|missing| missing.entry).collect();
+    Ok(((files.load)(id, opened.document.entries)?, missing))
+}
+
+/// Makes the document of what a module has.
+pub(crate) fn document_of(kind: &Kind, loaded: &Loaded, board: &Board, version: &Version) -> Result<Document> {
+    let files = kind.files.ok_or_else(|| Error::other("this module saves nothing"))?;
+    Ok(Document { kind: kind.id.into(), kiln_version: version.clone(), entries: (files.write)(loaded, board)? })
+}
+
+/// Where the small picture of a canvas is.
+pub(crate) fn picture_of(project: &Project, kind: &Kind, canvas: Id) -> Result<PathBuf> {
+    Ok(project.cache(kind.id)?.join("previews").join(format!("{canvas}.png")))
+}
+
+/// Draws every canvas of a document and keeps the pictures. One that fails is made again when it is asked for.
+pub(crate) fn keep_pictures(project: &Project, kind: &Kind, loaded: &Loaded, board: &Board) -> Result<()> {
+    let Some(files) = kind.files else { return Ok(()) };
+    for id in board.canvases.keys() {
+        let Some(picture) = (files.picture)(loaded, board, *id, PICTURE) else { continue };
+        let [w, h] = picture.size;
+        save_file(picture_of(project, kind, *id)?, png_small(w, h, &picture.rgba).map_err(Error::other)?)?;
+    }
+    Ok(())
+}
+
+/// What a document is written from.
+pub(crate) enum Source {
+    /// What the module gave.
+    Module(Loaded),
+    /// Nobody opened it: only what stands on its board changed.
+    File,
+}
+
+/// A document to write.
+pub(crate) struct ToWrite {
+    pub id: Id,
+    pub kind: &'static Kind,
+    /// Where to. A new one that finds its place taken goes beside it.
+    pub file: PathBuf,
+    pub is_new: bool,
+    pub source: Source,
+    pub board: Board,
+    /// Parts of the old file could not be read, so it is kept.
+    pub backs_up: bool,
+}
+
+/// All that is saved at once.
+pub(crate) struct Todo {
+    pub project: Project,
+    pub version: Version,
+    pub documents: Vec<ToWrite>,
+    /// The files of documents that were deleted.
+    pub gone: Vec<(Id, &'static Kind, PathBuf)>,
+    /// The big canvas, with what a newer Kiln wrote in its file, and whether the old one is kept.
+    pub grid: Option<(Board, Map<String, Value>, bool)>,
+}
+
+/// What came of it.
+pub(crate) struct Written {
+    /// Each document with where it is now.
+    pub documents: Vec<(Id, PathBuf, Result<Stamp>)>,
+    pub gone: Vec<(Id, PathBuf, Result<()>)>,
+    pub grid: Option<Result<Stamp>>,
+    /// The Kiln that saved last is noted in the project.
+    pub project: Project,
+}
+
+/// Writes everything. The big canvas goes last: a document that is written is found again without it.
+pub(crate) fn write(todo: Todo) -> Written {
+    let Todo { mut project, version, documents, gone, grid } = todo;
+    let documents = documents.into_iter().map(|one| {
+        let file = if one.is_new { free_beside(&one.file) } else { one.file.clone() };
+        let written = write_one(&project, &version, &one, &file);
+        (one.id, file, written)
+    });
+    let documents: Vec<_> = documents.collect();
+    let aside = |kind: &Kind, file: &Path| if file.exists() { project.put_aside(kind.id, file).map(drop) } else { Ok(()) };
+    let gone = gone.into_iter().map(|(id, kind, file)| (id, file.clone(), aside(kind, &file))).collect();
+    let grid = grid.map(|(board, other, backs_up)| {
+        let file = grid::file_of(&project);
+        if backs_up {
+            project.back_up("project", &file)?;
+        }
+        grid::write(&project, &board, &other, &version)?;
+        Ok(stamp(&file))
+    });
+    // Only who reads the list of projects misses it.
+    let _ = project.saved_with(&version);
+    Written { documents, gone, grid, project }
+}
+
+fn write_one(project: &Project, version: &Version, one: &ToWrite, file: &Path) -> Result<Stamp> {
+    let files = one.kind.files.ok_or_else(|| Error::other("this module saves nothing"))?;
+    if one.backs_up && file.exists() {
+        project.back_up(one.kind.id, file)?;
+    }
+    let read;
+    let loaded = match &one.source {
+        Source::Module(loaded) => loaded,
+        Source::File => {
+            read = load(&files, file, one.id)?.0;
+            &read
+        }
+    };
+    document::save(file, &document_of(one.kind, loaded, &one.board, version)?)?;
+    // They can be made again at any time.
+    let _ = keep_pictures(project, one.kind, loaded, &one.board);
+    Ok(stamp(file))
+}
+
+/// This file, or the first one beside it that is not there: "Hero 2".
+pub(crate) fn free_beside(file: &Path) -> PathBuf {
+    let (name, end) = (file.file_stem().unwrap_or_default().to_string_lossy(), file.extension().unwrap_or_default().to_string_lossy());
+    let path = |name: &str| file.with_file_name(format!("{name}.{end}"));
+    path(&numbered_name(&name, " ", |name| path(name).exists()))
+}

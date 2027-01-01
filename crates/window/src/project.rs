@@ -1,27 +1,37 @@
-//! Starting Kiln, changing to another project, and finding again what was open.
+//! Starting Kiln, changing to another project, and coming back to where the user was.
 use crate::copies::{Copies, left_in};
+use crate::disk::{self, Scan};
 use crate::messages::{Level, Messages};
-use crate::open::OpenList;
-use crate::window::{KilnWindow, Program, Remembered};
+use crate::open::{OpenProject, grid_id};
+use crate::views::{KeptViews, View};
+use crate::window::{KilnWindow, Page, Program, Remembered};
 use crate::zoom;
 use egui::{Color32, Context};
 use kiln_commands::{Fixed, Keys};
+use kiln_nodes::id::Id;
 use kiln_project::list::Projects;
 use kiln_project::project::Project;
-use kiln_project::session::Session;
 use kiln_settings::favourites::Favourites;
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::{Kept, Loaded};
+use kiln_system::background::{self, Job};
+use std::collections::BTreeSet;
 use std::io::Result;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 /// The folder of the window in `state/`, and its files.
 const FOLDER: &str = "window";
 const REMEMBERED: &str = "window.json";
-const SESSION: &str = "session.json";
 const COPIES: &str = "unsaved";
+
+/// A project that is being read.
+pub(crate) struct Opening {
+    pub project: Project,
+    grid: Id,
+    job: Option<Job<Result<Scan>>>,
+}
 
 /// Gives what was read. A file that was damaged, or that could not be read at all, becomes a message.
 fn read<T>(loaded: Result<Loaded<T>>, what: &str, messages: &mut Messages) -> Option<T> {
@@ -41,14 +51,14 @@ fn read<T>(loaded: Result<Loaded<T>>, what: &str, messages: &mut Messages) -> Op
 }
 
 impl KilnWindow {
-    /// Starts Kiln: with the project and the files that were open last. `folders` are those of the user.
+    /// Starts Kiln: on Home, with the project that was open last behind it. `folders` are those of the user.
     pub fn start(ctx: &Context, folders: Folders, program: Box<dyn Program>) -> KilnWindow {
         let mut messages = Messages::default();
         if let Some(keys) = read(Keys::open(&folders), "Your keys", &mut messages) {
             keys.share(ctx);
         }
         let place = folders.state.join(FOLDER);
-        let kept = read(Kept::<Remembered>::open(place.join(REMEMBERED)), "The tabs and windows", &mut messages);
+        let kept = read(Kept::<Remembered>::open(place.join(REMEMBERED)), "The files that were open last", &mut messages);
         let favourites = read(Favourites::open(&folders, "kiln"), "Your favourite modules", &mut messages);
         let left = left_in(&place.join(COPIES));
         let copies = Copies::begin(&place.join(COPIES))
@@ -74,32 +84,38 @@ impl KilnWindow {
         let now = Instant::now();
         let mut window = KilnWindow {
             program,
-            open: OpenList::default(),
+            page: Page::Home,
+            before: Page::Home,
+            screens: vec![],
+            open: None,
+            opening: None,
+            then: vec![],
+            views: vec![View::new(0)],
+            last_view: 0,
+            closed: BTreeSet::new(),
+            kept_views: (KeptViews::default(), now),
+            keeps_views: true,
             messages,
-            project: None,
             project_colour: Color32::TRANSPARENT,
-            remembered: Remembered { order: crate::order::Order { open: vec![], ..remembered.order }, ..remembered },
+            remembered,
             kept,
             favourites,
-            session: Session::default(),
             search: None,
             help: None,
             page_of_messages: false,
             over: None,
             choosing: None,
-            placing: None,
-            saving: vec![],
-            placing_single: None,
-            naming: None,
+            single: None,
             leaving: None,
-            which: None,
-            renaming: None,
             copies,
             copied_at: Some(now),
             left,
+            bringing: None,
             brought_back: vec![],
             looked_at: now,
             stamps: None,
+            finding: None,
+            was_in_front: true,
             may_close: false,
             restarts: false,
             title: String::new(),
@@ -112,115 +128,104 @@ impl KilnWindow {
         window
     }
 
-    /// Closes everything and opens the project in this folder, or none. The old one stays open when the new one cannot be.
+    /// Closes the project and opens the one in this folder, or none. The old one stays when the new one cannot be opened.
     pub(crate) fn change_project(&mut self, folder: Option<PathBuf>, ctx: &Context) {
         if let Some(Err(e)) = folder.as_deref().map(Project::open) {
             let folder = folder.unwrap_or_default();
+            self.then.clear();
             return self.fail(format!("{} could not be opened", crate::files::name_of(&folder)), format!("{}\n{e}", folder.display()));
         }
-        self.remember_session();
-        let all: Vec<_> = self.open.all().iter().map(|opened| opened.id).collect();
-        all.into_iter().for_each(|id| self.close_now(id));
+        self.keep_views(ctx, true);
+        // What was not saved is thrown away on purpose: its safety copy too.
+        self.copied_at = None;
+        if let Some(open) = self.open.take() {
+            for kind in open.modules.kinds() {
+                self.program.closed(kind);
+            }
+        }
+        (self.views, self.closed) = (vec![View::new(0)], BTreeSet::new());
+        (self.stamps, self.finding) = (None, None);
+        self.page = if folder.is_some() { Page::Canvas } else { Page::Home };
         self.enter(folder, ctx);
     }
 
-    /// Opens a project when nothing is open, with what was open in it.
+    /// Begins to open a project when none is open.
     fn enter(&mut self, folder: Option<PathBuf>, ctx: &Context) {
-        self.project = None;
-        if let Some(folder) = folder {
-            match Project::open(&folder) {
-                Ok(project) => self.project = Some(project),
-                Err(e) => self.fail(format!("{} could not be opened", crate::files::name_of(&folder)), e),
+        self.opening = None;
+        let project = folder.and_then(|folder| match Project::open(&folder) {
+            Ok(project) => Some(project),
+            Err(e) => {
+                self.fail(format!("{} could not be opened", crate::files::name_of(&folder)), e);
+                None
             }
-        }
-        let changed = Projects::change(&self.folders.state, |list| {
-            if let Some(project) = &self.project {
-                list.add(project);
-            }
-            list.last = self.project.as_ref().map(|project| project.folder.clone());
         });
+        let changed = Projects::change(&self.folders.state, |list| {
+            if let Some(project) = &project {
+                list.add(project);
+                list.latest = Some(project.folder.clone());
+            }
+            list.last = project.as_ref().map(|project| project.folder.clone());
+        });
+        if let Some(project) = project {
+            let (grid, kinds) = (grid_id(&project), self.program.kinds().to_vec());
+            let (of_thread, wake) = (project.clone(), ctx.clone());
+            let job = background::start(move || wake.request_repaint(), move || disk::scan(&of_thread, grid, &kinds));
+            let old = project.clone();
+            // Nobody waits for it, and what it cannot delete stays for the next time.
+            drop(background::start(|| {}, move || old.tidy_backups()));
+            self.opening = Some(Opening { project, grid, job: Some(job) });
+        } else {
+            self.then.clear();
+        }
         let list = read(changed, "The list of projects", &mut self.messages);
         self.project_colour = self.colour_in(list);
-        self.program.project_changed(self.project.as_ref());
-        self.session = match &self.project {
-            Some(project) => project.session().unwrap_or_default(),
-            None => Session::read(&self.own_session(), Path::new("")),
-        };
-        self.open_session(ctx);
+        let project = self.opening.as_ref().map(|opening| &opening.project);
+        self.program.project_changed(project);
+    }
+
+    /// Opens the project once it was read, and does what waited for it.
+    pub(crate) fn finish_opening(&mut self, ctx: &Context) {
+        let Some(scan) = self.opening.as_mut().and_then(|opening| background::take(&mut opening.job)) else { return };
+        let Some(Opening { project, grid, .. }) = self.opening.take() else { return };
+        match scan.unwrap_or_else(|| Err(std::io::Error::other("a module stopped while its files were read"))) {
+            Ok(scan) => self.open = Some(OpenProject::new(project, grid, scan, ctx, self.program.kinds())),
+            Err(e) => {
+                self.then.clear();
+                self.page = Page::Home;
+                self.program.project_changed(None);
+                return self.fail(format!("{} could not be opened", project.about.name), e);
+            }
+        }
+        self.open_views();
+        self.take_asks(ctx, None);
+        if let Some(left) = self.bringing.take() {
+            self.bring_back(left, ctx);
+        }
+        for (request, place) in std::mem::take(&mut self.then) {
+            self.run(request, ctx, place);
+        }
+    }
+
+    /// The project that was open last and is still there.
+    pub(crate) fn latest_project(&self) -> Option<PathBuf> {
+        Projects::load(&self.folders.state).ok()?.value.latest.filter(|folder| folder.is_dir())
     }
 
     /// The colour that the user gave the open project.
     fn colour_in(&self, list: Option<Projects>) -> Color32 {
-        let known = self.project.as_ref().and_then(|project| list?.find(&project.folder).map(|known| known.colour));
+        let known = self.project().and_then(|project| list?.find(&project.folder).map(|known| known.colour));
         known.map_or(Color32::TRANSPARENT, |[r, g, b]| Color32::from_rgb(r, g, b))
     }
 
     /// Reads the settings of the open project again. It stays as it was when that fails.
     pub(crate) fn look_at_project(&mut self) {
-        let Some(project) = &mut self.project else { return };
+        let Some(project) = self.open.as_mut().map(|open| &mut open.project) else { return };
         match Project::open(&project.folder) {
             Ok(now) => *project = now,
             Err(e) => return self.fail("The settings of the project could not be read", e),
         }
         if let Some(list) = read(Projects::load(&self.folders.state), "The list of projects", &mut self.messages) {
             self.project_colour = self.colour_in(Some(list));
-        }
-    }
-
-    /// Where what was open is kept while there is no project.
-    fn own_session(&self) -> PathBuf {
-        self.folders.state.join(FOLDER).join(SESSION)
-    }
-
-    /// Opens what was open.
-    fn open_session(&mut self, ctx: &Context) {
-        let session = self.session.clone();
-        let mut ids = Vec::new();
-        for (kind, file) in &session.open {
-            // A module that this Kiln does not have, or a file that is gone, is not worth a message at every start.
-            let is_there = self.kind(kind).is_some() && file.as_ref().is_none_or(|file| file.is_file());
-            let id = is_there.then(|| self.open_empty(kind, ctx)).flatten();
-            let id = id.filter(|id| {
-                let is_read = file.as_ref().is_none_or(|file| self.read(*id, file, ctx));
-                if !is_read {
-                    self.close_now(*id);
-                }
-                is_read
-            });
-            ids.push(id);
-        }
-        for id in session.away.iter().filter_map(|at| *ids.get(*at)?) {
-            self.move_out(id);
-        }
-        self.open.show(session.active.and_then(|at| *ids.get(at)?));
-    }
-
-    /// Writes down what is open, when that changed.
-    pub(crate) fn remember_session(&mut self) {
-        let mut session = Session::default();
-        // In the order of the tabs, which is the one they open in.
-        for kind in &self.remembered.order.open {
-            for opened in self.open.of(kind) {
-                let at = session.open.len();
-                session.open.push((kind.clone(), opened.file.clone()));
-                if opened.away {
-                    session.away.push(at);
-                }
-                if self.open.shown().is_some_and(|shown| shown.id == opened.id) {
-                    session.active = Some(at);
-                }
-            }
-        }
-        if session == self.session {
-            return;
-        }
-        let saved = match &self.project {
-            Some(project) => project.save_session(&session),
-            None => session.save(&self.own_session(), Path::new("")),
-        };
-        self.session = session;
-        if let Err(e) = saved {
-            self.fail("Kiln cannot remember which files are open", e);
         }
     }
 }

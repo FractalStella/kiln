@@ -1,30 +1,31 @@
 //! All of Kiln's window: what it holds, what happens in a frame, and what a request does.
 use crate::copies::{Copies, Left};
-use crate::files::Saving;
-use crate::keys::Where;
+use crate::disk::Stamp;
+use crate::files::Single;
 use crate::leave::{Act, Leaving};
 use crate::messages::{Level, Messages};
-use crate::module::{Kind, Request, Requests, Said};
-use crate::open::words_of;
-use crate::open::{OpenId, OpenList};
-use crate::order::Order;
+use crate::module::{Asks, Kind, Now, Request, Requests, Said, Screen, ScreenKind};
+use crate::open::OpenProject;
+use crate::project::Opening;
+use crate::views::{KeptViews, View, Where, viewport};
 use egui::{Color32, Context, Rect, Ui, UiBuilder, ViewportCommand, ViewportId, vec2};
 use kiln_commands::help::{Help, Topic};
 use kiln_commands::search::{Entry, Search};
-use kiln_controls::message::Card;
+use kiln_commands::{Action, ActionList};
 use kiln_look::colours::*;
-use kiln_look::sizes::{HEADER, TOP_BAR};
+use kiln_look::sizes::TOP_BAR;
 use kiln_look::{Icon, see_through};
+use kiln_nodes::id::Id;
 use kiln_project::project::Project;
-use kiln_project::session::Session;
-use kiln_saving::{Asked, SaveInto};
+use kiln_saving::Asked;
 use kiln_settings::favourites::Favourites;
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::Kept;
 use kiln_system::background::Job;
+use kiln_work::board;
+use semver::Version;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -34,25 +35,35 @@ pub trait Program {
     fn name(&self) -> &str {
         "Kiln"
     }
+    /// Its version: files say which one saved them.
+    fn version(&self) -> Version;
     /// Every kind of module.
     fn kinds(&self) -> &[&'static Kind];
+    /// Every screen that is no module.
+    fn screens(&self) -> &[&'static ScreenKind] {
+        &[]
+    }
     /// Draws Home.
     fn home(&mut self, ui: &mut Ui, kiln: &mut Requests);
-    /// The buttons at the right of the top bar that lead to a module (Team, Git), from the left.
+    /// The user wants to work in this module, and there is no project yet: offers to make one on Home. Once it is made, it
+    /// asks for the project and for the module.
+    fn make_project(&mut self, _kind: &'static str) {}
+    /// The buttons at the right of the top bar that lead to a module or a screen (Team, Git), from the left.
     fn places(&self) -> Vec<Place> {
         vec![]
     }
-    /// The id of the module with the settings. None while this Kiln has none: what leads there is off then.
+    /// The id of the screen with the settings. None while this Kiln has none: what leads there is off then.
     fn settings(&self) -> Option<&'static str> {
         None
     }
     /// Turns the settings to the keys of a module, or of all. They are shown next.
     fn turn_to_keys(&mut self, _of: Option<&'static str>) {}
-    /// Draws the wallpaper of a module, or of Home, behind everything in the window of `ctx`. False when it has none.
-    fn behind(&mut self, _ctx: &Context, _kind: Option<&'static Kind>) -> bool {
+    /// Draws the wallpaper of a module or a screen, by its id, or of Home, behind everything in the window of `ctx`. False
+    /// when it has none.
+    fn behind(&mut self, _ctx: &Context, _of: Option<&'static str>) -> bool {
         false
     }
-    /// The last file of a module closed.
+    /// The project with this module closed.
     fn closed(&mut self, _kind: &'static Kind) {}
     /// Goes on with work of its own, in every frame.
     fn go_on(&mut self, _ctx: &Context, _kiln: &mut Requests) {}
@@ -68,8 +79,6 @@ pub trait Program {
     }
     /// A file was saved: the moment to put it in the game.
     fn saved(&mut self, _kind: &'static Kind, _file: &Path, _kiln: &mut Requests) {}
-    /// The user gave a file another name: the moment to do the same in the game.
-    fn renamed(&mut self, _kind: &'static Kind, _from: &Path, _to: &Path, _kiln: &mut Requests) {}
     /// Another project is open, or none.
     fn project_changed(&mut self, _project: Option<&Project>) {}
     /// Shows the settings of the open project. The menu of the project leads there.
@@ -82,7 +91,7 @@ pub(crate) const NO_SETTINGS: &str = "This Kiln has no settings yet";
 /// A button of the top bar that leads to a module.
 #[derive(Clone, Debug)]
 pub struct Place {
-    /// The id of the module.
+    /// The id of the module or the screen.
     pub kind: &'static str,
     pub icon: Icon,
     /// The colour of its icon, which can say how things are.
@@ -96,31 +105,65 @@ pub struct Place {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Remembered {
-    /// The order and the groups of the tabs.
-    pub order: Order,
     /// The files that were open last, newest first.
     pub recent: Vec<PathBuf>,
-    /// The size of a module's own window, by its id.
-    pub sizes: BTreeMap<String, [f32; 2]>,
     /// The size of the interface; 0 for as the screen says.
     pub zoom: f32,
 }
+
+/// What shows in Kiln's own window. The project stays open behind Home and the screens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Home,
+    /// The big canvas of the project.
+    Canvas,
+    /// A screen, by its id.
+    Screen(&'static str),
+}
+
+/// What an action is of: what its lists are, and who does it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Who {
+    Board,
+    Module(&'static str),
+    Screen(&'static str),
+}
+
+/// The lists of the big canvas.
+pub(crate) const BOARD: &[&ActionList] = &[&board::ACTIONS, &board::ROOM];
+/// What [`Request::Run`] calls the big canvas. No module has this id.
+pub(crate) const BOARD_ID: &str = "board";
 
 /// Kiln's window with everything in it. The program that shows it calls `kiln_system::background::wait` when it is closed:
 /// a file can still be written then.
 pub struct KilnWindow {
     pub(crate) program: Box<dyn Program>,
     pub(crate) folders: Folders,
-    pub open: OpenList,
+    pub page: Page,
+    /// What the screen covers.
+    pub(crate) before: Page,
+    pub(crate) screens: Vec<(&'static ScreenKind, Box<dyn Screen>)>,
+    /// The open project.
+    pub open: Option<OpenProject>,
+    pub(crate) opening: Option<Opening>,
+    /// What was asked about a project that is not open yet.
+    pub(crate) then: Vec<(Request, Where)>,
+    /// The views of its big canvas. The first is the one in Kiln's own window.
+    pub views: Vec<View>,
+    /// The id of the view that was opened last.
+    pub(crate) last_view: u64,
+    /// The closed groups, the same in every view.
+    pub closed: BTreeSet<(Id, Id)>,
+    /// What was written down of the views, and when.
+    pub(crate) kept_views: (KeptViews, Instant),
+    pub(crate) keeps_views: bool,
     pub messages: Messages,
-    pub(crate) project: Option<Project>,
     /// The colour of the project, in the list of projects.
     pub(crate) project_colour: Color32,
     pub(crate) remembered: Remembered,
     /// None when its file cannot be used: then nothing is remembered.
     pub(crate) kept: Option<Kept<Remembered>>,
     pub(crate) favourites: Option<Favourites>,
-    pub(crate) session: Session,
 
     pub(crate) search: Option<Search>,
     pub(crate) help: Option<Help>,
@@ -130,27 +173,25 @@ pub struct KilnWindow {
 
     /// The system's window for opening files.
     pub(crate) choosing: Option<Asked>,
-    /// Asks where a file goes.
-    pub(crate) placing: Option<(OpenId, SaveInto)>,
-    pub(crate) saving: Vec<Saving>,
-    /// The system's window asks where the single file of this one goes.
-    pub(crate) placing_single: Option<(OpenId, Option<Asked>)>,
-    /// Another name for a file, while it is typed.
-    pub(crate) naming: Option<(OpenId, String)>,
+    /// A copy of a document as one file.
+    pub(crate) single: Option<Single>,
     pub(crate) leaving: Option<Leaving>,
-    /// A file that several modules open: which one?
-    pub(crate) which: Option<PathBuf>,
-    pub(crate) renaming: Option<(usize, String)>,
 
     pub(crate) copies: Option<Copies>,
     /// When the last copies were begun; None when they are due now.
     pub(crate) copied_at: Option<Instant>,
     /// Work of Kilns that crashed, newest first. The first is asked about.
     pub(crate) left: Vec<Left>,
+    /// The one that comes back once its project is open.
+    pub(crate) bringing: Option<Left>,
     /// Brought back, and kept until this Kiln has copies of its own: whether those are being made.
     pub(crate) brought_back: Vec<(Left, bool)>,
     pub(crate) looked_at: Instant,
-    pub(crate) stamps: Option<Job<Vec<(OpenId, crate::open::Stamp)>>>,
+    pub(crate) stamps: Option<Job<Vec<(Id, Stamp)>>>,
+    /// Files that were added to the project since it opened.
+    pub(crate) finding: Option<Job<Vec<crate::disk::Found>>>,
+    /// Kiln's window was the one in front.
+    pub(crate) was_in_front: bool,
 
     /// The user said yes to closing.
     pub(crate) may_close: bool,
@@ -161,13 +202,17 @@ pub struct KilnWindow {
 }
 
 impl KilnWindow {
-    /// The project that is open.
+    /// The project that is open, or that is being opened.
     pub fn project(&self) -> Option<&Project> {
-        self.project.as_ref()
+        self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project))
     }
-    /// The kind with this id.
+    /// The kind of module with this id.
     pub(crate) fn kind(&self, id: &str) -> Option<&'static Kind> {
         self.program.kinds().iter().copied().find(|kind| kind.id == id)
+    }
+    /// The screen with this id.
+    pub(crate) fn screen(&self, id: &str) -> Option<&'static ScreenKind> {
+        self.program.screens().iter().copied().find(|screen| screen.id == id)
     }
     /// Shows a message.
     pub fn say(&mut self, level: Level, words: impl Into<String>) {
@@ -199,22 +244,34 @@ impl KilnWindow {
     /// Something is in front that has to be answered first.
     pub(crate) fn is_busy(&self, ctx: &Context) -> bool {
         let asks = self.leaving.as_ref().is_some_and(Leaving::is_asking) || !self.left.is_empty();
-        asks || self.placing.is_some()
-            || self.which.is_some()
-            || self.renaming.is_some()
-            || self.naming.is_some()
-            || ctx.memory(|m| m.top_modal_layer().is_some_and(|layer| layer.id != crate::messages::page_id()))
+        asks || ctx.memory(|m| m.top_modal_layer().is_some_and(|layer| layer.id != crate::messages::page_id()))
+    }
+
+    /// Whether a view of the big canvas is drawn here.
+    pub(crate) fn shows_canvas(&self, place: Where) -> bool {
+        place.is_some() || self.page == Page::Canvas
+    }
+    /// What the user works in, in this window: whose actions are in the menus.
+    pub(crate) fn here(&self, place: Where) -> Option<Who> {
+        match self.page {
+            Page::Screen(id) if place.is_none() => Some(Who::Screen(id)),
+            _ if self.shows_canvas(place) => self.views[self.at(place)].module.map(Who::Module),
+            _ => None,
+        }
     }
 
     /// Draws one frame of Kiln.
     pub fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.finish_jobs(&ctx);
-        let mut kiln = Requests::new(self.project.as_ref(), None, false);
-        kiln.closing = self.leaving.is_some();
+        let mut kiln = Requests::new(None);
+        (kiln.project, kiln.closing) = (
+            self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project)),
+            self.leaving.is_some(),
+        );
         self.program.go_on(&ctx, &mut kiln);
-        let taken = kiln.taken();
-        self.answer(taken, &ctx, None);
+        let asks = kiln.taken();
+        self.answer(asks, &ctx, None);
         self.look_at_files(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.may_close {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -222,236 +279,211 @@ impl KilnWindow {
         }
         self.dropped(&ctx, None);
         self.keys(&ctx, None);
-        self.wallpaper(ui, self.open.shown().map(|opened| opened.kind));
+        let of = match self.page {
+            Page::Home => None,
+            Page::Canvas => self.views[0].module,
+            Page::Screen(id) => Some(id),
+        };
+        self.wallpaper(ui, of);
         let whole = ui.max_rect();
-        let (bar, mut below) = whole.split_top_bottom_at_y(whole.top() + TOP_BAR);
+        let (bar, below) = whole.split_top_bottom_at_y(whole.top() + TOP_BAR);
         self.top_bar(ui, bar);
-        let kind = self.open.shown().filter(|opened| opened.kind.files.is_some()).map(|opened| opened.kind);
-        if let Some(kind) = kind {
-            let (tabs, rest) = below.split_top_bottom_at_y(below.top() + HEADER);
-            self.file_tabs(ui, tabs, kind);
-            below = rest;
-        }
         self.content(ui, below);
-        self.own_windows(&ctx);
-        self.hide_others(&ctx);
+        self.show_views(&ctx);
+        self.go_on(&ctx);
         self.over(&ctx, None);
         self.go_on_leaving(&ctx);
-        let fell: Vec<_> = self.open.all().iter().filter_map(|opened| Some((opened.id, opened.fell.take()?))).collect();
-        fell.into_iter().for_each(|(id, why)| self.breaks(id, why, &ctx));
         self.keep_copies(&ctx, false);
         self.remember(&ctx);
         self.set_title(&ctx);
     }
 
-    /// Draws the wallpaper of a module, or of Home, in the window of `ui`, and lets it through the panels there.
-    pub(crate) fn wallpaper(&mut self, ui: &mut Ui, kind: Option<&'static Kind>) {
+    /// Draws the wallpaper of a module, a screen or Home in the window of `ui`, and lets it through the panels there.
+    pub(crate) fn wallpaper(&mut self, ui: &mut Ui, of: Option<&'static str>) {
         let ctx = ui.ctx().clone();
-        see_through::set(&ctx, self.program.behind(&ctx, kind));
+        see_through::set(&ctx, self.program.behind(&ctx, of));
         // This window has its look since before that.
         ui.visuals_mut().panel_fill = see_through::fill(&ctx, DOCK);
     }
 
-    /// Draws what is under the bars: Home, or the module.
+    /// Draws what is under the bar: Home, the big canvas or a screen.
     fn content(&mut self, ui: &mut Ui, rect: Rect) {
+        let ctx = ui.ctx().clone();
         let mut ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("kiln_content"));
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-        match self.open.shown() {
-            None => {
-                ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), BACKGROUND));
-                let mut kiln = Requests::new(self.project.as_ref(), None, false);
-                kiln.recent = &self.remembered.recent;
-                self.program.home(&mut ui, &mut kiln);
-                let taken = kiln.taken();
-                self.answer(taken, &ui.ctx().clone(), None);
-            }
-            Some(opened) if opened.away => {
-                ui.painter().rect_filled(rect, 0.0, see_through::fill(ui.ctx(), BACKGROUND));
-                let (id, title) = (opened.id, format!("{} is in its own window", opened.name()));
-                let card = Card::new(Icon::PopOut, INFO, &title, "Work on it there. The other tabs stay here.");
-                match card.action("Show that window").action("Move it back here").show(&mut ui, rect) {
-                    Some(0) => ui.ctx().send_viewport_cmd_to(crate::own_window::viewport(id), ViewportCommand::Focus),
-                    Some(_) => self.move_back(id),
-                    None => {}
+        if self.page == Page::Canvas && self.project().is_some() {
+            return self.show_canvas(&mut ui, rect, None);
+        }
+        ui.painter().rect_filled(rect, 0.0, see_through::fill(&ctx, BACKGROUND));
+        let project = self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project));
+        let mut kiln = Requests::new(project);
+        kiln.recent = &self.remembered.recent;
+        match self.page {
+            Page::Screen(id) => {
+                if let Some((_, screen)) = self.screens.iter_mut().find(|(kind, _)| kind.id == id) {
+                    ui.push_id(("kiln_screen", id), |ui| screen.show(ui, &mut kiln));
                 }
             }
-            Some(opened) => {
-                let id = opened.id;
-                self.show_module(&mut ui, rect, id);
+            // The project closed while its canvas showed.
+            Page::Canvas | Page::Home => {
+                self.page = Page::Home;
+                self.program.home(&mut ui, &mut kiln);
             }
         }
+        let asks = kiln.taken();
+        self.answer(asks, &ctx, None);
     }
 
-    /// Draws a module, or that it broke. The same code for Kiln's window and a window of its own.
-    pub(crate) fn show_module(&mut self, ui: &mut Ui, rect: Rect, id: OpenId) {
-        let ctx = ui.ctx().clone();
-        // Over a wallpaper its panels are the ground: two of them would hide it.
-        if !see_through::is_on(&ctx) {
-            ui.painter().rect_filled(rect, 0.0, BACKGROUND);
+    /// Lets everything that is not on the screen go on, and tells what broke.
+    fn go_on(&mut self, ctx: &Context) {
+        let project = self.open.as_ref().map(|open| &open.project);
+        let mut kiln = Requests::new(project);
+        for (_, screen) in self.screens.iter_mut().filter(|(kind, _)| self.page != Page::Screen(kind.id)) {
+            screen.hidden(ctx, &mut kiln);
         }
-        let Some(opened) = self.open.get_mut(id) else { return };
-        if let Some(why) = opened.broke.clone() {
-            let title = format!("{} stopped", opened.kind.name);
-            let about = "Your work was copied, as far as it could be read. Everything else in Kiln goes on.";
-            match Card::error(&title, about, &why).action("Close it").show(ui, rect) {
-                Some(0) => opened.broke = None,
-                Some(_) => self.leave(Act::Close(vec![id]), &ctx),
-                None => {}
-            }
-            return;
+        let asks = kiln.taken();
+        self.answer(asks, ctx, None);
+        let shows = self.page == Page::Canvas;
+        let views = self.views.iter().filter(|view| view.id != 0 || shows);
+        let (mut in_sight, mut into, mut shown) = (vec![], vec![], BTreeSet::new());
+        for view in views {
+            in_sight.extend_from_slice(view.board.in_sight());
+            into.extend(view.board.open());
+            shown.extend(view.module);
         }
-        self.ask_module(id, &ctx, |module, kiln| {
-            ui.push_id(("kiln_module", id), |ui| module.show(ui, kiln));
-        });
-    }
-
-    /// Calls a module, does what it asks, and notes whether its work is another one. When it breaks, the rest of Kiln goes
-    /// on. None then, or when it is not open.
-    pub(crate) fn ask_module<R>(
-        &mut self,
-        id: OpenId,
-        ctx: &Context,
-        ask: impl FnOnce(&mut dyn crate::Module, &mut Requests) -> R,
-    ) -> Option<R> {
-        let opened = self.open.get_mut(id).filter(|opened| opened.broke.is_none())?;
-        let mut kiln = Requests::new(self.project.as_ref(), opened.file.as_deref(), opened.away);
-        let asked = catch_unwind(AssertUnwindSafe(|| {
-            let answer = ask(&mut *opened.module, &mut kiln);
-            (answer, opened.module.changes())
-        }));
-        let taken = kiln.taken();
-        let out = match asked {
-            Ok((answer, changes)) => {
-                opened.changes = changes;
-                Some(answer)
-            }
-            Err(why) => {
-                self.breaks(id, words_of(why), ctx);
-                None
-            }
-        };
-        self.answer(taken, ctx, Some(id));
-        out
-    }
-
-    /// A module broke: it is not drawn or asked any more until the user says so, and its work is copied.
-    fn breaks(&mut self, id: OpenId, why: String, ctx: &Context) {
-        let Some(opened) = self.open.get_mut(id) else { return };
-        // It can have changed its work just before. When it does not even say that, it counts as changed.
-        let changes = catch_unwind(AssertUnwindSafe(|| opened.module.changes()));
-        opened.changes = changes.unwrap_or(opened.changes.wrapping_add(1));
-        opened.broke = Some(why.clone());
-        let words = format!("{} stopped. The rest of Kiln goes on", opened.kind.name);
-        self.fail(words, why);
-        self.keep_copies(ctx, true);
-    }
-
-    /// Lets the modules that are not on the screen go on with what they do.
-    fn hide_others(&mut self, ctx: &Context) {
-        let shown = self.open.shown().map(|opened| opened.id);
-        let hidden: Vec<_> =
-            self.open.all().iter().filter(|opened| !opened.away && Some(opened.id) != shown).map(|opened| opened.id).collect();
-        for id in hidden {
-            self.ask_module(id, ctx, |module, kiln| module.hidden(ctx, kiln));
+        let Some(open) = &mut self.open else { return };
+        shown.extend(in_sight.iter().filter_map(|place| open.kind_of(place.document)).map(|kind| kind.id));
+        open.go_on(&in_sight, &into, ctx);
+        open.hide(&shown, ctx);
+        let news = std::mem::take(&mut open.modules.news);
+        for (kind, why) in news {
+            self.fail(format!("{} stopped. The rest of Kiln goes on", kind.name), why);
+            self.keep_copies(ctx, true);
         }
+        self.take_asks(ctx, None);
     }
 
-    /// Says and does what a module (`from`) or a page asked.
-    pub(crate) fn answer(&mut self, (asked, said): (Vec<Request>, Vec<Said>), ctx: &Context, from: Option<OpenId>) {
+    /// Says and does what the modules asked in this window.
+    pub(crate) fn take_asks(&mut self, ctx: &Context, place: Where) {
+        let Some((asked, said)) = self.open.as_mut().map(OpenProject::take_asks) else { return };
+        self.do_all(asked, said, ctx, place);
+    }
+
+    /// Says and does what Home, a screen or the program asked.
+    pub(crate) fn answer(&mut self, asks: Asks, ctx: &Context, place: Where) {
+        self.do_all(asks.asked, asks.said, ctx, place);
+    }
+
+    fn do_all(&mut self, asked: Vec<Request>, said: Vec<Said>, ctx: &Context, place: Where) {
         for (level, words, details) in said {
             self.messages.say(level, words, details);
         }
         for request in asked {
-            self.run(request, ctx, from);
+            self.run(request, ctx, place);
         }
     }
 
-    /// Does what was asked. `from` is the open file it is about; None for the one in Kiln's window.
-    pub(crate) fn run(&mut self, request: Request, ctx: &Context, from: Option<OpenId>) {
-        let about = from.or_else(|| self.open.shown().map(|opened| opened.id));
-        // Where the user is: in the window of that file, when it has one.
-        let here = about.filter(|id| Some(crate::own_window::viewport(*id)) == Some(ctx.viewport_id()));
+    /// Whether this has to wait until a project is open, or until the user said what happens with the one before.
+    fn waits(&self, request: &Request) -> bool {
+        let is_about_one = matches!(
+            request,
+            Request::Canvas
+                | Request::Show(_)
+                | Request::Go(_)
+                | Request::Run(..)
+                | Request::New(_)
+                | Request::Example(_)
+                | Request::Open(_)
+        );
+        let of_screen = matches!(request, Request::Show(id) | Request::Run(id, ..) if self.screen(id).is_some());
+        is_about_one && !of_screen && (self.opening.is_some() || self.leaving.is_some())
+    }
+
+    /// Does what was asked in this window.
+    pub(crate) fn run(&mut self, request: Request, ctx: &Context, place: Where) {
+        if self.waits(&request) {
+            if matches!(request, Request::Canvas) && self.opening.is_some() {
+                self.page = Page::Canvas;
+            }
+            return self.then.push((request, place));
+        }
+        let at = self.at(place);
         match request {
-            Request::Home => self.show_tab(None, ctx),
-            Request::Show(kind) => {
-                self.show_kind(kind, ctx);
+            Request::Home => {
+                self.page = Page::Home;
+                self.focus(ctx, None);
             }
-            Request::Run(kind, list, action) => {
-                let Some(id) = self.show_kind(kind, ctx) else { return };
-                let action =
-                    self.kind(kind).and_then(|kind| kind.actions.iter().find(|other| other.id == list)).map(|list| list.get(action));
-                if let Some(action) = action {
-                    self.ask_module(id, ctx, |module, kiln| module.run(action, kiln));
+            Request::Canvas => {
+                if self.open.is_some() && place.is_none() {
+                    self.page = Page::Canvas;
                 }
             }
-            Request::New(kind) => self.new_file(kind, ctx),
-            Request::Example(kind) => {
-                self.new_file(kind, ctx);
-                if let Some(id) = self.open.shown().filter(|opened| opened.kind.id == kind).map(|opened| opened.id) {
-                    self.ask_module(id, ctx, |module, kiln| module.example(kiln));
-                }
+            Request::Show(id) => match self.screen(id) {
+                Some(screen) => self.show_screen(screen, ctx),
+                None => self.show_module(id, ctx, place),
+            },
+            Request::Go(thing) => {
+                self.run(Request::Canvas, ctx, place);
+                self.go_to(thing, place);
             }
-            Request::Open(file) => self.open_file(&file, ctx),
+            Request::Run(id, list, action) => self.run_action(id, list, action, ctx, place),
+            Request::New(kind) => self.new_document(kind, false, ctx, place),
+            Request::Example(kind) => self.new_document(kind, true, ctx, place),
+            Request::Open(file) => self.open_file(&file, ctx, place),
             Request::ChooseFile => self.choose_file(ctx),
             Request::ForgetRecent(of) => {
                 let of = of.and_then(|id| self.kind(id));
                 self.remembered.recent.retain(|file| of.is_some_and(|kind| !kind.opens(file)));
             }
-            Request::Save | Request::SaveAs => {
-                let Some(id) = about else { return };
-                self.over = here;
-                self.save(id, request == Request::SaveAs, ctx);
-            }
-            Request::SaveAll => self.save_all(),
-            Request::SaveSingle => {
-                if let Some(id) = about {
-                    self.choose_single(id, ctx);
+            Request::Add => {
+                if self.open.is_some() && self.shows_canvas(place) {
+                    self.views[at].board.open_add();
                 }
             }
-            Request::Rename => {
-                let name = about.and_then(|id| Some((id, self.open.get(id)?.file.as_ref()?.file_stem()?.to_string_lossy().into_owned())));
-                (self.naming, self.over) = (name, here);
-            }
-            Request::Close => {
-                let Some(id) = about else { return };
-                self.over = here;
-                self.leave(Act::Close(vec![id]), ctx);
-            }
-            Request::OwnWindow => {
-                let Some(id) = about else { return };
-                match self.open.get(id) {
-                    Some(opened) if opened.away => self.move_back(id),
-                    _ => self.move_out(id),
+            Request::Save => self.save(ctx),
+            Request::SaveSingle => self.choose_single(ctx, place),
+            Request::NewView => {
+                if self.open.is_some() {
+                    self.new_view(place);
                 }
             }
+            Request::Close => match (place, self.page) {
+                (Some(id), _) => self.close_view(id),
+                (None, Page::Screen(_)) => self.page = self.before,
+                _ => {}
+            },
             Request::Fullscreen => {
                 let is_full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
                 ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!is_full));
             }
             Request::Undo | Request::Redo => {
-                let Some(id) = about else { return };
-                let redo = request == Request::Redo;
-                self.ask_module(id, ctx, |module, _| {
-                    if module.next_step(redo).is_some() {
-                        module.step(redo);
-                    }
-                });
+                if self.shows_canvas(place)
+                    && let Some(open) = &mut self.open
+                {
+                    open.step(&mut self.views[at].board, request == Request::Redo);
+                    self.take_asks(ctx, place);
+                }
             }
-            Request::Search => (self.search, self.over) = (Some(Search::default()), here),
+            Request::Search => (self.search, self.over) = (Some(Search::default()), place),
             Request::Help => {
-                let kind = about.and_then(|id| self.open.get(id)).map(|opened| opened.kind.id);
-                (self.help, self.over) = (Some(Help::about(kind)), here);
+                let id = match self.here(place) {
+                    Some(Who::Module(id) | Who::Screen(id)) => Some(id),
+                    Some(Who::Board) => Some(BOARD_ID),
+                    None => self.shows_canvas(place).then_some(BOARD_ID),
+                };
+                (self.help, self.over) = (Some(Help::about(id)), place);
             }
-            Request::Settings => match self.program.settings() {
-                Some(kind) => _ = self.show_kind(kind, ctx),
+            Request::Settings => match self.program.settings().and_then(|id| self.screen(id)) {
+                Some(screen) => self.show_screen(screen, ctx),
                 None => self.say(Level::Info, NO_SETTINGS),
             },
-            Request::Messages => (self.page_of_messages, self.over) = (true, here),
+            Request::Messages => (self.page_of_messages, self.over) = (true, place),
             Request::LookAgain => {
                 if let Some(Err(e)) = self.favourites.as_ref().map(Favourites::look_again) {
                     self.fail("Your favourite modules could not be read", e.to_string());
                 }
                 self.look_at_project();
+                self.find_new(ctx);
             }
             Request::Project(folder) => self.leave(Act::Project(folder), ctx),
             Request::Quit => self.leave(Act::Quit, ctx),
@@ -459,48 +491,134 @@ impl KilnWindow {
         }
     }
 
-    /// Shows an open file, or Home, in the window it is in.
-    pub(crate) fn show_tab(&mut self, id: Option<OpenId>, ctx: &Context) {
-        self.open.show(id);
-        let away = id.filter(|id| self.open.get(*id).is_some_and(|opened| opened.away));
-        let window = away.map_or(ViewportId::ROOT, crate::own_window::viewport);
-        if ctx.viewport_id() != window {
-            ctx.send_viewport_cmd_to(window, ViewportCommand::Focus);
+    /// Shows a screen in Kiln's own window.
+    fn show_screen(&mut self, kind: &'static ScreenKind, ctx: &Context) {
+        if !self.screens.iter().any(|(there, _)| there.id == kind.id) {
+            self.screens.push((kind, (kind.make)(ctx)));
+        }
+        if !matches!(self.page, Page::Screen(_)) {
+            self.before = self.page;
+        }
+        self.page = Page::Screen(kind.id);
+        self.focus(ctx, None);
+    }
+
+    /// Goes to the group of a module on the big canvas, and adds it when it is not there. Without a project it opens the last
+    /// one, or offers to make one.
+    fn show_module(&mut self, id: &'static str, ctx: &Context, place: Where) {
+        let Some(kind) = self.kind(id) else {
+            return self.say(Level::Info, "This edition of Kiln does not have that module");
+        };
+        let Some(open) = &mut self.open else {
+            return match self.latest_project() {
+                Some(folder) => {
+                    self.leave(Act::Project(Some(folder)), ctx);
+                    if self.opening.is_some() {
+                        self.then.push((Request::Show(id), place));
+                    }
+                }
+                None => {
+                    self.page = Page::Home;
+                    self.program.make_project(id);
+                }
+            };
+        };
+        let (grid, group) = (open.grid, open.add_module(kind, None, ctx));
+        let Some(group) = group else { return };
+        self.run(Request::Canvas, ctx, place);
+        self.go_to(board::Thing::Group(grid, group), place);
+    }
+
+    /// Begins a new document in a module.
+    fn new_document(&mut self, id: &'static str, is_example: bool, ctx: &Context, place: Where) {
+        if self.open.is_none() {
+            self.show_module(id, ctx, place);
+            if !self.then.is_empty() {
+                self.then.push((if is_example { Request::Example(id) } else { Request::New(id) }, place));
+            }
+            return;
+        }
+        let (Some(kind), Some(open)) = (self.kind(id), &mut self.open) else { return };
+        let new = open.new_document(kind, None, is_example, ctx);
+        self.run(Request::Canvas, ctx, place);
+        self.enter_document(new, place, true);
+    }
+
+    /// The lists of what does things, by its id.
+    pub(crate) fn lists(&self, id: &str) -> &'static [&'static ActionList] {
+        if id == BOARD_ID {
+            return BOARD;
+        }
+        self.kind(id).map(|kind| kind.actions).or(self.screen(id).map(|screen| screen.actions)).unwrap_or_default()
+    }
+
+    /// Shows a module, a screen or the big canvas, and does one of its actions.
+    fn run_action(&mut self, id: &'static str, list: &str, action: &str, ctx: &Context, place: Where) {
+        let Some(list) = self.lists(id).iter().find(|other| other.id == list) else { return };
+        let action = list.get(action);
+        if id == BOARD_ID {
+            self.run(Request::Canvas, ctx, place);
+            return self.act(Who::Board, action, ctx, place);
+        }
+        if let Some(screen) = self.screen(id) {
+            self.show_screen(screen, ctx);
+            return self.act(Who::Screen(id), action, ctx, place);
+        }
+        if !self.shows_canvas(place) || self.here(place) != Some(Who::Module(id)) {
+            self.show_module(id, ctx, place);
+            if self.open.is_none() {
+                return;
+            }
+        }
+        self.act(Who::Module(id), action, ctx, place);
+    }
+
+    /// Does an action of what is on the screen, unless it says that it cannot now.
+    pub(crate) fn act(&mut self, who: Who, action: &'static Action, ctx: &Context, place: Where) {
+        if self.now(who, action.id, place).off.is_some() {
+            return;
+        }
+        let at = self.at(place);
+        match who {
+            Who::Board => self.views[at].board.run(action.id),
+            Who::Module(id) => {
+                let Some(open) = &mut self.open else { return };
+                let canvas = self.views[at].canvas_of(open, id);
+                open.ask(id, |module, kiln| module.run(action, canvas, kiln));
+                self.take_asks(ctx, place);
+            }
+            Who::Screen(id) => {
+                let mut kiln = Requests::new(self.open.as_ref().map(|open| &open.project));
+                if let Some((_, screen)) = self.screens.iter_mut().find(|(kind, _)| kind.id == id) {
+                    screen.run(action, &mut kiln);
+                }
+                let asks = kiln.taken();
+                self.answer(asks, ctx, place);
+            }
         }
     }
 
-    /// Shows a kind of module, and opens it first when it is not open. None when this Kiln does not have it.
-    pub(crate) fn show_kind(&mut self, kind: &str, ctx: &Context) -> Option<OpenId> {
-        let id = match self.open.front_of(kind) {
-            Some(opened) => opened.id,
-            None => self.open_empty(kind, ctx)?,
-        };
-        self.show_tab(Some(id), ctx);
-        Some(id)
-    }
-
-    /// Opens an empty one, without showing it.
-    pub(crate) fn open_empty(&mut self, kind: &str, ctx: &Context) -> Option<OpenId> {
-        let Some(kind) = self.kind(kind) else {
-            self.say(Level::Info, "This edition of Kiln does not have that module");
-            return None;
-        };
-        match catch_unwind(AssertUnwindSafe(|| (kind.make)(ctx))) {
-            Ok(module) => {
-                self.remembered.order.add(kind.id);
-                Some(self.open.add(kind, module))
+    /// How an action stands now.
+    pub(crate) fn now(&self, who: Who, action: &str, place: Where) -> Now {
+        let view = &self.views[self.at(place)];
+        match (who, &self.open) {
+            (Who::Board, Some(_)) if self.shows_canvas(place) => Now { on: None, off: view.board.off(action).map(Into::into) },
+            (Who::Board, _) => Now { on: None, off: Some("Open the big canvas first".into()) },
+            (Who::Module(id), Some(open)) => {
+                let now = open.modules.peek(id, |module| module.now(action, view.canvas_of(open, id)));
+                now.unwrap_or_else(|| Now { on: None, off: Some("It stopped. Press Try again in its group".into()) })
             }
-            Err(_) => {
-                self.say(Level::Error, format!("{} could not start", kind.name));
-                None
+            (Who::Module(_), None) => Now::default(),
+            (Who::Screen(id), _) => {
+                self.screens.iter().find(|(kind, _)| kind.id == id).map(|(_, screen)| screen.now(action)).unwrap_or_default()
             }
         }
     }
 
-    /// Draws what is over the window `place`: messages, questions, the search and the help.
+    /// Draws what is over this window: messages, questions, the search and the help.
     pub(crate) fn over(&mut self, ctx: &Context, place: Where) {
         // The window it was in is closed.
-        if self.over.is_some_and(|id| self.open.get(id).is_none_or(|opened| !opened.away)) {
+        if self.over.is_some_and(|id| !self.views.iter().any(|view| view.id == id)) {
             self.over = None;
         }
         if self.over == place {
@@ -509,13 +627,9 @@ impl KilnWindow {
             }
             self.show_help(ctx);
             self.show_search(ctx);
-            self.show_placing(ctx);
-            self.show_naming(ctx);
-            self.ask_leaving(ctx);
         }
         if place.is_none() {
-            self.show_which(ctx);
-            self.show_renaming(ctx);
+            self.ask_leaving(ctx);
             self.ask_left(ctx);
         }
         if !self.page_of_messages && self.messages.is_here(ctx) {
@@ -529,23 +643,25 @@ impl KilnWindow {
     /// Writes down what changed of what is remembered.
     fn remember(&mut self, ctx: &Context) {
         self.remembered.zoom = ctx.zoom_factor();
-        self.remember_session();
+        self.keep_views(ctx, false);
         if let Some(kept) = self.kept.as_ref().filter(|kept| *kept.get() != self.remembered && !ctx.input(|i| i.pointer.any_down()))
             && let Err(e) = kept.change(|kept| *kept = self.remembered.clone())
         {
             // Once is enough: it would fail in every frame.
             self.kept = None;
-            self.fail("Kiln cannot remember its tabs and windows", e);
+            self.fail("Kiln cannot remember its files and its size", e);
         }
     }
 
-    /// Names the window after the file and the project.
+    /// Names the window after the screen and the project.
     fn set_title(&mut self, ctx: &Context) {
-        let file = self.open.shown().map(|opened| if opened.is_unsaved() { format!("• {}", opened.name()) } else { opened.name() });
-        let parts = [file, self.project.as_ref().map(|project| project.about.name.clone()), Some(self.program.name().into())];
+        let mark = if self.open.as_ref().is_some_and(OpenProject::has_unsaved) { "• " } else { "" };
+        let project = self.project().map(|project| format!("{mark}{}", project.about.name));
+        let screen = if let Page::Screen(id) = self.page { self.screen(id).map(|screen| screen.name.into()) } else { None };
+        let parts = [screen, project, Some(self.program.name().into())];
         let title = parts.into_iter().flatten().collect::<Vec<_>>().join(" - ");
         if title != self.title {
-            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            ctx.send_viewport_cmd_to(viewport(0), ViewportCommand::Title(title.clone()));
             self.title = title;
         }
     }

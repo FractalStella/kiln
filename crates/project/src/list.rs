@@ -54,6 +54,8 @@ pub struct Projects {
     pub known: Vec<Known>,
     /// The folder of the project that opens when Kiln starts.
     pub last: Option<PathBuf>,
+    /// The folder of the project that was open last, also when the user closed it since.
+    pub latest: Option<PathBuf>,
     /// The folder that the user chose for new projects. See `home`.
     pub home: Option<PathBuf>,
 }

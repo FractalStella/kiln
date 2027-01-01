@@ -1,25 +1,20 @@
-//! The keys: Kiln's own first, then those of the module. The same in Kiln's window and in a module's own.
+//! The keys: Kiln's own first, then those of the big canvas and of the module. The same in every window.
 use crate::module::Request;
-use crate::open::OpenId;
-use crate::window::KilnWindow;
+use crate::views::Where;
+use crate::window::{KilnWindow, Page, Who};
 use egui::{Context, Event};
 use kiln_commands::search::Search;
 use kiln_commands::{Fixed, hear, keys::is_recording};
 use kiln_controls::keyboard;
-
-/// A window: that of this open file, or Kiln's own.
-pub(crate) type Where = Option<OpenId>;
 
 /// What a key does in every window. Undo and Redo are in [`EDITS`]; fullscreen and the size of the
 /// interface are heard in `KilnWindow::start`.
 const DOES: &[(Fixed, Request)] = &[
     (Fixed::Home, Request::Home),
     (Fixed::Save, Request::Save),
-    (Fixed::SaveAs, Request::SaveAs),
-    (Fixed::SaveAll, Request::SaveAll),
     (Fixed::Open, Request::ChooseFile),
     (Fixed::Close, Request::Close),
-    (Fixed::OwnWindow, Request::OwnWindow),
+    (Fixed::NewView, Request::NewView),
     (Fixed::Settings, Request::Settings),
 ];
 /// A field that is typed in has these for its own text.
@@ -28,34 +23,36 @@ const EDITS: &[(Fixed, Request)] = &[(Fixed::Undo, Request::Undo), (Fixed::Redo,
 impl KilnWindow {
     /// Hears the keys of a window and does what they say.
     pub(crate) fn keys(&mut self, ctx: &Context, place: Where) {
-        let here = place.or_else(|| self.open.shown().filter(|opened| !opened.away).map(|opened| opened.id));
-        let keeps = here.and_then(|id| self.open.get(id)).is_some_and(|opened| opened.peek(|module| module.keeps_keys(ctx)));
-        if keeps || is_recording(ctx) || self.is_busy(ctx) {
+        let here = self.here(place);
+        let module = if let Some(Who::Module(id)) = here { Some(id) } else { None };
+        let keeps = module.zip(self.open.as_ref()).and_then(|(id, open)| open.modules.peek(id, |module| module.keeps_keys(ctx)));
+        if keeps == Some(true) || is_recording(ctx) || self.is_busy(ctx) {
             return;
         }
         // These three close what they opened. Over the page Messages and the search, nothing else is heard.
         if Fixed::Search.pressed(ctx) {
             if self.search.take().is_none() {
-                self.run(Request::Search, ctx, here);
+                self.run(Request::Search, ctx, place);
             }
             return;
         }
         if Fixed::Messages.pressed(ctx) {
             if !std::mem::take(&mut self.page_of_messages) {
-                self.run(Request::Messages, ctx, here);
+                self.run(Request::Messages, ctx, place);
             }
             return;
         }
         if Fixed::Help.pressed(ctx) {
             if self.help.take().is_none() {
-                self.run(Request::Help, ctx, here);
+                self.run(Request::Help, ctx, place);
             }
             return;
         }
         if self.over == place && (self.search.is_some() || self.page_of_messages) {
             return;
         }
-        if here.is_none()
+        if place.is_none()
+            && self.page == Page::Home
             && !keyboard::is_taken(ctx)
             && let Some(typed) = typed(ctx)
         {
@@ -65,61 +62,39 @@ impl KilnWindow {
         }
         for (key, request) in DOES {
             if key.pressed(ctx) {
-                self.run(request.clone(), ctx, here);
+                self.run(request.clone(), ctx, place);
             }
         }
         if !keyboard::is_taken(ctx) {
             for (key, request) in EDITS {
                 if key.pressed(ctx) {
-                    self.run(request.clone(), ctx, here);
+                    self.run(request.clone(), ctx, place);
                 }
             }
         }
         if Fixed::New.pressed(ctx)
-            && let Some(kind) = here.and_then(|id| self.open.get(id)).map(|opened| opened.kind)
+            && let Some(kind) = module.and_then(|id| self.kind(id))
             && kind.files.is_some()
         {
-            self.run(Request::New(kind.id), ctx, here);
+            self.run(Request::New(kind.id), ctx, place);
         }
-        for (key, by) in [(Fixed::NextModule, 1), (Fixed::ModuleBefore, -1)] {
-            if key.pressed(ctx) {
-                self.next_module(by, ctx);
+        if let Some(Who::Screen(id)) = here {
+            for action in hear::heard(ctx, self.lists(id)) {
+                self.act(Who::Screen(id), action, ctx, place);
             }
         }
-        for (key, by) in [(Fixed::NextFile, 1), (Fixed::FileBefore, -1)] {
-            if key.pressed(ctx) {
-                self.next_file(here, by, ctx);
-            }
-        }
-        let Some(kind) = here.and_then(|id| self.open.get(id)).filter(|opened| Some(opened.id) == here).map(|opened| opened.kind) else {
+        if !self.shows_canvas(place) || self.open.is_none() {
             return;
-        };
-        for action in hear::heard(ctx, kind.actions) {
-            let Some(id) = here else { return };
-            self.ask_module(id, ctx, |module, kiln| {
-                if module.now(action.id).off.is_none() {
-                    module.run(action, kiln);
-                }
-            });
         }
-    }
-
-    /// Shows the file `by` places further, of those that are open in the same module as `here`.
-    fn next_file(&mut self, here: Where, by: i32, ctx: &Context) {
-        let Some(kind) = here.and_then(|id| self.open.get(id)).map(|opened| opened.kind.id) else { return };
-        let files: Vec<OpenId> = self.open.of(kind).map(|opened| opened.id).collect();
-        let at = files.iter().position(|id| Some(*id) == here).unwrap_or_default();
-        self.show_tab(Some(files[(at as i32 + by).rem_euclid(files.len() as i32) as usize]), ctx);
-    }
-
-    /// Shows the open module `by` places further, with Home before the first.
-    fn next_module(&mut self, by: i32, ctx: &Context) {
-        let open = self.remembered.order.open.clone();
-        let at = self.open.shown().and_then(|opened| open.iter().position(|id| id == opened.kind.id)).map_or(0, |at| at as i32 + 1);
-        match (at + by).rem_euclid(open.len() as i32 + 1) {
-            0 => self.show_tab(None, ctx),
-            next => {
-                self.show_kind(&open[next as usize - 1], ctx);
+        // In a canvas a key is first for what is drawn there, and else for the board.
+        let board = &self.views[self.at(place)].board;
+        let mut all = vec![(Who::Board, board.hears())];
+        if let Some(id) = module {
+            all.insert(if board.works_in().is_some() { 0 } else { 1 }, (Who::Module(id), self.lists(id)));
+        }
+        for (who, lists) in all {
+            for action in hear::heard(ctx, lists) {
+                self.act(who, action, ctx, place);
             }
         }
     }

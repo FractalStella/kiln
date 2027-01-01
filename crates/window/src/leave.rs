@@ -1,16 +1,16 @@
 //! Leaving work that is not saved: the question before something closes, the safety copies, and what a Kiln that crashed left.
-use crate::copies::Unsaved;
+use crate::disk::stamp;
 use crate::files::name_of;
 use crate::messages::Level;
-use crate::open::{OpenId, stamp};
+use crate::open::OpenProject;
 use crate::window::KilnWindow;
 use egui::{Context, RichText, ScrollArea, Ui, ViewportCommand, ViewportId};
-use kiln_base::text::count;
 use kiln_base::time::{ago, unix_now};
 use kiln_controls::{Answer, Dialog};
 use kiln_look::Icon;
 use kiln_look::colours::*;
 use kiln_look::sizes::text;
+use kiln_nodes::grid;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -19,37 +19,35 @@ const COPY_EVERY: Duration = Duration::from_secs(2 * 60);
 /// The names in a question scroll from this height on.
 const NAMES: f32 = 200.0;
 
-/// What closes open files.
+/// What closes the project.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
-    Close(Vec<OpenId>),
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
     Quit,
     /// Kiln closes and starts again.
     Restart,
-    /// Nothing closes: all is only saved.
-    Stay,
 }
 
 /// Something that waits until work is saved or thrown away.
 pub(crate) struct Leaving {
     act: Act,
-    /// None while the user is asked. Then what is still to save.
-    left: Option<Vec<OpenId>>,
+    /// The user was asked, and wants it saved first.
+    saves: bool,
 }
 
 impl Leaving {
     pub fn is_asking(&self) -> bool {
-        self.left.is_none()
+        !self.saves
     }
 }
 
 impl KilnWindow {
-    /// The open files with work that `act` would lose.
-    fn unsaved_in(&self, act: &Act) -> Vec<OpenId> {
-        let closes = |id: &OpenId| if let Act::Close(ids) = act { ids.contains(id) } else { true };
-        self.open.all().iter().filter(|opened| closes(&opened.id) && opened.is_unsaved()).map(|opened| opened.id).collect()
+    fn has_unsaved(&self) -> bool {
+        self.open.as_ref().is_some_and(OpenProject::has_unsaved)
+    }
+    fn is_saving(&self) -> bool {
+        self.open.as_ref().is_some_and(OpenProject::is_saving) || self.single.as_ref().is_some_and(|single| single.is_written())
     }
 
     /// Does `act`, after a question when work would be lost.
@@ -57,108 +55,75 @@ impl KilnWindow {
         if self.leaving.as_ref().is_some_and(Leaving::is_asking) {
             return;
         }
-        if self.unsaved_in(&act).is_empty() {
-            // A file that is still written, or a copy of one, must not be cut off.
-            let waits = matches!(act, Act::Quit | Act::Restart) && !self.saving.is_empty();
-            self.leaving = waits.then(|| Leaving { act: act.clone(), left: Some(vec![]) });
-            if !waits {
-                self.perform(act, ctx);
-            }
-            return;
-        }
-        if let Act::Close(ids) = &act {
-            // The user sees what the question is about.
-            if let [id] = ids[..] {
-                self.over = self.window_of(ctx).filter(|window| *window == id);
-                self.show_tab(Some(id), ctx);
-            }
-        } else {
+        // A file that is still written must not be cut off, and when that fails the user has to hear it.
+        if self.is_saving() {
+            self.leaving = Some(Leaving { act, saves: true });
+        } else if self.has_unsaved() {
+            self.leaving = Some(Leaving { act, saves: false });
             self.over = None;
             if ctx.viewport_id() != ViewportId::ROOT {
                 ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
             }
-        }
-        self.leaving = Some(Leaving { act, left: None });
-    }
-
-    /// Saves every file with work that is not saved, one after the other. It asks where one goes that is in no file yet.
-    pub(crate) fn save_all(&mut self) {
-        if self.leaving.is_none() {
-            self.leaving = Some(Leaving { act: Act::Stay, left: Some(self.unsaved_in(&Act::Stay)) });
+        } else {
+            self.leaving = None;
+            self.perform(act, ctx);
         }
     }
 
     /// Something went wrong or the user cancelled: nothing closes.
     pub(crate) fn stop_leaving(&mut self) {
-        self.leaving = None;
+        if self.leaving.take().is_some() {
+            self.then.clear();
+        }
     }
 
     /// Asks what to do with work that is not saved.
     pub(crate) fn ask_leaving(&mut self, ctx: &Context) {
         let Some(act) = self.leaving.as_ref().filter(|leaving| leaving.is_asking()).map(|leaving| leaving.act.clone()) else { return };
-        let ids = self.unsaved_in(&act);
-        let names: Vec<String> = ids.iter().filter_map(|id| self.open.get(*id)).map(|opened| opened.name()).collect();
+        let Some(open) = &self.open else { return self.stop_leaving() };
+        let (project, names) = (open.project.about.name.clone(), open.unsaved_names());
         let why = match &act {
-            Act::Close(_) => "before it closes",
-            Act::Project(_) => "before the project closes",
-            Act::Quit | Act::Stay => "before Kiln closes",
+            Act::Project(_) => "before it closes",
+            Act::Quit => "before Kiln closes",
             Act::Restart => "before Kiln starts again",
         };
-        let title = if let [name] = &names[..] { format!("Save {name}?") } else { format!("Save {}?", count(names.len(), "file")) };
-        let dialog = Dialog::new(title).id("kiln_leaving").main("Save").icon(Icon::Save);
+        let dialog = Dialog::new(format!("Save {project}?")).id("kiln_leaving").main("Save").icon(Icon::Save);
         let answer = dialog.show(ctx, |ui, buttons| {
             buttons.other_destroys("Don't save", "What you did since the last save is lost for good");
-            ui.label(match &names[..] {
-                [name] => format!("{name} has work that is not saved. Save it {why}?"),
-                _ => format!("These have work that is not saved. Save it {why}?"),
-            });
-            if names.len() > 1 {
-                list_of(ui, names.iter().map(|name| (name.clone(), String::new())));
-            }
+            ui.label(format!("This has work that is not saved. Save it {why}?"));
+            list_of(ui, names.iter().map(|name| (name.clone(), String::new())));
         });
         match answer {
-            Answer::Main => self.leaving = Some(Leaving { act, left: Some(ids) }),
+            Answer::Main => {
+                self.leaving = Some(Leaving { act, saves: true });
+                self.save(ctx);
+            }
             Answer::Other(_) => {
                 self.leaving = None;
                 self.perform(act, ctx);
             }
-            Answer::Cancel => self.leaving = None,
+            Answer::Cancel => self.stop_leaving(),
             Answer::Waiting => {}
         }
     }
 
-    /// Saves one file after the other, and then does what waited for that.
+    /// Does what waited once everything is saved.
     pub(crate) fn go_on_leaving(&mut self, ctx: &Context) {
-        if !self.saving.is_empty() || self.placing.is_some() {
+        if self.is_saving() || self.leaving.as_ref().is_none_or(Leaving::is_asking) {
             return;
-        }
-        let Some(left) = self.leaving.as_mut().and_then(|leaving| leaving.left.as_mut()) else { return };
-        if let Some(id) = left.pop() {
-            if self.open.get(id).is_some_and(|opened| opened.broke.is_some()) {
-                self.stop_leaving();
-            }
-            return self.save(id, false, ctx);
         }
         let Some(Leaving { act, .. }) = self.leaving.take() else { return };
         // Asks again when the user went on working meanwhile.
-        if act != Act::Stay {
-            self.leave(act, ctx);
-        }
+        self.leave(act, ctx);
         ctx.request_repaint();
     }
 
     /// Does what was asked, whatever is not saved.
     fn perform(&mut self, act: Act, ctx: &Context) {
         match act {
-            Act::Close(ids) => {
-                for id in ids {
-                    self.close_now(id);
-                }
-            }
             Act::Project(folder) => self.change_project(folder, ctx),
-            Act::Stay => {}
             Act::Quit | Act::Restart => {
-                self.remember_session();
+                self.keep_views(ctx, true);
                 self.restarts = act == Act::Restart;
                 self.may_close = true;
                 if self.brought_back.is_empty()
@@ -176,7 +141,8 @@ impl KilnWindow {
         if now {
             self.copied_at = None;
         }
-        if self.copies.is_none() || self.may_close {
+        // While a project is read, the work that is to come back is not there yet.
+        if self.copies.is_none() || self.may_close || self.opening.is_some() {
             return;
         }
         let since = self.copied_at.map_or(COPY_EVERY, |at| at.elapsed());
@@ -184,18 +150,9 @@ impl KilnWindow {
             // Also when the user stopped working meanwhile, and nothing else draws a frame.
             return ctx.request_repaint_after(COPY_EVERY - since);
         }
-        let ids: Vec<OpenId> = self.open.all().iter().filter(|opened| opened.is_unsaved()).map(|opened| opened.id).collect();
-        let mut unsaved = Vec::new();
-        for id in ids {
-            // One that broke is asked too: most often only what it draws is wrong.
-            let Some(opened) = self.open.get_mut(id) else { continue };
-            let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| opened.module.work()));
-            // Then the copy from before stays.
-            let work = work.unwrap_or_else(|_| Box::new(|| Err(std::io::Error::other("its module stopped"))));
-            let (kind, name, file) = (opened.kind.id.into(), opened.name(), opened.file.clone());
-            unsaved.push(Unsaved { id, changes: opened.changes, kind, name, file, work });
-        }
-        let project = self.project.as_ref().map(|project| project.folder.clone());
+        let version = self.program.version();
+        let unsaved = self.open.as_mut().map(|open| open.work(&version)).unwrap_or_default();
+        let project = self.project().map(|project| project.folder.clone());
         let (wake, Some(copies)) = (ctx.clone(), &mut self.copies) else { return };
         let begun = copies.keep(unsaved, project.as_deref(), move || wake.request_repaint_of(ViewportId::ROOT));
         // When the last one still runs, the next frame tries again.
@@ -239,49 +196,43 @@ impl KilnWindow {
         }
     }
 
-    /// Opens what a Kiln left. Its copies stay until this Kiln has its own.
-    fn bring_back(&mut self, left: crate::copies::Left, ctx: &Context) {
-        if left.project.is_some() && left.project != self.project.as_ref().map(|project| project.folder.clone()) {
-            if self.open.all().iter().any(|opened| opened.is_unsaved()) {
+    /// Puts what a Kiln left in its project, and opens that first. The copies stay until this Kiln has its own.
+    pub(crate) fn bring_back(&mut self, left: crate::copies::Left, ctx: &Context) {
+        if self.opening.is_some() || left.project.as_ref() != self.project().map(|project| &project.folder) {
+            if self.has_unsaved() {
                 self.say(Level::Warning, "Save your work first: what comes back is of another project. Kiln asks again at its next start");
                 return;
             }
-            self.change_project(left.project.clone(), ctx);
-            if left.project != self.project.as_ref().map(|project| project.folder.clone()) {
-                // It said why. The copies stay for the next start.
-                return;
+            if self.opening.as_ref().is_none_or(|opening| Some(&opening.project.folder) != left.project.as_ref()) {
+                self.change_project(left.project.clone(), ctx);
+            }
+            // When it cannot be opened, it said why. The copies stay for the next start.
+            self.bringing = self.opening.is_some().then_some(left);
+            return;
+        }
+        let Some(open) = &mut self.open else { return };
+        let mut failed = Vec::new();
+        // The big canvas first: then the documents find their places on it.
+        let (grids, documents): (Vec<_>, Vec<_>) = left.works.iter().partition(|work| work.kind == grid::KIND);
+        for work in grids {
+            if let Err(e) = left.read(work).and_then(|document| open.bring_back_grid(&document)) {
+                failed.push(format!("{}: {e}", work.name));
             }
         }
-        let mut failed = Vec::new();
-        for work in &left.works {
-            let Some(kind) = self.kind(&work.kind) else {
+        for work in documents {
+            let kind = self.program.kinds().iter().find(|kind| kind.id == work.kind);
+            let (Some(kind), Some(file)) = (kind, work.file.clone()) else {
                 failed.push(format!("{}: this Kiln does not have its module", work.name));
                 continue;
             };
-            let open = work.file.as_deref().and_then(|file| self.open.with_file(file)).map(|opened| opened.id);
-            let empty = || self.open.of(kind.id).find(|opened| opened.is_empty() && opened.broke.is_none()).map(|opened| opened.id);
-            let Some(id) = open.or_else(empty).or_else(|| self.open_empty(kind.id, ctx)) else { continue };
-            let put = left.read(work).and_then(|document| {
-                let put = self.ask_module(id, ctx, |module, kiln| module.put(document, kiln));
-                put.unwrap_or_else(|| Err(std::io::Error::other("the module stopped")))
-            });
-            match (put, self.open.get_mut(id)) {
-                (Ok(()), Some(opened)) => {
-                    (opened.saved, opened.gone) = (None, false);
-                    opened.stamp = work.file.as_deref().and_then(stamp);
-                    opened.file = work.file.clone();
-                    self.show_tab(Some(id), ctx);
-                }
-                (put, _) => {
-                    failed.push(format!("{}: {}", work.name, put.err().map(|e| e.to_string()).unwrap_or_default()));
-                    if open.is_none() {
-                        self.close_now(id);
-                    }
-                }
+            if let Err(e) = left.read(work).and_then(|document| open.bring_back(kind, file, document, ctx)) {
+                failed.push(format!("{}: {e}", work.name));
             }
         }
+        self.page = crate::window::Page::Canvas;
+        self.take_asks(ctx, None);
         if failed.is_empty() {
-            self.say(Level::Done, "Your work is back. Save each file to keep it");
+            self.say(Level::Done, "Your work is back. Save to keep it");
             self.brought_back.push((left, false));
             self.keep_copies(ctx, true);
         } else {

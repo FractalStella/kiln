@@ -1,9 +1,12 @@
-//! Kiln's window: the top bar, the tabs of modules and files, modules in windows of their own, work that is not saved,
-//! and messages. It knows no module by name.
+//! Kiln's window: the top bar, Home, the big canvas of the open project with more windows on it, the screens, work that is
+//! not saved, and messages. It knows no module by name.
 //!
-//! - A module is a [`Kind`] and, for each open file, a [`Module`]. It gets [`Requests`] to ask Kiln for something.
-//! - The [`Program`] gives the kinds and draws Home; [`KilnWindow`] draws all the rest and calls the modules.
-//! - Without a screen: which tabs there are ([`order`]), what is open ([`open`]) and the safety copies ([`copies`]).
+//! - A module is a [`Kind`] and a [`Module`], which has all documents of its kind in the project. Its canvases stand on the big
+//!   canvas, and its tools and panels show while the user is in its group. It gets [`Requests`] to ask Kiln for something.
+//! - A [`Screen`] has nothing to do with a project, such as the settings.
+//! - The [`Program`] gives the kinds and the screens and draws Home; [`KilnWindow`] draws all the rest and calls the modules.
+//! - Without a window: the open project with its undo ([`open`]), what is read and written of it (`disk`), and the safety
+//!   copies ([`copies`]).
 //!
 //! ```ignore
 //! let mut window = KilnWindow::start(ctx, folders, Box::new(MyProgram));
@@ -13,22 +16,25 @@
 /// Where the copies of unsaved work are, in `state/`. Only the Kiln that made them may touch them.
 pub const UNSAVED: &str = "window/unsaved";
 pub mod copies;
-mod file_tabs;
+mod disk;
 mod files;
 mod find;
+mod hands;
 mod keys;
 mod leave;
 pub mod messages;
 pub mod module;
-mod module_tabs;
 pub mod open;
-pub mod order;
-mod own_window;
+mod previews;
 mod project;
 mod top_bar;
+mod views;
 mod window;
 pub mod zoom;
 
+pub use hands::{Document, State};
 pub use messages::Level;
-pub use module::{Files, Kind, Module, Now, Request, Requests, Work, Write};
-pub use window::{KilnWindow, LEAST, Place, Program};
+pub use module::{Asks, Files, Kind, Loaded, Look, Module, Now, Picture, Request, Requests, Screen, ScreenKind};
+pub use open::OpenProject;
+pub use views::View;
+pub use window::{KilnWindow, LEAST, Page, Place, Program};

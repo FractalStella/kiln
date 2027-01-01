@@ -1,11 +1,18 @@
-//! What a module is to Kiln's window, and what it can ask for.
+//! What a module and a screen are to Kiln's window, and what they can ask for.
 use crate::messages::Level;
-use egui::{Color32, Context, Ui};
+use egui::{Color32, Context, Rect, Ui, Vec2};
 use kiln_commands::{Action, ActionList};
-use kiln_documents::document::{self, Document};
+use kiln_documents::entries::Entries;
 use kiln_look::Icon;
+use kiln_nodes::board::{Board, Contents, Place, Whole};
+use kiln_nodes::fields::Wrong;
+use kiln_nodes::follow::Follow;
+use kiln_nodes::id::Id;
+use kiln_nodes::steps::Change;
 use kiln_project::project::Project;
-use std::io::{Error, ErrorKind, Result};
+use kiln_work::board::{Sheet, Thing};
+use std::any::Any;
+use std::io::Result;
 use std::path::{Path, PathBuf};
 
 /// A kind of module, said once. The program has the list of them; this folder knows none by name.
@@ -14,46 +21,68 @@ pub struct Kind {
     pub id: &'static str,
     pub name: &'static str,
     pub icon: Icon,
+    /// One of the colours for groups: its group on the big canvas has it too.
     pub colour: Color32,
     /// What it is for, in one line.
     pub about: &'static str,
-    /// The files it works on. None for one that keeps its things itself: it is open once at most.
+    /// The files it works on. None for one that has no documents yet.
     pub files: Option<Files>,
     /// The user judges colours in it, so it has no wallpaper until they choose one for it.
     pub is_plain: bool,
-    /// It can show a filled-in file, for who sees it for the first time ([`Module::example`]).
+    /// It can fill a new document with an example ([`Module::start`]).
     pub has_example: bool,
     /// Everything it can do.
     pub actions: &'static [&'static ActionList],
-    /// Makes an empty one.
+    /// Makes the one that has all documents of its kind in a project.
     pub make: fn(&Context) -> Box<dyn Module>,
 }
 
-/// The files of a kind of module.
+/// The files of a kind of module. The functions run on threads, so they get all that they need.
 #[derive(Clone, Copy, Debug)]
 pub struct Files {
     /// What one is: "Drawing".
     pub name: &'static str,
-    /// How the names of its own files end: "kdraw".
+    /// How the names of its files end: "kdraw".
     pub end: &'static str,
-    /// Other files that it opens.
-    pub also: &'static [&'static str],
-    /// The kinds of folder that suit a new one, the best first.
-    pub folders: &'static [&'static str],
+    /// Where a new one goes in the project: "source/art".
+    pub folder: &'static str,
+    /// Reads what stands on the board of a document, from its texts only. With an id, it is read as another document: two
+    /// files have the same one after a copy.
+    pub look: fn(Option<Id>, &Entries) -> Result<Look>,
+    /// Reads all of the document with this id.
+    pub load: fn(Id, Entries) -> Result<Loaded>,
+    /// Makes the entries of its file. They must read back as the same.
+    pub write: fn(&Loaded, &Board) -> Result<Entries>,
+    /// Draws one of its canvases, at most so many pixels wide and high. None when there is nothing to draw.
+    pub picture: fn(&Loaded, &Board, Id, u32) -> Option<Picture>,
+}
+
+/// A document without its large data: enough for its board, its wires, and the size of its canvases.
+pub struct Look {
+    /// Its id is the one of the document.
+    pub board: Board,
+    /// What the module wants to know of it ([`Module::seen`]).
+    pub light: Loaded,
+    /// What could not be used. The user is told, and the old file is kept before it is saved over.
+    pub wrongs: Vec<Wrong>,
+}
+
+/// A document of a module, or a part of one. Only the module knows what is in it.
+pub type Loaded = Box<dyn Any + Send>;
+
+/// A small picture of a canvas.
+pub struct Picture {
+    pub size: [u32; 2],
+    pub rgba: Vec<u8>,
 }
 
 impl Kind {
-    /// Whether it opens files whose names end like this one.
+    /// Whether a file is one of its documents.
     pub fn opens(&self, file: &Path) -> bool {
         let end = file.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-        self.files.is_some_and(|files| files.end == end || files.also.contains(&end.as_str()))
+        self.files.is_some_and(|files| files.end == end)
     }
 }
-
-/// Makes a document of what a module had when it was asked. It runs on a thread, so what takes long (making PNGs) is in it.
-pub type Work = Box<dyn FnOnce() -> Result<Document> + Send>;
-/// Writes that to a file.
-pub type Write = Box<dyn FnOnce(&Path) -> Result<()> + Send>;
 
 /// How an action stands now, for menus and the search.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,55 +93,51 @@ pub struct Now {
     pub off: Option<String>,
 }
 
-/// An open module: one for each open file, or a single one for a kind without files.
-pub trait Module {
-    /// Draws it, in Kiln's window or in one of its own.
-    fn show(&mut self, ui: &mut Ui, kiln: &mut Requests);
+/// An open module. One has all documents of its kind in the project: it draws their canvases on the big canvas, and its tools
+/// and panels beside it while the user is in its group.
+///
+/// What a canvas holds is in the module ([`Contents`]), what stands on the boards is in Kiln. A document is first only seen,
+/// and is opened when the user goes into it or something needs it. Until then a picture of it shows.
+pub trait Module: Contents {
+    /// A document is there, without its large data. Called again when its file changed.
+    fn seen(&mut self, _document: Id, _light: Loaded) {}
+    /// All of a document, in the place of what was seen.
+    fn open(&mut self, _document: Id, _loaded: Loaded) {}
+    /// All of an open document, to save it on a thread. It is asked between two frames, so it must not take long.
+    fn copy(&self, _document: Id) -> Loaded {
+        Box::new(())
+    }
+    /// Begins a new document, or an example, and gives its board.
+    fn start(&mut self, _document: Id, _is_example: bool) -> Option<Board> {
+        None
+    }
+
+    /// How large a canvas is.
+    fn size(&self, canvas: Place) -> Vec2;
+    /// Draws a canvas of an open document and lets its tool work on it.
+    fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet, kiln: &mut Requests);
+    /// How high the picture is that a node shows above its settings. 0 for none.
+    fn height(&self, _node: Place) -> f32 {
+        0.0
+    }
+    /// Draws that picture.
+    fn show(&mut self, _ui: &mut Ui, _node: Place, _at: Rect, _kiln: &mut Requests) {}
+    /// Draws its panels and bars round the big canvas, and gives the room that is left for that. `canvas` is the one that the
+    /// user is in.
+    fn panels(&mut self, ui: &mut Ui, _canvas: Option<Place>, _kiln: &mut Requests) -> Rect {
+        ui.available_rect_before_wrap()
+    }
 
     /// Does an action of its lists, from a key, a menu or the search. Actions that are held or only the mouse does
     /// ([`Action::held`], [`Action::mouse`]) never come here.
-    fn run(&mut self, _action: &'static Action, _kiln: &mut Requests) {}
+    fn run(&mut self, _action: &'static Action, _canvas: Option<Place>, _kiln: &mut Requests) {}
     /// How the action with this id stands now.
-    fn now(&self, _action: &str) -> Now {
+    fn now(&self, _action: &str, _canvas: Option<Place>) -> Now {
         Now::default()
     }
-
-    /// The name of the step that Undo undoes, or that Redo does again. None when there is none.
-    fn next_step(&self, _redo: bool) -> Option<String> {
-        None
-    }
-    /// Undoes a step, or does it again.
-    fn step(&mut self, _redo: bool) {}
-
-    /// Another number whenever its work is another one: that is how Kiln knows that something is not saved. The same number
-    /// again, after an undo, says that the work is the same again.
-    fn changes(&self) -> u64 {
-        0
-    }
-    /// All of its work, for its file and for the safety copies.
-    fn work(&self) -> Work {
-        Box::new(|| Err(Error::new(ErrorKind::Unsupported, "this module has no work of its own to save")))
-    }
-    /// Shows this work instead of what it had. When that fails it keeps what it had.
-    fn put(&mut self, _document: Document, _kiln: &mut Requests) -> Result<()> {
-        Err(Error::new(ErrorKind::Unsupported, "this module opens no files"))
-    }
-    /// Fills an empty one with an example of what it can do.
-    fn example(&mut self, _kiln: &mut Requests) {}
-    /// Opens a file. Only a module whose files are not documents of Kiln needs its own.
-    fn open(&mut self, file: &Path, kiln: &mut Requests) -> Result<()> {
-        let opened = document::open(file)?;
-        if !opened.missing.is_empty() {
-            let what: Vec<_> = opened.missing.iter().map(|missing| missing.entry.as_str()).collect();
-            kiln.say_more(Level::Warning, "Parts of the file are missing. Saving it now loses them for good", what.join("\n"));
-        }
-        self.put(opened.document, kiln)
-    }
-    /// Writes its file. Only a module whose files are not documents of Kiln needs its own.
-    fn write(&self) -> Write {
-        let work = self.work();
-        Box::new(move |file| document::save(file, &work()?))
-    }
+    /// Undoes a step in a canvas that it gave with [`Requests::did`], or does it again. `held` is what it gave, and then holds
+    /// what the other direction needs.
+    fn turn(&mut self, _canvas: Place, _held: &mut Loaded, _redo: bool) {}
 
     /// Its part of the middle of the top bar, such as its pages, in one row from the left. Only as wide as it has to be: when
     /// that is more than there is room for, it does not show.
@@ -120,48 +145,77 @@ pub trait Module {
     /// Its main action at the right end of the top bar, most often Export. Laid out from the right.
     fn end(&mut self, _ui: &mut Ui, _kiln: &mut Requests) {}
 
-    /// Takes files that were dropped on it. False leaves them to Kiln, which opens them.
-    fn drop_files(&mut self, _files: &[PathBuf], _kiln: &mut Requests) -> bool {
+    /// Takes files that were dropped on its canvas. False leaves them to Kiln, which opens them.
+    fn drop_files(&mut self, _files: &[PathBuf], _canvas: Option<Place>, _kiln: &mut Requests) -> bool {
         false
     }
     /// Whether it gets every key now, also Kiln's own: a running game, a terminal.
     fn keeps_keys(&self, _ctx: &Context) -> bool {
         false
     }
-    /// Called instead of `show` in every frame in which it is not on the screen: to stop its sound, or go on with a job.
+    /// Called in every frame in which nothing of it is on the screen: to stop its sound, or go on with a job.
     fn hidden(&mut self, _ctx: &Context, _kiln: &mut Requests) {}
 }
 
-/// What a module, a page or a menu wants from Kiln. It happens after the frame.
+/// A screen of Kiln that is no module: it has nothing to do with a project, such as the settings. Said once.
+pub struct ScreenKind {
+    /// Never shown, and never the one of a module.
+    pub id: &'static str,
+    pub name: &'static str,
+    pub icon: Icon,
+    pub colour: Color32,
+    /// What it is for, in one line.
+    pub about: &'static str,
+    /// Everything it can do.
+    pub actions: &'static [&'static ActionList],
+    pub make: fn(&Context) -> Box<dyn Screen>,
+}
+
+/// An open screen. It fills Kiln's window under the top bar.
+pub trait Screen {
+    fn show(&mut self, ui: &mut Ui, kiln: &mut Requests);
+    /// Does an action of its lists.
+    fn run(&mut self, _action: &'static Action, _kiln: &mut Requests) {}
+    /// How the action with this id stands now.
+    fn now(&self, _action: &str) -> Now {
+        Now::default()
+    }
+    /// Called instead of `show` in every frame in which it is not on the screen, once it was there.
+    fn hidden(&mut self, _ctx: &Context, _kiln: &mut Requests) {}
+}
+
+/// What a module, a screen or a menu wants from Kiln. It happens after the frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
     Home,
-    /// Shows a kind of module, by its id, and opens it first when it is not open.
+    /// Shows the big canvas of the project.
+    Canvas,
+    /// Shows a screen, or the group of a module on the big canvas, by its id. A module that is not there yet is added.
     Show(&'static str),
-    /// Shows it and does one of its actions: the ids of the module, the list and the action.
+    /// Goes to something on the big canvas.
+    Go(Thing),
+    /// Shows it and does one of its actions: the ids of the module or the screen, the list and the action.
     Run(&'static str, &'static str, &'static str),
-    /// Begins a new file in a kind of module.
+    /// Begins a new document of a kind of module.
     New(&'static str),
     /// Opens the example of a kind of module.
     Example(&'static str),
-    /// Opens a file in the module that does.
+    /// Goes to the document in this file, and opens its project first.
     Open(PathBuf),
     /// Asks which file to open.
     ChooseFile,
     /// Empties the list of files that were open: those of a kind of module, or all.
     ForgetRecent(Option<&'static str>),
+    /// Opens the menu of what can be added to the big canvas.
+    Add,
+    /// Saves everything in the project.
     Save,
-    SaveAs,
-    /// Saves every file with work that is not saved.
-    SaveAll,
-    /// Saves a copy of a document as one file, with its pictures and sounds in it, to send to someone.
+    /// Saves a copy of the document that the user is in as one file, with its pictures and sounds in it, to send to someone.
     SaveSingle,
-    /// Gives the file another name.
-    Rename,
-    /// Closes the file, or the module when it has none.
+    /// Opens one more window on the big canvas.
+    NewView,
+    /// Closes the window, or the screen that shows in Kiln's own.
     Close,
-    /// Moves it into its own window, or back.
-    OwnWindow,
     Fullscreen,
     Undo,
     Redo,
@@ -169,7 +223,7 @@ pub enum Request {
     Help,
     Settings,
     Messages,
-    /// Reads the user's settings and those of the project again, after something else than the window changed them.
+    /// Reads the user's settings and the project again, after something else than the window changed them.
     LookAgain,
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
@@ -178,43 +232,83 @@ pub enum Request {
     Restart,
 }
 
+/// A step that was done in a canvas.
+pub(crate) struct Did {
+    pub canvas: Place,
+    pub name: String,
+    pub held: Loaded,
+    pub bytes: usize,
+}
+
+/// Changes the boards, and says how.
+pub(crate) type Changes = Box<dyn FnOnce(&mut Whole) -> Change>;
+
 /// What a module knows of Kiln while it is drawn, and what it asks.
+#[derive(Default)]
 pub struct Requests<'a> {
     pub project: Option<&'a Project>,
-    /// Its file, once it was saved.
-    pub file: Option<&'a Path>,
-    /// It is drawn in a window of its own.
-    pub own_window: bool,
+    /// What comes through the wires of the big canvas now.
+    pub follow: Option<&'a Follow>,
     /// For Home: the files that were open last, the newest first.
     pub recent: &'a [PathBuf],
     /// For the program: Kiln asks about work that is not saved, or saves it, before something closes.
     pub closing: bool,
-    asked: Vec<Request>,
-    said: Vec<Said>,
+    asks: Asks,
+}
+
+/// All that was asked.
+#[derive(Default)]
+pub struct Asks {
+    pub asked: Vec<Request>,
+    pub said: Vec<Said>,
+    pub(crate) did: Vec<Did>,
+    pub(crate) changes: Vec<(String, Changes)>,
+}
+
+impl Asks {
+    /// Puts what was asked later behind this.
+    pub(crate) fn add(&mut self, later: Asks) {
+        self.asked.extend(later.asked);
+        self.said.extend(later.said);
+        self.did.extend(later.did);
+        self.changes.extend(later.changes);
+    }
 }
 
 /// A message, and the raw text that belongs to it.
 pub type Said = (Level, String, Option<String>);
 
 impl<'a> Requests<'a> {
-    /// For what draws a module or Home.
-    pub fn new(project: Option<&'a Project>, file: Option<&'a Path>, own_window: bool) -> Self {
-        Requests { project, file, own_window, recent: &[], closing: false, asked: Vec::new(), said: Vec::new() }
+    /// For what draws a screen or Home.
+    pub fn new(project: Option<&'a Project>) -> Self {
+        Requests { project, ..Requests::default() }
+    }
+    /// For what draws on the big canvas.
+    pub(crate) fn with(project: &'a Project, follow: &'a Follow) -> Self {
+        Requests { follow: Some(follow), ..Requests::new(Some(project)) }
     }
     /// Asks for something.
     pub fn ask(&mut self, request: Request) {
-        self.asked.push(request);
+        self.asks.asked.push(request);
     }
     /// Shows a message at the bottom for some seconds. It stays on the page Messages.
     pub fn say(&mut self, level: Level, words: impl Into<String>) {
-        self.said.push((level, words.into(), None));
+        self.asks.said.push((level, words.into(), None));
     }
     /// The same with a raw text, such as what a program said. Only the page Messages shows that.
     pub fn say_more(&mut self, level: Level, words: impl Into<String>, details: impl Into<String>) {
-        self.said.push((level, words.into(), Some(details.into())));
+        self.asks.said.push((level, words.into(), Some(details.into())));
+    }
+    /// A step that was finished in a canvas, for undo: what [`Module::turn`] needs for it, and about how many bytes that is.
+    pub fn did(&mut self, canvas: Place, name: impl Into<String>, held: Loaded, bytes: usize) {
+        self.asks.did.push(Did { canvas, name: name.into(), held, bytes });
+    }
+    /// Changes what stands on the boards, as one step with this name. What a new canvas holds is in the module before.
+    pub fn change(&mut self, name: impl Into<String>, change: impl FnOnce(&mut Whole) -> Change + 'static) {
+        self.asks.changes.push((name.into(), Box::new(change)));
     }
     /// What was asked and said.
-    pub fn taken(self) -> (Vec<Request>, Vec<Said>) {
-        (self.asked, self.said)
+    pub fn taken(self) -> Asks {
+        self.asks
     }
 }

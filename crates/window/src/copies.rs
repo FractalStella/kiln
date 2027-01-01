@@ -3,11 +3,11 @@
 //! Each Kiln that runs has a folder of its own, with a list and one file for each open document. A lock beside it says that
 //! this Kiln still runs, so another one leaves the folder alone. The list is written after the files, and what it does not
 //! name any more is deleted last: when a copy breaks off in the middle, the one before is still whole.
-use crate::module::Work;
-use crate::open::OpenId;
+use crate::open::Marks;
 use kiln_base::files::save_json;
 use kiln_base::time::unix_now;
 use kiln_documents::document::{self, Document};
+use kiln_nodes::id::Id;
 use kiln_system::background::{self, Job};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -45,11 +45,14 @@ pub struct Kept {
     copy: String,
 }
 
+/// Makes a document of what a module had when it was asked. It runs on a thread, so what takes long (making PNGs) is in it.
+pub type Work = Box<dyn FnOnce() -> Result<Document> + Send>;
+
 /// Work that needs a copy.
 pub struct Unsaved {
-    pub id: OpenId,
-    /// [`changes`](crate::Module::changes) when `work` was taken. The same as at the last copy writes nothing again.
-    pub changes: u64,
+    pub id: Id,
+    /// At which steps it was when `work` was taken. The same as at the last copy writes nothing again.
+    pub changes: Marks,
     pub kind: String,
     pub name: String,
     pub file: Option<PathBuf>,
@@ -57,7 +60,7 @@ pub struct Unsaved {
 }
 
 /// A document that has its copy: at which change, and the name of that.
-type Done = HashMap<OpenId, (u64, String)>;
+type Done = HashMap<Id, (Marks, String)>;
 /// What is copied now, and what could not be.
 type Written = (Done, Vec<String>);
 

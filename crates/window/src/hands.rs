@@ -1,0 +1,313 @@
+//! The modules of the open project, and what stands between them and the big canvas. A module that breaks does not take the
+//! others with it: its canvases show their last pictures until the user says that it may try again.
+use crate::disk::{self, Read};
+use crate::messages::Level;
+use crate::module::{Kind, Module, Request, Requests};
+use crate::previews::Previews;
+use egui::{Color32, Context, Rect, TextureId, Ui, Vec2, pos2};
+use kiln_controls::message::Card;
+use kiln_look::colours::{BAR, WARNING};
+use kiln_look::{Icon, sizes::gap};
+use kiln_nodes::board::{Content, Contents, Lost, Place};
+use kiln_nodes::id::Id;
+use kiln_system::background::Job;
+use kiln_work::board::{Face, Sheet};
+use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Result;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+
+/// How much of a document is there.
+#[derive(Debug)]
+pub enum State {
+    /// Only what its board needs. Its canvases show pictures.
+    Seen,
+    /// All of it is in its module.
+    Open,
+    /// It cannot be read, and why. It is never written.
+    Failed(String),
+}
+
+/// A document of the project.
+pub struct Document {
+    pub kind: &'static Kind,
+    pub file: PathBuf,
+    pub state: State,
+    /// It is read on a thread, with what its file lacks.
+    pub(crate) job: Option<Job<Result<Read>>>,
+    /// The file as Kiln last read or wrote it. None for a new one, and for one that is gone from its folder.
+    pub(crate) stamp: disk::Stamp,
+    /// Parts of the file could not be read: it is kept before it is saved over.
+    pub(crate) backs_up: bool,
+}
+
+impl Document {
+    /// A document whose file was looked at.
+    pub(crate) fn new(kind: &'static Kind, file: PathBuf, stamp: disk::Stamp) -> Document {
+        Document { kind, file, state: State::Seen, job: None, stamp, backs_up: false }
+    }
+    /// What the user calls it: the name of its file without its ending.
+    pub fn name(&self) -> String {
+        self.file.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+    }
+    pub fn is_open(&self) -> bool {
+        matches!(self.state, State::Open)
+    }
+}
+
+/// A module that broke.
+struct Broke {
+    words: String,
+    /// It was asked about its work, and not only to draw it: then it is asked nothing at all.
+    is_deep: bool,
+}
+
+/// A module of the open project.
+struct Running {
+    kind: &'static Kind,
+    module: Box<dyn Module>,
+    broke: Option<Broke>,
+}
+
+/// The modules that were started for the open project.
+#[derive(Default)]
+pub struct Modules {
+    all: Vec<Running>,
+    /// The one that was asked last: when something breaks in the middle of the boards, it was that one.
+    asked: Cell<Option<&'static str>>,
+    /// One that broke at a question that cannot change it.
+    fell: RefCell<Option<(&'static str, String)>>,
+    /// Those that broke since the last frame, and what they said.
+    pub(crate) news: Vec<(&'static Kind, String)>,
+}
+
+impl Modules {
+    fn of(&self, kind: &str) -> Option<&Running> {
+        self.all.iter().find(|running| running.kind.id == kind)
+    }
+    /// Starts a module when it does not run yet. False when it broke at once.
+    pub(crate) fn start(&mut self, kind: &'static Kind, ctx: &Context) -> bool {
+        if self.of(kind.id).is_some() {
+            return true;
+        }
+        match catch_unwind(AssertUnwindSafe(|| (kind.make)(ctx))) {
+            Ok(module) => self.all.push(Running { kind, module, broke: None }),
+            Err(why) => self.news.push((kind, words_of(why))),
+        }
+        self.of(kind.id).is_some()
+    }
+    /// The kinds of those that run.
+    pub(crate) fn kinds(&self) -> Vec<&'static Kind> {
+        self.all.iter().map(|running| running.kind).collect()
+    }
+    /// Lets one that broke try again.
+    fn mend(&mut self, kind: &str) {
+        self.all.iter_mut().filter(|running| running.kind.id == kind).for_each(|running| running.broke = None);
+    }
+    /// A module broke: it is not drawn any more until the user says so.
+    fn breaks(&mut self, kind: &'static str, words: String, is_deep: bool) {
+        if let Some(running) = self.all.iter_mut().find(|running| running.kind.id == kind && running.broke.is_none()) {
+            self.news.push((running.kind, words.clone()));
+            running.broke = Some(Broke { words, is_deep });
+        }
+    }
+    /// Notes what broke at a question.
+    pub(crate) fn take_fell(&mut self) {
+        if let Some((kind, words)) = self.fell.take() {
+            self.breaks(kind, words, true);
+        }
+    }
+    /// The one that was asked last broke.
+    pub(crate) fn last_breaks(&mut self, words: String) {
+        if let Some(kind) = self.asked.get() {
+            self.breaks(kind, words, true);
+        }
+    }
+    /// Asks one something that cannot change it. None when it broke, or does now.
+    pub(crate) fn peek<R>(&self, kind: &str, ask: impl FnOnce(&dyn Module) -> R) -> Option<R> {
+        let running = self.of(kind).filter(|running| running.broke.is_none())?;
+        self.look(running, ask)
+    }
+    /// The same, also of one that broke while it was drawn: its work is most often whole.
+    pub(crate) fn peek_anyway<R>(&self, kind: &str, ask: impl FnOnce(&dyn Module) -> R) -> Option<R> {
+        let running = self.of(kind).filter(|running| running.broke.as_ref().is_none_or(|broke| !broke.is_deep))?;
+        self.look(running, ask)
+    }
+    /// Asks it, and notes when it breaks at that.
+    fn look<'a, R>(&'a self, running: &'a Running, ask: impl FnOnce(&'a dyn Module) -> R) -> Option<R> {
+        self.asked.set(Some(running.kind.id));
+        let answer = catch_unwind(AssertUnwindSafe(|| ask(&*running.module)));
+        answer.map_err(|why| *self.fell.borrow_mut() = Some((running.kind.id, words_of(why)))).ok()
+    }
+}
+
+/// What a module said when it broke.
+pub(crate) fn words_of(why: Box<dyn Any + Send>) -> String {
+    let why = why.downcast::<String>().map(|why| *why).or_else(|why| why.downcast::<&str>().map(|why| why.to_string()));
+    why.unwrap_or_else(|_| "It did not say why.".into())
+}
+
+/// All modules at once, for the boards: each canvas and node goes to the module of its document. It lives for one call.
+pub(crate) struct Hands<'a> {
+    pub modules: &'a mut Modules,
+    pub documents: &'a mut BTreeMap<Id, Document>,
+    pub previews: &'a mut Previews,
+    pub kiln: Requests<'a>,
+    /// The modules that have a document on the big canvas.
+    pub filled: BTreeSet<&'static str>,
+}
+
+impl<'a> Hands<'a> {
+    /// Calls a module. None when it broke, or does now.
+    pub fn ask<R>(&mut self, kind: &str, ask: impl FnOnce(&mut dyn Module, &mut Requests<'a>) -> R) -> Option<R> {
+        let running = self.modules.all.iter_mut().find(|running| running.kind.id == kind && running.broke.is_none())?;
+        let id = running.kind.id;
+        self.modules.asked.set(Some(id));
+        let asked = catch_unwind(AssertUnwindSafe(|| ask(&mut *running.module, &mut self.kiln)));
+        asked.map_err(|why| self.modules.breaks(id, words_of(why), false)).ok()
+    }
+
+    fn kind_of(&self, document: Id) -> Option<&'static Kind> {
+        self.documents.get(&document).map(|document| document.kind)
+    }
+
+    /// The module of a document, also when it broke while it was drawn: its work is most often whole.
+    fn module(&self, document: Id) -> Option<&Running> {
+        let running = self.modules.of(self.kind_of(document)?.id)?;
+        running.broke.as_ref().is_none_or(|broke| !broke.is_deep).then_some(running)
+    }
+    fn module_mut(&mut self, document: Id) -> Option<&mut Box<dyn Module>> {
+        let kind = self.kind_of(document)?.id;
+        self.modules.asked.set(Some(kind));
+        let running = self.modules.all.iter_mut().find(|running| running.kind.id == kind)?;
+        running.broke.as_ref().is_none_or(|broke| !broke.is_deep).then_some(&mut running.module)
+    }
+
+    /// Reads all of a document now, when nobody did: something is about to change in it.
+    pub fn open_now(&mut self, id: Id) {
+        let Some(document) = self.documents.get_mut(&id).filter(|document| matches!(document.state, State::Seen)) else { return };
+        // What a thread reads meanwhile would come too late.
+        document.job = None;
+        let Some(files) = &document.kind.files else { return };
+        let read = disk::load(files, &document.file, id);
+        self.opened(id, read);
+    }
+
+    /// Takes what was read of a document.
+    pub fn opened(&mut self, id: Id, read: Result<Read>) {
+        let Some(document) = self.documents.get_mut(&id) else { return };
+        let (kind, name) = (document.kind.id, document.name());
+        match read {
+            Ok((loaded, missing)) => {
+                document.state = State::Open;
+                if !missing.is_empty() {
+                    document.backs_up = true;
+                    let words = format!("Parts of {name} are missing. Kiln keeps the old file when you save it");
+                    self.kiln.say_more(Level::Warning, words, missing.join("\n"));
+                }
+                self.ask(kind, |module, _| module.open(id, loaded));
+            }
+            Err(e) => {
+                let file = document.file.display().to_string();
+                document.state = State::Failed(e.to_string());
+                self.kiln.say_more(Level::Error, format!("{name} could not be opened. Its file stays as it is"), format!("{file}\n{e}"));
+            }
+        }
+    }
+}
+
+impl Contents for Hands<'_> {
+    fn get(&self, canvas: Place) -> Option<&dyn Content> {
+        self.modules.look(self.module(canvas.document)?, |module| module.get(canvas))?
+    }
+    fn get_mut(&mut self, canvas: Place) -> Option<&mut dyn Content> {
+        self.open_now(canvas.document);
+        self.module_mut(canvas.document)?.get_mut(canvas)
+    }
+    fn remove(&mut self, canvas: Place) -> Option<Lost> {
+        self.open_now(canvas.document);
+        self.module_mut(canvas.document)?.remove(canvas)
+    }
+    fn give_back(&mut self, canvas: Place, lost: Lost) {
+        if let Some(module) = self.module_mut(canvas.document) {
+            module.give_back(canvas, lost);
+        }
+    }
+}
+
+impl Face for Hands<'_> {
+    fn size(&self, canvas: Place) -> Vec2 {
+        let size = self.module(canvas.document).and_then(|running| self.modules.look(running, |module| module.size(canvas)));
+        // One whose module broke still has a place.
+        size.unwrap_or(Vec2::splat(NO_SIZE)).max(Vec2::splat(1.0))
+    }
+
+    fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet) {
+        let Some(document) = self.documents.get(&canvas.document) else { return };
+        let kind = document.kind.id;
+        if let State::Failed(why) = &document.state {
+            let about = "Its file stays as it is. The page Messages says more.";
+            let _ = Card::new(Icon::Warning, WARNING, "This could not be read", about).part().small_print(why).show(ui, sheet.at);
+            return;
+        }
+        if document.is_open() && self.ask(kind, |module, kiln| module.draw(ui, canvas, sheet, kiln)).is_some() {
+            return;
+        }
+        match self.previews.get(canvas) {
+            Some(picture) => picture_at(ui, picture.id(), sheet.at),
+            None => _ = ui.painter().rect_filled(sheet.at, 0.0, BAR),
+        }
+    }
+
+    fn height(&self, node: Place) -> f32 {
+        let running = self.module(node.document);
+        running.and_then(|running| self.modules.look(running, |module| module.height(node))).unwrap_or_default()
+    }
+    fn show(&mut self, ui: &mut Ui, node: Place, at: Rect) {
+        if let Some(document) = self.documents.get(&node.document).filter(|document| document.is_open()) {
+            self.ask(document.kind.id, |module, kiln| module.show(ui, node, at, kiln));
+        }
+    }
+
+    fn over_module(&mut self, ui: &mut Ui, module: &str, at: Rect) {
+        let Some(running) = self.modules.of(module) else {
+            let _ = Card::empty("This Kiln does not have this module", "What is in it stays as it is.").part().show(ui, at);
+            return;
+        };
+        let kind = running.kind;
+        if let Some(broke) = &running.broke {
+            let card = Rect::from_min_max(at.min, pos2(at.right(), (at.top() + STOPPED).min(at.bottom())));
+            ui.painter().rect_filled(card, 0.0, BAR);
+            let title = format!("{} stopped", kind.name);
+            let about = "Your work was copied, as far as it could be read. Everything else in Kiln goes on.";
+            if Card::error(&title, about, &broke.words).part().show(ui, card).is_some() {
+                self.modules.mend(kind.id);
+            }
+            return;
+        }
+        if self.filled.contains(kind.id) {
+            return;
+        }
+        let title = format!("Nothing in {} yet", kind.name);
+        let name = kind.files.map(|files| format!("New {}", files.name.to_lowercase()));
+        let mut card = Card::empty(&title, kind.about).icon(kind.icon).part();
+        if let Some(name) = &name {
+            card = card.action_with_icon(Icon::Plus, name);
+        }
+        if card.show(ui, at.shrink(gap::M)).is_some() {
+            self.kiln.ask(Request::New(kind.id));
+        }
+    }
+}
+
+/// How large a canvas is whose module broke.
+const NO_SIZE: f32 = 256.0;
+/// How high the note is that a module stopped.
+const STOPPED: f32 = 220.0;
+
+/// Draws a picture over a part of the screen.
+fn picture_at(ui: &Ui, picture: TextureId, at: Rect) {
+    ui.painter().image(picture, at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+}
