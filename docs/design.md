@@ -170,7 +170,7 @@ They are in `crates/work`: the canvas, the big canvas with its nodes, the timeli
 - **The big canvas** has the canvases and nodes of a whole project. A click on a canvas goes in it, and the tool works with that same press; it is moved by its name, a node and a group by their title. Undo is about the drawing while the user is in a canvas, and about the board otherwise. Zoomed out far, a node shows only its name. A map stands in the corner when not all is in sight.
 - **Full screen and focus** are the two buttons beside the name of a canvas. Full screen gives it the whole work area, and the same button goes back to where the view was. In focus everything else is dark and feels nothing; only the button, its entry in the menu of the name, or Shift+Esc ends it, never a click beside. Shift+Esc also leaves full screen.
 - **Wires.** While one is pulled, the dots that it fits light up, and what it cannot go on says why. Let go on nothing, it opens the add menu. Near the edge the view goes along, faster the nearer. What cannot be done on the board, such as deleting a canvas in use, says why at its foot, with a button that goes there.
-- **Not with the keyboard yet** on the big canvas: joining, cutting and leading a wire round things, moving and resizing. Its keys become actions, which the user can change and the help shows, when it goes in Kiln's window.
+- **Not with the keyboard yet** on the big canvas: joining, cutting and leading a wire round things, moving and resizing. Its other keys are actions (`board::ACTIONS`, and `board::ROOM` for the canvas the user is in), which the user can change and the help shows.
 - **The graph of a timeline** stands at its foot, on the same scale. The names at the left hide and show lines. The wheel zooms time, and over the numbers at the left the values. They fit by themselves until the user zooms or moves them. Shift moves a key only in time, Ctrl only its value; Alt moves one handle alone.
 - A right click on a point of a curve or a handle of a gradient takes it away. On a key or a node it opens the menu.
 - What cannot be used now, such as a timeline while the game runs, says why in its middle (`Setup::locked`).
@@ -231,19 +231,20 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - Picking from a list in a card closes the list and leaves the card open.
 
 ## The window
-`crates/window`. A module gives a `Kind` (its name, colour, files and actions) and is a `Module`. It never draws a tab, a File menu, a Save button or a question about unsaved work.
+`crates/window`. A module gives a `Kind` (its name, colour, files, nodes and actions) and is a `Module`. It never draws its group, a File menu, a Save button or a question about unsaved work.
 
-- **The top bar**, from the left: Home, the menu, the tabs of modules, the project; from the right: the main action of the module (its Export button), help, settings, search, the buttons to other modules (Git, the team), Undo and Redo, the file. The right side always keeps its room. In a narrow window what the module puts in the middle goes first, so everything in it is also an action; the narrowest shows icons for Home and the project, and leaves the file to its tab.
+- **The top bar**, from the left: Home, the menu, the project, Add; from the right: the main action of the module (its Export button), help, settings, search, the team, a new view, Undo and Redo, whether all is saved. The right side always keeps its room. What the module puts in the middle must also be actions, as a narrow window leaves it out; the narrowest shows icons for Home and the project.
 - **The menu** has every row on every screen. One that cannot be used is grey and says why. The actions of the module follow, one submenu for each group; a group called Edit joins Undo and Redo.
 - **Every menu of a right click** also opens with Shift+F10 or the menu key, for the control that has the keyboard.
-- **Tabs of modules** are dragged to another place, onto each other to make a group, or to a window of their own. A tab that does not fit goes under "+n", never the one that is open.
-- **Tabs of files** stand under the bar when a module has more than one open. A file is open once. A dot marks one that is not saved.
-- **Nothing is lost without a question.** Closing a file, a module or Kiln, and changing the project, ask first, in the window where it was asked. The question names every file, and Save waits until they are written. A save that fails closes nothing.
+- **Each module is a group on the big canvas** of the project, and there are no tabs of modules. Only modules that were added are there. A click in a group, or in something of it, shows the bar and the panels of that module. Going to a module, from Home, the search or the add menu, goes to its group and adds it when it is missing. What is added never lands on another module. A group goes when nothing of another module uses what is in it, and Undo brings it back.
+- **Only what the user goes into is read.** Until then a canvas shows the picture that was kept when it was last saved. What was read stays read while the project is open.
+- **Saving is for the whole project**, and goes on behind the work. **Nothing is lost without a question**: leaving the project and closing Kiln ask first, in the window where it was asked. The question names every file, and Save waits until they are written. A save that fails closes nothing.
 - **Safety copies** are made every two minutes of what is not saved. After a crash Kiln offers them; they come back as not saved, over nothing.
 - **A file that another program changed** is read again by itself, unless there is work in it: then the user chooses.
-- **A module that breaks** says so in its own place, with Try again and Close it. The rest goes on.
+- **A module that breaks** says so in its own group, with Try again. The rest goes on, and its files stay as they were.
 - **Messages** are said with `Requests::say`, bottom right, one at a time: 4 seconds for what is done, 7 for a warning, 10 for an error. All stay on the page Messages, with their details to copy. A message never asks anything.
-- **A module in a window of its own** has the same keys, menu and questions there. Closing that window puts the module back.
+- **A view** is one more window on the same canvas, with a place and a zoom of its own, and the same keys, menu and questions. What changes in one shows in all. Closing it closes nothing else. A project opens where it was left.
+- **The settings are a screen**, like Home: the project stays open behind it.
 
 ## Home
 `crates/home`.
