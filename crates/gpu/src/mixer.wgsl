@@ -203,6 +203,14 @@ fn corrected(c: vec3<f32>) -> vec3<f32> {
   }
 }
 
+// A colour shown in the tint, in whole numbers (`tinted` in blend.rs). What is added keeps a whole number from being cut to
+// the one below it.
+fn tinted(c: vec3<f32>) -> vec3<f32> {
+  let light = floor(dot(round(whole_bytes(c) * 255.0), vec3(299.0, 587.0, 114.0)) / 1000.0 + 0.0002);
+  let tint = round(u.tint.rgb * 255.0);
+  return floor(tint + (255.0 - tint) * light / 255.0 + 0.001) / 255.0;
+}
+
 // The pixel of the picture at `inside`. A bent picture is mixed from four pixels, each counted by its opacity: clear pixels
 // would make dark edges otherwise.
 fn picture_at(inside: vec2<f32>) -> vec4<f32> {
@@ -251,7 +259,7 @@ fn is_in(at: vec2<f32>, size: vec2<f32>) -> bool { return all(at >= vec2(0.0)) &
   if (has(GROUP) && top.a > 0.0) { top = vec4(min(top.rgb / top.a, vec3(1.0)), top.a); }
   if (has(TINT)) {
     if (has(GROUP) && has(LINEAR)) { top = vec4(from_light(top.rgb), top.a); }
-    top = vec4(u.tint.rgb + (1.0 - u.tint.rgb) * luma(top.rgb), top.a);
+    top = vec4(tinted(top.rgb), top.a);
   }
   if (has(LINEAR) && (!has(GROUP) || has(TINT))) { top = vec4(to_light(top.rgb), top.a); }
 

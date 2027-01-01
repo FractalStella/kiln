@@ -31,8 +31,6 @@ pub enum Step<'a> {
 pub enum What<'a> {
     /// A picture in colour, with its first pixel at this place on the canvas.
     Picture(&'a Picture, [i32; 2]),
-    /// The same picture, bent.
-    Bent(&'a Picture, [i32; 2], &'a Bend),
     /// One colour everywhere.
     Colour([u8; 3]),
     /// No picture: the colours under it change.
@@ -40,7 +38,7 @@ pub enum What<'a> {
 }
 
 /// How a picture is laid over what is there.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Look<'a> {
     /// 0 to 1.
     pub opacity: f32,
@@ -49,6 +47,15 @@ pub struct Look<'a> {
     pub tint: Option<[u8; 3]>,
     pub mask: Option<Mask<'a>>,
     pub cut: Option<Cut<'a>>,
+    /// Bends what a [`Step::Draw`] draws, and its mask with it.
+    pub bend: Option<&'a Bend>,
+}
+
+impl Default for Look<'_> {
+    /// As it is: all of it shows, laid over what is there.
+    fn default() -> Self {
+        Look { opacity: 1.0, blend: Blend::Normal, tint: None, mask: None, cut: None, bend: None }
+    }
 }
 
 /// A grey picture that hides what it is dark over.
@@ -77,6 +84,8 @@ pub struct Bend {
     pub cells: [u32; 2],
     /// One more across and one more down than there are cells.
     pub corners: Vec<[f32; 2]>,
+    /// Mixes the pixels beside each other where the picture is bent. Without it every pixel keeps a colour of the picture.
+    pub smooth: bool,
 }
 
 /// A part of the canvas: left, top, right and bottom.
@@ -318,9 +327,9 @@ impl Job<'_> {
                 .iter()
                 .filter_map(|step| self.reach(step))
                 .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]),
+            Step::Draw(_, Look { bend: Some(bend), .. }) => around(&bend.corners, whole),
             Step::Draw(What::Colour(_) | What::Correction(_), _) => Some(whole),
             Step::Draw(What::Picture(picture, at), _) => around(&flat(picture, *at), whole),
-            Step::Draw(What::Bent(_, _, bend), _) => around(&bend.corners, whole),
         }
     }
 
@@ -371,33 +380,35 @@ impl Job<'_> {
         }
 
         let made;
-        let (picture, [across, down], corners) = match what {
+        let (picture, corners) = match what {
             What::Picture(picture, at) => {
                 uniform.place = place(picture, *at);
-                (*picture, [1, 1], flat(picture, *at).to_vec())
-            }
-            What::Bent(picture, at, bend) => {
-                uniform.place = place(picture, *at);
-                uniform.flags |= flag::SMOOTH;
-                (*picture, bend.cells, bend.corners.clone())
+                // A group is never bent, as what is in it can be.
+                let is_between = flags == 0 && look.bend.is_some_and(|bend| bend.smooth);
+                uniform.flags |= if is_between { flag::SMOOTH } else { 0 };
+                (*picture, flat(picture, *at))
             }
             What::Colour(colour) => {
                 made = self.row(&[*colour]);
-                (&made, [1, 1], canvas.to_vec())
+                (&made, canvas)
             }
             What::Correction(map) => {
                 uniform.flags |= flag::CORRECTION;
                 (uniform.kind, uniform.correction) = numbers(map);
                 made = self.row(map.table().map_or(&[[0; 3]], |table| table));
-                (&made, [1, 1], canvas.to_vec())
+                (&made, canvas)
             }
+        };
+        let ([across, down], corners) = match look.bend.filter(|_| flags == 0) {
+            Some(bend) => (bend.cells, &bend.corners[..]),
+            None => ([1, 1], &corners[..]),
         };
         // A grid whose corners do not fit its cells would read past its end.
         if corners.len() != ((across + 1) * (down + 1)) as usize || across == 0 || down == 0 {
             debug_assert!(false, "{across} x {down} cells with {} corners", corners.len());
             return;
         }
-        let corners = self.corners([across, down], &corners);
+        let corners = self.corners([across, down], corners);
         let cells = self.cells([across, down]);
         let nothing = &self.mixer.nothing;
         let mask = look.mask.map_or(nothing, |mask| mask.picture);

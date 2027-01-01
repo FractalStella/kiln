@@ -110,9 +110,10 @@ fn fading_goes_from_one_to_the_other() {
 
 #[test]
 fn a_tint_colours_black_and_leaves_white() {
-    let tint = [0.5, 0.1, 0.8];
-    assert_near(tinted([0.0; 3], tint), tint, "black");
-    assert_near(tinted([1.0; 3], tint), [1.0; 3], "white");
+    let tint = [128, 25, 204];
+    assert_eq!(tinted([0; 3], tint), tint);
+    assert_eq!(tinted([255; 3], tint), [255; 3]);
+    assert_eq!(tinted([200, 100, 50], [0, 100, 255]), [124, 175, 255], "rounded down");
 }
 
 #[test]

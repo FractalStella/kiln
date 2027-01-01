@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use crate::colour::{linear_to_srgb, luma, srgb_to_linear};
+use crate::colour::{linear_to_srgb, srgb_to_linear};
 
 /// A way to mix a colour (the top) with what is under it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -314,9 +314,10 @@ pub fn fade(under: Paint, over: Paint, amount: f32) -> Paint {
     [channel(0), channel(1), channel(2), all]
 }
 
-/// A stored colour (0 to 1) shown in `tint`, as a layer with a colour of its own: dark parts take the tint and light parts
-/// fade to white.
-pub fn tinted(colour: [f32; 3], tint: [f32; 3]) -> [f32; 3] {
-    let light = luma(colour);
-    tint.map(|v| v + (1.0 - v) * light)
+/// A stored colour shown in `tint`, as a layer with a colour of its own: dark parts take the tint and light parts fade to
+/// white. In whole numbers, rounded down, as drawings were always tinted.
+pub fn tinted([r, g, b]: [u8; 3], tint: [u8; 3]) -> [u8; 3] {
+    // The weights of `colour::luma`, in thousandths.
+    let light = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
+    tint.map(u32::from).map(|v| (v + (255 - v) * light / 255) as u8)
 }

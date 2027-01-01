@@ -354,35 +354,6 @@ pub const GRAINS: &[&str] = &[
     "Scale skin",
 ];
 
-/// 0 to 1 at random, the same each time for the same numbers.
-pub fn hash(x: i32, y: i32, s: u32) -> f32 {
-    let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
-    v ^= v >> 15;
-    v = v.wrapping_mul(0x2C1B_3C6D);
-    v ^= v >> 13;
-    (v >> 8) as f32 / 16_777_216.0
-}
-fn vnoise(x: f32, y: f32, per: i32, s: u32) -> f32 {
-    let (x0, y0) = (x.floor() as i32, y.floor() as i32);
-    let (fx, fy) = (x - x0 as f32, y - y0 as f32);
-    let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
-    let h = |a: i32, b: i32| hash(a.rem_euclid(per), b.rem_euclid(per), s);
-    let t = h(x0, y0) + (h(x0 + 1, y0) - h(x0, y0)) * sx;
-    let b = h(x0, y0 + 1) + (h(x0 + 1, y0 + 1) - h(x0, y0 + 1)) * sx;
-    t + (b - t) * sy
-}
-/// Soft noise from 0 to 1 that repeats every `per` cells: `oct` layers of it, each half as large.
-pub fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
-    let (mut v, mut amp, mut f, mut tot) = (0.0, 1.0, 1.0, 0.0);
-    for o in 0..oct {
-        v += vnoise(x * f, y * f, per * f as i32, s + o) * amp;
-        tot += amp;
-        amp *= 0.5;
-        f *= 2.0;
-    }
-    v / tot
-}
-
 pub fn builtin_tip(name: &str) -> Mask {
     let n = if TIPS.iter().position(|t| *t == name).is_some_and(|k| k >= SMALL_TIPS) { 256usize } else { 128 };
     let mut a = vec![0u8; n * n];

@@ -8,7 +8,6 @@ pub mod coat;
 pub mod dots;
 pub mod effects;
 pub mod fill;
-pub mod gpu_stack;
 pub mod gradient;
 pub mod lasso;
 pub mod layers;

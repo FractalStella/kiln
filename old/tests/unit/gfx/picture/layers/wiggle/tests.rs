@@ -33,37 +33,6 @@ fn shaking() -> (Stack, PixBuf) {
 }
 
 #[test]
-fn a_bend_keeps_the_edges_and_stays_within_its_amount() {
-    let bend = SHAKE.bend(SIDE, SIDE, 1);
-    let (cols, rows) = bend.cells();
-    let to = bend.positions();
-    assert_eq!(to.len(), ((cols + 1) * (rows + 1)) as usize);
-    let side = SIDE as f32;
-    let mut moved = false;
-    for (n, p) in to.iter().enumerate() {
-        let (i, j) = (n as u32 % (cols + 1), n as u32 / (cols + 1));
-        let from = [i as f32 / cols as f32 * side, j as f32 / rows as f32 * side];
-        assert!((0..2).all(|k| (p[k] - from[k]).abs() <= SHAKE.amount as f32 + 1e-3));
-        assert!(i != 0 || p[0] == 0.0, "the left edge stays");
-        assert!(j != rows || p[1] == side, "the bottom edge stays");
-        moved |= (p[0] - from[0]).abs() > 0.5;
-    }
-    assert!(moved);
-}
-
-#[test]
-fn every_copy_differs_and_no_colour_gets_dark_edges() {
-    let (s, b) = shaking();
-    let a = s.animation(&b).expect("it moves");
-    assert_eq!(a.ms, [PICTURE_MS; PICTURES as usize]);
-    assert!(a.pictures[0] != a.pictures[1] && a.pictures[1] != a.pictures[2] && a.pictures[0] != a.pictures[2]);
-    assert!(a.pictures.iter().all(|p| *p != bar()));
-    let red = |p: &[u8]| p[3] < 8 || (p[0].abs_diff(RED[0]) <= 8 && p[1].abs_diff(RED[1]) <= 8);
-    assert!(a.pictures.iter().all(|p| p.chunks_exact(4).all(red)));
-    assert_eq!(s.flat(&b), bar(), "the pixels stay as painted");
-}
-
-#[test]
 fn a_still_canvas_plays_nothing() {
     let (mut s, mut b) = shaking();
     s.list[s.active].shown = false;
@@ -74,33 +43,6 @@ fn a_still_canvas_plays_nothing() {
     assert!(!s.simple());
     s.add(&mut b, None, None);
     assert!(s.moves());
-}
-
-#[test]
-fn a_clipped_layer_moves_with_its_base() {
-    let (mut s, mut b) = shaking();
-    s.add(&mut b, Some(bar()), None);
-    let top = s.active;
-    s.list[top].effects.wiggle = Wiggle { amount: 9, ..SHAKE };
-    s.list[top].clipped = true;
-    let w = s.wiggles();
-    assert_eq!((w[top - 1], w[top]), (Some(SHAKE), Some(SHAKE)));
-    s.list[top - 1].effects.wiggle.on = false;
-    assert_eq!(s.wiggles()[top], None);
-    assert!(!s.moves(), "its own setting moves nothing");
-}
-
-#[test]
-fn a_layer_in_a_hidden_folder_is_still() {
-    let (mut s, mut b) = shaking();
-    let inside = s.active;
-    s.add_folder(&mut b);
-    let folder = s.active;
-    let uid = s.list[folder].uid;
-    s.list[inside].parent = uid;
-    assert!(s.moves());
-    s.list[folder].shown = false;
-    assert!(!s.moves());
 }
 
 #[test]

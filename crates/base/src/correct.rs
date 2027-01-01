@@ -119,7 +119,7 @@ impl Map {
                 turned.map(|v| byte((v * 255.0 + bright * 2.55 - 128.0) * pull + 128.0))
             }
             Map::Balance { push, keep_light } => {
-                let was = luma(unit(colour));
+                let was = luma(colour.map(f32::from)) / 255.0;
                 let weights = tone_weights(was);
                 let mut out: [f32; 3] = std::array::from_fn(|channel| {
                     let by: f32 = (0..3).map(|tone| weights[tone] * push[tone][channel]).sum();

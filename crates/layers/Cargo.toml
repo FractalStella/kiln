@@ -1,0 +1,20 @@
+[package]
+name = "kiln_layers"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+bytemuck = "1.25"
+kiln_base = { path = "../base" }
+kiln_gpu = { path = "../gpu" }
+kiln_nodes = { path = "../nodes" }
+kiln_undo = { path = "../undo" }
+rayon = "1"
+# As in documents/: the same order of keys and the same numbers as before.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[dev-dependencies]
+# A card for the tests, without a window.
+wgpu = { version = "30", default-features = false, features = ["dx12", "gles", "vulkan", "wgsl"] }

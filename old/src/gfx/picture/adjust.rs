@@ -48,19 +48,6 @@ pub enum Kind {
 /// The adjustments, in the Image menu.
 pub const ADJUSTMENTS: [Kind; 8] =
     [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::HueMix, Kind::Balance, Kind::SplitTone, Kind::GradientMap, Kind::Threshold];
-/// What a correction layer can be, in menu order.
-pub const CORRECTIONS: [Kind; 10] = [
-    Kind::Levels,
-    Kind::Curves,
-    Kind::HueSat,
-    Kind::HueMix,
-    Kind::Balance,
-    Kind::SplitTone,
-    Kind::GradientMap,
-    Kind::Threshold,
-    Kind::Posterize,
-    Kind::Invert,
-];
 /// The filters with settings, in the Filter menu.
 pub const FILTERS: [Kind; 24] = [
     Kind::Blur,
@@ -446,50 +433,6 @@ pub fn put(img: &mut Img, x: i32, y: i32, src: &Img) {
     }
 }
 
-/// At 100 a tone of Colour balance moves a channel by a quarter of its range.
-const BALANCE_REACH: f32 = 64.0;
-/// At 100 Split toning moves a tone by this much of what its colour has over grey.
-const SPLIT_REACH: f32 = 0.8;
-
-/// The adjustments that change every colour by itself, wherever it is, as a map: what a correction layer can be made of.
-/// None for the filters that read the pixels round it or its place.
-pub fn colour_map(kind: Kind, p: &Params) -> Option<Map> {
-    // The table for all channels first, then the channel's own.
-    let chain = |luts: [[u8; 256]; 4]| Map::channels(move |k, v| luts[k + 1][luts[0][v as usize] as usize]);
-    Some(match kind {
-        Kind::Levels => chain(p.levels.map(levels_lut)),
-        Kind::Curves => chain([0, 1, 2, 3].map(|c| curve_lut(&p.curves[c]))),
-        Kind::HueSat => {
-            let [hue, sat, bri, con] = p.hsbc;
-            Map::Hue { hue, sat, bri, con, colorize: p.colorize }
-        }
-        Kind::Balance => Map::Balance { push: p.balance.map(|tone| tone.map(|v| v / 100.0 * BALANCE_REACH)), keep_light: p.balance_luma },
-        Kind::HueMix => Map::by_hue(&p.hues),
-        Kind::SplitTone => {
-            let push = |n: usize| {
-                let [r, g, b] = p.split[n];
-                let grey = luma(&[r, g, b]) * 255.0;
-                [r, g, b].map(|v| (f32::from(v) - grey) * p.split_amt[n] / 100.0 * SPLIT_REACH)
-            };
-            Map::Balance { push: [push(0), [0.0; 3], push(1)], keep_light: true }
-        }
-        Kind::GradientMap => {
-            let stops = crate::ui::gradient::tidy(&p.gmap, ([0, 0, 0, 255], [255, 255, 255, 255]));
-            Map::light(|l| {
-                let [r, g, b, _] = crate::ui::gradient::sample(&stops, l as f32 / 255.0);
-                [r, g, b]
-            })
-        }
-        Kind::Threshold => Map::light(|l| [if l as f32 >= p.threshold { 255 } else { 0 }; 3]),
-        Kind::Posterize => {
-            let step = 255.0 / (p.steps.max(2) - 1) as f32;
-            Map::channels(|_, v| ((v as f32 / step).round() * step).round().clamp(0.0, 255.0) as u8)
-        }
-        Kind::Invert => Map::channels(|_, v| 255 - v),
-        _ => return None,
-    })
-}
-
 /// What one adjustment or filter makes of `img`, which starts at `at` on the canvas so dither, noise and halftone
 /// patterns line up with the canvas. `seed` keeps Add noise the same while its panel is open.
 pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img {
@@ -570,68 +513,6 @@ pub const CURVE_PRESETS: [(&str, &str, &str, &[[f32; 2]]); 5] = [
     ("Lighter", "up", "Lift the middle tones", &[[0.0, 0.0], [128.0, 168.0], [255.0, 255.0]]),
     ("Darker", "down", "Lower the middle tones", &[[0.0, 0.0], [128.0, 88.0], [255.0, 255.0]]),
 ];
-
-/// Levels as a table: [in black, gamma, in white, out black, out white].
-pub fn levels_lut(l: [f32; 5]) -> [u8; 256] {
-    let [lo, gamma, hi, out_lo, out_hi] = l;
-    let span = (hi - lo).max(1.0);
-    let g = gamma.clamp(0.1, 9.99);
-    std::array::from_fn(|v| {
-        let t = ((v as f32 - lo) / span).clamp(0.0, 1.0).powf(1.0 / g);
-        (out_lo + t * (out_hi - out_lo)).round().clamp(0.0, 255.0) as u8
-    })
-}
-
-/// A smooth curve through the points (monotone cubic, so it never overshoots between them) as a table.
-pub fn curve_lut(points: &[[f32; 2]]) -> [u8; 256] {
-    let mut pts: Vec<[f32; 2]> = points.to_vec();
-    pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    pts.dedup_by(|a, b| (a[0] - b[0]).abs() < 0.5);
-    if pts.len() < 2 {
-        let y = pts.first().map_or(0.0, |p| p[1]);
-        return std::array::from_fn(|v| if pts.is_empty() { v as u8 } else { y.round().clamp(0.0, 255.0) as u8 });
-    }
-    let n = pts.len();
-    let d: Vec<f32> = (0..n - 1).map(|i| (pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0])).collect();
-    let mut m = vec![0.0f32; n];
-    m[0] = d[0];
-    m[n - 1] = d[n - 2];
-    for i in 1..n - 1 {
-        m[i] = if d[i - 1] * d[i] <= 0.0 { 0.0 } else { (d[i - 1] + d[i]) * 0.5 };
-    }
-    for i in 0..n - 1 {
-        if d[i] == 0.0 {
-            m[i] = 0.0;
-            m[i + 1] = 0.0;
-        } else {
-            let (a, b) = (m[i] / d[i], m[i + 1] / d[i]);
-            let s = a * a + b * b;
-            if s > 9.0 {
-                let t = 3.0 / s.sqrt();
-                m[i] = t * a * d[i];
-                m[i + 1] = t * b * d[i];
-            }
-        }
-    }
-    std::array::from_fn(|v| {
-        let x = v as f32;
-        let y = if x <= pts[0][0] {
-            pts[0][1]
-        } else if x >= pts[n - 1][0] {
-            pts[n - 1][1]
-        } else {
-            let i = (0..n - 1).find(|&i| x <= pts[i + 1][0]).unwrap_or(n - 2);
-            let h = pts[i + 1][0] - pts[i][0];
-            let t = (x - pts[i][0]) / h;
-            let (t2, t3) = (t * t, t * t * t);
-            (2.0 * t3 - 3.0 * t2 + 1.0) * pts[i][1]
-                + (t3 - 2.0 * t2 + t) * h * m[i]
-                + (-2.0 * t3 + 3.0 * t2) * pts[i + 1][1]
-                + (t3 - t2) * h * m[i + 1]
-        };
-        y.round().clamp(0.0, 255.0) as u8
-    })
-}
 
 /// The share of pixels at each lightness, for the Levels window (alpha-weighted, so empty pixels do not count).
 pub fn histogram(img: &Img, channel: usize) -> [u32; 256] {

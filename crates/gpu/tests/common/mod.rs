@@ -70,7 +70,7 @@ pub fn send_grey(pixels: &[u8]) -> Picture {
 }
 
 /// A picture as it is, with nothing special.
-pub const PLAIN: Look = Look { opacity: 1.0, blend: Blend::Normal, tint: None, mask: None, cut: None };
+pub const PLAIN: Look = Look { opacity: 1.0, blend: Blend::Normal, tint: None, mask: None, cut: None, bend: None };
 
 /// Lays a small picture over the canvas from its first corner.
 pub fn draw<'a>(picture: &'a Picture, look: Look<'a>) -> Step<'a> {

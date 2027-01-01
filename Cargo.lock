@@ -2240,6 +2240,7 @@ dependencies = [
  "frizbee",
  "humansize",
  "pluralizer",
+ "rayon",
  "sanitize-filename",
  "serde",
  "serde_json",
@@ -2421,6 +2422,20 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "kiln_layers"
+version = "0.0.0"
+dependencies = [
+ "bytemuck",
+ "kiln_base",
+ "kiln_gpu",
+ "kiln_nodes",
+ "kiln_undo",
+ "rayon",
+ "serde_json",
+ "wgpu",
 ]
 
 [[package]]

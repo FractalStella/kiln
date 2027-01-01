@@ -54,9 +54,9 @@ fn a_tint_is_the_same_for_a_picture_and_for_a_group() {
     let (under_sent, top_sent) = (send(&under), send(&top));
     for space in BOTH {
         let processor = by_processor(space, |n, at| {
-            let [r, g, b, a] = top[n].map(|v| f32::from(v) / 255.0);
-            let [r, g, b] = tinted([r, g, b], [200.0 / 255.0, 40.0 / 255.0, 10.0 / 255.0]).map(|v| space.decode_between(v));
-            mix(space.decode_pixel(under[n]), [r, g, b, a], 1.0, Blend::Multiply, at)
+            let [r, g, b, a] = top[n];
+            let [r, g, b] = tinted([r, g, b], [200, 40, 10]);
+            mix(space.decode_pixel(under[n]), space.decode_pixel([r, g, b, a]), 1.0, Blend::Multiply, at)
         });
         let look = Look { blend: Blend::Multiply, tint: Some([200, 40, 10]), ..PLAIN };
         assert_same("picture", &mixed(space, &[draw(&under_sent, PLAIN), draw(&top_sent, look)]), &processor, 0);
@@ -158,10 +158,10 @@ fn a_bend_that_moves_nothing_changes_nothing() {
     let top_sent = send(&top);
     let grid = |by: f32| {
         let corner = move |x: u32, y: u32| [(x * 8) as f32 + by, (y * 16) as f32];
-        Bend { cells: [4, 2], corners: (0..=2).flat_map(|y| (0..=4).map(move |x| corner(x, y))).collect() }
+        Bend { cells: [4, 2], corners: (0..=2).flat_map(|y| (0..=4).map(move |x| corner(x, y))).collect(), smooth: true }
     };
     let (still, moved) = (grid(0.0), grid(3.0));
-    let bent = |bend| mixed(BlendSpace::Gamma, &[Step::Draw(What::Bent(&top_sent, [0, 0], bend), PLAIN)]);
+    let bent = |bend| mixed(BlendSpace::Gamma, &[Step::Draw(What::Picture(&top_sent, [0, 0]), Look { bend: Some(bend), ..PLAIN })]);
     assert_same("still", &bent(&still), &top, 0);
     let expected = by_processor(BlendSpace::Gamma, |n, at| if at[0] < 3 { CLEAR } else { BlendSpace::Gamma.decode_pixel(top[n - 3]) });
     assert_same("moved", &bent(&moved), &expected, 0);

@@ -12,7 +12,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
-| bytemuck | 1.25 | Zlib, Apache-2.0 or MIT | numbers as the bytes that the graphics card reads | what the mixer hands to the card (`gpu::mixer`). Comes with eframe anyway |
+| bytemuck | 1.25 | Zlib, Apache-2.0 or MIT | numbers as the bytes that the graphics card reads | what the mixer and the layers hand to the card (`gpu::mixer`, `layers::card`). Comes with eframe anyway |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | data-url | 0.3 | MIT or Apache-2.0 | reads links that hold a file | pictures from a web page (`saving::brought`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
@@ -34,14 +34,14 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | percent-encoding | 2.3 | MIT or Apache-2.0 | `%20` in addresses | the name of a picture in its link (`system::drops`) |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
-| rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`) |
+| rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`), mixing layers on the processor and drawing their effects (`layers`), blurring (`base::blur`) |
 | regex | 1.13 | MIT or Apache-2.0 | patterns in text | find and replace in code (`code::find`) |
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | rfd | 0.18 | MIT | the system's own window for files | choosing a file or a folder, and saving anywhere on the computer (`saving::choose`). On Linux it asks the desktop (XDG portal), or runs `zenity` where there is none. Without its `wayland` part, which needs a library of the system to build |
 | sanitize-filename | 0.6 | MIT | file names that every system accepts | titles as file names (`base::text::file_name`), names that a file cannot have (`saving::save_into`) |
 | semver | 1.0 | MIT or Apache-2.0 | version numbers | which version of Kiln is newer (`updates::list`), the newest one that saved in a project (`project::project`) or a document (`merge::json`), which version this Kiln is (`kiln::version`), which Kiln saved a project on Home (`home::work`) or its big canvas (`nodes::grid`) |
 | serde | 1.0 | MIT or Apache-2.0 | turns data into files and back | data to save (`base::files::save_json`, where the window was (`kiln::place`), `pictures::save::PictureTags`), the list of versions (`updates::list`), the keys the user chose (`commands::keys`), the list of files Kiln made for a game (`game::send`), the people in a project (`project::people`), writing JSON as it was (`merge::json`), files with choices (`settings::kept`), the folders used last (`saving::save_into`), layouts of panels (`panels::layout`, `panels::workspace`, `panels::tools`), gradients (`base::gradient`), what the window remembers (`window::window`), the choices for the interface (`preferences::interface`), the choices for the wallpaper (`backdrop::choices`), boards of nodes and templates (`nodes::save`, `nodes::templates`) |
-| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`, `nodes::merge`), boards of nodes (`nodes::save`), the settings of nodes on the big canvas (`work::board`), files with choices (`settings::kept`), the list of files Kiln made for a game (`game::send`), the list of safety copies (`window::copies`), the list of what Kiln is made with (`crates/kiln/build/credits.rs`, `preferences::about`) |
+| serde_json | 1.0 | MIT or Apache-2.0 | JSON | reading and saving JSON (`base::json`, `base::files::save_json`), documents (`documents::document_text`, `documents::document`), merging them (`merge::json`, `nodes::merge`), boards of nodes (`nodes::save`), fields of a layer that this Kiln does not know (`layers`), the settings of nodes on the big canvas (`work::board`), files with choices (`settings::kept`), the list of files Kiln made for a game (`game::send`), the list of safety copies (`window::copies`), the list of what Kiln is made with (`crates/kiln/build/credits.rs`, `preferences::about`) |
 | sha2 | 0.10 | MIT or Apache-2.0 | SHA-256 fingerprints | fingerprints of texts and files (`base::text::sha256_hex`), checking downloads while they arrive (`downloads::get`), the names of pieces (`documents::pieces`) |
 | similar | 3.3 | Apache-2.0 | compares texts | the lines that changed (`base::diff`) |
 | slug | 0.1 | MIT or Apache-2.0 | plain names | "Été" as "ete" (`base::text::slug`). Brings deunicode (BSD-3-Clause) |
@@ -57,7 +57,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | wayland-backend | 0.3 | MIT | the connection to a Wayland desktop | reads the connection of Kiln's own windows (`system::wayland`). Linux only, and egui's window brings it too |
 | wayland-client | 0.31 | MIT | talks to a Wayland desktop | pens and drops, which egui's window does not read there (`system::pen`, `system::drops`). Linux only, as above |
 | wayland-protocols | 0.32 | MIT | more words for Wayland | graphics tablets (`system::pen`). Linux only, as above |
-| wgpu | 30.0 | MIT or Apache-2.0 | draws with the graphics card | mixing pictures on it (`gpu/`). Kept at the version of eframe, whose card Kiln draws with |
+| wgpu | 30.0 | MIT or Apache-2.0 | draws with the graphics card | mixing pictures on it (`gpu/`), and a card without a window for the tests of `layers/`. Kept at the version of eframe, whose card Kiln draws with |
 | which | 8.0 | MIT | finds a program by its name | the user's code editor (`system::programs::editor_command`) |
 | windows-sys | 0.61 | MIT or Apache-2.0 | calls Windows | how a pen leans, pictures dragged from a browser, and Windows shutting down (`system::pen`, `system::drops`, `system::shutdown`). Windows only, and egui's window brings it too |
 | winresource | 0.1 | MIT | puts an icon in a Windows program | the icon and the name of kiln.exe (`crates/kiln/build/main.rs`). Only while building. Brings toml (MIT or Apache-2.0) and version_check (MIT or Apache-2.0) |

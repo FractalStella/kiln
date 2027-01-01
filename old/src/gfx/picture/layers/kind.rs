@@ -109,26 +109,7 @@ impl Layer {
     }
 }
 
-/// An edit of the current layer that a layer can refuse.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Edit {
-    /// Change its pixels: paint tools, fills, clearing.
-    Paint,
-    /// Run a filter or adjustment on it: also needs the layer shown, as a hidden one shows no preview or result.
-    Filter,
-    /// Move or transform its pixels (Move tool, transform box): also needs its position unlocked.
-    Transform,
-}
-
-pub const FOLDER_HIDDEN: &str = "This layer's folder is hidden: show the folder first";
-pub(super) const PIXELS_LOCKED: &str = "This layer's pixels are locked: unlock them in the Layers panel";
-pub(super) const PLACE_LOCKED: &str = "This layer's position is locked: unlock it in the Layers panel";
-
 impl Stack {
-    /// Alpha lock holds for what is painted on now: the current layer has it on, and it is not its mask that is edited.
-    pub fn keeps_alpha(&self) -> bool {
-        self.list[self.active].keep_alpha && !self.mask_edit
-    }
     /// Why `edit` can't go on the current target (the active layer, or its mask while the mask is edited), or None
     /// when it can. The reason says how to fix it.
     pub fn why_not(&self, edit: Edit) -> Option<&'static str> {
