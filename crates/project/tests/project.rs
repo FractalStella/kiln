@@ -14,7 +14,7 @@ fn a_new_project_is_a_folder_named_after_it() {
     let at = tempfile::tempdir().unwrap();
     let game = Project::create_in(at.path(), " Boss: part 1 ").unwrap();
     assert_eq!((game.folder.clone(), game.about.name.as_str()), (at.path().join("Boss_ part 1"), "Boss: part 1"));
-    assert!(game.about.id.len() == 32 && game.about.update_game_on_save && !game.about.game_files_in_git);
+    assert!(game.about.id.len() == 32 && !game.about.game_files_in_git);
     assert_eq!(Project::open(&game.folder), Ok(game.clone()));
     assert!(text(&game).starts_with("{\n  \"kiln\": \"kiln/project\""), "it says what it is first");
     assert_ne!(Project::create_in(at.path(), "Other").unwrap().about.id, game.about.id);
@@ -47,11 +47,11 @@ fn a_file_finds_its_project() {
 fn a_change_keeps_what_others_wrote() {
     let at = tempfile::tempdir().unwrap();
     let mut mine = Project::create(at.path(), "Game").unwrap();
-    Project::open(at.path()).unwrap().change(|about| about.jam = "https://itch.io/jam/x".into()).unwrap();
+    Project::open(at.path()).unwrap().change(|about| about.game_files_in_git = true).unwrap();
     let newer = text(&mine).replacen('{', "{\n  \"from_a_newer_kiln\": 7,", 1);
     fs::write(at.path().join(FILE), newer).unwrap();
     mine.change(|about| about.name = "Better game".into()).unwrap();
-    assert_eq!((mine.about.name.as_str(), mine.about.jam.as_str()), ("Better game", "https://itch.io/jam/x"));
+    assert_eq!((mine.about.name.as_str(), mine.about.game_files_in_git), ("Better game", true));
     assert!(text(&mine).contains("\"from_a_newer_kiln\": 7"));
     assert_eq!(Project::open(at.path()), Ok(mine));
 }

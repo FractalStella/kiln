@@ -41,10 +41,6 @@ pub struct About {
     pub name: String,
     /// The newest Kiln that saved something in it.
     pub kiln_version: Option<Version>,
-    /// The page of the game jam it is for. Empty when there is none.
-    pub jam: String,
-    /// Saving a drawing or another document also updates the game.
-    pub update_game_on_save: bool,
     /// What Kiln makes for the game goes into git. Without it, Kiln makes it again on each computer.
     pub game_files_in_git: bool,
     /// Where each kind of file goes, for the kinds that do not use the usual folder.
@@ -63,8 +59,6 @@ impl Default for About {
             id: String::new(),
             name: String::new(),
             kiln_version: None,
-            jam: String::new(),
-            update_game_on_save: true,
             game_files_in_git: false,
             folders: BTreeMap::new(),
             own_kinds: vec![],

@@ -17,7 +17,7 @@ pub const COLOURS: [[u8; 3]; 8] =
     [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]];
 
 /// A project in the list. Teammates do not get any of this.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Known {
     pub folder: PathBuf,
@@ -26,9 +26,25 @@ pub struct Known {
     pub pinned: bool,
     pub colour: [u8; 3],
     pub notes: String,
+    /// Saving a drawing or another document also updates the game.
+    pub update_game_on_save: bool,
     /// What a newer Kiln wrote and this one does not know, so that saving does not lose it.
     #[serde(flatten)]
     other: Map<String, Value>,
+}
+
+impl Default for Known {
+    fn default() -> Known {
+        Known {
+            folder: PathBuf::new(),
+            name: String::new(),
+            pinned: false,
+            colour: [0; 3],
+            notes: String::new(),
+            update_game_on_save: true,
+            other: Map::new(),
+        }
+    }
 }
 
 /// The list of projects.

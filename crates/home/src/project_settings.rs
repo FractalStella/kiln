@@ -26,6 +26,8 @@ const ROOM: f32 = 4.0 * ROW_TALL;
 
 const OUTSIDE: &str = "This has to be a folder inside the project. It is ignored until then";
 const NAMELESS: &str = "A project needs a name. It keeps the old one until then";
+/// Why what has to do with the game is off.
+const NO_GAME: &str = "The project has no game yet";
 
 /// Work that tells git which files of the game to leave out.
 pub(crate) type Telling = Option<Job<Result<(), String>>>;
@@ -132,7 +134,7 @@ impl Home {
         let is_open = is_open(&known, kiln);
         let answer = dialog.show(ctx, |ui, _| {
             let closes = if is_open { "The project closes. " } else { "" };
-            let words = "Its folder and files stay on your computer. Its colour, pin and notes are forgotten.";
+            let words = "Its folder and files stay on your computer. Its colour, pin, notes and Update on save are forgotten.";
             ui.add(Label::new(format!("{closes}{words}")).wrap());
         });
         if answer.waiting() {
@@ -199,7 +201,6 @@ impl ProjectSettings {
         if about.name.is_empty() {
             about.name.clone_from(&self.first_name);
         }
-        about.jam = about.jam.trim().into();
         about.folders.values_mut().for_each(|folder| *folder = plain(folder).into());
         about.folders.retain(|_, folder| !folder.is_empty());
         about.own_kinds.iter_mut().for_each(|(name, folder)| (*name, *folder) = (name.trim().into(), plain(folder).into()));
@@ -214,8 +215,6 @@ impl ProjectSettings {
             let old = &self.kept_about;
             let change = |about: &mut About| {
                 put(&old.name, &new.name, &mut about.name);
-                put(&old.jam, &new.jam, &mut about.jam);
-                put(&old.update_game_on_save, &new.update_game_on_save, &mut about.update_game_on_save);
                 put(&old.game_files_in_git, &new.game_files_in_git, &mut about.game_files_in_git);
                 put_folders(&old.folders, &new.folders, &mut about.folders);
                 put_kinds(&old.own_kinds, &new.own_kinds, &mut about.own_kinds);
@@ -235,6 +234,7 @@ impl ProjectSettings {
                 known.pinned = self.known.pinned;
                 known.colour = self.known.colour;
                 known.notes.clone_from(&self.known.notes);
+                known.update_game_on_save = self.known.update_game_on_save;
             }
         });
         list.map_err(|e| e.to_string())?;
@@ -265,17 +265,19 @@ impl ProjectSettings {
             });
         });
         Property::new("Colour").wide().show(ui, |ui| colour::choice(ui, &COLOURS, &mut self.known.colour));
-        tip::group_on_if(ui, is_there, &why, |ui| {
-            Property::new("Jam link").tip("The page of the game jam, if this is a jam game").wide().show(ui, |ui| {
-                Field::line(&mut self.about.jam, "Jam link").hint("Such as itch.io/jam/forest-jam").width(f32::INFINITY).show(ui)
-            });
-        });
         Property::new("Notes").wide().show(ui, |ui| Field::lines(&mut self.known.notes, 3, "Notes").width(f32::INFINITY).show(ui));
         Property::new("Pinned")
             .tip("At the top of the list of projects")
             .wide()
             .show(ui, |ui| Tick::new(&mut self.known.pinned, "Pinned").bare().show(ui));
-        small(ui, "Colour, notes and pin stay on this computer");
+        let why_no_game = if is_there { NO_GAME } else { &*why };
+        tip::group_on_if(ui, self.has_game(), why_no_game, |ui| {
+            Property::new("Update on save")
+                .tip("Updates the game's assets when you save in Kiln")
+                .wide()
+                .show(ui, |ui| Tick::new(&mut self.known.update_game_on_save, "Update on save").bare().show(ui));
+        });
+        small(ui, "Colour, notes, pin and Update on save stay on this computer");
         ui.add_space(gap::L);
         tip::group_on_if(ui, is_there, &why, |ui| {
             self.game(ui);
@@ -283,18 +285,15 @@ impl ProjectSettings {
         });
     }
 
+    fn has_game(&self) -> bool {
+        self.places.as_ref().is_some_and(|places| places.game.is_some())
+    }
+
     /// What Kiln does with the files that it makes for the game.
     fn game(&mut self, ui: &mut Ui) {
-        let has_game = self.places.as_ref().is_some_and(|places| places.game.is_some());
-        let about = &mut self.about;
-        tip::group_on_if(ui, has_game, "The project has no game yet", |ui| {
-            Property::new("Update on save")
-                .tip("Updates the game's assets when you save in Kiln")
-                .wide()
-                .show(ui, |ui| Tick::new(&mut about.update_game_on_save, "Update on save").bare().show(ui));
-            let is_on = about.update_game_on_save;
+        let (has_game, about) = (self.has_game(), &mut self.about);
+        tip::group_on_if(ui, has_game, NO_GAME, |ui| {
             Property::new("Game files in Git").tip("The files that Kiln makes for the game").wide().show(ui, |ui| {
-            tip::group_on_if(ui, is_on, "Turn on updating the game first", |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap::L;
                     let no = Round::new(&mut about.game_files_in_git, false, "No, made on each computer");
@@ -303,7 +302,6 @@ impl ProjectSettings {
                     yes.tip("Safest when someone builds or edits the game without Kiln").show(ui);
                 });
             });
-        });
         });
     }
 

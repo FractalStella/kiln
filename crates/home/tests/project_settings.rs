@@ -61,9 +61,6 @@ fn each_change_is_saved_at_once_where_it_belongs() {
     assert_eq!(about(&folder).name, "Moss", "a project always has a name");
     write(&mut kiln, " Fern ");
     assert_eq!((&*about(&folder).name, &*known(at.path()).name), ("Fern", "Fern"));
-    click(&mut kiln, "Jam link");
-    write(&mut kiln, "itch.io/jam/moss");
-    assert_eq!(about(&folder).jam, "itch.io/jam/moss");
     click(&mut kiln, "Notes");
     write(&mut kiln, "Ask about the music");
     click(&mut kiln, "Pinned");
@@ -83,10 +80,10 @@ fn only_what_the_user_changed_is_written() {
     let at = tempfile::tempdir().unwrap();
     let (mut kiln, folder) = asked(at.path());
     // A pull brings the change of a teammate.
-    Project::open(&folder).unwrap().change(|about| about.jam = "theirs".into()).unwrap();
+    Project::open(&folder).unwrap().change(|about| about.game_files_in_git = true).unwrap();
     write(&mut kiln, " two");
     let now = about(&folder);
-    assert_eq!((now.name.contains("two"), &*now.jam), (true, "theirs"));
+    assert_eq!((now.name.contains("two"), now.game_files_in_git), (true, true));
     // The same for each folder and each kind of their own.
     let theirs = |about: &mut About| {
         about.folders.insert("music".into(), "songs".into());
@@ -117,25 +114,24 @@ fn a_project_without_a_game_has_nothing_to_update() {
     steps(&mut kiln);
     click(&mut kiln, "Update on save");
     steps(&mut kiln);
-    assert!(about(&folder).update_game_on_save, "it is off");
+    assert!(known(at.path()).update_game_on_save, "it is off");
 }
 
 #[test]
-fn game_files_in_git_need_the_game_to_be_updated() {
+fn each_user_chooses_whether_saving_updates_the_game() {
     let at = tempfile::tempdir().unwrap();
     let (mut kiln, folder) = asked(at.path());
+    let shared = || fs::read_to_string(folder.join("project.kproject")).unwrap();
+    let before = shared();
+    assert!(known(at.path()).update_game_on_save, "it is on from the start");
     click(&mut kiln, "Update on save");
     steps(&mut kiln);
-    assert!(!about(&folder).update_game_on_save);
+    assert!(!known(at.path()).update_game_on_save);
+    assert_eq!(shared(), before, "teammates do not get it");
+    // What the team does with the game's files does not depend on it.
     click(&mut kiln, "Yes");
     steps(&mut kiln);
-    assert!(!about(&folder).game_files_in_git, "it is off");
-    click(&mut kiln, "Update on save");
-    steps(&mut kiln);
-    click(&mut kiln, "Yes");
-    steps(&mut kiln);
-    let now = about(&folder);
-    assert!(now.update_game_on_save && now.game_files_in_git);
+    assert!(about(&folder).game_files_in_git);
 }
 
 #[test]

@@ -59,6 +59,7 @@ fn what_a_newer_kiln_wrote_stays() {
     Projects::change(at.path(), |list| list.known[0].pinned = true).unwrap();
     let text = fs::read_to_string(&file).unwrap();
     assert!(text.contains("\"newer\": 1") && text.contains("\"newest\": 2") && text.contains("\"pinned\": true"), "{text}");
+    assert!(text.contains("\"update_game_on_save\": true"), "on for a project that says nothing of it: {text}");
 }
 
 #[test]
