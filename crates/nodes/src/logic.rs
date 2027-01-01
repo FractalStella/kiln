@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use kiln_base::chance::scatter;
+
 use crate::fields::Choice;
 use crate::form::{Form, NUMBER, Number, Thing, YES_NO, YesNo, is};
 use crate::kind::{Asked, Gives, Kind, MenuGroup, Offer, Setting, Takes, amount, choice, number, tick};
@@ -226,12 +228,4 @@ fn random(asked: &Asked) -> Made {
     let is_whole = asked.is_ticked("whole") && first <= last;
     let answer = if is_whole { (first + (part * (last - first + 1.0)).floor()).min(last) } else { from + (to - from) * part };
     Ok(vec![Some(Number::thing(answer))])
-}
-
-/// Turns a seed into a number that looks like chance, and is the same on every computer. The numbers in it are from a
-/// published search for the ones that mix best (Chris Wellons' hash-prospector, public domain).
-fn scatter(mut seed: u32) -> u32 {
-    seed = (seed ^ (seed >> 16)).wrapping_mul(0x7feb_352d);
-    seed = (seed ^ (seed >> 15)).wrapping_mul(0x846c_a68b);
-    seed ^ (seed >> 16)
 }

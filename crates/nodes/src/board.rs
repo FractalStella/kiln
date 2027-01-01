@@ -91,6 +91,9 @@ pub struct Group {
 pub struct Shown {
     pub node: Id,
     pub setting: String,
+    /// Fields that a newer Kiln wrote.
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
 }
 
 /// All that stands on the board of one document.
@@ -105,7 +108,8 @@ pub struct Board {
     pub groups: BTreeMap<Id, Group>,
 }
 
-/// What a canvas holds. Paint's is a stack of layers.
+/// What a canvas holds. Paint's is a stack of layers. A module whose own undo brings back something with a wire asks
+/// [`Whole::refuses`] first, as other wires can have come since.
 pub trait Content {
     /// The dots on its right.
     fn gives(&self) -> Vec<Given>;
@@ -210,6 +214,11 @@ impl Board {
             next = self.groups[&id].group;
         }
         round
+    }
+    /// Those of `shown` whose node is in the group, or in a group inside it.
+    pub(crate) fn shown_in(&self, group: Id, shown: &[Shown]) -> Vec<Shown> {
+        let round = |node: Id| self.group_of(Item::Node(node)).map_or(vec![], |own| self.round(own));
+        shown.iter().filter(|shown| round(shown.node).contains(&group)).cloned().collect()
     }
     /// All canvases and nodes in a group and in the groups inside it.
     pub fn all_in(&self, group: Id) -> Vec<Item> {
@@ -357,8 +366,18 @@ impl Whole<'_> {
         for group in groups {
             change.and(self.edit_group(document, *group, |group| group.group = into));
         }
+        self.drop_shown(document, &mut change);
         self.drop_empty(document, left, &mut change);
         Ok(change)
+    }
+
+    /// Lets groups show only settings of nodes that are in them.
+    fn drop_shown(&mut self, document: Id, change: &mut Change) {
+        let Some(board) = self.boards.get(&document) else { return };
+        let gone: Vec<(Id, Vec<Shown>)> = board.groups.iter().map(|(id, group)| (*id, board.shown_in(*id, &group.shown))).collect();
+        for (id, shown) in gone {
+            change.and(self.edit_group(document, id, |group| group.shown = shown));
+        }
     }
 
     /// Removes groups, and leaves what is in them where it is, in the group round each.
@@ -423,11 +442,8 @@ impl Whole<'_> {
                     self.turn(Part::Content(*place, None), &mut change);
                 }
                 Item::Node(_) => {
-                    let show = board.groups.iter().filter(|(_, group)| group.shown.iter().any(|shown| shown.node == id));
-                    for group in show.map(|(id, _)| *id).collect::<Vec<_>>() {
-                        change.and(self.edit_group(document, group, |group| group.shown.retain(|shown| shown.node != id)));
-                    }
                     self.turn(Part::Node(document, id, None), &mut change);
+                    self.drop_shown(document, &mut change);
                 }
             }
             self.drop_empty(document, left, &mut change);
@@ -468,8 +484,7 @@ impl Whole<'_> {
         let outside = |id: Option<Id>| id.filter(|_| from_outside);
         let group_here = |id: Option<Id>| id.and_then(|id| groups.get(&id).copied()).or(outside(id));
         for (id, group) in &from.groups {
-            let shown =
-                group.shown.iter().filter_map(|shown| Some(Shown { node: *nodes.get(&shown.node)?, setting: shown.setting.clone() }));
+            let shown = group.shown.iter().filter_map(|shown| Some(Shown { node: *nodes.get(&shown.node)?, ..shown.clone() }));
             let home = group.home.map(|[left, top, width, height]| {
                 let [left, top] = place([left, top]);
                 [left, top, width, height]

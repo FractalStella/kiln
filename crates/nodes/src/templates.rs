@@ -12,11 +12,12 @@ use kiln_base::text::{file_name, numbered_name};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::board::{Board, Item, Place, Whole};
+use crate::board::{Board, Item, Node, Place, Whole};
+use crate::fields::Wrong;
 use crate::form::Form;
 use crate::id::Id;
 use crate::kind::Kinds;
-use crate::save;
+use crate::save::{self, Read};
 use crate::steps::Change;
 use crate::wires::{Dot, From, Took};
 
@@ -33,6 +34,8 @@ pub struct Template {
     feeds: Vec<Vec<At>>,
     /// The dot that gave what went on outside.
     out: Option<At>,
+    /// What could not be used of its file. The user is told before it is saved over.
+    pub wrongs: Vec<Wrong>,
 }
 
 /// A dot of one of its nodes.
@@ -61,6 +64,13 @@ impl Template {
         &self.board
     }
 
+    /// Its nodes from left to right, as they are read. The order of their ids says nothing.
+    fn in_order(&self) -> Vec<(&Id, &Node)> {
+        let mut nodes: Vec<_> = self.board.nodes.iter().collect();
+        nodes.sort_by_key(|(_, node)| node.at);
+        nodes
+    }
+
     /// The dots that a wire with this goes to: those that one wire from outside fed, else the first that is free. None of
     /// them when it takes no such thing.
     pub fn takes(&self, form: &Form) -> Vec<At> {
@@ -69,7 +79,7 @@ impl Template {
             kind.and_then(|kind| kind.takes(&at.dot)).is_some_and(|takes| takes.forms.is_empty() || takes.forms.contains(form))
         };
         let is_fed = |at: &At| self.feeds.iter().flatten().any(|fed| fed == at) || self.board.nodes[&at.node].takes.contains_key(&at.dot);
-        let dots = self.board.nodes.iter().flat_map(|(id, node)| {
+        let dots = self.in_order().into_iter().flat_map(|(id, node)| {
             let takes = self.board.kinds.get(&node.kind).map_or(&[][..], |kind| kind.takes);
             takes.iter().map(|takes| At { node: *id, dot: takes.key.into() })
         });
@@ -85,7 +95,7 @@ impl Template {
         let is_right = |at: &At| kind(&at.node).and_then(|kind| kind.gives(&at.dot)).is_some_and(|gives| fits(&gives.form));
         let used: BTreeSet<Item> =
             self.board.nodes.values().flat_map(|node| node.takes.values().flat_map(Took::wires)).map(|(_, from)| from.place.item).collect();
-        let ends = self.board.nodes.keys().filter(|id| !used.contains(&Item::Node(**id)));
+        let ends = self.in_order().into_iter().rev().map(|(id, _)| id).filter(|id| !used.contains(&Item::Node(**id)));
         let dots = ends.flat_map(|id| {
             let gives = kind(id).map_or(&[][..], |kind| kind.gives);
             gives.iter().map(|gives| At { node: *id, dot: gives.key.into() })
@@ -102,8 +112,8 @@ impl Template {
     /// Reads one. None when it is damaged, of a newer Kiln, or empty.
     fn read(bytes: &[u8], kinds: Arc<Kinds>) -> Option<Template> {
         let file: File = serde_json::from_slice(bytes).ok().filter(|file: &File| file.format <= FORMAT)?;
-        let board = save::read(Id::random(), kinds, &file.board).board;
-        (!board.nodes.is_empty()).then_some(Template { name: file.name, board, feeds: file.feeds, out: file.out })
+        let Read { board, wrongs, .. } = save::read(Id::random(), kinds, &file.board);
+        (!board.nodes.is_empty()).then_some(Template { name: file.name, board, feeds: file.feeds, out: file.out, wrongs })
     }
 }
 
@@ -129,7 +139,7 @@ impl Whole<'_> {
         }
         // A group in it comes along when a node is in it, or in a group inside it.
         let has_node = |id: &Id| from.all_in(*id).iter().any(|item| matches!(item, Item::Node(_)));
-        let groups = from.groups.iter().filter(|(id, _)| **id != group && from.round(**id).contains(&group) && has_node(id));
+        let groups = from.groups.iter().filter(|(id, _)| from.round(**id).contains(&group) && has_node(id));
         board.groups = groups.map(|(id, group)| (*id, group.clone())).collect();
         let inside: BTreeSet<Id> = board.nodes.keys().copied().collect();
         let keep = |from: &From| {
@@ -138,15 +148,15 @@ impl Whole<'_> {
         };
         for node in board.nodes.values_mut() {
             node.at = [node.at[0].saturating_sub(left), node.at[1].saturating_sub(top)];
-            node.group = node.group.filter(|id| *id != group);
             node.takes = std::mem::take(&mut node.takes).into_iter().filter_map(|(key, took)| Some((key, took.each(keep)?))).collect();
         }
-        for own in board.groups.values_mut() {
-            own.group = own.group.filter(|id| *id != group);
+        for (id, own) in &mut board.groups {
+            // The group itself comes along, without the one it is in here.
+            own.group = own.group.filter(|_| *id != group);
             own.home = None;
             own.shown.retain(|shown| inside.contains(&shown.node));
         }
-        Some(Template { name: from.groups.get(&group)?.name.clone(), board, feeds: fed.into_values().collect(), out })
+        Some(Template { name: from.groups.get(&group)?.name.clone(), board, feeds: fed.into_values().collect(), out, wrongs: vec![] })
     }
 
     /// Puts a template on a board with its upper left corner at `at`, and everything in it `scale` times as large. Gives the
@@ -180,6 +190,11 @@ pub fn list(folder: &Path, kinds: &Arc<Kinds>) -> Vec<(PathBuf, Template)> {
 /// Whether two names are the same to people.
 pub fn is_same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// Deletes the template with this file.
+pub fn remove(path: &Path) -> Result<()> {
+    fs::remove_file(path)
 }
 
 /// Keeps a template, in place of the one with its name.

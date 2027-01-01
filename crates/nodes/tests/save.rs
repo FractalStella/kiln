@@ -34,7 +34,7 @@ fn full() -> Board {
     board.nodes.insert(node, blur);
     let wires = vec![(Id::random(), far), (Id::random(), own)];
     board.nodes.insert(other, Node { kind: "stack".into(), takes: [("pictures".into(), Took::Many(wires))].into(), ..Node::default() });
-    let shown = vec![Shown { node, setting: "size".into() }];
+    let shown = vec![Shown { node, setting: "size".into(), other: Map::new() }];
     let inner = Group { name: "Hero".into(), colour: 3, home: Some([1, 2, 3, 4]), shown, group: Some(outer), other: map(json!({"x": 1})) };
     board.groups = [(group, inner), (outer, Group { name: "All".into(), ..Group::default() })].into();
     board
@@ -244,6 +244,38 @@ fn what_one_deleted_and_the_other_changed_stays() {
 }
 
 #[test]
+fn removing_the_last_one_is_no_change_of_the_whole_list() {
+    let mut base = full();
+    base.nodes.retain(|_, node| node.kind == "blur");
+    let node = *base.nodes.keys().next().unwrap();
+    base.nodes.get_mut(&node).unwrap().settings = map(json!({"size": 20}));
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    mine.nodes.get_mut(&node).unwrap().settings.clear();
+    theirs.nodes.get_mut(&node).unwrap().settings.insert("wrap".into(), json!(true));
+    let (both, clashes, _) = merged(&base, &mine, &theirs);
+    assert_eq!((&both.nodes[&node].settings, clashes), (&map(json!({"wrap": true})), vec![]));
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    mine.nodes.clear();
+    let new = Id::random();
+    theirs.nodes.insert(new, Node { kind: "stack".into(), ..Node::default() });
+    mine.groups.values_mut().chain(base.groups.values_mut()).chain(theirs.groups.values_mut()).for_each(|group| group.shown.clear());
+    let (both, clashes, _) = merged(&base, &mine, &theirs);
+    assert_eq!((both.nodes.keys().copied().collect::<Vec<_>>(), clashes), (vec![new], vec![]));
+}
+
+#[test]
+fn one_wrong_wire_leaves_the_others() {
+    let board = full();
+    let mut file = write(&board);
+    let stack = file["nodes"].as_array_mut().unwrap().iter_mut().find(|node| node["kind"] == "stack").unwrap();
+    stack["takes"]["pictures"][0]["dot"] = json!(5);
+    stack["takes"]["pictures"][1]["of_a_newer_kiln"] = json!(5);
+    let read = read(board.id, board.kinds, &file);
+    let stack = read.board.nodes.values().find(|node| node.kind == "stack").unwrap();
+    assert_eq!((stack.takes["pictures"].wires().count(), read.wrongs.len()), (1, 2));
+}
+
+#[test]
 fn a_loop_that_two_people_made_is_cut_once() {
     let mut project = Project::new();
     let (front, back, blur) = (project.picture("Front"), project.picture("Back"), project.node("blur"));
@@ -322,4 +354,6 @@ fn damaged_and_newer_templates_are_left_alone() {
     }
     let names: Vec<_> = templates::list(folder.path(), &picture_kinds()).into_iter().map(|(_, template)| template.name).collect();
     assert_eq!(names, ["Right"]);
+    templates::remove(&folder.path().join("right.json")).unwrap();
+    assert!(templates::list(folder.path(), &picture_kinds()).is_empty());
 }

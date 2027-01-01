@@ -91,21 +91,16 @@ impl Start {
             Start::Whole(number) => number.into(),
             Start::Amount(number) => number.into(),
             Start::Words(words) => words.into(),
-            Start::Colour(colour) => colour_text(colour).into(),
+            Start::Colour(colour) => rgb_hex(colour).into(),
             Start::Zeros(count) => vec![0; count].into(),
             Start::Empty => json!([]),
         })
     }
 }
 
-/// A colour as it is in files.
-pub fn colour_text(colour: [u8; 3]) -> String {
-    format!("#{}", rgb_hex(colour).trim_start_matches('#').to_lowercase())
-}
-
-/// Reads what `colour_text` writes, and nothing else.
+/// Reads a colour as `rgb_hex` writes it, and in no other form.
 pub fn read_colour(text: &str) -> Option<[u8; 3]> {
-    parse_rgb(text).filter(|colour| colour_text(*colour) == text)
+    parse_rgb(text).filter(|colour| rgb_hex(*colour) == text)
 }
 
 /// Whether two values are the same, whether they were written with a point or not.
@@ -173,7 +168,7 @@ impl Holds {
             }
             Holds::Item(fields) => {
                 let Some(item) = value.as_object_mut() else { return Err(format!("{key} has to have fields of its own")) };
-                check(fields, item, at, wrongs)
+                check(fields, item, at, wrongs).map_err(|why| format!("in {key}, {why}"))
             }
             Holds::Other => Ok(()),
         }

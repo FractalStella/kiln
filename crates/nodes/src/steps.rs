@@ -10,6 +10,9 @@ use crate::id::Id;
 use crate::wires::{Dot, From};
 
 /// A change of the board, to give to `kiln_undo::Steps`. Nothing in it means that nothing changed.
+///
+/// There is one history for the boards of all documents, as they are one big canvas: undoing a step is only right when what
+/// came after it is undone already, and a wire can join two documents. What is drawn in a canvas has a history of its own.
 #[derive(Default)]
 #[must_use = "a change that is not kept cannot be undone"]
 pub struct Change {

@@ -8,7 +8,7 @@ use kiln_nodes::id::Id;
 use kiln_nodes::kind::Kinds;
 use kiln_nodes::wires::{Dot, Refused, To};
 use kiln_undo::{Limit, Steps};
-use serde_json::json;
+use serde_json::{Map, json};
 
 #[test]
 fn an_id_reads_back_and_has_one_form() {
@@ -38,12 +38,12 @@ fn everything_on_the_board_can_be_undone() {
     project.there_and_back(|whole| whole.edit_canvas(front, |canvas| canvas.name = "Side".into()));
     project.there_and_back(|whole| whole.edit_node(blur, |node| node.folded = true));
     project.there_and_back(|whole| whole.set(blur, "size", json!(40.0)).unwrap());
+    project.there_and_back(|whole| whole.duplicate(document, &[blur.item.id(), stack.item.id()], [10, 10]).1);
     project.there_and_back(|whole| whole.join(common::from_first(front), To { place: blur, dot: Dot::new("picture") }).unwrap());
     project.there_and_back(|whole| whole.join(common::from_first(blur), To { place: back, dot: Dot::new("layer") }).unwrap());
     project.there_and_back(|whole| whole.join(common::from_first(front), To { place: stack, dot: Dot::new("pictures") }).unwrap());
     project
         .there_and_back(|whole| whole.group(document, &[front.item, blur.item], &[], Group { name: "Hero".into(), ..Group::default() }).1);
-    project.there_and_back(|whole| whole.duplicate(document, &[blur.item.id(), stack.item.id()], [10, 10]).1);
     let wire = project.whole().wires_into(back)[0].clone();
     project.there_and_back(|whole| whole.cut(&wire.to));
     project.there_and_back(|whole| whole.remove(&[front, blur, stack]).unwrap_or_else(|why| panic!("{why}")));
@@ -131,7 +131,7 @@ fn groups_hold_groups_and_go_with_the_last_thing_in_them() {
 fn a_group_with_a_place_of_its_own_stays_when_it_is_empty() {
     let mut project = Project::new();
     let (document, blur) = (project.pictures, project.node("blur"));
-    let shown = vec![Shown { node: blur.item.id(), setting: "size".into() }];
+    let shown = vec![Shown { node: blur.item.id(), setting: "size".into(), other: Map::new() }];
     let (id, _) = project.whole().group(document, &[blur.item], &[], Group { home: Some([0, 0, 50, 50]), shown, ..Group::default() });
     drop(project.whole().remove(&[blur]));
     let group = &project.boards[&document].groups[&id];

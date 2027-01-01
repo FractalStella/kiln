@@ -171,10 +171,9 @@ pub fn read(id: Id, kinds: Arc<Kinds>, file: &Map<String, Value>) -> Read {
         }
         for (key, value) in takes.iter().filter_map(Value::as_object).flatten() {
             let is_many = kind.and_then(|kind| kind.takes(key)).map(|takes| takes.many);
-            match read_took(value, is_many, id) {
-                Ok(took) => drop(made.takes.insert(key.clone(), took)),
-                Err(why) => read.wrongs.push(Wrong { at: name.into(), says: format!("{key}: {why}. The wire is left out") }),
-            }
+            let mut whys = vec![];
+            made.takes.extend(read_took(value, is_many, id, &mut whys).map(|took| (key.clone(), took)));
+            read.wrongs.extend(whys.into_iter().map(|why| Wrong { at: name.into(), says: format!("{key}: {why}") }));
         }
         read.board.nodes.insert(node, made);
     }
@@ -241,20 +240,36 @@ fn typed<T: DeserializeOwned>(item: Map<String, Value>, name: &str, wrongs: &mut
     made.ok()
 }
 
-/// Reads the wires into one dot. `is_many` is None for a dot that is not known, of which both forms are kept.
-fn read_took(value: &Value, is_many: Option<bool>, own: Id) -> Result<Took, String> {
+/// Reads the wires into one dot, and says in `whys` what could not be used. One that is wrong does not take the others with
+/// it. `is_many` is None for a dot that is not known, of which both forms are kept.
+fn read_took(value: &Value, is_many: Option<bool>, own: Id, whys: &mut Vec<String>) -> Option<Took> {
+    let mut read = |wire: &Value| {
+        let known = |key: &str| key == "id" || FROM_FIELDS.iter().any(|field| field.key == key);
+        let unknown = wire.as_object().into_iter().flat_map(Map::keys).filter(|key| !known(key));
+        whys.extend(unknown.map(|key| format!("this Kiln does not know {key} of a wire, and loses it when it saves")));
+        read_from(wire, own).map_err(|why| whys.push(format!("{why}. The wire is left out"))).ok()
+    };
     match (value, is_many) {
         (Value::Array(wires), Some(true) | None) => {
+            let read: Vec<_> =
+                wires.iter().filter_map(|wire| Some((wire["id"].as_str().and_then(|id| id.parse::<Id>().ok()), read(wire)?))).collect();
             let mut seen = BTreeSet::new();
-            let read = |wire: &Value| {
-                let id: Id = wire["id"].as_str().ok_or("a wire has no id")?.parse()?;
-                if seen.insert(id) { Ok((id, read_from(wire, own)?)) } else { Err("the id of a wire is there twice".into()) }
-            };
-            wires.iter().map(read).collect::<Result<Vec<_>, String>>().map(Took::Many)
+            let wires = read.into_iter().map(|(id, from)| {
+                // The wire itself is right, so it only needs a name of its own.
+                let id = id.filter(|id| seen.insert(*id)).unwrap_or_else(|| {
+                    whys.push("a wire has no id of its own, and gets one".into());
+                    Id::random()
+                });
+                (id, from)
+            });
+            let wires: Vec<_> = wires.collect();
+            (!wires.is_empty()).then_some(Took::Many(wires))
         }
-        (Value::Object(_), Some(false) | None) => read_from(value, own).map(Took::One),
-        (_, Some(true)) => Err("has to be a list of wires".into()),
-        _ => Err("has to be one wire".into()),
+        (Value::Object(_), Some(false) | None) => read(value).map(Took::One),
+        (_, is_many) => {
+            whys.push(format!("has to be {}. It is left out", if is_many == Some(true) { "a list of wires" } else { "one wire" }));
+            None
+        }
     }
 }
 
@@ -269,8 +284,6 @@ fn mend_groups(board: &mut Board, mended: &mut Vec<Wrong>) {
     board.canvases.values_mut().for_each(|canvas| keep(&mut canvas.group, &canvas.name));
     board.nodes.values_mut().for_each(|node| keep(&mut node.group, &node.kind));
     board.groups.values_mut().for_each(|group| keep(&mut group.group, &group.name));
-    let nodes: BTreeSet<Id> = board.nodes.keys().copied().collect();
-    board.groups.values_mut().for_each(|group| group.shown.retain(|shown| nodes.contains(&shown.node)));
     // From the last id down, so that everyone who has this file mends it the same way.
     for id in there.iter().rev() {
         // Out of a circle there is no way: what `round` ends with is then in this group again.
@@ -281,6 +294,12 @@ fn mend_groups(board: &mut Board, mended: &mut Vec<Wrong>) {
             group.group = None;
             mended.push(Wrong { at: group.name.clone(), says: "it was inside itself".into() });
         }
+    }
+    let shown: BTreeMap<Id, _> = board.groups.iter().map(|(id, group)| (*id, board.shown_in(*id, &group.shown))).collect();
+    for (id, shown) in shown {
+        let Some(group) = board.groups.get_mut(&id).filter(|group| group.shown != shown) else { continue };
+        group.shown = shown;
+        mended.push(Wrong { at: group.name.clone(), says: "it showed a setting of a node that is not in it".into() });
     }
 }
 
@@ -298,6 +317,15 @@ fn mend_sources(board: &mut Board, mended: &mut Vec<Wrong>) {
         if count(&node.takes) < before {
             mended.push(Wrong { at: node.kind.clone(), says: "what was joined to it is gone, so the wire is cut".into() });
         }
+        // Two people can each have joined the same thing, which would count twice.
+        for took in node.takes.values_mut() {
+            let Took::Many(wires) = took else { continue };
+            let (mut seen, before) = (BTreeSet::new(), wires.len());
+            wires.retain(|(_, from)| seen.insert(from.clone()));
+            if wires.len() < before {
+                mended.push(Wrong { at: node.kind.clone(), says: "the same wire was there twice".into() });
+            }
+        }
     }
 }
 
@@ -305,10 +333,12 @@ fn mend_sources(board: &mut Board, mended: &mut Vec<Wrong>) {
 pub(crate) mod colours {
     use serde::{Deserialize, Deserializer, Serializer, de};
 
-    use crate::fields::{colour_text, read_colour};
+    use kiln_base::colour::rgb_hex;
+
+    use crate::fields::read_colour;
 
     pub fn serialize<S: Serializer>(colours: &[[u8; 3]], to: S) -> Result<S::Ok, S::Error> {
-        to.collect_seq(colours.iter().map(|colour| colour_text(*colour)))
+        to.collect_seq(colours.iter().map(|colour| rgb_hex(*colour)))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<[u8; 3]>, D::Error> {

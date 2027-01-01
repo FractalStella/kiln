@@ -24,7 +24,7 @@ Kiln is being rebuilt piece by piece on the `architecture` branch. `old/` holds 
 
 ## The new folders
 They are in `crates/`. Each is a crate of its own and uses only the ones above it in this list.
-- `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, colours, files, geometry, JSON).
+- `base/`: small helpers that know nothing about the rest of Kiln (text, comparing texts, spelling, dates, chance, colours, files, geometry, JSON).
 - `pictures/`: opening every type of picture, saving as PNG, drawing SVG files. A folder of its own because its crates are big.
 - `system/`: everything that talks to the computer. Running other programs, finding and starting the user's code editor, the clipboard, work on threads of its own, pens, the buttons of controllers and tablets (`crates/system/src/controllers.rs`), what is dropped on a window, and Windows shutting down. A window is only a number here (`crates/system/src/window.rs`).
 - `auth/`: signing in to GitHub, making a repository there, and keeping the keys of GitHub and itch.io safe. Only what goes online needs it.

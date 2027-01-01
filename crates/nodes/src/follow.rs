@@ -40,6 +40,9 @@ pub struct Follow {
     /// The node that is being worked out. One at a time, so that the rest of the computer stays free.
     running: Option<Running>,
     job: Option<Job<Answer>>,
+    /// Nodes that had their turn. They wait until everything after them had one too: while a slider is dragged, the picture
+    /// at the end then follows it, and not only the node with the slider.
+    had_turn: BTreeSet<Place>,
     last_version: u64,
 }
 
@@ -78,9 +81,12 @@ struct Running {
     question: Question,
 }
 
-/// What is known during one refresh.
+/// What is known while everything is looked at once.
+#[derive(Default)]
 struct Round {
     states: BTreeMap<Place, State>,
+    /// What gives nothing new before it is worked out.
+    late: BTreeSet<Place>,
     /// What is being looked at, so that a loop in a damaged file ends.
     open: BTreeSet<Place>,
 }
@@ -100,10 +106,21 @@ impl Follow {
     /// each thing that was looked at. `wake` is called when a node is done, to draw the window again.
     pub fn refresh(&mut self, whole: &Whole, wanted: &[Place], wake: impl FnMut() + Send + 'static) -> BTreeMap<Place, State> {
         self.take_answer();
-        let mut round = Round { states: BTreeMap::new(), open: BTreeSet::new() };
         let mut wake = Some(wake);
+        let states = self.round(whole, wanted, &mut wake);
+        if self.running.is_some() || self.had_turn.is_empty() {
+            return states;
+        }
+        // Everyone had a turn, so the first ones can go again.
+        self.had_turn.clear();
+        self.round(whole, wanted, &mut wake)
+    }
+
+    /// Looks at everything that is wanted once.
+    fn round(&mut self, whole: &Whole, wanted: &[Place], wake: &mut Option<impl FnMut() + Send + 'static>) -> BTreeMap<Place, State> {
+        let mut round = Round::default();
         for place in wanted {
-            self.look(whole, *place, &mut round, &mut wake);
+            self.look(whole, *place, &mut round, wake);
         }
         round.states
     }
@@ -123,12 +140,13 @@ impl Follow {
         }
         let wires = whole.wires_into(place);
         let sources: BTreeSet<Place> = wires.iter().map(|wire| wire.from.place).collect();
-        let mut is_late = false;
+        let (mut is_working, mut is_late) = (false, false);
         for source in sources {
-            is_late |= self.look(whole, source, round, wake) == State::Working;
+            is_working |= self.look(whole, source, round, wake) == State::Working;
+            is_late |= round.late.contains(&source);
         }
         // With half of what it uses still on its way, it would be worked out twice.
-        let state = if is_late {
+        let mut state = if is_late {
             State::Working
         } else {
             match place.item {
@@ -136,6 +154,12 @@ impl Follow {
                 Item::Node(_) => self.look_at_node(whole, place, &wires, wake),
             }
         };
+        if is_late || (state == State::Working && !self.had_turn.contains(&place)) {
+            round.late.insert(place);
+        }
+        if is_working && state == State::Ready {
+            state = State::Working;
+        }
         round.states.insert(place, state.clone());
         state
     }
@@ -188,6 +212,7 @@ impl Follow {
             return known.failed.clone().map_or(State::Ready, State::Failed);
         }
         if self.running.is_none()
+            && !self.had_turn.contains(&place)
             && let Some(wake) = wake.take()
         {
             let asked = ask(kind, node, inputs);
@@ -202,6 +227,7 @@ impl Follow {
     fn take_answer(&mut self) {
         let Some(answer) = background::take(&mut self.job) else { return };
         let Some(Running { place, kind, question }) = self.running.take() else { return };
+        self.had_turn.insert(place);
         let (things, failed) = match answer.unwrap_or_else(|| Err("Kiln made a mistake while working this out".into())) {
             Ok(things) => (things, None),
             Err(why) => (vec![], Some(why)),

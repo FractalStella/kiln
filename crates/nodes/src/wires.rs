@@ -243,8 +243,12 @@ impl Whole<'_> {
         let Item::Node(_) = to.place.item else {
             let form = self.form(&from).ok_or(Refused::NothingComes)?;
             let content = self.contents.get_mut(to.place).ok_or(Refused::Gone)?;
-            if content.receives().iter().any(|(dot, _)| *dot == to.dot) {
-                self.turn(Part::Follow(to.place, to.dot, from), &mut change);
+            let now = content.receives().into_iter().find(|(dot, _)| *dot == to.dot).map(|(_, now)| now);
+            if now.is_some() {
+                // The wire can be there already.
+                if now.as_ref() != Some(&from) {
+                    self.turn(Part::Follow(to.place, to.dot, from), &mut change);
+                }
             } else {
                 // Done already: undoing it takes away what the wire brought.
                 let dot = content.take(&to.dot, &from, &form);
@@ -286,18 +290,21 @@ impl Whole<'_> {
     /// reason is given.
     pub fn insert(&mut self, node: Place, wire: &Wire) -> Result<Change, Refused> {
         let kind = self.node(node).and_then(|own| self.boards[&node.document].kinds.get(&own.kind)).ok_or(Refused::Gone)?;
-        let mut why = Refused::Gone;
+        let brings = self.form(&wire.from).ok_or(Refused::NothingComes)?.name;
+        let mut why = Refused::DoesNotFit { brings, fits: vec![] };
         let mut change = Change::default();
+        let mut is_joined = false;
         for takes in kind.takes {
             match self.join(wire.from.clone(), To { place: node, dot: Dot::new(takes.key) }) {
                 Ok(joined) => {
                     change.and(joined);
+                    is_joined = true;
                     break;
                 }
                 Err(refused) => why = refused,
             }
         }
-        if change.is_empty() {
+        if !is_joined {
             return Err(why);
         }
         for gives in kind.gives {

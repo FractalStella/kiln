@@ -136,6 +136,25 @@ fn a_wire_sets_a_setting_between_its_limits() {
     assert_eq!(words(&follow, blur).as_deref(), Some("blur(Front,0)"));
 }
 
+#[test]
+fn what_comes_after_follows_while_a_slider_is_dragged() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, first, second) = (project.picture("Front"), project.node("blur"), project.node("blur"));
+    project.join(front, first, "picture");
+    project.join(first, second, "picture");
+    let (since, mut seen) = (Instant::now(), std::collections::BTreeSet::new());
+    let mut size = 20.0;
+    while seen.len() < 3 {
+        assert!(since.elapsed() < Duration::from_secs(20), "the second one never gets a turn");
+        size = if size > 40.0 { 20.0 } else { size + 0.01 };
+        drop(project.whole().set(first, "size", json!(size)).unwrap());
+        follow.refresh(&project.whole(), &[second], || {});
+        seen.extend(words(&follow, second));
+        sleep(Duration::from_millis(1));
+    }
+}
+
 /// What a logic node gives with these settings.
 fn answer(kind: &str, settings: &[(&str, Value)]) -> Value {
     let (mut project, mut follow) = (Project::new(), Follow::new());

@@ -386,13 +386,6 @@ pub fn halftone(img: &mut Img, h: &Halftone) {
         }
     });
 }
-pub fn hash32(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846ca68b);
-    x ^ (x >> 16)
-}
 /// `at` is where `img` starts on the canvas: each canvas pixel gets the same grain whatever part is filtered.
 pub fn add_noise(img: &mut Img, amt: f32, seed: u32, at: [i32; 2]) {
     rows_mut(img).enumerate().for_each(|(y, row)| {

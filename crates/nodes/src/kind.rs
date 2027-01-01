@@ -4,10 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use kiln_base::colour::rgb_hex;
 use serde_json::Value;
 
 use crate::board::Node;
-use crate::fields::{Choice, Field, Holds, Start, colour_text, read_colour};
+use crate::fields::{Choice, Field, Holds, Start, read_colour};
 use crate::form::{Form, Plain, Sets, Thing};
 use crate::logic;
 use crate::wires::Dot;
@@ -114,7 +115,7 @@ impl Setting {
                 of.get(place).map(|choice| choice.key.into())
             }
             (Holds::YesNo, Plain::YesNo(yes)) => Some(yes.into()),
-            (Holds::Colour, Plain::Colour(colour)) => Some(colour_text(colour).into()),
+            (Holds::Colour, Plain::Colour(colour)) => Some(rgb_hex(colour).into()),
             _ => None,
         }
     }
@@ -203,6 +204,8 @@ pub struct Offer {
 #[derive(Debug)]
 pub struct Kinds {
     kinds: BTreeMap<&'static str, &'static Kind>,
+    /// Keys that two kinds have, which is a mistake.
+    twice: Vec<&'static str>,
     /// The menu that adds them, those of every module last.
     pub menu: Vec<MenuGroup>,
 }
@@ -210,8 +213,10 @@ pub struct Kinds {
 impl Kinds {
     /// Those of a module, with the ones that every module has.
     pub fn new(own: &[&'static [Kind]], menu: &[MenuGroup]) -> Kinds {
+        let mut kinds = BTreeMap::new();
         let all = own.iter().copied().flatten().chain(logic::KINDS);
-        Kinds { kinds: all.map(|kind| (kind.key, kind)).collect(), menu: menu.iter().copied().chain([logic::MENU]).collect() }
+        let twice = all.filter_map(|kind| kinds.insert(kind.key, kind)).map(|kind| kind.key).collect();
+        Kinds { kinds, twice, menu: menu.iter().copied().chain([logic::MENU]).collect() }
     }
     pub fn get(&self, key: &str) -> Option<&'static Kind> {
         self.kinds.get(key).copied()
@@ -221,7 +226,7 @@ impl Kinds {
     }
     /// What is wrong in how the kinds are described. Every module tests that there is nothing.
     pub fn mistakes(&self) -> Vec<String> {
-        let mut found = vec![];
+        let mut found: Vec<_> = self.twice.iter().map(|key| format!("Two kinds are called {key}")).collect();
         for kind in self.all() {
             let mut seen = BTreeSet::new();
             // A wire names the dot it goes to, be it one on the left or that of a setting.
