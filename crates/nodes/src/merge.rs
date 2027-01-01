@@ -23,7 +23,7 @@ pub struct Merged {
 /// and nobody is asked. It is taken whole: the left of one and the top of the other is a place that nobody chose.
 fn is_place(place: &str) -> bool {
     let parts: Vec<_> = place.split('/').collect();
-    matches!(parts[..], ["canvases" | "nodes" | "comments" | "groups", _, "at" | "home" | "width"] | ["comments", _, "size"])
+    matches!(parts[..], ["canvases" | "nodes" | "comments" | "groups" | "documents", _, "at" | "home" | "width"] | ["comments", _, "size"])
 }
 
 /// Puts two versions of a board together, as they are in files. `base` is what both began with. Read the result with
@@ -41,7 +41,7 @@ pub fn merge(base: &Map<String, Value>, mine: &Map<String, Value>, theirs: &Map<
 }
 
 /// The lists of a board.
-const LISTS: [&str; 4] = ["canvases", "nodes", "comments", "groups"];
+const LISTS: [&str; 5] = ["canvases", "nodes", "comments", "groups", "documents"];
 
 /// Writes out the lists and the fields of nodes that are left out while they are empty. Without them, removing the last one
 /// of something looks like a change of all of it.

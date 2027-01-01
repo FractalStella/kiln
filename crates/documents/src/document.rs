@@ -151,12 +151,35 @@ pub fn open(path: &Path) -> Result<Opened> {
             (text, entries)
         }
     };
+    check_format(&text)?;
+    let kiln_version = version_of(&text);
+    let missing = lost.into_iter().map(|Lost { entry, pieces }| Missing { entry, pieces: pieces.len() }).collect();
+    Ok(Opened { document: Document { kind, kiln_version, entries }, missing })
+}
+
+/// Opens only the entries of a document that are text: what stands on its board, for example. Its pictures and sounds stay
+/// where they are, so this is quick also for a large one.
+pub fn open_texts(path: &Path) -> Result<Document> {
+    let bytes = fs::read(path)?;
+    let (form, kind) = identify(&bytes[..bytes.len().min(256)]).ok_or_else(|| damaged("this is not a file of Kiln"))?;
+    let text = if form == Form::Single { read_single(&bytes)?.0 } else { serde_json::from_slice(&bytes)? };
+    check_format(&text)?;
+    let mut texts = entries_of(&text)?.clone();
+    texts.retain(|_, entry| entry.get("json").is_some() || entry.get("text").is_some());
+    Ok(Document { kind, kiln_version: version_of(&text), entries: put_together(&texts, &Loose::default()).0 })
+}
+
+/// Fails for a document that a newer Kiln saved in another way.
+fn check_format(text: &Value) -> Result<()> {
     if text["format"].as_u64().is_none_or(|format| format > u64::from(FORMAT)) {
         return Err(damaged("a newer Kiln saved it, in a way that this one cannot read. Update Kiln first"));
     }
-    let kiln_version = text["version"].as_str().and_then(|version| version.parse().ok()).unwrap_or(Version::new(0, 0, 0));
-    let missing = lost.into_iter().map(|Lost { entry, pieces }| Missing { entry, pieces: pieces.len() }).collect();
-    Ok(Opened { document: Document { kind, kiln_version, entries }, missing })
+    Ok(())
+}
+
+/// The Kiln that saved a document.
+fn version_of(text: &Value) -> Version {
+    text["version"].as_str().and_then(|version| version.parse().ok()).unwrap_or(Version::new(0, 0, 0))
 }
 
 /// The JSON of a document. Its big data goes into `pieces`.

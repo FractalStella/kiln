@@ -152,7 +152,7 @@ impl Follow {
             match place.item {
                 Item::Canvas(_) => self.look_at_canvas(whole, place, &wires),
                 Item::Node(_) => self.look_at_node(whole, place, &wires, wake),
-                Item::Comment(_) => State::Ready,
+                Item::Comment(_) | Item::Document(_) => State::Ready,
             }
         };
         if is_late || (state == State::Working && !self.had_turn.contains(&place)) {

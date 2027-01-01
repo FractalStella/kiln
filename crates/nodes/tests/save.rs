@@ -39,7 +39,15 @@ fn full() -> Board {
     let note = Comment { text: "Later".into(), at: [5, 6], size: [7, 8], group: Some(group), other: map(json!({"bold": true})) };
     board.comments.insert(Id::random(), note);
     let shown = vec![Shown { node, setting: "size".into(), other: Map::new() }];
-    let inner = Group { name: "Hero".into(), colour: 3, home: Some([1, 2, 3, 4]), shown, group: Some(outer), other: map(json!({"x": 1})) };
+    let inner = Group {
+        name: "Hero".into(),
+        colour: 3,
+        home: Some([1, 2, 3, 4]),
+        shown,
+        group: Some(outer),
+        module: None,
+        other: map(json!({"x": 1})),
+    };
     board.groups = [(group, inner), (outer, Group { name: "All".into(), ..Group::default() })].into();
     board
 }
@@ -319,7 +327,7 @@ fn a_template_is_put_down_again_with_its_wires() {
     drop(project.whole().set(first, "size", json!(30)).unwrap());
     drop(project.whole().put_at(&[(first, [100, 50]), (second, [100, 150]), (stack, [300, 100])]));
     let items = [front.item, first.item, second.item, stack.item];
-    let (group, _) = project.whole().group(document, &items, &[], Group { name: "Glow".into(), ..Group::default() });
+    let (group, _) = project.whole().group(document, &items, &[], Group { name: "Glow".into(), ..Group::default() }).unwrap();
     let template = project.whole().template(document, group).unwrap();
     let folder = tempfile::tempdir().unwrap();
     templates::save(folder.path(), &template).unwrap();

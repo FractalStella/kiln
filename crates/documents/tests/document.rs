@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use image::ExtendedColorType;
-use kiln_documents::document::{Document, Form, Missing, identify, open, save, save_single};
+use kiln_documents::document::{Document, Form, Missing, identify, open, open_texts, save, save_single};
 use kiln_documents::entries::Entries;
 use kiln_pictures::save::png;
 use kiln_project::project::{FILE, Project};
@@ -233,4 +233,17 @@ fn what_a_save_replaces_is_kept() {
         save(&link, &drawing()).unwrap();
         assert_eq!(whole(&at.path().join("link.kpaint.bak")).entries.bytes("note.txt").unwrap(), b"Newer");
     }
+}
+
+#[test]
+fn the_texts_of_a_document_open_without_its_data() {
+    let (_at, project) = project();
+    let mut entries = Entries::default();
+    entries.add("board.json", br#"{"canvases":[]}"#.to_vec());
+    entries.add("sound.wav", (0..200_000_u32).map(|n| (n * 7 % 251) as u8).collect());
+    let file = project.folder.join("One.kdraw");
+    save(&file, &Document { kind: "draw".into(), kiln_version: "1.0.0".parse().unwrap(), entries }).unwrap();
+    fs::remove_dir_all(project.folder.join(kiln_documents::data::FOLDER)).unwrap();
+    let texts = open_texts(&file).unwrap();
+    assert_eq!((texts.kind.as_str(), texts.entries.0.keys().map(String::as_str).collect::<Vec<_>>()), ("draw", vec!["board.json"]));
 }

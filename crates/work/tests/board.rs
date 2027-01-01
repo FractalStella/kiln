@@ -257,7 +257,8 @@ fn grouped(closed: bool) -> (Desk<'static>, [Place; 3], Id) {
     let document = project.pictures;
     let items = [places[0].item, places[2].item];
     let (id, _) = project
-        .change(|whole| whole.group(document, &items, &[], kiln_nodes::board::Group { name: "Studies".into(), ..Default::default() }));
+        .change(|whole| whole.group(document, &items, &[], kiln_nodes::board::Group { name: "Studies".into(), ..Default::default() }))
+        .expect("both are of one document");
     if closed {
         project.view.closed.insert((document, id));
     }

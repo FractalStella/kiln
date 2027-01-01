@@ -4,7 +4,10 @@
 //!
 //! - [`BoardView`] is what the program keeps. [`BoardView::show`] draws everything and does what the user asks for, and gives
 //!   the changes, each one step of undo.
+//! - The boards of documents that stand on the board of a project are drawn where that board says (`stands`).
+//! - Its keys are ordinary actions, [`ACTIONS`] and [`ROOM`], which the program hears and gives to [`BoardView::run`].
 //! - Which groups are closed, and what is picked, is only on this computer, so it is kept here and not on a board.
+mod actions;
 mod add;
 mod canvases;
 mod cards;
@@ -17,13 +20,16 @@ mod map;
 mod menus;
 mod moving;
 mod pull;
+mod stands;
 mod view;
 mod wire;
 
+pub use actions::{ACTIONS, ROOM};
 pub use view::{BoardView, Done};
 
 use crate::canvas::View;
 use egui::{Color32, Rect, Response, Ui, Vec2};
+use kiln_look::Icon;
 use kiln_look::colours::GROUPS;
 use kiln_nodes::board::{Board, Contents, Place, Whole};
 use kiln_nodes::id::Id;
@@ -45,6 +51,29 @@ pub trait Face: Contents {
     }
     /// Draws that picture.
     fn show(&mut self, _ui: &mut Ui, _node: Place, _at: Rect) {}
+    /// Draws over the open group of a module, by its key, in `at`: what to do in an empty one, or that the module stopped.
+    fn over_module(&mut self, _ui: &mut Ui, _module: &str, _at: Rect) {}
+}
+
+/// Something that the program puts in the add menu: a module, or a new document of one.
+#[derive(Clone, Debug)]
+pub struct Offer {
+    /// What it stands under.
+    pub heading: &'static str,
+    pub name: String,
+    pub icon: Icon,
+    pub colour: Color32,
+    pub tip: String,
+}
+
+/// An offer that was picked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Offered {
+    /// Its place among the offers.
+    pub offer: usize,
+    /// Where it goes on the board of the project, and in which group there.
+    pub at: [i32; 2],
+    pub group: Option<Id>,
 }
 
 /// Where a canvas is drawn.

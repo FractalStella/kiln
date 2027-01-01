@@ -118,7 +118,7 @@ impl BoardView {
     fn add_reroute(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame, wire: &Wire, at: Pos2) {
         let document = wire.to.place.document;
         let half = REROUTE_SIDE * 0.5;
-        let on_board = frame.view.to_picture(at) - Vec2::splat(half);
+        let on_board = frame.view.to_picture(at) - Vec2::splat(half) - frame.laid.stands.corner(wire.to.place.document);
         let group = frame.laid.group_at(at, |group| group.document == document && !group.is_closed).map(|group| group.id);
         let node = Node { kind: REROUTE.into(), at: [on_board.x.round() as i32, on_board.y.round() as i32], group, ..Node::default() };
         let (place, mut change) = desk.whole().add_node(document, node);

@@ -1,5 +1,6 @@
 //! Dragging things over the board. They follow the hand on screen, and the boards change once, when they are let go.
 use super::laid::{LaidGroup, LaidNode};
+use super::stands::{Key as Group, Stands};
 use super::view::{BoardView, Frame};
 use super::{Desk, Thing, wire};
 use crate::canvas::View;
@@ -23,41 +24,49 @@ pub(super) struct Moving {
     pub by: Vec2,
     items: BTreeSet<Place>,
     /// The groups of which everything moves, by document and id, with those in them.
-    groups: BTreeSet<(Id, Id)>,
+    groups: BTreeSet<Group>,
+    /// The documents that move with everything in them, as items of the board they stand on.
+    whole: BTreeSet<Place>,
     /// The group that they go in when they are let go here.
-    pub into: Option<(Id, Id)>,
+    pub into: Option<Group>,
     /// The wire that the node goes in.
     pub wire: Option<Wire>,
 }
 
 impl Moving {
-    pub fn begin(ui: &Ui, desk: &Desk, view: &View, picked: &BTreeSet<Thing>, items: BTreeSet<Place>) -> Option<Moving> {
+    pub fn begin(ui: &Ui, desk: &Desk, view: &View, picked: &BTreeSet<Thing>, mut items: BTreeSet<Place>) -> Option<Moving> {
         let from = view.to_picture(ui.input(|i| i.pointer.press_origin())?);
+        let stands = Stands::new(desk.boards);
+        let whole: BTreeSet<Place> = stands.whole(desk.boards, &items).into_iter().collect();
+        items.extend(&whole);
         let mut groups = BTreeSet::new();
         for (document, board) in desk.boards.iter() {
+            let is_whole = stands.place(*document).is_some_and(|place| whole.contains(&place));
             for id in board.groups.keys() {
-                let inside = board.all_in(*id);
-                let is_picked = board.round(*id).into_iter().any(|round| picked.contains(&Thing::Group(*document, round)));
-                // The only thing in a group can still be dragged out of it.
-                let has_all = inside.len() > 1 && inside.iter().all(|item| items.contains(&Place { document: *document, item: *item }));
-                if is_picked || has_all {
+                let round = stands.round(desk.boards, *document, Some(*id));
+                let is_picked = round.iter().any(|(document, id)| picked.contains(&Thing::Group(*document, *id)));
+                // The only thing in a group can still be dragged out of it, and a module keeps its group.
+                let inside = || stands.all_in(desk.boards, (*document, *id));
+                let has_all =
+                    board.groups[id].module.is_none() && board.all_in(*id).len() > 1 && inside().iter().all(|place| items.contains(place));
+                if is_picked || is_whole || has_all {
                     groups.insert((*document, *id));
                 }
             }
         }
-        Some(Moving { from, by: Vec2::ZERO, items, groups, into: None, wire: None })
+        Some(Moving { from, by: Vec2::ZERO, items, groups, whole, into: None, wire: None })
     }
     pub fn items(&self) -> impl Iterator<Item = Place> {
         self.items.iter().copied()
     }
-    pub fn groups(&self) -> impl Iterator<Item = (Id, Id)> {
+    pub fn groups(&self) -> impl Iterator<Item = Group> {
         self.groups.iter().copied()
     }
     pub fn carries(&self, place: Place) -> bool {
         self.items.contains(&place)
     }
-    pub fn carries_group(&self, document: Id, id: Id) -> bool {
-        self.groups.contains(&(document, id))
+    pub fn carries_group(&self, group: Group) -> bool {
+        self.groups.contains(&group)
     }
     /// Goes along with the pointer, by whole units.
     pub fn follow(&mut self, ui: &Ui, view: &View) {
@@ -65,8 +74,10 @@ impl Moving {
             self.by = (view.to_picture(at) - self.from).round();
         }
     }
-    fn documents(&self) -> BTreeSet<Id> {
-        self.items.iter().map(|place| place.document).chain(self.groups.iter().map(|(document, _)| *document)).collect()
+    /// The boards on which something moves. What is in a document that moves as a whole stays where it is in there.
+    fn boards(&self) -> BTreeSet<Id> {
+        let all = self.items.iter().map(|place| place.document).chain(self.groups.iter().map(|(document, _)| *document));
+        all.filter(|id| !self.whole.iter().any(|place| place.item.id() == *id)).collect()
     }
 }
 
@@ -74,11 +85,21 @@ impl BoardView {
     /// Finds out where the dragged things would land, so that it can be shown.
     pub(super) fn aim_moving(&mut self, desk: &mut Desk, frame: &Frame) {
         let Some(moving) = &mut self.moving else { return };
-        let documents = moving.documents();
-        let can_take = |group: &LaidGroup| !group.is_moving && documents.contains(&group.document);
+        let boards = moving.boards();
+        // A document stays with its module.
+        let module = |place: &Place| {
+            let board = desk.boards.get(&place.document)?;
+            board.module_round(board.group_of(place.item))
+        };
+        let modules: BTreeSet<Id> = moving.whole.iter().filter_map(module).collect();
+        let can_take = |group: &LaidGroup| {
+            let own = desk.boards.get(&group.document).and_then(|board| board.module_round(Some(group.id)));
+            !group.is_moving && boards.contains(&group.document) && modules.iter().all(|module| own == Some(*module))
+        };
         moving.into = frame.pointer.and_then(|at| frame.laid.group_at(at, can_take)).map(LaidGroup::key);
         moving.wire = None;
-        let (Some(place), 1) = (moving.items.first().copied(), moving.items.len()) else { return };
+        let mut items = moving.items.iter().filter(|place| !matches!(place.item, Item::Document(_)));
+        let (Some(place), None) = (items.next().copied(), items.next()) else { return };
         let Some(node) = frame.laid.nodes.iter().find(|node| node.place == place) else { return };
         if !frame.laid.wires.iter().any(|wire| wire.from.place == place || wire.to.place == place) {
             let wire = frame.laid.wires.iter().find(|wire| lies_on(frame, node, wire) && can_go_in(desk, node, wire)).cloned();
@@ -101,12 +122,12 @@ impl BoardView {
         }
         let Some(moving) = self.moving.take().filter(|moving| moving.by != Vec2::ZERO) else { return };
         let mut change = Change::default();
-        for document in moving.documents() {
+        for document in moving.boards() {
             change.and(put_down(desk, frame, &moving, document));
         }
         let mut name = format!("Move {}", self.picked_words());
         if let Some(wire) = &moving.wire
-            && let Some(node) = moving.items().next()
+            && let Some(node) = moving.items().find(|place| matches!(place.item, Item::Node(_)))
         {
             match desk.whole().insert(node, wire) {
                 Ok(joined) => {
@@ -129,7 +150,7 @@ fn put_down(desk: &mut Desk, frame: &Frame, moving: &Moving, document: Id) -> Ch
     let union = |items: &mut dyn Iterator<Item = Place>| items.filter_map(|place| laid.places.get(&place).copied()).reduce(Rect::union);
     if let Some((_, id)) = into.filter(|key| laid.groups.iter().any(|group| group.key() == *key && group.is_closed)) {
         // Its box says nothing about where things are in it, so they go below the rest.
-        let rest = union(&mut board.all_in(id).into_iter().map(|item| Place { document, item }));
+        let rest = union(&mut laid.stands.all_in(desk.boards, (document, id)).into_iter());
         if let (Some(rest), Some(all)) = (rest, union(&mut own.iter().copied())) {
             by = (pos2(rest.left(), rest.bottom() + BESIDE) - all.min).round();
         }
@@ -139,6 +160,7 @@ fn put_down(desk: &mut Desk, frame: &Frame, moving: &Moving, document: Id) -> Ch
         Item::Canvas(id) => board.canvases.get(&id).map(|canvas| canvas.at),
         Item::Node(id) => board.nodes.get(&id).map(|node| node.at),
         Item::Comment(id) => board.comments.get(&id).map(|comment| comment.at),
+        Item::Document(id) => board.documents.get(&id).map(|standing| standing.at),
     };
     let places: Vec<(Place, [i32; 2])> = own.iter().filter_map(|place| Some((*place, shift(at(place)?)))).collect();
 
@@ -152,7 +174,7 @@ fn put_down(desk: &mut Desk, frame: &Frame, moving: &Moving, document: Id) -> Ch
             .into_iter()
             .find(|id| frame_of(*id).is_none_or(|frame| now.is_some_and(|now| now.intersects(frame)))),
     };
-    let is_carried = |group: Option<Id>| group.is_some_and(|id| moving.carries_group(document, id));
+    let is_carried = |group: Option<Id>| group.is_some_and(|id| moving.carries_group((document, id)));
     let mut goes: BTreeMap<Option<Id>, (Vec<Item>, Vec<Id>)> = BTreeMap::new();
     for place in &own {
         let from = board.group_of(place.item);

@@ -125,7 +125,10 @@ impl BoardView {
                 Rect::from_min_size(group.at.min + vec2(CONTROL + gap::S, (TITLE - CONTROL) * 0.5), vec2(NAME_WIDTH, CONTROL))
             }),
             Typed::Comment(place) => laid.shown.get(&place).map(|at| Rect::from_min_size(at.min, at.size().max(FIELD))),
-            Typed::New(_, [x, y], _) => Some(Rect::from_min_size(frame.view.to_screen(pos2(x as f32, y as f32)), FIELD)),
+            Typed::New(document, [x, y], _) => {
+                let at = pos2(x as f32, y as f32) + laid.stands.corner(document);
+                Some(Rect::from_min_size(frame.view.to_screen(at), FIELD))
+            }
         };
         let Some(place) = place else { return };
         // Asked before the field is drawn: Esc also takes the keyboard from it.

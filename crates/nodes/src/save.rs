@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use crate::board::{Board, Canvas, Comment, Group, Item, Node, Place};
+use crate::board::{Board, Canvas, Comment, Group, Item, Node, Place, Standing};
 use crate::fields::{Field, Holds, Start, Wrong, check, thin};
 use crate::id::Id;
 use crate::kind::Kinds;
@@ -52,10 +52,14 @@ pub const GROUP_FIELDS: &[Field] = &[
     ID,
     NAME,
     Field { key: "colour", holds: Holds::Whole(0, u8::MAX as i64), start: Start::Whole(0) },
+    Field { key: "module", holds: Holds::Words, start: Start::None },
     Field { key: "home", holds: Holds::Row(4, &PLACE), start: Start::None },
     Field { key: "shown", holds: Holds::List(&Holds::Item(SHOWN_FIELDS)), start: Start::Empty },
     GROUP,
 ];
+
+/// The documents that stand on the board of a project.
+pub const DOCUMENT_FIELDS: &[Field] = &[ID, AT, GROUP];
 
 /// A setting that a closed group shows.
 const SHOWN_FIELDS: &[Field] =
@@ -86,11 +90,13 @@ pub fn write(board: &Board) -> Map<String, Value> {
     let nodes = board.nodes.iter().map(|(id, node)| item(*id, node, NODE_FIELDS, Some(write_takes(&node.takes, board.id))));
     let comments = board.comments.iter().map(|(id, comment)| item(*id, comment, COMMENT_FIELDS, None));
     let groups = board.groups.iter().map(|(id, group)| item(*id, group, GROUP_FIELDS, None));
+    let documents = board.documents.iter().map(|(id, standing)| item(*id, standing, DOCUMENT_FIELDS, None));
     let lists = [
         ("canvases", canvases.collect()),
         ("nodes", nodes.collect()),
         ("comments", comments.collect()),
         ("groups", groups.collect::<Value>()),
+        ("documents", documents.collect()),
     ];
     lists.into_iter().filter(|(_, list)| *list != json!([])).map(|(key, list)| (key.into(), list)).collect()
 }
@@ -130,8 +136,8 @@ pub fn write_from(from: &From, own: Id) -> Map<String, Value> {
     let Place { document, item } = from.place;
     let (key, id) = match item {
         Item::Canvas(id) => ("canvas", id),
-        // Nothing goes out of a comment.
-        Item::Node(id) | Item::Comment(id) => ("node", id),
+        // Nothing goes out of a comment, or out of a document as a whole.
+        Item::Node(id) | Item::Comment(id) | Item::Document(id) => ("node", id),
     };
     let text = |id: Id| Value::from(id.to_string());
     let fields = [
@@ -171,12 +177,15 @@ pub fn read(id: Id, kinds: Arc<Kinds>, file: &Map<String, Value>) -> Read {
     let nodes = items("nodes", NODE_FIELDS, &mut read.wrongs);
     let comments = items("comments", COMMENT_FIELDS, &mut read.wrongs);
     let groups = items("groups", GROUP_FIELDS, &mut read.wrongs);
+    let documents = items("documents", DOCUMENT_FIELDS, &mut read.wrongs);
     read.board.canvases =
         canvases.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Canvas>(item, &name, &mut read.wrongs)?))).collect();
     read.board.comments =
         comments.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Comment>(item, &name, &mut read.wrongs)?))).collect();
     read.board.groups =
         groups.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Group>(item, &name, &mut read.wrongs)?))).collect();
+    read.board.documents =
+        documents.into_iter().filter_map(|(id, name, item)| Some((id, typed::<Standing>(item, &name, &mut read.wrongs)?))).collect();
     for (node, name, mut item) in nodes {
         let takes = item.shift_remove("takes");
         let Some(mut made) = typed::<Node>(item, &name, &mut read.wrongs) else { continue };
@@ -195,6 +204,7 @@ pub fn read(id: Id, kinds: Arc<Kinds>, file: &Map<String, Value>) -> Read {
         }
         read.board.nodes.insert(node, made);
     }
+    mend_modules(&mut read.board, &mut read.mended);
     mend_groups(&mut read.board, &mut read.mended);
     mend_sources(&mut read.board, &mut read.mended);
     read
@@ -203,7 +213,10 @@ pub fn read(id: Id, kinds: Arc<Kinds>, file: &Map<String, Value>) -> Read {
 /// Whether a file that is about to be saved gives back the same board. When not, the old file has to stay.
 pub fn reads_back(board: &Board, file: &Map<String, Value>) -> bool {
     let read = read(board.id, board.kinds.clone(), file);
-    let all = |board: &Board| (board.canvases.clone(), board.nodes.clone(), board.comments.clone(), board.groups.clone());
+    let all = |board: &Board| {
+        let (canvases, nodes, comments) = (board.canvases.clone(), board.nodes.clone(), board.comments.clone());
+        (canvases, nodes, comments, board.groups.clone(), board.documents.clone())
+    };
     read.wrongs.is_empty() && read.mended.is_empty() && all(&read.board) == all(board)
 }
 
@@ -291,6 +304,31 @@ fn read_took(value: &Value, is_many: Option<bool>, own: Id, whys: &mut Vec<Strin
     }
 }
 
+/// Leaves each module one group: two people can each have added it. What is in the second one goes in the first.
+fn mend_modules(board: &mut Board, mended: &mut Vec<Wrong>) {
+    let mut first: BTreeMap<String, Id> = BTreeMap::new();
+    let mut goes: BTreeMap<Id, Id> = BTreeMap::new();
+    for (id, group) in &mut board.groups {
+        let Some(module) = &group.module else { continue };
+        if group.group.take().is_some() {
+            mended.push(Wrong { at: group.name.clone(), says: "the group of a module was inside another one".into() });
+        }
+        if let Some(first) = first.get(module) {
+            goes.insert(*id, *first);
+            mended.push(Wrong { at: group.name.clone(), says: "the module was there twice. Both are one now".into() });
+        } else {
+            first.insert(module.clone(), *id);
+        }
+    }
+    let go = |group: &mut Option<Id>| *group = group.map(|id| goes.get(&id).copied().unwrap_or(id));
+    board.groups.retain(|id, _| !goes.contains_key(id));
+    board.groups.values_mut().for_each(|group| go(&mut group.group));
+    board.canvases.values_mut().for_each(|canvas| go(&mut canvas.group));
+    board.nodes.values_mut().for_each(|node| go(&mut node.group));
+    board.comments.values_mut().for_each(|comment| go(&mut comment.group));
+    board.documents.values_mut().for_each(|standing| go(&mut standing.group));
+}
+
 /// Takes things out of groups that are gone, and groups out of a circle.
 fn mend_groups(board: &mut Board, mended: &mut Vec<Wrong>) {
     let there: BTreeSet<Id> = board.groups.keys().copied().collect();
@@ -303,6 +341,7 @@ fn mend_groups(board: &mut Board, mended: &mut Vec<Wrong>) {
     board.nodes.values_mut().for_each(|node| keep(&mut node.group, &node.kind));
     board.comments.values_mut().for_each(|comment| keep(&mut comment.group, &comment.text));
     board.groups.values_mut().for_each(|group| keep(&mut group.group, &group.name));
+    board.documents.values_mut().for_each(|standing| keep(&mut standing.group, "documents"));
     // From the last id down, so that everyone who has this file mends it the same way.
     for id in there.iter().rev() {
         // Out of a circle there is no way: what `round` ends with is then in this group again.

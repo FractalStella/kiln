@@ -74,6 +74,10 @@ pub enum Refused {
         names: Vec<String>,
     },
     GroupInItself,
+    /// The group of a module stands in no other group.
+    ModuleGroup,
+    /// What belongs to one module would go in the group of another.
+    OtherModule,
 }
 
 impl fmt::Display for Refused {
@@ -87,6 +91,8 @@ impl fmt::Display for Refused {
             Refused::Canvas(why) => write!(f, "{why}"),
             Refused::InUse { names, .. } => write!(f, "Used by {}: cut the wire there first", names.join(", ")),
             Refused::GroupInItself => write!(f, "A group can't be inside itself"),
+            Refused::ModuleGroup => write!(f, "The group of a module can't be inside another group"),
+            Refused::OtherModule => write!(f, "This belongs to another module, and stays in the group of that module"),
         }
     }
 }
@@ -156,7 +162,7 @@ impl Whole<'_> {
                 let wires = takes.flat_map(|(key, took)| took.wires().map(move |(of, from)| (Dot { key: key.clone(), of }, from.clone())));
                 wires.map(|(dot, from)| wire(dot, from)).collect()
             }
-            Item::Comment(_) => vec![],
+            Item::Comment(_) | Item::Document(_) => vec![],
         }
     }
 

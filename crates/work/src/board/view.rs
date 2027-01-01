@@ -4,7 +4,8 @@ use super::comments::Typing;
 use super::laid::{Laid, Owner, Setup};
 use super::moving::Moving;
 use super::pull::Pull;
-use super::{Desk, Face, Thing};
+use super::stands::Stands;
+use super::{ACTIONS, Desk, Face, Offer, Offered, Thing, actions};
 use crate::Canvas;
 use crate::canvas::{SelectBox, View, grid};
 use crate::hand::rests;
@@ -35,8 +36,6 @@ const EDGE_SPEED: f32 = 900.0;
 const DIM: u8 = 150;
 /// How long a reason stays, in seconds.
 const TOLD: f64 = 8.0;
-/// The key that leaves full screen and focus.
-pub(super) const BACK: &str = "Shift+Esc";
 /// How wide a reason gets before it goes on in the next line.
 const TOLD_WIDTH: f32 = 320.0;
 
@@ -48,6 +47,10 @@ pub struct Done {
     pub steps: Vec<(String, Change)>,
     /// A template to keep. It becomes a file, so the module writes it.
     pub template: Option<Template>,
+    /// An offer of the program that was picked in the add menu.
+    pub offered: Option<Offered>,
+    /// The key of the module whose group was pressed, or something in it.
+    pub module: Option<String>,
 }
 
 /// A change that goes on, such as a slider that is being dragged. It is made anew in every frame, so it stays one step.
@@ -81,6 +84,10 @@ pub struct BoardView {
     pub closed: BTreeSet<(Id, Id)>,
     /// The templates that the add menu offers, with their files.
     pub templates: Vec<(PathBuf, Template)>,
+    /// The document on whose board the others stand: the project. None when they only stand side by side.
+    pub project: Option<Id>,
+    /// What the program puts in the add menu.
+    pub offers: Vec<Offer>,
     /// The canvas that the user is in.
     pub(super) open: Option<Place>,
     /// The last thing that was pressed was that canvas, and not the board.
@@ -95,6 +102,10 @@ pub struct BoardView {
     pub(super) adding: Option<Adding>,
     /// The module asked for the menu.
     pub(super) asks_add: bool,
+    /// What `run` was asked, for the next frame.
+    pub(super) asked: Vec<&'static str>,
+    /// Whether the keys were for the board in the last frame, and not for what is drawn in a canvas.
+    pub(super) takes_keys: bool,
     pub(super) typing: Option<Typing>,
     doing: Option<Doing>,
     told: Option<Told>,
@@ -109,12 +120,17 @@ pub struct BoardView {
     in_sight: Vec<Place>,
     /// Shows this part of the board in the next frame.
     wanted: Option<Want>,
+    /// The work area in the last frame, and the window it was in.
+    rect: Option<(Rect, Rect)>,
 }
 
 /// What to bring in sight.
 enum Want {
     Picked,
+    /// Moves only when it is not in sight.
     Place(Place),
+    /// Fills the work area with it.
+    Thing(Thing),
 }
 
 /// What all parts of a frame need to know.
@@ -147,6 +163,8 @@ impl BoardView {
             picked: BTreeSet::new(),
             closed: BTreeSet::new(),
             templates: vec![],
+            project: None,
+            offers: vec![],
             open: None,
             in_hand: false,
             full: None,
@@ -157,6 +175,8 @@ impl BoardView {
             on_wire: None,
             adding: None,
             asks_add: false,
+            asked: vec![],
+            takes_keys: false,
             typing: None,
             doing: None,
             told: None,
@@ -167,6 +187,7 @@ impl BoardView {
             shown: BTreeMap::new(),
             in_sight: vec![],
             wanted: None,
+            rect: None,
         }
     }
 
@@ -223,6 +244,23 @@ impl BoardView {
     pub fn reveal(&mut self, place: Place) {
         self.show_full_screen(None);
         self.wanted = Some(Want::Place(place));
+    }
+    /// Fills the work area with something, and opens the closed groups that it is in.
+    pub fn go_to(&mut self, thing: Thing) {
+        self.show_full_screen(None);
+        self.wanted = Some(Want::Thing(thing));
+    }
+    /// Which place of the board is in the middle, and how far it is zoomed: to come back to. None before the first frame.
+    pub fn place(&self) -> Option<(Pos2, f32)> {
+        self.rect.map(|(rect, _)| self.canvas.view_in(rect)).map(|view| (view.middle, view.zoom))
+    }
+    /// Goes back to a place.
+    pub fn go_back_to(&mut self, (middle, zoom): (Pos2, f32)) {
+        self.canvas.put(middle, zoom);
+    }
+    /// Keeps what the program offers and was picked.
+    pub(super) fn offered(&mut self, offered: Offered) {
+        self.done.offered = Some(offered);
     }
     /// Where something was on screen in the last frame. What is in a closed group is where the group is.
     pub fn place_of(&self, place: Place) -> Option<Rect> {
@@ -327,7 +365,6 @@ impl BoardView {
         let id = ui.scope_id().with(("board", name));
         let area = rect.intersect(ui.clip_rect());
         self.forget_gone(&desk);
-        self.hear_back(ui);
 
         let on_top = ui.input(|i| i.pointer.latest_pos()).filter(|p| area.contains(*p));
         let is_own = |layer: LayerId| layer == ui.layer_id() || self.layers.contains(&layer);
@@ -349,19 +386,6 @@ impl BoardView {
             ui.ctx().request_repaint();
         }
         std::mem::take(&mut self.done)
-    }
-
-    /// The key that leaves full screen or focus. It is heard wherever the pointer is, as the button can be far away.
-    fn hear_back(&mut self, ui: &Ui) {
-        let is_in = self.full.is_some() || self.focus.is_some();
-        if !is_in || keyboard::is_taken(ui.ctx()) || !ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Escape)) {
-            return;
-        }
-        if self.full.is_some() {
-            self.show_full_screen(None);
-        } else {
-            self.focus_on(None);
-        }
     }
 
     /// Lets go of what is no longer on a board: another person or an undo can take it away.
@@ -393,7 +417,18 @@ impl BoardView {
         pointer: Option<Pos2>,
         states: &BTreeMap<Place, State>,
     ) {
+        // A panel that opens beside the board takes room, and what is on the board stays where it is on the screen.
+        let window = ui.ctx().content_rect();
+        if let Some((old, _)) = self.rect.replace((rect, window)).filter(|(old, before)| *old != rect && *before == window) {
+            self.canvas.slide((rect.center() - old.center()) / self.canvas.zoom());
+        }
         let wanted = self.wanted.take();
+        let inside = match &wanted {
+            Some(Want::Place(place) | Want::Thing(Thing::Item(place))) => Stands::new(desk.boards).round_item(desk.boards, *place),
+            Some(Want::Thing(Thing::Group(document, id))) => Stands::new(desk.boards).round(desk.boards, *document, Some(*id)),
+            _ => vec![],
+        };
+        inside.iter().for_each(|group| _ = self.closed.remove(group));
         if self.bounds.is_none() || wanted.is_some() {
             // The first frame has to know where everything is before it can show it.
             let view = View { rect, middle: Pos2::ZERO, zoom: 1.0 };
@@ -412,6 +447,16 @@ impl BoardView {
                 Some(Want::Place(place)) => {
                     if let Some(at) = laid.shown.get(&place) {
                         self.canvas.reveal(on_board(*at));
+                    }
+                }
+                Some(Want::Thing(Thing::Item(place))) => {
+                    if let Some(at) = laid.shown.get(&place) {
+                        self.canvas.show_part(on_board(*at));
+                    }
+                }
+                Some(Want::Thing(Thing::Group(document, id))) => {
+                    if let Some(group) = laid.groups.iter().find(|group| group.key() == (document, id)) {
+                        self.canvas.show_part(on_board(group.at));
                     }
                 }
                 None => {}
@@ -455,6 +500,7 @@ impl BoardView {
         self.show_comments(ui, desk, frame);
         self.show_boxes(ui, desk, frame);
         self.show_cards(ui, desk, frame);
+        self.show_modules(ui, desk, frame);
         self.show_above(ui, desk, frame, place);
         if frame.laid.shown.is_empty() && frame.laid.groups.is_empty() && self.adding.is_none() && self.typing.is_none() {
             let card = message::Card::empty("Nothing here yet", "Everything you add stands here, and wires join it");
@@ -465,8 +511,9 @@ impl BoardView {
         self.empty_board(ui, frame, &back);
         self.move_things(ui, desk, frame);
         self.pull_wire(ui, desk, frame);
-        self.keys(ui, desk, frame);
+        self.do_asked(ui, desk, frame);
         self.show_adding(ui, desk, frame);
+        self.press_module(ui, desk, frame);
         self.shown = frame.laid.shown.iter().map(|(place, at)| (*place, *at)).collect();
     }
 
@@ -615,54 +662,63 @@ impl BoardView {
         }
     }
 
-    /// The keys of the board. In a canvas they belong to its module.
-    fn keys(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame) {
+    /// Notes the module in whose group something was pressed.
+    fn press_module(&mut self, ui: &Ui, desk: &Desk, frame: &Frame) {
+        let pressed = ui.input(|i| i.pointer.primary_pressed());
+        let Some(at) = frame.pointer.filter(|_| pressed) else { return };
+        let module = |document: Id, id: Id| desk.boards.get(&document)?.groups.get(&id)?.module.clone();
+        let mut groups = frame.laid.groups.iter().filter(|group| group.at.contains(at));
+        self.done.module = groups.find_map(|group| module(group.document, group.id));
+    }
+
+    /// Does what `run` was asked, and finds out whose keys the next ones are.
+    fn do_asked(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame) {
         let in_canvas = |p: Pos2| frame.laid.canvases.iter().any(|item| Some(item.place) == self.open && item.at.contains(p));
-        let hears = frame.pointer.is_some_and(|p| !self.picked.is_empty() || !in_canvas(p));
-        let is_busy = self.typing.is_some() || self.pull.is_some() || self.moving.is_some();
-        if !hears || frame.focus.is_some() || is_busy || keyboard::is_taken(ui.ctx()) {
+        let is_over = frame.pointer.is_some_and(|p| !self.picked.is_empty() || !in_canvas(p));
+        let is_busy = self.typing.is_some() || self.pull.is_some() || self.moving.is_some() || frame.focus.is_some();
+        self.takes_keys = is_over && !is_busy;
+        let asked = std::mem::take(&mut self.asked);
+        if is_busy {
             return;
         }
-        let pressed = |modifiers: Modifiers, key: Key| ui.input_mut(|i| i.consume_key(modifiers, key));
-        // The ones with Shift first: without it, egui does not mind Shift.
-        if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::G) {
-            self.ungroup_picked(desk);
+        for action in asked {
+            match action {
+                "add" => self.adding = Some(Adding::at(frame.pointer.unwrap_or(frame.area.center()), &frame.view)),
+                "group" => self.group_picked(ui, desk),
+                "ungroup" => self.ungroup_picked(desk),
+                "close_group" => {
+                    for thing in &self.picked {
+                        if let Thing::Group(document, id) = *thing
+                            && !self.closed.remove(&(document, id))
+                        {
+                            self.closed.insert((document, id));
+                        }
+                    }
+                }
+                "show_picked" => self.show_picked(),
+                "select_all" => {
+                    self.in_hand = false;
+                    let items = desk.boards.values().flat_map(|board| board.items().map(|item| Place { document: board.id, item }));
+                    self.picked = items.filter(|place| !matches!(place.item, Item::Document(_))).map(Thing::Item).collect();
+                }
+                "duplicate" => self.duplicate_picked(desk),
+                "rename" => self.rename_picked(desk),
+                "delete" => self.delete_picked(ui, desk),
+                _ => debug_assert!(false, "{} has no action {action}", ACTIONS.title),
+            }
         }
-        if pressed(Modifiers::COMMAND, Key::G) {
-            self.group_picked(ui, desk);
-        }
-        if pressed(Modifiers::COMMAND, Key::A) {
-            self.in_hand = false;
-            self.picked =
-                desk.boards.values().flat_map(|board| board.items().map(|item| Thing::Item(Place { document: board.id, item }))).collect();
-        }
-        if pressed(Modifiers::COMMAND, Key::D) {
-            self.duplicate_picked(desk);
-        }
-        if pressed(Modifiers::NONE, Key::F2) {
-            self.rename_picked(desk);
-        }
-        if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
-            self.delete_picked(ui, desk);
-        }
-        if pressed(Modifiers::SHIFT, Key::A)
-            && let Some(at) = frame.pointer
-        {
-            self.adding = Some(Adding::at(at, &frame.view));
-        }
-        if !self.picked.is_empty() && pressed(Modifiers::NONE, Key::Escape) {
+        let clears = self.takes_keys && !self.picked.is_empty() && !keyboard::is_taken(ui.ctx());
+        if clears && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.picked.clear();
         }
     }
 
     /// The items that a drag, a menu or a key is about: what is picked, with all that is in the picked groups.
     pub(super) fn picked_items(&self, desk: &Desk) -> BTreeSet<Place> {
+        let stands = Stands::new(desk.boards);
         let of = |thing: &Thing| match *thing {
             Thing::Item(place) => vec![place],
-            Thing::Group(document, id) => {
-                let items = desk.boards.get(&document).map_or(vec![], |board| board.all_in(id));
-                items.into_iter().map(|item| Place { document, item }).collect()
-            }
+            Thing::Group(document, id) => stands.all_in(desk.boards, (document, id)),
         };
         self.picked.iter().flat_map(of).collect()
     }
@@ -675,6 +731,7 @@ impl BoardView {
                 Item::Canvas(_) => "canvas",
                 Item::Node(_) => "node",
                 Item::Comment(_) => "comment",
+                Item::Document(_) => "document",
             },
             None => "things",
         };
@@ -691,7 +748,7 @@ impl BoardView {
         // A group with a place of its own stays when it is empty, but this one is to go.
         for thing in &self.picked {
             if let Thing::Group(document, id) = *thing {
-                change.and(desk.whole().ungroup(document, &[id]));
+                change.and(desk.whole().remove_group(document, id));
             }
         }
         let name = format!("Delete {}", self.picked_words());
@@ -730,7 +787,7 @@ impl BoardView {
     pub(super) fn canvas_buttons(&mut self, ui: &mut Ui, place: Place) {
         let is_full = self.full_screen() == Some(place);
         let (icon, name) = if is_full { (Icon::LeaveFullScreen, "Back to the board") } else { (Icon::FullScreen, "Full screen") };
-        if Button::icon(icon, name).small().keys(if is_full { BACK } else { "" }).show(ui).clicked() {
+        if Button::icon(icon, name).small().keys(actions::keys(ui.ctx(), if is_full { "back" } else { "full_screen" })).show(ui).clicked() {
             self.show_full_screen((!is_full).then_some(place));
         }
         if is_full {
@@ -738,7 +795,14 @@ impl BoardView {
         }
         let on = self.focus == Some(place);
         let tip = if on { "Unlocks everything else" } else { "Locks everything but this canvas, until you press this again" };
-        if Button::icon(Icon::Focus, "Focus").small().chosen(on).keys(if on { BACK } else { "" }).tip(tip).show(ui).clicked() {
+        if Button::icon(Icon::Focus, "Focus")
+            .small()
+            .chosen(on)
+            .keys(actions::keys(ui.ctx(), if on { "back" } else { "focus" }))
+            .tip(tip)
+            .show(ui)
+            .clicked()
+        {
             self.focus_on((!on).then_some(place));
         }
     }

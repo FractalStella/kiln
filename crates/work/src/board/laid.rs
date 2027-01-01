@@ -1,6 +1,7 @@
 //! Where everything on the boards is on screen in this frame. It is worked out once, before anything is drawn or asks for the
 //! pointer, so that all parts of a frame agree.
 use super::moving::Moving;
+use super::stands::{Key, Stands};
 use super::{Desk, Thing, WIDTH};
 use crate::canvas::View;
 use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
@@ -113,7 +114,7 @@ pub(super) struct LaidGroup {
     /// Points on screen for one unit of the box.
     pub scale: f32,
     pub is_closed: bool,
-    /// How many groups are round it.
+    /// How many groups are round it, with itself.
     pub depth: usize,
     /// What a closed one holds: the canvases first.
     pub holds: Vec<Place>,
@@ -169,6 +170,8 @@ pub(super) struct Laid {
     pub places: HashMap<Place, Rect>,
     /// The dots by what they are drawn on.
     of: HashMap<Owner, Vec<usize>>,
+    /// Where the documents stand.
+    pub stands: Stands,
 }
 
 /// What a dot is drawn on.
@@ -202,10 +205,12 @@ impl Laid {
         let mut laid = Laid { wires: desk.whole().wires(), ..Laid::default() };
         laid.by_end = laid.wires.iter().enumerate().map(|(n, wire)| ((wire.to.place, wire.to.dot.clone()), n)).collect();
         let taken: BTreeSet<(Place, Dot)> = laid.wires.iter().map(|wire| (wire.from.place, wire.from.dot.clone())).collect();
-        let documents: Vec<Id> = desk.boards.keys().copied().collect();
-        for document in documents {
-            laid.add_board(desk, document, setup, &taken);
+        laid.stands = Stands::new(desk.boards);
+        let mut cards: BTreeMap<Place, Card> = BTreeMap::new();
+        for document in desk.boards.keys() {
+            laid.place_items(desk, *document, setup, &mut cards);
         }
+        laid.add_all(desk, setup, &taken, cards);
         laid.by_dot = laid.dots.iter().enumerate().map(|(n, dot)| ((dot.place, dot.dot.clone(), dot.out), n)).collect();
         for (n, dot) in laid.dots.iter().enumerate() {
             laid.of.entry(dot.on.map_or(Owner::Item(dot.place), Owner::Box)).or_default().push(n);
@@ -235,104 +240,127 @@ impl Laid {
         self.groups.iter().rev().find(|group| group.at.contains(at) && counts(group))
     }
 
-    fn add_board(&mut self, desk: &Desk, document: Id, setup: &Setup, taken: &BTreeSet<(Place, Dot)>) {
+    /// Finds out where everything of one document is on the big canvas, without what is being dragged.
+    fn place_items(&mut self, desk: &Desk, document: Id, setup: &Setup, cards: &mut BTreeMap<Place, Card>) {
         let board = &desk.boards[&document];
-        // Where things are on the board itself, without what is being dragged.
-        let mut on_board: BTreeMap<Item, Rect> = BTreeMap::new();
-        let mut cards: BTreeMap<Id, Card> = BTreeMap::new();
-        let at = |at: [i32; 2]| pos2(at[0] as f32, at[1] as f32);
+        let corner = self.stands.corner(document);
+        let mut add = |item: Item, at: [i32; 2], size: Vec2| {
+            let at = pos2(at[0] as f32, at[1] as f32) + corner;
+            self.places.insert(Place { document, item }, Rect::from_min_size(at, size));
+        };
         for (id, canvas) in &board.canvases {
-            let size = desk.face.size(Place::canvas(document, *id)).max(Vec2::splat(1.0));
-            on_board.insert(Item::Canvas(*id), Rect::from_min_size(at(canvas.at), size));
+            add(Item::Canvas(*id), canvas.at, desk.face.size(Place::canvas(document, *id)).max(Vec2::splat(1.0)));
         }
         for (id, node) in &board.nodes {
             let place = Place::node(document, *id);
             let card = card(desk, place, node, setup.states.get(&place));
-            let scale = scale_of(node);
             let size = if node.kind == REROUTE { Vec2::splat(REROUTE_SIDE) } else { vec2(WIDTH, card.height()) };
-            on_board.insert(Item::Node(*id), Rect::from_min_size(at(node.at), size * scale));
-            cards.insert(*id, card);
+            add(Item::Node(*id), node.at, size * scale_of(node));
+            cards.insert(place, card);
         }
         for (id, comment) in &board.comments {
             let size = vec2(comment.size[0] as f32, comment.size[1] as f32).max(Vec2::splat(1.0));
-            on_board.insert(Item::Comment(*id), Rect::from_min_size(at(comment.at), size));
+            add(Item::Comment(*id), comment.at, size);
         }
+    }
 
-        // The outermost closed group round each item.
-        let closed_round = |group: Option<Id>| {
-            let round = group.map_or(vec![], |group| board.round(group));
-            round.into_iter().rev().find(|id| setup.closed.contains(&(document, *id)))
-        };
-        let mut boxes: BTreeMap<Id, LaidGroup> = BTreeMap::new();
-        for (id, group) in &board.groups {
-            let is_closed = setup.closed.contains(&(document, *id));
-            if is_closed && closed_round(group.group).is_none() && !board.all_in(*id).is_empty() {
-                boxes.insert(*id, self.close(desk, document, *id, &on_board, setup));
+    /// Puts everything on the screen: items first, and then the groups round them.
+    fn add_all(&mut self, desk: &Desk, setup: &Setup, taken: &BTreeSet<(Place, Dot)>, mut cards: BTreeMap<Place, Card>) {
+        let boards = &*desk.boards;
+        let stands = std::mem::take(&mut self.stands);
+        // What is in each group, with the documents that stand in it. An empty group is never closed: nobody could find it.
+        let places: BTreeMap<Place, Rect> = self.places.iter().map(|(place, at)| (*place, *at)).collect();
+        let rounds: BTreeMap<Place, Vec<Key>> = places.keys().map(|place| (*place, stands.round_item(boards, *place))).collect();
+        let mut all_in: BTreeMap<Key, Vec<Place>> = BTreeMap::new();
+        for (place, round) in &rounds {
+            round.iter().for_each(|key| all_in.entry(*key).or_default().push(*place));
+        }
+        let is_closed = |key: &Key| setup.closed.contains(key) && all_in.contains_key(key);
+        let groups: Vec<(Key, Vec<Key>)> = boards
+            .values()
+            .flat_map(|board| board.groups.keys().map(|id| ((board.id, *id), stands.round(boards, board.id, Some(*id)))))
+            .collect();
+
+        let mut boxes: BTreeMap<Key, LaidGroup> = BTreeMap::new();
+        for (key, round) in &groups {
+            if is_closed(key) && !round.iter().skip(1).any(is_closed) {
+                boxes.insert(*key, self.close(desk, *key, round.len(), &all_in[key], setup));
             }
         }
-        for (item, rect) in &on_board {
-            let place = Place { document, item: *item };
-            self.places.insert(place, *rect);
-            if let Some(boxed) = closed_round(board.group_of(*item)).and_then(|id| boxes.get(&id)) {
-                self.shown.insert(place, boxed.at);
+        for (place, rect) in &places {
+            if let Some(boxed) = rounds[place].iter().rev().find(|key| is_closed(key)).and_then(|key| boxes.get(key)) {
+                self.show_at(&stands, *place, boxed.at);
                 continue;
             }
-            let at = setup.on_screen(*rect, setup.aside(place));
-            self.shown.insert(place, at);
-            match item {
+            let (place, at) = (*place, setup.on_screen(*rect, setup.aside(*place)));
+            self.show_at(&stands, place, at);
+            match place.item {
                 Item::Canvas(_) => {
                     self.canvas_dots(desk, place, at, taken);
                     self.canvases.push(LaidItem { place, at });
                 }
                 Item::Node(id) => {
-                    let Some(card) = cards.remove(id) else { continue };
-                    let scale = scale_of(&board.nodes[id]) * setup.view.zoom;
-                    self.node_dots(place, &board.nodes[id], &card, at, scale, taken);
+                    let Some(card) = cards.remove(&place) else { continue };
+                    let node = &boards[&place.document].nodes[&id];
+                    let scale = scale_of(node) * setup.view.zoom;
+                    self.node_dots(place, node, &card, at, scale, taken);
                     self.nodes.push(LaidNode { place, at, scale, card });
                 }
                 Item::Comment(_) => self.comments.push(LaidItem { place, at }),
+                // What is in it is shown, not the document.
+                Item::Document(_) => {}
             }
         }
+
         // The innermost first, as a frame goes round the frames in it.
-        let mut frames: BTreeMap<Id, Option<Rect>> = BTreeMap::new();
-        let mut open: Vec<Id> = board.groups.keys().filter(|id| closed_round(Some(**id)).is_none()).copied().collect();
-        open.sort_by_key(|id| std::cmp::Reverse(board.round(*id).len()));
-        let mut members: BTreeMap<Id, Vec<Item>> = BTreeMap::new();
-        for item in on_board.keys() {
-            if let Some(group) = board.group_of(*item) {
-                members.entry(group).or_default().push(*item);
+        let mut open: Vec<&(Key, Vec<Key>)> = groups.iter().filter(|(_, round)| !round.iter().any(is_closed)).collect();
+        open.sort_by_key(|(_, round)| std::cmp::Reverse(round.len()));
+        let mut frames: BTreeMap<Key, Option<Rect>> = BTreeMap::new();
+        let mut members: BTreeMap<Key, Vec<Place>> = BTreeMap::new();
+        for (place, round) in &rounds {
+            if let Some(key) = round.first() {
+                members.entry(*key).or_default().push(*place);
             }
         }
-        for id in &open {
-            let moving = setup.moving.is_some_and(|moving| moving.carries_group(document, *id));
-            let aside = setup.moving.filter(|_| moving).map_or(Vec2::ZERO, |moving| moving.by);
-            let own = members.get(id).into_iter().flatten().map(|item| {
-                let at = setup.on_screen(on_board[item], aside);
-                if matches!(item, Item::Canvas(_)) { at.with_min_y(at.top() - NAME) } else { at }
+        let mut inner: BTreeMap<Key, Vec<Key>> = BTreeMap::new();
+        for (key, round) in &groups {
+            if let Some(outer) = round.get(1) {
+                inner.entry(*outer).or_default().push(*key);
+            }
+        }
+        for (key, round) in open {
+            let is_moving = setup.moving.is_some_and(|moving| moving.carries_group(*key));
+            let aside = setup.moving.filter(|_| is_moving).map_or(Vec2::ZERO, |moving| moving.by);
+            let own = members.get(key).into_iter().flatten().map(|place| {
+                let at = setup.on_screen(places[place], aside);
+                if matches!(place.item, Item::Canvas(_)) { at.with_min_y(at.top() - NAME) } else { at }
             });
-            let inside = board.groups.iter().filter(|(_, group)| group.group == Some(*id)).filter_map(|(inner, _)| {
-                let still = boxes.get(inner).filter(|boxed| !boxed.is_moving || moving).map(|boxed| boxed.at);
+            let inside = inner.get(key).into_iter().flatten().filter_map(|inner| {
+                let still = boxes.get(inner).filter(|boxed| !boxed.is_moving || is_moving).map(|boxed| boxed.at);
                 still.or_else(|| frames.get(inner).copied().flatten())
             });
             let all = own.chain(inside).reduce(Rect::union).map(|all| all.expand(AROUND));
-            let home = board.groups[id].home.map(|[left, top, width, height]| {
-                let home = Rect::from_min_size(at([left, top]), vec2(width as f32, height as f32));
-                setup.on_screen(home, aside)
+            let group = &boards[&key.0].groups[&key.1];
+            let home = group.home.map(|[left, top, width, height]| {
+                let corner = pos2(left as f32, top as f32) + stands.corner(key.0);
+                setup.on_screen(Rect::from_min_size(corner, vec2(width as f32, height as f32)), aside)
             });
-            let frame = all.or(home).map(|all| all.with_min_y(all.top() - TITLE));
-            frames.insert(*id, frame);
+            // The group of a module keeps its room, so that it does not jump about while one works in it.
+            let frame = if group.module.is_some() { all.into_iter().chain(home).reduce(Rect::union) } else { all.or(home) };
+            let frame = frame.map(|all| all.with_min_y(all.top() - TITLE));
+            frames.insert(*key, frame);
             if let Some(at) = frame {
                 self.groups.push(LaidGroup {
-                    document,
-                    id: *id,
+                    document: key.0,
+                    id: key.1,
                     at,
                     scale: 1.0,
                     is_closed: false,
-                    depth: board.round(*id).len(),
+                    depth: round.len(),
                     holds: vec![],
                     lines: 0,
                     settings: vec![],
-                    is_moving: moving,
+                    is_moving,
                 });
             }
         }
@@ -340,23 +368,38 @@ impl Laid {
             self.box_dots(desk, &boxed, &cards, taken);
             self.groups.push(boxed);
         }
+        self.stands = stands;
+    }
+
+    /// Remembers where an item is on screen. A document is where everything in it is.
+    fn show_at(&mut self, stands: &Stands, place: Place, at: Rect) {
+        self.shown.insert(place, at);
+        if let Some(document) = stands.place(place.document) {
+            let on_board = self.places[&place];
+            self.shown.entry(document).and_modify(|all| *all = all.union(at)).or_insert(at);
+            self.places.entry(document).and_modify(|all| *all = all.union(on_board)).or_insert(on_board);
+        }
     }
 
     /// The box of a closed group: where the first thing in it is, as wide as the widest.
-    fn close(&self, desk: &Desk, document: Id, id: Id, on_board: &BTreeMap<Item, Rect>, setup: &Setup) -> LaidGroup {
+    fn close(&self, desk: &Desk, key: Key, depth: usize, items: &[Place], setup: &Setup) -> LaidGroup {
+        let (document, id) = key;
         let board = &desk.boards[&document];
-        let mut items = board.all_in(id);
+        let on_board = &self.places;
+        let mut holds = items.to_vec();
         // Canvases come first, as their pictures say most, and then as people read.
-        let place = |item: &Item| (!matches!(item, Item::Canvas(_)), on_board[item].top() as i32, on_board[item].left() as i32, *item);
-        items.sort_by_key(place);
-        let rects = || items.iter().map(|item| on_board[item]);
+        let order = |place: &Place| {
+            let at = on_board[place];
+            (!matches!(place.item, Item::Canvas(_)), at.top() as i32, at.left() as i32, *place)
+        };
+        holds.sort_by_key(order);
+        let rects = || holds.iter().map(|place| on_board[place]);
         let corner = rects().map(|rect| rect.min).reduce(|a, b| a.min(b)).unwrap_or_default();
-        let widths = items.iter().filter(|item| !matches!(item, Item::Comment(_))).map(|item| match item {
-            Item::Node(id) => scale_of(&board.nodes[id]) * WIDTH,
-            _ => on_board[item].width(),
+        let widths = holds.iter().filter(|place| !matches!(place.item, Item::Comment(_))).map(|place| match place.item {
+            Item::Node(id) => scale_of(&desk.boards[&place.document].nodes[&id]) * WIDTH,
+            _ => on_board[place].width(),
         });
         let wide = widths.reduce(f32::max).unwrap_or(BOX);
-        let holds: Vec<Place> = items.iter().map(|item| Place { document, item: *item }).collect();
         let inside: BTreeSet<Place> = holds.iter().copied().collect();
         let settings = board.groups[&id].shown.iter().filter_map(|shown| {
             let node = board.nodes.get(&shown.node)?;
@@ -374,7 +417,7 @@ impl Laid {
             out.map(|(own, dot, _)| (own, dot)).collect::<BTreeSet<_>>().len()
         };
         let lines = crossing(true).max(crossing(false));
-        let is_moving = setup.moving.is_some_and(|moving| moving.carries_group(document, id));
+        let is_moving = setup.moving.is_some_and(|moving| moving.carries_group(key));
         let scale = wide / WIDTH;
         let mut laid = LaidGroup {
             document,
@@ -382,7 +425,7 @@ impl Laid {
             at: Rect::NOTHING,
             scale: scale * setup.view.zoom,
             is_closed: true,
-            depth: board.round(id).len(),
+            depth,
             settings,
             holds,
             lines,
@@ -395,7 +438,7 @@ impl Laid {
     }
 
     /// The dots of a closed group: one for each wire that leaves it, and for each setting that it shows.
-    fn box_dots(&mut self, desk: &Desk, group: &LaidGroup, cards: &BTreeMap<Id, Card>, taken: &BTreeSet<(Place, Dot)>) {
+    fn box_dots(&mut self, desk: &Desk, group: &LaidGroup, cards: &BTreeMap<Place, Card>, taken: &BTreeSet<(Place, Dot)>) {
         let inside: BTreeSet<Place> = group.holds.iter().copied().collect();
         let y = |down: f32| group.at.top() + down * group.scale;
         let mut seen: BTreeSet<(Place, Dot, bool)> = BTreeSet::new();
@@ -560,9 +603,9 @@ fn card(desk: &Desk, place: Place, node: &Node, state: Option<&State>) -> Card {
 }
 
 /// What a dot is called on a closed group, where it stands without its node.
-fn dot_name(desk: &Desk, place: Place, dot: &Dot, out: bool, cards: &BTreeMap<Id, Card>) -> String {
+fn dot_name(desk: &Desk, place: Place, dot: &Dot, out: bool, cards: &BTreeMap<Place, Card>) -> String {
     let item = desk.boards.get(&place.document).map_or(String::new(), |board| board.name(place.item));
-    let kind = cards.get(&place.item.id()).and_then(|card| card.kind);
+    let kind = cards.get(&place).and_then(|card| card.kind);
     let of_node = kind.and_then(|kind| {
         if out {
             return kind.gives(&dot.key).map(|gives| gives.name);
@@ -581,6 +624,6 @@ fn first_out(desk: &Desk, place: Place) -> Option<(Dot, String)> {
             let gives = board.kinds.get(&board.nodes.get(&id)?.kind)?.gives.first()?;
             Some((Dot::new(gives.key), gives.name.into()))
         }
-        Item::Comment(_) => None,
+        Item::Comment(_) | Item::Document(_) => None,
     }
 }

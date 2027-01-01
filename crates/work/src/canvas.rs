@@ -154,6 +154,10 @@ impl Canvas {
             self.fitted = None;
         }
     }
+    /// Stands at this place with this zoom, as it was left.
+    pub(crate) fn put(&mut self, middle: Pos2, zoom: f32) {
+        (self.middle, self.zoom, self.ask, self.fitted) = (middle, self.within(zoom), None, None);
+    }
     /// Zooms around the middle of the canvas.
     pub fn zoom_to(&mut self, zoom: f32) {
         self.ask = Some(Ask::Zoom(zoom));

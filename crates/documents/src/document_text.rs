@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 
 /// These keys come first in a file, in this order. They say what the file is.
-const FIRST: [&str; 3] = ["kiln", "format", "version"];
+const FIRST: [&str; 4] = ["kiln", "format", "version", "kiln_version"];
 
 /// Writes a value as text: one value on each line, a row of numbers on one line, and the keys sorted. The data of a module,
 /// which is under a `json` key, keeps the order of its keys, because the module may read it in that order.

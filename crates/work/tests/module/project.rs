@@ -330,7 +330,7 @@ impl Project {
         let items: Vec<_> = studies.iter().chain([&recolour, &flip]).map(|place| place.item).collect();
         let (document, shown) = (new.pictures, vec![shown(recolour, "ink")]);
         let group = Group { name: "Studies".into(), colour: 3, shown, ..Group::default() };
-        let (id, _) = new.change(|whole| whole.group(document, &items, &[], group));
+        let (id, _) = new.change(|whole| whole.group(document, &items, &[], group)).expect("all are of one document");
         new.view.closed.insert((document, id));
         new.join(flip, poster, "layer");
         let text = "The poster for the fair. Forest in front, the lake behind it.".into();
@@ -387,8 +387,10 @@ impl Project {
         drop(self.change(|whole| whole.join(From { place: from, dot }, to)).expect("it fits"));
     }
 
-    /// One frame: the board, then a step for what was done.
+    /// One frame: the board, then a step for what was done. In Kiln the window hears the keys.
     pub fn show(&mut self, ui: &mut Ui) {
+        let heard = kiln_commands::hear::heard(ui.ctx(), self.view.hears());
+        heard.into_iter().for_each(|action| self.view.run(action.id));
         let mut hands = Hands { papers: &mut self.papers, follow: Some(&self.follow), asked: vec![] };
         let done = self.view.show(ui, "Board", &mut self.boards, &mut hands, &self.states);
         self.asked = hands.asked;

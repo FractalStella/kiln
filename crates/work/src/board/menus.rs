@@ -1,6 +1,8 @@
 //! The menus of a right click on something, and what they and the keys do with what is picked.
+use super::actions::keys;
 use super::comments::Typed;
-use super::view::{BACK, BoardView};
+use super::stands::{Stands, things_of};
+use super::view::BoardView;
 use super::{Desk, Thing, colour};
 use egui::{Response, Ui};
 use kiln_controls::menu::{self, Item};
@@ -13,7 +15,9 @@ use kiln_nodes::steps::Change;
 use std::collections::BTreeSet;
 
 /// Why some things cannot be in one group.
-const ONE_MODULE: &str = "Things of different modules cannot share a group";
+const PARTS: &str = "Select all of each drawing, or things of one drawing only";
+/// Why a module has no group round it, and cannot lose its own.
+const MODULE: &str = "This is the group of a module";
 
 impl BoardView {
     /// The menu of a right click on a thing.
@@ -25,42 +29,43 @@ impl BoardView {
                     board::Item::Canvas(_) => self.canvas_menu(ui, desk, place),
                     board::Item::Node(_) => self.node_menu(ui, desk, place),
                     board::Item::Comment(_) => {
-                        if Item::new("Change the words").icon(Icon::Rename).keys("F2").show(ui).clicked() {
+                        if Item::new("Change the words").icon(Icon::Rename).keys(keys(ui.ctx(), "rename")).show(ui).clicked() {
                             self.rename(desk, thing);
                         }
                         self.duplicate_item(ui, desk);
                     }
+                    board::Item::Document(_) => {}
                 },
             }
             if !matches!(thing, Thing::Group(..)) {
                 self.group_item(ui, desk);
             }
-            if Item::new("Zoom to selection").icon(Icon::Fit).show(ui).clicked() {
+            if Item::new("Zoom to selection").icon(Icon::Fit).keys(keys(ui.ctx(), "show_picked")).show(ui).clicked() {
                 self.show_picked();
             }
             ui.separator();
-            if Item::new("Delete").icon(Icon::Delete).keys("Del").removes().show(ui).clicked() {
+            if Item::new("Delete").icon(Icon::Delete).keys(keys(ui.ctx(), "delete")).removes().show(ui).clicked() {
                 self.delete_picked(ui, desk);
             }
         });
     }
 
     fn duplicate_item(&mut self, ui: &mut Ui, desk: &mut Desk) {
-        if Item::new("Duplicate").icon(Icon::Duplicate).keys("Ctrl+D").show(ui).clicked() {
+        if Item::new("Duplicate").icon(Icon::Duplicate).keys(keys(ui.ctx(), "duplicate")).show(ui).clicked() {
             self.duplicate_picked(desk);
         }
     }
 
     fn group_item(&mut self, ui: &mut Ui, desk: &mut Desk) {
-        let documents: BTreeSet<Id> = self.picked.iter().map(|thing| thing.document()).collect();
-        let item = Item::new("Group").icon(Icon::Group).keys("Ctrl+G").tip("A frame around what is selected");
-        if item.on_if(documents.len() == 1).why_off(ONE_MODULE).show(ui).clicked() {
+        let why = self.to_group(desk).err();
+        let item = Item::new("Group").icon(Icon::Group).keys(keys(ui.ctx(), "group")).tip("A frame around what is selected");
+        if item.on_if(why.is_none()).why_off(why.unwrap_or_default()).show(ui).clicked() {
             self.group_picked(ui, desk);
         }
     }
 
     fn canvas_menu(&mut self, ui: &mut Ui, desk: &mut Desk, place: Place) {
-        if Item::new("Rename").icon(Icon::Rename).keys("F2").show(ui).clicked() {
+        if Item::new("Rename").icon(Icon::Rename).keys(keys(ui.ctx(), "rename")).show(ui).clicked() {
             self.rename(desk, Thing::Item(place));
         }
         self.room_items(ui, place);
@@ -68,11 +73,13 @@ impl BoardView {
 
     /// Gives a canvas more room, or none to everything else.
     pub(super) fn room_items(&mut self, ui: &mut Ui, place: Place) {
-        if Item::new("Full screen").icon(Icon::FullScreen).show(ui).clicked() {
+        if Item::new("Full screen").icon(Icon::FullScreen).keys(keys(ui.ctx(), "full_screen")).show(ui).clicked() {
             self.show_full_screen(Some(place));
         }
         let is_on = self.focus() == Some(place);
-        let item = Item::new("Focus").icon(if is_on { Icon::Check } else { Icon::Focus }).keys(if is_on { BACK } else { "" });
+        let item = Item::new("Focus")
+            .icon(if is_on { Icon::Check } else { Icon::Focus })
+            .keys(keys(ui.ctx(), if is_on { "back" } else { "focus" }));
         if item.tip("Locks everything but this canvas").show(ui).clicked() {
             self.focus_on((!is_on).then_some(place));
         }
@@ -130,7 +137,7 @@ impl BoardView {
 
     fn group_menu(&mut self, ui: &mut Ui, desk: &mut Desk, document: Id, id: Id) {
         let Some(own) = desk.boards.get(&document).and_then(|board| board.groups.get(&id)) else { return };
-        let now = usize::from(own.colour) % GROUPS.len();
+        let (now, is_module) = (usize::from(own.colour) % GROUPS.len(), own.module.is_some());
         let is_closed = self.closed.contains(&(document, id));
         let label = if is_closed { "Open" } else { "Close" };
         if Item::new(label).icon(if is_closed { Icon::Expand } else { Icon::Collapse }).show(ui).clicked() {
@@ -140,7 +147,7 @@ impl BoardView {
                 self.closed.insert((document, id));
             }
         }
-        if Item::new("Rename").icon(Icon::Rename).keys("F2").show(ui).clicked() {
+        if Item::new("Rename").icon(Icon::Rename).keys(keys(ui.ctx(), "rename")).show(ui).clicked() {
             self.rename(desk, Thing::Group(document, id));
         }
         let mut change = Change::default();
@@ -159,8 +166,8 @@ impl BoardView {
         }
         let selects = Item::new("Select what is in it").icon(Icon::Select);
         if selects.on_if(!is_closed).why_off("Open the group first").show(ui).clicked() {
-            let items = desk.boards[&document].all_in(id);
-            self.picked = items.into_iter().map(|item| Thing::Item(Place { document, item })).collect();
+            let items = Stands::new(desk.boards).all_in(desk.boards, (document, id));
+            self.picked = items.into_iter().flat_map(|place| things_of(desk.boards, place)).collect();
         }
         let template = desk.whole().template(document, id);
         let saves = Item::new("Save as template").icon(Icon::Save).tip("Its nodes are then in the Add menu of every project");
@@ -171,7 +178,8 @@ impl BoardView {
         }
         self.duplicate_item(ui, desk);
         self.group_item(ui, desk);
-        if Item::new("Ungroup").icon(Icon::Ungroup).keys("Ctrl+Shift+G").tip("What is in it stays").show(ui).clicked() {
+        let item = Item::new("Ungroup").icon(Icon::Ungroup).keys(keys(ui.ctx(), "ungroup")).tip("What is in it stays");
+        if item.on_if(!is_module).why_off(MODULE).show(ui).clicked() {
             self.ungroup_picked(desk);
         }
     }
@@ -184,7 +192,7 @@ impl BoardView {
             Thing::Item(place) => match place.item {
                 board::Item::Canvas(id) => board.canvases.get(&id).map(|canvas| (Typed::Canvas(place), &canvas.name)),
                 board::Item::Comment(id) => board.comments.get(&id).map(|comment| (Typed::Comment(place), &comment.text)),
-                board::Item::Node(_) => None,
+                board::Item::Node(_) | board::Item::Document(_) => None,
             },
         };
         if let Some((what, words)) = typed {
@@ -198,29 +206,60 @@ impl BoardView {
         }
     }
 
+    /// The board on which what is picked can be one group, with the items and the groups of it. Things of one document are
+    /// grouped there; of several, each goes as a whole. Else why not.
+    fn to_group(&self, desk: &Desk) -> Result<(Id, Vec<board::Item>, Vec<Id>), &'static str> {
+        let boards = &*desk.boards;
+        let group = |thing: &Thing| if let Thing::Group(document, id) = *thing { Some((document, id)) } else { None };
+        let is_module = |(document, id): (Id, Id)| boards.get(&document).is_some_and(|board| board.groups[&id].module.is_some());
+        if self.picked.iter().filter_map(group).any(is_module) {
+            return Err(MODULE);
+        }
+        let stands = Stands::new(boards);
+        let mut items: BTreeSet<Place> =
+            self.picked.iter().filter_map(|thing| if let Thing::Item(place) = thing { Some(*place) } else { None }).collect();
+        let mut groups: BTreeSet<(Id, Id)> = self.picked.iter().filter_map(group).collect();
+        let documents: BTreeSet<Id> = self.picked.iter().map(|thing| thing.document()).collect();
+        if documents.len() > 1 {
+            let whole = stands.whole(boards, &self.picked_items(desk));
+            let is_whole = |id: Id| whole.iter().any(|place| place.item.id() == id);
+            items.retain(|place| !is_whole(place.document));
+            groups.retain(|(document, _)| !is_whole(*document));
+            // One that stands in a picked group comes along with it.
+            let is_free = |place: &Place| !stands.round_item(boards, *place).iter().any(|round| groups.contains(round));
+            items.extend(whole.into_iter().filter(is_free));
+        }
+        let board_ids: BTreeSet<Id> =
+            items.iter().map(|place| place.document).chain(groups.iter().map(|(document, _)| *document)).collect();
+        let (Some(document), 1) = (board_ids.first().copied(), board_ids.len()) else { return Err(PARTS) };
+        // A picked group brings all that is in it.
+        let outer = |(document, id): &(Id, Id)| {
+            let round = stands.round(boards, *document, Some(*id));
+            !round.iter().skip(1).any(|round| groups.contains(round))
+        };
+        let outer: Vec<Id> = groups.iter().filter(|key| outer(key)).map(|(_, id)| *id).collect();
+        let is_free = |place: &&Place| !stands.round_item(boards, **place).iter().any(|round| groups.contains(round));
+        Ok((document, items.iter().filter(is_free).map(|place| place.item).collect(), outer))
+    }
+
     /// Makes a group of what is picked, and asks for its name.
     pub(super) fn group_picked(&mut self, ui: &Ui, desk: &mut Desk) {
-        let documents: BTreeSet<Id> = self.picked.iter().map(|thing| thing.document()).collect();
-        let mut documents = documents.into_iter();
-        let Some(document) = documents.next() else { return };
-        if documents.next().is_some() {
-            return self.tell(ui, ONE_MODULE.into(), vec![]);
+        if self.picked.is_empty() {
+            return;
         }
-        let board = &desk.boards[&document];
-        let groups: Vec<Id> =
-            self.picked.iter().filter_map(|thing| if let Thing::Group(_, id) = thing { Some(*id) } else { None }).collect();
-        // A picked group brings all that is in it.
-        let is_outer = |id: &Id| !board.round(*id).iter().skip(1).any(|round| groups.contains(round));
-        let outer: Vec<Id> = groups.iter().filter(|id| is_outer(id)).copied().collect();
-        let is_free =
-            |item: &board::Item| board.group_of(*item).is_none_or(|own| !board.round(own).iter().any(|round| groups.contains(round)));
-        let items = self.picked.iter().filter_map(|thing| if let Thing::Item(place) = thing { Some(place.item) } else { None });
-        let items: Vec<board::Item> = items.filter(is_free).collect();
-        let new = Group { name: "Group".into(), colour: next_colour(board), ..Group::default() };
-        let (id, change) = desk.whole().group(document, &items, &outer, new);
-        self.picked = [Thing::Group(document, id)].into();
-        self.did("Make group", change);
-        self.start_typing(Typed::Group(document, id), "Group".into());
+        let (document, items, groups) = match self.to_group(desk) {
+            Ok(all) => all,
+            Err(why) => return self.tell(ui, why.into(), vec![]),
+        };
+        let new = Group { name: "Group".into(), colour: next_colour(&desk.boards[&document]), ..Group::default() };
+        match desk.whole().group(document, &items, &groups, new) {
+            Ok((id, change)) => {
+                self.picked = [Thing::Group(document, id)].into();
+                self.did("Make group", change);
+                self.start_typing(Typed::Group(document, id), "Group".into());
+            }
+            Err(why) => self.refuse(ui, &why),
+        }
     }
 
     pub(super) fn ungroup_picked(&mut self, desk: &mut Desk) {
@@ -228,7 +267,10 @@ impl BoardView {
         for thing in &self.picked {
             let Thing::Group(document, id) = *thing else { continue };
             let Some(board) = desk.boards.get(&document) else { continue };
-            inside.extend(board.items_in(id).map(|item| Thing::Item(Place { document, item })));
+            if board.groups.get(&id).is_none_or(|group| group.module.is_some()) {
+                continue;
+            }
+            inside.extend(board.items_in(id).flat_map(|item| things_of(desk.boards, Place { document, item })));
             change.and(desk.whole().ungroup(document, &[id]));
         }
         if !change.is_empty() {

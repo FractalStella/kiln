@@ -1,11 +1,11 @@
 //! Undo of what is done on the board: each change remembers only what it touched, so what was drawn in a canvas since stays.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use kiln_undo::Step;
 
-use crate::board::{Canvas, Comment, Group, Lost, Node, Place, Whole};
+use crate::board::{Board, Canvas, Comment, Group, Lost, Node, Place, Standing, Whole};
 use crate::id::Id;
 use crate::wires::{Dot, From};
 
@@ -26,6 +26,10 @@ pub(crate) enum Part {
     Node(Id, Id, Option<Node>),
     Comment(Id, Id, Option<Comment>),
     Group(Id, Id, Option<Group>),
+    /// Where another document stands on the board of a project.
+    Document(Id, Id, Option<Standing>),
+    /// The whole board of a document. None while it is there.
+    Board(Id, Option<Board>),
     /// What a canvas holds. None while it is there.
     Content(Place, Option<Lost>),
     /// What a wire brought into this dot of a canvas. None while it is there.
@@ -41,6 +45,19 @@ impl Change {
     /// Whether nothing changed: then there is no step to add.
     pub fn is_empty(&self) -> bool {
         self.parts.is_empty()
+    }
+    /// The documents that it changes, so that they are there and are saved.
+    pub fn documents(&self) -> BTreeSet<Id> {
+        let of = |part: &Part| match part {
+            Part::Canvas(document, ..)
+            | Part::Node(document, ..)
+            | Part::Comment(document, ..)
+            | Part::Group(document, ..)
+            | Part::Document(document, ..)
+            | Part::Board(document, _) => *document,
+            Part::Content(place, _) | Part::Brought(place, ..) | Part::Follow(place, ..) => place.document,
+        };
+        self.parts.iter().map(of).collect()
     }
     /// Makes one step of this change and the one after it.
     pub fn and(&mut self, next: Change) {
@@ -66,6 +83,8 @@ impl Part {
             Part::Node(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.nodes, *id, held))),
             Part::Comment(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.comments, *id, held))),
             Part::Group(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.groups, *id, held))),
+            Part::Document(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.documents, *id, held))),
+            Part::Board(id, held) => swap(boards, *id, held),
             Part::Content(place, held) => match held.take() {
                 Some(lost) => contents.give_back(*place, lost),
                 None => *held = contents.remove(*place),
@@ -93,6 +112,7 @@ impl Part {
     fn bytes(&self) -> usize {
         match self {
             Part::Content(_, lost) | Part::Brought(_, _, lost) => lost.as_ref().map_or(0, |lost| lost.bytes) + mem::size_of::<Part>(),
+            Part::Board(_, board) => board.as_ref().map_or(0, |board| board.items().count() * SMALL) + mem::size_of::<Part>(),
             _ => SMALL,
         }
     }

@@ -4,7 +4,9 @@ use super::comments::Typed;
 use super::laid::{HEAD, LaidGroup, Owner, PICTURES, SETTING, TITLE};
 use super::view::{BoardView, Frame};
 use super::{Desk, Thing, WIDTH, colour};
-use egui::{Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{
+    Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
+};
 use kiln_base::text::count;
 use kiln_controls::text::one_line;
 use kiln_controls::{button, by_hand, tip};
@@ -72,6 +74,18 @@ impl BoardView {
                 ui.painter().galley(pos2(left, title.center().y - words.size().y * 0.5), words, tint);
             }
             self.triangle(ui, frame, group, pos2(title.left() + gap::S + ICON * 0.5, title.center().y), tint);
+        }
+    }
+
+    /// What the program shows over the group of a module: that it stopped, or what to do in an empty one.
+    pub(super) fn show_modules(&mut self, ui: &mut Ui, desk: &mut Desk, frame: &Frame) {
+        for group in frame.laid.groups.iter().filter(|group| !group.is_closed && group.at.intersects(frame.area)) {
+            let board = desk.boards.get(&group.document);
+            let Some(module) = board.and_then(|board| board.groups.get(&group.id)?.module.clone()) else { continue };
+            let at = group.at.with_min_y(group.at.top() + TITLE);
+            let mut inside = ui.new_child(UiBuilder::new().max_rect(at).id_salt((group.key(), "module")));
+            inside.set_clip_rect(at.intersect(frame.area));
+            desk.face.over_module(&mut inside, &module, at);
         }
     }
 

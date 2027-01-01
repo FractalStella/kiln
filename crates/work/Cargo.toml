@@ -9,6 +9,7 @@ publish = false
 egui = { version = "0.38.1", default-features = false }
 image = { version = "0.25.10", default-features = false }
 kiln_base = { path = "../base" }
+kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
 kiln_look = { path = "../look" }
 kiln_nodes = { path = "../nodes" }

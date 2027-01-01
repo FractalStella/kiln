@@ -3,8 +3,8 @@ use super::comments::Typed;
 use super::laid::{HEAD, scale_of};
 use super::menus::next_colour;
 use super::pull::End;
-use super::view::{BACK, BoardView, Frame};
-use super::{Desk, Thing, WIDTH, colour};
+use super::view::{BoardView, Frame};
+use super::{Desk, Offered, Thing, WIDTH, actions, colour};
 use crate::canvas::View;
 use egui::{Painter, Pos2, Rect, Ui, pos2};
 use kiln_controls::menu::{self, Found, Item};
@@ -59,6 +59,16 @@ enum Row {
     Group,
     /// One of the templates, by its place in the list.
     Template(usize),
+    /// One of the offers of the program, by its place in the list.
+    Offer(usize),
+}
+
+/// The boards that something new can go on.
+struct Goes {
+    /// The one that nodes go on. None when no document is there.
+    nodes: Option<Id>,
+    /// The one that comments and groups go on.
+    rest: Id,
 }
 
 impl BoardView {
@@ -68,30 +78,43 @@ impl BoardView {
         self.asks_add = true;
     }
 
-    /// The board that something new goes on: that of the wire, or of what is nearest.
-    fn document_at(&self, desk: &Desk, frame: &Frame, adding: &Adding) -> Option<Id> {
+    /// The boards that something new goes on: that of the wire, or of what is nearest. On the big canvas of a project, only
+    /// what is added in a group of a document goes in that document, but for nodes: those need one.
+    fn goes_on(&self, desk: &Desk, frame: &Frame, adding: &Adding) -> Option<Goes> {
+        let both = |id: Id| Goes { nodes: Some(id), rest: id };
         if let Some(end) = &adding.end {
-            return Some(end.place().document);
+            return Some(both(end.place().document));
         }
-        if let Some(group) = frame.laid.group_at(adding.screen, |_| true) {
-            return Some(group.document);
+        let group = frame.laid.group_at(adding.screen, |_| true);
+        let is_project = |id: Id| self.project == Some(id);
+        if let Some(group) = group.filter(|group| !is_project(group.document)) {
+            return Some(both(group.document));
         }
+        // In the group of a module, only its own documents count.
+        let is_near = |place: &Place| {
+            let in_group = |group: &super::laid::LaidGroup| frame.laid.stands.round_item(desk.boards, *place).contains(&group.key());
+            !is_project(place.document) && group.is_none_or(in_group)
+        };
         let far = |at: &Rect| at.distance_sq_to_pos(adding.screen);
-        let near = frame.laid.shown.iter().min_by(|(a, x), (b, y)| far(x).total_cmp(&far(y)).then(a.cmp(b)));
-        near.map(|(place, _)| place.document).or_else(|| desk.boards.keys().next().copied())
+        let near = frame.laid.shown.iter().filter(|(place, _)| is_near(place));
+        let near = near.min_by(|(a, x), (b, y)| far(x).total_cmp(&far(y)).then(a.cmp(b))).map(|(place, _)| place.document);
+        match self.project {
+            Some(rest) => Some(Goes { nodes: near.filter(|_| group.is_some()), rest }),
+            None => near.or_else(|| desk.boards.keys().next().copied()).map(both),
+        }
     }
 
     /// Draws the menu while it is open, and adds what is picked in it.
     pub(super) fn show_adding(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame) {
         if std::mem::take(&mut self.asks_add) {
             if frame.focus.is_some() {
-                return self.tell(ui, format!("Leave focus first ({BACK})"), vec![]);
+                return self.tell(ui, format!("Leave focus first ({})", actions::keys(ui.ctx(), "back")), vec![]);
             }
             self.adding = Some(Adding::at(frame.area.center(), &frame.view));
         }
         let Some(adding) = self.adding.take() else { return };
-        let Some(document) = self.document_at(desk, frame, &adding) else { return };
-        let rows = self.rows(desk, document, adding.end.as_ref());
+        let Some(goes) = self.goes_on(desk, frame, &adding) else { return };
+        let rows = self.rows(desk, goes.nodes, adding.end.as_ref());
         let names: Vec<String> = rows.iter().map(|row| self.search_words(row)).collect();
         let title = if adding.end.is_some() { "Add and join" } else { "Add" };
         let card = menu::at_point(ui.ctx(), frame.id.with("add"), adding.screen, title, |ui| {
@@ -102,6 +125,7 @@ impl BoardView {
                     Row::Kind(name, ..) => name,
                     Row::Comment | Row::Group => "Board",
                     Row::Template(_) => "Templates",
+                    Row::Offer(n) => self.offers[*n].heading,
                 };
                 if under != heading {
                     heading = under;
@@ -115,18 +139,21 @@ impl BoardView {
             found
         });
         if let Some(Found::Row(n)) = card.inner {
-            self.add(ui, desk, frame, document, &adding, &rows[n]);
+            self.add(ui, desk, frame, &goes, &adding, &rows[n]);
         } else if !menu::leaves(ui.ctx(), card.response.rect) {
             self.adding = Some(adding);
         }
     }
 
     /// What can be added, in the order of the menu.
-    fn rows(&self, desk: &mut Desk, document: Id, end: Option<&End>) -> Vec<Row> {
-        let kinds = desk.boards[&document].kinds.clone();
+    fn rows(&self, desk: &mut Desk, document: Option<Id>, end: Option<&End>) -> Vec<Row> {
+        let mut rows: Vec<Row> = if end.is_none() { (0..self.offers.len()).map(Row::Offer).collect() } else { vec![] };
+        let Some(kinds) = document.map(|id| desk.boards[&id].kinds.clone()) else {
+            rows.extend([Row::Comment, Row::Group]);
+            return rows;
+        };
         let whole = desk.whole();
         let form = if let Some(End::Out(from)) = end { whole.form(from) } else { None };
-        let mut rows = vec![];
         for group in &kinds.menu {
             for offer in group.offers {
                 let Some(kind) = kinds.get(offer.kind) else { continue };
@@ -161,6 +188,7 @@ impl BoardView {
             Row::Comment => "Comment note text words".into(),
             Row::Group => "Group frame".into(),
             Row::Template(n) => self.templates[*n].1.name.clone(),
+            Row::Offer(n) => format!("{} {}", self.offers[*n].name, self.offers[*n].tip),
         }
     }
 
@@ -177,6 +205,10 @@ impl BoardView {
             Row::Comment => Item::new("Comment").thing(Icon::Note, NOTE).tip("Words on the board, for people"),
             Row::Group => Item::new("Group").icon(Icon::Group).tip("An empty frame to put things in"),
             Row::Template(n) => Item::new(self.templates[*n].1.name.as_str()).icon(Icon::Nodes).tip("A group of nodes that you kept"),
+            Row::Offer(n) => {
+                let offer = &self.offers[*n];
+                Item::new(offer.name.as_str()).thing(offer.icon, offer.colour).tip(offer.tip.as_str())
+            }
         }
     }
 
@@ -191,7 +223,8 @@ impl BoardView {
     }
 
     /// Adds what was picked, in the group that is there.
-    fn add(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame, document: Id, adding: &Adding, row: &Row) {
+    fn add(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame, goes: &Goes, adding: &Adding, row: &Row) {
+        let document = if matches!(row, Row::Comment | Row::Group | Row::Offer(_)) { goes.rest } else { goes.nodes.unwrap_or(goes.rest) };
         let group = frame.laid.group_at(adding.screen, |group| group.document == document && !group.is_closed).map(|group| group.id);
         let scale = self.scale_for(desk, frame, adding.end.as_ref()).clamp(0.05, 100.0);
         let on_left = matches!(adding.end, Some(End::In(_)));
@@ -200,15 +233,18 @@ impl BoardView {
             Some(_) => adding.at - egui::vec2(if on_left { WIDTH } else { 0.0 }, HEAD * 0.5) * scale,
             None => adding.at,
         };
-        let whole_place = |at: Pos2| [at.x.round() as i32, at.y.round() as i32];
+        let own = frame.laid.stands.whole_corner(document);
+        let whole_place = |at: Pos2| [(at.x.round() as i32).saturating_sub(own[0]), (at.y.round() as i32).saturating_sub(own[1])];
         match row {
+            Row::Offer(n) => self.offered(Offered { offer: *n, at: whole_place(adding.at), group }),
             Row::Comment => self.start_typing(Typed::New(document, whole_place(adding.at), group), String::new()),
             Row::Group => {
                 let [left, top] = whole_place(adding.at);
                 let [width, height] = GROUP.map(|side| (side / frame.view.zoom).round() as i32);
                 let home = Some([left, top, width, height]);
                 let new = Group { name: "Group".into(), colour: next_colour(&desk.boards[&document]), home, group, ..Group::default() };
-                let (id, change) = desk.whole().group(document, &[], &[], new);
+                // Nothing goes in it yet, so nothing can be refused.
+                let Ok((id, change)) = desk.whole().group(document, &[], &[], new) else { return };
                 self.picked = [Thing::Group(document, id)].into();
                 self.did("Add a group", change);
                 self.start_typing(Typed::Group(document, id), "Group".into());

@@ -46,7 +46,7 @@ fn everything_on_the_board_can_be_undone() {
     project.there_and_back(|whole| whole.join(common::from_first(blur), To { place: back, dot: Dot::new("layer") }).unwrap());
     project.there_and_back(|whole| whole.join(common::from_first(front), To { place: stack, dot: Dot::new("pictures") }).unwrap());
     project.there_and_back(|whole| {
-        whole.group(document, &[front.item, blur.item, note.item], &[], Group { name: "Hero".into(), ..Group::default() }).1
+        whole.group(document, &[front.item, blur.item, note.item], &[], Group { name: "Hero".into(), ..Group::default() }).unwrap().1
     });
     let wire = project.whole().wires_into(back)[0].clone();
     project.there_and_back(|whole| whole.cut(&wire.to));
@@ -118,8 +118,8 @@ fn groups_hold_groups_and_go_with_the_last_thing_in_them() {
     let mut project = Project::new();
     let document = project.pictures;
     let (one, two, three) = (project.node("blur"), project.node("blur"), project.node("blur"));
-    let (outer, _) = project.whole().group(document, &[one.item, two.item, three.item], &[], Group::default());
-    let (inner, _) = project.whole().group(document, &[one.item, two.item], &[], Group::default());
+    let (outer, _) = project.whole().group(document, &[one.item, two.item, three.item], &[], Group::default()).unwrap();
+    let (inner, _) = project.whole().group(document, &[one.item, two.item], &[], Group::default()).unwrap();
     let board = &project.boards[&document];
     assert_eq!(board.groups[&inner].group, Some(outer), "it stands in the group that both were in");
     assert_eq!(board.round(inner), [inner, outer]);
@@ -136,7 +136,8 @@ fn a_group_with_a_place_of_its_own_stays_when_it_is_empty() {
     let mut project = Project::new();
     let (document, blur) = (project.pictures, project.node("blur"));
     let shown = vec![Shown { node: blur.item.id(), setting: "size".into(), other: Map::new() }];
-    let (id, _) = project.whole().group(document, &[blur.item], &[], Group { home: Some([0, 0, 50, 50]), shown, ..Group::default() });
+    let (id, _) =
+        project.whole().group(document, &[blur.item], &[], Group { home: Some([0, 0, 50, 50]), shown, ..Group::default() }).unwrap();
     drop(project.whole().remove(&[blur]));
     let group = &project.boards[&document].groups[&id];
     assert!(group.shown.is_empty(), "the node it showed is gone");

@@ -5,6 +5,7 @@ use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use kiln_undo::Step;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -21,6 +22,8 @@ pub enum Item {
     Canvas(Id),
     Node(Id),
     Comment(Id),
+    /// Another document that stands on this board, with a board of its own. Only the board of a project has these.
+    Document(Id),
 }
 
 /// An item, and the document it is in.
@@ -84,6 +87,18 @@ pub struct Comment {
     pub other: Map<String, Value>,
 }
 
+/// Where another document stands on the board of a project. Everything in that document is that far from its own corner.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Standing {
+    pub at: [i32; 2],
+    /// The group it is in: that of its module, or one inside it.
+    pub group: Option<Id>,
+    /// Fields that a newer Kiln wrote.
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
 /// Canvases, nodes and other groups that stand together. What is in it says so itself.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -91,6 +106,9 @@ pub struct Group {
     pub name: String,
     /// Which of the colours for groups.
     pub colour: u8,
+    /// The key of the module that this is the group of: the documents of the module stand in it. Each module has one at most,
+    /// and it stands in no other group.
+    pub module: Option<String>,
     /// Left, top, width and height while nothing is in it. A group without one goes with the last thing in it.
     pub home: Option<[i32; 4]>,
     /// The settings of its nodes that it shows while it is closed.
@@ -123,6 +141,8 @@ pub struct Board {
     pub nodes: BTreeMap<Id, Node>,
     pub comments: BTreeMap<Id, Comment>,
     pub groups: BTreeMap<Id, Group>,
+    /// The documents that stand on it, by their ids.
+    pub documents: BTreeMap<Id, Standing>,
 }
 
 /// What a canvas holds. Paint's is a stack of layers. A module whose own undo brings back something with a wire asks
@@ -197,7 +217,7 @@ const NAMELESS: &str = "Something without a name";
 
 impl Item {
     pub fn id(self) -> Id {
-        let (Item::Canvas(id) | Item::Node(id) | Item::Comment(id)) = self;
+        let (Item::Canvas(id) | Item::Node(id) | Item::Comment(id) | Item::Document(id)) = self;
         id
     }
 }
@@ -212,13 +232,17 @@ impl Place {
     pub fn comment(document: Id, id: Id) -> Place {
         Place { document, item: Item::Comment(id) }
     }
+    /// Another document that stands on the board of `project`.
+    pub fn document(project: Id, id: Id) -> Place {
+        Place { document: project, item: Item::Document(id) }
+    }
 }
 
 impl Board {
     /// A board with nothing on it.
     pub fn new(id: Id, kinds: Arc<Kinds>) -> Board {
-        let (canvases, nodes, comments, groups) = Default::default();
-        Board { id, kinds, canvases, nodes, comments, groups }
+        let (canvases, nodes, comments, groups, documents) = Default::default();
+        Board { id, kinds, canvases, nodes, comments, groups, documents }
     }
     /// What the user calls an item.
     pub fn name(&self, item: Item) -> String {
@@ -226,6 +250,7 @@ impl Board {
             Item::Canvas(id) => self.canvases.get(&id).map(|canvas| canvas.name.clone()),
             Item::Node(id) => self.nodes.get(&id).map(|node| self.kinds.get(&node.kind).map_or(node.kind.clone(), |kind| kind.name.into())),
             Item::Comment(id) => self.comments.get(&id).map(|_| "Comment".into()),
+            Item::Document(_) => None,
         };
         name.filter(|name| !name.is_empty()).unwrap_or_else(|| NAMELESS.into())
     }
@@ -235,6 +260,7 @@ impl Board {
             Item::Canvas(id) => self.canvases.contains_key(&id),
             Item::Node(id) => self.nodes.contains_key(&id),
             Item::Comment(id) => self.comments.contains_key(&id),
+            Item::Document(id) => self.documents.contains_key(&id),
         }
     }
     /// The group that an item is in itself.
@@ -243,12 +269,15 @@ impl Board {
             Item::Canvas(id) => self.canvases.get(&id)?.group,
             Item::Node(id) => self.nodes.get(&id)?.group,
             Item::Comment(id) => self.comments.get(&id)?.group,
+            Item::Document(id) => self.documents.get(&id)?.group,
         }
     }
     /// Everything that stands on it by itself.
     pub fn items(&self) -> impl Iterator<Item = Item> + '_ {
         let canvases = self.canvases.keys().map(|id| Item::Canvas(*id));
-        canvases.chain(self.nodes.keys().map(|id| Item::Node(*id))).chain(self.comments.keys().map(|id| Item::Comment(*id)))
+        let nodes = self.nodes.keys().map(|id| Item::Node(*id));
+        let comments = self.comments.keys().map(|id| Item::Comment(*id));
+        canvases.chain(nodes).chain(comments).chain(self.documents.keys().map(|id| Item::Document(*id)))
     }
     /// The items that are in a group itself, not in a group inside it.
     pub fn items_in(&self, group: Id) -> impl Iterator<Item = Item> + '_ {
@@ -263,6 +292,14 @@ impl Board {
             next = self.groups[&id].group;
         }
         round
+    }
+    /// The group of a module that is round this group, or is this group itself.
+    pub fn module_round(&self, group: Option<Id>) -> Option<Id> {
+        self.round(group?).into_iter().find(|id| self.groups[id].module.is_some())
+    }
+    /// The group of a module, by its key.
+    pub fn module_group(&self, module: &str) -> Option<Id> {
+        self.groups.iter().find(|(_, group)| group.module.as_deref() == Some(module)).map(|(id, _)| *id)
     }
     /// Those of `shown` whose node is in the group, or in a group inside it.
     pub(crate) fn shown_in(&self, group: Id, shown: &[Shown]) -> Vec<Shown> {
@@ -299,6 +336,17 @@ impl Whole<'_> {
         // Already there, so this part is done: undoing it takes the content away.
         change.parts.push(Part::Content(place, None));
         self.turn(Part::Canvas(place.document, place.item.id(), Some(canvas)), &mut change);
+        change
+    }
+
+    /// Lets a document stand on the board of `project`. Its own board, and what its canvases hold, are there already.
+    pub fn add_document(&mut self, project: Id, id: Id, standing: Standing) -> Change {
+        let mut change = Change::default();
+        // These parts are done: undoing them takes the document away.
+        let canvases = self.boards.get(&id).into_iter().flat_map(|board| board.canvases.keys());
+        change.parts.extend(canvases.map(|canvas| Part::Content(Place::canvas(id, *canvas), None)));
+        change.parts.push(Part::Board(id, None));
+        self.turn(Part::Document(project, id, Some(standing)), &mut change);
         change
     }
 
@@ -342,6 +390,13 @@ impl Whole<'_> {
         self.edit(now, edit, |new| Part::Group(document, id, Some(new)))
     }
 
+    /// Changes where a document stands.
+    pub fn edit_document(&mut self, place: Place, edit: impl FnOnce(&mut Standing)) -> Change {
+        let id = place.item.id();
+        let now = self.boards.get(&place.document).and_then(|board| board.documents.get(&id)).cloned();
+        self.edit(now, edit, |new| Part::Document(place.document, id, Some(new)))
+    }
+
     /// Changes something that is there. Nothing to undo when it stays the same.
     fn edit<T: Clone + PartialEq>(&mut self, now: Option<T>, edit: impl FnOnce(&mut T), part: impl FnOnce(T) -> Part) -> Change {
         let mut change = Change::default();
@@ -379,16 +434,17 @@ impl Whole<'_> {
                 Item::Canvas(_) => self.edit_canvas(*place, |canvas| canvas.at = *at),
                 Item::Node(_) => self.edit_node(*place, |node| node.at = *at),
                 Item::Comment(_) => self.edit_comment(*place, |comment| comment.at = *at),
+                Item::Document(_) => self.edit_document(*place, |standing| standing.at = *at),
             });
         }
         change
     }
 
     /// Makes a group of items and groups of one document. It stands in the group that all of them were in, if they shared
-    /// one. With `home`, it stays when nothing is in it.
-    pub fn group(&mut self, document: Id, items: &[Item], groups: &[Id], new: Group) -> (Id, Change) {
+    /// one. With `home`, it stays when nothing is in it. Refused when they belong to different modules.
+    pub fn group(&mut self, document: Id, items: &[Item], groups: &[Id], new: Group) -> Result<(Id, Change), Refused> {
         let (id, mut change) = (Id::random(), Change::default());
-        let Some(board) = self.boards.get(&document) else { return (id, change) };
+        let Some(board) = self.boards.get(&document) else { return Ok((id, change)) };
         let round = |group: Option<Id>| group.map_or(vec![], |group| board.round(group));
         let of_items = items.iter().map(|item| round(board.group_of(*item)));
         let of_groups = groups.iter().map(|id| round(board.groups.get(id).and_then(|group| group.group)));
@@ -399,26 +455,45 @@ impl Whole<'_> {
         });
         let group = shared.and_then(|shared| shared.first().copied()).or(new.group);
         self.turn(Part::Group(document, id, Some(Group { group, ..new })), &mut change);
-        // A new group is in none of them, so nothing can be refused.
-        change.and(self.put_in(document, items, groups, Some(id)).unwrap_or_default());
-        (id, change)
+        match self.put_in(document, items, groups, Some(id)) {
+            Ok(put) => change.and(put),
+            Err(why) => {
+                change.undo(self);
+                return Err(why);
+            }
+        }
+        Ok((id, change))
     }
 
-    /// Puts items and groups in a group, or takes them out of all with None. Refused for a group that would be in itself.
+    /// Puts items and groups in a group, or takes them out of all with None. Refused for a group that would be in itself, and
+    /// for the group of a module. A document stays in the group of its module.
     pub fn put_in(&mut self, document: Id, items: &[Item], groups: &[Id], into: Option<Id>) -> Result<Change, Refused> {
         let mut change = Change::default();
         let Some(board) = self.boards.get(&document) else { return Ok(change) };
         if into.is_some_and(|into| board.round(into).iter().any(|round| groups.contains(round))) {
             return Err(Refused::GroupInItself);
         }
+        if groups.iter().any(|id| board.groups.get(id).is_some_and(|group| group.module.is_some())) {
+            return Err(Refused::ModuleGroup);
+        }
+        let has_document = |group: Id| board.all_in(group).iter().any(|item| matches!(item, Item::Document(_)));
+        // The group of the module that something has to stay in.
+        let bound = |group: Option<Id>, is_bound: bool| board.module_round(group).filter(|_| is_bound);
+        let of_items = items.iter().map(|item| bound(board.group_of(*item), matches!(item, Item::Document(_))));
+        let of_groups = groups.iter().map(|id| bound(board.groups.get(id).and_then(|group| group.group), has_document(*id)));
+        let (of_items, of_groups): (Vec<_>, Vec<_>) = (of_items.collect(), of_groups.collect());
+        let goes_to = board.module_round(into);
+        if into.is_some() && of_items.iter().chain(&of_groups).flatten().any(|module| Some(*module) != goes_to) {
+            return Err(Refused::OtherModule);
+        }
         let left: BTreeSet<Id> = items.iter().filter_map(|item| board.group_of(*item)).collect();
         let left = left.into_iter().chain(groups.iter().filter_map(|id| board.groups.get(id)?.group)).collect();
-        for item in items {
+        for (item, module) in items.iter().zip(of_items) {
             let place = Place { document, item: *item };
-            change.and(self.set_group(place, into));
+            change.and(self.set_group(place, into.or(module)));
         }
-        for group in groups {
-            change.and(self.edit_group(document, *group, |group| group.group = into));
+        for (group, module) in groups.iter().zip(of_groups) {
+            change.and(self.edit_group(document, *group, |group| group.group = into.or(module)));
         }
         self.drop_shown(document, &mut change);
         self.drop_empty(document, left, &mut change);
@@ -431,6 +506,7 @@ impl Whole<'_> {
             Item::Canvas(_) => self.edit_canvas(place, |canvas| canvas.group = group),
             Item::Node(_) => self.edit_node(place, |node| node.group = group),
             Item::Comment(_) => self.edit_comment(place, |comment| comment.group = group),
+            Item::Document(_) => self.edit_document(place, |standing| standing.group = group),
         }
     }
 
@@ -443,12 +519,12 @@ impl Whole<'_> {
         }
     }
 
-    /// Removes groups, and leaves what is in them where it is, in the group round each.
+    /// Removes groups, and leaves what is in them where it is, in the group round each. The group of a module stays.
     pub fn ungroup(&mut self, document: Id, groups: &[Id]) -> Change {
         let mut change = Change::default();
         for id in groups {
             let Some(board) = self.boards.get(&document) else { break };
-            let Some(round) = board.groups.get(id).map(|group| group.group) else { continue };
+            let Some(round) = board.groups.get(id).filter(|group| group.module.is_none()).map(|group| group.group) else { continue };
             let items: Vec<Item> = board.items_in(*id).collect();
             let inside: Vec<Id> = board.groups.iter().filter(|(_, group)| group.group == Some(*id)).map(|(id, _)| *id).collect();
             for item in items {
@@ -462,13 +538,24 @@ impl Whole<'_> {
         change
     }
 
+    /// Removes a group in which nothing is left, with the empty groups in it. One that still has something in it stays.
+    pub fn remove_group(&mut self, document: Id, id: Id) -> Change {
+        let mut change = Change::default();
+        let Some(board) = self.boards.get(&document).filter(|board| board.all_in(id).is_empty()) else { return change };
+        let inside: Vec<Id> = board.groups.keys().filter(|inner| board.round(**inner).contains(&id)).copied().collect();
+        for group in inside {
+            self.turn(Part::Group(document, group, None), &mut change);
+        }
+        change
+    }
+
     /// Removes those of these groups that have nothing in them, unless they have a place of their own, and the groups round
     /// them that are empty then.
     fn drop_empty(&mut self, document: Id, groups: BTreeSet<Id>, change: &mut Change) {
         let mut open: Vec<Id> = groups.into_iter().collect();
         while let Some(id) = open.pop() {
             let Some(board) = self.boards.get(&document) else { return };
-            let Some(group) = board.groups.get(&id).filter(|group| group.home.is_none()) else { continue };
+            let Some(group) = board.groups.get(&id).filter(|group| group.home.is_none() && group.module.is_none()) else { continue };
             if board.items_in(id).next().is_none() && !board.groups.values().any(|other| other.group == Some(id)) {
                 open.extend(group.group);
                 self.turn(Part::Group(document, id, None), change);
@@ -477,9 +564,10 @@ impl Whole<'_> {
     }
 
     /// Deletes items, with their wires. Refused when something that stays uses one of the canvases: the user is told what, and
-    /// cuts the wire there first.
+    /// cuts the wire there first. A document goes with its whole board, also when everything on that board is deleted.
     pub fn remove(&mut self, places: &[Place]) -> Result<Change, Refused> {
         let mut change = Change::default();
+        let (places, documents) = self.with_documents(places);
         let out: Vec<_> =
             self.wires().into_iter().filter(|wire| places.contains(&wire.from.place) && !places.contains(&wire.to.place)).collect();
         let users: BTreeSet<Place> =
@@ -491,7 +579,8 @@ impl Whole<'_> {
         for wire in &out {
             change.and(self.cut(&wire.to));
         }
-        for place in places {
+        // The board of a document goes as a whole, below.
+        for place in places.iter().filter(|place| !documents.iter().any(|gone| gone.item.id() == place.document)) {
             let (document, id) = (place.document, place.item.id());
             let Some(board) = self.boards.get(&document).filter(|board| board.has(place.item)) else { continue };
             let left = board.group_of(place.item).into_iter().collect();
@@ -505,10 +594,40 @@ impl Whole<'_> {
                     self.drop_shown(document, &mut change);
                 }
                 Item::Comment(_) => self.turn(Part::Comment(document, id, None), &mut change),
+                Item::Document(_) => {}
             }
             self.drop_empty(document, left, &mut change);
         }
+        for place in documents {
+            let (project, id) = (place.document, place.item.id());
+            let left = self.boards.get(&project).and_then(|board| board.group_of(place.item)).into_iter().collect();
+            let canvases: Vec<Id> = self.boards.get(&id).map_or(vec![], |board| board.canvases.keys().copied().collect());
+            for canvas in canvases {
+                self.turn(Part::Content(Place::canvas(id, canvas), None), &mut change);
+            }
+            self.turn(Part::Board(id, None), &mut change);
+            self.turn(Part::Document(project, id, None), &mut change);
+            self.drop_empty(project, left, &mut change);
+        }
         Ok(change)
+    }
+
+    /// What is deleted with these: all that is on the board of a document that goes, and the documents themselves.
+    fn with_documents(&self, places: &[Place]) -> (BTreeSet<Place>, BTreeSet<Place>) {
+        let mut all: BTreeSet<Place> = places.iter().copied().collect();
+        let mut documents = BTreeSet::new();
+        for (project, board) in self.boards.iter() {
+            for id in board.documents.keys() {
+                let on_it = self.boards.get(id).into_iter().flat_map(Board::items);
+                let on_it: Vec<Place> = on_it.map(|item| Place { document: *id, item }).collect();
+                let place = Place::document(*project, *id);
+                if all.contains(&place) || (!on_it.is_empty() && on_it.iter().all(|place| all.contains(place))) {
+                    all.extend(on_it);
+                    documents.insert(place);
+                }
+            }
+        }
+        (all, documents)
     }
 
     /// Copies nodes and comments of one document, `aside` of where they are, with the wires between them and those that come
@@ -517,7 +636,7 @@ impl Whole<'_> {
     pub fn duplicate(&mut self, document: Id, items: &[Item], aside: [i32; 2]) -> (Vec<Item>, Change) {
         let Some(board) = self.boards.get(&document) else { return (vec![], Change::default()) };
         let mut copied = Board::new(document, board.kinds.clone());
-        let is_copied = |item: Item| !matches!(item, Item::Canvas(_)) && items.contains(&item);
+        let is_copied = |item: Item| !matches!(item, Item::Canvas(_) | Item::Document(_)) && items.contains(&item);
         let nodes = board.nodes.iter().filter(|(id, _)| is_copied(Item::Node(**id)));
         copied.nodes = nodes.map(|(id, node)| (*id, node.clone())).collect();
         let comments = board.comments.iter().filter(|(id, _)| is_copied(Item::Comment(**id)));
@@ -554,7 +673,8 @@ impl Whole<'_> {
                 let [left, top] = place([left, top]);
                 [left, top, width, height]
             });
-            let copy = Group { shown: shown.collect(), home, group: group_here(group.group), ..group.clone() };
+            // A module has one group only.
+            let copy = Group { shown: shown.collect(), home, group: group_here(group.group), module: None, ..group.clone() };
             self.turn(Part::Group(document, groups[id], Some(copy)), &mut change);
         }
         let scaled = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);

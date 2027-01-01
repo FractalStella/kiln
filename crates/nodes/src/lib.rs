@@ -9,11 +9,14 @@
 //! - [`follow::Follow`] works out again what changed, and what comes after it.
 //! - [`save`] reads and writes a board and checks every field, with the lists in [`fields`]. [`merge`] puts two versions of a
 //!   board together. [`templates`] keeps a group of nodes to use again.
+//! - The documents of a project stand on a board of its own, its big canvas ([`board::Item::Document`]), which [`grid`] keeps
+//!   in `project.kgrid`. Everything on the board of a document is as far from its corner as the document says there.
 
 pub mod board;
 pub mod fields;
 pub mod follow;
 pub mod form;
+pub mod grid;
 pub mod id;
 pub mod kind;
 pub mod logic;

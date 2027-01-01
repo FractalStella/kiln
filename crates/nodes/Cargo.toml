@@ -8,9 +8,12 @@ publish = false
 [dependencies]
 getrandom = "0.4"
 kiln_base = { path = "../base" }
+kiln_documents = { path = "../documents" }
 kiln_merge = { path = "../merge" }
+kiln_project = { path = "../project" }
 kiln_system = { path = "../system" }
 kiln_undo = { path = "../undo" }
+semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # As in documents/: the same order of keys and the same numbers as before.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
