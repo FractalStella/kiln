@@ -164,13 +164,6 @@ pub fn default_tint() -> [u8; 3] {
     [c.r(), c.g(), c.b()]
 }
 
-/// `px` as a layer coloured `tint` shows it: its darkness becomes the colour, its alpha stays.
-pub fn tinted(px: [u8; 4], tint: [u8; 3]) -> [u8; 4] {
-    // Rec. 601 luma weights, in thousandths.
-    let light = (299 * px[0] as u32 + 587 * px[1] as u32 + 114 * px[2] as u32) / 1000;
-    let c = |k: usize| (tint[k] as u32 + (255 - tint[k] as u32) * light / 255) as u8;
-    [c(0), c(1), c(2), px[3]]
-}
 impl Layer {
     pub fn plain(uid: u32, name: impl Into<String>) -> Layer {
         Layer {

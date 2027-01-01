@@ -60,7 +60,8 @@ pub struct Mask<'a> {
     pub outside: f32,
 }
 
-/// What cuts a picture to its own shape: it only shows where this has paint. It does not bend with the picture.
+/// What cuts a picture to its own shape: it only shows where this has paint. It does not bend with the picture:
+/// what is cut to a bent picture takes steps that draw that one bent.
 #[derive(Clone, Copy, Debug)]
 pub enum Cut<'a> {
     /// A picture in colour, with its first pixel at this place.
@@ -338,7 +339,7 @@ impl Job<'_> {
         let mut uniform = Uniform {
             place: [0.0, 0.0, width, height],
             canvas: [width, height],
-            opacity: look.opacity,
+            opacity: look.opacity.clamp(0.0, 1.0),
             blend: look.blend.index() as u32,
             flags,
             ..Default::default()
