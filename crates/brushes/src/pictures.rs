@@ -1,6 +1,6 @@
 //! The pictures that a brush lays with, ready to read at any size.
 
-use crate::brush::Brush;
+use crate::brush::{Brush, GRAIN, SECOND_TIP, TIP};
 use crate::settings::{ROUND_TIP, key};
 use crate::tips::{Mask, Mips};
 
@@ -22,9 +22,9 @@ impl Pics {
     }
     /// The pictures of the brush, read and shrunk to each size they are drawn at.
     pub fn of(b: &Brush) -> Pics {
-        let mut p = Pics { tint: Tint::of(b), ..Pics::new(b.tip_picture(), b.mask(1), b.mask(2)) };
+        let mut p = Pics { tint: Tint::of(b), ..Pics::new(b.tip_picture(), b.mask(GRAIN), b.mask(SECOND_TIP)) };
         if b.values.pick(key::TIP_KIND) != ROUND_TIP {
-            let frames = b.pictures[0].frames();
+            let frames = b.pictures[TIP].frames();
             if frames.len() > 1 {
                 p.anim = frames.into_iter().map(Mips::new).collect();
             }
@@ -44,7 +44,7 @@ pub struct Tint {
 impl Tint {
     /// The colours of the brush's texture. None when it has none or they are not used.
     fn of(b: &Brush) -> Option<Tint> {
-        let pic = &b.pictures[0];
+        let pic = &b.pictures[TIP];
         if b.values.pick(key::TIP_MODE) == 0 || pic.png.is_empty() || b.values.pick(key::TIP_KIND) == ROUND_TIP {
             return None;
         }

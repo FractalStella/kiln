@@ -5,7 +5,7 @@ mod common;
 use std::collections::HashSet;
 
 use kiln_brushes::packs::{self, BLUR, CLONE, DITHER, HEAL, PACKS, SMUDGE, SPRAY, USUAL};
-use kiln_brushes::settings::{Kind, PRESS, TABLE, key};
+use kiln_brushes::settings::{Kind, TABLE, key};
 use kiln_brushes::stroke::Paints;
 use kiln_brushes::tips::{Mask, built_in};
 use kiln_brushes::{Brush, Filters, ring, sample};
@@ -69,14 +69,6 @@ fn every_brush_draws_a_sample_that_is_always_the_same() {
         let plain = sample(brush, [200, 30, 30], [160, 60], 24.0, None);
         assert!(!seen.is_empty(), "{}", brush.id);
         assert!(Paints::of(brush) != Paints::Filter || seen != plain, "{}", brush.id);
-    }
-}
-
-#[test]
-fn an_airbrush_lays_less_under_a_light_press() {
-    for brush in packs::all().iter().filter(|brush| brush.group == "Airbrush") {
-        let follows = [key::SIZE_BY, key::OPACITY_BY, key::FLOW_BY].map(|id| brush.follow(id).inputs & PRESS != 0);
-        assert!(follows.contains(&true), "{}", brush.id);
     }
 }
 

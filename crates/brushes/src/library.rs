@@ -1,6 +1,7 @@
 //! The user's own brushes, one file for each, for all projects: brushes belong to who paints and not to a project. And the
 //! order that they put brushes in.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{ErrorKind, Result};
 use std::path::PathBuf;
@@ -29,8 +30,16 @@ pub struct Library {
 #[derive(Default)]
 pub struct Listed {
     /// By name.
-    pub brushes: Vec<Brush>,
-    /// What was wrong in them, with the brush it is about. The user must be told, and asked before such a brush is saved.
+    pub brushes: Vec<Own>,
+    /// The files that cannot be read, which are left out.
+    pub unread: Vec<Wrong>,
+}
+
+/// A brush of the user's.
+pub struct Own {
+    /// Its id is the name of its file, so a file that the user copied is a brush of its own.
+    pub brush: Brush,
+    /// What was wrong in its file. When there is anything, the user must be told, and asked before it is saved.
     pub wrongs: Vec<Wrong>,
 }
 
@@ -49,15 +58,16 @@ impl Library {
         };
         let mut all = Listed::default();
         for path in files.flatten().map(|entry| entry.path()).filter(|path| has_ext(path, &[file::EXTENSION])) {
-            match file::open(&path) {
-                Ok((brush, wrongs)) => {
-                    all.brushes.push(brush);
-                    all.wrongs.extend(wrongs);
-                }
-                Err(why) => all.wrongs.push(Wrong { at: path.display().to_string(), says: format!("{why}. It is left out") }),
+            let Some(id) = path.file_stem().and_then(OsStr::to_str) else {
+                all.unread.push(Wrong { at: path.display().to_string(), says: "its name cannot be read. It is left out".into() });
+                continue;
+            };
+            match file::open_as(&path, Some(id)) {
+                Ok((brush, wrongs)) => all.brushes.push(Own { brush, wrongs }),
+                Err(why) => all.unread.push(Wrong { at: path.display().to_string(), says: format!("{why}. It is left out") }),
             }
         }
-        all.brushes.sort_by_cached_key(|brush| (brush.name.to_lowercase(), brush.id.clone()));
+        all.brushes.sort_by_cached_key(|own| (own.brush.name.to_lowercase(), own.brush.id.clone()));
         Ok(all)
     }
 

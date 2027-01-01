@@ -32,7 +32,7 @@ pub mod tips;
 mod wet;
 
 pub use blurred::carries_no_paint;
-pub use brush::{Brush, Picture};
+pub use brush::{Brush, Picture, Unknown};
 pub use damp::Damp;
 pub use filter::{Filters, Part, Sample, Whole};
 pub use grain::Paper;

@@ -11,14 +11,14 @@ use std::io::{Error, ErrorKind, Result};
 use std::path::Path;
 use std::sync::LazyLock;
 
+use kiln_base::text::file_name;
 use kiln_documents::document::{self, Document};
-use kiln_documents::entries::Entries;
 use kiln_nodes::fields::{Choice, Field, Holds, Start, Wrong, check, thin};
 use kiln_nodes::id::Id;
 use semver::Version;
 use serde_json::{Map, Value, json};
 
-use crate::brush::{Brush, Picture, USUAL};
+use crate::brush::{Brush, Picture, USUAL, Unknown};
 use crate::settings::{Follow, INPUTS, Kind, MIXES, Setting, TABLE, Values};
 use crate::tips::{Mask, built_in};
 
@@ -33,6 +33,7 @@ const PICTURES: [&str; 3] = ["tip", "grain", "second_tip"];
 /// The fields of `brush.json` with fields of their own.
 const SETTINGS: &str = "settings";
 const FOLLOWS: &str = "follows";
+const NAMED: &str = "pictures";
 
 /// A field of a file.
 const fn field(key: &'static str, holds: Holds, start: Start) -> Field {
@@ -52,7 +53,7 @@ static BRUSH: LazyLock<Vec<Field>> = LazyLock::new(|| {
         words("pack"),
         field(SETTINGS, Holds::Item(&[]), Start::None),
         field(FOLLOWS, Holds::Item(&[]), Start::None),
-        field("pictures", Holds::Item(&NAMES), Start::None),
+        field(NAMED, Holds::Item(&NAMES), Start::None),
     ]
 });
 
@@ -96,10 +97,19 @@ static FOLLOW: [Field; 7] = [
     field("jitter", Holds::Amount(0.0, 1.0), Start::Amount(0.5)),
     field("reverse", Holds::YesNo, Start::YesNo(false)),
     field("mix", Holds::Choice(&MIXES), Start::Words(MIXES[0].key)),
-    field("curves", Holds::List(&Holds::Item(&OWN_CURVE)), Start::Empty),
+    field(CURVES, Holds::Item(&OWN_CURVES), Start::None),
 ];
-/// The curve of one input.
-static OWN_CURVE: [Field; 2] = [field("input", Holds::Choice(&INPUT), Start::Needed), field("curve", CURVE, Start::Needed)];
+/// The inputs with a curve of their own.
+const CURVES: &str = "curves";
+static OWN_CURVES: [Field; INPUTS.len()] = {
+    let mut all = [field("", CURVE, Start::None); INPUTS.len()];
+    let mut place = 0;
+    while place < all.len() {
+        all[place].key = INPUTS[place].key;
+        place += 1;
+    }
+    all
+};
 /// How bent a curve can be.
 const CURVE: Holds = Holds::Amount(0.05, 20.0);
 
@@ -110,7 +120,7 @@ fn exact(v: f32) -> f64 {
 
 /// Saves a brush. `version` is that of this Kiln.
 pub fn save(path: &Path, brush: &Brush, version: &Version) -> Result<()> {
-    let mut entries = Entries::default();
+    let mut entries = brush.unknown.entries.clone();
     entries.add_json(TEXT, &to_value(brush))?;
     for (name, picture) in PICTURES.iter().zip(&brush.pictures) {
         for (place, png) in std::iter::once(&picture.png).chain(&picture.later).enumerate() {
@@ -129,21 +139,28 @@ fn entry(name: &str, place: usize) -> String {
 
 /// Opens a brush, and tells what in it was wrong. Then the user must be told, and asked before it is saved over.
 pub fn open(path: &Path) -> Result<(Brush, Vec<Wrong>)> {
+    open_as(path, None)
+}
+
+/// The same for a file whose name is the id of the brush, whatever its text says: the user may have copied it.
+pub(crate) fn open_as(path: &Path, id: Option<&str>) -> Result<(Brush, Vec<Wrong>)> {
     let bad = |why: String| Error::new(ErrorKind::InvalidData, why);
     let opened = document::open(path)?;
-    let Document { kind, entries, .. } = opened.document;
+    let Document { kind, mut entries, .. } = opened.document;
     if kind != KIND {
         return Err(bad("it is no brush".into()));
     }
     let text: Value = entries.json(TEXT)?.ok_or_else(|| bad("it has no settings".into()))?;
-    let Value::Object(text) = text else { return Err(bad("its settings cannot be read".into())) };
+    let Value::Object(mut text) = text else { return Err(bad("its settings cannot be read".into())) };
+    if let Some(id) = id {
+        text.insert("id".into(), id.into());
+    }
     let (mut brush, mut wrongs) = from_value(text).map_err(bad)?;
     let mut tell = |says: String| wrongs.push(Wrong { at: brush.name.clone(), says });
     for missing in opened.missing {
         tell(format!("{} is damaged", missing.entry));
     }
     for (name, picture) in PICTURES.iter().zip(&mut brush.pictures) {
-        let mut all = (0..).map_while(|place| Some((entry(name, place), entries.bytes(&entry(name, place))?.to_vec())));
         let mut readable = |(entry, png): (String, Vec<u8>)| {
             let can = Mask::from_png(&png).is_some();
             if !can {
@@ -151,23 +168,31 @@ pub fn open(path: &Path) -> Result<(Brush, Vec<Wrong>)> {
             }
             can.then_some(png)
         };
-        picture.png = all.next().and_then(&mut readable).unwrap_or_default();
-        // Frames count from the first, so without it there are none.
+        let first = entries.0.remove_entry(&entry(name, 0));
+        picture.png = first.and_then(&mut readable).unwrap_or_default();
+        let later: Vec<_> = (1..).map_while(|place| entries.0.remove_entry(&entry(name, place))).filter_map(&mut readable).collect();
+        // They count from the first, so without it there are none.
         if !picture.png.is_empty() {
-            let more: Vec<_> = all.collect();
-            picture.later = more.into_iter().filter_map(&mut readable).collect();
+            picture.later = later;
+        } else if !later.is_empty() {
+            tell(format!("{} is missing, so the ones after it are left out", entry(name, 0)));
         }
     }
+    entries.0.remove(TEXT);
+    brush.unknown.entries = entries;
     Ok((brush, wrongs))
 }
 
 /// A brush as it is in its file, without its own pictures.
 fn to_value(brush: &Brush) -> Value {
     let Brush { id, name, author, group, note, pack, values, pictures, unknown } = brush;
-    let names: Map<String, Value> =
+    let mut names: Map<String, Value> =
         PICTURES.iter().zip(pictures).map(|(key, picture)| ((*key).into(), picture.built_in.as_str().into())).collect();
+    thin(&NAMES, &mut names);
     let (mut settings, mut follows) = (Map::new(), Map::new());
-    for setting in TABLE.iter().filter(|setting| values.is_changed(setting.id)) {
+    // One with something unknown in it is written too, or that alone would say that the setting follows nothing.
+    let has_unknown = |setting: &Setting| unknown.fields.get(FOLLOWS).is_some_and(|all| all.get(setting.id.0).is_some());
+    for setting in TABLE.iter().filter(|setting| values.is_changed(setting.id) || has_unknown(setting)) {
         let key = setting.id.0.to_string();
         match setting.kind {
             Kind::Follows(..) => _ = follows.insert(key, follow_value(&values.follow(setting.id))),
@@ -176,11 +201,12 @@ fn to_value(brush: &Brush) -> Value {
     }
     let all = json!({
         "id": id, "name": name, "author": author, "group": group, "note": note, "pack": pack,
-        SETTINGS: settings, FOLLOWS: follows, "pictures": names,
+        SETTINGS: settings, FOLLOWS: follows, NAMED: names,
     });
     let Value::Object(mut all) = all else { unreachable!("it was just made so") };
     thin(&BRUSH, &mut all);
-    add(&mut all, unknown);
+    add(&mut all, &unknown.fields);
+    all.retain(|_, value| value.as_object().is_none_or(|fields| !fields.is_empty()));
     all.into()
 }
 
@@ -209,13 +235,16 @@ fn follow_value(follow: &Follow) -> Value {
     let own = |bit: u32| follow.own[bit.trailing_zeros() as usize];
     let by: Vec<&str> = INPUTS.iter().filter(|input| follow.inputs & input.bit != 0).map(|input| input.key).collect();
     let curved = INPUTS.iter().filter(|input| own(input.bit) > 0.0);
-    let curves: Vec<Value> = curved.map(|input| json!({ "input": input.key, "curve": exact(own(input.bit)) })).collect();
+    let curves: Map<String, Value> = curved.map(|input| (input.key.into(), exact(own(input.bit)).into())).collect();
     let all = json!({
         "by": by, "lowest": exact(follow.min), "curve": exact(follow.curve), "jitter": exact(follow.jitter),
-        "reverse": follow.reverse, "mix": MIXES[usize::from(follow.mix)].key, "curves": curves,
+        "reverse": follow.reverse, "mix": MIXES[usize::from(follow.mix)].key,
     });
     let Value::Object(mut all) = all else { unreachable!("it was just made so") };
     thin(&FOLLOW, &mut all);
+    if !curves.is_empty() {
+        all.insert(CURVES.into(), curves.into());
+    }
     all.into()
 }
 
@@ -241,31 +270,37 @@ fn from_value(mut text: Map<String, Value>) -> std::result::Result<(Brush, Vec<W
     text.shift_remove("name");
     // It becomes the name of a file.
     if !is_id(&brush.id) {
-        tell(format!("its id is {:?}, which has more than letters, digits and lines. It gets a new one", brush.id));
+        tell(format!("its id is {:?}, which cannot be the name of a file. It gets a new one", brush.id));
         brush.id = Id::random().to_string();
     }
     let mut part = |key: &str| match text.get_mut(key) {
         Some(Value::Object(part)) => std::mem::take(part),
         _ => Map::new(),
     };
-    let (mut settings, mut follows, names) = (part(SETTINGS), part(FOLLOWS), part("pictures"));
+    let (mut settings, mut follows, mut names) = (part(SETTINGS), part(FOLLOWS), part(NAMED));
     for (place, key) in PICTURES.iter().enumerate() {
-        let Some(name) = names.get(*key).and_then(Value::as_str) else { continue };
+        let Some(Value::String(name)) = names.shift_remove(*key) else { continue };
         let all: &[&str] = if place == crate::brush::GRAIN { built_in::GRAINS } else { built_in::TIPS };
-        if all.contains(&name) {
-            brush.pictures[place] = Picture::of(name);
+        if all.contains(&name.as_str()) {
+            brush.pictures[place] = Picture::of(&name);
         } else {
             tell(format!("{key} is {name:?}, which this Kiln does not have. The usual one is used"));
         }
     }
     // Checked apart from the rest, for the names of those that are wrong.
     check(&NUMBERS, &mut settings, &at, &mut wrongs)?;
+    let mut unknown = Map::new();
     for setting in TABLE {
         let key = setting.id.0;
         if let Kind::Follows(..) = setting.kind {
             let Some(value) = follows.shift_remove(key) else { continue };
             match read_follow(value, &format!("{at}, {key}"), &mut wrongs) {
-                Ok(follow) => brush.values.set_follow(setting.id, follow),
+                Ok((follow, rest)) => {
+                    brush.values.set_follow(setting.id, follow);
+                    if !rest.is_empty() {
+                        unknown.insert(key.into(), rest.into());
+                    }
+                }
                 Err(says) => wrongs.push(Wrong { at: format!("{at}, {key}"), says: format!("{says}. The usual value is used") }),
             }
         } else if let Some(value) = settings.shift_remove(key)
@@ -274,18 +309,18 @@ fn from_value(mut text: Map<String, Value>) -> std::result::Result<(Brush, Vec<W
             brush.values.set(setting.id, number);
         }
     }
-    text.shift_remove("pictures");
     // What is left is not known here.
-    for (key, rest) in [(SETTINGS, settings), (FOLLOWS, follows)] {
+    follows.extend(unknown);
+    for (key, rest) in [(SETTINGS, settings), (FOLLOWS, follows), (NAMED, names)] {
         if rest.is_empty() { _ = text.shift_remove(key) } else { _ = text.insert(key.into(), rest.into()) }
     }
-    brush.unknown = text;
+    brush.unknown = Unknown { fields: text, ..Unknown::default() };
     Ok((brush, wrongs))
 }
 
 /// Whether an id can be the name of a file everywhere.
 fn is_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 100 && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    !id.is_empty() && id.len() <= 200 && file_name(id, "") == id
 }
 
 /// A checked value as the number that `Values` holds.
@@ -297,8 +332,8 @@ fn number_of(setting: &Setting, value: &Value) -> Option<f32> {
     }
 }
 
-/// What a setting follows, from a file.
-fn read_follow(value: Value, at: &str, wrongs: &mut Vec<Wrong>) -> std::result::Result<Follow, String> {
+/// What a setting follows, from a file, and the fields that this Kiln does not know.
+fn read_follow(value: Value, at: &str, wrongs: &mut Vec<Wrong>) -> std::result::Result<(Follow, Map<String, Value>), String> {
     let Value::Object(mut item) = value else { return Err("it has to have fields of its own".into()) };
     check(&FOLLOW, &mut item, at, wrongs)?;
     let bit = |value: &Value| INPUTS.iter().find(|input| value == input.key).map_or(0, |input| input.bit);
@@ -314,11 +349,18 @@ fn read_follow(value: Value, at: &str, wrongs: &mut Vec<Wrong>) -> std::result::
         mix: item.get("mix").and_then(|mix| MIXES.iter().position(|one| mix == one.key)).unwrap_or(0) as u8,
         own: usual.own,
     };
-    for curve in list("curves") {
-        let input = INPUTS.iter().find(|input| curve["input"] == input.key);
-        if let (Some(input), Some(amount)) = (input, amount(curve.get("curve"))) {
+    let mut curves = match item.shift_remove(CURVES) {
+        Some(Value::Object(curves)) => curves,
+        _ => Map::new(),
+    };
+    for input in &INPUTS {
+        if let Some(amount) = amount(curves.shift_remove(input.key).as_ref()) {
             follow.own[input.bit.trailing_zeros() as usize] = amount;
         }
     }
-    Ok(follow)
+    item.retain(|key, _| FOLLOW.iter().all(|field| field.key != key));
+    if !curves.is_empty() {
+        item.insert(CURVES.into(), curves.into());
+    }
+    Ok((follow, item))
 }

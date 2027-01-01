@@ -18,7 +18,7 @@ pub const CURVE: usize = 3;
 
 pub const NORMAL: usize = 4;
 
-/// Engines that draw the stroke instead of stamps (`stroke::Other`).
+/// Engines that draw the stroke instead of stamps (`lines::Other`).
 pub const PARTICLES: usize = 5;
 
 pub const SKETCH: usize = 6;

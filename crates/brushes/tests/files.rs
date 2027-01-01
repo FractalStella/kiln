@@ -12,17 +12,18 @@ use kiln_brushes::settings::{Follow, PRESS, TILT, key};
 use kiln_brushes::{Brush, packs};
 use kiln_documents::document::{self, Document};
 use kiln_documents::entries::Entries;
-use kiln_pictures::save::png_small;
 use kiln_settings::folders::Folders;
 use semver::Version;
 use serde_json::{Value, json};
 
 const VERSION: Version = Version::new(1, 2, 3);
 
-/// A PNG with a dark square on the left and this much of it on the right.
+/// A PNG as Kiln writes them, with a dark square on the left and this much of it on the right.
 fn picture(right: u8) -> Vec<u8> {
     let pixels: Vec<u8> = (0..64).flat_map(|n| if n % 8 < 4 { [0, 0, 0, 255] } else { [right, right, right, 255] }).collect();
-    png_small(8, 8, &pixels).unwrap()
+    let mut entries = Entries::default();
+    entries.add_picture("one", 8, 8, &pixels).unwrap();
+    entries.bytes("one").unwrap().to_vec()
 }
 
 /// A brush of the user's with something of everything.
@@ -76,6 +77,8 @@ fn a_file_holds_only_what_is_not_as_usual() {
     let text = text(&path);
     assert_eq!(text["settings"]["size"], 33.1);
     assert_eq!(text["follows"]["size_by"]["by"], json!(["pressure", "tilt"]));
+    assert_eq!(text["follows"]["size_by"]["curves"], json!({ "tilt": 2.5 }));
+    assert_eq!(text["pictures"], json!({ "grain": "Canvas" }));
 }
 
 #[test]
@@ -108,18 +111,18 @@ fn what_a_newer_kiln_wrote_is_kept() {
     let path = folder.path().join("one.kbrush");
     let new = json!({
         "id": "new", "name": "New", "sparkle": [1, 2],
-        "settings": { "size": 30, "glow": 5 }, "follows": { "glow_by": { "by": ["pressure"] } },
+        "settings": { "size": 30, "glow": 5 }, "pictures": { "halo": "Ring" },
+        "follows": { "glow_by": { "by": ["pressure"] }, "flow_by": { "by": ["tilt"], "delay": 2, "curves": { "breath": 3 } } },
     });
-    write(&path, &new, &[]);
+    write(&path, &new, &[("halo.png", b"anything")]);
     let (mut brush, wrongs) = open(&path).unwrap();
     assert!(wrongs.is_empty(), "{wrongs:?}");
     brush.values.set(key::SIZE, 40.0);
     save(&path, &brush, &VERSION).unwrap();
     let text = text(&path);
-    assert_eq!(
-        (&text["sparkle"], &text["settings"]["glow"], &text["follows"]["glow_by"]),
-        (&new["sparkle"], &json!(5), &new["follows"]["glow_by"])
-    );
+    assert_eq!((&text["sparkle"], &text["settings"]["glow"], &text["pictures"]), (&new["sparkle"], &json!(5), &new["pictures"]));
+    assert_eq!(text["follows"], new["follows"]);
+    assert_eq!(document::open(&path).unwrap().document.entries.bytes("halo.png"), Some(&b"anything"[..]));
     assert_eq!(text["settings"]["size"].as_f64(), Some(40.0));
 }
 
@@ -164,13 +167,19 @@ fn the_library_lists_saves_and_deletes() {
     library.save(&Brush { note: "Changed".into(), ..b.clone() }).unwrap();
     let brushes = folders.library.join("brushes");
     std::fs::write(brushes.join("broken.kbrush"), b"nothing").unwrap();
+    std::fs::copy(brushes.join("id-b.kbrush"), brushes.join("id-b - Copy (2).kbrush")).unwrap();
     std::fs::write(brushes.join("notes.txt"), b"nothing").unwrap();
     let listed = library.list().unwrap();
-    assert_eq!(listed.brushes.iter().map(|brush| brush.name.as_str()).collect::<Vec<_>>(), ["A", "b"]);
-    assert_eq!(listed.brushes[1].note, "Changed");
-    assert!(listed.wrongs.len() == 1 && listed.wrongs[0].at.contains("broken"));
+    // A file that the user copied is a brush of its own.
+    let found: Vec<_> = listed.brushes.iter().map(|own| (own.brush.name.as_str(), own.brush.id.as_str())).collect();
+    assert_eq!(found, [("A", "id-A"), ("b", "id-b"), ("b", "id-b - Copy (2)")]);
+    assert!(listed.brushes.iter().all(|own| own.wrongs.is_empty()));
+    assert_eq!(listed.brushes[1].brush.note, "Changed");
+    assert!(listed.unread.len() == 1 && listed.unread[0].at.contains("broken"));
+    library.save(&listed.brushes[2].brush).unwrap();
+    library.remove(&listed.brushes[2].brush.id).unwrap();
     library.remove(&a.id).unwrap();
-    assert_eq!(library.list().unwrap().brushes.len(), 1);
+    assert_eq!(library.list().unwrap().brushes.iter().map(|own| own.brush.id.as_str()).collect::<Vec<_>>(), ["id-b"]);
     assert!(library.remove(&a.id).is_err());
 }
 

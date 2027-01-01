@@ -154,7 +154,8 @@ impl Pixels {
     }
 
     /// Changes some squares, each with what `f` needs for it, on all cores when `is_shared`. `f` can keep something from one
-    /// square to the next: `own`, or on all cores what `more` makes for each.
+    /// square to the next: `own`, or on all cores what `more` makes for each. Each square comes once. Those at the right and the
+    /// bottom can reach past the picture, and what is there has to stay as it is.
     pub fn change_squares<J: Send, K>(
         &mut self,
         mut jobs: Vec<([u32; 2], J)>,
@@ -166,12 +167,15 @@ impl Pixels {
         if jobs.is_empty() {
             return;
         }
+        let most = count(self.size);
+        assert!(jobs.iter().all(|([x, y], _)| *x < most[0] && *y < most[1]), "a square outside of the picture");
         jobs.sort_by_key(|(at, _)| self.index(*at));
+        assert!(jobs.windows(2).all(|two| two[0].0 != two[1].0), "a square that comes twice");
         let (places, empty): (Vec<usize>, _) = (jobs.iter().map(|(at, _)| self.index(*at)).collect(), self.empty);
         let (mut rest, mut passed) = (Arc::make_mut(&mut self.squares).as_mut_slice(), 0);
         let mut squares = Vec::with_capacity(jobs.len());
         for place in places {
-            let (square, after) = rest[place - passed..].split_first_mut().expect("each square is in the picture, and comes once");
+            let (square, after) = rest[place - passed..].split_first_mut().expect("it was checked above");
             squares.push(square);
             (rest, passed) = (after, place + 1);
         }

@@ -28,7 +28,16 @@ impl Group {
 
     /// One whose chance always falls the same way, so that a stroke can be drawn again.
     pub fn seeded(seed: u32) -> Group {
-        let shared = Shared { seed, cells: Grid::default(), laid: vec![], tail: None, spare: vec![], brought: HashMap::new(), whole: None };
+        let shared = Shared {
+            seed,
+            cells: Grid::default(),
+            laid: vec![],
+            tail: None,
+            left: None,
+            spare: vec![],
+            brought: HashMap::new(),
+            whole: None,
+        };
         Group(Arc::new(Mutex::new(shared)))
     }
 
@@ -37,7 +46,8 @@ impl Group {
         self.with(|g| g.seed)
     }
 
-    /// Does something with what the copies share.
+    /// Does something with what the copies share. It stays locked while the work runs on all cores, so strokes must not be
+    /// drawn from inside a job of rayon: it could wait for itself.
     pub(super) fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
         f(&mut g)
@@ -57,6 +67,8 @@ pub(super) struct Shared {
     /// Where stamps were laid that the picture does not show yet (`Stroke::show_laid`).
     pub(super) laid: Vec<Span>,
     pub(super) tail: Option<Tail>,
+    /// Where tails were that are taken out again. They can leave squares of the picture with nothing in them.
+    pub(super) left: Option<Span>,
     /// Tiles taken out of the paint, to copy into again: new memory for every frame's tail is what costs.
     pub(super) spare: Vec<Tile>,
     /// What a copying, blurring or filtering brush brings in, worked out once per block (`Brings`).
@@ -119,6 +131,7 @@ impl Shared {
         // No more than one tail's tiles are kept to use again.
         self.spare = with.into_values().collect();
         self.cells.bounds = tail.bounds;
+        self.left = [self.left, all].into_iter().flatten().reduce(union);
         self.laid.extend(tail.at);
     }
 }

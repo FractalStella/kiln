@@ -95,11 +95,11 @@ fn mixed(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 /// Marks a pixel a stamp lays nothing on, in the coverage `paint_on` works out before laying a stamp.
 pub const SKIP: f32 = -1.0;
 
-/// Lays the stamps into `buf`. Returns the pixels it may have changed, as (x0, y0, x1, y1) inclusive, or None.
 /// How close to its opacity a stroke's coverage must get at the middle of a stamp to count as covering.
 const NEARLY_COVERED: f32 = 0.02;
 
-/// `paint`, with the stamps catching on `paper` (canvas pixels in `buf`).
+/// Lays the stamps into `buf`, where they catch on `paper`. Returns the pixels it may have changed, as (x0, y0, x1, y1)
+/// inclusive, or None.
 pub fn paint_on<'a, S: Store>(
     b: &Brush,
     pics: &Pics,

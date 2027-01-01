@@ -1,6 +1,7 @@
 //! A brush: its settings and its pictures.
 
 use kiln_base::text::file_name;
+use kiln_documents::entries::Entries;
 use kiln_nodes::id::Id;
 use serde_json::{Map, Value};
 
@@ -33,8 +34,15 @@ pub struct Brush {
     pub values: Values,
     /// Its tip, its texture and its second tip.
     pub pictures: [Picture; 3],
-    /// What a newer Kiln wrote in its file and this one does not know. It is saved again.
-    pub unknown: Map<String, Value>,
+    pub unknown: Unknown,
+}
+
+/// What a newer Kiln wrote in the file of a brush and this one does not know. It is saved again.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Unknown {
+    /// Fields of `brush.json`, in their places.
+    pub fields: Map<String, Value>,
+    pub entries: Entries,
 }
 
 /// A picture of a brush: one of Kiln's, or the user's.
@@ -74,7 +82,7 @@ impl Default for Brush {
             pack: String::new(),
             values: Values::default(),
             pictures: USUAL.map(Picture::of),
-            unknown: Map::new(),
+            unknown: Unknown::default(),
         }
     }
 }

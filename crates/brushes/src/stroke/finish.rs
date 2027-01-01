@@ -4,7 +4,7 @@ use kiln_layers::{Area, Pixels};
 
 use super::Stroke;
 use super::cells::Cells;
-use super::tiles::size;
+use super::tiles::{size, union};
 use crate::damp::Damp;
 use crate::edges;
 use crate::grain::Paper;
@@ -41,8 +41,7 @@ impl Stroke {
         } else {
             s.show_laid(c);
         }
-        // A tail that was taken out again can leave squares with nothing in them.
-        if let Some(r) = s.bounds() {
+        if let Some(r) = [s.bounds(), s.group.with(|g| g.left.take())].into_iter().flatten().reduce(union) {
             c.tidy(Area::new(r.0, r.1, r.2 - r.0 + 1, r.3 - r.1 + 1));
         }
     }
