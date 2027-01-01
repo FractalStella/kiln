@@ -157,7 +157,7 @@ fn a_hidden_download_goes_on_and_opens_nothing_by_itself() {
     let list = Folders::inside(&at.path().join("kiln")).state;
     kiln.until("the end", |_| !Projects::load(&list).unwrap().value.known.is_empty());
     assert!(kiln.said().contains("slow is downloaded") && kiln.window().project().is_none());
-    assert_eq!(kiln.window().open.shown().unwrap().kind.id, "team");
+    assert_eq!(kiln.front(), "team");
     kiln.key(Modifiers::ALT, Key::Home);
     kiln.step();
     assert!(place(&kiln, "slow").is_positive() && kiln.shows("Clone from Git…"));

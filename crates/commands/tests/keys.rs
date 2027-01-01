@@ -100,7 +100,7 @@ fn keys_are_shown_as_people_write_them() {
 #[test]
 fn kilns_own_keys_are_known_and_none_does_two_things() {
     assert_eq!(fixed::of(&keys(Modifiers::CTRL, Key::S)), Some(Fixed::Save));
-    assert_eq!(fixed::of(&keys(CTRL.plus(Modifiers::SHIFT), Key::S)), Some(Fixed::SaveAs));
+    assert_eq!(fixed::of(&keys(CTRL.plus(Modifiers::SHIFT), Key::P)), Some(Fixed::NewView));
     assert_eq!(fixed::of(&keys(CTRL, Key::D)), None);
     let mut all: Vec<String> = fixed::everywhere().flat_map(Action::own_keys).map(|keys| shown(&keys)).collect();
     let count = all.len();
@@ -113,7 +113,7 @@ fn kilns_own_keys_are_known_and_none_does_two_things() {
 fn a_fixed_key_is_taken_and_only_with_exactly_its_keys() {
     let mut screen = Screen::new();
     let shift = CTRL.plus(Modifiers::SHIFT);
-    let both = screen.draw(down(shift, Key::S), |ui| (Fixed::Save.pressed(ui.ctx()), Fixed::SaveAs.pressed(ui.ctx())));
+    let both = screen.draw(down(shift, Key::Z), |ui| (Fixed::Undo.pressed(ui.ctx()), Fixed::Redo.pressed(ui.ctx())));
     assert_eq!(both, (false, true));
     let twice = screen.draw(down(CTRL, Key::S), |ui| (Fixed::Save.pressed(ui.ctx()), Fixed::Save.pressed(ui.ctx())));
     assert_eq!(twice, (true, false));

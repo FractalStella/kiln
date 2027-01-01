@@ -12,7 +12,7 @@ use kiln_preferences::about::About;
 use kiln_preferences::{Page, Preferences, SETTINGS};
 use kiln_saving::choose::answer_with;
 use kiln_settings::folders::Folders;
-use kiln_window::{Module, Request, Requests};
+use kiln_window::{Asks, Request, Requests, Screen};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -31,10 +31,10 @@ static BOARD: ActionList = ActionList { id: "board", title: "Board", groups: &[(
 /// The open settings.
 #[derive(Default)]
 pub struct State {
-    pub module: Option<Box<dyn Module>>,
+    pub screen: Option<Box<dyn Screen>>,
     pub shared: Option<Arc<Preferences>>,
     pub trouble: Option<(String, String)>,
-    /// Another module is on the screen.
+    /// Something else is on the screen.
     pub is_hidden: bool,
     /// All that was asked for.
     pub asked: Vec<Request>,
@@ -72,7 +72,7 @@ pub fn open_sized(folder: &Path, page: Page, size: Vec2) -> Settings {
     // No project of the user is counted.
     kiln_project::list::Projects::change(&folders.state, |list| list.home = Some(own.state.with_file_name("projects"))).unwrap();
     let draw = move |ui: &mut Ui, state: &mut State| {
-        if state.module.is_none() {
+        if state.screen.is_none() {
             let ctx = ui.ctx();
             let answers = answers.clone();
             answer_with(ctx, move |_| std::mem::take(&mut *answers.lock().unwrap()));
@@ -83,19 +83,19 @@ pub fn open_sized(folder: &Path, page: Page, size: Vec2) -> Settings {
             assert!(Backdrop::share(ctx, &own, vec!["draw"]).1.is_none());
             let (shared, trouble) = Preferences::share(ctx, own.clone(), about(), modules);
             (state.shared, state.trouble) = (Some(shared), trouble);
-            let mut module = (SETTINGS.make)(ctx);
-            module.run(SETTINGS.actions[0].get(page.id()), &mut Requests::new(None, None, false));
-            state.module = Some(module);
+            let mut screen = (SETTINGS.make)(ctx);
+            screen.run(SETTINGS.actions[0].get(page.id()), &mut Requests::new(None));
+            state.screen = Some(screen);
         }
-        let mut kiln = Requests::new(None, None, false);
+        let mut kiln = Requests::new(None);
         state.shared.as_ref().unwrap().go_on(ui.ctx(), &mut kiln);
-        let module = state.module.as_mut().unwrap();
+        let screen = state.screen.as_mut().unwrap();
         if state.is_hidden {
-            module.hidden(ui.ctx(), &mut kiln)
+            screen.hidden(ui.ctx(), &mut kiln)
         } else {
-            module.show(ui, &mut kiln)
+            screen.show(ui, &mut kiln)
         }
-        let (asked, said) = kiln.taken();
+        let Asks { asked, said, .. } = kiln.taken();
         state.asked.extend(asked);
         state.said.extend(said.into_iter().map(|(_, words, _)| words));
     };
@@ -151,6 +151,6 @@ impl Settings {
     }
     /// Whether the page is the one that shows.
     pub fn is_on(&self, page: Page) -> bool {
-        self.harness.state().module.as_ref().unwrap().now(page.id()).on == Some(true)
+        self.harness.state().screen.as_ref().unwrap().now(page.id()).on == Some(true)
     }
 }

@@ -1,7 +1,7 @@
 //! Making a project from Home.
 mod common;
 
-use common::window::Kiln;
+use common::window::{Kiln, project};
 use common::{SIZE, click, place, start};
 use egui::{Event, Key, Modifiers};
 use kiln_project::list::Projects;
@@ -84,19 +84,18 @@ fn a_project_is_in_the_list_also_when_the_user_stays_to_save_something() {
     let own = at.path().join("kiln");
     Projects::change(&Folders::inside(&own).state, |list| list.home = Some(at.path().join("games"))).unwrap();
     let mut kiln = start(&own, SIZE);
-    let ctx = kiln.harness.ctx.clone();
-    kiln.window().do_it(Request::Show("draw"), &ctx);
-    kiln.step();
-    kiln.click("Add one");
+    let fern = project(at.path(), "Fern");
+    kiln.open_project(&fern);
+    kiln.ask(Request::New("draw"));
     kiln.key(Modifiers::ALT, Key::Home);
     click(&mut kiln, "New project…");
     (0..5).for_each(|_| kiln.step());
     write(&mut kiln, "Moss");
     kiln.key(Modifiers::NONE, Key::Enter);
-    common::wait(&mut kiln, "before the project closes");
+    common::wait(&mut kiln, "before it closes");
     kiln.key(Modifiers::NONE, Key::Escape);
     kiln.step();
-    assert!(kiln.window().project().is_none());
+    assert_eq!(kiln.project().project.folder, fern);
     assert!(place(&kiln, "Moss").is_positive());
     // The same name again says what to do.
     click(&mut kiln, "New project…");
@@ -104,4 +103,19 @@ fn a_project_is_in_the_list_also_when_the_user_stays_to_save_something() {
     write(&mut kiln, "Moss");
     kiln.key(Modifiers::NONE, Key::Enter);
     common::wait(&mut kiln, "There is a project in this folder");
+}
+
+#[test]
+fn a_module_without_a_project_offers_to_make_one_and_opens_in_it() {
+    let at = tempfile::tempdir().unwrap();
+    let own = at.path().join("kiln");
+    Projects::change(&Folders::inside(&own).state, |list| list.home = Some(at.path().join("games"))).unwrap();
+    let mut kiln = start(&own, SIZE);
+    click(&mut kiln, "Draw");
+    (0..5).for_each(|_| kiln.step());
+    assert!(kiln.shows("Draw works in a project: one folder for a game and all its files."));
+    write(&mut kiln, "Moss");
+    kiln.key(Modifiers::NONE, Key::Enter);
+    kiln.until("the project", |kiln| kiln.open.is_some());
+    assert_eq!(kiln.front(), "canvas, draw");
 }

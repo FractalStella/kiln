@@ -12,6 +12,7 @@ use kiln_look::colours::*;
 use kiln_look::sizes::{CONTROL, ICON, ICON_BUTTON, ROUND, gap, text};
 use kiln_look::{Icon, State, keys, see_through, states};
 use kiln_project::list::Projects;
+use kiln_work::board::ACTIONS;
 
 /// From this width on the search shows its words. A laptop keeps that room for the module.
 const SEARCH_WORDS_FROM: f32 = 1440.0;
@@ -72,7 +73,9 @@ impl KilnWindow {
 
     /// The button that opens the menu of what can be added to the big canvas.
     fn add_button(&mut self, ui: &mut Ui, place: Where) -> Rect {
-        let keys = self.lists(BOARD_ID)[0].keys(ui.ctx(), "add");
+        // In a canvas the keys are for what is drawn there.
+        let is_heard = self.views[self.at(place)].board.hears().iter().any(|list| list.id == ACTIONS.id);
+        let keys = if is_heard { ACTIONS.keys(ui.ctx(), "add") } else { String::new() };
         let add = Button::quiet("Add").with_icon(Icon::Plus).tip("A module, a document, a node or a comment").keys(keys);
         let shown = add.show(ui);
         if shown.clicked() {

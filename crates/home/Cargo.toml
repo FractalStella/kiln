@@ -22,6 +22,10 @@ serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 egui_kittest = "0.38.1"
-tempfile = "3"
 kiln_commands = { path = "../commands" }
 kiln_documents = { path = "../documents" }
+kiln_nodes = { path = "../nodes" }
+kiln_undo = { path = "../undo" }
+kiln_work = { path = "../work" }
+serde_json = "1"
+tempfile = "3"

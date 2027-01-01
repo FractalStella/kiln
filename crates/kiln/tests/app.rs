@@ -13,6 +13,7 @@ use kiln_program::program::PARTS;
 use kiln_program::updates::Installed;
 use kiln_settings::folders::Folders;
 use kiln_updates::update;
+use kiln_window::{Page, Request};
 use std::path::Path;
 
 /// Starts a beta in `folder` with these words after its name.
@@ -52,23 +53,20 @@ fn type_in(kiln: &mut Harness<'static, Option<App>>, words: &str) {
 fn the_search_and_the_help_lead_to_the_controls_but_home_does_not() {
     let folder = tempfile::tempdir().unwrap();
     let mut kiln = start(folder.path(), &[]);
-    assert!(shows(&kiln, "Nothing here yet") && !shows(&kiln, "Controls"));
+    assert!(shows(&kiln, "Paint") && !shows(&kiln, "Controls"));
     press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::K);
     type_in(&mut kiln, "show the panels");
     press(&mut kiln, Modifiers::NONE, Key::Enter);
-    let open = |kiln: &mut Harness<'static, Option<App>>| {
-        let window = kiln.state_mut().as_mut().unwrap().window();
-        window.open.shown().map(|opened| (opened.kind.id, opened.module.now("panels").on))
-    };
-    assert_eq!(open(&mut kiln), Some(("gallery", Some(true))));
+    let page = |kiln: &mut Harness<'static, Option<App>>| kiln.state_mut().as_mut().unwrap().window().page;
+    assert_eq!(page(&mut kiln), Page::Screen("gallery"));
     press(&mut kiln, Modifiers::ALT, Key::Home);
-    assert_eq!(open(&mut kiln), None);
+    assert_eq!(page(&mut kiln), Page::Home);
     press(&mut kiln, Modifiers::NONE, Key::F1);
     kiln.get_by_label("About Controls").click();
     kiln.run_steps(4);
     kiln.get_by_label("Open Controls").click();
     kiln.run_steps(4);
-    assert_eq!(open(&mut kiln).map(|(id, _)| id), Some("gallery"));
+    assert_eq!(page(&mut kiln), Page::Screen("gallery"));
     assert!(kiln.query_by_label("About Controls").is_none(), "the help closed");
 }
 
@@ -76,9 +74,9 @@ fn the_search_and_the_help_lead_to_the_controls_but_home_does_not() {
 fn it_starts_in_a_module_and_says_what_it_does_not_have() {
     let folder = tempfile::tempdir().unwrap();
     let mut kiln = start(folder.path(), &["--module", "gallery"]);
-    assert_eq!(kiln.state_mut().as_mut().unwrap().window().open.all().len(), 1);
+    assert_eq!(kiln.state_mut().as_mut().unwrap().window().page, Page::Screen("gallery"));
     let other = tempfile::tempdir().unwrap();
-    assert!(shows(&start(other.path(), &["--module", "paint"]), "There is no module paint"));
+    assert!(shows(&start(other.path(), &["--module", "forge"]), "There is no module forge"));
 }
 
 #[test]
@@ -94,8 +92,8 @@ fn the_timings_come_and_go_with_their_key() {
 
 #[test]
 fn a_finished_kiln_has_no_way_to_the_controls() {
-    assert!(modules::all(false).iter().all(|kind| kind.id != "gallery"));
-    assert!(modules::all(true).iter().any(|kind| kind.id == "gallery"));
+    assert!(modules::screens(false).iter().all(|screen| screen.id != "gallery"));
+    assert!(modules::screens(true).iter().any(|screen| screen.id == "gallery"));
     let folder = tempfile::tempdir().unwrap();
     let mut kiln = start_as(folder.path(), &["--module", "gallery"], false);
     assert!(shows(&kiln, "There is no module gallery"));
@@ -108,21 +106,18 @@ fn a_finished_kiln_has_no_way_to_the_controls() {
 fn the_gear_the_key_and_the_help_lead_to_the_settings() {
     let folder = tempfile::tempdir().unwrap();
     let mut kiln = start_as(folder.path(), &[], false);
-    let page = |kiln: &mut Harness<'static, Option<App>>, id| {
-        let opened = kiln.state_mut().as_mut().unwrap().window().open.shown()?;
-        (opened.kind.id == "settings").then(|| opened.module.now(id).on == Some(true))
-    };
+    let page = |kiln: &mut Harness<'static, Option<App>>| kiln.state_mut().as_mut().unwrap().window().page;
     kiln.get_by_label("Settings").click();
     kiln.run_steps(4);
-    assert_eq!(page(&mut kiln, "look"), Some(true));
+    assert!(page(&mut kiln) == Page::Screen("settings") && shows(&kiln, "Show wallpapers"));
     press(&mut kiln, Modifiers::ALT, Key::Home);
-    assert_eq!(page(&mut kiln, "look"), None);
+    assert_eq!(page(&mut kiln), Page::Home);
     press(&mut kiln, Modifiers::CTRL | Modifiers::COMMAND, Key::Comma);
-    assert_eq!(page(&mut kiln, "look"), Some(true));
+    assert_eq!(page(&mut kiln), Page::Screen("settings"));
     press(&mut kiln, Modifiers::NONE, Key::F1);
     kiln.get_by_label("Change keys…").click();
     kiln.run_steps(6);
-    assert_eq!(page(&mut kiln, "keys"), Some(true));
+    assert!(page(&mut kiln) == Page::Screen("settings") && !shows(&kiln, "Show wallpapers"));
 }
 
 #[test]
@@ -179,16 +174,37 @@ fn a_new_kiln_gives_its_sign_after_its_first_frame_is_on_the_screen() {
 
 /// What the user can rely on in every module.
 #[test]
-fn every_module_has_its_actions_and_no_two_want_the_same_key() {
-    let mut ids = Vec::new();
-    for kind in modules::all(true) {
-        assert!(!ids.contains(&kind.id), "{} is there twice", kind.id);
-        ids.push(kind.id);
-        assert!(!kind.about.is_empty() && kind.actions.iter().any(|list| list.actions().next().is_some()), "{} has no actions", kind.id);
-        for list in kind.actions {
-            check(list);
-        }
+fn no_two_actions_of_a_module_want_the_same_key() {
+    let modules = modules::all().iter().map(|kind| (kind.id, kind.about, kind.actions));
+    let screens = modules::screens(true).iter().map(|screen| (screen.id, screen.about, screen.actions));
+    // The big canvas is beside them in the help.
+    let mut ids = vec![kiln_window::board().id];
+    kiln_window::board().lists.into_iter().for_each(check);
+    for (id, about, lists) in modules.chain(screens) {
+        assert!(!ids.contains(&id), "{id} is there twice");
+        ids.push(id);
+        assert!(!about.is_empty());
+        lists.iter().copied().for_each(check);
     }
+}
+
+#[test]
+fn paint_gets_an_empty_group_in_a_new_project() {
+    let folder = tempfile::tempdir().unwrap();
+    let moss = kiln_project::project::Project::create(&folder.path().join("Moss"), "Moss").unwrap();
+    let mut kiln = start(folder.path(), &[]);
+    let ctx = kiln.ctx.clone();
+    let window = kiln.state_mut().as_mut().unwrap().window();
+    window.do_it(Request::Project(Some(moss.folder)), &ctx);
+    window.do_it(Request::Show("paint"), &ctx);
+    for _ in 0..500 {
+        kiln.run_steps(1);
+        if shows(&kiln, "Nothing in Paint yet") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("Paint never came");
 }
 
 fn check(list: &'static ActionList) {

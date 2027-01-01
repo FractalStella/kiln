@@ -300,15 +300,13 @@ fn a_project_stays_in_the_list_when_the_user_stays_in_it() {
     steps(&mut kiln);
     click(&mut kiln, "Moss");
     kiln.until("the project", |kiln| kiln.project().is_some());
-    let ctx = kiln.harness.ctx.clone();
-    kiln.window().do_it(Request::Show("draw"), &ctx);
-    kiln.step();
-    kiln.click("Add one");
+    kiln.until("all of it", |kiln| kiln.open.is_some());
+    kiln.ask(Request::New("draw"));
     from_the_top_bar(&mut kiln, "Moss");
     click(&mut kiln, "Take off the list…");
     steps(&mut kiln);
     click(&mut kiln, "Take off the list");
-    wait(&mut kiln, "before the project closes");
+    wait(&mut kiln, "before it closes");
     kiln.key(Modifiers::NONE, Key::Escape);
     steps(&mut kiln);
     assert!(kiln.window().project().is_some() && known(at.path()).name == "Moss");
@@ -317,7 +315,7 @@ fn a_project_stays_in_the_list_when_the_user_stays_in_it() {
     click(&mut kiln, "Take off the list…");
     steps(&mut kiln);
     click(&mut kiln, "Take off the list");
-    wait(&mut kiln, "before the project closes");
+    wait(&mut kiln, "before it closes");
     click(&mut kiln, "Don't save");
     kiln.until("the project to close", |kiln| kiln.project().is_none());
     steps(&mut kiln);

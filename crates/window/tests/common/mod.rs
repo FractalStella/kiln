@@ -8,9 +8,12 @@ pub use controls::seen;
 use egui::accesskit::Role;
 use egui::{Context, Event, Key, Modifiers, Rect, Vec2, ViewportId, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
+use kiln_nodes::board::Place;
+use kiln_nodes::id::Id;
 use kiln_project::project::Project;
 use kiln_saving::choose::answer_with;
-use kiln_window::{KilnWindow, Request};
+use kiln_window::{KilnWindow, OpenProject, Page, Request};
+pub use pretend::{drawing, lines};
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -70,7 +73,7 @@ pub fn start_with(folder: &Path, size: Vec2, program: impl Fn(Arc<Mutex<pretend:
     Kiln { harness, files, others, wallpapers }
 }
 
-/// Draws the windows of modules, as the system would: each with a screen and events of its own.
+/// Draws the windows of other views, as the system would: each with a screen and events of its own.
 fn draw_others(others: Rc<RefCell<Others>>) {
     Context::set_immediate_viewport_renderer(move |ctx, mut window| {
         let title = window.builder.title.clone().unwrap_or_default();
@@ -119,7 +122,7 @@ impl Kiln {
     pub fn ctrl(&mut self, key: Key) {
         self.key(Modifiers::COMMAND | Modifiers::CTRL, key);
     }
-    /// Presses keys in the window of a module.
+    /// Presses keys in the window whose title begins so: another view.
     pub fn key_in(&mut self, title: &str, modifiers: Modifiers, key: Key) {
         let event = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
         self.others.borrow_mut().events.push((title.into(), vec![event(true), event(false)]));
@@ -150,14 +153,52 @@ impl Kiln {
         }
         self.step();
     }
-    /// The names of what is open, with a * after those that are not saved.
-    pub fn open(&mut self) -> Vec<String> {
-        let mark = |unsaved| if unsaved { "*" } else { "" };
-        self.window().open.all().iter().map(|opened| opened.name() + mark(opened.is_unsaved())).collect()
+    /// Asks for something, as a menu does.
+    pub fn ask(&mut self, request: Request) {
+        let ctx = self.harness.ctx.clone();
+        self.window().do_it(request, &ctx);
+        self.step();
     }
-    /// The name of what is in Kiln's window.
+    /// The open project.
+    pub fn project(&mut self) -> &mut OpenProject {
+        self.window().open.as_mut().expect("a project is open")
+    }
+    /// Opens the project in this folder, and waits for it.
+    pub fn open_project(&mut self, folder: &Path) {
+        self.ask(Request::Project(Some(folder.into())));
+        self.until("the project", |kiln| kiln.open.as_ref().is_some_and(|open| open.project.folder == folder));
+    }
+    /// Goes into the first canvas of this file, and waits until all of it is read.
+    pub fn go_into(&mut self, file: &Path) -> Place {
+        self.ask(Request::Open(file.into()));
+        self.until("the document", |kiln| {
+            let open = kiln.open.as_ref().and_then(|open| Some(open.documents[&open.in_file(file)?].is_open()));
+            open == Some(true)
+        });
+        self.window().views[0].board.open().expect("the user is in a canvas")
+    }
+    /// The document in this file.
+    pub fn document(&mut self, file: &Path) -> Id {
+        self.project().in_file(file).unwrap_or_else(|| panic!("{} is not on the big canvas", file.display()))
+    }
+    /// The names of what is not saved, in the order of the alphabet, capitals first.
+    pub fn unsaved(&mut self) -> Vec<String> {
+        let mut names = self.project().unsaved_names();
+        names.sort();
+        names
+    }
+    /// Saves everything, and waits until it is written.
+    pub fn save(&mut self) {
+        self.ctrl(Key::S);
+        self.until("it to be saved", |kiln| kiln.open.as_ref().is_some_and(|open| !open.has_unsaved() && !open.is_saving()));
+    }
+    /// What shows in Kiln's own window: a screen, Home, or on the big canvas the module that the user is in.
     pub fn front(&mut self) -> String {
-        self.window().open.shown().map_or("Home".into(), |opened| opened.name())
+        match self.window().page {
+            Page::Home => "Home".into(),
+            Page::Screen(id) => id.into(),
+            Page::Canvas => self.window().views[0].module.map_or("canvas".into(), |module| format!("canvas, {module}")),
+        }
     }
     /// What Kiln said last.
     pub fn said(&mut self) -> String {
@@ -180,21 +221,23 @@ impl Kiln {
     }
 }
 
-/// Writes a drawing with so many strokes.
-pub fn drawing(file: &Path, strokes: usize) {
-    let mut entries = kiln_documents::entries::Entries::default();
-    entries.add_json("strokes.json", &vec!["line"; strokes]).unwrap();
-    let document = kiln_documents::document::Document { kind: "draw".into(), kiln_version: "1.0.0".parse().unwrap(), entries };
-    kiln_documents::document::save(file, &document).unwrap();
+/// Kiln with the project Moss open, in which these drawings have so many lines: `hero` is `source/art/hero.kdraw`. Gives
+/// the folder of everything, that of the project, and Kiln.
+pub fn with_drawings(drawings: &[(&str, usize)]) -> (TempDir, PathBuf, Kiln) {
+    let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
+    drawings.iter().for_each(|(name, count)| drawing(&art(&moss, name), *count));
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    kiln.open_project(&moss);
+    (at, moss, kiln)
 }
 
-/// How many strokes a drawing has.
-pub fn strokes(file: &Path) -> usize {
-    let opened = kiln_documents::document::open(file).unwrap();
-    opened.document.entries.json::<Vec<String>>("strokes.json").unwrap().unwrap().len()
+/// Where a drawing of the project is.
+pub fn art(moss: &Path, name: &str) -> PathBuf {
+    moss.join("source/art").join(format!("{name}.kdraw"))
 }
 
-/// A folder with a project `Moss` in it.
+/// A folder with a project of this name in it.
 pub fn project(folder: &Path, name: &str) -> PathBuf {
     let place = folder.join(name);
     fs::create_dir_all(&place).unwrap();

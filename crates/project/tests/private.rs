@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kiln_project::project::Project;
-use kiln_project::session::Session;
 
 const HOUR: u128 = 3600 * 1000;
 
@@ -103,27 +102,6 @@ fn the_oldest_safety_copies_go_when_there_are_too_many() {
     let small = old_copy(&project, "project", 40, 1);
     project.tidy_backups().unwrap();
     assert!(!huge.exists() && small.exists(), "one that is too big does not take the small ones with it");
-}
-
-#[test]
-fn open_documents_are_found_after_the_project_moved() {
-    let (at, project) = project();
-    assert_eq!(project.session().unwrap(), Session::default());
-    let outside = at.path().join("notes.knotes");
-    let open = |folder: &Path| Session {
-        open: vec![("paint".into(), Some(folder.join("art/hero.kpaint"))), ("notes".into(), Some(outside.clone())), ("board".into(), None)],
-        active: Some(0),
-        away: vec![1],
-    };
-    project.save_session(&open(&project.folder)).unwrap();
-    assert_eq!(project.session().unwrap(), open(&project.folder));
-
-    let moved = at.path().join("Moved");
-    fs::rename(&project.folder, &moved).unwrap();
-    let project = Project::open(&moved).unwrap();
-    assert_eq!(project.session().unwrap(), open(&moved));
-    fs::write(project.state("project").unwrap().join("session.json"), "{half").unwrap();
-    assert_eq!(project.session().unwrap(), Session::default());
 }
 
 #[test]

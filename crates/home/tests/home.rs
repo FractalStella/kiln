@@ -1,7 +1,7 @@
 //! Home in Kiln's window, used as a user does.
 mod common;
 
-use common::window::{drawing, project};
+use common::window::{art, drawing, project};
 use common::{SIZE, button, pick, place, start, wait};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, vec2};
@@ -26,20 +26,23 @@ fn arranged(folder: &Path) -> Arranged {
 #[test]
 fn a_module_opens_with_a_click_and_a_pinned_one_with_its_number() {
     let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
     let mut kiln = start(at.path(), SIZE);
+    kiln.open_project(&moss);
+    kiln.key(Modifiers::ALT, Key::Home);
     assert!(kiln.shows("Modules") && !kiln.shows("Pinned"));
     pick(&mut kiln, "Photo", "Pin");
-    pick(&mut kiln, "Team", "Pin");
+    pick(&mut kiln, "Shapes", "Pin");
     assert!(kiln.shows("Pinned") && kiln.shows("More modules"));
     assert!(place(&kiln, "Photo").top() < place(&kiln, "Draw").top());
-    assert_eq!(arranged(at.path()).pins.unwrap(), ["photo", "team"]);
+    assert_eq!(arranged(at.path()).pins.unwrap(), ["photo", "shapes"]);
     kiln.key(CTRL, Key::Num2);
-    assert_eq!(kiln.window().open.shown().unwrap().kind.id, "team");
+    assert_eq!(kiln.front(), "canvas, shapes");
     kiln.key(Modifiers::ALT, Key::Home);
     let draw = place(&kiln, "Draw").center();
     button(&mut kiln, draw, PointerButton::Primary, true);
     button(&mut kiln, draw, PointerButton::Primary, false);
-    assert_eq!(kiln.window().open.shown().unwrap().kind.id, "draw");
+    assert_eq!(kiln.front(), "canvas, draw");
 }
 
 #[test]
@@ -70,7 +73,7 @@ fn a_module_is_dragged_to_its_place() {
     kiln.key(Modifiers::NONE, Key::Escape);
     button(&mut kiln, to, PointerButton::Primary, false);
     assert_eq!(arranged(at.path()).pins.unwrap(), ["photo", "draw"]);
-    assert!(kiln.window().open.all().is_empty(), "a drag opens nothing");
+    assert_eq!(kiln.front(), "Home", "a drag opens nothing");
     // The menu does the same as a drag.
     pick(&mut kiln, "Photo", "Move right");
     assert_eq!(arranged(at.path()).pins.unwrap(), ["draw", "photo"]);
@@ -81,20 +84,23 @@ fn a_module_is_dragged_to_its_place() {
 #[test]
 fn a_hidden_module_is_found_by_the_search_and_comes_back_with_a_click() {
     let at = tempfile::tempdir().unwrap();
+    let moss = project(at.path(), "Moss");
     let mut kiln = start(at.path(), SIZE);
-    pick(&mut kiln, "Board", "Hide from Home");
-    assert_eq!(arranged(at.path()).hidden, ["board"]);
+    kiln.open_project(&moss);
+    kiln.key(Modifiers::ALT, Key::Home);
+    pick(&mut kiln, "Shapes", "Hide from Home");
+    assert_eq!(arranged(at.path()).hidden, ["shapes"]);
     // Letters on Home begin a search.
-    kiln.harness.event(Event::Text("boa".into()));
+    kiln.harness.event(Event::Text("sha".into()));
     kiln.step();
     kiln.key(Modifiers::NONE, Key::Enter);
-    assert_eq!(kiln.window().open.shown().unwrap().kind.id, "board");
+    assert_eq!(kiln.front(), "canvas, shapes");
     kiln.key(Modifiers::ALT, Key::Home);
     kiln.click("Hidden modules (1)");
     kiln.step();
-    let board = place(&kiln, "Board").center();
-    button(&mut kiln, board, PointerButton::Primary, true);
-    button(&mut kiln, board, PointerButton::Primary, false);
+    let shapes = place(&kiln, "Shapes").center();
+    button(&mut kiln, shapes, PointerButton::Primary, true);
+    button(&mut kiln, shapes, PointerButton::Primary, false);
     assert!(arranged(at.path()).hidden.is_empty() && !kiln.shows_part("Hidden modules"));
 }
 
@@ -108,11 +114,11 @@ fn signs_and_keys_on_home_begin_no_search() {
         assert!(!kiln.shows("Find a file, tool or command"), "{text:?}");
     }
     let ctx = kiln.harness.ctx.clone();
-    kiln.window().do_it(Request::Show("draw"), &ctx);
+    kiln.window().do_it(Request::Show("team"), &ctx);
     kiln.step();
-    kiln.harness.event(Event::Text("boa".into()));
+    kiln.harness.event(Event::Text("sha".into()));
     kiln.step();
-    assert!(!kiln.shows("Find a file, tool or command"), "a module has its letters");
+    assert!(!kiln.shows("Find a file, tool or command"), "only Home does that");
 }
 
 #[test]
@@ -120,7 +126,7 @@ fn a_project_opens_with_its_files_and_goes_off_the_list() {
     let at = tempfile::tempdir().unwrap();
     let own = at.path().join("kiln");
     let [moss, fern] = ["Moss", "Fern"].map(|name| project(at.path(), name));
-    drawing(&moss.join("hero.kdraw"), 1);
+    drawing(&art(&moss, "hero"), 1);
     Projects::change(&Folders::inside(&own).state, |list| {
         list.add(&Project::open(&moss).unwrap());
         list.add(&Project::open(&fern).unwrap());
@@ -133,6 +139,9 @@ fn a_project_opens_with_its_files_and_goes_off_the_list() {
     let row = place(&kiln, "Moss").center();
     button(&mut kiln, row, PointerButton::Primary, true);
     button(&mut kiln, row, PointerButton::Primary, false);
+    kiln.until("the project", |kiln| kiln.open.is_some());
+    assert_eq!(kiln.front(), "canvas", "a project opens on its big canvas");
+    kiln.key(Modifiers::ALT, Key::Home);
     wait(&mut kiln, "Recent files");
     assert_eq!(kiln.window().project().unwrap().folder, moss);
     assert!(kiln.shows("A quiet forest"));
@@ -146,7 +155,7 @@ fn a_project_opens_with_its_files_and_goes_off_the_list() {
     let file = place(&kiln, "hero").center();
     button(&mut kiln, file, PointerButton::Primary, true);
     button(&mut kiln, file, PointerButton::Primary, false);
-    kiln.until("the file", |kiln| kiln.open.shown().is_some_and(|opened| opened.name() == "hero.kdraw"));
+    kiln.until("the file", |kiln| kiln.views[0].board.open().is_some());
 }
 
 #[test]
@@ -186,7 +195,7 @@ fn everything_is_in_sight_in_a_small_window() {
     for size in [SIZE, vec2(1024.0, 700.0), vec2(600.0, 900.0)] {
         let kiln = start(&at.path().join("kiln"), size);
         let window = Rect::from_min_size(Pos2::ZERO, size);
-        for name in ["Draw", "Photo", "Board", "Team", "Open a folder…", "No project"] {
+        for name in ["Draw", "Photo", "Board", "Shapes", "Open a folder…", "No project"] {
             assert!(window.contains_rect(place(&kiln, name)), "{name} at {size}");
         }
     }
@@ -194,7 +203,7 @@ fn everything_is_in_sight_in_a_small_window() {
     let beside = start(&at.path().join("kiln"), SIZE);
     assert!(place(&beside, "No project").right() < place(&beside, "Draw").left());
     let below = start(&at.path().join("kiln"), vec2(600.0, 900.0));
-    assert!(place(&below, "No project").top() > place(&below, "Team").bottom());
+    assert!(place(&below, "No project").top() > place(&below, "Shapes").bottom());
 }
 
 #[test]
@@ -234,14 +243,13 @@ fn a_folder_chosen_after_going_to_a_module_still_opens() {
 #[test]
 fn files_opened_last_are_there_without_a_project_and_in_the_menu() {
     let at = tempfile::tempdir().unwrap();
-    let file = at.path().join("hero.kdraw");
+    let file = art(&project(at.path(), "Moss"), "hero");
     drawing(&file, 1);
     let mut kiln = start(&at.path().join("kiln"), SIZE);
     assert!(!kiln.shows("Recent files"));
-    let ctx = kiln.harness.ctx.clone();
-    kiln.window().do_it(Request::Open(file), &ctx);
-    kiln.until("the file", |kiln| kiln.open.shown().is_some_and(|opened| opened.name() == "hero.kdraw"));
-    kiln.key(Modifiers::ALT, Key::Home);
+    kiln.ask(Request::Open(file));
+    kiln.until("the file", |kiln| kiln.views[0].board.open().is_some());
+    kiln.ask(Request::Project(None));
     wait(&mut kiln, "Recent files");
     let (module, tile) = (place(&kiln, "Draw").center(), place(&kiln, "hero"));
     button(&mut kiln, module, PointerButton::Secondary, true);
@@ -250,7 +258,7 @@ fn files_opened_last_are_there_without_a_project_and_in_the_menu() {
     let in_menu = in_menu.unwrap().center();
     button(&mut kiln, in_menu, PointerButton::Primary, true);
     button(&mut kiln, in_menu, PointerButton::Primary, false);
-    kiln.until("the file", |kiln| kiln.open.shown().is_some_and(|opened| opened.name() == "hero.kdraw"));
+    kiln.until("the file", |kiln| kiln.views[0].board.open().is_some());
 }
 
 #[test]
@@ -260,13 +268,15 @@ fn files_made_by_others_are_counted_when_kiln_is_in_front_again() {
     let mut kiln = start(&at.path().join("kiln"), SIZE);
     let ctx = kiln.harness.ctx.clone();
     kiln.window().do_it(Request::Project(Some(moss.clone())), &ctx);
+    kiln.until("the project", |kiln| kiln.open.is_some());
+    kiln.key(Modifiers::ALT, Key::Home);
     // Time to count that there are none.
     for _ in 0..40 {
         kiln.step();
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(!kiln.shows("Recent files"));
-    drawing(&moss.join("hero.kdraw"), 1);
+    drawing(&art(&moss, "hero"), 1);
     for is_in_front in [false, true] {
         kiln.harness.input_mut().focused = is_in_front;
         kiln.step();
@@ -310,7 +320,7 @@ fn a_list_of_projects_that_cannot_be_read_can_be_read_again() {
 fn home_with_every_module_hidden_says_how_to_go_on() {
     let at = tempfile::tempdir().unwrap();
     let mut kiln = start(at.path(), SIZE);
-    for name in ["Draw", "Photo", "Board", "Team", "Settings"] {
+    for name in ["Draw", "Photo", "Board", "Shapes"] {
         pick(&mut kiln, name, "Hide from Home");
     }
     assert!(kiln.shows_part("Every module is hidden") && !kiln.shows("Modules"));

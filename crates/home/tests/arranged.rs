@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 
 /// Modules with these ids.
 fn kinds(ids: &'static str) -> Vec<&'static Kind> {
-    ids.split(' ').map(|id| &*Box::leak(Box::new(Kind { id, ..pretend::BOARD }))).collect()
+    ids.split(' ').map(|id| &*Box::leak(Box::new(Kind { id, files: None, ..pretend::DRAW }))).collect()
 }
 
 fn ids(kinds: &[&'static Kind]) -> String {
@@ -91,23 +91,19 @@ fn the_files_of_the_modules_are_counted_and_the_newest_come_first() {
         written.set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
         file
     };
-    let (old, new, photo) = (file("a.kdraw", 90), file("deep/down/b.KDRAW", 10), file("c.kphoto", 50));
+    let (old, new, photo) = (file("a.kdraw", 90), file("deep/down/b.KDRAW", 10), file("c.kshapes", 50));
     for name in ["d.png", ".kiln/backups/e.kdraw", "addons/f.kdraw", "notes.txt", "kdraw"] {
         file(name, 1);
     }
-    let kinds = [&pretend::DRAWING, &pretend::PHOTO, &pretend::BOARD];
+    let kinds = [&pretend::DRAW, &pretend::SHAPE_KIND];
     let found = files(at.path(), &kinds, &[], 2);
-    assert_eq!((found.counts["draw"], found.counts["photo"], found.counts.len()), (2, 1, 2));
+    assert_eq!((found.counts["draw"], found.counts["shapes"], found.counts.len()), (2, 1, 2));
     assert_eq!(found.newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&new, &photo]);
     assert!(!found.is_cut && old.is_file());
     assert_eq!(files(&at.path().join("gone"), &kinds, &[], 2), Default::default());
-    // What a module only opens is not counted, but it is there once it was opened. The same goes without a project.
-    let picture = file("art/build/d.png", 5);
-    let opened = [picture.clone(), at.path().join("gone.png"), at.path().join("notes.txt"), old.clone()];
-    let found = files(at.path(), &kinds, &opened, 9);
-    assert_eq!(found.newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&picture, &new, &photo, &old]);
-    assert_eq!(found.counts["draw"], 2);
-    assert_eq!(opened_last(&opened, &kinds, 9).newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&picture, &old]);
+    // Without a project: those that were open last, as long as they are there.
+    let opened = [at.path().join("gone.kdraw"), at.path().join("notes.txt"), old.clone(), new.clone()];
+    assert_eq!(opened_last(&opened, &kinds, 9).newest.iter().map(|one| &one.0).collect::<Vec<_>>(), [&old, &new]);
 }
 
 #[test]

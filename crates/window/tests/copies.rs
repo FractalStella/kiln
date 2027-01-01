@@ -1,10 +1,13 @@
 //! Safety copies: what is there after a crash, also when that came in the middle of a copy.
 use kiln_documents::document::Document;
 use kiln_documents::entries::Entries;
+use kiln_nodes::id::Id;
 use kiln_window::copies::{Copies, Left, Unsaved, left_in};
+use kiln_window::open::{Mark, Marks};
 use std::fs;
 use std::io::Error;
 use std::path::Path;
+use std::sync::LazyLock;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -14,9 +17,16 @@ fn document(text: &str) -> Document {
     Document { kind: "draw".into(), kiln_version: "1.0.0".parse().unwrap(), entries }
 }
 
+/// An id that is the same each time.
+fn id_of(number: u64) -> Id {
+    static IDS: LazyLock<[Id; 3]> = LazyLock::new(|| [(); 3].map(|()| Id::random()));
+    IDS[number as usize]
+}
+
 fn unsaved(id: u64, changes: u64, text: &'static str) -> Unsaved {
     let work = Box::new(move || if text == "broken" { Err(Error::other("no")) } else { Ok(document(text)) });
-    Unsaved { id, changes, kind: "draw".into(), name: format!("{id}.kdraw"), file: None, work }
+    let changes = Marks::from([(Mark::Board(id_of(id)), changes)]);
+    Unsaved { id: id_of(id), changes, kind: "draw".into(), name: format!("{id}.kdraw"), file: None, work }
 }
 
 /// Copies and waits. The answer is what could not be copied.

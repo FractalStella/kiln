@@ -132,7 +132,7 @@ pub(crate) enum Who {
 /// The lists of the big canvas.
 pub(crate) const BOARD: &[&ActionList] = &[&board::ACTIONS, &board::ROOM];
 /// What [`Request::Run`] calls the big canvas. No module has this id.
-pub(crate) const BOARD_ID: &str = "board";
+pub(crate) const BOARD_ID: &str = "big_canvas";
 
 /// Kiln's window with everything in it. The program that shows it calls `kiln_system::background::wait` when it is closed:
 /// a file can still be written then.

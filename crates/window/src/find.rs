@@ -100,8 +100,13 @@ impl KilnWindow {
                 Some(one) => (one.name(), Some((one.kind.icon, one.kind.colour))),
                 None => (BOARD_NAME.into(), Some((Icon::Group, TEXT_SECONDARY))),
             };
-            let entry =
-                |name: &str, what: &str, icon| Entry { name: name.into(), kind: format!("{what} in {within}"), icon, ..Entry::default() };
+            let entry = |name: &str, what: &str, icon| Entry {
+                name: name.into(),
+                kind: format!("{what} in {within}"),
+                words: within.clone(),
+                icon,
+                ..Entry::default()
+            };
             for (id, canvas) in &board.canvases {
                 all.push((entry(&canvas.name, "Canvas", icon), Request::Go(Thing::Item(Place::canvas(*document, *id)))));
             }

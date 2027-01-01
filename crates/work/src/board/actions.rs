@@ -9,7 +9,7 @@ const NONE: Modifiers = Modifiers::NONE;
 
 /// For what is picked, and for the board itself. Heard while the pointer is over the board.
 pub const ACTIONS: ActionList = ActionList {
-    id: "board",
+    id: "big_canvas",
     title: "Big canvas",
     groups: &[
         (
@@ -50,7 +50,7 @@ pub const ACTIONS: ActionList = ActionList {
 
 /// For the canvas that the user is in. Heard wherever the pointer is.
 pub const ROOM: ActionList = ActionList {
-    id: "board_room",
+    id: "big_canvas_room",
     title: "Room for one canvas",
     groups: &[(
         "Canvas",

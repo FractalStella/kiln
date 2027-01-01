@@ -15,12 +15,13 @@ use kiln_nodes::board::{Board, Canvas, Content, Contents, Lost, Node, Place as A
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::Kinds;
 use kiln_nodes::save;
-use kiln_nodes::wires::{Dot, From, Took, WHOLE};
+use kiln_nodes::wires::{Dot, From, To, Took, WHOLE};
 use kiln_project::project::Project;
 use kiln_window::{Files, Kind, Level, Loaded, Look, Module, Now, Picture, Place, Program, Request, Requests, Screen, ScreenKind};
 use kiln_work::board::Sheet;
 use project::{Drawn, Line, MENU, OF_PICTURES, PICTURE, Paper, SHAPE, SHOWN, SIZE};
 use serde_json::{Map, Value};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{Error, Result};
 use std::path::Path;
@@ -40,14 +41,19 @@ static DRAWS: ActionList = ActionList {
             &[
                 Action::new("add", "Add a line").key(Modifiers::NONE, Key::L).icon(Icon::Plus).tip("Draws one more line"),
                 Action::new("remove", "Take the last line away").key(Modifiers::NONE, Key::K).icon(Icon::Delete),
+                Action::new("remember", "Remember this canvas"),
+                Action::new("join", "Put the remembered canvas under this one"),
                 Action::new("break", "Break the module").tip("To see what Kiln does then"),
             ],
         ),
         ("View", &[Action::new("grid", "Pixel grid"), Action::gesture("pan", "Move the view", "Space+drag")]),
     ],
 };
-static SHAPES: ActionList =
-    ActionList { id: "pretend_shapes", title: "Shapes", groups: &[("Shapes", &[Action::new("add", "Add a shape").icon(Icon::Plus)])] };
+static SHAPES: ActionList = ActionList {
+    id: "pretend_shapes",
+    title: "Shapes",
+    groups: &[("Shapes", &[Action::new("add", "Add a shape").icon(Icon::Plus), Action::new("remember", "Remember this canvas")])],
+};
 
 pub const DRAW_FILES: Files =
     Files { name: "Drawing", end: "kdraw", folder: "source/art", look, load, write: |papers, board| write(papers, board), picture };
@@ -206,6 +212,11 @@ fn taken(loaded: Loaded) -> All {
     loaded.downcast().map(|all| *all).unwrap_or_default()
 }
 
+thread_local! {
+    /// The canvas that the next one is joined to. Both modules have the same one.
+    static REMEMBERED: Cell<Option<At>> = const { Cell::new(None) };
+}
+
 /// Either module: all papers of its documents.
 #[derive(Default)]
 pub struct Papers {
@@ -357,6 +368,14 @@ impl Module for Papers {
             "add" if self.is_shapes => self.change(canvas, "Add a shape", kiln, |lines| lines.push(star(lines.len()))),
             "add" => self.change(canvas, "Add a line", kiln, |lines| lines.push(line(lines.len()))),
             "remove" => self.change(canvas, "Take a line away", kiln, |lines| _ = lines.pop()),
+            "remember" => REMEMBERED.set(canvas),
+            "join" => {
+                let (Some(from), Some(to)) = (REMEMBERED.get(), canvas) else { return };
+                kiln.change("Join", move |whole| {
+                    let (from, to) = (From { place: from, dot: Dot::new(WHOLE) }, To { place: to, dot: Dot::new("layer") });
+                    whole.join(from, to).unwrap_or_default()
+                });
+            }
             "grid" => self.grid = !self.grid,
             _ => panic!("the pretended module was told to break"),
         }

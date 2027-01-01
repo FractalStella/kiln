@@ -397,9 +397,15 @@ impl OpenProject {
         if let Some(group) = self.boards[&grid].module_group(kind.id) {
             return (group, Change::default());
         }
-        let [left, top] = at.unwrap_or_else(|| {
-            let groups: Vec<Id> = self.boards[&grid].groups.iter().filter(|(_, group)| group.group.is_none()).map(|(id, _)| *id).collect();
-            let right = groups.into_iter().filter_map(|id| self.extent(id)).map(|at| at.right() + GAP).reduce(f32::max);
+        let groups: Vec<Id> = self.boards[&grid].groups.iter().filter(|(_, group)| group.group.is_none()).map(|(id, _)| *id).collect();
+        let taken: Vec<Rect> = groups.into_iter().filter_map(|id| self.extent(id)).collect();
+        // Two modules never stand on each other.
+        let is_free = |at: &[i32; 2]| {
+            let room = Rect::from_min_size(pos2(at[0] as f32, at[1] as f32), ROOM).expand(GAP / 2.0);
+            !taken.iter().any(|other| other.intersects(room))
+        };
+        let [left, top] = at.filter(is_free).unwrap_or_else(|| {
+            let right = taken.iter().map(|at| at.right() + GAP).reduce(f32::max);
             [right.unwrap_or_default() as i32, 0]
         });
         let home = Some([left, top, ROOM.x as i32, ROOM.y as i32]);

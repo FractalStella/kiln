@@ -5,23 +5,23 @@ Start typing to search. New project makes a folder for a game and all its files,
 # Project settings
 They are in the menu of the project at the top, and in the menu of a right-click on a project on Home. Each change is saved at once. The name, the folders and whether the game's files go into Git are saved in the project, so teammates get them. The colour, the notes, the pin and Update on save stay on this computer. Under Folders you choose where each kind of file goes, and you can add kinds of your own.
 
-# Undo and redo
-Each open file has its own undo and redo, which act in the one you are looking at. Closing a file clears its history.
+# The big canvas
+A project is one big canvas, and each module that you use has a group on it. Add a module with the Add button at the top or with a right-click on an empty place. A click in the group of a module shows its tools and panels. Its documents open when you go into them; until then you see a picture of each. Wires also go from one module to another: what you change at one end shows at the other. The search goes to any canvas or group by its name. A project opens where you left it.
 
-# A module in its own window
-Click the small window button on its tab to move it into its own window, for example on a second screen. The same keys act there. Closing that window puts the module back with its work.
+# Undo and redo
+Each canvas has its own undo and redo, which act in the one you are in. Outside of all canvases they act on the big canvas: what you moved, joined, added or deleted there. Opening another project clears both.
+
+# More than one view
+The small window button at the top opens one more window on the same big canvas, with its own place and zoom, for example for a second screen. What you change in one window shows in all of them, and the same keys act there. Views that are open when you leave a project open again with it.
 
 # Controllers and tablet buttons
 A button of a game controller can run any action, and so can those of a graphics tablet that the computer takes for a controller. In Settings, Keys, click the keys of an action and press the button. It works beside the keys, while you are in a window of Kiln. Undo, Save and the other keys of Kiln itself are there under Everywhere.
 
 # Saving and recovery
-Kiln copies what is not saved every 2 minutes, and offers it back after a crash. A dot on a tab means it is not saved.
+Save keeps everything in the project at once, and you can work on meanwhile. The top bar says Unsaved as long as something is not. Kiln copies what is not saved every 2 minutes, and offers it back after a crash.
 
 # Dropping files
-Drop files on the window: each opens in the module that made it, or in one that can use it.
-
-# Tabs of modules
-Drag a tab to move it, or right-click it to put it in a group. A group has a name and a colour, and folds away with a click.
+Drop a file of the project on the window to go to it. One of another project opens that project first.
 
 # New versions of Kiln
 When there is a new version, a button at the top says so and shows what is new. Nothing is downloaded until you press Install update, and you can work on meanwhile. In Settings, Updates, you choose whether you also hear of betas. The new Kiln starts when you restart. If it does not open, the old one comes back with your settings.

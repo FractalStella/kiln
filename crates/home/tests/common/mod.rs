@@ -8,15 +8,25 @@ use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Vec2, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use kiln_home::Home;
 use kiln_settings::folders::Folders;
+use kiln_window::Kind;
 use semver::Version;
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 use window::Kiln;
-use window::pretend::{DrawHome, Pretended};
+use window::pretend::{self, DrawHome, Pretended};
 
 pub const SIZE: Vec2 = vec2(1366.0, 768.0);
+
+/// A module that only Home knows.
+const fn more(id: &'static str, name: &'static str) -> Kind {
+    Kind { id, name, files: None, ..pretend::DRAW }
+}
+static PHOTO: Kind = more("photo", "Photo");
+static BOARD: Kind = more("board", "Board");
+/// What Home shows: the two pretended modules and two more, to move about.
+pub static KINDS: &[&Kind] = &[&pretend::DRAW, &PHOTO, &BOARD, &pretend::SHAPE_KIND];
 
 /// Kiln 1.0.0 with the real Home.
 pub fn start(folder: &Path, size: Vec2) -> Kiln {
@@ -25,13 +35,15 @@ pub fn start(folder: &Path, size: Vec2) -> Kiln {
         let (home, trouble) = Home::open(folders.clone(), Version::new(1, 0, 0));
         assert!(trouble.is_none());
         let home = Rc::new(RefCell::new(home));
-        let (same, third) = (home.clone(), home.clone());
-        let draw: DrawHome = Box::new(move |ui, kinds, kiln| home.borrow_mut().show(ui, kinds, |_| {}, kiln));
+        let (same, third, fourth) = (home.clone(), home.clone(), home.clone());
+        let draw: DrawHome = Box::new(move |ui, _, kiln| home.borrow_mut().show(ui, KINDS, |_| {}, kiln));
         Pretended {
             wallpapers,
             home: Some(draw),
             go_on: Some(Box::new(move |ctx, kiln| same.borrow_mut().go_on(ctx, kiln))),
+            make_project: Some(Box::new(move |kind| fourth.borrow_mut().new_project_for(kind))),
             set_up: Some(Box::new(move |project| third.borrow_mut().set_up(project))),
+            ..Pretended::default()
         }
     });
     kiln.step();
