@@ -59,6 +59,14 @@ fn two_modules_never_stand_on_each_other() {
     let homes: Vec<[i32; 4]> = open.boards[&open.grid].groups.values().filter_map(|group| group.home).collect();
     let [a, b] = homes[..] else { panic!("{homes:?}") };
     assert!(a[0] + a[2] < b[0] || b[0] + b[2] < a[0] || a[1] + a[3] < b[1] || b[1] + b[3] < a[1], "{homes:?}");
+    // Nor does one grow into the other.
+    let [draw, shapes] = ["draw", "shapes"].map(|id| open.boards[&open.grid].module_group(id).unwrap());
+    kiln.ask(Request::New("draw"));
+    let open = kiln.project();
+    let grid = &open.boards[&open.grid];
+    let shapes = grid.groups[&shapes].home.unwrap();
+    let drawings = grid.documents.values().filter(|standing| standing.group == Some(draw));
+    assert!(drawings.clone().count() == 3 && drawings.clone().all(|standing| standing.at[0] + 320 < shapes[0]), "{drawings:?}");
 }
 
 #[test]
@@ -84,6 +92,16 @@ fn a_module_from_home_opens_the_last_project_or_asks_for_one() {
     // And once more goes to the group that is there.
     kiln.go("Draw");
     assert_eq!(modules(&mut kiln), ["draw"]);
+}
+
+#[test]
+fn going_to_a_module_leaves_the_canvas_of_another() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 1)]);
+    kiln.go_into(&art(&moss, "hero"));
+    assert_eq!(kiln.front(), "canvas, draw");
+    kiln.go("Shapes");
+    assert_eq!(kiln.front(), "canvas, shapes");
+    assert_eq!(kiln.window().views[0].board.works_in(), None);
 }
 
 #[test]

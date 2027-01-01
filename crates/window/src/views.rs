@@ -166,8 +166,10 @@ impl KilnWindow {
         if let Some(picked) = done.offered {
             match offers[picked.offer] {
                 Offers::Module(kind) => {
-                    if open.add_module(kind, Some(picked.at), &ctx).is_some() {
-                        view.module = Some(kind.id);
+                    // It can have gone beside another module, out of sight.
+                    let (grid, group) = (open.grid, open.add_module(kind, Some(picked.at), &ctx));
+                    if let Some(group) = group {
+                        self.go_to(Thing::Group(grid, group), place);
                     }
                 }
                 Offers::Document(kind) => {
@@ -179,7 +181,8 @@ impl KilnWindow {
         self.take_asks(&ctx, place);
     }
 
-    /// Goes into the first canvas of a document, and there when `goes`.
+    /// Goes into the first canvas of a document. It fills the work area when `goes`, else the view moves only to bring it in
+    /// sight.
     pub(crate) fn enter_document(&mut self, id: Option<Id>, place: Where, goes: bool) {
         let at = self.at(place);
         let (Some(id), Some(open)) = (id, &self.open) else { return };
@@ -189,6 +192,8 @@ impl KilnWindow {
         view.module = open.kind_of(id).map(|kind| kind.id);
         if goes {
             view.board.go_to(Thing::Item(canvas));
+        } else {
+            view.board.reveal(canvas);
         }
     }
 
@@ -205,11 +210,11 @@ impl KilnWindow {
             thing => open.kind_of(thing.document()).map(|kind| kind.id),
         }
         .or(view.module);
-        if let Thing::Item(canvas) = thing
-            && matches!(canvas.item, Item::Canvas(_))
-        {
-            view.board.go_into(Some(canvas));
-        }
+        // Out of the canvas of before too: the bar and the panels are those of what was gone to.
+        view.board.go_into(match thing {
+            Thing::Item(canvas) if matches!(canvas.item, Item::Canvas(_)) => Some(canvas),
+            _ => None,
+        });
         view.board.go_to(thing);
     }
 

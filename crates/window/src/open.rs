@@ -6,7 +6,7 @@ use crate::hands::{Document, Hands, Modules, State, words_of};
 use crate::messages::Level;
 use crate::module::{Asks, Files, Kind, Loaded, Look, Request, Requests, Said};
 use crate::previews::{Previews, Wanted};
-use egui::{Context, Rect, Vec2, pos2, vec2};
+use egui::{Context, Pos2, Rect, Vec2, pos2, vec2};
 use kiln_base::text::{count, numbered_name};
 use kiln_documents::document;
 use kiln_look::colours::GROUPS;
@@ -446,14 +446,26 @@ impl OpenProject {
         rooms.collect::<Vec<_>>().into_iter().chain(home).reduce(Rect::union)
     }
 
-    /// A free place for a document in the group of its module: right of what is there.
+    /// A free place for a document in the group of its module: right of what is there, or below it when the group would reach
+    /// into that of another module.
     fn free_in(&mut self, group: Id, id: Id) -> [i32; 2] {
-        let own = self.round_document(id).map_or(Vec2::ZERO, |own| own.min.to_vec2());
-        let home = self.boards[&self.grid].groups[&group].home;
-        let corner = home.map_or(Vec2::ZERO, |[x, y, ..]| vec2(x as f32, y as f32)) + Vec2::splat(GAP / 2.0);
-        let is_empty = !self.boards[&self.grid].all_in(group).iter().any(|item| matches!(item, Item::Document(_)));
-        let right = self.extent(group).filter(|_| !is_empty).map_or(corner.x, |all| all.right() + GAP);
-        let at = vec2(right, corner.y) - own;
+        let own = self.round_document(id).unwrap_or(Rect::ZERO);
+        let grid = &self.boards[&self.grid];
+        let home = grid.groups[&group].home;
+        let corner = home.map_or(Pos2::ZERO, |[x, y, ..]| pos2(x as f32, y as f32)) + Vec2::splat(GAP / 2.0);
+        let is_empty = !grid.all_in(group).iter().any(|item| matches!(item, Item::Document(_)));
+        let others: Vec<Id> = grid.groups.iter().filter(|(id, other)| **id != group && other.module.is_some()).map(|(id, _)| *id).collect();
+        let others: Vec<Rect> = others.into_iter().filter_map(|id| self.extent(id)).collect();
+        let at = match self.extent(group).filter(|_| !is_empty) {
+            None => corner,
+            Some(all) => {
+                let right = pos2(all.right() + GAP, corner.y);
+                let room = all.union(Rect::from_min_size(right, own.size())).expand(GAP / 2.0);
+                let is_free = !others.iter().any(|other| other.intersects(room));
+                if is_free { right } else { pos2(corner.x, all.bottom() + GAP) }
+            }
+        };
+        let at = at - own.min;
         [at.x.round() as i32, at.y.round() as i32]
     }
 
