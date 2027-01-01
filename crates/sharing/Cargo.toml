@@ -15,7 +15,10 @@ kiln_project = { path = "../project" }
 
 [dev-dependencies]
 kiln_base = { path = "../base" }
+kiln_layers = { path = "../layers" }
+kiln_paint = { path = "../paint" }
 semver = "1"
+serde_json = "1"
 tempfile = "3"
 
 # It is also the program that git starts, so it has a `main` of its own.

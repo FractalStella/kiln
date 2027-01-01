@@ -156,8 +156,9 @@ fn write_effects(effects: &Effects) -> Map<String, Value> {
     fields
 }
 
-/// Reads a layer of a canvas of this size. What is wrong is told, and it is None when nothing can be made of it.
-pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: &Pictures, wrongs: &mut Vec<Wrong>) -> Option<Layer> {
+/// Reads a layer of a canvas of this size. What is wrong is told, and what cannot be used and stays as it is goes in `kept`. None
+/// when nothing can be made of it.
+pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: &Pictures, wrongs: &mut Vec<Wrong>, kept: &mut Vec<Wrong>) -> Option<Layer> {
     let name = item["name"].as_str().filter(|name| !name.is_empty()).unwrap_or("A layer without a name").to_string();
     let kind = item["kind"].as_str().unwrap_or_default().to_string();
     let mut fields = match Fields::new(LAYER, item, &name, wrongs) {
@@ -183,14 +184,16 @@ pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: &Pictures, wrongs
         }
         CORRECTION => {
             let item: Value = fields.take(CORRECTION);
-            match read_correction(item.clone(), &mut fields) {
+            let mut wrongs = vec![];
+            match read_correction(item.clone(), &name, &mut wrongs) {
                 Ok((correction, rest)) => {
+                    wrongs.into_iter().for_each(|wrong| fields.wrong(wrong.says));
                     keep(&mut other, CORRECTION, rest);
                     Kind::Correction(correction)
                 }
                 // Such as one of a newer Kiln.
                 Err(why) => {
-                    fields.wrong(format!("{why}. It is kept as it is, and shows nothing"));
+                    kept.push(Wrong { at: name.clone(), says: format!("{why}. It is kept as it is, and shows nothing") });
                     other.insert(CORRECTION.into(), item);
                     Kind::Unknown(CORRECTION.into(), Pixels::new(size))
                 }
@@ -247,12 +250,12 @@ fn keep(other: &mut BTreeMap<String, Value>, key: &str, rest: Map<String, Value>
     }
 }
 
-/// Reads a correction, and gives what is left of its fields.
-fn read_correction(item: Value, fields: &mut Fields) -> Result<(Correction, Map<String, Value>), String> {
+/// Reads a correction, and gives what is left of its fields. When it fails, `wrongs` do not count: nothing of it is used.
+fn read_correction(item: Value, name: &str, wrongs: &mut Vec<Wrong>) -> Result<(Correction, Map<String, Value>), String> {
     let Value::Object(mut item) = item else { return Err("it does not say what it corrects".into()) };
     let kind = item.shift_remove("kind").and_then(|kind| kind.as_str().map(String::from)).unwrap_or_default();
     let unknown = || format!("this Kiln does not know the correction {kind:?}");
-    let mut item = fields.within(of_correction(&kind).ok_or_else(unknown)?, item)?;
+    let mut item = Fields::new(of_correction(&kind).ok_or_else(unknown)?, item.into(), name, wrongs)?;
     let read = correction::read(&kind, &mut item).ok_or_else(unknown)?;
     Ok((read, item.rest()))
 }

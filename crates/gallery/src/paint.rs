@@ -261,6 +261,7 @@ impl Work {
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for brush in packs::all().iter().filter(|brush| brush.group == self.group) {
                 let row = Row::new(ui.scope_id().with(&brush.id), &brush.name).selected(brush.id == self.brush.id);
+                let row = row.column(packs::name_of(&brush.pack), 80.0, "The pack it comes with");
                 if row.show(ui, |_, _| ()).row.on_hover_text(&brush.note).clicked() {
                     self.brush = brush.clone();
                 }

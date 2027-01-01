@@ -7,7 +7,7 @@ use kiln_nodes::grid::{self, Grid};
 use kiln_nodes::id::Id;
 use kiln_project::project::Project;
 use semver::Version;
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 
 fn project() -> (tempfile::TempDir, Project, Id) {
     let at = tempfile::tempdir().unwrap();
@@ -66,4 +66,38 @@ fn a_damaged_canvas_opens_as_far_as_it_can_be_read() {
         fs::write(&file, file_of_others.to_string()).unwrap();
         assert!(grid::read(&file, id).is_err(), "{file_of_others} would be saved over");
     }
+}
+
+/// The text of a big canvas, as git gives it.
+fn bytes(board: &Board, version: Version) -> Vec<u8> {
+    grid::to_document(board, &Map::new(), &version).unwrap().entries.0.into_values().next().unwrap()
+}
+
+#[test]
+fn two_people_on_the_big_canvas() {
+    let base = full(Id::random());
+    let (group, drawing) = (*base.groups.keys().next().unwrap(), *base.documents.keys().next().unwrap());
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    mine.documents.get_mut(&drawing).unwrap().at = [50, 60];
+    theirs.comments.insert(Id::random(), Comment { text: "Theirs".into(), ..Comment::default() });
+    let old = Version::new(1, 0, 0);
+    let (merged, clashes) =
+        grid::merge(&bytes(&base, old.clone()), &bytes(&mine, old.clone()), &bytes(&theirs, Version::new(1, 1, 0))).unwrap();
+    assert!(clashes.is_empty(), "{clashes:?}");
+    let file: Map<String, Value> = serde_json::from_slice(&merged).unwrap();
+    assert_eq!((&file["kiln"], &file["kiln_version"]), (&json!("grid"), &json!("1.1.0")));
+    let (_at, project, _) = project();
+    fs::write(grid::file_of(&project), &merged).unwrap();
+    let read = grid::read(&grid::file_of(&project), base.id).unwrap();
+    assert!(read.wrongs.is_empty());
+    assert_eq!(read.board.documents[&drawing].at, [50, 60]);
+    assert_eq!(read.board.comments.len(), 2);
+
+    // Both gave the group another name: mine stays, and it is told.
+    mine.groups.get_mut(&group).unwrap().name = "Drawings".into();
+    theirs.groups.get_mut(&group).unwrap().name = "Pictures".into();
+    let (merged, clashes) = grid::merge(&bytes(&base, old.clone()), &bytes(&mine, old.clone()), &bytes(&theirs, old.clone())).unwrap();
+    assert_eq!(clashes, ["the name of Drawings on the big canvas"]);
+    assert!(String::from_utf8(merged).unwrap().contains("Drawings"));
+    assert!(grid::merge(&bytes(&base, old.clone()), b"<<<<<<< mine", &bytes(&theirs, old)).is_none());
 }

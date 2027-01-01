@@ -27,6 +27,8 @@ pub struct Read {
     pub wrongs: Vec<Wrong>,
     /// What two right changes made wrong together, and was mended without losing anything.
     pub mended: Vec<Wrong>,
+    /// What this Kiln cannot use, and saves again as it is: nothing of it is lost.
+    pub kept: Vec<Wrong>,
 }
 
 /// Writes a drawing as its text and its pictures.
@@ -92,9 +94,11 @@ pub fn read(mut file: Map<String, Value>, pictures: &Pictures) -> Result<Read, S
     drawing.main = fields.take("main");
     drawing.palette = fields.take::<Vec<String>>("palette").iter().filter_map(|text| read_colour(text)).collect();
     drawing.other = fields.rest();
+    let mut kept = vec![];
     board.canvases.retain(|id, canvas| {
         let name = if canvas.name.is_empty() { "A canvas without a name" } else { &canvas.name };
-        let read = read_canvas(*id, std::mem::take(&mut canvas.other), name, pictures, &mut wrongs, &mut mended);
+        let told = [&mut wrongs, &mut mended, &mut kept];
+        let read = read_canvas(*id, std::mem::take(&mut canvas.other), name, pictures, told);
         match read {
             Ok((layers, other)) => {
                 canvas.other = other;
@@ -111,24 +115,23 @@ pub fn read(mut file: Map<String, Value>, pictures: &Pictures) -> Result<Read, S
         mended.push(Wrong { at: "The drawing".into(), says: "the canvas that stood for it is gone".into() });
     }
     drawing.board = board;
-    Ok(Read { drawing, wrongs, mended })
+    Ok(Read { drawing, wrongs, mended, kept })
 }
 
-/// Reads the layers of a canvas, and gives the fields that Paint keeps as they are.
+/// Reads the layers of a canvas, and gives the fields that Paint keeps as they are. The last three are those of [`Read`].
 fn read_canvas(
     id: Id,
     fields: Map<String, Value>,
     name: &str,
     pictures: &Pictures,
-    wrongs: &mut Vec<Wrong>,
-    mended: &mut Vec<Wrong>,
+    [wrongs, mended, kept]: [&mut Vec<Wrong>; 3],
 ) -> Result<(Layers, Map<String, Value>), String> {
     let mut told = vec![];
     let mut fields = Fields::new(CANVAS, fields.into(), name, wrongs)?;
     let size: [u32; 2] = fields.take("size");
     let space = fields.read("blend", BlendSpace::from_key).unwrap_or_default();
     let items: Vec<Value> = fields.take("layers");
-    let mut list: Vec<Layer> = items.into_iter().filter_map(|item| layer::read(item, id, size, pictures, &mut told)).collect();
+    let mut list: Vec<Layer> = items.into_iter().filter_map(|item| layer::read(item, id, size, pictures, &mut told, kept)).collect();
     let mut seen = BTreeSet::new();
     for layer in &mut list {
         if !seen.insert(layer.id) {

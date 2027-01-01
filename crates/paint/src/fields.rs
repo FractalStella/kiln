@@ -323,11 +323,6 @@ impl<'a> Fields<'a> {
         Fields::new(list, item, &self.at, self.wrongs).ok()
     }
 
-    /// Another item that belongs to this one, which was not checked yet.
-    pub fn within(&mut self, list: &'static [Field], item: Map<String, Value>) -> Result<Fields<'_>, String> {
-        Fields::new(list, item.into(), &self.at, self.wrongs)
-    }
-
     /// Each item of a list, read by `read`.
     pub fn items<T>(&mut self, key: &str, mut read: impl FnMut(Fields) -> T) -> Vec<T> {
         let holds = self.list.iter().find(|field| field.key == key).map(|field| field.holds);

@@ -2643,10 +2643,13 @@ dependencies = [
  "kiln_base",
  "kiln_documents",
  "kiln_git",
+ "kiln_layers",
  "kiln_merge",
  "kiln_nodes",
+ "kiln_paint",
  "kiln_project",
  "semver",
+ "serde_json",
  "tempfile",
 ]
 

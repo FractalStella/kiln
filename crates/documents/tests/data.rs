@@ -6,7 +6,7 @@ use std::process::Command;
 
 use kiln_base::files::files_in;
 use kiln_documents::data::{self, FOLDER};
-use kiln_documents::document::{Document, open, save};
+use kiln_documents::document::{Document, open, read, save, write_in};
 use kiln_documents::entries::Entries;
 use kiln_project::project::Project;
 
@@ -210,4 +210,31 @@ fn two_kilns_can_save_and_commit_at_once() {
             assert!(is_whole(&project.folder.join(format!("{}.kmusic", first + n)), &document(first + n + 20, 3000)), "{first} {n}");
         }
     }
+}
+
+#[test]
+fn a_document_reads_without_a_file_of_its_own() {
+    let at = tempfile::tempdir().unwrap();
+    let project = Project::create_in(at.path(), "Game").unwrap();
+    let mut entries = Entries::default();
+    entries.add_picture("a", 300, 20, &[7; 300 * 20 * 4]).unwrap();
+    let whole = Document { kind: "paint".into(), kiln_version: semver::Version::new(1, 0, 0), entries };
+    let text = write_in(&project, &whole).unwrap();
+    let opened = read(text.as_bytes(), Some(&project)).unwrap();
+    assert_eq!((opened.document.kind.as_str(), opened.missing.len()), ("paint", 0));
+    assert_eq!(opened.document.entries.picture("a"), whole.entries.picture("a"));
+    assert!(read(text.as_bytes(), None).is_err(), "its pictures are in the project");
+    // One that is whole by itself needs no project.
+    let alone = at.path().join("alone.kpaint");
+    save(&alone, &whole).unwrap();
+    assert_eq!(read(&fs::read(alone).unwrap(), None).unwrap().document, whole);
+}
+
+#[test]
+fn only_what_is_in_a_list_is_the_name_of_a_piece() {
+    let (piece, id) = ("0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210");
+    let text = format!("{{\"id\": \"{id}\", \"pieces\": [\"{piece}\", \"short\",\n\"{piece}\"], \"folder\" : \"{id}\"}}");
+    let names: Vec<_> = kiln_documents::pieces::names_in(text.as_bytes()).collect();
+    assert_eq!(names.len(), 2);
+    assert!(names.iter().all(|name| name.as_ref() == [1, 35, 69, 103, 137, 171, 205, 239, 1, 35, 69, 103, 137, 171, 205, 239]));
 }

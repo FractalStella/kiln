@@ -128,3 +128,16 @@ fn chosen_squares_change_with_what_is_given_for_each() {
         assert_eq!(own, if is_shared { 0 } else { 2 });
     }
 }
+
+#[test]
+fn a_picture_that_was_opened_gets_small() {
+    let white = vec![[255; 4]; (SIZE[0] * SIZE[1]) as usize];
+    let mut rows = Pixels::from_rows(SIZE, &white).expect("it has the right size");
+    rows.set([3, 3], RED);
+    let packed = rows.clone().packed();
+    assert_eq!(packed.empty(), [255; 4]);
+    assert_eq!(packed.read(packed.area()), rows.read(rows.area()));
+    assert!(packed.square([0, 0]).is_some() && packed.square([1, 0]).is_none(), "only the square with paint is there");
+    let busy = busy(3);
+    assert!(busy.clone().packed() == busy);
+}

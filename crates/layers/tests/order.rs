@@ -246,3 +246,17 @@ fn an_edit_says_why_it_cannot_be() {
     layers.get_mut(one).expect("one").shown = false;
     assert!(why(&layers, Edit::Paint, c, false).contains("folder is hidden"));
 }
+
+#[test]
+fn one_layer_at_a_time_is_the_reference() {
+    let mut layers = nested();
+    let (a, b) = (id(&layers, "a"), id(&layers, "b"));
+    layers.set_reference(Some(a));
+    let removed = layers.remove(&[a]).expect("others are left");
+    layers.set_reference(Some(b));
+    layers.bring_back(&removed).expect("it was there");
+    let new = kiln_layers::Layer { reference: true, ..common::paint("new", kiln_layers::Pixels::new(common::SIZE)) };
+    layers.add(new, kiln_layers::Place::Above, b).expect("there is room");
+    let list: Vec<_> = layers.list().iter().filter(|layer| layer.reference).map(|layer| layer.id).collect();
+    assert_eq!(list, [b]);
+}
