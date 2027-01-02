@@ -9,9 +9,10 @@ use crate::resizing::Resizing;
 use crate::selecting::NO_LAYER;
 use egui::{Context, Event};
 use kiln_controls::keyboard;
-use kiln_layers::{Area, Pixels, Reshape};
+use kiln_layers::{Area, Pixels, Reshape, shows};
 use kiln_nodes::board::Place;
-use kiln_paint::Job;
+use kiln_nodes::id::Id;
+use kiln_paint::{Job, On};
 use kiln_selections::{Piece, Selection, clear, fill, recolour};
 use kiln_system::background::{self, Job as Work};
 use kiln_system::clipboard;
@@ -175,6 +176,18 @@ impl Paint {
         Ok(())
     }
 
+    /// Selects what the mask of a layer shows.
+    pub(crate) fn select_mask(&mut self, canvas: Place, id: Id, kiln: &mut Requests) {
+        self.end_all(kiln);
+        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
+        let Some(mask) = sheets.painting.pixels_on(On { layer: id, mask: true }) else { return };
+        let Some(selection) = Selection::of_pixels(&mask.map(|pixel| [0, 0, 0, shows(pixel)])) else {
+            return kiln.say(Level::Info, "This mask hides all of its layer");
+        };
+        sheets.painting.select(Some(selection));
+        sheets.painting.end_select("Select from the mask");
+    }
+
     /// Selects something else.
     fn select_anew(&mut self, id: &str, canvas: Place) -> Result<(), &'static str> {
         let (soft, by) = (self.kit.picks.soft, self.kit.picks.by);
@@ -211,7 +224,7 @@ impl Paint {
         let selection = sheets.painting.selection().cloned().ok_or(NOTHING_SELECTED)?;
         let selection = if border { selection.border(by, size).ok_or("It is too small to have a border")? } else { selection };
         let name = if border { "Paint the border" } else { "Fill the selection" };
-        sheets.painting.begin_job(Job { on, name, inks: ink.into_iter().collect(), moves: false })?;
+        sheets.painting.begin_job(Job::new(on, name).with(ink))?;
         sheets.painting.go_on(|pixels, _| match ink {
             Some([r, g, b]) => fill(pixels, &selection, [r, g, b, u8::MAX], lock_opacity),
             None if lock_opacity => {}
@@ -233,8 +246,8 @@ impl Paint {
             None if lock_opacity => return Err("This layer keeps its opacity: it would take the second colour, and there is none"),
             None => [0; 4],
         };
-        let inks = ink.filter(|_| lock_opacity).into_iter().collect();
-        sheets.painting.begin_job(Job { on, name, inks, moves: false })?;
+        let inks = ink.filter(|_| lock_opacity);
+        sheets.painting.begin_job(Job::new(on, name).with(inks))?;
         sheets.painting.go_on(|pixels, _| if lock_opacity { recolour(pixels, &selection, colour) } else { clear(pixels, &selection) });
         sheets.painting.lift(0.0);
         Ok(())
@@ -243,8 +256,7 @@ impl Paint {
     /// Copies what is selected of the current layer, or all of it.
     fn copy_layer(&mut self, canvas: Place) -> Result<(), &'static str> {
         let sheets = self.canvases.get(&canvas).ok_or(NO_LAYER)?;
-        let layer = sheets.layer().and_then(|id| sheets.painting.layers().get(id)).ok_or(NO_LAYER)?;
-        let pixels = layer.pixels().ok_or("This layer has no pixels to copy")?;
+        let pixels = sheets.on().and_then(|on| sheets.painting.pixels_on(on)).ok_or("This layer has no pixels to copy")?;
         let selection = sheets.painting.selection();
         let picture = selection.map_or_else(|| pixels.clone(), |selection| Piece::of(pixels, selection).pixels);
         self.copied.take(&self.ctx, picture)

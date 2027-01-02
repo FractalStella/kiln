@@ -238,6 +238,20 @@ impl FewColours {
     }
 }
 
+impl Layers {
+    /// Fills a fill layer in another way, in colours that the canvas can have. False for any other layer.
+    pub fn set_fill(&mut self, id: Id, fill: Fill) -> bool {
+        let (size, colours) = (self.size(), self.colours.clone());
+        let Some(Layer { kind: Kind::Fill(filled), .. }) = self.get_mut(id) else { return false };
+        let own = |pixel| colours.as_ref().map_or(pixel, |colours| colours.pixel(pixel, &[]));
+        let fill = Fill { ink: own(fill.ink), paper: own(fill.paper), ..fill };
+        if fill != filled.fill() {
+            *filled = Filled::new(fill, size);
+        }
+        true
+    }
+}
+
 /// Changes every colour a layer has. All at once, as two colours can change places.
 fn recolour(layer: &mut Layer, f: &(impl Fn(Pixel) -> Pixel + Sync)) {
     match &mut layer.kind {

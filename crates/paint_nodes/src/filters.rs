@@ -1,11 +1,12 @@
 //! A node for each filter.
 
 use kiln_filters::{Dots, Filter, Halftone, Ink, Picture as Filtered};
+use kiln_nodes::board::Node;
 use kiln_nodes::fields::Choice;
 use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Setting, Takes, amount, choice, colour, whole};
 
 use crate::over::{TAKES_MASK, masked};
-use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, picture_made, redrawn};
+use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, kinds, offer, picture_in, picture_made, redrawn};
 
 const TAKES: &[Takes] = &[TAKES_PICTURE, TAKES_MASK];
 const GIVES: &[Gives] = &[GIVES_PICTURE];
@@ -209,6 +210,23 @@ pub(crate) const KINDS: &[Kind] = &[
     ),
 ];
 
+/// Not among the nodes, where a palette does this: it is only for the pixels of a layer.
+const REDUCE: Kind = kind(
+    "few_colours",
+    "Reduce colours",
+    "Palette",
+    "Keep only the main colours of the picture",
+    &[whole("most", "Colours", [2, 256], 16, "")],
+);
+
+/// What is done to the pixels of a layer by a menu: the kind of the node that does the same. None for one that no menu has.
+pub fn effect(key: &str) -> Option<&'static Kind> {
+    if key == REDUCE.key {
+        return Some(&REDUCE);
+    }
+    kinds().get(key).filter(|kind| ["filter", "correction"].contains(&kind.family))
+}
+
 pub(crate) const HALFTONE: &str = "halftone";
 const TONE: &str = "tone";
 const COLOUR: &str = "colour";
@@ -247,11 +265,12 @@ pub(crate) const PIXELATE: Offer = offer("pixelate", "Big square pixels", "mosai
 pub(crate) const SEAMLESS: Offer = offer("seamless", "Edges that meet when repeated", "tile tileable seamless wrap");
 pub(crate) const OFFSET: Offer = offer("offset", "Slide round, to see the seams", "wrap scroll seam");
 
-/// The filter of a node, as it is set. None for a node that is no filter.
-fn filter_of(asked: &Asked) -> Option<Filter> {
+/// The filter of a node, as it is set. None for a node that is no filter. The same `seed` gives the same grain.
+pub fn filter_of(kind: &'static Kind, node: &Node, seed: u32) -> Option<Filter> {
+    let asked = Asked::new(kind, node.clone(), vec![]);
     let number = |key: &str| asked.number(key) as f32;
     let whole = |key: &str| asked.number(key).round() as u32;
-    Some(match asked.kind.key {
+    Some(match kind.key {
         "blur" => Filter::Blur { radius: number("radius") },
         "lens_blur" => {
             Filter::LensBlur { radius: number("radius"), blades: whole("blades"), turn: number("turn"), highlights: number("highlights") }
@@ -262,7 +281,7 @@ fn filter_of(asked: &Asked) -> Option<Filter> {
         "oil_paint" => Filter::OilPaint { patch: whole("patch") },
         "sharpen" => Filter::Sharpen { radius: number("radius"), amount: number("amount") },
         "high_pass" => Filter::HighPass { radius: number("radius") },
-        "noise" => Filter::Noise { amount: number("amount"), seed: SEED },
+        "noise" => Filter::Noise { amount: number("amount"), seed },
         "despeckle" => Filter::Despeckle { speck: whole("speck") },
         "pixelate" => Filter::Pixelate { cell: whole("cell") },
         "emboss" => Filter::Emboss { light: number("light"), depth: number("depth") },
@@ -301,6 +320,7 @@ fn filter_of(asked: &Asked) -> Option<Filter> {
             even: (asked.choice("tone") == "even").then(|| number("density")),
         }),
         "dither" => Filter::Dither { steps: whole("steps") },
+        "few_colours" => Filter::FewColours { most: whole("most") },
         "offset" => Filter::Offset { by: ["x", "y"].map(|key| asked.number(key) as i32) },
         "seamless" => Filter::Seamless { blend: number("blend") },
         _ => return None,
@@ -309,7 +329,7 @@ fn filter_of(asked: &Asked) -> Option<Filter> {
 
 fn run(asked: &Asked) -> Made {
     let Some(pixels) = picture_in(asked) else { return Ok(vec![None]) };
-    let filter = filter_of(asked).ok_or("This Kiln does not know this filter")?;
+    let filter = filter_of(asked.kind, &asked.node, SEED).ok_or("This Kiln does not know this filter")?;
     let made = redrawn(pixels, |size, rows| {
         let mut picture = Filtered::new(size, rows).ok_or("The picture has another size than it says")?;
         filter.run(&mut picture);

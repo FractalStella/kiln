@@ -5,9 +5,9 @@ use super::view::BoardView;
 use egui::{Rect, Ui, UiBuilder};
 use kiln_controls::menu::Item;
 use kiln_controls::{DropDown, Field, Number, Slider, Tick, colour, field, tip};
-use kiln_nodes::board::Place;
+use kiln_nodes::board::{Node, Place};
 use kiln_nodes::fields::{Holds, read_colour};
-use kiln_nodes::kind::Setting;
+use kiln_nodes::kind::{Kind, Setting};
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::Took;
 use serde_json::Value;
@@ -24,7 +24,6 @@ impl BoardView {
         let key = setting.field.key;
         let value = kind.value(&node, key);
         let is_wired = node.takes.contains_key(key);
-        let off = setting.off_while.filter(|[other, _]| kind.is_on(&node, other)).map(|[_, why]| why);
         let wires = setting.among.and_then(|dot| node.takes.get(dot));
         let among: Option<Vec<String>> = setting.named.map(|names| names(&node)).or(setting.among.map(|_| match wires {
             // Two of them can have the same name.
@@ -34,23 +33,16 @@ impl BoardView {
         let why_off = match &among {
             _ if is_wired => Some("A wire sets it"),
             Some(names) if names.is_empty() => Some("Join something first"),
-            _ => off,
+            _ => off(kind, &node, setting),
         };
-        let mut new = None;
-        let row = ui.scope_builder(UiBuilder::new().max_rect(at).id_salt((place, key)), |ui| {
-            ui.set_width(at.width());
-            new = tip::group_on_if(ui, why_off.is_none(), why_off.unwrap_or_default(), |ui| match &among {
-                Some(names) => picks(ui, setting, &value, names),
-                None => control(ui, setting, &value),
-            });
-        });
-        // A drop-down shows only what is picked.
-        let is_choice = among.is_some() || matches!(setting.field.holds, Holds::Choice(_));
-        let says = if setting.tip.is_empty() && is_choice { setting.name } else { setting.tip };
-        if !says.is_empty() && why_off.is_none() {
-            row.response.on_hover_text(says);
-        }
-        if let Some(new) = new.filter(|new| *new != value) {
+        let line = UiBuilder::new().max_rect(at).id_salt((place, key));
+        let new = ui
+            .scope_builder(line, |ui| {
+                ui.set_width(at.width());
+                row(ui, setting, &value, among.as_deref(), why_off)
+            })
+            .inner;
+        if let Some(new) = new {
             let name = format!("Change {}", setting.name.to_lowercase());
             self.does(desk, &name, format!("{place:?} {key}"), |whole| whole.set(place, key, new).unwrap_or_default());
         }
@@ -88,6 +80,45 @@ impl BoardView {
             change
         });
     }
+}
+
+/// Why a setting is off because of another one.
+fn off(kind: &Kind, node: &Node, setting: &Setting) -> Option<&'static str> {
+    setting.off_while.filter(|[other, _]| kind.is_on(node, other)).map(|[_, why]| why)
+}
+
+/// Draws every setting of a node that the kit has a control for, each on a line of its own, for a panel of a module: the node stands
+/// on no board and has no wires. True when the user changed one.
+pub fn settings(ui: &mut Ui, kind: &Kind, node: &mut Node) -> bool {
+    let shown: Vec<&'static Setting> = kind.settings_of(node).filter(|setting| setting.is_plain()).collect();
+    let mut is_changed = false;
+    for setting in shown {
+        let (key, value) = (setting.field.key, kind.value(node, setting.field.key));
+        let new = ui.push_id(key, |ui| row(ui, setting, &value, None, off(kind, node, setting))).inner;
+        if let Some(new) = new {
+            node.settings.insert(key.into(), new);
+            is_changed = true;
+        }
+    }
+    is_changed
+}
+
+/// Draws the line of a setting, with its tooltip. `among` are the names that it picks from, when it does. Gives the value when the
+/// user changes it.
+fn row(ui: &mut Ui, setting: &Setting, value: &Value, among: Option<&[String]>, why_off: Option<&str>) -> Option<Value> {
+    let shown = ui.scope(|ui| {
+        tip::group_on_if(ui, why_off.is_none(), why_off.unwrap_or_default(), |ui| match among {
+            Some(names) => picks(ui, setting, value, names),
+            None => control(ui, setting, value),
+        })
+    });
+    // A drop-down shows only what is picked.
+    let is_choice = among.is_some() || matches!(setting.field.holds, Holds::Choice(_));
+    let says = if setting.tip.is_empty() && is_choice { setting.name } else { setting.tip };
+    if !says.is_empty() && why_off.is_none() {
+        shown.response.on_hover_text(says);
+    }
+    shown.inner.filter(|new| new != value)
 }
 
 /// Draws a drop-down of names, such as of what comes in by the wires of a dot, and gives the number of the one that the user picks.

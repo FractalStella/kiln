@@ -64,6 +64,7 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
     };
     let mask = || match (&was.mask, &now.mask) {
         (None, Some(_)) => Some(format!("Add mask on {name}")),
+        (Some(_), None) if was.kind != now.kind => Some(format!("Apply the mask of {name}")),
         (Some(_), None) => Some(format!("Delete mask on {name}")),
         (Some(was), Some(now)) if was.on != now.on => Some(format!("Turn {name} mask {}", if now.on { "on" } else { "off" })),
         (Some(was), Some(now)) => (was.pixels != now.pixels).then(|| format!("Paint on the mask of {name}")),
@@ -76,6 +77,7 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
         .or_else(|| of(was.opacity != now.opacity, "Opacity of"))
         .or_else(|| of(was.blend != now.blend, "Blend mode of"))
         .or_else(|| of(locks(was) != locks(now), "Lock on"))
+        .or_else(|| of(was.effects.is_drawn() && !now.effects.is_drawn() && was.kind != now.kind, "Apply the effects of"))
         .or_else(mask)
         .or_else(kind)
         .or_else(|| of(was.tint != now.tint, "Colour of"))

@@ -90,6 +90,16 @@ impl Sheets {
         picked.or_else(|| all().find(|id| is_fine(*id))).or_else(|| all().next())
     }
 
+    /// What is painted on: that layer, or its mask.
+    pub fn on(&self) -> Option<On> {
+        Some(On { layer: self.layer()?, mask: self.is_on_mask() })
+    }
+
+    /// Whether the mask of that layer is painted on.
+    pub fn is_on_mask(&self) -> bool {
+        self.on_mask && self.layer().and_then(|id| self.painting.layers().get(id)).is_some_and(|layer| layer.mask.is_some())
+    }
+
     /// The picture as it shows.
     fn all(&mut self) -> Pixels {
         self.painting.layers().picture(&mut self.made, None)
@@ -107,7 +117,7 @@ impl Sheets {
         let pixels = if all {
             layers.seen_in(&mut self.made, area)
         } else {
-            self.layer().and_then(|id| self.painting.layers().get(id)?.pixels().map(|pixels| pixels.read(area))).unwrap_or_default()
+            self.on().and_then(|on| Some(self.painting.pixels_on(on)?.read(area))).unwrap_or_default()
         };
         Some(mean(&pixels))
     }
@@ -244,6 +254,12 @@ impl Paint {
             kiln.say(Level::Info, format!("Copying from {x}, {y}"));
             return None;
         }
+        if (tool == Tool::Move || tool == Tool::Crop || selects)
+            && let Err(why) = self.yield_filter(canvas, false)
+        {
+            kiln.say(Level::Info, why);
+            return None;
+        }
         if tool == Tool::Move || tool == Tool::Crop {
             let does = match tool {
                 _ if which != 0 => Ok(None),
@@ -255,8 +271,13 @@ impl Paint {
         if selects {
             return told(self.press_selecting((canvas, sheet.view.zoom), which, keys, point.pen.at), kiln);
         }
+        if let Err(why) = self.yield_filter(canvas, tool.draws() || matches!(tool, Tool::Fill | Tool::Gradient)) {
+            kiln.say(Level::Info, why);
+            return None;
+        }
         // What comes by a wire is changed where it comes from, and a click leads there.
-        let current = self.canvases.get(&canvas).and_then(|sheets| sheets.painting.layers().get(sheets.layer()?));
+        let current = self.canvases.get(&canvas).filter(|sheets| !sheets.is_on_mask());
+        let current = current.and_then(|sheets| sheets.painting.layers().get(sheets.layer()?));
         if let Some(from) = current.filter(|layer| matches!(layer.kind, Kind::Received(_))).and_then(|layer| layer.from.as_ref()) {
             kiln.ask(Request::EditedOn(from.place));
             return None;
@@ -284,7 +305,11 @@ impl Paint {
             }
         }
         let is_received = |id| sheets.painting.layers().get(id).is_some_and(|layer| matches!(layer.kind, Kind::Received(_)));
-        if sheets.targets().len() == 1 && sheets.painting.selection().is_none() && sheets.layer().is_some_and(is_received) {
+        if sheets.targets().len() == 1
+            && !sheets.is_on_mask()
+            && sheets.painting.selection().is_none()
+            && sheets.layer().is_some_and(is_received)
+        {
             return sheets.hold(at, zoom).map(|moving| moving.map(Does::Move));
         }
         sheets.carry(at, keys.command, goes_round).map(|carries| Some(Does::Carry(carries)))
@@ -295,13 +320,12 @@ impl Paint {
     fn stroke(&mut self, (canvas, zoom): (Place, f32), which: usize, goes_on: bool, pen: &Pen) -> Result<Option<Does>, &'static str> {
         let (goes_round, follows, lines) = (self.aids.goes_round, self.aids.follows, self.lines(canvas, zoom));
         let (kit, Some(sheets)) = (&self.kit, self.canvases.get_mut(&canvas)) else { return Ok(None) };
-        let id = sheets.layer().ok_or("This canvas has no layer to paint on")?;
-        let layer = sheets.painting.layers().get(id).ok_or("This canvas has no layer to paint on")?;
+        let on = sheets.on().ok_or("This canvas has no layer to paint on")?;
+        let layer = sheets.painting.layers().get(on.layer).ok_or("This canvas has no layer to paint on")?;
         if !layer.shown {
             return Err("This layer is hidden: show it to paint on it");
         }
-        let keeps_opacity = layer.keep_alpha;
-        let on = On { layer: id, mask: false };
+        let keeps_opacity = layer.keep_alpha && !on.mask;
         sheets.painting.goes_round = goes_round;
         if let Some(shape) = kit.shape_to_draw() {
             let from = lines.end(pen.at, None);
@@ -469,6 +493,7 @@ impl Paint {
             self.give_steps(canvas, kiln);
         }
         self.polygon = None;
+        self.cancel_filter();
         self.apply_box(kiln);
     }
 

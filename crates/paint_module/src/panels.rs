@@ -1,6 +1,8 @@
 //! The panels round the canvas while the user is in Paint, and where they begin.
+use crate::actions::ACTIONS;
+use crate::filtering;
 use crate::module::Paint;
-use egui::{Rect, Ui};
+use egui::{Align2, Rect, Ui};
 use kiln_controls::message::empty_note;
 use kiln_look::Icon;
 use kiln_look::colours::{GROUP_1, GROUP_2, GROUP_6};
@@ -12,17 +14,21 @@ use kiln_window::{Arranged, Requests};
 pub(crate) mod brushes;
 pub(crate) mod colour;
 pub(crate) mod drag;
+pub(crate) mod layer_menu;
 pub(crate) mod layers;
 pub(crate) mod rename;
 pub(crate) mod row;
+pub(crate) mod settings;
 pub(crate) mod thumbs;
 
 const COLOUR: &str = "colour";
 const BRUSHES: &str = "brushes";
 pub(crate) const LAYERS: &str = "layers";
 const HISTORY: &str = "history";
+const SETTINGS: &str = "layer_settings";
+const FILTER: &str = "filter";
 
-const LIST: [Panel; 4] = [
+const LIST: [Panel; 6] = [
     Panel::new(COLOUR, "Colour", Icon::Eyedropper)
         .colour(GROUP_2)
         .tip("The two colours that you paint with")
@@ -30,6 +36,16 @@ const LIST: [Panel; 4] = [
         .tight(colour::TIGHT),
     Panel::new(BRUSHES, "Brushes", Icon::Brush).colour(GROUP_1).tip("Every brush, to pick one").least(150.0).card(344.0, 480.0),
     Panel::new(LAYERS, "Layers", Icon::Layers).colour(GROUP_6).tip("What the canvas is made of").least(190.0).card(344.0, 420.0),
+    Panel::new(SETTINGS, "Layer settings", Icon::EffectLayer)
+        .colour(GROUP_6)
+        .tip("What a fill or a correction layer does, and the effects round a layer")
+        .least(150.0)
+        .card(344.0, 420.0),
+    Panel::new(FILTER, "Filter", Icon::Filter)
+        .colour(GROUP_6)
+        .tip("The settings of the filter that is open")
+        .least(150.0)
+        .card(344.0, 420.0),
     Panel::new(HISTORY, "History", Icon::History).colour(GROUP_6).tip("What you did in this canvas, to go back to"),
 ];
 
@@ -47,12 +63,22 @@ fn start() -> Layout {
     to_the(Side::Right, Room::RIGHT, &[&[COLOUR], &[LAYERS, BRUSHES, HISTORY]])
 }
 
+/// Those that come by themselves when there is something to set. The list of layers stays in sight beside what is about a layer, and
+/// the colours beside a filter, which can take the two that the user paints with.
+fn asked_for(layout: Layout) -> Layout {
+    hidden(hidden(layout, SETTINGS, COLOUR), FILTER, LAYERS)
+}
+
+/// A panel that is not there at first. It comes as a tab with another one.
+fn hidden(layout: Layout, panel: &str, with: &str) -> Layout {
+    layout.hide_at(panel, kiln_panels::Place::With(with.into()))
+}
+
 /// The panels with the ways of working that Paint comes with.
 fn make() -> Panels {
     let beside = |left: &[&str], right: &[&str]| {
         to_the(Side::Right, Room::RIGHT, &[right]).edge(Side::Left, Room::TOOLS.start, Node::dock(left.iter().copied()))
     };
-    let hidden = |layout: Layout, panel: &str, with: &str| layout.hide_at(panel, kiln_panels::Place::With(with.into()));
     let floats = |layout: Layout, panel: &str, [left, top, wide, high]: [f32; 4]| {
         let mut layout = layout;
         layout.floating.push(kiln_panels::layout::Floating { rect: [left, top, wide, high], node: Node::dock([panel]) });
@@ -64,9 +90,9 @@ fn make() -> Panels {
     let focus = hidden(hidden(focus, BRUSHES, LAYERS), HISTORY, LAYERS);
     let away = |panel| move |layout: Layout| layout.hide_at(panel, kiln_panels::Place::Edge(Side::Right, Room::RIGHT.start));
     let only = [COLOUR, LAYERS, BRUSHES, HISTORY].into_iter().fold(Layout::new(), |layout, panel| away(panel)(layout));
-    Panels::new(LIST, start())
-        .left(Room::TOOLS)
-        .workspaces("Painting", [("Pixel art", pixel_art), ("Inking", inking), ("Focus", focus), ("Canvas only", only)])
+    let all = [("Pixel art", pixel_art), ("Inking", inking), ("Focus", focus), ("Canvas only", only)];
+    let all = all.map(|(name, layout)| (name, asked_for(layout)));
+    Panels::new(LIST, asked_for(start())).left(Room::TOOLS).workspaces("Painting", all)
 }
 
 /// The panels of Paint in every window.
@@ -92,10 +118,17 @@ impl Content for Inside<'_, '_> {
             (COLOUR, _) => self.paint.colour_panel(ui),
             (BRUSHES, _) => self.paint.brush_panel(ui, self.kiln),
             (LAYERS, Some(canvas)) => self.paint.layer_panel(ui, canvas, self.kiln),
+            (SETTINGS, Some(canvas)) => self.paint.settings_panel(ui, canvas, self.kiln),
+            (FILTER, Some(canvas)) => self.paint.filter_panel(ui, canvas),
             (HISTORY, Some(canvas)) => self.kiln.history(ui, canvas, &step_icon),
             (_, _) => {
                 ui.add_space(gap::L);
-                let (icon, what) = if panel == LAYERS { (Icon::Layers, "its layers") } else { (Icon::History, "what you did in it") };
+                let (icon, what) = match panel {
+                    LAYERS => (Icon::Layers, "its layers"),
+                    SETTINGS => (Icon::EffectLayer, "the settings of a layer"),
+                    FILTER => (Icon::Filter, "the settings of a filter"),
+                    _ => (Icon::History, "what you did in it"),
+                };
                 empty_note(ui, icon, "No canvas", &format!("Click in a canvas to see {what}."));
             }
         }
@@ -110,6 +143,20 @@ impl Paint {
         if self.layer_list.wants_rename == Some(ui.ctx().viewport_id()) {
             arranged.here(ui, kiln).bring(LAYERS);
         }
+        if self.layer_list.wants_settings.take_if(|window| *window == ui.ctx().viewport_id()).is_some() {
+            arranged.here(ui, kiln).bring(SETTINGS);
+        }
+        let window = ui.ctx().viewport_id();
+        if self.filter_ended.take_if(|ended| *ended == window).is_some() && self.filter_bar(window).is_none() {
+            arranged.here(ui, kiln).put_away(FILTER);
+        }
+        let is_there = arranged.here(ui, kiln).layout().is_open(FILTER);
+        if self.wants_filter_panel(window, is_there) {
+            arranged.here(ui, kiln).bring(FILTER);
+        }
+        if self.filter_bar(window).is_some() {
+            arranged.here(ui, kiln).keep_in_sight(FILTER, Align2::RIGHT_TOP);
+        }
         let free = ui.available_rect_before_wrap();
         let mut inside = Inside { paint: self, kiln, canvas, free };
         arranged.show(ui, &mut inside);
@@ -123,12 +170,21 @@ impl Paint {
     }
 }
 
-/// The icon of a step by its name, as [`kiln_layers::Layers::step_name`] and the brushes write it.
+/// The icon of a step by its name: that of the action when it has the name of one, or as [`kiln_layers::Layers::step_name`] and the brushes write it.
 fn step_icon(name: &str) -> Icon {
     let icons = [
         ("New folder", Icon::Folder),
         ("New", Icon::Plus),
         ("Delete", Icon::Delete),
+        ("Colours of the canvas", Icon::PaintDots),
+        ("Add mask", Icon::Mask),
+        ("Apply the mask", Icon::Mask),
+        ("Apply the effects", Icon::EffectLayer),
+        ("Effects", Icon::EffectLayer),
+        ("Fill of", Icon::Bucket),
+        ("Correction", Icon::Sliders),
+        ("Merge", Icon::Merge),
+        ("Select", Icon::SelectBox),
         ("Move", Icon::Move),
         ("Rename", Icon::Rename),
         ("Show", Icon::Eye),
@@ -144,5 +200,7 @@ fn step_icon(name: &str) -> Icon {
         ("Turn", Icon::Pixels),
         ("Eras", Icon::Eraser),
     ];
-    icons.into_iter().find(|(start, _)| name.starts_with(start)).map_or(Icon::Brush, |(_, icon)| icon)
+    let action = ACTIONS.actions().find(|action| action.name == name).and_then(filtering::icon_of);
+    let known = || icons.into_iter().find(|(start, _)| name.starts_with(start)).map(|(_, icon)| icon);
+    action.or_else(known).unwrap_or(Icon::Brush)
 }

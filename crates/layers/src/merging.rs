@@ -1,14 +1,15 @@
 //! Making one layer of several.
 
-use kiln_base::blend::{Blend, tinted};
+use kiln_base::blend::{Blend, BlendSpace, tinted};
 use kiln_nodes::id::Id;
 
 use crate::area::Area;
 use crate::effects::Effects;
-use crate::layer::{Kind, Layer, shows};
+use crate::fill::{Fill, Filled};
+use crate::layer::{Kind, Layer, Mask, shows};
 use crate::layers::Layers;
 use crate::mix::{Made, times};
-use crate::pixels::Pixels;
+use crate::pixels::{Pixel, Pixels};
 use crate::removed::Removed;
 
 impl Layer {
@@ -121,6 +122,17 @@ impl Layers {
         let all: Vec<Layer> = self.list_mut().splice(run, std::iter::once(layer).chain(rulers)).collect();
         let gone = all.into_iter().filter(|layer| layer.rulers().is_none()).collect();
         Some((new, Removed { groups: vec![(at, gone)], colours: self.colours().cloned() }))
+    }
+
+    /// The mask of a layer as a picture: white where it shows, black where it hides.
+    pub fn mask_alone(&self, id: Id) -> Option<Layers> {
+        let fill = |n: u8, ink: Pixel| {
+            // The same ids each time, so that only what changed goes to the graphics card.
+            Layer { id: id.made_of(n), ..Layer::new("", Kind::Fill(Filled::new(Fill::solid(ink), self.size()))) }
+        };
+        let mask = Mask { on: true, ..self.get(id)?.mask.clone()? };
+        let light = Layer { mask: Some(mask), ..fill(1, [u8::MAX; 4]) };
+        Layers::new(self.size(), BlendSpace::Gamma, vec![fill(0, [0, 0, 0, u8::MAX]), light])
     }
 
     /// Takes the mask of a layer away, and with it the paint that it hides. A folder and a correction have no paint: theirs

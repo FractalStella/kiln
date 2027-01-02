@@ -3,10 +3,11 @@ use crate::actions::{ACTIONS, BIGGER, GO_ROUND, RESIZE, SMALLER, SYMMETRY, TRANS
 use crate::kit::{Kit, OPACITIES, SIZES, STEADY, Tool};
 use crate::module::{Paint, Sheets};
 use crate::moving::box_values;
+use crate::panels::layer_menu;
 use crate::select_acts::NO_CANVAS;
 use crate::select_values;
 use crate::tool_order::{self, Order};
-use crate::{edit_menu, panels, view_menu};
+use crate::{edit_menu, filtering, panels, view_menu};
 use egui::{Context, Stroke, Ui};
 use kiln_brushes::settings::{Key, key};
 use kiln_controls::choice::{self, Choice};
@@ -35,8 +36,12 @@ impl Paint {
         let (ctx, tool) = (ui.ctx().clone(), self.kit.tool());
         let (facts, mut asked) = (self.view_facts(canvas), view_menu::Asked::default());
         let (edits, mut edit) = (self.edit_facts(canvas), None);
+        let (current, mut did) = (self.menu_facts(canvas), vec![]);
+        let mut filter = None;
         let is_boxed = canvas.is_some_and(|canvas| self.boxed_on(canvas));
         let has_frame = canvas.is_some_and(|canvas| self.frame_on(canvas).is_some());
+        let window = ctx.viewport_id();
+        let (filter_name, mut previews) = self.filter_bar(window).map(|(icon, name, previews)| ((icon, name), *previews)).unzip();
         // The values need all of Paint, so the panels are out of it meanwhile.
         let mut arranged = std::mem::replace(&mut self.arranged, panels::arranged());
         let shown = arranged.here(ui, kiln);
@@ -52,14 +57,32 @@ impl Paint {
             button.menu_that_stays(ui, |ui| view_menu::show(ui, &facts, &mut asked));
             let button = Button::icon(Icon::Edit, "Edit").tip("Copy and paste, the selection, and the size of the canvas");
             edit = button.menu(ui, |ui| edit_menu::show(ui, &edits)).inner.flatten();
+            let button = Button::icon(Icon::Layers, "Layer").tip("New layers, and what is done to the current one");
+            button.on_if(current.is_some()).why_off(NO_CANVAS).menu(ui, |ui| {
+                if let Some((layers, id, about)) = &current
+                    && let Some(layer) = layers.get(*id)
+                {
+                    layer_menu::show(ui, (layers, layer), about, &mut did);
+                }
+            });
+            let button =
+                Button::icon(Icon::Filter, "Filters").tip("Corrects the colours of the layer, blurs or sharpens it, and much more");
+            filter = button.on_if(current.is_some()).why_off(NO_CANVAS).menu(ui, filtering::menu).inner.flatten();
             new_pen = Paint::pen_button(ui, pen, pressure);
         };
         let transform = ACTIONS.get(TRANSFORM);
-        let (icon, name) = if is_boxed { (Icon::Scale, transform.name) } else { (tool.icon(), tool.action().name) };
+        let (icon, name) = match filter_name {
+            Some(open) => open,
+            _ if is_boxed => (Icon::Scale, transform.name),
+            _ => (tool.icon(), tool.action().name),
+        };
         let mut transforms = false;
         let asks = bar::Tool::new(icon, name)
-            .pending(is_boxed || has_frame)
+            .pending(filter_name.is_some() || is_boxed || has_frame)
             .values(|ui| match tool {
+                _ if let Some(previews) = &mut previews => {
+                    Tick::new(previews, "Preview").tip("Off, the canvas shows the layer as it was").show(ui);
+                }
                 _ if is_boxed => self.box_bar(ui),
                 Tool::Crop => self.frame_bar(ui, canvas),
                 Tool::Move => {
@@ -85,14 +108,24 @@ impl Paint {
             .view(menu)
             .show(ui, "paint_tool");
         self.arranged = arranged;
+        if let (Some(previews), Some((.., shows))) = (previews, self.filter_bar(window)) {
+            *shows = previews;
+        }
         if let Some(asks) = asks {
-            if is_boxed { self.end_box(asks, kiln) } else { self.end_frame(asks, kiln) }
+            match () {
+                _ if filter_name.is_some() => self.end_filter(asks),
+                _ if is_boxed => self.end_box(asks, kiln),
+                _ => self.end_frame(asks, kiln),
+            }
         }
         if let Some(canvas) = canvas.filter(|_| switches) {
             self.switch_symmetry(canvas, kiln);
         }
-        if let Some(action) = edit.or(transforms.then_some(TRANSFORM)) {
+        if let Some(action) = edit.or(filter).or(transforms.then_some(TRANSFORM)) {
             self.run(ACTIONS.get(action), canvas, kiln);
+        }
+        if let Some((canvas, (_, id, _))) = canvas.zip(current) {
+            did.into_iter().for_each(|did| self.do_to_layer(canvas, id, did, kiln));
         }
         self.view_asked(asked, &ctx, canvas, kiln);
         if let Some(pen) = new_pen {

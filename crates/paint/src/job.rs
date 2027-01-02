@@ -16,9 +16,26 @@ pub struct Job {
     pub name: &'static str,
     /// The colours it paints with, for a canvas with few colours.
     pub inks: Vec<[u8; 3]>,
-    /// Painting changes only what is selected, and the layer may keep its opacity. Nothing of that holds for pixels that are
-    /// moved.
-    pub moves: bool,
+    /// Painting and filters change only what is selected, and the layer may keep its opacity. Nothing of that holds for pixels
+    /// that are moved.
+    pub edit: Edit,
+    /// It changes all of the layer, whatever is selected.
+    pub everywhere: bool,
+}
+
+impl Job {
+    /// Something that is painted.
+    pub fn new(on: On, name: &'static str) -> Job {
+        Job { on, name, inks: vec![], edit: Edit::Paint, everywhere: false }
+    }
+    /// One that moves pixels.
+    pub fn moves(on: On, name: &'static str) -> Job {
+        Job { edit: Edit::Transform, ..Job::new(on, name) }
+    }
+    /// The colours that it paints with.
+    pub fn with(self, inks: impl IntoIterator<Item = [u8; 3]>) -> Job {
+        Job { inks: inks.into_iter().collect(), ..self }
+    }
 }
 
 impl Painting {
@@ -42,11 +59,11 @@ impl Painting {
     /// Begins a job. It is drawn with [`Painting::draw_job`], and ends like a stroke, with [`Painting::lift`] or
     /// [`Painting::cancel`]. Without one, it says why not.
     pub fn begin_job(&mut self, job: Job) -> Result<(), &'static str> {
-        let edit = if job.moves { Edit::Transform } else { Edit::Paint };
-        let keeps_opacity = self.to_draw(edit, job.on)?.keep_alpha && !job.on.mask;
+        let keeps_opacity = self.to_draw(job.edit, job.on)?.keep_alpha && !job.on.mask;
         self.cancel();
         let before = pixels_of(&mut self.layers, job.on).ok_or("This layer has no pixels to paint on")?.clone();
-        let keeper = Keeper::new(&before, self.selection.as_ref(), keeps_opacity).filter(|_| !job.moves);
+        let selection = self.selection.as_ref().filter(|_| !job.everywhere);
+        let keeper = Keeper::new(&before, selection, keeps_opacity).filter(|_| job.edit != Edit::Transform);
         let Job { on, name, inks, .. } = job;
         // Where the pen is says nothing here.
         let last = Pen::mouse((0.0, 0.0), 0.0);

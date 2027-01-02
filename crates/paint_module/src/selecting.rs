@@ -77,8 +77,8 @@ pub(crate) struct Lays {
     which: usize,
 }
 
-/// The version of the canvas, the layer, and the corners.
-type MadeFrom = (u64, Id, Vec<Point>);
+/// The version of the canvas, what is filled, and the corners.
+type MadeFrom = (u64, On, Vec<Point>);
 
 /// The corners of a polygon that is clicked out: the button is up between two of them.
 pub(crate) struct Polygon {
@@ -95,7 +95,7 @@ pub(crate) struct Polygon {
 #[derive(Clone)]
 pub(crate) struct Floating {
     carried: Carried,
-    layer: Id,
+    on: On,
     version: u64,
     by: [i32; 2],
 }
@@ -193,10 +193,11 @@ impl Sheets {
             return Some((pixels.clone(), false));
         }
         let layer = layers.get(current)?;
+        let own = self.painting.pixels_on(self.on()?);
         let some = match look {
             Look::Layer => {
                 // A folder has no pixels of its own.
-                if let Some(pixels) = layer.pixels() {
+                if let Some(pixels) = own {
                     return Some((pixels.clone(), true));
                 }
                 None
@@ -221,20 +222,22 @@ impl Sheets {
 
     /// The piece that a drag carries: what is selected, or all of the layer. The one of the last drag when nothing was done since.
     fn lift(&self, copies: bool, goes_round: bool) -> Result<Floating, &'static str> {
-        let (id, layers, selection) = (self.layer().ok_or(NO_LAYER)?, self.painting.layers(), self.painting.selection());
-        if let Some(why) = layers.why_not(Edit::Transform, id, false) {
+        let (on, layers, selection) = (self.on().ok_or(NO_LAYER)?, self.painting.layers(), self.painting.selection());
+        if let Some(why) = layers.why_not(Edit::Transform, on.layer, on.mask) {
             return Err(why);
         }
-        let layer = layers.get(id).ok_or(NO_LAYER)?;
+        let layer = layers.get(on.layer).ok_or(NO_LAYER)?;
         if !layer.shown {
             return Err("This layer is hidden: show it to move it");
         }
-        let Kind::Paint(pixels) = &layer.kind else {
-            let is_received = matches!(layer.kind, Kind::Received(_)) && selection.is_some();
-            return Err(if is_received { "This layer moves as a whole: deselect first" } else { "This layer has no pixels to move" });
+        let pixels = match (&layer.kind, &layer.mask) {
+            (_, Some(mask)) if on.mask => &mask.pixels,
+            (Kind::Paint(pixels), _) => pixels,
+            (Kind::Received(_), _) if selection.is_some() => return Err("This layer moves as a whole: deselect first"),
+            _ => return Err("This layer has no pixels to move"),
         };
         let is_still = |floating: &&Floating| {
-            let is_same = floating.layer == id && floating.version == self.painting.version();
+            let is_same = floating.on == on && floating.version == self.painting.version();
             is_same && !copies && !goes_round && floating.carried.selection(floating.by).as_ref() == selection
         };
         if let Some(floating) = self.floating.as_ref().filter(is_still) {
@@ -244,14 +247,14 @@ impl Sheets {
             Some(_) => "What is selected is outside the canvas",
             None => "Nothing is on this layer yet",
         })?;
-        Ok(Floating { carried, layer: id, version: 0, by: [0; 2] })
+        Ok(Floating { carried, on, version: 0, by: [0; 2] })
     }
 
     /// Takes hold of what the Move tool moves.
     pub fn carry(&mut self, at: Point, copies: bool, goes_round: bool) -> Result<Carries, &'static str> {
         let (current, targets) = (self.layer().ok_or(NO_LAYER)?, self.targets());
         let layers = self.painting.layers();
-        let is_folder = layers.get(current).is_some_and(Layer::is_folder);
+        let is_folder = layers.get(current).is_some_and(Layer::is_folder) && !self.is_on_mask();
         let what = if is_folder || targets.len() > 1 {
             let ids = layers.outermost(&targets);
             let all = || ids.iter().flat_map(|id| layers.with_inside(*id));
@@ -280,8 +283,7 @@ impl Sheets {
         match &carries.what {
             Carry::Piece { piece, goes_round, name } => {
                 if !carries.has_begun {
-                    let on = On { layer: piece.layer, mask: false };
-                    self.painting.begin_job(Job { on, name, inks: vec![], moves: true })?;
+                    self.painting.begin_job(Job::moves(piece.on, name))?;
                 }
                 let by = [0, 1].map(|n| piece.by[n] + by[n]);
                 self.painting.draw_job(|pixels| *pixels = piece.carried.laid(by, *goes_round));
@@ -331,15 +333,15 @@ impl Paint {
     /// The layer that a fill paints on, and whether it keeps its opacity.
     pub(crate) fn fills_on(&self, canvas: Place) -> Result<(On, bool), &'static str> {
         let sheets = self.canvases.get(&canvas).ok_or(NO_LAYER)?;
-        let id = sheets.layer().ok_or(NO_LAYER)?;
-        if let Some(why) = sheets.refuses(id) {
+        let on = sheets.on().ok_or(NO_LAYER)?;
+        if let Some(why) = sheets.refuses(on.layer) {
             return Err(why);
         }
-        let layer = sheets.painting.layers().get(id).ok_or(NO_LAYER)?;
+        let layer = sheets.painting.layers().get(on.layer).ok_or(NO_LAYER)?;
         if !layer.shown {
             return Err("This layer is hidden: show it to paint on it");
         }
-        Ok((On { layer: id, mask: false }, layer.keep_alpha))
+        Ok((on, layer.keep_alpha && !on.mask))
     }
 
     /// A press with one of these tools. None when nothing goes on until the button is let go.
@@ -419,7 +421,7 @@ impl Paint {
         let inks: Vec<[u8; 3]> = how.colour.iter().map(|[r, g, b, _]| [*r, *g, *b]).collect();
         inks.iter().for_each(|ink| self.kit.painted_with(*ink));
         let Some(sheets) = self.canvases.get_mut(&canvas) else { return Ok(()) };
-        sheets.painting.begin_job(Job { on, name: "Lasso fill", inks, moves: false })
+        sheets.painting.begin_job(Job::new(on, "Lasso fill").with(inks))
     }
 
     /// The pointer drags what one of these tools began.
@@ -478,8 +480,8 @@ impl Paint {
                 let (on, _) = self.fills_on(canvas)?;
                 let Some(sheets) = self.canvases.get_mut(&canvas) else { return Ok(()) };
                 if !sheets.painting.is_drawing() {
-                    let inks = stops.iter().map(|stop| [stop.colour[0], stop.colour[1], stop.colour[2]]).collect();
-                    sheets.painting.begin_job(Job { on, name: "Gradient", inks, moves: false })?;
+                    let inks = stops.iter().map(|stop| [stop.colour[0], stop.colour[1], stop.colour[2]]);
+                    sheets.painting.begin_job(Job::new(on, "Gradient").with(inks))?;
                 }
                 let layers = sheets.painting.layers();
                 let (space, whole) = (layers.space, Area::whole(layers.size()));
@@ -578,7 +580,7 @@ impl Paint {
         let within = sheets.painting.selection().map_or(whole, |selection| selection.area().meet(&whole));
         let Some(region) = touching(&picture, at, reach, within) else { return Ok(()) };
         let paint = fill::Paint { colour: ink, space: sheets.painting.layers().space };
-        let job = Job { on, name: "Fill", inks: ink.into_iter().collect(), moves: false };
+        let job = Job::new(on, "Fill").with(ink);
         sheets.painting.work(job, |pixels| fill::fill(pixels, &region, at, paint, is_own, within))?;
         ink.into_iter().for_each(|ink| self.kit.painted_with(ink));
         Ok(())
@@ -629,16 +631,18 @@ impl Paint {
         let Some((polygon, how)) = polygon.and_then(|polygon| polygon.fills.map(|how| (polygon, how))) else {
             return Some(sheets.painting.layers());
         };
-        let (version, id) = (sheets.painting.version(), sheets.layer()?);
-        let is_shown =
-            polygon.shown.as_ref().is_some_and(|((v, layer, points), _)| (*v, *layer) == (version, id) && *points == polygon.points);
+        let (version, on) = (sheets.painting.version(), sheets.on()?);
+        let is_shown = polygon.shown.as_ref().is_some_and(|((v, of, points), _)| (*v, *of) == (version, on) && *points == polygon.points);
         if !is_shown {
             let mut layers = sheets.painting.layers().clone();
-            if let Some(Kind::Paint(pixels)) = layers.get_mut(id).map(|layer| &mut layer.kind) {
+            let pixels = layers
+                .get_mut(on.layer)
+                .and_then(|layer| if on.mask { layer.mask.as_mut().map(|mask| &mut mask.pixels) } else { layer.paint() });
+            if let Some(pixels) = pixels {
                 let before = pixels.clone();
                 looped(&polygon.points, how, sheets.painting.selection()).go_on(pixels, &before, 0);
             }
-            polygon.shown = Some(((version, id, polygon.points.clone()), layers));
+            polygon.shown = Some(((version, on, polygon.points.clone()), layers));
         }
         polygon.shown.as_ref().map(|(_, layers)| layers)
     }

@@ -356,6 +356,12 @@ impl Painting {
         std::mem::take(&mut self.recoloured)
     }
 
+    /// The pixels of a layer, or those of its mask. None when it has none.
+    pub fn pixels_on(&self, on: On) -> Option<&Pixels> {
+        let layer = self.layers.get(on.layer)?;
+        if on.mask { layer.mask.as_ref().map(|mask| &mask.pixels) } else { layer.pixels() }
+    }
+
     pub fn is_drawing(&self) -> bool {
         self.stroke.is_some()
     }

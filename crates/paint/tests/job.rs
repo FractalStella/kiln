@@ -24,7 +24,7 @@ fn rectangle(x: i32, y: i32, w: i32, h: i32) -> Option<Selection> {
 }
 
 fn job(on: On, moves: bool) -> Job {
-    Job { on, name: "Job", inks: vec![], moves }
+    if moves { Job::moves(on, "Job") } else { Job::new(on, "Job") }
 }
 
 #[test]

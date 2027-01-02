@@ -2,8 +2,12 @@
 use crate::module::Sheets;
 use egui::ViewportId;
 use kiln_base::blend::Blend;
+use kiln_layers::correction::Correction;
+use kiln_layers::effects::Effects;
+use kiln_layers::fill::{Fill, Filled};
 use kiln_layers::received::Lies;
-use kiln_layers::{Edit, Kind, Layer, Layers, Pixels, Place};
+use kiln_layers::rulers::Rulers;
+use kiln_layers::{Area, Edit, Kind, Layer, Layers, Pixels, Place};
 use kiln_nodes::id::Id;
 use std::collections::HashMap;
 
@@ -17,6 +21,15 @@ pub(crate) enum Switch {
     Isolated,
 }
 
+/// What a new mask shows of its layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shows {
+    All,
+    Nothing,
+    /// What is selected, which goes into the mask: nothing is selected any more.
+    Selection,
+}
+
 /// Why nothing can be done yet with a layer that a wire brings.
 pub(crate) const NO_PICTURE: &str = "No picture came for this layer yet";
 
@@ -24,6 +37,12 @@ pub(crate) const NO_PICTURE: &str = "No picture came for this layer yet";
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
     New(Place),
+    /// A new layer with one colour or a pattern.
+    NewFill(Fill),
+    /// A new correction layer of this kind. Only for what is selected, when something is.
+    NewCorrection(&'static str),
+    /// A new layer for drawing rulers, at the top.
+    NewRulers,
     Folder,
     Duplicate,
     /// Several that are picked become one, or the current one goes into the one below.
@@ -54,12 +73,31 @@ pub(crate) enum Act {
     ShowAlone(Id),
     Move(Vec<Id>, Place, Id),
     Rename(HashMap<Id, String>),
+    /// Settings of the current layer: how it is filled, what it corrects, and its effects.
+    SetFill(Fill),
+    SetCorrection(Box<Correction>),
+    SetEffects(Effects),
+    /// Makes paint of the effects.
+    ApplyEffects,
+    /// The fill tool and the wand look at this layer, or no longer.
+    Reference(Id),
+    /// Gives a layer a mask, which is painted on then.
+    AddMask(Id, Shows),
+    /// Turns the mask of a layer on or off.
+    MaskOn(Id),
+    /// Takes away what the mask hides, and the mask.
+    ApplyMask(Id),
+    DeleteMask(Id),
 }
 
 impl Act {
     /// Whether it goes on for as long as the button is down.
     fn slides(&self) -> bool {
-        matches!(self, Act::Opacity(_) | Act::Tint(Some(_)) | Act::Place(..))
+        match self {
+            Act::Opacity(_) | Act::Tint(Some(_)) | Act::Place(..) => true,
+            Act::SetFill(_) | Act::SetCorrection(_) | Act::SetEffects(_) => true,
+            _ => false,
+        }
     }
 }
 
@@ -76,6 +114,7 @@ impl Sheets {
     pub fn take_layer(&mut self, id: Id) {
         self.layer = Some(id);
         self.picked.clear();
+        self.paint_on_mask(false);
     }
 
     /// Why a merge is not possible now. None when it is.
@@ -123,8 +162,7 @@ impl Sheets {
                 if !self.painting.remove(&targets) {
                     return Err("Something has to stay: a canvas has at least one layer");
                 }
-                self.picked.clear();
-                self.layer = next;
+                next.into_iter().for_each(|next| self.take_layer(next));
                 return Ok(());
             }
             Act::BringBack => {
@@ -134,6 +172,12 @@ impl Sheets {
             }
             _ => {}
         }
+        let mut covers = None;
+        if matches!(act, Act::AddMask(_, Shows::Selection) | Act::NewCorrection(_)) {
+            covers = self.painting.selection().map(|selection| selection.covers(Area::whole(self.painting.layers().size())));
+            self.painting.select(None);
+        }
+        let masks = if let Act::AddMask(id, _) = act { Some(id) } else { None };
         let is_alone = matches!(act, Act::ShowAlone(_));
         let mut alone = if is_alone { self.alone.take() } else { None };
         let taken = self.painting.change(is_over, |layers| {
@@ -142,6 +186,70 @@ impl Sheets {
                     let layer = Layer::new(layers.free_name("Layer"), Kind::Paint(Pixels::new(layers.size())));
                     let is_folder = layers.get(current).is_some_and(Layer::is_folder);
                     layers.add(layer, if place == Place::Above && is_folder && is_open { Place::Into } else { place }, current)
+                }
+                Act::NewFill(fill) => {
+                    let name = layers.free_name_like(&format!("{} fill", fill.pattern.label()));
+                    let id = layers.add(Layer::new(name, Kind::Fill(Filled::new(fill, layers.size()))), Place::Above, current);
+                    // Again, as the canvas can have few colours.
+                    id.into_iter().for_each(|id| _ = layers.set_fill(id, fill));
+                    id
+                }
+                Act::NewCorrection(key) => {
+                    let Some(correction) = Correction::new(key) else { return Ok(None) };
+                    let name = layers.free_name_like(correction.label());
+                    let id = layers.add(Layer::new(name, Kind::Correction(correction)), Place::Above, current);
+                    if let (Some(id), Some(covers)) = (id, &covers) {
+                        layers.add_mask(id, Some(covers));
+                    }
+                    id
+                }
+                Act::NewRulers => {
+                    let top = layers.list().last().map_or(current, |layer| layer.id);
+                    layers.add(Layer::new(layers.free_name("Rulers"), Kind::Rulers(Rulers::default())), Place::Above, top)
+                }
+                Act::SetFill(fill) => {
+                    layers.set_fill(current, fill);
+                    return Ok(None);
+                }
+                Act::SetCorrection(new) => {
+                    // One with a wire follows its node.
+                    if let Some(Layer { kind: Kind::Correction(correction), from: None, .. }) = layers.get_mut(current) {
+                        *correction = *new;
+                    }
+                    return Ok(None);
+                }
+                Act::SetEffects(effects) => {
+                    layers.get_mut(current).into_iter().for_each(|layer| layer.effects.clone_from(&effects));
+                    return Ok(None);
+                }
+                Act::ApplyEffects => {
+                    return if layers.apply_effects(current) { Ok(None) } else { Err("This layer has no effects to make paint of") };
+                }
+                Act::Reference(id) => {
+                    let is_on = layers.get(id).is_some_and(|layer| layer.reference);
+                    layers.set_reference((!is_on).then_some(id));
+                    return Ok(None);
+                }
+                Act::AddMask(id, shows) => {
+                    let values = match shows {
+                        Shows::All => None,
+                        Shows::Nothing => Some(vec![0; layers.size().iter().map(|side| *side as usize).product()]),
+                        Shows::Selection => covers.take(),
+                    };
+                    layers.add_mask(id, values.as_deref());
+                    return Ok(None);
+                }
+                Act::MaskOn(id) => {
+                    let mask = layers.get_mut(id).and_then(|layer| layer.mask.as_mut());
+                    mask.into_iter().for_each(|mask| mask.on = !mask.on);
+                    return Ok(None);
+                }
+                Act::ApplyMask(id) => {
+                    return if layers.apply_mask(id) { Ok(None) } else { Err("This layer has no paint for the mask to take away") };
+                }
+                Act::DeleteMask(id) => {
+                    layers.get_mut(id).into_iter().for_each(|layer| layer.mask = None);
+                    return Ok(None);
                 }
                 Act::Folder => layers.add(Layer::new(layers.free_name("Folder"), Kind::Folder { isolated: false }), Place::Above, current),
                 Act::Duplicate => {
@@ -215,6 +323,10 @@ impl Sheets {
             Some(Err(why)) => return Err(why),
             _ => {}
         }
+        if let Some(id) = masks {
+            self.layer = Some(id);
+            self.paint_on_mask(true);
+        }
         Ok(())
     }
 
@@ -225,9 +337,14 @@ impl Sheets {
         }
     }
 
-    /// Whether the current layer can be painted on.
+    /// Why a layer cannot be painted on, or its mask where that is painted on.
     pub fn refuses(&self, id: Id) -> Option<&'static str> {
-        self.painting.layers().why_not(Edit::Paint, id, false)
+        self.painting.layers().why_not(Edit::Paint, id, self.is_on_mask() && self.layer() == Some(id))
+    }
+
+    /// Paints on the mask of the current layer from now on, or on its pixels.
+    pub fn paint_on_mask(&mut self, on: bool) {
+        (self.on_mask, self.mask_alone) = (on, false);
     }
 }
 

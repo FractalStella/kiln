@@ -388,6 +388,11 @@ impl Kit {
         }
     }
 
+    /// The two colours as pixels: a see-through one is clear.
+    pub fn pixels(&self) -> [[u8; 4]; 2] {
+        self.colours.map(|ink| ink.map_or([0; 4], |[r, g, b]| [r, g, b, u8::MAX]))
+    }
+
     /// The colours for a new canvas, which has to have one.
     pub fn fills(&self) -> [[u8; 3]; 2] {
         std::array::from_fn(|n| self.colours[n].unwrap_or(COLOURS[n]))

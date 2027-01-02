@@ -1,7 +1,7 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
 use crate::actions::{
-    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, DESELECT, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE, PICKER, SMALLER,
-    SWAP, SYMMETRY, TRANSFORM,
+    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, DESELECT, FIFTEEN_BITS, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE,
+    PICKER, SMALLER, SNAP_TO_PALETTE, SWAP, SYMMETRY, TRANSFORM, filter_kind,
 };
 use crate::aids::Aids;
 use crate::boxing::Boxed;
@@ -9,6 +9,7 @@ use crate::cropping::Frame;
 use crate::deleted::{Deleted, Restored};
 use crate::drawing_rulers::Picked;
 use crate::files::Work;
+use crate::filtering::{Filtering, LastSettings};
 use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
@@ -69,6 +70,10 @@ pub(crate) struct Sheets {
     pub painting: Painting,
     /// The layer that the user picked to paint on.
     pub layer: Option<Id>,
+    /// The mask of that layer is painted on, and not its pixels.
+    pub on_mask: bool,
+    /// The canvas shows that mask alone, in grey.
+    pub mask_alone: bool,
     /// Several that are picked together, with that one. Empty when it is alone.
     pub picked: BTreeSet<Id>,
     /// The folders that are closed in the list.
@@ -103,6 +108,8 @@ impl Sheets {
         Sheets {
             painting: Painting::new(layers),
             layer: None,
+            on_mask: false,
+            mask_alone: false,
             picked: BTreeSet::new(),
             folded: BTreeSet::new(),
             alone: None,
@@ -127,8 +134,8 @@ impl Sheets {
 }
 
 /// What else a drawing has than its board and its canvases.
-struct Rest {
-    drawing: Drawing,
+pub(crate) struct Rest {
+    pub drawing: Drawing,
     saved: Arc<Saved>,
     kept: Arc<Kept>,
 }
@@ -137,7 +144,7 @@ struct Rest {
 pub(crate) struct Paint {
     pub ctx: Context,
     pub canvases: BTreeMap<Place, Sheets>,
-    drawings: BTreeMap<Id, Rest>,
+    pub drawings: BTreeMap<Id, Rest>,
     /// The pictures on screen, and when each was last drawn.
     views: BTreeMap<Place, (View, f64)>,
     /// Two squares by two, for a canvas that is turned.
@@ -174,6 +181,11 @@ pub(crate) struct Paint {
     pub drag: Option<Drag>,
     /// The box that transforms something, the corners of a polygon, and the frame to crop to, as long as they are there.
     pub boxed: Option<Boxed>,
+    /// The filter that is open.
+    pub filtering: Option<Filtering>,
+    pub last_filters: LastSettings,
+    /// The window where one was closed just now, which puts its panel away.
+    pub filter_ended: Option<ViewportId>,
     pub polygon: Option<Polygon>,
     pub frame: Option<Frame>,
     /// The window for another size of the canvas, while it is open.
@@ -212,6 +224,9 @@ impl Paint {
             points: HashMap::new(),
             drag: None,
             boxed: None,
+            filtering: None,
+            last_filters: LastSettings::new(),
+            filter_ended: None,
             polygon: None,
             frame: None,
             resizing: None,
@@ -383,6 +398,9 @@ impl Contents for Paint {
         if self.boxed_on(canvas) {
             self.cancel_box();
         }
+        if self.filters_on(canvas) {
+            self.cancel_filter();
+        }
         self.polygon.take_if(|polygon| polygon.canvas == canvas);
         self.drag.take_if(|drag| drag.canvas == canvas);
         let sheet = self.canvases.remove(&canvas)?;
@@ -480,7 +498,11 @@ impl Module for Paint {
             self.turned_checker(ui.painter(), canvas, sheet);
         }
         let is_sharp = sheet.view.zoom >= SHARP || self.layout(canvas.document).hard_pixels;
-        let Some(layers) = self.shown_layers(canvas).cloned() else { return };
+        let Some(mut layers) = self.shown_layers(canvas).cloned() else { return };
+        let alone = self.canvases.get(&canvas).filter(|sheets| sheets.mask_alone && sheets.is_on_mask()).and_then(Sheets::layer);
+        if let Some(mask) = alone.and_then(|id| layers.mask_alone(id)) {
+            layers = mask;
+        }
         let wave = layers.moves().then(|| {
             let length = f64::from(wiggle::PICTURE_MS) / 1000.0;
             ui.ctx().request_repaint_after(Duration::from_millis(wiggle::PICTURE_MS.into()));
@@ -534,6 +556,7 @@ impl Module for Paint {
         if canvas.is_some_and(|canvas| self.boxed_on(canvas)) && !keyboard::is_taken(&ctx) && Fixed::Redo.pressed(&ctx) {
             self.step_box(false);
         }
+        self.go_on_filtering(&ctx, canvas, kiln);
         self.hear_clipboard(&ctx, canvas, kiln);
         self.remember(ui, kiln);
         self.follow_recoloured(canvas);
@@ -568,6 +591,7 @@ impl Module for Paint {
         // What changes the canvas comes after the box. The brush has nothing to do with it.
         if ![SMALLER, BIGGER, SWAP, TRANSFORM].contains(&action.id) && !action.id.starts_with(OPACITY) {
             self.apply_box(kiln);
+            self.cancel_filter();
         }
         match action.id {
             OUTLINE => {
@@ -608,6 +632,7 @@ impl Module for Paint {
                 } else if let Some(percent) = id.strip_prefix(OPACITY).and_then(|percent| percent.parse().ok()) {
                     self.kit.set_opacity(percent);
                 } else if let Some(canvas) = canvas
+                    && !self.filter_action(id, canvas, kiln)
                     && !self.select_action(id, canvas, kiln)
                 {
                     self.layer_action(id, canvas, kiln);
@@ -618,6 +643,9 @@ impl Module for Paint {
 
     fn now(&self, action: &str, canvas: Option<Place>) -> Now {
         if OF_LAYERS.contains(&action) {
+            return Now { on: None, off: canvas.is_none().then(|| NO_CANVAS.into()) };
+        }
+        if filter_kind(action).is_some() || [FIFTEEN_BITS, SNAP_TO_PALETTE].contains(&action) {
             return Now { on: None, off: canvas.is_none().then(|| NO_CANVAS.into()) };
         }
         let in_canvas = || canvas.is_none().then(|| NO_CANVAS.into());
@@ -673,6 +701,13 @@ impl Module for Paint {
     }
 
     fn cancel(&mut self, canvas: Place) -> bool {
+        // A stroke that is drawn meanwhile goes first.
+        if self.filters_on(canvas) {
+            if !self.drop_stroke(canvas) {
+                self.cancel_filter();
+            }
+            return true;
+        }
         if self.boxed_on(canvas) {
             self.step_box(true);
             return true;
@@ -697,6 +732,9 @@ impl Module for Paint {
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {
         if self.boxed_on(canvas) {
             self.cancel_box();
+        }
+        if self.filters_on(canvas) {
+            self.cancel_filter();
         }
         self.polygon.take_if(|polygon| polygon.canvas == canvas);
         if let (Some(sheet), Some(held)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Held>()) {

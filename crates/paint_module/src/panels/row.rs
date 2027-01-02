@@ -2,18 +2,16 @@
 use super::drag::Listed;
 use super::layers::mode_of;
 use super::thumbs::Thumbs;
-use crate::actions::{ACTIONS, CLIP_LAYER, DUPLICATE_LAYER, GROUP_LAYERS, MERGE_LAYERS, RENAME_LAYER, UNGROUP_LAYERS};
-use crate::layer_acts::{Act, NO_PICTURE, Switch};
-use egui::{Color32, Id as WidgetId, Modifiers, Response, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
-use kiln_base::text::count;
+use crate::layer_acts::{Act, Switch};
+use crate::panels::layer_menu::{self, About, Did};
+use egui::{Color32, Id as WidgetId, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_controls::list::row::{INDENT, PICTURE, Part, Row, picture, rename};
-use kiln_controls::menu::{self, Item};
+use kiln_controls::menu;
 use kiln_controls::{Button, button, by_hand, tip};
-use kiln_layers::{Kind, Layer, Layers, Place as Beside};
+use kiln_layers::{Kind, Layer, Layers};
 use kiln_look::Icon;
 use kiln_look::colours::{ACCENT, GROUP_5, GROUP_6, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
 use kiln_look::sizes::{ICON, ROW_TALL, gap};
-use kiln_nodes::board::Place;
 
 /// Pictures are made this much larger than they show, for screens with small pixels.
 const SHARP: u32 = 2;
@@ -29,29 +27,14 @@ pub(crate) struct Facts<'a> {
     pub layer: &'a Layer,
     /// It is painted on.
     pub is_current: bool,
-    /// It is one of several that are picked, and how many go along with it.
+    /// It is one of several that are picked.
     pub is_picked: bool,
-    pub picked: usize,
+    pub about: About,
     pub is_folded: bool,
     /// Why it cannot be painted on.
     pub refuses: Option<&'static str>,
     /// For one that comes by a wire: what the user calls that which it comes from, or None when that is not there.
     pub source: Option<Option<String>>,
-}
-
-/// What was done to a row.
-pub(crate) enum Did {
-    Click(Modifiers),
-    Fold,
-    /// Something about this layer alone, whichever is current.
-    Act(Act),
-    /// To what the layer comes from.
-    Go(Place),
-    /// From its menu.
-    Menu(Act),
-    Rename,
-    /// The name that was typed.
-    Named(String),
 }
 
 pub(crate) struct Shown {
@@ -135,7 +118,7 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
                     ui.painter().line_segment([at.rect.left_top(), at.rect.right_bottom()], cross);
                     ui.painter().line_segment([at.rect.right_top(), at.rect.left_bottom()], cross);
                 }
-                at.on_hover_text(if mask.on { "Its mask: it hides the layer where it is dark" } else { "Its mask, which is off" });
+                mask_hit(ui, facts, mask.on, &at, &mut did);
             }
         }
         Part::Name => {
@@ -150,7 +133,7 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
     if shown.fold_clicked {
         did.push(Did::Fold);
     }
-    menu::right_click(&shown.row, |ui| menu_of(ui, facts, &mut did));
+    menu::right_click(&shown.row, |ui| layer_menu::show(ui, (facts.layers, layer), &facts.about, &mut did));
     if shown.row.double_clicked() {
         did.push(Did::Rename);
     } else if shown.row.clicked() {
@@ -158,6 +141,33 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
     }
     let row = shown.row.on_hover_ui(|ui| tip::card(ui, &layer.name, "", &look, ""));
     Shown { row, did }
+}
+
+/// What a click on the picture of a mask does, and the ring round it while it is painted on.
+fn mask_hit(ui: &Ui, facts: &Facts, is_on: bool, at: &Response, did: &mut Vec<Did>) {
+    let (id, is_painted) = (facts.layer.id, facts.is_current && facts.about.is_on_mask);
+    if is_painted {
+        ui.painter().rect_stroke(at.rect, 0.0, Stroke::new(LINE, ACCENT), StrokeKind::Inside);
+    }
+    let hit = at.interact(Sense::click());
+    by_hand::say_chosen(ui, &hit, "Mask", is_painted);
+    if hit.clicked() {
+        let keys = ui.input(|i| i.modifiers);
+        did.push(match keys {
+            _ if keys.shift => Did::Act(Act::MaskOn(id)),
+            _ if keys.command => Did::SelectMask(id),
+            _ if keys.alt => Did::MaskAlone,
+            _ => Did::PaintMask(true),
+        });
+    }
+    let now = match (is_painted, is_on) {
+        (_, false) => "Its mask, which is off",
+        (true, _) => "Its mask, which is painted on now",
+        _ => "Its mask: it hides the layer where it is dark",
+    };
+    hit.on_hover_text(format!(
+        "{now}\nClick to paint on it, Alt-click to see it alone, Shift-click to turn it on or off, Ctrl-click to select from it"
+    ));
 }
 
 /// The brush on the layer that is painted on, and a tick on the others that are picked.
@@ -203,7 +213,7 @@ fn marks(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
         (layer.lock_pixels, Icon::Pixels, "Its pixels are locked".into(), TEXT_MUTED),
         (layer.lock_position, Icon::Anchor, "Its position is locked".into(), TEXT_MUTED),
         (layer.effects.is_drawn(), Icon::EffectLayer, "It has effects".into(), TEXT_MUTED),
-        (layer.reference, Icon::OnionSkin, "The reference: the fill tool looks at it".into(), TEXT_MUTED),
+        (layer.reference, Icon::OnionSkin, "The reference: the fill tool and the wand look at it".into(), TEXT_MUTED),
         (layer.only_here, Icon::Eye, "Only to look at: it is in no export".into(), TEXT_MUTED),
     ];
     dot(ui, facts, did);
@@ -242,78 +252,6 @@ fn source(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     };
     if Button::icon(Icon::Jump, format!("Go to {name}")).tip("This layer is edited there").small().show(ui).clicked() {
         did.push(Did::Go(from.place));
-    }
-}
-
-fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
-    let (layer, ctx, many) = (facts.layer, ui.ctx().clone(), facts.picked > 1);
-    let what = if many {
-        count(facts.picked, "layer")
-    } else if layer.is_folder() {
-        "folder".into()
-    } else {
-        "layer".into()
-    };
-    let mut item = |ui: &mut Ui, icon: Icon, name: &str, keys: Option<&str>, why: Option<&str>, act: Act| {
-        let keys = keys.map(|id| ACTIONS.keys(&ctx, id)).unwrap_or_default();
-        let item = Item::new(name).icon(icon).keys(keys).on_if(why.is_none()).why_off(why.unwrap_or_default());
-        let item = if act == Act::Delete { item.removes().keys("Delete") } else { item };
-        if item.show(ui).clicked() {
-            did.push(Did::Menu(act));
-        }
-    };
-    if facts.layers.list().len() > 1 {
-        item(ui, Icon::Eye, "Show alone, or all again", None, None, Act::ShowAlone(layer.id));
-        ui.separator();
-    }
-    item(ui, Icon::Plus, "New layer above", None, None, Act::New(Beside::Above));
-    item(ui, Icon::Plus, "New layer below", None, None, Act::New(Beside::Below));
-    ui.separator();
-    item(ui, Icon::Duplicate, &format!("Duplicate {what}"), Some(DUPLICATE_LAYER), None, Act::Duplicate);
-    item(ui, Icon::Folder, &format!("Group {what}"), Some(GROUP_LAYERS), None, Act::Group);
-    if layer.is_folder() {
-        item(ui, Icon::Ungroup, "Ungroup", Some(UNGROUP_LAYERS), None, Act::Ungroup);
-    }
-    item(ui, Icon::Clip, if layer.clipped { "Unclip" } else { "Clip to the layer below" }, Some(CLIP_LAYER), None, Act::Clip);
-    if matches!(layer.kind, Kind::Fill(_) | Kind::Unknown(..)) {
-        item(ui, Icon::Pixels, "Turn into paint", None, None, Act::ToPaint);
-    }
-    if matches!(layer.kind, Kind::Correction(_)) && layer.from.is_some() {
-        item(ui, Icon::Edit, "Make it mine", None, None, Act::ToPaint);
-    }
-    let mut is_switched = false;
-    if let Kind::Received(received) = &layer.kind {
-        let why = received.source().is_none().then_some(NO_PICTURE);
-        item(ui, Icon::Edit, "Make it mine", None, why, Act::ToPaint);
-        let mut on = layer.only_here;
-        if Item::tick(&mut on, "Only to look at").show(ui).changed() {
-            is_switched = true;
-        }
-    }
-    ui.separator();
-    let only = (layer.is_folder() && !many).then_some("A folder becomes one layer with Convert to layer");
-    let below = only.or_else(|| {
-        let ids: Vec<_> = vec![layer.id];
-        if many { None } else { facts.layers.below(ids[0]).err() }
-    });
-    let name = if many { format!("Merge {what}") } else { "Merge down".into() };
-    item(ui, Icon::Merge, &name, Some(MERGE_LAYERS), below, Act::Merge);
-    if layer.is_folder() && !many {
-        item(ui, Icon::Layers, "Convert to layer", None, None, Act::Flatten);
-    }
-    let shown = facts.layers.merge_why_not(&facts.layers.shown()).map(|_| "Fewer than two layers show");
-    item(ui, Icon::Merge, "Merge visible", None, shown, Act::MergeShown);
-    ui.separator();
-    let words = if many { format!("Rename {what}…") } else { "Rename".into() };
-    let renames = Item::new(words).icon(Icon::Rename).keys(ACTIONS.keys(&ctx, RENAME_LAYER)).show(ui).clicked();
-    ui.separator();
-    let stays = (facts.layers.list().len() == 1).then_some("A canvas has at least one layer");
-    item(ui, Icon::Delete, &format!("Delete {what}"), None, stays, Act::Delete);
-    if is_switched {
-        did.push(Did::Menu(Act::OnlyHere));
-    }
-    if renames {
-        did.push(Did::Rename);
     }
 }
 

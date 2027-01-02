@@ -1,10 +1,12 @@
 //! The Layers panel: what the current layer is like, all the layers from the top down, and the buttons under them.
 use super::drag::{self, Landing, Listed};
+use super::layer_menu::{About, Did};
 use super::rename::RenameMany;
-use super::row::{self, Did, Facts};
+use super::row::{self, Facts};
+use super::settings::Under;
 use super::thumbs::Thumbs;
 use crate::actions::{ACTIONS, CLIP_LAYER, DUPLICATE_LAYER, GROUP_LAYERS, MERGE_LAYERS, NEW_LAYER, RENAME_LAYER, UNGROUP_LAYERS};
-use crate::layer_acts::{Act, Switch};
+use crate::layer_acts::{Act, Shows, Switch};
 use crate::module::{Paint, Sheets};
 use egui::{Align, Key, Layout, Modifiers, ScrollArea, Ui, ViewportId, vec2};
 use kiln_base::blend::Blend;
@@ -12,14 +14,15 @@ use kiln_base::text::count;
 use kiln_controls::list::row::range_between;
 use kiln_controls::menu::Item;
 use kiln_controls::{Button, DropDown, Slider, colour, keyboard};
-use kiln_layers::{Kind, Layer, Place as Beside};
+use kiln_layers::correction::Correction;
+use kiln_layers::{Kind, Layer, Layers, Pixel, Place as Beside};
 use kiln_look::Icon;
 use kiln_look::colours::GROUP_6;
 use kiln_look::sizes::{ROW, gap};
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
 use kiln_panels::bar::Strip;
-use kiln_window::{Level, Request, Requests};
+use kiln_window::{Level, Module, Request, Requests};
 use kiln_work::board::Thing;
 
 /// How wide the drop-down for the blend mode is; the opacity has the rest of the row.
@@ -47,6 +50,10 @@ pub(crate) struct LayerList {
     pub naming: Option<(ViewportId, Place, Id, String)>,
     /// A name is to be typed in the panel of this window, which comes in sight for it.
     pub wants_rename: Option<ViewportId>,
+    /// The Layer settings are to come in sight in this window.
+    pub wants_settings: Option<ViewportId>,
+    /// What is under a correction layer.
+    pub under: Under,
     /// The window to rename several, while it is open.
     pub many: Option<RenameMany>,
 }
@@ -60,7 +67,8 @@ impl Paint {
     pub(crate) fn layer_panel(&mut self, ui: &mut Ui, canvas: Place, kiln: &mut Requests) {
         let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
         let before = sheets.layer();
-        let (list, mut acts) = (&mut self.layer_list, vec![]);
+        let inks = self.kit.pixels();
+        let (list, mut acts, mut did) = (&mut self.layer_list, vec![], vec![]);
         let window = ui.ctx().viewport_id();
         if list.wants_rename.take_if(|wants| *wants == window).is_some() {
             begin_rename(list, canvas, sheets, window);
@@ -75,29 +83,95 @@ impl Paint {
         egui::Frame::NONE.inner_margin(gap::S).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(gap::S, gap::S);
             look(ui, sheets, &mut acts);
-            switches(ui, sheets, &mut acts);
+            switches(ui, sheets, &mut acts, &mut did);
         });
         Strip::bottom("paint_layers").bare().row(ui, |ui| buttons(ui, sheets, &mut acts));
-        rows(ui, canvas, sheets, list, &mut acts, kiln);
+        rows(ui, (canvas, inks), sheets, list, &mut did, kiln);
         let held = ui.input(|i| i.pointer.any_down()).then_some(window);
         let is_other = sheets.layer() != before;
         // What the box does belongs to the layer of before.
-        if (is_other || !acts.is_empty()) && self.boxed_on(canvas) {
-            self.apply_box(kiln);
+        if is_other {
+            self.end_open(canvas, kiln);
         }
-        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
         for act in acts {
-            if let Err(why) = sheets.act(act, held) {
-                kiln.say(Level::Info, why);
-            }
+            self.act_on(canvas, act, held, kiln);
+        }
+        for (id, did) in did {
+            self.do_to_layer(canvas, id, did, kiln);
         }
         let is_there = |id: Id| self.canvases.values().any(|sheets| sheets.painting.layers().get(id).is_some());
         self.layer_list.thumbs.keep(is_there);
     }
 
+    /// Makes an end to what is open on a layer, before another one is taken or changed: the box is applied, a filter goes.
+    fn end_open(&mut self, canvas: Place, kiln: &mut Requests) {
+        if self.boxed_on(canvas) {
+            self.apply_box(kiln);
+        }
+        if self.filters_on(canvas) {
+            self.cancel_filter();
+        }
+    }
+
+    /// Changes the layers of a canvas, and says why when that cannot be. `held` is the window in which a button is down.
+    pub(crate) fn act_on(&mut self, canvas: Place, act: Act, held: Option<ViewportId>, kiln: &mut Requests) {
+        self.end_open(canvas, kiln);
+        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
+        let has_settings = matches!(act, Act::NewCorrection(key) if key != Correction::Invert.key());
+        match sheets.act(act, held) {
+            Ok(()) if has_settings => self.layer_list.wants_settings = Some(self.ctx.viewport_id()),
+            Ok(()) => {}
+            Err(why) => kiln.say(Level::Info, why),
+        }
+    }
+
+    /// Does what was asked for a layer, in its row or in its menu.
+    pub(crate) fn do_to_layer(&mut self, canvas: Place, id: Id, did: Did, kiln: &mut Requests) {
+        let window = self.ctx.viewport_id();
+        let held = self.ctx.input(|i| i.pointer.any_down()).then_some(window);
+        // A menu is about the layer under the pointer, which becomes the current one unless it is among those that are picked.
+        let Some(sheets) = self.canvases.get(&canvas) else { return };
+        let (is_picked, is_current) = (sheets.targets().contains(&id), sheets.layer() == Some(id));
+        let takes = match &did {
+            Did::Menu(_) | Did::Rename => !is_picked,
+            Did::Settings | Did::Run(_) => !is_current,
+            Did::PaintMask(_) | Did::MaskAlone => true,
+            _ => false,
+        };
+        if takes {
+            self.end_open(canvas, kiln);
+        }
+        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
+        let was_alone = is_current && sheets.mask_alone && sheets.is_on_mask();
+        if takes {
+            sheets.take_layer(id);
+        }
+        match did {
+            Did::Act(act) | Did::Menu(act) => self.act_on(canvas, act, held, kiln),
+            Did::Rename => self.layer_list.wants_rename = Some(window),
+            Did::Settings => self.layer_list.wants_settings = Some(window),
+            Did::PaintMask(on) => sheets.paint_on_mask(on),
+            Did::MaskAlone => {
+                sheets.paint_on_mask(true);
+                sheets.mask_alone = !was_alone;
+            }
+            Did::SelectMask(id) => self.select_mask(canvas, id, kiln),
+            Did::Run(action) => self.run(ACTIONS.get(action), Some(canvas), kiln),
+            // The list itself sees to these.
+            Did::Click(_) | Did::Fold | Did::Named(_) | Did::Go(_) => {}
+        }
+        self.give_steps(canvas, kiln);
+    }
+
+    /// What the menu of the current layer in the bar needs: it is drawn while the canvas is not at hand.
+    pub(crate) fn menu_facts(&self, canvas: Option<Place>) -> Option<(Layers, Id, About)> {
+        let sheets = self.canvases.get(&canvas?)?;
+        let id = sheets.layer()?;
+        Some((sheets.painting.layers().clone(), id, sheets.about(id, &sheets.targets(), self.kit.pixels())))
+    }
+
     /// Does what an action asks with the layers of a canvas.
     pub(crate) fn layer_action(&mut self, id: &str, canvas: Place, kiln: &mut Requests) {
-        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
         let act = match id {
             NEW_LAYER => Act::New(Beside::Above),
             DUPLICATE_LAYER => Act::Duplicate,
@@ -111,9 +185,7 @@ impl Paint {
             }
             _ => return,
         };
-        if let Err(why) = sheets.act(act, None) {
-            kiln.say(Level::Info, why);
-        }
+        self.act_on(canvas, act, None, kiln);
         self.give_steps(canvas, kiln);
     }
 }
@@ -159,7 +231,7 @@ fn look(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
 }
 
 /// What is on or off in the current layer.
-fn switches(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
+fn switches(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>, did: &mut Vec<(Id, Did)>) {
     let Some(layer) = sheets.layer().and_then(|id| sheets.painting.layers().get(id)) else { return };
     let keys = ACTIONS.keys(ui.ctx(), CLIP_LAYER);
     let why = match layer.kind {
@@ -196,6 +268,18 @@ fn switches(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
         {
             acts.push(Act::Tint(Some(tint)));
         }
+        ui.separator();
+        let (mut is_reference, has_pixels) = (layer.reference, layer.pixels().is_some());
+        let button = Button::icon(Icon::OnionSkin, "Reference layer").switches(&mut is_reference);
+        let button = button.tip("The fill tool and the wand look at this layer, whichever is painted on");
+        if button.on_if(has_pixels).why_off("It has no picture to look at").show(ui).changed() {
+            acts.push(Act::Reference(layer.id));
+        }
+        let about = "How it is filled, what it corrects, and the outline, shadow and glow round it";
+        let button = Button::icon(Icon::EffectLayer, "Layer settings").tip(about);
+        if button.on_if(layer.rulers().is_none()).why_off("Rulers are changed on the canvas").show(ui).clicked() {
+            did.push((layer.id, Did::Settings));
+        }
     });
 }
 
@@ -213,6 +297,7 @@ fn buttons(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
     add(ui, ACTIONS.as_button(&ctx, NEW_LAYER), Act::New(Beside::Above));
     add(ui, Button::icon(Icon::Folder, "New folder"), Act::Folder);
     add(ui, ACTIONS.as_button(&ctx, DUPLICATE_LAYER), Act::Duplicate);
+    mask_button(ui, sheets, &mut add);
     let why = sheets.merge_why_not();
     add(ui, ACTIONS.as_button(&ctx, MERGE_LAYERS).on_if(why.is_none()).why_off(why.unwrap_or_default()), Act::Merge);
     let can = |up: bool| sheets.layer().is_some_and(|id| layers.can_shift(id, up));
@@ -231,8 +316,32 @@ fn buttons(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
     });
 }
 
+/// Gives the current layer a mask.
+fn mask_button(ui: &mut Ui, sheets: &Sheets, add: &mut impl FnMut(&mut Ui, Button, Act)) {
+    let Some(layer) = sheets.layer().and_then(|id| sheets.painting.layers().get(id)) else { return };
+    let why = match (&layer.mask, layer.rulers()) {
+        (Some(_), _) => "It has a mask already",
+        (_, Some(_)) => "Rulers are in no picture, so a mask hides nothing of them",
+        _ => "",
+    };
+    let shows = match sheets.painting.selection() {
+        _ if ui.input(|i| i.modifiers.alt) => Shows::Nothing,
+        Some(_) => Shows::Selection,
+        None => Shows::All,
+    };
+    let tip = "It hides parts of the layer and keeps them. It shows what is selected, or all when nothing is. Alt-click hides all";
+    add(ui, Button::icon(Icon::Mask, "Add a mask").tip(tip).on_if(why.is_empty()).why_off(why), Act::AddMask(layer.id, shows));
+}
+
 /// The layers from the top down.
-fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, acts: &mut Vec<Act>, kiln: &mut Requests) {
+fn rows(
+    ui: &mut Ui,
+    (canvas, inks): (Place, [Pixel; 2]),
+    sheets: &mut Sheets,
+    list: &mut LayerList,
+    asked: &mut Vec<(Id, Did)>,
+    kiln: &mut Requests,
+) {
     let window = ui.ctx().viewport_id();
     let (current, targets) = (sheets.layer(), sheets.targets());
     sheets.picked.retain(|id| sheets.painting.layers().get(*id).is_some());
@@ -254,7 +363,7 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
                 layer,
                 is_current: current == Some(id),
                 is_picked: targets.len() > 1 && targets.contains(&id),
-                picked: if targets.contains(&id) { targets.len() } else { 1 },
+                about: sheets.about(id, &targets, inks),
                 is_folded: sheets.folded.contains(&id),
                 refuses: sheets.refuses(id),
                 source: layer.from.as_ref().map(|from| kiln.name(from.place)),
@@ -270,27 +379,14 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
                 match did {
                     Did::Click(keys) => clicked = Some((id, keys)),
                     Did::Fold => folds = Some(id),
-                    Did::Act(act) => acts.push(act),
                     Did::Go(place) => kiln.ask(Request::Go(Thing::Item(place))),
-                    // These are about the layer under the pointer, which becomes the current one unless it is among the picked.
-                    Did::Menu(act) => {
-                        if !targets.contains(&id) {
-                            clicked = Some((id, Modifiers::NONE));
-                        }
-                        acts.push(act);
-                    }
-                    Did::Rename => {
-                        if !targets.contains(&id) {
-                            clicked = Some((id, Modifiers::NONE));
-                        }
-                        list.wants_rename = Some(window);
-                    }
                     Did::Named(name) => {
                         list.naming = None;
                         if name != layer.name {
-                            acts.push(Act::Rename([(id, name)].into()));
+                            asked.push((id, Did::Act(Act::Rename([(id, name)].into()))));
                         }
                     }
+                    other => asked.push((id, other)),
                 }
             }
         }
@@ -306,7 +402,7 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
         }
     });
     if let Some((dragged, Landing { to, place })) = landed {
-        acts.push(Act::Move(dragged, place, to));
+        asked.push((to, Did::Act(Act::Move(dragged, place, to))));
     }
     let order: Vec<Id> = listed.iter().map(|layer| layer.id).collect();
     if let Some((id, keys)) = clicked {
@@ -316,6 +412,18 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
         && !sheets.folded.remove(&id)
     {
         sheets.folded.insert(id);
+    }
+}
+
+impl Sheets {
+    /// What the menu of a layer needs to know. `targets` are the layers that are picked.
+    pub(crate) fn about(&self, id: Id, targets: &[Id], inks: [Pixel; 2]) -> About {
+        About {
+            picked: if targets.contains(&id) { targets.len() } else { 1 },
+            is_on_mask: self.layer() == Some(id) && self.is_on_mask(),
+            has_selection: self.painting.selection().is_some(),
+            inks,
+        }
     }
 }
 

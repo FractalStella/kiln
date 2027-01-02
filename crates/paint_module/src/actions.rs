@@ -63,6 +63,16 @@ pub(crate) const OF_SELECTION: [&str; 10] =
     [DESELECT, INVERT, GROW, SHRINK, SOFTEN, BORDER, FILL_SELECTION, ERASE_SELECTION, STROKE_SELECTION, CROP_TO_SELECTION];
 /// Those that change a whole canvas.
 pub(crate) const OF_CANVAS: [&str; 6] = [RESIZE_CANVAS, TRIM, MIRROR_CANVAS, MIRROR_CANVAS_DOWN, TURN_CANVAS, TURN_CANVAS_BACK];
+/// How the ids begin of what changes the pixels of a layer. The rest is the key of the kind of node that does the same.
+const FILTER: &str = "filter_";
+pub(crate) const FIFTEEN_BITS: &str = "fifteen_bits";
+pub(crate) const SNAP_TO_PALETTE: &str = "snap_to_palette";
+
+/// The kind of node that does the same as an action. None when it is no filter.
+pub(crate) fn filter_kind(action: &str) -> Option<&str> {
+    action.strip_prefix(FILTER)
+}
+
 pub(crate) const RULERS: &str = "rulers";
 pub(crate) const GUIDES: &str = "guides";
 pub(crate) const CLEAR_GUIDES: &str = "clear_guides";
@@ -231,6 +241,50 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::gesture("delete_layers", "Delete layers", "Delete, over the Layers panel"),
                 Action::gesture("pick_layers", "Pick several layers", "Ctrl-click or Shift-click"),
                 Action::gesture("show_alone", "Show a layer alone", "Alt-click its eye"),
+            ],
+        ),
+        (
+            "Filters",
+            &[
+                Action::new("filter_levels", "Levels").key(CTRL, Key::L),
+                Action::new("filter_curves", "Curves").key(CTRL, Key::M),
+                Action::new("filter_hue", "Hue, saturation, brightness").key(CTRL, Key::U),
+                Action::new("filter_hue_mix", "Colour mixer"),
+                Action::new("filter_balance", "Colour balance").key(CTRL, Key::B),
+                Action::new("filter_split_tone", "Split toning"),
+                Action::new("filter_gradient_map", "Gradient map"),
+                Action::new("filter_threshold", "Threshold"),
+                Action::new("filter_blur", "Gaussian blur"),
+                Action::new("filter_lens_blur", "Lens blur"),
+                Action::new("filter_motion_blur", "Motion blur"),
+                Action::new("filter_radial_blur", "Radial blur"),
+                Action::new("filter_oil_paint", "Oil paint"),
+                Action::new("filter_sharpen", "Sharpen"),
+                Action::new("filter_high_pass", "High pass"),
+                Action::new("filter_noise", "Add noise"),
+                Action::new("filter_despeckle", "Despeckle"),
+                Action::new("filter_pixelate", "Pixelate"),
+                Action::new("filter_emboss", "Emboss"),
+                Action::new("filter_find_edges", "Find edges"),
+                Action::new("filter_glow", "Glow"),
+                Action::new("filter_light_rays", "Light rays"),
+                Action::new("filter_stars", "Star sparkles"),
+                Action::new("filter_vignette", "Vignette"),
+                Action::new("filter_colour_fringe", "Chromatic aberration"),
+                Action::new("filter_lens_bend", "Lens distortion"),
+                Action::new("filter_halftone", "Halftone and screentone"),
+                Action::new("filter_few_colours", "Reduce colours"),
+                Action::new("filter_dither", "Dither"),
+                Action::new("filter_posterize", "Posterise"),
+                Action::new("filter_invert", "Invert colours"),
+                Action::new(FIFTEEN_BITS, "15-bit colour")
+                    .icon(Icon::Chip)
+                    .tip("Cuts colours to 5 bits for each channel, like a PlayStation"),
+                Action::new(SNAP_TO_PALETTE, "Snap to palette")
+                    .icon(Icon::Snap)
+                    .tip("Moves every colour to the nearest one of the palette"),
+                Action::new("filter_offset", "Offset"),
+                Action::new("filter_seamless", "Make seamless"),
             ],
         ),
         (

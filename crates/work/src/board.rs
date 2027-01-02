@@ -27,6 +27,7 @@ mod view;
 mod wire;
 
 pub use actions::{ACTIONS, ROOM};
+pub use form::settings;
 pub use view::{BoardView, Done};
 
 use crate::canvas::View;

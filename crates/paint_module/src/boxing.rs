@@ -109,24 +109,26 @@ impl Boxed {
 impl Sheets {
     /// Why the box cannot be opened on the current layer.
     pub fn no_box(&self) -> Option<&'static str> {
-        let (layers, Some(id)) = (self.painting.layers(), self.layer()) else { return Some(NO_LAYER) };
-        let is_hidden = layers.get(id).is_some_and(|layer| !layer.shown);
-        layers.why_not(Edit::Transform, id, false).or(is_hidden.then_some("This layer is hidden: show it to transform it"))
+        let (layers, Some(on)) = (self.painting.layers(), self.on()) else { return Some(NO_LAYER) };
+        let is_hidden = layers.get(on.layer).is_some_and(|layer| !layer.shown);
+        layers.why_not(Edit::Transform, on.layer, on.mask).or(is_hidden.then_some("This layer is hidden: show it to transform it"))
     }
 
     /// Opens the box on what is selected, or on all of the current layer.
     fn lift_to_box(&mut self, grid: usize) -> Result<(Transform, Target), &'static str> {
-        let (id, selection) = (self.layer().ok_or(NO_LAYER)?, self.painting.selection().cloned());
+        let (on, selection) = (self.on().ok_or(NO_LAYER)?, self.painting.selection().cloned());
         if let Some(why) = self.no_box() {
             return Err(why);
         }
         let layers = self.painting.layers();
-        let layer = layers.get(id).ok_or(NO_LAYER)?;
-        let (pixels, target) = match &layer.kind {
-            Kind::Paint(pixels) => (pixels, Target::Pixels { selects: selection.is_some() }),
-            Kind::Received(_) if selection.is_some() => return Err("This layer moves as a whole: deselect first"),
-            Kind::Received(received) if received.lies().is_waiting() => return Err(NO_PICTURE),
-            Kind::Received(received) => (received.pixels(), Target::Received { layer: id, was: received.lies() }),
+        let layer = layers.get(on.layer).ok_or(NO_LAYER)?;
+        let own = Target::Pixels { selects: selection.is_some() };
+        let (pixels, target) = match (&layer.kind, &layer.mask) {
+            (_, Some(mask)) if on.mask => (&mask.pixels, own),
+            (Kind::Paint(pixels), _) => (pixels, own),
+            (Kind::Received(_), _) if selection.is_some() => return Err("This layer moves as a whole: deselect first"),
+            (Kind::Received(received), _) if received.lies().is_waiting() => return Err(NO_PICTURE),
+            (Kind::Received(received), _) => (received.pixels(), Target::Received { layer: on.layer, was: received.lies() }),
             _ => return Err("This layer has no pixels to transform"),
         };
         let lifted = match selection {
@@ -136,7 +138,7 @@ impl Sheets {
         let smooth = if let Target::Received { was, .. } = &target { was.smooth } else { true };
         let transform = Transform::of_selection(pixels, &lifted, grid, smooth).ok_or("Nothing to transform")?;
         if !target.is_received() {
-            self.painting.begin_job(Job { on: On { layer: id, mask: false }, name: "Transform", inks: vec![], moves: true })?;
+            self.painting.begin_job(Job::moves(on, "Transform"))?;
         }
         Ok((transform, target))
     }
@@ -154,7 +156,7 @@ impl Sheets {
         };
         let id = self.painting.change(false, add).flatten().ok_or("No layer can be added here")?;
         let empty = Pixels::new(size);
-        let job = Job { on: On { layer: id, mask: false }, name: "Paste", inks: vec![], moves: true };
+        let job = Job::moves(On { layer: id, mask: false }, "Paste");
         if let Err(why) = self.painting.begin_job(job) {
             self.painting.change(false, |layers| layers.remove(&[id]));
             return Err(why);

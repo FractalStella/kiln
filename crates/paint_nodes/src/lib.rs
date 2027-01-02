@@ -28,6 +28,7 @@ mod templates;
 pub mod told;
 
 pub use corrections::correction_of;
+pub use filters::{effect, filter_of};
 
 use kiln_filters::{Picture as Rows, Pixel};
 use kiln_layers::Pixels;
