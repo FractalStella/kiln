@@ -11,7 +11,7 @@ use kiln_controls::menu::{self, Item};
 use kiln_controls::{Button, button, by_hand, tip};
 use kiln_layers::{Kind, Layer, Layers, Place as Beside};
 use kiln_look::Icon;
-use kiln_look::colours::{ACCENT, DANGER, GROUP_6, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
+use kiln_look::colours::{ACCENT, GROUP_6, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
 use kiln_look::sizes::{ICON, ROW_TALL, gap};
 
 /// Pictures are made this much larger than they show, for screens with small pixels.
@@ -98,7 +98,9 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
             mark_of(ui, facts);
             if let Kind::Folder { isolated } = layer.kind {
                 let mut on = isolated;
-                let button = Button::icon(Icon::Group, "Isolate").tip("What is in the folder is mixed on its own first").small();
+                let button = Button::icon(Icon::Group, "Isolate")
+                    .tip("What is in the folder is mixed on its own first. Off, it passes through to what is below")
+                    .small();
                 if button.switches(&mut on).show(ui).changed() {
                     did.push(Did::Menu(Act::Switch(Switch::Isolated)));
                 }
@@ -119,7 +121,7 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
                 let small = thumbs.mask(&ctx, layer, side).map(|picture| (picture.id(), picture.resolution_vec2()));
                 let at = picture(ui, small);
                 if !mask.on {
-                    let cross = Stroke::new(LINE, DANGER);
+                    let cross = Stroke::new(LINE, TEXT);
                     ui.painter().line_segment([at.rect.left_top(), at.rect.right_bottom()], cross);
                     ui.painter().line_segment([at.rect.right_top(), at.rect.left_bottom()], cross);
                 }
@@ -144,8 +146,7 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
     } else if shown.row.clicked() {
         did.push(Did::Click(ui.input(|i| i.modifiers)));
     }
-    let about = "Drag it to move it, double-click to rename it. Ctrl-click or Shift-click picks several";
-    let row = shown.row.on_hover_ui(|ui| tip::card(ui, &layer.name, "", &format!("{look}\n{about}"), ""));
+    let row = shown.row.on_hover_ui(|ui| tip::card(ui, &layer.name, "", &look, ""));
     Shown { row, did }
 }
 
@@ -216,6 +217,10 @@ fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
             did.push(Did::Menu(act));
         }
     };
+    if facts.layers.list().len() > 1 {
+        item(ui, Icon::Eye, "Show alone, or all again", None, None, Act::ShowAlone(layer.id));
+        ui.separator();
+    }
     item(ui, Icon::Plus, "New layer above", None, None, Act::New(Beside::Above));
     item(ui, Icon::Plus, "New layer below", None, None, Act::New(Beside::Below));
     ui.separator();
@@ -242,10 +247,12 @@ fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     let shown = facts.layers.merge_why_not(&facts.layers.shown()).map(|_| "Fewer than two layers show");
     item(ui, Icon::Merge, "Merge visible", None, shown, Act::MergeShown);
     ui.separator();
+    let words = if many { format!("Rename {what}…") } else { "Rename".into() };
+    let renames = Item::new(words).icon(Icon::Rename).keys(ACTIONS.keys(&ctx, RENAME_LAYER)).show(ui).clicked();
+    ui.separator();
     let stays = (facts.layers.list().len() == 1).then_some("A canvas has at least one layer");
     item(ui, Icon::Delete, &format!("Delete {what}"), None, stays, Act::Delete);
-    let words = if many { format!("Rename {what}…") } else { "Rename".into() };
-    if Item::new(words).icon(Icon::Rename).keys(ACTIONS.keys(&ctx, RENAME_LAYER)).show(ui).clicked() {
+    if renames {
         did.push(Did::Rename);
     }
 }

@@ -9,6 +9,7 @@ use kiln_brushes::file::{read_settings, settings_text};
 use kiln_brushes::{Brush, packs};
 use kiln_controls::colour::wheel::{Hsv, Shape};
 use kiln_controls::list::view::ListMode;
+use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
 use kiln_project::project::Project;
 use kiln_settings::kept::{change, load};
@@ -110,12 +111,11 @@ impl Notes {
 
     /// Gives it all back. What is not possible any more is as usual.
     fn give(self, kit: &mut Kit, stock: &Stock, mode: &mut ListMode) {
-        let usual = || packs::find(packs::USUAL).unwrap_or(&packs::all()[0]).clone();
         let tool = Tool::ALL.into_iter().find(|tool| tool.action().id == self.tool);
         kit.start(
             tool.unwrap_or(Tool::Brush),
-            self.brush.brush(stock).unwrap_or_else(usual),
-            self.eraser.brush(stock).unwrap_or_else(usual),
+            self.brush.brush(stock).unwrap_or_else(|| packs::usual().clone()),
+            self.eraser.brush(stock).unwrap_or_else(|| packs::usual().clone()),
         );
         self.changed.into_iter().filter_map(|held| held.brush(stock)).for_each(|brush| kit.keep_changed(brush));
         (kit.colours, kit.wheel, kit.recent) = (self.colours, self.wheel, self.recent);
@@ -133,6 +133,13 @@ pub(crate) struct Written {
     looked: f64,
     /// It could not be written, which is told once.
     failed: bool,
+}
+
+impl Written {
+    /// What was looked at in a canvas when it was worked in last.
+    pub fn seen(&self, canvas: Place) -> Option<Seen> {
+        self.notes.as_ref()?.canvases.get(&canvas.document)?.get(&canvas.item.id()).cloned()
+    }
 }
 
 fn file(project: &Project) -> Result<PathBuf> {
@@ -153,8 +160,8 @@ impl Paint {
             };
             self.written = Written { notes: Some(notes.clone()), looked: now, failed: false };
             for (place, sheets) in &mut self.canvases {
-                if let Some(seen) = notes.canvases.get(&place.document).and_then(|canvases| canvases.get(&place.item.id())) {
-                    (sheets.layer, sheets.folded) = (seen.layer, seen.folded.clone());
+                if let Some(seen) = self.written.seen(*place) {
+                    (sheets.layer, sheets.folded) = (seen.layer, seen.folded);
                 }
             }
             notes.give(&mut self.kit, &self.stock, &mut self.brushes.mode);
@@ -173,11 +180,12 @@ impl Paint {
     /// Writes it now when something changed.
     pub(crate) fn write_notes(&mut self, kiln: &mut Requests) {
         let (Some(project), Some(written)) = (kiln.project, &self.written.notes) else { return };
-        let mut canvases: BTreeMap<Id, BTreeMap<Id, Seen>> = BTreeMap::new();
+        // What was looked at in a drawing that is not loaded stays.
+        let mut canvases = written.canvases.clone();
+        canvases.retain(|document, _| !self.canvases.keys().any(|place| place.document == *document));
         let is_looked_at = |sheets: &&Sheets| sheets.layer.is_some() || !sheets.folded.is_empty();
         for (place, sheets) in self.canvases.iter().filter(|(_, sheets)| is_looked_at(sheets)) {
-            let seen = Seen { layer: sheets.layer, folded: sheets.folded.clone() };
-            canvases.entry(place.document).or_default().insert(place.item.id(), seen);
+            canvases.entry(place.document).or_default().insert(place.item.id(), sheets.seen());
         }
         let notes = Notes::of(&self.kit, &self.stock, self.brushes.mode, canvases);
         if *written == notes {

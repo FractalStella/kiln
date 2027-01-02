@@ -2,12 +2,12 @@
 use egui::{CursorIcon, Id as WidgetId, LayerId, Order, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 use kiln_base::text::count;
 use kiln_controls::keyboard;
-use kiln_controls::list::ghost;
 use kiln_controls::list::row::INDENT;
+use kiln_controls::list::{ghost, scroll_at_ends};
 use kiln_layers::{Layers, Place};
 use kiln_look::Icon;
 use kiln_look::colours::{DOCK, TEXT, faded};
-use kiln_look::sizes::{ROW_TALL, SELECTED_EDGE, gap};
+use kiln_look::sizes::{SELECTED_EDGE, gap};
 use kiln_look::states::{DropEdge, drop_line};
 use kiln_nodes::id::Id;
 use kiln_work::pointer::Pointer;
@@ -33,8 +33,6 @@ const FOLDER_EDGE: f32 = 0.25;
 const DOT: f32 = 3.0;
 /// How much of the dragged rows is hidden, of 255.
 const FADE: u8 = 150;
-/// How far the list scrolls in a frame while the pointer is at its end.
-const SCROLL: f32 = 8.0;
 
 /// The folder that this layer, or folder, is the lowest thing of.
 fn ends(layers: &Layers, id: Id) -> Option<Id> {
@@ -99,12 +97,7 @@ pub(crate) fn drop(
         ghost(&over, at, if first.is_folder() { Icon::Folder } else { Icon::Layers }, TEXT, &name);
     }
     if let Some(at) = pointer {
-        let (seen, edge) = (ui.clip_rect(), ROW_TALL / 2.0);
-        if at.y < seen.top() + edge {
-            ui.scroll_with_delta(vec2(0.0, SCROLL));
-        } else if at.y > seen.bottom() - edge {
-            ui.scroll_with_delta(vec2(0.0, -SCROLL));
-        }
+        scroll_at_ends(ui, at);
     }
     if ctx.input(|i| i.pointer.any_down()) {
         ctx.request_repaint();

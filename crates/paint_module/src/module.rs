@@ -4,7 +4,7 @@ use crate::files::Work;
 use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
-use crate::notes::Written;
+use crate::notes::{Seen, Written};
 use crate::panels::brushes::BrushList;
 use crate::panels::layers::LayerList;
 use crate::points::Points;
@@ -51,8 +51,8 @@ pub(crate) struct Sheets {
     pub folded: BTreeSet<Id>,
     /// The layer that is shown alone, and what showed before.
     pub alone: Option<Alone>,
-    /// A slider is dragged that changes the layer: no step yet.
-    pub slides: bool,
+    /// The window in which a slider is dragged that changes the layer: no step yet.
+    pub slides: Option<ViewportId>,
     /// What was worked out to see single pixels.
     pub made: Made,
     /// Where the last stroke ended, for a straight line from there.
@@ -70,12 +70,17 @@ impl Sheets {
             picked: BTreeSet::new(),
             folded: BTreeSet::new(),
             alone: None,
-            slides: false,
+            slides: None,
             made: Made::default(),
             last: None,
             source: None,
             far: None,
         }
+    }
+
+    /// What is remembered of it.
+    pub fn seen(&self) -> Seen {
+        Seen { layer: self.layer, folded: self.folded.clone() }
     }
 }
 
@@ -149,8 +154,8 @@ impl Paint {
         let canvases = std::mem::take(&mut drawing.canvases).into_iter();
         self.canvases.extend(canvases.map(|(canvas, layers)| {
             let place = Place::canvas(id, canvas);
-            let (layer, folded) = before.remove(&place).map(|sheets| (sheets.layer, sheets.folded)).unwrap_or_default();
-            (place, Sheets { layer, folded, ..Sheets::new(layers) })
+            let seen = before.remove(&place).map(|sheets| sheets.seen()).or_else(|| self.written.seen(place)).unwrap_or_default();
+            (place, Sheets { layer: seen.layer, folded: seen.folded, ..Sheets::new(layers) })
         }));
         self.drawings.insert(id, Rest { drawing, saved });
     }

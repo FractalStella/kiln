@@ -6,7 +6,10 @@ use crate::{by_hand, text, tick};
 use egui::containers::menu::{MenuState, SubMenu};
 use egui::{Color32, FontId, InnerResponse, Painter, Rect, Response, Sense, Ui, UiStack, Vec2, pos2, vec2};
 use kiln_look::colours::*;
-use kiln_look::sizes::{MENU_ROW, gap, text::BODY};
+use kiln_look::sizes::{
+    MENU_ROW, gap,
+    text::{BODY, SMALL},
+};
 use kiln_look::{Icon, State, keys, states};
 use std::borrow::Cow;
 
@@ -44,6 +47,7 @@ pub struct Item<'a> {
     name: Cow<'a, str>,
     mark: Mark<'a>,
     words: Words<'a>,
+    note: Cow<'a, str>,
     removes: bool,
     switches: Option<&'a mut bool>,
 }
@@ -52,7 +56,7 @@ word_methods!(Item<'a>);
 impl<'a> Item<'a> {
     /// Something to do.
     pub fn new(name: impl Into<Cow<'a, str>>) -> Self {
-        Item { name: name.into(), mark: Mark::None, words: Words::default(), removes: false, switches: None }
+        Item { name: name.into(), mark: Mark::None, words: Words::default(), note: "".into(), removes: false, switches: None }
     }
     /// A setting that is on or off. A click turns it over; `changed` says so.
     pub fn tick(on: &'a mut bool, name: impl Into<Cow<'a, str>>) -> Self {
@@ -80,6 +84,11 @@ impl<'a> Item<'a> {
     /// Its shortcut, as key caps at the right.
     pub fn keys(mut self, keys: impl Into<Cow<'a, str>>) -> Self {
         self.words.keys = keys.into();
+        self
+    }
+    /// A quiet word at the right, such as how many there are. Not beside keys.
+    pub fn note(mut self, note: impl Into<Cow<'a, str>>) -> Self {
+        self.note = note.into();
         self
     }
     /// It removes something: red.
@@ -120,9 +129,11 @@ impl<'a> Item<'a> {
     /// Draws the columns of the row.
     fn drawn_row(self, ui: &mut Ui, keys: &str, opens: bool) -> Response {
         let name = text::one_line(ui.painter(), &self.name, FontId::proportional(BODY), Color32::PLACEHOLDER, NAME_WIDEST);
+        let note = text::one_line(ui.painter(), &self.note, FontId::proportional(SMALL), Color32::PLACEHOLDER, NAME_WIDEST);
         let right = match (opens, keys.is_empty()) {
             (true, _) => ARROW_W,
-            (_, true) => 0.0,
+            (_, true) if self.note.is_empty() => 0.0,
+            (_, true) => gap::L + note.size().x,
             _ => gap::L + keys::width(ui.painter(), keys),
         };
         let size = vec2(NAME_X + name.size().x + right + gap::M, MENU_ROW);
@@ -176,6 +187,8 @@ impl<'a> Item<'a> {
             Icon::Right.draw_sized(p, pos2(rect.right() - gap::M, rect.center().y), quiet, ARROW);
         } else if !keys.is_empty() {
             keys::draw(p, pos2(rect.right() - gap::M, rect.center().y), keys, if hot { TEXT_SECONDARY } else { TEXT_MUTED });
+        } else {
+            p.galley(pos2(rect.right() - gap::M - note.size().x, rect.center().y - note.size().y / 2.0), note, TEXT_MUTED);
         }
         states::focus_ring(ui, &resp);
         if cut { resp.on_hover_text(&*self.name) } else { resp }

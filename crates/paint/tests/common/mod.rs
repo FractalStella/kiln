@@ -42,7 +42,7 @@ pub fn simple() -> Layers {
 
 /// Draws a line with the usual brush.
 pub fn stroke(painting: &mut Painting, on: On, colour: [u8; 3], y: f32) -> Result<(), &'static str> {
-    let brush = packs::find(packs::USUAL).unwrap();
+    let brush = packs::usual();
     painting.press(brush, Setup { colour, ..Setup::default() }, on, &Pen::mouse((20.0, y), 0.0), &Group::seeded(1))?;
     for step in 1..20 {
         painting.follow(&Pen::mouse((20.0 + step as f32 * 5.0, y), f64::from(step) / 60.0));

@@ -67,7 +67,7 @@ fn a_change_that_goes_on_is_one_step() {
 fn a_stroke_that_is_taken_back_leaves_nothing() {
     let mut painting = Painting::new(simple());
     let (before, top) = (painting.layers().clone(), on(&painting, 1));
-    let brush = packs::find(packs::USUAL).unwrap();
+    let brush = packs::usual();
     let start = |painting: &mut Painting| {
         painting.press(brush, Setup::default(), top, &Pen::mouse((40.0, 40.0), 0.0), &Group::seeded(1)).unwrap();
         painting.follow(&Pen::mouse((90.0, 50.0), 0.1));
@@ -191,7 +191,7 @@ const RED_PIXEL: [u8; 4] = [255, 0, 0, 255];
 #[test]
 fn an_eraser_takes_paint_from_a_layer_that_keeps_its_opacity() {
     let (mut painting, on) = red_square(true);
-    let brush = packs::find(packs::USUAL).unwrap();
+    let brush = packs::usual();
     for erase in [false, true] {
         let setup = Setup { colour: [0, 0, 255], erase, ..Setup::default() };
         painting.press(brush, setup, on, &Pen::mouse((30.0, 30.0), 0.0), &Group::seeded(1)).unwrap();
@@ -204,7 +204,7 @@ fn an_eraser_takes_paint_from_a_layer_that_keeps_its_opacity() {
 #[test]
 fn a_steadied_stroke_ends_where_the_pen_did() {
     let (mut painting, on) = red_square(false);
-    let mut brush = packs::find(packs::USUAL).unwrap().clone();
+    let mut brush = packs::usual().clone();
     brush.values.set(kiln_brushes::settings::key::STEADY, 95.0);
     let before = painting.layers().clone();
     let setup = Setup { colour: [0, 0, 255], ..Setup::default() };

@@ -198,6 +198,20 @@ fn a_project_remembers_its_tool_colours_brush_and_layer_outside_of_its_files() {
 }
 
 #[test]
+fn what_is_remembered_of_a_drawing_stays_while_only_another_is_used() {
+    let mut kiln = with_drawings(&[("hero", &drawing()), ("tree", &drawing())]);
+    kiln.go_into("hero");
+    click(&mut kiln, "Background");
+    kiln.again();
+    kiln.go_into("tree");
+    kiln.key(NONE, Key::E);
+    kiln.again();
+    kiln.go_into("hero");
+    click(&mut kiln, "New layer");
+    assert_eq!(names(&mut kiln), ["Background", "Layer 2", "Layer 1"], "it goes above the layer that was in use");
+}
+
+#[test]
 fn panels_stay_where_the_user_put_them() {
     let (mut kiln, _) = in_canvas();
     click(&mut kiln, "Panels");
@@ -233,8 +247,9 @@ fn a_brush_is_copied_to_the_users_own_and_deleted_again() {
     click(&mut kiln, "Copy to my brushes");
     assert_eq!(own(), 1);
     click(&mut kiln, "This brush");
-    click(&mut kiln, "Delete Calligraphy copy");
-    click(&mut kiln, "Delete for good");
+    click(&mut kiln, "Delete Calligraphy copy…");
+    assert_eq!(own(), 1, "it asks first");
+    kiln.click_button("Delete");
     assert_eq!(own(), 0);
 }
 

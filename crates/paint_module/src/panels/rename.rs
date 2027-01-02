@@ -102,7 +102,7 @@ impl Paint {
             self.layer_list.many = Some(window);
         } else if answer == Answer::Main {
             let names = (0..window.rows.len()).map(|row| (window.rows[row].id, window.name(row))).collect();
-            if let Err(why) = sheets.act(Act::Rename(names), true) {
+            if let Err(why) = sheets.act(Act::Rename(names), None) {
                 kiln.say(Level::Info, why);
             }
             self.give_steps(window.canvas, kiln);

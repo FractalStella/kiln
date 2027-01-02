@@ -82,7 +82,7 @@ impl Default for PaintPage {
             layer: painting.layers().list()[1].id,
             undo: Undo::new(painting.layers(), LIMIT),
             painting,
-            brush: packs::find(packs::USUAL).unwrap_or(&packs::all()[0]).clone(),
+            brush: packs::usual().clone(),
             group: packs::GROUPS[0],
             colours: [[40, 90, 190], [240, 200, 80]],
             erases: false,

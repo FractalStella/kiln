@@ -91,7 +91,7 @@ pub(crate) struct Kit {
 
 impl Default for Kit {
     fn default() -> Self {
-        let brush = packs::find(packs::USUAL).unwrap_or(&packs::all()[0]);
+        let brush = packs::usual();
         Kit {
             tool: Tool::Brush,
             brush: brush.clone(),
@@ -202,7 +202,7 @@ impl Kit {
         self.changed.remove(id);
         for brush in [&mut self.brush, &mut self.eraser] {
             if brush.id == id {
-                brush.clone_from(packs::find(packs::USUAL).unwrap_or(&packs::all()[0]));
+                brush.clone_from(packs::usual());
             }
         }
     }

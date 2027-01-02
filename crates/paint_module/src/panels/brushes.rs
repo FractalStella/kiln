@@ -3,23 +3,25 @@
 use crate::kit::Tool;
 use crate::module::Paint;
 use crate::stock::{Stock, own_brush};
-use egui::style::ScrollAnimation;
 use egui::{
-    Align, Context, DragAndDrop, FontId, Id, Layout, Rect, Response, ScrollArea, Sense, TextureHandle, TextureOptions, Ui, Vec2, vec2,
+    Align, Context, DragAndDrop, FontId, Id, Layout, Rect, Response, ScrollArea, Sense, TextureHandle, TextureOptions, Ui, Vec2,
+    ViewportId, vec2,
 };
 use kiln_base::text::free_name;
 use kiln_brushes::packs::{self, GROUPS, PACKS};
 use kiln_brushes::settings::key;
 use kiln_brushes::stroke::Paints;
 use kiln_brushes::{Brush, sample};
+use kiln_controls::dialog::{self, Answer};
+use kiln_controls::list::scroll_at_ends;
 use kiln_controls::list::view::{self, Cells, ListMode};
 use kiln_controls::menu::{self, Item};
 use kiln_controls::message::empty_note;
 use kiln_controls::text::{one_line, width};
 use kiln_controls::{Button, DropDown, Field, by_hand, keyboard, tip};
 use kiln_layers::Area;
-use kiln_look::colours::{GROUP_3, TEXT, TEXT_MUTED, TEXT_SECONDARY, faded};
-use kiln_look::sizes::{CONTROL, HEADER, ROW, ROW_TALL, gap, text};
+use kiln_look::colours::{ACCENT, TEXT, TEXT_MUTED, TEXT_SECONDARY, faded};
+use kiln_look::sizes::{CONTROL, HEADER, ROW_TALL, gap, text};
 use kiln_look::states::{DropEdge, drop_line, focus_ring};
 use kiln_look::{Icon, State};
 use kiln_window::{Level, Requests};
@@ -32,8 +34,6 @@ const KIND: f32 = 112.0;
 const NAME: f32 = 200.0;
 /// How many strokes are drawn in a frame, so that a long list never holds up Kiln.
 const STROKES: usize = 4;
-/// How fast a dragged brush at the end of the list scrolls it, in points a second.
-const SCROLL: f32 = 600.0;
 /// How faint the star is of a brush that is no favourite.
 const FAINT: u8 = 90;
 
@@ -98,12 +98,14 @@ pub(crate) struct BrushList {
     made: Option<(Shows, String, u64)>,
     brushes: Vec<Brush>,
     strokes: Strokes,
+    /// The brush that the user is asked about before it goes, and the window that asks.
+    deleting: Option<(ViewportId, String)>,
     /// The name in the field of "Save as a new brush".
     name: String,
 }
 
 /// What is asked in the panel.
-enum Act {
+enum Ask {
     Pick(String),
     Star(String, bool),
     Move(usize, usize),
@@ -139,16 +141,30 @@ impl Paint {
         for act in acts {
             self.brush_act(act, kiln);
         }
+        self.ask_to_delete(ui.ctx(), kiln);
+    }
+
+    /// The file of a brush goes for every project, and undo does not bring it back.
+    fn ask_to_delete(&mut self, ctx: &Context, kiln: &mut Requests) {
+        let Some((window, id)) = self.brushes.deleting.take_if(|(window, _)| *window == ctx.viewport_id()) else { return };
+        let Some(own) = self.stock.own(&id) else { return };
+        let question = format!("{} goes for every project, and undo does not bring it back.", own.brush.name);
+        let answer = dialog::confirm(ctx, "Delete brush", &question, Icon::Delete, "Delete");
+        if answer.waiting() {
+            self.brushes.deleting = Some((window, id));
+        } else if answer == Answer::Main && self.stock.remove(&id, kiln) {
+            self.kit.forget(&id);
+        }
     }
 
     /// The search, the kind, the view, and what is done with the brush in use.
-    fn head(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+    fn head(&mut self, ui: &mut Ui, acts: &mut Vec<Ask>) {
         let (list, stock) = (&mut self.brushes, &self.stock);
         let row = vec2(ui.available_width(), HEADER);
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = gap::S;
             ui.add_space(gap::S);
-            Button::icon(Icon::Menu, "This brush")
+            Button::icon(Icon::Dots, "This brush")
                 .tip("What can be done with the brush in use")
                 .menu(ui, |ui| menu_of(ui, self.kit.own_brush(), stock, acts));
             let save =
@@ -164,7 +180,7 @@ impl Paint {
                     }
                     for one in shows {
                         let count = all.iter().filter(|brush| one.has(brush, stock)).count();
-                        Item::new(one.name()).keys(count.to_string()).choose(ui, &mut list.shows, one);
+                        Item::new(one.name()).note(count.to_string()).choose(ui, &mut list.shows, one);
                     }
                 }
             });
@@ -180,7 +196,7 @@ impl Paint {
         });
     }
 
-    fn list(&mut self, ui: &mut Ui, from_top: bool, acts: &mut Vec<Act>) {
+    fn list(&mut self, ui: &mut Ui, from_top: bool, acts: &mut Vec<Ask>) {
         let (list, stock, ctx) = (&mut self.brushes, &self.stock, ui.ctx().clone());
         let is_search = !list.search.trim().is_empty();
         if list.brushes.is_empty() {
@@ -204,8 +220,11 @@ impl Paint {
             let Cells { cols, cell } = view::cells(mode, room, gap::M);
             // Rows touch, as in every list; tiles stand apart.
             ui.spacing_mut().item_spacing = if is_grid { Vec2::splat(gap::M) } else { Vec2::ZERO };
-            if !is_search && DragAndDrop::has_payload_of_type::<Dragged>(&ctx) {
-                scroll_at_ends(ui, &ctx);
+            if !is_search
+                && DragAndDrop::has_payload_of_type::<Dragged>(&ctx)
+                && let Some(at) = Pointer::of(&ctx).pos
+            {
+                scroll_at_ends(ui, at);
             }
             let mut last = Rect::NOTHING;
             for (row, brushes) in list.brushes.chunks(cols).enumerate() {
@@ -224,10 +243,20 @@ impl Paint {
                         menu::right_click(&resp, |ui| {
                             let words = if star { "Take out of the favourites" } else { "Add to the favourites" };
                             if Item::new(words).icon(Icon::Star).show(ui).clicked() {
-                                acts.push(Act::Star(brush.id.clone(), !star));
+                                acts.push(Ask::Star(brush.id.clone(), !star));
                             }
                             if Item::new("Copy to my brushes").icon(Icon::Duplicate).show(ui).clicked() {
-                                acts.push(Act::Copy(brush.id.clone()));
+                                acts.push(Ask::Copy(brush.id.clone()));
+                            }
+                            ui.separator();
+                            let (last, why) = (list.brushes.len() - 1, "Clear the search first");
+                            let up = Item::new("Move up").icon(Icon::Up).on_if(!is_search && place > 0);
+                            if up.why_off(if is_search { why } else { "It is the first already" }).show(ui).clicked() {
+                                acts.push(Ask::Move(place, place - 1));
+                            }
+                            let down = Item::new("Move down").icon(Icon::Down).on_if(!is_search && place < last);
+                            if down.why_off(if is_search { why } else { "It is the last already" }).show(ui).clicked() {
+                                acts.push(Ask::Move(place, place + 1));
                             }
                         });
                         if resp.drag_started() {
@@ -240,7 +269,7 @@ impl Paint {
                             drop_line(ui.painter(), resp.rect, if is_grid { DropEdge::Left } else { DropEdge::Above });
                         }
                         if let Some(dragged) = resp.dnd_release_payload::<Dragged>() {
-                            acts.push(Act::Move(dragged.0, if dragged.0 < place { place - 1 } else { place }));
+                            acts.push(Ask::Move(dragged.0, if dragged.0 < place { place - 1 } else { place }));
                         }
                     }
                 });
@@ -252,7 +281,7 @@ impl Paint {
                     drop_line(ui.painter(), last, if is_grid { DropEdge::Right } else { DropEdge::Below });
                 }
                 if let Some(dragged) = resp.dnd_release_payload::<Dragged>() {
-                    acts.push(Act::Move(dragged.0, list.brushes.len() - 1));
+                    acts.push(Ask::Move(dragged.0, list.brushes.len() - 1));
                 }
             }
         });
@@ -261,9 +290,9 @@ impl Paint {
         }
     }
 
-    fn brush_act(&mut self, act: Act, kiln: &mut Requests) {
+    fn brush_act(&mut self, act: Ask, kiln: &mut Requests) {
         match act {
-            Act::Pick(id) => {
+            Ask::Pick(id) => {
                 let Some(brush) = self.stock.stored(&id).cloned() else { return };
                 let was = self.stock.stored(&self.kit.own_brush().id).cloned();
                 self.kit.pick(&brush, was.as_ref());
@@ -272,28 +301,28 @@ impl Paint {
                     kiln.say(Level::Info, "This brush needs the filters, which are not in this Kiln yet");
                 }
             }
-            Act::Star(id, on) => self.stock.set_favourite(&id, on, kiln),
-            Act::Move(from, to) => {
+            Ask::Star(id, on) => self.stock.set_favourite(&id, on, kiln),
+            Ask::Move(from, to) => {
                 let shown: Vec<String> = self.brushes.brushes.iter().map(|brush| brush.id.clone()).collect();
                 self.stock.move_to(&shown, from, to, kiln);
             }
-            Act::Copy(id) => {
+            Ask::Copy(id) => {
                 let Some(from) = self.kit.held(&id).or_else(|| self.stock.stored(&id)) else { return };
                 let numbered = |n| if n == 1 { format!("{} copy", from.name) } else { format!("{} copy {n}", from.name) };
                 let name = free_name(1, numbered, |name| self.stock.named(name).is_some());
                 let copy = own_brush(from, None, name);
                 if self.stock.save(&copy, kiln) {
                     kiln.say(Level::Done, format!("{} is among your brushes now", copy.name));
-                    self.brush_act(Act::Pick(copy.id), kiln);
+                    self.brush_act(Ask::Pick(copy.id), kiln);
                 }
             }
-            Act::Save => {
+            Ask::Save => {
                 let brush = self.kit.own_brush().clone();
                 if self.stock.save(&brush, kiln) {
                     self.kit.set_stored(brush);
                 }
             }
-            Act::SaveAs(name, instead) => {
+            Ask::SaveAs(name, instead) => {
                 let brush = own_brush(self.kit.own_brush(), instead, name);
                 if self.stock.save(&brush, kiln) {
                     self.brushes.name.clear();
@@ -301,17 +330,13 @@ impl Paint {
                     self.take_tool(Tool::Brush);
                 }
             }
-            Act::Reset => {
+            Ask::Reset => {
                 if let Some(stored) = self.stock.stored(&self.kit.own_brush().id).cloned() {
                     self.kit.set_stored(stored);
                 }
             }
-            Act::Delete(id) => {
-                if self.stock.remove(&id, kiln) {
-                    self.kit.forget(&id);
-                }
-            }
-            Act::OpenFolder => {
+            Ask::Delete(id) => self.brushes.deleting = Some((self.ctx.viewport_id(), id)),
+            Ask::OpenFolder => {
                 let Some(folder) = &self.stock.folder else { return };
                 // It is not there before the first brush is saved.
                 let opened = std::fs::create_dir_all(folder).map_err(|why| why.to_string());
@@ -324,7 +349,7 @@ impl Paint {
 }
 
 /// What can be done with the brush in use now and then.
-fn menu_of(ui: &mut Ui, brush: &Brush, stock: &Stock, acts: &mut Vec<Act>) {
+fn menu_of(ui: &mut Ui, brush: &Brush, stock: &Stock, acts: &mut Vec<Ask>) {
     let (own, stored) = (stock.own(&brush.id), stock.stored(&brush.id));
     let is_changed = stored.is_some_and(|stored| stored != brush);
     let is_whole = own.is_some_and(|own| own.wrongs.is_empty());
@@ -334,63 +359,49 @@ fn menu_of(ui: &mut Ui, brush: &Brush, stock: &Stock, acts: &mut Vec<Act>) {
         Some(_) => "Nothing was changed on it",
     };
     if Item::new("Save changes").icon(Icon::Save).on_if(is_whole && is_changed).why_off(why).show(ui).clicked() {
-        acts.push(Act::Save);
+        acts.push(Ask::Save);
     }
     let reset = Item::new("Undo changes").icon(Icon::Reset).tip("The brush is again as it is stored");
     if reset.on_if(is_changed).why_off("Nothing was changed on it").show(ui).clicked() {
-        acts.push(Act::Reset);
+        acts.push(Ask::Reset);
     }
     if Item::new("Copy to my brushes").icon(Icon::Duplicate).show(ui).clicked() {
-        acts.push(Act::Copy(brush.id.clone()));
+        acts.push(Ask::Copy(brush.id.clone()));
     }
     ui.separator();
     if Item::new("Open the folder of my brushes").icon(Icon::Open).show(ui).clicked() {
-        acts.push(Act::OpenFolder);
+        acts.push(Ask::OpenFolder);
     }
     ui.separator();
     let Some(own) = own else {
         Item::new("Delete").icon(Icon::Delete).removes().on_if(false).why_off("Only your own brushes can be deleted").show(ui);
         return;
     };
-    // Its file goes for every project, and undo does not bring it back: a second step.
-    Item::new(format!("Delete {}", own.brush.name)).icon(Icon::Delete).sub(ui, |ui| {
-        if Item::new("Delete for good").icon(Icon::Delete).removes().show(ui).clicked() {
-            acts.push(Act::Delete(own.brush.id.clone()));
-        }
-    });
+    if Item::new(format!("Delete {}…", own.brush.name)).icon(Icon::Delete).removes().show(ui).clicked() {
+        acts.push(Ask::Delete(own.brush.id.clone()));
+    }
 }
 
 /// The name for a new brush. One that the user has already makes it a choice to replace that brush.
-fn save_form(ui: &mut Ui, name: &mut String, stock: &Stock, acts: &mut Vec<Act>) {
+fn save_form(ui: &mut Ui, name: &mut String, stock: &Stock, acts: &mut Vec<Ask>) {
     ui.horizontal(|ui| {
         let field = Field::line(name, "Name of the brush").hint("My inker").width(NAME).show(ui);
         let instead = stock.named(name.trim()).map(|brush| brush.id.clone());
         let words = if instead.is_some() { "Replace" } else { "Save" };
         let about = if instead.is_some() { "You have a brush with this name: it goes. Another name keeps both" } else { "" };
-        let has_name = !name.trim().is_empty();
-        let clicked = Button::main(words).tip(about).on_if(has_name).why_off("Give it a name first").show(ui).clicked();
-        if clicked || (has_name && instead.is_none() && keyboard::submitted(&field)) {
-            acts.push(Act::SaveAs(name.trim().into(), instead));
+        let is_damaged = instead.as_ref().and_then(|id| stock.own(id)).is_some_and(|own| !own.wrongs.is_empty());
+        let why = if is_damaged {
+            "Something in the file of that brush is damaged, and would be lost: take another name"
+        } else {
+            "Give it a name first"
+        };
+        let can_save = !name.trim().is_empty() && !is_damaged;
+        let clicked = Button::main(words).tip(about).on_if(can_save).why_off(why).show(ui).clicked();
+        if clicked || (can_save && instead.is_none() && keyboard::submitted(&field)) {
+            acts.push(Ask::SaveAs(name.trim().into(), instead));
             ui.close();
         }
     });
-}
-
-/// Scrolls while something is dragged at the top or the bottom of the list, to reach what is out of sight.
-fn scroll_at_ends(ui: &mut Ui, ctx: &Context) {
-    let Some(pointer) = Pointer::of(ctx).pos else { return };
-    let (seen, step) = (ui.clip_rect(), SCROLL * ctx.input(|i| i.stable_dt));
-    let by = if pointer.y < seen.top() + ROW {
-        step
-    } else if pointer.y > seen.bottom() - ROW {
-        -step
-    } else {
-        return;
-    };
-    if seen.x_range().contains(pointer.x) {
-        ui.scroll_with_delta_animation(vec2(0.0, by), ScrollAnimation::none());
-        ctx.request_repaint();
-    }
 }
 
 /// The stroke of a brush, drawn now when `left` allows one more in this frame. Until then the one of before, or none.
@@ -423,7 +434,7 @@ fn tile(
     stroke: Option<&TextureHandle>,
     (is_in_use, star): (bool, bool),
     mode: ListMode,
-    acts: &mut Vec<Act>,
+    acts: &mut Vec<Ask>,
 ) {
     let (rect, p) = (resp.rect, ui.painter());
     view::ground(p, mode, rect, State::of(resp, is_in_use));
@@ -449,16 +460,16 @@ fn tile(
     let says = if star { "Favourite" } else { "Add to the favourites" };
     let button = by_hand::at(ui, star_at, resp.id.with("star"), Sense::click(), says);
     let ink = match (star, button.hovered()) {
-        (true, _) => GROUP_3,
+        (true, _) => ACCENT,
         (_, true) => TEXT_SECONDARY,
         _ => faded(TEXT_MUTED, FAINT),
     };
     Icon::Star.draw(ui.painter(), at.trailing, ink);
     focus_ring(ui, &button);
     if button.clicked() {
-        acts.push(Act::Star(brush.id.clone(), !star));
+        acts.push(Ask::Star(brush.id.clone(), !star));
     } else if resp.clicked() {
-        acts.push(Act::Pick(brush.id.clone()));
+        acts.push(Ask::Pick(brush.id.clone()));
     }
     let size = format!("{} px", brush.num(key::SIZE).round());
     let about =

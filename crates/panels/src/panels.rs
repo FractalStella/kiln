@@ -209,6 +209,12 @@ impl Panels {
         Some(&self.spaces)
     }
 
+    /// Takes the workspaces that the user changed in another window. What is open here stays.
+    pub fn know(&mut self, saved: &[Workspace]) {
+        self.spaces.saved = saved.to_vec();
+        self.told.1.saved = saved.to_vec();
+    }
+
     /// Shows a panel in front of the others, wherever it is.
     pub fn bring(&mut self, panel: &str) {
         if !self.layout.is_open(panel) {

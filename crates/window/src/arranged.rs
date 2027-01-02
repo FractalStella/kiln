@@ -67,6 +67,10 @@ impl Arranged {
         if layout.is_none() && workspaces.is_none() {
             return;
         }
+        if let Some(workspaces) = &workspaces {
+            // Each window saves all of them, so none may have an old list.
+            self.each.values_mut().for_each(|panels| panels.know(&workspaces.saved));
+        }
         let change = |saved: &mut Saved| {
             saved.layout = layout.or(saved.layout.take());
             saved.workspaces = workspaces.or(saved.workspaces.take());

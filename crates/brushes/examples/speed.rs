@@ -21,7 +21,7 @@ fn round(size: f32, changes: &[(Key, f32)]) -> Brush {
 }
 
 fn main() {
-    let usual = packs::find(packs::USUAL).expect("Kiln has its usual brush");
+    let usual = packs::usual();
     let brushes = [
         ("usual brush", usual.clone()),
         ("soft, 40 pixels", round(40.0, &[])),

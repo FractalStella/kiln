@@ -64,8 +64,13 @@ pub const DITHER: &str = "kiln-tool-dither";
 pub const CLONE: &str = "kiln-tool-clone-stamp";
 pub const HEAL: &str = "kiln-tool-healing-brush";
 
-/// The brush to start with: a plain round one whose width follows pressure.
+/// The id of [`usual`].
 pub const USUAL: &str = "kiln-classic-hard-round-size";
+
+/// The brush to start with: a plain round one whose width follows pressure.
+pub fn usual() -> &'static Brush {
+    find(USUAL).unwrap_or(&all()[0])
+}
 
 /// The kinds of brush, in the order they are listed.
 pub const GROUPS: [&str; 11] = [SKETCH, INK, PAINT, WET, WATER, CHALK, AIR, MARKER, LEAN, EFFECT, COPY];

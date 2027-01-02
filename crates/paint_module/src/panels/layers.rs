@@ -14,6 +14,7 @@ use kiln_controls::menu::Item;
 use kiln_controls::{Button, DropDown, Slider, colour, keyboard};
 use kiln_layers::{Kind, Layer, Place as Beside};
 use kiln_look::Icon;
+use kiln_look::colours::GROUP_6;
 use kiln_look::sizes::{ROW, gap};
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
@@ -23,7 +24,7 @@ use kiln_window::{Level, Requests};
 /// How wide the drop-down for the blend mode is; the opacity has the rest of the row.
 const MODE: f32 = 128.0;
 /// The colour of a layer that is shown in one colour, until the user picks another one.
-const TINT: [u8; 3] = [0x5c, 0xb4, 0xef];
+const TINT: [u8; 3] = [GROUP_6.r(), GROUP_6.g(), GROUP_6.b()];
 /// The blend modes as they are listed, those that do alike together: plain, darker, lighter, more contrast, to compare, and by
 /// hue, saturation and light.
 const MODES: [&[Blend]; 6] = [
@@ -41,8 +42,8 @@ pub(crate) struct LayerList {
     thumbs: Thumbs,
     /// The layer that is dragged, in this window and canvas.
     dragged: Option<(ViewportId, Place, Id)>,
-    /// The layer whose name is being typed.
-    pub naming: Option<(Place, Id, String)>,
+    /// The layer whose name is being typed, and the window in which.
+    pub naming: Option<(ViewportId, Place, Id, String)>,
     /// A name is to be typed in the panel of this window, which comes in sight for it.
     pub wants_rename: Option<ViewportId>,
     /// The window to rename several, while it is open.
@@ -62,7 +63,7 @@ impl Paint {
         if list.wants_rename.take_if(|wants| *wants == window).is_some() {
             begin_rename(list, canvas, sheets, window);
         }
-        if keyboard::pressed_over(ui, Key::Delete) {
+        if [Key::Delete, Key::Backspace].into_iter().any(|key| keyboard::pressed_over(ui, key)) {
             acts.push(Act::Delete);
         }
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -73,16 +74,18 @@ impl Paint {
         });
         Strip::bottom("paint_layers").bare().row(ui, |ui| buttons(ui, sheets, &mut acts));
         rows(ui, canvas, sheets, list, &mut acts);
-        // A slider is over when its button is.
-        let is_over = !ui.input(|i| i.pointer.any_down());
+        // A slider is over when its button is. Another window does not know of that button.
+        let held = ui.input(|i| i.pointer.any_down()).then_some(window);
         for act in acts {
-            if let Err(why) = sheets.act(act, is_over) {
+            if let Err(why) = sheets.act(act, held) {
                 kiln.say(Level::Info, why);
             }
         }
-        if is_over {
+        if held.is_none() && sheets.slides == Some(window) {
             sheets.settle();
         }
+        let is_there = |id: Id| self.canvases.values().any(|sheets| sheets.painting.layers().get(id).is_some());
+        self.layer_list.thumbs.keep(is_there);
     }
 
     /// Does what an action asks with the layers of a canvas.
@@ -101,7 +104,7 @@ impl Paint {
             }
             _ => return,
         };
-        if let Err(why) = sheets.act(act, true) {
+        if let Err(why) = sheets.act(act, None) {
             kiln.say(Level::Info, why);
         }
         self.give_steps(canvas, kiln);
@@ -115,7 +118,7 @@ fn begin_rename(list: &mut LayerList, canvas: Place, sheets: &mut Sheets, window
     if targets.len() > 1 {
         list.many = Some(RenameMany::new(canvas, window, targets.iter().filter_map(|id| layers.get(*id))));
     } else if let Some(layer) = targets.first().and_then(|id| layers.get(*id)) {
-        list.naming = Some((canvas, layer.id, layer.name.clone()));
+        list.naming = Some((window, canvas, layer.id, layer.name.clone()));
         // Its row has to be there.
         let around: Vec<Id> = layers.folders_of(layer.id).map(|folder| folder.id).collect();
         around.iter().for_each(|folder| _ = sheets.folded.remove(folder));
@@ -169,12 +172,12 @@ fn switches(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
         let about = "It shows only where the layer below has paint";
         switch(ui, Icon::Clip, "Clip to the layer below", about, layer.clipped, Switch::Clipped);
         ui.separator();
-        let about = "Painting changes the colours, and not where there is paint";
+        let about = "Paint goes only where there is paint already";
         switch(ui, Icon::Lock, "Lock opacity", about, layer.keep_alpha, Switch::KeepAlpha);
         switch(ui, Icon::Pixels, "Lock pixels", "Nothing can paint on this layer", layer.lock_pixels, Switch::LockPixels);
         ui.separator();
         let mut on = layer.tint.is_some();
-        let tint = Button::icon(Icon::Eyedropper, "Show in one colour").tip("The paint keeps its own colours").switches(&mut on);
+        let tint = Button::icon(Icon::Highlighter, "Show in one colour").tip("The paint keeps its own colours").switches(&mut on);
         if tint.show(ui).changed() {
             acts.push(Act::Tint(on.then_some(TINT)));
         }
@@ -230,7 +233,7 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
     let layers = sheets.painting.layers();
     let is_out_of_sight = |layer: &Layer| layers.folders_of(layer.id).any(|folder| sheets.folded.contains(&folder.id));
     let listed: Vec<&Layer> = layers.list().iter().rev().filter(|layer| !is_out_of_sight(layer)).collect();
-    list.naming.take_if(|(place, id, _)| *place == canvas && !listed.iter().any(|layer| layer.id == *id));
+    list.naming.take_if(|(own, place, id, _)| (*own, *place) == (window, canvas) && !listed.iter().any(|layer| layer.id == *id));
     ScrollArea::vertical().id_salt("paint_layers").auto_shrink([false, false]).min_scrolled_height(ROW).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut places = Vec::with_capacity(listed.len());
@@ -245,7 +248,8 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
                 is_folded: sheets.folded.contains(&id),
                 refuses: sheets.refuses(id),
             };
-            let naming = list.naming.as_mut().filter(|(place, own, _)| *place == canvas && *own == id).map(|(.., words)| words);
+            let naming =
+                list.naming.as_mut().filter(|(own, place, of, _)| (*own, *place, *of) == (window, canvas, id)).map(|(.., words)| words);
             let shown = row::show(ui, &facts, &mut list.thumbs, naming);
             places.push(Listed { id, rect: shown.row.rect, level: shown.row.rect.left() + row::level(&facts) });
             if shown.row.drag_started() {
@@ -301,8 +305,6 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
     {
         sheets.folded.insert(id);
     }
-    let layers = sheets.painting.layers();
-    list.thumbs.keep(|id| layers.get(id).is_some());
 }
 
 /// A click takes a layer, with Ctrl it adds one to those that are picked, and with Shift all up to it.

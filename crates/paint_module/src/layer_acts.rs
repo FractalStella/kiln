@@ -1,5 +1,6 @@
 //! What the user does with layers, from the panel, a menu or a key. Each is one step to undo.
 use crate::module::Sheets;
+use egui::ViewportId;
 use kiln_base::blend::Blend;
 use kiln_layers::{Edit, Kind, Layer, Layers, Pixels, Place};
 use kiln_nodes::id::Id;
@@ -76,15 +77,15 @@ impl Sheets {
         }
     }
 
-    /// Does it. `is_over` is false while a slider is still dragged. Says why when it cannot be done.
-    pub fn act(&mut self, act: Act, is_over: bool) -> Result<(), &'static str> {
+    /// Does it. `held` is the window in which a button is down, as a slider is then still dragged. Says why when it cannot be done.
+    pub fn act(&mut self, act: Act, held: Option<ViewportId>) -> Result<(), &'static str> {
         if self.painting.is_drawing() {
             return Err("Finish the stroke first");
         }
         let (Some(current), targets) = (self.layer(), self.targets()) else { return Err("This canvas has no layer") };
         let is_open = !self.folded.contains(&current);
-        let is_over = is_over || !act.slides();
-        self.slides = !is_over;
+        self.slides = held.filter(|_| act.slides());
+        let is_over = self.slides.is_none();
         // These two keep what is gone, to bring it back.
         match act {
             Act::Merge => {
@@ -187,7 +188,7 @@ impl Sheets {
 
     /// Ends what a slider changes, when it was let go or its window went.
     pub fn settle(&mut self) {
-        if std::mem::take(&mut self.slides) {
+        if self.slides.take().is_some() {
             self.painting.change(true, |_| ());
         }
     }
