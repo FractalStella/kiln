@@ -48,7 +48,6 @@ fn with_block() -> Kiln {
 fn a_selection_keeps_paint_in_and_is_undone_like_everything_else() {
     let (mut kiln, _) = in_canvas();
     select(&mut kiln, [40.0, 30.0], [60.0, 50.0]);
-    assert!(!kiln.project().has_unsaved(), "a selection is in no file");
     kiln.key(Modifiers::SHIFT, Key::B);
     drag(&mut kiln, LEFT, NONE, &[[20.5, 40.5], [99.5, 40.5]]);
     assert_eq!(spot(&mut kiln), ([40, 40, 59, 40], 20));
@@ -220,4 +219,36 @@ fn a_crop_frame_cuts_only_when_it_is_applied() {
         kiln.key(NONE, key);
         assert_eq!(size(&kiln), wanted, "{key:?}");
     }
+}
+
+#[test]
+fn undo_drops_a_crop_frame_and_nothing_before_it() {
+    let mut kiln = with_block();
+    kiln.key(Modifiers::SHIFT, Key::C);
+    drag(&mut kiln, LEFT, NONE, &[[20.0, 20.0], [50.0, 50.0], [80.0, 60.0]]);
+    kiln.ctrl(Key::Z);
+    kiln.key(NONE, Key::Enter);
+    assert_eq!(spot(&mut kiln), ([40, 30, 59, 49], 400));
+}
+
+#[test]
+fn a_gradient_that_was_dragged_in_one_frame_is_there() {
+    let (mut kiln, _) = in_canvas();
+    kiln.key(Modifiers::SHIFT, Key::G);
+    go(&mut kiln, [40.5, 40.5]);
+    button(&mut kiln, [40.5, 40.5], LEFT, true, NONE);
+    let pos = at(&mut kiln, [159.5, 40.5]);
+    kiln.harness.event(Event::PointerMoved(pos));
+    kiln.harness.event(Event::PointerButton { pos, button: LEFT, pressed: false, modifiers: NONE });
+    kiln.step();
+    assert_eq!(pixel(&seen(&mut kiln), [20, 40]), FIRST);
+}
+
+#[test]
+fn cutting_without_a_selection_changes_nothing() {
+    let mut kiln = with_block();
+    kiln.ctrl(Key::D);
+    kiln.harness.event(Event::Cut);
+    kiln.step();
+    assert_eq!(spot(&mut kiln), ([40, 30, 59, 49], 400));
 }

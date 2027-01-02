@@ -65,7 +65,7 @@ pub static PAINT: Kind = Kind {
     has_example: false,
     parts: &[
         Part { id: module::CANVAS, name: "New canvas", tip: "One more canvas in the drawing that you are in" },
-        Part { id: module::DELETED, name: "Deleted canvas", tip: "Brings back a canvas that was deleted in the last two weeks" },
+        Part { id: module::DELETED, name: "Restore a deleted canvas", tip: "Brings back one that was deleted in the last two weeks" },
     ],
     actions: &[&actions::ACTIONS],
     make: |ctx| Box::new(module::Paint::new(ctx)),

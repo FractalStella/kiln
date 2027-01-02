@@ -14,7 +14,7 @@ use kiln_selections::find::MOST_REACH;
 use kiln_work::gradient::{Editor, ready_made};
 
 /// How wide the menu of the colours of a gradient is.
-const STOPS: f32 = 260.0;
+const STOPS: f32 = 270.0;
 
 /// Draws them for the tool in use.
 pub(crate) fn show(ui: &mut Ui, kit: &mut Kit) {
@@ -72,7 +72,7 @@ fn lasso(ui: &mut Ui, kit: &mut Kit) {
         let brush = kit.own_brush_mut();
         for (id, range, name) in [(key::OPACITY, OPACITIES, "Opacity"), (key::STEADY, STEADY, "Stabiliser")] {
             let mut value = brush.num(id);
-            if Slider::new(&mut value, range, name).unit(" %").decimals(0).tip("That of the brush").show(ui).changed() {
+            if Slider::new(&mut value, range, name).unit(" %").decimals(0).tip("Shared with the brush").show(ui).changed() {
                 brush.values.set(id, value);
             }
         }
@@ -104,15 +104,15 @@ fn gradient(ui: &mut Ui, kit: &mut Kit) {
     let ends = evenly(&kit.fills());
     let picks = &mut kit.picks;
     let shapes = [
-        Choice::icon(Shape::Linear, Icon::Right, "Straight").tip("From where the drag begins to where it ends"),
+        Choice::icon(Shape::Linear, Icon::Gradient, "Straight").tip("From where the drag begins to where it ends"),
         Choice::icon(Shape::Radial, Icon::Ellipse, "Rings").tip("Round where the drag begins"),
         Choice::icon(Shape::Reflected, Icon::Mirror, "Mirrored").tip("Straight, to both sides"),
-        Choice::icon(Shape::Diamond, Icon::Polygon, "Diamond").tip("Square rings round where the drag begins"),
+        Choice::icon(Shape::Diamond, Icon::Diamond, "Diamond").tip("Square rings round where the drag begins"),
         Choice::icon(Shape::Angle, Icon::Rotate, "Sweep").tip("Once round where the drag begins"),
     ];
     choice::row(ui, &mut picks.shape, &shapes);
     let has_own = picks.stops.len() > 1;
-    let own = "It has colours of its own: take them away under Colours";
+    let own = "It has colours of its own. Under Colours, \"Use the two colours\" takes them away";
     group_on_if(ui, !has_own, own, |ui| {
         let choices = [
             Choice::new(Ends::Both, "Both colours").tip("From the first colour to the second"),

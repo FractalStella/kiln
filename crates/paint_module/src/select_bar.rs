@@ -1,6 +1,6 @@
 //! What shows round a selection: the line that runs round it, the loops that are drawn, and under it a small bar with what is done
 //! with it most.
-use crate::actions::{ACTIONS, DESELECT, FILL_SELECTION, GROW, INVERT, SHRINK, SOFTEN, TRANSFORM};
+use crate::actions::{ACTIONS, DESELECT, ERASE_SELECTION, FILL_SELECTION, GROW, INVERT, SHRINK, SOFTEN, TRANSFORM};
 use crate::hand::Does;
 use crate::module::Paint;
 use crate::select_values::amounts;
@@ -87,14 +87,14 @@ impl Paint {
             frame.show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap::XS;
-                    for id in [FILL_SELECTION, TRANSFORM, DESELECT, INVERT, GROW, SHRINK] {
-                        let about = ACTIONS.get(id);
+                    for id in [FILL_SELECTION, ERASE_SELECTION, TRANSFORM, DESELECT, INVERT, GROW, SHRINK] {
+                        let (about, off) = (ACTIONS.get(id), self.now(id, Some(canvas)).off);
                         let button = Button::icon(about.icon.unwrap_or(Icon::Dots), about.name).tip(about.tip);
-                        if button.keys(ACTIONS.keys(&ctx, id)).show(ui).clicked() {
+                        if button.keys(ACTIONS.keys(&ctx, id)).on_if(off.is_none()).why_off(off.unwrap_or_default()).show(ui).clicked() {
                             asked = Some(id);
                         }
                     }
-                    let more = Button::icon(Icon::Dots, "More").tip("A soft edge, and how many pixels Grow and Shrink take");
+                    let more = Button::icon(Icon::Dots, "More").tip("A soft edge, and how many pixels Grow, Shrink and the border take");
                     more.menu_that_stays(ui, |ui| {
                         let about = ACTIONS.get(SOFTEN);
                         let soften = Item::new(about.name).icon(Icon::Liquid).tip(about.tip);

@@ -9,5 +9,4 @@ publish = false
 kiln_base = { path = "../base" }
 kiln_brushes = { path = "../brushes" }
 kiln_layers = { path = "../layers" }
-rayon = "1"
 serde = { version = "1", features = ["derive"] }

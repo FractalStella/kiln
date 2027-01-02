@@ -26,14 +26,14 @@ fn drag(piece: &mut Transform, way: &[[f32; 2]]) -> Grab {
 
 fn of_block() -> Transform {
     let area = Area::new(30, 20, 20, 20);
-    Transform::of_selection(&block(area), &Selection::rectangle(area).unwrap(), GRID).unwrap()
+    Transform::of_selection(&block(area), &Selection::rectangle(area).unwrap(), GRID, true).unwrap()
 }
 
 #[test]
 fn an_untouched_box_changes_nothing() {
     let layer = busy();
     let soft = Selection::ellipse(Area::new(10, 10, 50, 40)).unwrap().softened(4, SIZE).unwrap();
-    let mut piece = Transform::of_selection(&layer, &soft, GRID).unwrap();
+    let mut piece = Transform::of_selection(&layer, &soft, GRID, true).unwrap();
     assert!(!piece.is_changed());
     assert_eq!(changed(&piece.draw(), &layer), 0);
 }
@@ -60,7 +60,7 @@ fn a_corner_stretches_it_and_the_far_one_stays() {
 #[test]
 fn it_is_mirrored_and_turned() {
     let layer = busy();
-    let mut piece = Transform::of_selection(&layer, &rectangle(10, 10, 20, 10), GRID).unwrap();
+    let mut piece = Transform::of_selection(&layer, &rectangle(10, 10, 20, 10), GRID, true).unwrap();
     piece.change(|pose| pose.smooth = false);
     piece.flip(true);
     assert_eq!(piece.draw().get([10, 10]), layer.get([29, 10]));
@@ -98,7 +98,7 @@ fn the_grid_bends_it_and_a_corner_pulls_it() {
 #[test]
 fn liquify_pushes_pixels_and_the_part_it_draws_is_as_all_of_it() {
     let (layer, all) = (busy(), rectangle(10, 10, 80, 60));
-    let mut piece = Transform::of_selection(&layer, &all, GRID).unwrap();
+    let mut piece = Transform::of_selection(&layer, &all, GRID, true).unwrap();
     piece.mode = Mode::Liquify;
     piece.press(Grab::Liquify, &at([30.0, 30.0]));
     let mut drawn = piece.draw();
@@ -108,7 +108,7 @@ fn liquify_pushes_pixels_and_the_part_it_draws_is_as_all_of_it() {
     }
     piece.let_go();
     assert!(changed(&drawn, &layer) > 0);
-    let mut anew = Transform::of_selection(&layer, &all, GRID).unwrap();
+    let mut anew = Transform::of_selection(&layer, &all, GRID, true).unwrap();
     let pose = piece.pose().clone();
     anew.change(|own| *own = pose);
     assert_eq!(changed(&anew.draw(), &drawn), 0);

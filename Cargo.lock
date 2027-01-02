@@ -2687,7 +2687,6 @@ dependencies = [
  "kiln_base",
  "kiln_brushes",
  "kiln_layers",
- "rayon",
  "serde",
 ]
 

@@ -88,8 +88,8 @@ fn least_scale(scale: f32) -> f32 {
 
 impl Transform {
     /// Lifts what is selected from a layer. None when nothing of it is on the canvas. `grid` is how many points each side of the
-    /// grid has.
-    pub fn of_selection(layer: &Pixels, selection: &Selection, grid: usize) -> Option<Transform> {
+    /// grid has, and `smooth` whether it mixes pixels at first.
+    pub fn of_selection(layer: &Pixels, selection: &Selection, grid: usize, smooth: bool) -> Option<Transform> {
         let source = selection.on(layer.size())?;
         let piece = Piece::of(layer, &source);
         let mut mask = Pixels::filled(piece.pixels.size(), [u8::MAX; 4]);
@@ -99,7 +99,7 @@ impl Transform {
         }
         let area = source.area();
         let middle = [area.x as f32 + area.w as f32 / 2.0, area.y as f32 + area.h as f32 / 2.0];
-        Some(Transform::new(layer, Some(source), [piece.pixels, mask], middle, 1.0, grid))
+        Some(Transform::new(layer, Some(source), [piece.pixels, mask], (middle, 1.0, smooth), grid))
     }
 
     /// A picture from somewhere else, in the middle of the layer, and not larger than that.
@@ -107,15 +107,16 @@ impl Transform {
         let [own, all] = [picture.size(), layer.size()].map(|size| size.map(|side| side.max(1) as f32));
         let fit = (all[0] / own[0]).min(all[1] / own[1]).min(1.0);
         let mask = Pixels::filled(picture.size(), [u8::MAX; 4]);
-        Transform::new(layer, None, [picture, mask], all.map(|side| side / 2.0), fit, grid)
+        Transform::new(layer, None, [picture, mask], (all.map(|side| side / 2.0), fit, true), grid)
     }
 
-    fn new(layer: &Pixels, source: Option<Selection>, lifted: [Pixels; 2], middle: Point, scale: f32, grid: usize) -> Transform {
+    fn new(layer: &Pixels, source: Option<Selection>, lifted: [Pixels; 2], lies: (Point, f32, bool), grid: usize) -> Transform {
+        let (middle, scale, smooth) = lies;
         let pose = Pose {
             middle,
             scale: [scale; 2],
             turn: 0.0,
-            smooth: true,
+            smooth,
             pulls: [[0.0; 2]; 4],
             grid: Grid::flat(grid),
             field: None,

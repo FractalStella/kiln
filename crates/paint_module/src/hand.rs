@@ -410,6 +410,11 @@ impl Paint {
 
     /// What was going on is over. `pen` is where, when that is known.
     fn let_go(&mut self, canvas: Place, pen: Option<&Pen>, now: f64) {
+        // What the pointer did in this same frame was not drawn yet.
+        if self.show_selecting(canvas).is_err() {
+            self.drag = None;
+        }
+        self.show_new_box();
         match self.drag.take().map(|drag| drag.does) {
             Some(Does::Stroke { at, .. }) => {
                 if let Some(sheets) = self.canvases.get_mut(&canvas).filter(|sheets| sheets.painting.is_drawing()) {

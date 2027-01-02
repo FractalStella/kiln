@@ -271,6 +271,8 @@ icons! {
     Variations,
     /// For: edit points of a shape.
     Polygon,
+    /// A gradient of square rings.
+    Diamond,
     /// For: draw a line, line ruler.
     Line,
     Rect,

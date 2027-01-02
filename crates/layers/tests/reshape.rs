@@ -4,7 +4,12 @@ mod common;
 
 use common::{BLUE, RED, SIZE, block, busy, canvas, folder, id, paint};
 use kiln_layers::few::FewColours;
-use kiln_layers::{Area, Kind, Layers, Mask, Pixels, Reshape};
+use kiln_layers::received::{Lies, Received};
+use kiln_layers::{Area, Kind, Layer, Layers, Mask, Pixels, Place, Reshape};
+use kiln_nodes::board::Place as Board;
+use kiln_nodes::id::Id;
+use kiln_nodes::wires::{Dot, From, WHOLE};
+use std::collections::BTreeSet;
 
 const WIDE: i32 = SIZE[0] as i32;
 const HIGH: i32 = SIZE[1] as i32;
@@ -99,4 +104,29 @@ fn a_layer_that_was_deleted_before_fits_the_new_canvas() {
     let top = pixels(&layers, "top");
     assert_eq!((top.size(), top.get([30, 70]), top.get([30, 150])), ([40, 200], busy(2).get([30, 70]), [0; 4]));
     assert!(layers.list().iter().all(|layer| !matches!(&layer.kind, Kind::Paint(pixels) if pixels.size() != layers.size())));
+}
+
+#[test]
+fn layers_go_back_to_where_they_were_and_the_others_stay_as_they_are() {
+    let mut layers = canvas(vec![(paint("one", busy(1)), None), (paint("two", busy(2)), None)]);
+    let was = layers.clone();
+    let (one, two) = (id(&layers, "one"), id(&layers, "two"));
+    layers.move_by(&[one], [90, 0]);
+    layers.get_mut(two).unwrap().opacity = 0.5;
+    layers.back_to(&was, &[one]);
+    assert!(pixels(&layers, "one") == busy(1), "also what had gone over the edge");
+    assert_eq!(layers.get(two).unwrap().opacity, 0.5);
+}
+
+#[test]
+fn a_wired_layer_fits_a_canvas_that_gets_its_old_size_back() {
+    let from = From { place: Board::canvas(Id::random(), Id::random()), dot: Dot::new(WHOLE) };
+    let old = canvas(vec![(paint("low", busy(1)), None)]);
+    let mut now = old.clone();
+    now.reshape(&Reshape::Frame(Area::new(0, 0, 40, 40)));
+    let wired = Layer { from: Some(from), ..Layer::new("wired", Kind::Received(Received::new(Lies::waiting([40, 40]), [40, 40]))) };
+    now.add(wired, Place::Above, id(&now, "low")).unwrap();
+    let mut back = old.clone();
+    back.keep_wires(&now, &BTreeSet::new());
+    assert_eq!(back.get(id(&back, "wired")).unwrap().pixels().unwrap().size(), SIZE);
 }

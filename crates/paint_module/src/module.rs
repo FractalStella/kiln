@@ -90,6 +90,8 @@ pub(crate) struct Sheets {
     pub floating: Option<Floating>,
     /// What stands on the board of it, for when it is deleted.
     about: Canvas,
+    /// What the user calls it.
+    pub called: String,
     /// What went out of it the last time.
     pub out: Out,
     /// All of it was read, and not only its text.
@@ -112,6 +114,7 @@ impl Sheets {
             dpi,
             floating: None,
             about: Canvas::default(),
+            called: String::new(),
             out: Out::default(),
             is_open,
         }
@@ -319,6 +322,9 @@ impl Paint {
             if let Some(canvas) = canvas.filter(|canvas| sheets.about != **canvas) {
                 sheets.about.clone_from(canvas);
             }
+            if let Some(name) = kiln.name(*place) {
+                sheets.called = name;
+            }
         }
     }
 
@@ -383,7 +389,7 @@ impl Contents for Paint {
         let layers = sheet.painting.layers();
         // All of it goes with the canvas: nothing else has its pixels.
         let bytes = layers.bytes_beside(&Layers::blank(layers.size(), [0; 4]));
-        self.deleted.keep(canvas, sheet.about.clone(), layers.clone());
+        self.deleted.keep(canvas, &sheet.called, sheet.about.clone(), layers.clone());
         Some(Lost { bytes, held: Box::new(sheet) })
     }
     fn give_back(&mut self, canvas: Place, lost: Lost) {
@@ -520,7 +526,7 @@ impl Module for Paint {
         self.over_layers.take_if(|window| *window == ctx.viewport_id());
         self.look_at_boards(kiln);
         self.deleted.go_on(&ctx, kiln);
-        self.tidy_frame();
+        self.tidy_frame(canvas, ctx.viewport_id());
         // Whoever goes into another canvas is done with the box in this one.
         if self.boxed.as_ref().is_some_and(|boxed| boxed.window == ctx.viewport_id() && Some(boxed.canvas) != canvas) {
             self.apply_box(kiln);
@@ -538,6 +544,8 @@ impl Module for Paint {
         if self.resizing.as_ref().is_some_and(|resizing| resizing.window == ctx.viewport_id()) {
             self.resize_window(&ctx, kiln);
         }
+        // It went with its window.
+        self.resizing.take_if(|resizing| !ui.input(|i| i.raw.viewports.contains_key(&resizing.window)));
         let free = self.docks(ui, canvas, kiln);
         // A slider is over when its button is. Another window does not know of that button.
         if let Some(canvas) = canvas.filter(|_| !ui.input(|i| i.pointer.any_down()))
@@ -672,6 +680,9 @@ impl Module for Paint {
         if let Some(polygon) = self.polygon.as_mut().filter(|polygon| polygon.canvas == canvas) {
             polygon.points.pop();
             self.polygon.take_if(|polygon| polygon.points.is_empty());
+            return true;
+        }
+        if self.frame.take_if(|frame| frame.canvas == canvas).is_some() {
             return true;
         }
         self.drop_stroke(canvas)

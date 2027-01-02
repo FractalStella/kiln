@@ -34,7 +34,7 @@ const TIME: f32 = 110.0;
 #[derive(Default)]
 pub(crate) struct Deleted {
     /// Those that are not written yet.
-    gone: Vec<(Place, Canvas, Layers)>,
+    gone: Vec<(Place, String, Canvas, Layers)>,
     writes: Vec<Option<Job<Result<()>>>>,
     asking: Option<Asking>,
 }
@@ -58,17 +58,14 @@ struct Copy {
 pub(crate) struct Restored {
     pub canvas: Canvas,
     pub layers: Layers,
-    /// The safety copy, which is no longer needed.
-    folder: PathBuf,
 }
 
 /// Writes a canvas as a drawing of its own. Its id and its name are in the path, so that the list needs to open none.
-fn write(project: &Project, place: Place, canvas: Canvas, layers: Layers, version: Version) -> Result<()> {
+fn write(project: &Project, place: Place, (called, canvas): (&str, Canvas), layers: Layers, version: Version) -> Result<()> {
     let mut drawing = Drawing::empty(Id::random());
     let id = place.item.id();
-    let name = if canvas.name.is_empty() { NAMELESS } else { &canvas.name };
-    let file = project.folder.join(id.to_string()).join(format!("{}.{EXTENSION}", file_name(name, NAMELESS)));
-    drawing.board.canvases.insert(id, Canvas { name: name.into(), group: None, ..canvas });
+    let file = project.folder.join(id.to_string()).join(format!("{}.{EXTENSION}", file_name(called, NAMELESS)));
+    drawing.board.canvases.insert(id, Canvas { group: None, ..canvas });
     drawing.canvases.insert(id, layers);
     drawing.main = Some(id);
     let entries = to_entries(&drawing, &Saved::default())?;
@@ -100,21 +97,21 @@ fn read(file: &Path) -> Result<Restored> {
     let mut drawing = open(file, &Saved::default())?.drawing;
     let (id, layers) = drawing.canvases.pop_first().ok_or_else(|| Error::other("there is no canvas in it"))?;
     let canvas = drawing.board.canvases.remove(&id).unwrap_or_default();
-    let folder = file.ancestors().nth(2).unwrap_or(file).to_path_buf();
-    Ok(Restored { canvas, layers, folder })
+    Ok(Restored { canvas, layers })
 }
 
 impl Deleted {
-    /// Keeps a canvas that is being deleted, unless nothing is on it.
-    pub fn keep(&mut self, place: Place, canvas: Canvas, mut layers: Layers) {
+    /// Keeps a canvas that is being deleted, unless nothing is on it. `called` is what the user knows it by.
+    pub fn keep(&mut self, place: Place, called: &str, canvas: Canvas, mut layers: Layers) {
         let is_blank = |kind: &Kind| if let Kind::Paint(pixels) = kind { pixels.is_empty() } else { false };
         if layers.list().iter().all(|layer| is_blank(&layer.kind)) {
             return;
         }
         // Its wires go too, so what came through them stays as its own.
+        layers.palette = None;
         let ids: Vec<Id> = layers.list().iter().filter(|layer| layer.from.is_some()).map(|layer| layer.id).collect();
         ids.into_iter().for_each(|id| _ = layers.to_paint(id));
-        self.gone.push((place, canvas, layers));
+        self.gone.push((place, called.into(), canvas, layers));
     }
 
     /// It is there again.
@@ -131,11 +128,11 @@ impl Deleted {
         }
         self.writes.retain(Option::is_some);
         let (Some(project), Some(version)) = (kiln.project, version_of(ctx)) else { return };
-        for (place, canvas, layers) in self.gone.drain(..) {
+        for (place, called, canvas, layers) in self.gone.drain(..) {
             let (project, version, ctx, stays) = (project.clone(), version.clone(), ctx.clone(), background::stay_open());
             let work = move || {
                 let _stays = stays;
-                write(&project, place, canvas, layers, version)
+                write(&project, place, (&called, canvas), layers, version)
             };
             self.writes.push(Some(background::start(move || ctx.request_repaint(), work)));
         }
@@ -213,10 +210,9 @@ impl Paint {
 
     /// Takes a canvas that comes back, with a new id, and what stands on the board of it.
     pub(crate) fn put_back(&mut self, document: Id, restored: Restored) -> (Id, Canvas) {
-        let Restored { canvas, layers, folder } = restored;
+        // Its safety copy stays as long as the others: what came back is not saved yet.
+        let Restored { canvas, layers } = restored;
         let id = self.keep_layers(document, layers, &canvas);
-        // It was read whole. What cannot be deleted goes with the other old copies.
-        _ = fs::remove_dir_all(folder);
         (id, canvas)
     }
 }

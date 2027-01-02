@@ -77,6 +77,9 @@ pub(crate) struct Lays {
     which: usize,
 }
 
+/// The version of the canvas, the layer, and the corners.
+type MadeFrom = (u64, Id, Vec<Point>);
+
 /// The corners of a polygon that is clicked out: the button is up between two of them.
 pub(crate) struct Polygon {
     pub canvas: Place,
@@ -85,7 +88,7 @@ pub(crate) struct Polygon {
     /// What fills it, when it is not to select.
     fills: Option<FillsHow>,
     /// The canvas with the polygon filled so far, and what it was made from.
-    shown: Option<((u64, usize), Layers)>,
+    shown: Option<(MadeFrom, Layers)>,
 }
 
 /// A piece that lies where it was let go. The next drag carries it on, unless anything was done meanwhile.
@@ -286,7 +289,7 @@ impl Sheets {
             }
             Carry::Layers(ids, was) => {
                 self.painting.change(false, |layers| {
-                    layers.clone_from(was);
+                    layers.back_to(was, ids);
                     layers.move_by(ids, by);
                 });
             }
@@ -315,7 +318,7 @@ impl Sheets {
     pub fn carry_back(&mut self, carries: &Carries) {
         match &carries.what {
             Carry::Piece { .. } => self.painting.cancel(),
-            Carry::Layers(_, was) if carries.has_begun => _ = self.painting.change(false, |layers| layers.clone_from(was)),
+            Carry::Layers(ids, was) if carries.has_begun => _ = self.painting.change(false, |layers| layers.back_to(was, ids)),
             Carry::Layers(..) => {}
         }
     }
@@ -626,14 +629,16 @@ impl Paint {
         let Some((polygon, how)) = polygon.and_then(|polygon| polygon.fills.map(|how| (polygon, how))) else {
             return Some(sheets.painting.layers());
         };
-        let (made_from, id) = ((sheets.painting.version(), polygon.points.len()), sheets.layer()?);
-        if polygon.shown.as_ref().is_none_or(|(from, _)| *from != made_from) {
+        let (version, id) = (sheets.painting.version(), sheets.layer()?);
+        let is_shown =
+            polygon.shown.as_ref().is_some_and(|((v, layer, points), _)| (*v, *layer) == (version, id) && *points == polygon.points);
+        if !is_shown {
             let mut layers = sheets.painting.layers().clone();
             if let Some(Kind::Paint(pixels)) = layers.get_mut(id).map(|layer| &mut layer.kind) {
                 let before = pixels.clone();
                 looped(&polygon.points, how, sheets.painting.selection()).go_on(pixels, &before, 0);
             }
-            polygon.shown = Some((made_from, layers));
+            polygon.shown = Some(((version, id, polygon.points.clone()), layers));
         }
         polygon.shown.as_ref().map(|(_, layers)| layers)
     }

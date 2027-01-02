@@ -61,7 +61,7 @@ impl Paint {
             .pending(is_boxed || has_frame)
             .values(|ui| match tool {
                 _ if is_boxed => self.box_bar(ui),
-                Tool::Crop => self.frame_bar(ui),
+                Tool::Crop => self.frame_bar(ui, canvas),
                 Tool::Move => {
                     let tip = "Takes the layer that has paint where you press";
                     Button::icon(Icon::Layers, "Pick the layer").tip(tip).switches(&mut self.kit.picks.takes_layer).show(ui);

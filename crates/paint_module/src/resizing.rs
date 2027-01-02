@@ -105,8 +105,8 @@ impl Resizing {
                 });
             });
             let ways = [
-                Choice::new(How::Smooth, "Scale").with_icon(Icon::Blend).tip("Scales the picture smoothly"),
-                Choice::new(How::Pixels, "Scale pixels").with_icon(Icon::Pixels).tip("Every pixel keeps its edges, for pixel art"),
+                Choice::new(How::Smooth, "Scale smooth").with_icon(Icon::Blend).tip("Scales the picture smoothly"),
+                Choice::new(How::Pixels, "Scale hard pixels").with_icon(Icon::Pixels).tip("Every pixel keeps its edges, for pixel art"),
                 Choice::new(How::Room, "Cut or add room").with_icon(Icon::Crop).tip("The picture stays as it is"),
             ];
             choice::even_row(ui, &mut self.how, &ways);

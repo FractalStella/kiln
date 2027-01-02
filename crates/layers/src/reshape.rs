@@ -11,7 +11,6 @@ use crate::guides::Guides;
 use crate::layer::{Kind, Layer};
 use crate::layers::Layers;
 use crate::pixels::{Pixel, Pixels};
-use crate::removed::Removed;
 use crate::resample::resized;
 use crate::turns::{framed, mirrored, quarter};
 
@@ -140,8 +139,22 @@ impl Layers {
         self.set_size(size);
     }
 
+    /// Puts layers, each with all that is in it, back to where they are in `was`. What wires brought meanwhile stays.
+    pub fn back_to(&mut self, was: &Layers, ids: &[Id]) {
+        let colours = self.colours().cloned();
+        for before in ids.iter().flat_map(|id| was.with_inside(*id)) {
+            let Some(layer) = self.list.iter_mut().find(|layer| layer.id == before.id) else { continue };
+            match (&mut layer.kind, &before.kind) {
+                (Kind::Received(now), Kind::Received(before)) => now.place(before.lies(), colours.as_deref()),
+                (Kind::Paint(now), Kind::Paint(before)) | (Kind::Unknown(_, now), Kind::Unknown(_, before)) => now.clone_from(before),
+                _ => {}
+            }
+            layer.mask.clone_from(&before.mask);
+        }
+    }
+
     /// Moves layers by so many pixels, each with its mask and a folder with all that is in it. What goes over the edge is lost.
-    /// Fills and rulers stay.
+    /// Fills and rulers stay, a fill with its mask.
     pub fn move_by(&mut self, ids: &[Id], [x, y]: [i32; 2]) {
         let colours = self.colours().cloned();
         let area = Area { x: -x, y: -y, ..Area::whole(self.size()) };
@@ -179,9 +192,10 @@ fn follow(guides: &Guides, way: &Way, size: [u32; 2]) -> Guides {
     new
 }
 
-impl Removed {
-    /// For a canvas that has another size than when these layers went: what fits of them, from the upper left corner on.
-    pub(crate) fn fitted(layer: &mut Layer, size: [u32; 2]) {
+impl Layer {
+    /// For a canvas that has another size than when this layer was made: what fits of it, from the upper left corner on.
+    pub(crate) fn fit(&mut self, size: [u32; 2]) {
+        let layer = self;
         let area = Area::whole(size);
         match &mut layer.kind {
             Kind::Paint(pixels) | Kind::Unknown(_, pixels) if pixels.size() != size => *pixels = framed(pixels, area, CLEAR),

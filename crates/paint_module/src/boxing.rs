@@ -44,8 +44,8 @@ pub(crate) struct Boxed {
 enum Target {
     /// Pixels of a layer, while a job is open on it. What was selected is selected again when it is applied.
     Pixels { selects: bool },
-    /// A picture on a new layer. What was there before, which a cancel brings back.
-    Pasted { was: Layers, layer: Option<Id> },
+    /// A picture on a new layer. A cancel takes that away, and goes back to the layer that was current.
+    Pasted { new: Id, layer: Option<Id> },
     /// A layer that came by a wire: it goes with the box, and keeps its pixels.
     Received { layer: Id, was: Lies },
 }
@@ -107,17 +107,21 @@ impl Boxed {
 }
 
 impl Sheets {
+    /// Why the box cannot be opened on the current layer.
+    pub fn no_box(&self) -> Option<&'static str> {
+        let (layers, Some(id)) = (self.painting.layers(), self.layer()) else { return Some(NO_LAYER) };
+        let is_hidden = layers.get(id).is_some_and(|layer| !layer.shown);
+        layers.why_not(Edit::Transform, id, false).or(is_hidden.then_some("This layer is hidden: show it to transform it"))
+    }
+
     /// Opens the box on what is selected, or on all of the current layer.
     fn lift_to_box(&mut self, grid: usize) -> Result<(Transform, Target), &'static str> {
         let (id, selection) = (self.layer().ok_or(NO_LAYER)?, self.painting.selection().cloned());
-        let layers = self.painting.layers();
-        if let Some(why) = layers.why_not(Edit::Transform, id, false) {
+        if let Some(why) = self.no_box() {
             return Err(why);
         }
+        let layers = self.painting.layers();
         let layer = layers.get(id).ok_or(NO_LAYER)?;
-        if !layer.shown {
-            return Err("This layer is hidden: show it to transform it");
-        }
         let (pixels, target) = match &layer.kind {
             Kind::Paint(pixels) => (pixels, Target::Pixels { selects: selection.is_some() }),
             Kind::Received(_) if selection.is_some() => return Err("This layer moves as a whole: deselect first"),
@@ -129,7 +133,8 @@ impl Sheets {
             Some(selection) => selection.on(layers.size()).ok_or("Nothing to transform: the selection is outside the canvas")?,
             None => Selection::rectangle(pixels.drawn()).ok_or("Nothing to transform: draw on this layer or select something first")?,
         };
-        let transform = Transform::of_selection(pixels, &lifted, grid).ok_or("Nothing to transform")?;
+        let smooth = if let Target::Received { was, .. } = &target { was.smooth } else { true };
+        let transform = Transform::of_selection(pixels, &lifted, grid, smooth).ok_or("Nothing to transform")?;
         if !target.is_received() {
             self.painting.begin_job(Job { on: On { layer: id, mask: false }, name: "Transform", inks: vec![], moves: true })?;
         }
@@ -141,21 +146,21 @@ impl Sheets {
         if self.painting.is_drawing() {
             return Err("Finish the stroke first");
         }
-        let (was, layer) = (self.painting.layers().clone(), self.layer);
+        let (size, layer) = (self.painting.layers().size(), self.layer);
         let current = self.layer().ok_or(NO_LAYER)?;
         let add = |layers: &mut Layers| {
             let new = Layer::new(layers.free_name("Pasted"), Kind::Paint(Pixels::new(layers.size())));
             layers.add(new, LayerPlace::Above, current)
         };
         let id = self.painting.change(false, add).flatten().ok_or("No layer can be added here")?;
-        let empty = Pixels::new(was.size());
+        let empty = Pixels::new(size);
         let job = Job { on: On { layer: id, mask: false }, name: "Paste", inks: vec![], moves: true };
         if let Err(why) = self.painting.begin_job(job) {
-            self.painting.change(false, |layers| *layers = was);
+            self.painting.change(false, |layers| layers.remove(&[id]));
             return Err(why);
         }
         self.take_layer(id);
-        Ok((Transform::of_picture(&empty, picture, grid), Target::Pasted { was, layer }))
+        Ok((Transform::of_picture(&empty, picture, grid), Target::Pasted { new: id, layer }))
     }
 }
 
@@ -230,9 +235,9 @@ impl Paint {
         let Some(sheets) = self.canvases.get_mut(&boxed.canvas) else { return };
         match boxed.on {
             Target::Pixels { .. } => sheets.painting.cancel(),
-            Target::Pasted { was, layer } => {
+            Target::Pasted { new, layer } => {
                 sheets.painting.cancel();
-                sheets.painting.change(false, |layers| *layers = was);
+                sheets.painting.change(false, |layers| layers.remove(&[new]));
                 sheets.layer = layer;
             }
             Target::Received { layer, was } => _ = sheets.painting.change(false, |layers| layers.place_received(layer, was)),
@@ -293,7 +298,12 @@ impl Paint {
         if boxed.transform.grab([0.0; 2], 1.0) == Some(Grab::Liquify) && boxed.transform.is_held() {
             ctx.request_repaint();
         }
-        if std::mem::take(&mut boxed.is_new) {
+        self.show_new_box();
+    }
+
+    /// Draws what was done with it since it was drawn last.
+    pub(crate) fn show_new_box(&mut self) {
+        if self.boxed.as_mut().is_some_and(|boxed| std::mem::take(&mut boxed.is_new)) {
             self.show_boxed();
         }
     }

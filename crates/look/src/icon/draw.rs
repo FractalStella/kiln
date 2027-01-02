@@ -316,6 +316,11 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
             pen.segment((3.5, -7.0), (3.5, 0.0), st);
             pen.circle_filled(pos2(-1.0, -5.5), 1.0, col);
         }
+        Icon::Diamond => {
+            for far in [7.5, 3.5] {
+                pen.ring(&[(0.0, -far), (far, 0.0), (0.0, far), (-far, 0.0)], thin);
+            }
+        }
         Icon::Polygon => {
             let q = [pos2(-7.0, 5.0), pos2(-5.0, -6.0), pos2(3.0, -4.0), pos2(7.0, 2.0), pos2(1.0, 6.5)];
             pen.add(Shape::closed_line(q.to_vec(), st));

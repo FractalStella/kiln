@@ -269,14 +269,16 @@ impl Layers {
                     (None, Some(folder)) => (Place::Into, folder),
                     (None, None) => (Place::Below, self.list()[0].id),
                 };
-                self.add(layer.clone(), place, to);
+                let mut back = layer.clone();
+                back.fit(self.size());
+                self.add(back, place, to);
                 if place == Place::Into {
                     // `Into` is the top of a folder, and this was its lowest.
                     while self.shift(layer.id, false) {}
                 }
                 continue;
             }
-            let colours = self.colours().cloned();
+            let (colours, size) = (self.colours().cloned(), self.size());
             let Some(own) = self.get_mut(layer.id) else { continue };
             own.from = layer.from.clone();
             let is_as_new = std::mem::replace(&mut own.brought, layer.brought).0 == layer.brought.0;
@@ -285,9 +287,8 @@ impl Layers {
                     let lies = own.lies;
                     *own = newest.clone();
                     // A picture that came meanwhile said how large it is.
-                    if !lies.is_waiting() {
-                        own.place(lies, colours.as_deref());
-                    }
+                    let lies = if lies.is_waiting() { own.lies } else { lies };
+                    own.reframe(lies, size, colours.as_deref());
                 }
                 (Kind::Correction(own), Kind::Correction(newest)) => own.clone_from(newest),
                 _ => {}

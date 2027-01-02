@@ -163,7 +163,7 @@ impl Painting {
         }
         let before = std::mem::replace(&mut self.kept, self.layers.clone());
         let selection = std::mem::replace(&mut self.kept_selection, self.selection.clone());
-        // What is selected is no part of the drawing: nothing has to be saved or worked out again.
+        // What is selected is no part of the drawing: nothing has to be worked out again.
         if !is_same {
             self.version = next_version();
         }

@@ -4,7 +4,7 @@ use crate::module::Paint;
 use crate::moving::draw_handles;
 use crate::place::{GRAB, HANDLES};
 use crate::points::Point;
-use egui::{Pos2, Rect, Shape, Stroke, Ui, pos2};
+use egui::{Pos2, Rect, Shape, Stroke, Ui, ViewportId, pos2};
 use kiln_controls::Number;
 use kiln_layers::{Area, Reshape};
 use kiln_look::colours::{SHADOW, faded};
@@ -20,6 +20,7 @@ const SHADE: u8 = 150;
 /// The frame, in whole pixels of a canvas and never past it.
 pub(crate) struct Frame {
     pub canvas: Place,
+    window: ViewportId,
     /// How large the canvas was. When that changes, the frame goes.
     size: [u32; 2],
     pub area: Area,
@@ -117,7 +118,7 @@ impl Paint {
             },
             None => (Grip::New(at), Area::default()),
         };
-        self.frame = Some(Frame { canvas, size, area, grip: Some(grip) });
+        self.frame = Some(Frame { canvas, window: self.ctx.viewport_id(), size, area, grip: Some(grip) });
         true
     }
 
@@ -139,11 +140,12 @@ impl Paint {
         self.frame.take_if(|frame| frame.area.is_empty());
     }
 
-    /// Lets go of a frame that fits no more, as its canvas was changed or left.
-    pub(crate) fn tidy_frame(&mut self) {
+    /// Lets go of a frame that fits no more, as its canvas was changed, or left in the window that drew it.
+    pub(crate) fn tidy_frame(&mut self, canvas: Option<Place>, window: ViewportId) {
         let size = |canvas: Place| self.canvases.get(&canvas).map(|sheets| sheets.painting.layers().size());
         let fits = self.frame.as_ref().is_none_or(|frame| size(frame.canvas) == Some(frame.size));
-        if !fits || self.kit.tool() != crate::kit::Tool::Crop {
+        let is_left = self.frame.as_ref().is_some_and(|frame| frame.window == window && Some(frame.canvas) != canvas);
+        if !fits || is_left || self.kit.tool() != crate::kit::Tool::Crop {
             self.frame = None;
         }
     }
@@ -181,9 +183,9 @@ impl Paint {
     }
 
     /// Where the frame is, in numbers.
-    pub(crate) fn frame_bar(&mut self, ui: &mut Ui) {
+    pub(crate) fn frame_bar(&mut self, ui: &mut Ui, canvas: Option<Place>) {
         // While it is drawn it has no size yet.
-        let frame = self.frame.as_mut().filter(|frame| !frame.area.is_empty());
+        let frame = self.frame.as_mut().filter(|frame| Some(frame.canvas) == canvas && !frame.area.is_empty());
         let (is_on, mut none) = (frame.is_some(), Area::new(0, 0, 1, 1));
         let (size, area) = frame.map_or(([1; 2], &mut none), |frame| (frame.size.map(|side| side as i32), &mut frame.area));
         let why = "Drag a frame over the canvas first";

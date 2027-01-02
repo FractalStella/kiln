@@ -117,7 +117,8 @@ pub fn recolour(pixels: &mut Pixels, selection: &Selection, colour: Pixel) {
     });
 }
 
-/// A pixel laid over another.
+/// A pixel laid over another. Pieces always mixed like this, in the colours as they are stored: [`kiln_brushes::blend::over`],
+/// which fills and strokes use, mixes as the canvas says.
 fn over(under: Pixel, top: Pixel) -> Pixel {
     if top[3] == 0 {
         return under;

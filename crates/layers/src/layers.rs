@@ -372,7 +372,7 @@ impl Layers {
             let (count, has_reference) = (layers.len(), self.has_reference());
             let size = self.size;
             let back = layers.iter().cloned().map(|mut layer| {
-                Removed::fitted(&mut layer, size);
+                layer.fit(size);
                 if let Some(now) = &self.colours {
                     now.take_over(&mut layer, removed.colours.as_deref());
                 }

@@ -1,8 +1,8 @@
 //! What is done to a canvas and to what is selected from a menu, the search or a key.
 use crate::actions::{
-    BORDER, COPY, COPY_CANVAS, CROP_TO_SELECTION, CUT, DELETE, DESELECT, FILL_SELECTION, GROW, INVERT, MIRROR_CANVAS, MIRROR_CANVAS_DOWN,
-    OF_CANVAS, OF_SELECTION, PASTE, RESIZE_CANVAS, RESTORE_CANVAS, SELECT_ALL, SELECT_PIXELS, SHRINK, SOFTEN, STROKE_SELECTION, TRANSFORM,
-    TRIM, TURN_CANVAS, TURN_CANVAS_BACK,
+    BORDER, COPY, COPY_CANVAS, CROP_TO_SELECTION, CUT, DELETE, DESELECT, ERASE_SELECTION, FILL_SELECTION, GROW, INVERT, MIRROR_CANVAS,
+    MIRROR_CANVAS_DOWN, OF_CANVAS, OF_SELECTION, PASTE, RESIZE_CANVAS, RESTORE_CANVAS, SELECT_ALL, SELECT_PIXELS, SHRINK, SOFTEN,
+    STROKE_SELECTION, TRANSFORM, TRIM, TURN_CANVAS, TURN_CANVAS_BACK,
 };
 use crate::module::{DELETED, Paint};
 use crate::resizing::Resizing;
@@ -16,6 +16,8 @@ use kiln_selections::{Piece, Selection, clear, fill, recolour};
 use kiln_system::background::{self, Job as Work};
 use kiln_system::clipboard;
 use kiln_window::{Level, Now, Request, Requests};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Why something is off that needs a selection.
 const NOTHING_SELECTED: &str = "Select something first";
@@ -25,16 +27,41 @@ pub(crate) const NO_CANVAS: &str = "Click in a canvas first";
 #[derive(Default)]
 pub(crate) struct Copied {
     picture: Option<Pixels>,
+    /// What the system still has, when it did not take our copy: that is older.
+    stale: Option<Pixels>,
+    /// How many copies there were. Each is given on a thread of its own, one after the other.
+    count: Arc<AtomicUsize>,
+    turn: Arc<Mutex<()>>,
     /// It is being given to the system, which takes a moment for a large one.
     gives: Option<Work<Result<(), String>>>,
 }
 
 impl Copied {
-    fn take(&mut self, ctx: &Context, picture: Pixels) {
+    fn take(&mut self, ctx: &Context, picture: Pixels) -> Result<(), &'static str> {
+        if picture.size().contains(&0) {
+            return Err("What is selected is outside the canvas");
+        }
         let (size, rows, ctx) = (picture.size(), picture.read(picture.area()), ctx.clone());
-        self.picture = Some(picture);
-        let give = move || clipboard::copy_image(size, rows.into_flattened()).map_err(|why| why.to_string());
+        (self.picture, self.stale) = (Some(picture), None);
+        let own = self.count.fetch_add(1, Ordering::SeqCst) + 1;
+        let (count, turn) = (self.count.clone(), self.turn.clone());
+        let give = move || {
+            // It holds nothing that a crash could leave half done.
+            let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+            if count.load(Ordering::SeqCst) != own {
+                return Ok(());
+            }
+            clipboard::copy_image(size, rows.into_flattened()).map_err(|why| why.to_string())
+        };
         self.gives = Some(background::start(move || ctx.request_repaint(), give));
+        Ok(())
+    }
+
+    /// Why the system did not take the last copy.
+    fn refused(&mut self) -> Option<String> {
+        let why = background::take(&mut self.gives)??.err()?;
+        self.stale = theirs();
+        Some(why)
     }
 
     /// The newest copy: of Kiln, or of another program.
@@ -43,10 +70,15 @@ impl Copied {
         if self.gives.is_some() {
             return ours.cloned();
         }
-        let theirs = clipboard::paste_image().and_then(|(size, rows)| Pixels::from_rows(size, rows.as_chunks().0));
         // What comes back of our own copy can have lost some of what is see-through.
-        theirs.filter(|theirs| !ours.is_some_and(|ours| is_same(ours, theirs))).or_else(|| ours.cloned())
+        let is_new = |theirs: &Pixels| self.stale.as_ref() != Some(theirs) && !ours.is_some_and(|ours| is_same(ours, theirs));
+        theirs().filter(is_new).or_else(|| ours.cloned())
     }
+}
+
+/// The picture that the system has.
+fn theirs() -> Option<Pixels> {
+    clipboard::paste_image().and_then(|(size, rows)| Pixels::from_rows(size, rows.as_chunks().0))
 }
 
 /// Whether one picture is the other, apart from the colours of what is not opaque.
@@ -63,7 +95,7 @@ impl Paint {
         if !is_mine {
             return false;
         }
-        if OF_SELECTION.contains(&id) && !has_selection {
+        if (OF_SELECTION.contains(&id) || id == CUT) && !has_selection {
             kiln.say(Level::Info, NOTHING_SELECTED);
             return true;
         }
@@ -90,14 +122,12 @@ impl Paint {
         match id {
             SELECT_ALL | DESELECT | INVERT | SELECT_PIXELS | GROW | SHRINK | SOFTEN | BORDER => return self.select_anew(id, canvas),
             FILL_SELECTION | STROKE_SELECTION => return self.paint_selection(canvas, id == STROKE_SELECTION),
-            DELETE => return self.erase(canvas, "Erase"),
-            COPY => {
-                self.copy_layer(canvas)?;
-            }
+            DELETE | ERASE_SELECTION => return self.erase(canvas, "Erase"),
+            COPY => self.copy_layer(canvas)?,
             CUT => {
-                if !self.copy_layer(canvas)? {
-                    return Err(NOTHING_SELECTED);
-                }
+                // Nothing that cannot be taken out is copied either.
+                self.fills_on(canvas)?;
+                self.copy_layer(canvas)?;
                 return self.erase(canvas, "Cut");
             }
             PASTE => match self.copied.newest() {
@@ -111,7 +141,7 @@ impl Paint {
                     Some(selection) => (Piece::of(&all, selection).pixels, "Copied what is selected, with all layers"),
                     None => (all, "Copied the canvas"),
                 };
-                self.copied.take(&self.ctx, picture);
+                self.copied.take(&self.ctx, picture)?;
                 kiln.say(Level::Done, words);
             }
             RESIZE_CANVAS => {
@@ -210,19 +240,14 @@ impl Paint {
         Ok(())
     }
 
-    /// Copies what is selected of the current layer, or all of it. Gives whether something was selected.
-    fn copy_layer(&mut self, canvas: Place) -> Result<bool, &'static str> {
+    /// Copies what is selected of the current layer, or all of it.
+    fn copy_layer(&mut self, canvas: Place) -> Result<(), &'static str> {
         let sheets = self.canvases.get(&canvas).ok_or(NO_LAYER)?;
         let layer = sheets.layer().and_then(|id| sheets.painting.layers().get(id)).ok_or(NO_LAYER)?;
         let pixels = layer.pixels().ok_or("This layer has no pixels to copy")?;
         let selection = sheets.painting.selection();
         let picture = selection.map_or_else(|| pixels.clone(), |selection| Piece::of(pixels, selection).pixels);
-        if picture.size().contains(&0) {
-            return Err("What is selected is outside the canvas");
-        }
-        let is_part = selection.is_some();
-        self.copied.take(&self.ctx, picture);
-        Ok(is_part)
+        self.copied.take(&self.ctx, picture)
     }
 
     /// Changes the size of a canvas, or turns it, with all that is on it.
@@ -237,7 +262,7 @@ impl Paint {
 
     /// Hears the keys for copying, cutting and pasting, which egui has events of its own for.
     pub(crate) fn hear_clipboard(&mut self, ctx: &Context, canvas: Option<Place>, kiln: &mut Requests) {
-        if let Some(Some(Err(why))) = background::take(&mut self.copied.gives) {
+        if let Some(why) = self.copied.refused() {
             kiln.say_more(Level::Warning, "Copied, but only in Kiln: the system did not take it", why);
         }
         let Some(canvas) = canvas.filter(|_| !keyboard::is_taken(ctx)) else { return };
@@ -269,6 +294,8 @@ impl Paint {
         let off = match canvas {
             None => Some(NO_CANVAS),
             Some(_) if needs_selection && !has_selection => Some(NOTHING_SELECTED),
+            Some(canvas) if [FILL_SELECTION, STROKE_SELECTION, ERASE_SELECTION, CUT].contains(&id) => self.fills_on(canvas).err(),
+            Some(canvas) if id == TRANSFORM => self.canvases.get(&canvas).and_then(|sheets| sheets.no_box()),
             _ => None,
         };
         Some(Now { on: None, off: off.map(Into::into) })
