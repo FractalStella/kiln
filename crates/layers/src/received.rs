@@ -205,7 +205,15 @@ impl Layers {
         match (&mut layer.kind, came.into()) {
             (Kind::Received(received), Came::Picture(picture)) => received.take(Some(picture), colours.as_deref()),
             (Kind::Received(received), _) => received.take(None, colours.as_deref()),
-            (Kind::Correction(correction), Came::Correction(newest)) => *correction = newest,
+            (Kind::Correction(correction), Came::Correction(newest)) => {
+                // A name that the user did not give says what the node does now.
+                let number =
+                    layer.name.strip_prefix(correction.label()).filter(|rest| rest.trim_start().chars().all(|c| c.is_ascii_digit()));
+                if let Some(number) = number.filter(|_| correction.key() != newest.key()) {
+                    layer.name = format!("{}{number}", newest.label());
+                }
+                *correction = newest;
+            }
             (Kind::Correction(_), _) => {}
             _ => return false,
         }

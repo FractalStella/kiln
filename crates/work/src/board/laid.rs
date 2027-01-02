@@ -443,7 +443,8 @@ impl Laid {
         let inside: BTreeSet<Place> = holds.iter().copied().collect();
         let settings = board.groups[&id].shown.iter().filter_map(|shown| {
             let node = board.nodes.get(&shown.node)?;
-            let setting = board.kinds.get(&node.kind)?.settings_of(node).find(|setting| setting.field.key == shown.setting)?;
+            let setting =
+                board.kinds.get(&node.kind)?.settings_of(node).find(|setting| setting.field.key == shown.setting && setting.is_plain())?;
             Some((Place::node(document, shown.node), setting))
         });
         let settings: Vec<(Place, &'static Setting)> = settings.collect();

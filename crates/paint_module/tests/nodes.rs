@@ -27,12 +27,6 @@ fn with_node(kind: &str) -> (Kiln, Place) {
     (kiln, from.place)
 }
 
-/// What the canvas is in the file when it is saved now.
-fn saved(kiln: &mut Kiln) -> Layers {
-    kiln.save();
-    read(&kiln.art("hero")).canvases.into_values().next().unwrap()
-}
-
 fn wired(layers: &Layers) -> &Layer {
     layers.list().iter().find(|layer| layer.name == "Wired").expect("the layer is there")
 }
@@ -51,12 +45,10 @@ fn click(kiln: &mut Kiln, name: &str) {
 #[test]
 fn a_correction_layer_is_as_its_node_is_set() {
     let (mut kiln, _) = with_node("invert");
-    for _ in 0..10 {
-        kiln.step();
-    }
-    let layers = saved(&mut kiln);
-    let LayerKind::Correction(correction) = &wired(&layers).kind else { panic!("it is a correction") };
-    assert_eq!(*correction, Correction::Invert);
+    kiln.until("the correction", |kiln| {
+        now(kiln, "hero").is_some_and(|layers| wired(&layers).kind == LayerKind::Correction(Correction::Invert))
+    });
+    let layers = now(kiln.window(), "hero").unwrap();
     assert!(wired(&layers).from.is_some());
     assert_eq!(mixed(&layers)[0], [0, 0, 0, 255], "white turned over");
 }

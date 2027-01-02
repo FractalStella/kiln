@@ -78,7 +78,11 @@ fn take_in(loaded: &mut Loaded, board: &Board) -> usize {
     let mut missing = 0;
     for layers in drawing.canvases.values_mut() {
         // Where no picture came yet the layer stays as it is, and says that its source is missing: not an empty one of its own.
-        let is_there = |layer: &Layer| matches!(&layer.kind, Kind::Received(received) if received.source().is_some());
+        // The settings of a correction are in the file.
+        let is_there = |layer: &Layer| match &layer.kind {
+            Kind::Received(received) => received.source().is_some(),
+            kind => matches!(kind, Kind::Correction(_)),
+        };
         let is_outside = |layer: &Layer| layer.from.as_ref().is_some_and(|from| needs_others(board, from, &mut BTreeSet::new()));
         let (there, gone): (Vec<&Layer>, Vec<&Layer>) =
             layers.list().iter().filter(|layer| is_outside(layer)).partition(|layer| is_there(layer));

@@ -1,6 +1,6 @@
 //! The settings of a correction that are more than one number: channels, tones, hues, curves and gradients. Sliders and ticks that
 //! stand by themselves are not here, as nodes have a line with a dot for each.
-use egui::{Color32, Id, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Id, Sense, Stroke, Ui, vec2};
 use kiln_base::colour::luma;
 use kiln_base::gradient::evenly;
 use kiln_controls::choice::{self, Choice};
@@ -8,9 +8,9 @@ use kiln_controls::{Button, Slider, by_hand};
 use kiln_layers::Pixels;
 use kiln_layers::correction::{Correction, Level, curve_table};
 use kiln_look::Icon;
-use kiln_look::colours::{BACKGROUND, GROUP_1, GROUP_4, GROUP_6, TEXT, TEXT_MUTED};
+use kiln_look::colours::{BAR, GROUP_1, GROUP_4, GROUP_6, TEXT, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap};
-use kiln_work::curve::CurveView;
+use kiln_work::curve::{CurveView, draw_counts};
 use kiln_work::gradient::{Editor, ready_made};
 
 /// How high the picture of the tones is.
@@ -64,11 +64,6 @@ pub(crate) fn tones_of(pixels: &Pixels) -> Tones {
         }
     }
     tones
-}
-
-/// Whether [`show`] draws something for a correction with this key.
-pub(crate) fn has_form(key: &str) -> bool {
-    matches!(key, "levels" | "curves" | "balance" | "hue_mix" | "gradient_map" | "threshold")
 }
 
 /// Draws them in all the width there is. `tones` are those of the picture that is corrected, when there is one, and `inks` the two
@@ -190,16 +185,8 @@ fn show_curve(ui: &mut Ui, points: &mut Vec<[f32; 2]>, counts: Option<&[u32; 256
 fn graph(ui: &mut Ui, counts: Option<&[u32; 256]>, marks: &[f32]) {
     let at = by_hand::area(ui, vec2(ui.available_width(), GRAPH), Sense::hover(), "How often each tone comes").rect;
     let p = ui.painter();
-    p.rect_filled(at, 0.0, BACKGROUND);
-    let wide = at.width() / 256.0;
-    let most = counts.into_iter().flatten().copied().max().unwrap_or(0).max(1) as f32;
-    for (n, count) in counts.into_iter().flatten().enumerate().filter(|(_, count)| **count > 0) {
-        // The root lifts what is rare, so that one very common tone does not hide the rest.
-        let high = (*count as f32 / most).sqrt() * (at.height() - BORDER);
-        let left = at.left() + n as f32 * wide;
-        let bar = Rect::from_min_max(pos2(left, at.bottom() - high), pos2(left + wide.max(BORDER), at.bottom()));
-        p.rect_filled(bar, 0.0, TEXT_MUTED);
-    }
+    p.rect_filled(at, 0.0, BAR);
+    draw_counts(p, at, counts.map_or(&[], |counts| counts), TEXT_MUTED);
     for mark in marks {
         p.vline(at.left() + mark / 255.0 * at.width(), at.y_range(), Stroke::new(BORDER, TEXT));
     }

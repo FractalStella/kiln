@@ -2,7 +2,7 @@
 //! pen. The module gives the line and, for an editor, its points, and gets back what the user did ([`Edit`]).
 //! Values that change over time are [`crate::time::Graph`].
 use crate::hand::{drag_start, shows_grab};
-use egui::{Color32, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{Color32, Painter, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_controls::{by_hand, tip};
 use kiln_look::colours::{ACCENT, BAR, SEPARATOR, TEXT, TEXT_MUTED, faded};
 use kiln_look::sizes::{BORDER, ROUND, gap};
@@ -82,6 +82,18 @@ pub struct CurveView<'a> {
     keep_ends: bool,
 }
 
+/// Draws how often each value comes, from the lowest to the highest.
+pub fn draw_counts(p: &Painter, at: Rect, counts: &[u32], ink: Color32) {
+    let most = counts.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let last = counts.len().saturating_sub(1).max(1) as f32;
+    for (n, count) in counts.iter().enumerate().filter(|(_, count)| **count > 0) {
+        let x = at.left() + n as f32 / last * at.width();
+        // The root lifts what is rare, so that one very common value does not hide the rest.
+        let height = (*count as f32 / most).sqrt() * at.height();
+        p.vline(x, at.bottom() - height..=at.bottom(), Stroke::new(BORDER, ink));
+    }
+}
+
 impl<'a> CurveView<'a> {
     /// `line` drawn over the values `x` by `y`, as wide as there is room.
     pub fn new(name: &'a str, x: RangeInclusive<f32>, y: RangeInclusive<f32>, line: &'a [[f32; 2]], height: f32) -> Self {
@@ -158,14 +170,8 @@ impl<'a> CurveView<'a> {
         let p = ui.painter();
         p.rect_filled(rect, ROUND, BAR);
         let inner = plot.rect;
-        let most = self.counts.iter().copied().max().unwrap_or(0).max(1) as f32;
-        let last = self.counts.len().saturating_sub(1).max(1) as f32;
-        for (n, count) in self.counts.iter().enumerate().filter(|(_, count)| **count > 0) {
-            let x = inner.left() + n as f32 / last * inner.width();
-            // The root lifts what is rare, so one very common value does not hide the rest.
-            let height = (*count as f32 / most).sqrt() * inner.height() / 2.0;
-            p.vline(x, inner.bottom() - height..=inner.bottom(), Stroke::new(BORDER, faded(TEXT_MUTED, 60)));
-        }
+        let low = inner.with_min_y(inner.center().y);
+        draw_counts(p, low, self.counts, faded(TEXT_MUTED, 60));
         let faint = Stroke::new(BORDER, faded(TEXT_MUTED, 50));
         for quarter in [0.25, 0.5, 0.75] {
             let at = inner.min + quarter * inner.size();

@@ -1,11 +1,11 @@
 //! What Paint draws on its nodes: the picture that each makes, and a form for settings that are no single number.
-use crate::correction_form::{self, Tones, has_form, tones_of};
+use crate::correction_form::{self, Tones, tones_of};
 use crate::module::Paint;
 use crate::panels::thumbs::small;
 use egui::{Rect, TextureHandle, TextureOptions, Ui, Vec2, pos2};
 use kiln_controls::Button;
 use kiln_controls::colour::checker;
-use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
+use kiln_look::colours::{BAR, CONTROL, DOCK, NO_TINT};
 use kiln_look::sizes::gap;
 use kiln_nodes::board::{Node, Place};
 use kiln_nodes::follow::Passed;
@@ -33,6 +33,8 @@ const RESTS: f64 = 10.0;
 const FORM: f32 = 160.0;
 /// The only filter with a form: a button that looks at the picture.
 const OFFSET: &str = "offset";
+/// Its one setting has a line of its own, under the tones of the picture.
+const THRESHOLD: &str = "threshold";
 
 /// The picture of a node on the graphics card.
 struct Shown {
@@ -45,6 +47,8 @@ struct Shown {
 #[derive(Default)]
 pub(crate) struct Faces {
     pictures: BTreeMap<Place, Shown>,
+    /// How many times as high as wide each picture was the last time, also after it was let go: a node out of sight keeps its size.
+    shapes: BTreeMap<Place, f32>,
     /// The tones of what came into a node, with its version.
     tones: BTreeMap<Place, (u64, Box<Tones>)>,
     /// How high the form of each kind was the last time.
@@ -55,6 +59,7 @@ impl Faces {
     /// Lets go of what belongs to a drawing.
     pub fn forget(&mut self, document: Id) {
         self.pictures.retain(|place, _| place.document != document);
+        self.shapes.retain(|place, _| place.document != document);
         self.tones.retain(|place, _| place.document != document);
     }
 }
@@ -68,7 +73,9 @@ fn comes_in<'a>(node: &Node, kiln: &'a Requests) -> Option<(&'a Passed, &'a Pict
 
 /// The kind of a node, when its module draws a form for it.
 fn formed(node: &Node) -> Option<&'static Kind> {
-    kinds().get(&node.kind).filter(|kind| has_form(kind.key) || kind.key == OFFSET)
+    kinds()
+        .get(&node.kind)
+        .filter(|kind| [OFFSET, THRESHOLD].contains(&kind.key) || kind.settings.iter().any(|setting| !setting.is_plain()))
 }
 
 impl Paint {
@@ -78,7 +85,7 @@ impl Paint {
             return 0.0;
         }
         let wide = WIDTH - 2.0 * gap::M;
-        self.faces.pictures.get(&place).map_or(EMPTY, |shown| (wide * shown.picture.aspect_ratio().recip()).clamp(EMPTY, wide * HIGHEST))
+        self.faces.shapes.get(&place).map_or(EMPTY, |shape| (wide * shape).clamp(EMPTY, wide * HIGHEST))
     }
 
     pub fn show_node(&mut self, ui: &mut Ui, place: Place, at: Rect, kiln: &Requests) {
@@ -87,7 +94,7 @@ impl Paint {
         let passed = kiln.follow.and_then(|follow| follow.passed(&From { place, dot: Dot::new(PICTURE_DOT) }));
         let Some((passed, picture)) = passed.and_then(|passed| Some((passed, is::<Picture>(&*passed.thing)?))) else {
             self.faces.pictures.remove(&place);
-            ui.painter().rect_filled(at, 0.0, DOCK);
+            ui.painter().rect_filled(at, 0.0, BAR);
             return;
         };
         if self.faces.pictures.get(&place).is_none_or(|shown| shown.version != passed.version) {
@@ -95,6 +102,7 @@ impl Paint {
             let options = if size == picture.0.size() { TextureOptions::NEAREST } else { TextureOptions::LINEAR };
             let size = size.map(|side| side as usize);
             let picture = kiln_work::picture::upload(&ctx, "paint_node", size, rgba.as_flattened(), options);
+            self.faces.shapes.insert(place, picture.aspect_ratio().recip());
             self.faces.pictures.insert(place, Shown { version: passed.version, picture, last: now });
             // The node is as high as its picture from the next frame on.
             ctx.request_repaint();

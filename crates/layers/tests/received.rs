@@ -250,3 +250,17 @@ fn a_correction_layer_follows_its_wire_until_it_is_made_ones_own() {
     assert!(layers.get(wired).unwrap().from.is_none());
     assert_eq!(now(&layers), Correction::Invert);
 }
+
+#[test]
+fn a_correction_layer_has_the_name_of_what_its_node_does_until_the_user_names_it() {
+    let from = From { place: board::Place::node(Id::random(), Id::random()), dot: Dot::new("correction") };
+    let wired = Layer { from: Some(from), ..Layer::new("Invert colours 2", Kind::Correction(Correction::Invert)) };
+    let mut layers = canvas(vec![(wired, None)]);
+    let id = layers.list()[0].id;
+    let posterize = Correction::new("posterize").unwrap();
+    layers.receive(id, Came::Correction(posterize.clone()), Some(1));
+    assert_eq!(layers.get(id).unwrap().name, format!("{} 2", posterize.label()));
+    layers.get_mut(id).unwrap().name = "Mood".into();
+    layers.receive(id, Came::Correction(Correction::Invert), Some(2));
+    assert_eq!(layers.get(id).unwrap().name, "Mood");
+}

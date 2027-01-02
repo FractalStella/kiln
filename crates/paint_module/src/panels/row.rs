@@ -181,7 +181,7 @@ fn kind_of(layer: &Layer) -> (Icon, Color32, &'static str) {
         Kind::Folder { .. } => (Icon::Folder, GROUP_6, "Folder"),
         Kind::Fill(_) => (Icon::Bucket, GROUP_6, "Fill layer"),
         Kind::Correction(_) if layer.from.is_some() => {
-            (Icon::Sliders, GROUP_5, "Correction layer: it changes the colours below it, as the node does that its wire comes from")
+            (Icon::Sliders, GROUP_5, "Correction layer: it follows the node that it is wired from")
         }
         Kind::Correction(_) => (Icon::Sliders, GROUP_6, "Correction layer: it changes the colours below it"),
         Kind::Received(_) => (Icon::Image, GROUP_5, "It follows what its wire comes from"),

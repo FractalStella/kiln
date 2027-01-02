@@ -43,6 +43,7 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
     let name = &now.name;
     let kind = || match (&was.kind, &now.kind) {
         (Kind::Fill(was), Kind::Fill(now)) => (was.fill() != now.fill()).then(|| format!("Fill of {name}")),
+        (Kind::Correction(_), Kind::Correction(_)) if was.from.is_some() && now.from.is_none() => Some(format!("Make {name} mine")),
         (Kind::Correction(was), Kind::Correction(now)) => (was != now).then(|| format!("Correction of {name}")),
         (Kind::Folder { isolated: was }, Kind::Folder { isolated }) => {
             (was != isolated).then(|| format!("{} {name}", if *isolated { "Isolate" } else { "Pass through" }))

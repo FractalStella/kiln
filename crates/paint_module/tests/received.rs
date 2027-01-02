@@ -44,17 +44,6 @@ fn with_pair() -> Kiln {
     kiln
 }
 
-/// The only canvas of a drawing, as it is in Kiln now.
-fn now(kiln: &KilnWindow, name: &str) -> Option<Layers> {
-    let open = kiln.open.as_ref()?;
-    let id = *open.documents.iter().find(|(_, document)| document.file.file_stem().is_some_and(|stem| stem == name))?.0;
-    let board = open.boards.get(&id)?;
-    let copy = open.modules.peek("paint", |module| module.copy(id))?;
-    let entries = (PAINT.files?.write)(&copy, board).ok()?;
-    let saved = kiln_paint::file::Saved::default();
-    kiln_paint::file::from_entries(entries, Some(id), &saved).ok()?.drawing.canvases.into_values().next()
-}
-
 /// What a canvas shows: the file does not have what came in.
 fn looks(kiln: &KilnWindow, name: &str) -> Option<Vec<[u8; 4]>> {
     let open = kiln.open.as_ref()?;

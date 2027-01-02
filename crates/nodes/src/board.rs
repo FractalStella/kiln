@@ -514,7 +514,7 @@ impl Whole<'_> {
             .collect();
         for group in shows {
             change.and(self.edit_group(place.document, group, |group| {
-                group.shown.retain(|shown| shown.node != id || kind.setting(&shown.setting).is_some());
+                group.shown.retain(|shown| shown.node != id || kind.setting(&shown.setting).is_some_and(Setting::is_plain));
             }));
         }
         change

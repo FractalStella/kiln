@@ -196,3 +196,14 @@ pub fn patterned(size: [u32; 2], seed: u8) -> Layers {
     layers.get_mut(top).unwrap().paint().unwrap().write(Area::whole(size), &all);
     layers
 }
+
+/// The only canvas of a drawing, as it is in Kiln now.
+pub fn now(kiln: &KilnWindow, name: &str) -> Option<Layers> {
+    let open = kiln.open.as_ref()?;
+    let id = *open.documents.iter().find(|(_, document)| document.file.file_stem().is_some_and(|stem| stem == name))?.0;
+    let board = open.boards.get(&id)?;
+    let copy = open.modules.peek("paint", |module| module.copy(id))?;
+    let entries = (PAINT.files?.write)(&copy, board).ok()?;
+    let saved = Saved::default();
+    file::from_entries(entries, Some(id), &saved).ok()?.drawing.canvases.into_values().next()
+}

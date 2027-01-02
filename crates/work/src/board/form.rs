@@ -5,7 +5,6 @@ use super::view::BoardView;
 use egui::{Rect, Ui, UiBuilder};
 use kiln_controls::menu::Item;
 use kiln_controls::{DropDown, Field, Number, Slider, Tick, colour, field, tip};
-use kiln_look::Icon;
 use kiln_nodes::board::Place;
 use kiln_nodes::fields::{Holds, read_colour};
 use kiln_nodes::kind::Setting;
@@ -29,8 +28,11 @@ impl BoardView {
             ui.set_width(at.width());
             new = tip::group_on_if(ui, !is_wired, "A wire sets it", |ui| control(ui, setting, &value));
         });
-        if !setting.tip.is_empty() && !is_wired {
-            row.response.on_hover_text(setting.tip);
+        // A drop-down shows only what is picked.
+        let is_choice = matches!(setting.field.holds, Holds::Choice(_));
+        let says = if setting.tip.is_empty() && is_choice { setting.name } else { setting.tip };
+        if !says.is_empty() && !is_wired {
+            row.response.on_hover_text(says);
         }
         if let Some(new) = new.filter(|new| *new != value) {
             let name = format!("Change {}", setting.name.to_lowercase());
@@ -41,23 +43,16 @@ impl BoardView {
     /// Shows what kind a node is, among those that it can be turned into.
     pub(super) fn show_family(&mut self, ui: &mut Ui, desk: &mut Desk, place: Place, card: &Card, at: Rect) {
         let Some(own) = card.kind else { return };
-        let mut picked = None;
+        let mut picked = own.key;
         ui.scope_builder(UiBuilder::new().max_rect(at).id_salt((place, "family")), |ui| {
             DropDown::new("What it does", own.name).width(at.width()).show(ui, |ui| {
                 for kind in &card.family {
                     let item = Item::new(kind.name).tip(kind.tip);
-                    let item = match Icon::named(kind.icon) {
-                        _ if kind.key == own.key => item.icon(Icon::Check),
-                        Some(icon) => item.icon(icon),
-                        None => item,
-                    };
-                    if item.show(ui).clicked() {
-                        picked = Some(*kind);
-                    }
+                    item.choose(ui, &mut picked, kind.key);
                 }
             });
         });
-        if let Some(kind) = picked.filter(|kind| kind.key != own.key) {
+        if let Some(kind) = card.family.iter().find(|kind| kind.key == picked && picked != own.key) {
             let change = desk.whole().turn_into(place, kind.key);
             self.did(format!("Change to {}", kind.name.to_lowercase()), change);
         }
@@ -81,14 +76,14 @@ impl BoardView {
 
 /// Draws the control. Gives the value when the user changes it.
 fn control(ui: &mut Ui, setting: &Setting, value: &Value) -> Option<Value> {
-    let name = setting.name;
+    let (name, before) = (setting.name, format!("{} ", setting.name));
     match setting.field.holds {
         Holds::Amount(least, most) => {
             let mut amount = value.as_f64().unwrap_or_default();
             let hit = if most - least <= WIDEST {
                 slider(Slider::new(&mut amount, least..=most, name), setting).show(ui)
             } else {
-                Number::new(&mut amount, name).range(least..=most).unit(&unit(setting.unit)).show(ui)
+                Number::new(&mut amount, name).before(&before).range(least..=most).unit(&unit(setting.unit)).show(ui)
             };
             hit.changed().then(|| amount.into())
         }
@@ -97,7 +92,7 @@ fn control(ui: &mut Ui, setting: &Setting, value: &Value) -> Option<Value> {
             let hit = if most.saturating_sub(least) as f64 <= WIDEST {
                 slider(Slider::new(&mut whole, least..=most, name), setting).show(ui)
             } else {
-                Number::new(&mut whole, name).range(least..=most).unit(&unit(setting.unit)).show(ui)
+                Number::new(&mut whole, name).before(&before).range(least..=most).unit(&unit(setting.unit)).show(ui)
             };
             hit.changed().then(|| whole.into())
         }
