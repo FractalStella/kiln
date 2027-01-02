@@ -69,3 +69,22 @@ fn fifteen_bits_cuts_every_colour_that_is_selected() {
     let [r, g, b] = [FIRST[0], FIRST[1], FIRST[2]].map(|value| (value >> 3 << 3) | (value >> 5));
     assert_eq!(halves(&mut kiln), [[r, g, b, 255], FIRST]);
 }
+
+#[test]
+fn a_filter_has_the_icon_of_the_node_that_does_the_same() {
+    let all = PAINT.actions.iter().flat_map(|list| list.groups).flat_map(|(_, actions)| *actions);
+    for action in all.filter(|action| action.id.starts_with("filter_")) {
+        let kind = kiln_paint_nodes::effect(action.id.trim_start_matches("filter_")).unwrap();
+        assert!(action.icon.is_some() && action.icon == kiln_look::Icon::named(kind.icon), "{}", action.id);
+    }
+}
+
+#[test]
+fn what_is_done_to_the_layers_drops_the_filter_and_says_so() {
+    let mut kiln = filled();
+    act(&mut kiln, "filter_threshold");
+    by_name::click(&mut kiln, "New layer");
+    assert!(!kiln.shows("Threshold on Layer 1"));
+    assert!(kiln.said().iter().any(|words| words.contains("Threshold")), "{:?}", kiln.said());
+    assert_eq!(halves(&mut kiln), [FIRST, FIRST]);
+}

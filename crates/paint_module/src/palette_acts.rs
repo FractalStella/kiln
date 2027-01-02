@@ -116,7 +116,9 @@ impl Paint {
         let kind = node.and_then(|place| kinds().get(&kiln.boards()?.get(&place.document)?.nodes.get(&place.item.id())?.kind));
         // What is being dragged is not in the node yet.
         let soon = |own: &Own| match &self.palette_waits {
-            Some(Waits::Node(place, list)) if Some(*place) == node => list.iter().find(|other| other.id == own.id).unwrap_or(own).colour,
+            Some((_, Waits::Node(place, list))) if Some(*place) == node => {
+                list.iter().find(|other| other.id == own.id).unwrap_or(own).colour
+            }
             _ => own.colour,
         };
         Listed {
@@ -149,7 +151,7 @@ impl Paint {
     fn try_edit_palette(&mut self, canvas: Place, edit: &Edit, held: Option<ViewportId>, kiln: &mut Requests) -> Result<(), String> {
         let few = self.layers(canvas).and_then(|layers| Some((layers.colours()?.clone(), layers.palette.is_some())));
         match few {
-            Some((_, true)) => self.edit_in_node(canvas, edit, held.is_some(), kiln),
+            Some((_, true)) => self.edit_in_node(canvas, edit, held, kiln),
             Some((few, _)) => {
                 let to = edit.of_few(&few)?;
                 self.end_open(canvas, kiln);
@@ -166,8 +168,8 @@ impl Paint {
                 if new != rest.drawing.palette {
                     let was = std::mem::replace(&mut rest.drawing.palette, new);
                     match (&self.palette_waits, held) {
-                        (Some(Waits::Drawing(..)), Some(_)) => {}
-                        (_, Some(_)) => self.palette_waits = Some(Waits::Drawing(canvas, was)),
+                        (Some((_, Waits::Drawing(..))), Some(_)) => {}
+                        (_, Some(window)) => self.palette_waits = Some((window, Waits::Drawing(canvas, was))),
                         (_, None) => palette_step(canvas, edit.name(), was, kiln),
                     }
                 }
@@ -177,7 +179,7 @@ impl Paint {
     }
 
     /// The colours come by a wire, so the node changes, and everything that uses it follows.
-    fn edit_in_node(&mut self, canvas: Place, edit: &Edit, is_held: bool, kiln: &mut Requests) -> Result<(), String> {
+    fn edit_in_node(&mut self, canvas: Place, edit: &Edit, held: Option<ViewportId>, kiln: &mut Requests) -> Result<(), String> {
         let place = self.palette_node(canvas, kiln).ok_or("The wire of its palette brings nothing now: cut it first")?;
         let boards = kiln.boards().ok_or("The boards are not there yet")?;
         let node = boards.get(&place.document).and_then(|board| board.nodes.get(&place.item.id())).ok_or("Its palette is gone")?;
@@ -188,8 +190,8 @@ impl Paint {
                 None => format!("The node “{}” makes these colours: change what goes into it, or cut its wire first", kind.name),
             });
         }
-        let waits = match self.palette_waits.take() {
-            Some(Waits::Node(of, list)) if of == place => list,
+        let waits = match &self.palette_waits {
+            Some((_, Waits::Node(of, list))) if *of == place => list.clone(),
             _ => vec![],
         };
         let kept = if waits.is_empty() { kept(kind, node) } else { waits };
@@ -206,8 +208,8 @@ impl Paint {
             return Err("The palette no longer has this colour, and only the picture still does".into());
         }
         let new = edit.of_few(&few)?.list().to_vec();
-        self.palette_waits = Some(Waits::Node(place, new));
-        if !is_held {
+        self.palette_waits = Some((held.unwrap_or(ViewportId::ROOT), Waits::Node(place, new)));
+        if held.is_none() {
             self.settle_palette(kiln);
         }
         Ok(())
@@ -215,7 +217,7 @@ impl Paint {
 
     /// A colour that was dragged is let go.
     pub(crate) fn settle_palette(&mut self, kiln: &mut Requests) {
-        match self.palette_waits.take() {
+        match self.palette_waits.take().map(|(_, waits)| waits) {
             Some(Waits::Drawing(canvas, was)) => palette_step(canvas, "Change a colour", was, kiln),
             Some(Waits::Node(place, list)) => {
                 kiln.change("Change the palette", move |whole| whole.set(place, COLOURS, keeping(&list)).unwrap_or_default());

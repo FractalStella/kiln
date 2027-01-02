@@ -1,6 +1,5 @@
 //! The panels round the canvas while the user is in Paint, and where they begin.
 use crate::actions::ACTIONS;
-use crate::filtering;
 use crate::module::Paint;
 use egui::{Align2, Rect, Ui};
 use kiln_controls::message::empty_note;
@@ -223,7 +222,7 @@ fn step_icon(name: &str) -> Icon {
         ("Turn", Icon::Pixels),
         ("Eras", Icon::Eraser),
     ];
-    let action = ACTIONS.actions().find(|action| action.name == name).and_then(filtering::icon_of);
+    let action = ACTIONS.actions().find(|action| action.name == name).and_then(|action| action.icon);
     let known = || icons.into_iter().find(|(start, _)| name.starts_with(start)).map(|(_, icon)| icon);
     action.or_else(known).unwrap_or(Icon::Brush)
 }

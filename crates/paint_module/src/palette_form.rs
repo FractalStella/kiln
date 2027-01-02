@@ -81,7 +81,7 @@ impl Paint {
                 new = Some(if is_kept { list.clone() } else { vec![] });
             }
             let own = self.drawings.get(&place.document).map(|rest| &rest.drawing.palette).filter(|own| !own.is_empty());
-            let button = Button::new("Take the drawing's").tip("The palette of the drawing, in place of these colours");
+            let button = Button::new("Take the drawing's palette").tip("The palette of the drawing, in place of these colours");
             if button.on_if(own.is_some()).why_off("The palette of the drawing is empty").show(ui).clicked() {
                 // A canvas that uses these goes to the new ones by their place.
                 new = own.and_then(|own| FewColours::from_list(&list, None)?.with_all(own)).map(|few| few.list().to_vec()).or(new);

@@ -67,7 +67,7 @@ fn a_mask_from_the_selection_hides_the_rest_until_it_is_deleted() {
 #[test]
 fn an_effect_is_set_in_the_panel_and_becomes_paint() {
     let mut kiln = with_block();
-    pick(&mut kiln, "Layer 1", &["Layer effects"]);
+    pick(&mut kiln, "Layer 1", &["Layer settings"]);
     click(&mut kiln, "Outline");
     assert_eq!(layer(&mut kiln, "Layer 1").effects.outlines.len(), 1);
     let before = seen(&mut kiln);

@@ -261,15 +261,24 @@ fn all_flats(drawing: &Drawing) -> impl Iterator<Item = (Id, Id, Flats)> {
     })
 }
 
-/// Gives each flats layer the picture of the version that has the same strokes. Where the strokes are of both it is made again.
+/// Gives each flats layer the picture of the version that has the same strokes, and changed it. Where the strokes or the picture
+/// are of both it is made again.
 fn settle_flats(merged: &mut Drawing, sides: &[Drawing; 3]) {
     let all: Vec<_> = all_flats(merged).collect();
     for (canvas, id, flats) in all {
-        let in_side = |side: &Drawing| side.canvases.get(&canvas)?.get(id)?.flats().cloned();
-        let same = sides.iter().filter_map(in_side).find(|side| side.due().is_none() && *side == flats);
         let Some(layers) = merged.canvases.get_mut(&canvas) else { continue };
+        // The picture can also change with the strokes as they were, when somebody changed the lines.
+        let fits = |side: &Flats| *side == flats && side.due().is_none() && side.pixels().size() == layers.size();
+        let in_side =
+            |side: &Drawing| side.canvases.get(&canvas)?.get(id)?.flats().filter(|side| fits(side)).map(|side| side.pixels().clone());
+        let [base, mine, theirs] = sides.each_ref().map(in_side);
+        let same = match (mine, theirs) {
+            (Some(mine), Some(theirs)) if mine == theirs || base.as_ref() == Some(&theirs) => Some(mine),
+            (Some(mine), Some(theirs)) => (base == Some(mine)).then_some(theirs),
+            (one, other) => one.or(other),
+        };
         match same {
-            Some(same) => layers.show_flats(id, flats.scribbles(), Some(same.pixels())),
+            Some(pixels) => layers.show_flats(id, flats.scribbles(), Some(&pixels)),
             None => layers.flats_again(id),
         }
     }

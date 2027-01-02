@@ -142,14 +142,12 @@ pub(crate) fn show(ui: &mut Ui, (layers, layer): (&Layers, &Layer), about: &Abou
 
 /// What changes how the layer looks: its settings and effects, what it is clipped to, its mask.
 fn about_picture(ui: &mut Ui, rows: &mut Rows, layer: &Layer, about: &About) {
-    let (name, why) = match &layer.kind {
-        Kind::Correction(_) if layer.from.is_some() => ("Correction settings", Some(FOLLOWS)),
-        Kind::Correction(Correction::Invert) => ("Correction settings", Some(NO_SETTINGS)),
-        Kind::Correction(_) => ("Correction settings", None),
-        Kind::Fill(_) => ("Fill and effects", None),
-        _ => ("Layer effects", None),
+    let why = match &layer.kind {
+        Kind::Correction(_) if layer.from.is_some() => Some(FOLLOWS),
+        Kind::Correction(Correction::Invert) => Some(NO_SETTINGS),
+        _ => None,
     };
-    rows.row(ui, if matches!(layer.kind, Kind::Correction(_)) { Icon::Sliders } else { Icon::EffectLayer }, name, None, why, Did::Settings);
+    rows.row(ui, Icon::EffectLayer, "Layer settings", None, why, Did::Settings);
     let has_paint = layer.pixels().is_some();
     if has_paint && layer.effects.is_drawn() {
         rows.act(ui, Icon::Pixels, "Turn the effects into paint", Act::ApplyEffects);

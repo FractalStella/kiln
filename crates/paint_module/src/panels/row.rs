@@ -165,9 +165,7 @@ fn mask_hit(ui: &Ui, facts: &Facts, is_on: bool, at: &Response, did: &mut Vec<Di
         (true, _) => "Its mask, which is painted on now",
         _ => "Its mask: it hides the layer where it is dark",
     };
-    hit.on_hover_text(format!(
-        "{now}\nClick to paint on it, Alt-click to see it alone, Shift-click to turn it on or off, Ctrl-click to select from it"
-    ));
+    hit.on_hover_text(format!("{now}. Click to paint on it. Alt-click: alone. Shift-click: on or off. Ctrl-click: select from it"));
 }
 
 /// The brush on the layer that is painted on, and a tick on the others that are picked.

@@ -91,3 +91,25 @@ fn one_layer_for_each_colour_is_a_step_and_the_old_one_is_in_the_bin() {
     assert_eq!(painting.bring_back(), Some(flats));
     assert!(painting.layers().get(flats).unwrap().flats().is_some() && painting.layers().get(top).is_some());
 }
+
+/// Somebody changed the lines and had the colours made again: the strokes are the same and the picture is not.
+#[test]
+fn a_picture_that_followed_new_lines_is_kept_and_two_are_made_again() {
+    let (base, canvas) = Drawing::new("Hero", with_flats(true));
+    let followed = |corner| {
+        let mut drawing = base.clone();
+        let layers = drawing.canvases.get_mut(&canvas).unwrap();
+        let flats = id(layers, "Flats");
+        let now = layers.get(flats).unwrap().flats().unwrap().scribbles().clone();
+        layers.show_flats(flats, &now, Some(&common::block(BLUE, corner)));
+        drawing
+    };
+    let (one, two) = (followed([50, 50]), followed([70, 20]));
+    for (mine, theirs) in [(&one, &base), (&base, &one)] {
+        let merged = merge(&base, mine, theirs, &Answers::default()).unwrap();
+        let flats = layer_in(&merged.drawing, canvas).flats().unwrap();
+        assert!(flats.due().is_none() && *flats.pixels() == common::block(BLUE, [50, 50]));
+    }
+    let merged = merge(&base, &one, &two, &Answers::default()).unwrap();
+    assert!(merged.questions.is_empty() && layer_in(&merged.drawing, canvas).flats().unwrap().due().is_some());
+}

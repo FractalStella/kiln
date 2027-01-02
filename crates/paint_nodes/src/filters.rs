@@ -214,7 +214,7 @@ pub(crate) const KINDS: &[Kind] = &[
 const REDUCE: Kind = kind(
     "few_colours",
     "Reduce colours",
-    "Palette",
+    "PaintDots",
     "Keep only the main colours of the picture",
     &[whole("most", "Colours", [2, 256], 16, "")],
 );

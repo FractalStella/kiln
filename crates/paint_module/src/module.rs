@@ -187,7 +187,7 @@ pub(crate) struct Paint {
     pub boxed: Option<Boxed>,
     pub palette_list: PaletteList,
     /// The colour of a palette that is being dragged.
-    pub palette_waits: Option<Waits>,
+    pub palette_waits: Option<(ViewportId, Waits)>,
     /// The filter that is open.
     pub filtering: Option<Filtering>,
     pub last_filters: LastSettings,
@@ -585,9 +585,15 @@ impl Module for Paint {
             self.resize_window(&ctx, kiln);
         }
         // It went with its window.
-        self.resizing.take_if(|resizing| !ui.input(|i| i.raw.viewports.contains_key(&resizing.window)));
+        let is_gone = |window: ViewportId| !ctx.input(|i| i.raw.viewports.contains_key(&window));
+        self.resizing.take_if(|resizing| is_gone(resizing.window));
+        if self.filtering.as_ref().is_some_and(|open| is_gone(open.window)) {
+            self.cancel_filter();
+        }
         let free = self.docks(ui, canvas, kiln);
-        if self.palette_waits.is_some() && !ui.input(|i| i.pointer.any_down()) {
+        // Another window does not know of the button that is down.
+        let is_over = |window| is_gone(window) || window == ctx.viewport_id() && !ctx.input(|i| i.pointer.any_down());
+        if self.palette_waits.as_ref().is_some_and(|(window, _)| is_over(*window)) {
             self.settle_palette(kiln);
         }
         // A slider is over when its button is. Another window does not know of that button.
@@ -611,7 +617,10 @@ impl Module for Paint {
         // What changes the canvas comes after the box. The brush has nothing to do with it.
         if ![SMALLER, BIGGER, SWAP, TRANSFORM].contains(&action.id) && !action.id.starts_with(OPACITY) {
             self.apply_box(kiln);
-            self.cancel_filter();
+            // Another filter takes its place without a word.
+            if filter_kind(action.id).is_none() {
+                self.drop_filter(kiln);
+            }
         }
         match action.id {
             OUTLINE => {

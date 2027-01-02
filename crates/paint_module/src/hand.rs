@@ -238,8 +238,12 @@ impl Paint {
         // With these tools Alt takes away from what is selected.
         let tool = self.kit.tool();
         let selects = self.takes_away();
-        if which == 0
-            && (!keys.alt || selects)
+        let grabs = which == 0 && (!keys.alt || selects);
+        // An open filter holds the layer. The picker takes the colours that it shows.
+        if grabs && tool != Tool::Picker {
+            let _ = self.yield_filter(canvas, true);
+        }
+        if grabs
             && !self.canvases.get(&canvas)?.painting.is_drawing()
             && let Some(aid) = self.press_aid(canvas, sheet, point.at)
         {
@@ -502,7 +506,7 @@ impl Paint {
             self.give_steps(canvas, kiln);
         }
         self.polygon = None;
-        self.cancel_filter();
+        self.drop_filter(kiln);
         self.apply_box(kiln);
     }
 

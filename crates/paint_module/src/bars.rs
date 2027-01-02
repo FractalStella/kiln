@@ -95,7 +95,7 @@ impl Paint {
                 }
                 Tool::Flats => {
                     sliders(ui, &ctx, &mut self.kit);
-                    self.flats_bar(ui, canvas, kiln);
+                    self.flats_bar(ui, canvas);
                 }
                 _ if !tool.draws() && tool != Tool::Picker => select_values::show(ui, &mut self.kit),
                 _ => {

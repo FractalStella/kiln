@@ -116,13 +116,14 @@ impl Sheets {
 
     /// The flats layer follows its lines again, after they changed. No step: the colours follow from the lines and the strokes
     /// that there are, and undoing those brings back what they made.
-    fn follow_lines(&mut self) -> Result<(), &'static str> {
-        let Some((id, _)) = self.flats() else { return Ok(()) };
-        if self.painting.layers().get(id).is_some_and(|layer| layer.lock_pixels) {
-            return Err(LOCKED);
+    fn follow_lines(&mut self) {
+        if let Some((id, _)) = self.flats() {
+            self.painting.wire(|layers| layers.flats_again(id));
         }
-        self.painting.wire(|layers| layers.flats_again(id));
-        Ok(())
+    }
+
+    fn is_flats_locked(&self) -> bool {
+        self.flats().and_then(|(id, _)| self.painting.layers().get(id)).is_some_and(|layer| layer.lock_pixels)
     }
 }
 
@@ -257,21 +258,20 @@ impl Paint {
     }
 
     /// The choices of the tool in the bar.
-    pub(crate) fn flats_bar(&mut self, ui: &mut Ui, canvas: Option<Place>, kiln: &mut Requests) {
+    pub(crate) fn flats_bar(&mut self, ui: &mut Ui, canvas: Option<Place>) {
         says(ui, &mut self.kit);
         let sheets = canvas.and_then(|canvas| self.canvases.get_mut(&canvas));
         let off = match (&sheets, canvas) {
             (Some(sheets), _) if sheets.flats().is_none() => "Scribble a colour over some lines first",
             (Some(_), Some(canvas)) if self.flats.is_going(canvas) => "The colours are being worked out",
+            (Some(sheets), _) if sheets.is_flats_locked() => LOCKED,
             (Some(_), _) => "",
             _ => crate::select_acts::NO_CANVAS,
         };
         let tip = "Follows the lines again, after you changed them. A new stroke does it too";
         let button = Button::quiet("Update flats").with_icon(Icon::Refresh).tip(tip).on_if(off.is_empty()).why_off(off);
-        if button.show(ui).clicked()
-            && let Some(Err(why)) = sheets.map(Sheets::follow_lines)
-        {
-            kiln.say(Level::Info, why);
+        if button.show(ui).clicked() {
+            sheets.into_iter().for_each(Sheets::follow_lines);
         }
     }
 }

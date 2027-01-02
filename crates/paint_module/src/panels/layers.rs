@@ -109,7 +109,7 @@ impl Paint {
             self.apply_box(kiln);
         }
         if self.filters_on(canvas) {
-            self.cancel_filter();
+            self.drop_filter(kiln);
         }
     }
 

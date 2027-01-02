@@ -209,7 +209,7 @@ impl<'a> Swatches<'a> {
                 tip += note;
             }
             if self.edits {
-                tip += ". Click: change it. Ctrl+click or Alt+click: paint with it";
+                tip += ". Click: change it. Ctrl-click or Alt-click: paint with it";
             }
             if !self.tip.is_empty() {
                 tip += ": ";
@@ -219,13 +219,13 @@ impl<'a> Swatches<'a> {
                 tip += ". Right-click: second colour";
             }
             if self.removable {
-                tip += ". Shift+click: take it out";
+                tip += ". Shift-click: take it out";
             }
             if self.changes {
-                tip += ". Alt+click or double-click: change it";
+                tip += ". Alt-click or double-click: change it";
             }
             if self.gives {
-                tip += ". Ctrl+click: give it the colour that you paint with";
+                tip += ". Ctrl-click: give it the colour that you paint with";
             }
             if self.moves {
                 tip += ". Drag: move it";

@@ -6,7 +6,6 @@ use crate::module::{Paint, Sheets};
 use crate::setting_form;
 use egui::{Context, RichText, ScrollArea, Ui, Vec2, ViewportId};
 use kiln_base::correct::Map;
-use kiln_commands::Action;
 use kiln_controls::Button;
 use kiln_controls::menu::Item;
 use kiln_controls::message::empty_note;
@@ -150,6 +149,8 @@ impl Paint {
     }
 
     fn open_filter(&mut self, canvas: Place, kind: &'static Kind, kiln: &mut Requests) -> Result<(), &'static str> {
+        // Who picks one after the other is only looking.
+        self.cancel_filter();
         self.end_all(kiln);
         let starts = self.filter_starts(kind);
         let (ctx, last) = (self.ctx.clone(), self.last_filters.get(kind.key).cloned());
@@ -234,7 +235,7 @@ impl Paint {
         let Some(open) = self.filtering.as_mut().filter(|open| open.window == ctx.viewport_id()) else { return };
         // Whoever goes into another canvas is done with it, and so is who closed its panel.
         if Some(open.canvas) != canvas {
-            return self.cancel_filter();
+            return self.drop_filter(kiln);
         }
         let is_held = ctx.input(|i| i.pointer.any_down());
         let Some(sheets) = self.canvases.get_mut(&open.canvas) else { return self.filtering = None };
@@ -268,6 +269,14 @@ impl Paint {
         if let Some(sheets) = self.canvases.get_mut(&open.canvas).filter(|_| open.is_up) {
             sheets.painting.cancel();
         }
+    }
+
+    /// Something else is done with the layer, so the open filter goes, and says so: what was set may have taken a while.
+    pub(crate) fn drop_filter(&mut self, kiln: &mut Requests) {
+        if let Some(open) = &self.filtering {
+            kiln.say(Level::Info, format!("“{}” was not applied. Apply keeps it", open.kind.name));
+        }
+        self.cancel_filter();
     }
 
     fn close_filter(&mut self) -> Option<Filtering> {
@@ -408,18 +417,13 @@ fn fifteen_bits(colour: [u8; 3]) -> [u8; 3] {
     })
 }
 
-/// The icon of an action: that of the node that does the same, when there is one.
-pub(crate) fn icon_of(action: &Action) -> Option<Icon> {
-    filter_kind(action.id).and_then(effect).and_then(|kind| Icon::named(kind.icon)).or(action.icon)
-}
-
 /// Draws the menu. Gives the action that was asked for.
 pub(crate) fn menu(ui: &mut Ui) -> Option<&'static str> {
     let (ctx, mut asked) = (ui.ctx().clone(), None);
     let mut rows = |ui: &mut Ui, ids: &[&'static str]| {
         for id in ids {
             let (action, kind) = (ACTIONS.get(id), filter_kind(id).and_then(effect));
-            let (icon, tip) = (icon_of(action).unwrap_or(Icon::Filter), kind.map_or(action.tip, |kind| kind.tip));
+            let (icon, tip) = (action.icon.unwrap_or(Icon::Filter), kind.map_or(action.tip, |kind| kind.tip));
             // The dots say that there is more to set first.
             let opens = kind.is_some_and(|kind| !AT_ONCE.contains(&kind.key));
             let name = if opens { format!("{}…", action.name) } else { action.name.into() };
