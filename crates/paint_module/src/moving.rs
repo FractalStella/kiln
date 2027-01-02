@@ -4,7 +4,7 @@ use crate::kit::Tool;
 use crate::layer_acts::{Act, NO_PICTURE};
 use crate::module::{Paint, Sheets};
 use crate::place::{self, CORNERS, GRAB, Grip, HANDLES, Keys, TURN_OUT, grip_at, stands};
-use egui::{Id as WidgetId, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, pos2};
+use egui::{Id as WidgetId, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, pos2};
 use kiln_controls::{Button, Number, by_hand};
 use kiln_layers::received::Lies;
 use kiln_layers::{Edit, Kind};
@@ -89,18 +89,17 @@ impl Paint {
         let (at, tool) = (Pointer::of(ui.ctx()).pos?, sheet.tool.as_ref()?);
         let is_held = self.has_hand_on(canvas, window);
         let room = sheet.view.rect;
-        if self.kit.tool() != Tool::Move || (!is_held && (tool.interact_rect.contains(at) || !room.contains(at))) {
+        if !is_held && (tool.interact_rect.contains(at) || !room.contains(at)) {
             return None;
         }
-        let to = sheet.view.to_picture(at);
-        let (_, lies) = self.canvases.get(&canvas)?.placed()?;
-        let is_on = match self.grip(canvas, sheet, at)? {
-            Grip::Move | Grip::Scale(_) => true,
-            // Not the whole way round it: a click beside the canvas leaves it.
-            Grip::Turn => CORNERS.into_iter().any(|corner| {
-                let [x, y] = place::turn_handle(&lies, corner, TURN_OUT / sheet.view.zoom);
-                pos2(x, y).distance(to) * sheet.view.zoom <= GRAB
-            }),
+        let is_on = if let Some(boxed) = self.boxed.as_ref().filter(|boxed| boxed.canvas == canvas) {
+            boxed.takes(&sheet.view, at)
+        } else if let Some(frame) = self.frame_on(canvas) {
+            frame.handle_at(&sheet.view, at).is_some()
+        } else if self.kit.tool() == Tool::Move {
+            self.takes_layer(canvas, sheet, at)
+        } else {
+            return None;
         };
         if !is_on && !is_held {
             return None;
@@ -111,9 +110,23 @@ impl Paint {
         Some(by_hand::at(&all, under, WidgetId::unique((canvas, "box", window)), Sense::click_and_drag(), "Box of the layer"))
     }
 
+    /// Whether the Move tool takes hold of the box of the current layer there, beside the canvas.
+    fn takes_layer(&self, canvas: Place, sheet: &Sheet, at: Pos2) -> bool {
+        let Some((_, lies)) = self.canvases.get(&canvas).and_then(Sheets::placed) else { return false };
+        match self.grip(canvas, sheet, at) {
+            Some(Grip::Move | Grip::Scale(_)) => true,
+            // Not the whole way round it: a click beside the canvas leaves it.
+            Some(Grip::Turn) => CORNERS.into_iter().any(|corner| {
+                let [x, y] = place::turn_handle(&lies, corner, TURN_OUT / sheet.view.zoom);
+                sheet.view.to_screen(pos2(x, y)).distance(at) <= GRAB
+            }),
+            None => false,
+        }
+    }
+
     /// Draws the box round the current layer.
     pub(crate) fn draw_box(&self, ui: &Ui, canvas: Place, sheet: &Sheet) {
-        if self.kit.tool() != Tool::Move || !sheet.is_open {
+        if self.kit.tool() != Tool::Move || !sheet.is_open || self.boxed_on(canvas) {
             return;
         }
         let Some((_, lies)) = self.canvases.get(&canvas).and_then(Sheets::placed) else { return };
@@ -121,24 +134,29 @@ impl Paint {
         let p = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(sheet.view.rect);
         let on_screen = |[x, y]: [f32; 2]| sheet.view.to_screen(pos2(x, y));
         let corners: Vec<Pos2> = lies.corners.map(on_screen).into();
-        for (width, ink) in [(UNDER, BACKGROUND), (LINE, ACCENT)] {
-            p.add(Shape::closed_line(corners.clone(), Stroke::new(width, ink)));
-        }
-        for way in HANDLES {
-            let at = Rect::from_center_size(on_screen(place::handle(&lies, way)), Vec2::splat(2.0 * HANDLE));
-            p.rect_filled(at.expand(1.0), 0.0, BACKGROUND);
-            p.rect_filled(at, 0.0, TEXT);
-        }
-        for corner in CORNERS {
-            let at = on_screen(place::turn_handle(&lies, corner, TURN_OUT / sheet.view.zoom));
-            p.circle_filled(at, TURN + 1.0, BACKGROUND);
-            p.circle_filled(at, TURN, TEXT);
-        }
+        let turns = CORNERS.map(|corner| on_screen(place::turn_handle(&lies, corner, TURN_OUT / sheet.view.zoom)));
+        draw_handles(&p, corners, &HANDLES.map(|way| on_screen(place::handle(&lies, way))), &turns);
+    }
+}
+
+/// Draws the outline of a box, the handles to pull it at, and those to turn it with.
+pub(crate) fn draw_handles(p: &Painter, outline: Vec<Pos2>, handles: &[Pos2], turns: &[Pos2]) {
+    for (width, ink) in [(UNDER, BACKGROUND), (LINE, ACCENT)] {
+        p.add(Shape::closed_line(outline.clone(), Stroke::new(width, ink)));
+    }
+    for at in handles {
+        let at = Rect::from_center_size(*at, Vec2::splat(2.0 * HANDLE));
+        p.rect_filled(at.expand(1.0), 0.0, BACKGROUND);
+        p.rect_filled(at, 0.0, TEXT);
+    }
+    for at in turns {
+        p.circle_filled(*at, TURN + 1.0, BACKGROUND);
+        p.circle_filled(*at, TURN, TEXT);
     }
 }
 
 /// Worked out from the corners of a box, a whole number comes out a hair beside it and would show as "-15.0": to a thousandth.
-fn tidy(value: f32) -> f32 {
+pub(crate) fn tidy(value: f32) -> f32 {
     (value * 1000.0).round() / 1000.0
 }
 

@@ -11,9 +11,10 @@ use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke, copies};
 use kiln_layers::few::Own;
 use kiln_layers::received::{Came, Lost};
 use kiln_layers::symmetry::Turn;
-use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed, Wired};
+use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed, Reshape, Wired};
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::From;
+use kiln_selections::{Keeper, Selection};
 use kiln_undo::Document;
 
 use crate::drawn::{Does, Drawn, End, Plain};
@@ -27,15 +28,18 @@ fn next_version() -> u64 {
 
 /// A canvas while it is worked on. It keeps no steps itself: whoever has it takes them with [`Painting::take_step`].
 pub struct Painting {
-    layers: Layers,
+    pub(crate) layers: Layers,
     /// The layers after the last step.
     kept: Layers,
+    /// What is selected, and what was after the last step. It is in no file.
+    pub(crate) selection: Option<Selection>,
+    kept_selection: Option<Selection>,
     /// The number of these, see [`Painting::version`].
     version: u64,
     /// The steps that nobody took yet.
     steps: VecDeque<Step>,
     bin: Bin,
-    stroke: Option<Drawn>,
+    pub(crate) stroke: Option<Drawn>,
     /// The canvas before it took the colours of a palette by a wire, and after that.
     uncoloured: Option<Uncoloured>,
     /// What colours became since someone took it, for the colours that the user paints with.
@@ -60,6 +64,7 @@ pub struct Step {
 /// What a step holds: the layers on its other side.
 pub struct Held {
     layers: Layers,
+    selection: Option<Selection>,
     /// The layers whose wires this step itself made or took away. All other wires stay as the board has them.
     wires: BTreeSet<Id>,
 }
@@ -116,6 +121,8 @@ impl Painting {
         Painting {
             kept: layers.clone(),
             layers,
+            selection: None,
+            kept_selection: None,
             version: next_version(),
             steps: VecDeque::new(),
             bin: Bin::default(),
@@ -149,18 +156,24 @@ impl Painting {
     }
 
     /// Makes a step of what changed since the last one. None when nothing did.
-    fn keep(&mut self, name: Option<&str>) {
-        if self.layers == self.kept {
+    pub(crate) fn keep(&mut self, name: Option<&str>) {
+        let is_same = self.layers == self.kept;
+        if is_same && self.selection == self.kept_selection {
             return;
         }
         let before = std::mem::replace(&mut self.kept, self.layers.clone());
-        self.version = next_version();
-        let name = name.map_or_else(|| Layers::step_name(&before, &self.layers), Into::into);
-        let bytes = Document::bytes_beside(&before, &self.layers);
+        let selection = std::mem::replace(&mut self.kept_selection, self.selection.clone());
+        // What is selected is no part of the drawing: nothing has to be saved or worked out again.
+        if !is_same {
+            self.version = next_version();
+        }
+        let own_name = || if is_same { "Selection".into() } else { Layers::step_name(&before, &self.layers) };
+        let name = name.map_or_else(own_name, Into::into);
+        let bytes = Document::bytes_beside(&before, &self.layers) + selection.as_ref().map_or(0, Selection::bytes);
         let is_wired = |layers: &Layers, id: Id| layers.get(id).is_some_and(|layer| layer.from.is_some());
         let all = before.list().iter().chain(self.layers.list()).map(|layer: &Layer| layer.id);
         let wires = all.filter(|id| is_wired(&before, *id) != is_wired(&self.layers, *id)).collect();
-        self.steps.push_back(Step { name, bytes, before: Held { layers: before, wires } });
+        self.steps.push_back(Step { name, bytes, before: Held { layers: before, selection, wires } });
     }
 
     /// Puts other layers in the place of these, which `held` has then: undoes a step, and the next time does it again. A
@@ -170,9 +183,13 @@ impl Painting {
         // A change that is not over goes too.
         let now = self.kept.clone();
         held.layers.keep_wires(&now, &held.wires);
+        if held.layers != now {
+            self.version = next_version();
+        }
         self.layers = std::mem::replace(&mut held.layers, now);
         self.kept = self.layers.clone();
-        self.version = next_version();
+        std::mem::swap(&mut self.kept_selection, &mut held.selection);
+        self.selection = self.kept_selection.clone();
     }
 
     /// Changes what wires bring, or the wires themselves. That is no step: the board has its own, and what comes in belongs to
@@ -356,6 +373,16 @@ impl Painting {
         Some(made)
     }
 
+    /// Makes the canvas larger or smaller, turns it or mirrors it, with everything on it, as one step with this name. Nothing is
+    /// selected then.
+    pub fn reshape(&mut self, how: &Reshape, name: &str) {
+        self.cancel();
+        self.layers.reshape(how);
+        // Its wet paper and what was selected are where they were.
+        (self.selection, self.damp) = (None, (None, Damp::default()));
+        self.keep(Some(name));
+    }
+
     /// Deletes layers. They can be brought back also when undo has forgotten them. False when something has to stay.
     pub fn remove(&mut self, ids: &[Id]) -> bool {
         let Some(removed) = self.change(true, |layers| layers.remove(ids)).flatten() else { return false };
@@ -396,8 +423,8 @@ impl Painting {
     }
 
     /// Why nothing can be drawn there, or the layer.
-    fn to_draw(&self, on: On) -> Result<&Layer, &'static str> {
-        match self.layers.why_not(Edit::Paint, on.layer, on.mask) {
+    pub(crate) fn to_draw(&self, edit: Edit, on: On) -> Result<&Layer, &'static str> {
+        match self.layers.why_not(edit, on.layer, on.mask) {
             Some(why) => Err(why),
             None => self.layers.get(on.layer).ok_or("This layer is gone: pick another one"),
         }
@@ -407,8 +434,9 @@ impl Painting {
     /// The symmetry that shows draws the copies. Without a stroke, it says why not.
     pub fn press(&mut self, brush: &Brush, mut setup: Setup, on: On, pen: &Pen, group: &Group) -> Result<(), &'static str> {
         // An eraser takes paint away there too.
-        setup.lock_opacity |= self.to_draw(on)?.keep_alpha && !on.mask && !setup.erase;
+        setup.lock_opacity |= self.to_draw(Edit::Paint, on)?.keep_alpha && !on.mask && !setup.erase;
         setup.space = self.layers.space;
+        setup.within = self.selection.as_ref().map(Selection::area);
         self.cancel();
         let inks = if works_on_paint(brush) || setup.erase { vec![] } else { vec![setup.colour, setup.second] };
         let name = if setup.erase { "Erase" } else { "Brush stroke" };
@@ -435,7 +463,9 @@ impl Painting {
 
     fn begin(&mut self, on: On, pen: &Pen, (name, inks): (&'static str, Vec<[u8; 3]>), does: Does) -> Result<(), &'static str> {
         let before = pixels_of(&mut self.layers, on).ok_or("This layer has no pixels to paint on")?.clone();
-        self.stroke = Some(Drawn { on, name, inks, before, last: *pen, does });
+        // A stroke sees itself to a layer that keeps its opacity.
+        let keeper = Keeper::new(&before, self.selection.as_ref(), false);
+        self.stroke = Some(Drawn { on, name, inks, before, keeper, last: *pen, does });
         Ok(())
     }
 
@@ -444,7 +474,7 @@ impl Painting {
     fn plain(&self, colour: Option<[u8; 3]>, is_eraser: bool, on: On) -> Result<Plain, &'static str> {
         Ok(Plain {
             colour: colour.filter(|_| !is_eraser),
-            lock_opacity: self.to_draw(on)?.keep_alpha && !on.mask && !is_eraser,
+            lock_opacity: self.to_draw(Edit::Paint, on)?.keep_alpha && !on.mask && !is_eraser,
             turns: self.layers.copies(None),
             goes_round: self.goes_round,
             space: self.layers.space,
@@ -491,7 +521,7 @@ impl Painting {
     }
 
     /// Does something with the stroke and the pixels it is on.
-    fn with_stroke<T>(&mut self, job: impl FnOnce(&mut Drawn, &mut Pixels) -> T) -> Option<T> {
+    pub(crate) fn with_stroke<T>(&mut self, job: impl FnOnce(&mut Drawn, &mut Pixels) -> T) -> Option<T> {
         let drawn = self.stroke.as_mut()?;
         let pixels = pixels_of(&mut self.layers, drawn.on)?;
         Some(job(drawn, pixels))
@@ -543,12 +573,13 @@ impl Painting {
             && let Some(pixels) = pixels_of(&mut self.layers, drawn.on)
         {
             *pixels = drawn.before;
+            self.selection = self.kept_selection.clone();
         }
     }
 }
 
 /// The pixels of a layer painted by hand, or those of its mask.
-fn pixels_of(layers: &mut Layers, on: On) -> Option<&mut Pixels> {
+pub(crate) fn pixels_of(layers: &mut Layers, on: On) -> Option<&mut Pixels> {
     let layer = layers.get_mut(on.layer)?;
     match (on.mask, &mut layer.kind) {
         (true, _) => layer.mask.as_mut().map(|mask| &mut mask.pixels),

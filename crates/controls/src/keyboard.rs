@@ -76,7 +76,7 @@ struct Keys(HashMap<ViewportId, Open>);
 
 /// Whether an event comes from the keyboard.
 fn is_key(event: &Event) -> bool {
-    matches!(event, Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_) | Event::Ime(_))
+    matches!(event, Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_) | Event::PasteImage(_) | Event::Ime(_))
 }
 
 /// Puts `keys` in place of the keys of this pass and answers with those.

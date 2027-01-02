@@ -11,6 +11,7 @@ use kiln_paint::file::{KIND, Saved, to_entries};
 use kiln_window::{Level, Request};
 use kiln_work::board::Thing;
 use std::fs;
+use std::time::{Duration, Instant};
 
 const SIZE: [u32; 2] = [150, 90];
 
@@ -154,6 +155,32 @@ fn a_deleted_drawing_that_nobody_opened_comes_back_with_its_pixels() {
     kiln.ctrl(Key::Z);
     kiln.save();
     assert_eq!(pixels(&read(&kiln.art("hero")).canvases[&canvas]), pixels(&hero.canvases[&canvas]));
+}
+
+#[test]
+fn a_deleted_canvas_comes_back_after_kiln_was_closed() {
+    let (hero, card) = (drawing(7), drawing(2));
+    let mut kiln = with_drawings(&[("hero", &hero), ("card", &card)]);
+    let canvas = kiln.go_into("hero");
+    kiln.go_into("card");
+    kiln.window().views[0].board.picked = [Thing::Item(canvas)].into();
+    kiln.ask(Request::Run("big_canvas", "big_canvas", "delete"));
+    kiln.save();
+    assert_eq!(kiln.files(), ["card"]);
+    kiln.again();
+    kiln.go_into("card");
+    kiln.ask(Request::Run("paint", "paint", "restore_canvas"));
+    let since = Instant::now();
+    while !kiln.shows("Restore") {
+        assert!(since.elapsed() < Duration::from_secs(20), "it never asked");
+        kiln.step();
+    }
+    kiln.click_button("Restore");
+    let id = kiln.document("card");
+    kiln.until("the canvas", |kiln| kiln.open.as_ref().is_some_and(|open| open.boards[&id].canvases.len() == 2));
+    kiln.save();
+    let wanted = pixels(&hero.canvases[&hero.main.unwrap()]);
+    assert!(read(&kiln.art("card")).canvases.values().any(|layers| pixels(layers) == wanted));
 }
 
 #[test]

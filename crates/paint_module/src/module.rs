@@ -1,9 +1,12 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
 use crate::actions::{
-    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE, PICKER, SMALLER, SWAP,
-    SYMMETRY,
+    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, DESELECT, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE, PICKER, SMALLER,
+    SWAP, SYMMETRY, TRANSFORM,
 };
 use crate::aids::Aids;
+use crate::boxing::Boxed;
+use crate::cropping::Frame;
+use crate::deleted::{Deleted, Restored};
 use crate::drawing_rulers::Picked;
 use crate::files::Work;
 use crate::hand::{Does, Drag, Hold};
@@ -15,14 +18,18 @@ use crate::own::Own;
 use crate::panels::brushes::BrushList;
 use crate::panels::layers::LayerList;
 use crate::points::Points;
+use crate::resizing::Resizing;
 use crate::results::Kept;
+use crate::select_acts::{Copied, NO_CANVAS};
+use crate::selecting::{Floating, Polygon};
 use crate::stock::Stock;
 use crate::wires::Out;
 use egui::epaint::Vertex;
 use egui::{
-    ColorImage, Context, Key, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Ui, Vec2, ViewportId, pos2, vec2,
+    ColorImage, Context, Key, KeyboardShortcut, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Ui, Vec2, ViewportId,
+    pos2, vec2,
 };
-use kiln_commands::{Action, hear};
+use kiln_commands::{Action, Fixed, hear};
 use kiln_controls::colour::checker;
 use kiln_controls::keyboard;
 use kiln_layers::guides::Guides;
@@ -35,7 +42,7 @@ use kiln_paint::view::View;
 use kiln_paint::{Drawing, Held, Layout, Painting};
 use kiln_panels::tools::Tools;
 use kiln_undo::Document as _;
-use kiln_window::{Answer, Arranged, Loaded, Module, New, Now, Requests, folders_of};
+use kiln_window::{Answer, Arranged, Level, Loaded, Module, New, Now, Requests, folders_of};
 use kiln_work::board::{Settings, Sheet};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -46,6 +53,8 @@ use std::time::Duration;
 pub(crate) const MOST_MM: f32 = 50.0;
 /// The id of the part "New canvas".
 pub(crate) const CANVAS: &str = "canvas";
+/// The id of the part "Deleted canvas", which brings one back.
+pub(crate) const DELETED: &str = "deleted";
 /// What the first canvas of a drawing is called in its file. The user sees the name of the drawing as long as it is alone.
 const FIRST: &str = "Canvas";
 /// The squares behind what is see-through, in points on screen.
@@ -77,6 +86,10 @@ pub(crate) struct Sheets {
     pub far: Option<(i32, i32)>,
     /// How many of its pixels an inch of paper has.
     pub dpi: u32,
+    /// The piece that lies where it was carried to last.
+    pub floating: Option<Floating>,
+    /// What stands on the board of it, for when it is deleted.
+    about: Canvas,
     /// What went out of it the last time.
     pub out: Out,
     /// All of it was read, and not only its text.
@@ -97,6 +110,8 @@ impl Sheets {
             source: None,
             far: None,
             dpi,
+            floating: None,
+            about: Canvas::default(),
             out: Out::default(),
             is_open,
         }
@@ -154,6 +169,15 @@ pub(crate) struct Paint {
     pub points: HashMap<ViewportId, Points>,
     /// What a button that is down does.
     pub drag: Option<Drag>,
+    /// The box that transforms something, the corners of a polygon, and the frame to crop to, as long as they are there.
+    pub boxed: Option<Boxed>,
+    pub polygon: Option<Polygon>,
+    pub frame: Option<Frame>,
+    /// The window for another size of the canvas, while it is open.
+    pub resizing: Option<Resizing>,
+    /// What was copied, and the canvases that were deleted.
+    pub copied: Copied,
+    pub deleted: Deleted,
     /// The brush is sized with a key, and the window in which that key is down.
     pub hold: Option<Hold>,
     pub key_down: Option<ViewportId>,
@@ -184,6 +208,12 @@ impl Paint {
             tools: Tools::default(),
             points: HashMap::new(),
             drag: None,
+            boxed: None,
+            polygon: None,
+            frame: None,
+            resizing: None,
+            copied: Copied::default(),
+            deleted: Deleted::default(),
             hold: None,
             key_down: None,
         }
@@ -194,6 +224,8 @@ impl Paint {
         let Ok(work) = loaded.downcast::<Work>() else { return };
         let Work { mut drawing, saved, kept } = *work;
         self.drag.take_if(|drag| drag.canvas.document == id);
+        self.boxed.take_if(|boxed| boxed.canvas.document == id);
+        self.polygon.take_if(|polygon| polygon.canvas.document == id);
         // What was looked at in them stays.
         let (before, rest) = std::mem::take(&mut self.canvases).into_iter().partition(|(canvas, _)| canvas.document == id);
         let (mut before, rest): (BTreeMap<Place, Sheets>, _) = (before, rest);
@@ -216,13 +248,20 @@ impl Paint {
 
     /// Keeps a new canvas.
     fn keep(&mut self, document: Id, wanted: &Wanted) -> Id {
+        self.keep_layers(document, wanted.layers(), &on_board("", wanted))
+    }
+
+    /// Keeps these layers as a new canvas.
+    pub(crate) fn keep_layers(&mut self, document: Id, layers: Layers, canvas: &Canvas) -> Id {
         let id = Id::random();
-        self.canvases.insert(Place::canvas(document, id), Sheets::new(wanted.layers(), wanted.dpi, true));
+        self.canvases.insert(Place::canvas(document, id), Sheets::new(layers, dpi_of(canvas), true));
         id
     }
 
-    /// Takes another tool.
-    pub(crate) fn take_tool(&mut self, tool: Tool) {
+    /// Takes another tool, which applies the box of a transform.
+    pub(crate) fn take_tool(&mut self, tool: Tool, kiln: &mut Requests) {
+        self.apply_box(kiln);
+        (self.polygon, self.frame) = (None, self.frame.take().filter(|_| tool == Tool::Crop));
         // The size that is dragged is that of the brush before.
         self.drag.take_if(|drag| matches!(drag.does, Does::Size { .. }));
         self.arms_mirror = self.arms_mirror.filter(|_| tool.draws());
@@ -271,6 +310,40 @@ impl Paint {
     }
 }
 
+impl Paint {
+    /// Keeps what stands on the boards of the canvases, as one that is deleted is no longer there.
+    fn look_at_boards(&mut self, kiln: &Requests) {
+        let Some(boards) = kiln.boards() else { return };
+        for (place, sheets) in &mut self.canvases {
+            let canvas = boards.get(&place.document).and_then(|board| board.canvases.get(&place.item.id()));
+            if let Some(canvas) = canvas.filter(|canvas| sheets.about != **canvas) {
+                sheets.about.clone_from(canvas);
+            }
+        }
+    }
+
+    /// Esc lets go of what was begun, and then of what is selected. Enter closes a polygon.
+    fn end_by_key(&mut self, ctx: &Context, canvas: Place, kiln: &mut Requests) {
+        let has_polygon = self.polygon.as_ref().is_some_and(|polygon| polygon.canvas == canvas);
+        if has_polygon && keyboard::pressed(ctx, Key::Enter) {
+            if let Err(why) = self.close_polygon() {
+                kiln.say(Level::Info, why);
+            }
+            return self.give_steps(canvas, kiln);
+        }
+        if !keyboard::pressed(ctx, Key::Escape) {
+            return;
+        }
+        if self.arms_mirror.take().is_some() || self.polygon.take().is_some() || self.drop_stroke(canvas) {
+            return;
+        }
+        let has_selection = self.canvases.get(&canvas).is_some_and(|sheets| sheets.painting.selection().is_some());
+        if has_selection && self.kit.tool().selects() {
+            self.select_action(DESELECT, canvas, kiln);
+        }
+    }
+}
+
 /// The resolution that a canvas has in its file.
 fn dpi_of(canvas: &Canvas) -> u32 {
     canvas.other.get("dpi").and_then(Value::as_f64).map_or(Wanted::default().dpi, |dpi| (dpi.round() as u32).max(1))
@@ -301,16 +374,22 @@ impl Contents for Paint {
         self.views.remove(&canvas);
         // It may be deleted in another view while a stroke is drawn.
         self.drop_stroke(canvas);
+        if self.boxed_on(canvas) {
+            self.cancel_box();
+        }
+        self.polygon.take_if(|polygon| polygon.canvas == canvas);
         self.drag.take_if(|drag| drag.canvas == canvas);
         let sheet = self.canvases.remove(&canvas)?;
         let layers = sheet.painting.layers();
         // All of it goes with the canvas: nothing else has its pixels.
         let bytes = layers.bytes_beside(&Layers::blank(layers.size(), [0; 4]));
+        self.deleted.keep(canvas, sheet.about.clone(), layers.clone());
         Some(Lost { bytes, held: Box::new(sheet) })
     }
     fn give_back(&mut self, canvas: Place, lost: Lost) {
         if let Ok(sheet) = lost.held.downcast::<Sheets>() {
             self.canvases.insert(canvas, *sheet);
+            self.deleted.is_back(canvas);
         }
     }
 }
@@ -331,11 +410,18 @@ impl Module for Paint {
     }
 
     fn wants(&mut self, new: New) -> bool {
+        if matches!(new, New::Part(DELETED, _)) {
+            self.ask_deleted();
+            return true;
+        }
         let is_drawing = !matches!(new, New::Part(..));
         self.asking = Some(NewCanvas::new(is_drawing, "", folders_of(&self.ctx).as_ref()));
         true
     }
-    fn asks(&mut self, ctx: &Context, _: New, _: &mut Requests) -> Answer {
+    fn asks(&mut self, ctx: &Context, new: New, kiln: &mut Requests) -> Answer {
+        if matches!(new, New::Part(DELETED, _)) {
+            return self.asks_deleted(ctx, kiln);
+        }
         let Some(asking) = &mut self.asking else { return Answer::No };
         let answer = match asking.show(ctx, self.kit.fills()) {
             Asked::Nothing => return Answer::Waits,
@@ -356,6 +442,10 @@ impl Module for Paint {
         Some(board)
     }
     fn add(&mut self, document: Id, _: &'static str, form: Loaded) -> Option<(Id, Canvas)> {
+        let form = match form.downcast::<Restored>() {
+            Ok(restored) => return Some(self.put_back(document, *restored)),
+            Err(form) => form,
+        };
         let (name, wanted) = asked(form);
         let id = self.keep(document, &wanted);
         Some((id, on_board(if name.is_empty() { FIRST } else { &name }, &wanted)))
@@ -383,16 +473,16 @@ impl Module for Paint {
         } else {
             self.turned_checker(ui.painter(), canvas, sheet);
         }
-        let Some(layers) = self.canvases.get(&canvas).map(|sheet| sheet.painting.layers()) else { return };
+        let is_sharp = sheet.view.zoom >= SHARP || self.layout(canvas.document).hard_pixels;
+        let Some(layers) = self.shown_layers(canvas).cloned() else { return };
         let wave = layers.moves().then(|| {
             let length = f64::from(wiggle::PICTURE_MS) / 1000.0;
             ui.ctx().request_repaint_after(Duration::from_millis(wiggle::PICTURE_MS.into()));
             ((now / length) as u64 % u64::from(wiggle::PICTURES)) as u8
         });
-        let is_sharp = sheet.view.zoom >= SHARP || self.layout(canvas.document).hard_pixels;
         let (view, last) = self.views.entry(canvas).or_default();
         *last = now;
-        let picture = view.show(ui.ctx(), layers, wave, is_sharp);
+        let picture = view.show(ui.ctx(), &layers, wave, is_sharp);
         let size = Vec2::from(layers.size().map(|side| side as f32));
         let around = if self.aids.repeated && sheet.is_full { -1..=1 } else { 0..=0 };
         for (x, y) in around.clone().flat_map(|x| around.clone().map(move |y| (x, y))) {
@@ -401,6 +491,10 @@ impl Module for Paint {
         }
         self.draw_aids(ui, canvas, sheet);
         self.draw_box(ui, canvas, sheet);
+        self.draw_selection(ui, canvas, sheet);
+        self.draw_frame(ui, canvas, sheet);
+        self.draw_transform(ui, canvas, sheet);
+        self.selection_bar(ui, canvas, sheet, kiln);
         self.cursor(ui.ctx(), canvas, sheet, kiln);
     }
 
@@ -424,12 +518,26 @@ impl Module for Paint {
         let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
         self.kit.settle(hear::is_held(&ctx, &ACTIONS, PICKER), now, ctx.viewport_id());
         self.over_layers.take_if(|window| *window == ctx.viewport_id());
-        if keyboard::pressed(&ctx, Key::Escape) {
-            self.arms_mirror = None;
+        self.look_at_boards(kiln);
+        self.deleted.go_on(&ctx, kiln);
+        self.tidy_frame();
+        // Whoever goes into another canvas is done with the box in this one.
+        if self.boxed.as_ref().is_some_and(|boxed| boxed.window == ctx.viewport_id() && Some(boxed.canvas) != canvas) {
+            self.apply_box(kiln);
         }
+        if canvas.is_some_and(|canvas| self.boxed_on(canvas)) && !keyboard::is_taken(&ctx) && Fixed::Redo.pressed(&ctx) {
+            self.step_box(false);
+        }
+        self.hear_clipboard(&ctx, canvas, kiln);
         self.remember(ui, kiln);
         self.follow_recoloured(canvas);
         self.bars(ui, canvas, kiln);
+        if let Some(canvas) = canvas {
+            self.end_by_key(&ctx, canvas, kiln);
+        }
+        if self.resizing.as_ref().is_some_and(|resizing| resizing.window == ctx.viewport_id()) {
+            self.resize_window(&ctx, kiln);
+        }
         let free = self.docks(ui, canvas, kiln);
         // A slider is over when its button is. Another window does not know of that button.
         if let Some(canvas) = canvas.filter(|_| !ui.input(|i| i.pointer.any_down()))
@@ -443,25 +551,27 @@ impl Module for Paint {
 
     fn run(&mut self, action: &'static Action, canvas: Option<Place>, kiln: &mut Requests) {
         if let Some(tool) = Tool::ALL.into_iter().find(|tool| tool.action().id == action.id) {
-            return self.take_tool(tool);
+            return self.take_tool(tool, kiln);
         }
         if let Some(on) = self.aids.switch(action.id) {
             *on = !*on;
             return;
+        }
+        // What changes the canvas comes after the box. The brush has nothing to do with it.
+        if ![SMALLER, BIGGER, SWAP, TRANSFORM].contains(&action.id) && !action.id.starts_with(OPACITY) {
+            self.apply_box(kiln);
         }
         match action.id {
             OUTLINE => {
                 if self.kit.tool() == Tool::Shape {
                     self.kit.plain.ellipse = !self.kit.plain.ellipse;
                 }
-                self.take_tool(Tool::Shape);
+                self.take_tool(Tool::Shape, kiln);
             }
-            DELETE => {
-                if let Some(picked) = self.picked_ruler(canvas) {
-                    self.delete_ruler(picked);
-                }
+            DELETE if self.picked_ruler(canvas).is_some() => {
+                self.picked_ruler(canvas).into_iter().for_each(|picked| self.delete_ruler(picked));
             }
-            SYMMETRY => canvas.into_iter().for_each(|canvas| self.switch_symmetry(canvas)),
+            SYMMETRY => canvas.into_iter().for_each(|canvas| self.switch_symmetry(canvas, kiln)),
             CLEAR_RULERS => {
                 if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
                     sheets.change_rulers(None, |rulers| rulers.list.clear());
@@ -489,7 +599,9 @@ impl Module for Paint {
                     }
                 } else if let Some(percent) = id.strip_prefix(OPACITY).and_then(|percent| percent.parse().ok()) {
                     self.kit.set_opacity(percent);
-                } else if let Some(canvas) = canvas {
+                } else if let Some(canvas) = canvas
+                    && !self.select_action(id, canvas, kiln)
+                {
                     self.layer_action(id, canvas, kiln);
                 }
             }
@@ -498,15 +610,14 @@ impl Module for Paint {
 
     fn now(&self, action: &str, canvas: Option<Place>) -> Now {
         if OF_LAYERS.contains(&action) {
-            let off = canvas.is_none().then(|| "Click in a canvas first".into());
-            return Now { on: None, off };
+            return Now { on: None, off: canvas.is_none().then(|| NO_CANVAS.into()) };
         }
-        let in_canvas = || canvas.is_none().then(|| "Click in a canvas first".into());
+        let in_canvas = || canvas.is_none().then(|| NO_CANVAS.into());
         match action {
             DELETE => {
-                let off = (self.over_layers.is_some() || self.picked_ruler(canvas).is_none())
-                    .then(|| "Click a handle of a drawing ruler first".into());
-                return Now { on: None, off };
+                let has_selection = canvas.and_then(|canvas| self.canvases.get(&canvas)?.painting.selection()).is_some();
+                let off = self.over_layers.is_some() || self.picked_ruler(canvas).is_none() && !has_selection;
+                return Now { on: None, off: off.then(|| "Select something, or click a handle of a drawing ruler first".into()) };
             }
             CLEAR_GUIDES => {
                 let has = canvas.and_then(|canvas| self.layers(canvas)).is_some_and(|layers| !layers.guides.is_empty());
@@ -527,6 +638,12 @@ impl Module for Paint {
             }
             _ => {}
         }
+        if action == TRANSFORM && canvas.is_some_and(|canvas| self.boxed_on(canvas)) {
+            return Now { on: None, off: Some("Its box is there already".into()) };
+        }
+        if let Some(now) = self.select_now(action, canvas) {
+            return now;
+        }
         if let Some(on) = { self.aids }.switch(action) {
             return Now { on: Some(*on), off: None };
         }
@@ -540,16 +657,37 @@ impl Module for Paint {
         Now { on, off }
     }
 
+    fn keeps_keys(&self, ctx: &Context) -> bool {
+        // What was taken back in the box comes back there, and not in the canvas.
+        let is_here = self.boxed.as_ref().is_some_and(|boxed| boxed.window == ctx.viewport_id());
+        let is_redo = |key: &KeyboardShortcut| ctx.input(|i| i.key_pressed(key.logical_key) && i.modifiers.matches_exact(key.modifiers));
+        is_here && !keyboard::is_taken(ctx) && Fixed::Redo.action().own_keys().any(|key| is_redo(&key))
+    }
+
     fn cancel(&mut self, canvas: Place) -> bool {
+        if self.boxed_on(canvas) {
+            self.step_box(true);
+            return true;
+        }
+        if let Some(polygon) = self.polygon.as_mut().filter(|polygon| polygon.canvas == canvas) {
+            polygon.points.pop();
+            self.polygon.take_if(|polygon| polygon.points.is_empty());
+            return true;
+        }
         self.drop_stroke(canvas)
     }
 
     fn finish(&mut self, kiln: &mut Requests) {
         self.end_all(kiln);
+        self.deleted.go_on(&self.ctx.clone(), kiln);
         self.write_notes(kiln);
     }
 
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {
+        if self.boxed_on(canvas) {
+            self.cancel_box();
+        }
+        self.polygon.take_if(|polygon| polygon.canvas == canvas);
         if let (Some(sheet), Some(held)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Held>()) {
             sheet.painting.turn(held);
         } else if let (Some(rest), Some(held)) = (self.drawings.get_mut(&canvas.document), held.downcast_mut::<Layout>()) {

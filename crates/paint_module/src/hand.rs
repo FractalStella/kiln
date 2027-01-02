@@ -8,6 +8,7 @@ use crate::module::{Paint, Sheets};
 use crate::moving::Moving;
 use crate::place::Keys;
 use crate::points::{Act, Point, Read};
+use crate::selecting::{Carries, Fills, Lays, Selects};
 use egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, Rect, Response, Ui, ViewportId, vec2};
 use kiln_brushes::stroke::Paints;
 use kiln_brushes::{Group, Pen, Setup, Source, Stroke};
@@ -43,15 +44,31 @@ pub(crate) enum Does {
         track: Option<Track>,
     },
     /// A line or a shape. Its ends snap to these lines, and it began with this pixel.
-    Shape { lines: Lines, from: [i32; 2] },
+    Shape {
+        lines: Lines,
+        from: [i32; 2],
+    },
     /// Drags a guide, or a handle of a ruler or of the symmetry.
     Aid(Aid),
     /// Drags the box of a layer.
     Move(Moving),
+    /// Drags the box that transforms what was lifted.
+    Box,
+    /// Drags the frame of the Crop tool.
+    Frame,
+    Select(Selects),
+    Fill(Fills),
+    Gradient(Lays),
+    /// Carries what is selected, a layer or several.
+    Carry(Carries),
     /// Takes the colour under the pointer, as the first or the second.
     Pick(usize),
     /// Sizes the brush from where the drag began, and from the size and opacity that it had.
-    Size { from: Pos2, was: (f32, Option<f32>), moved: bool },
+    Size {
+        from: Pos2,
+        was: (f32, Option<f32>),
+        moved: bool,
+    },
 }
 
 /// The key that sizes the brush is down: the ring stays, and its edge follows the pointer.
@@ -132,6 +149,11 @@ impl Paint {
         if !self.has_hand_on(canvas, window) {
             return;
         }
+        if let Err(why) = self.show_selecting(canvas) {
+            self.drag = None;
+            return kiln.say(Level::Info, why);
+        }
+        self.show_box(ctx, canvas);
         let now = ctx.input(|i| i.time);
         if is_up {
             // It was let go beside the window, or another window came in front.
@@ -168,7 +190,7 @@ impl Paint {
                     self.drag = Some(Drag { canvas, window, button, does });
                 }
             }
-            Act::Move => self.moved((canvas, sheet), ctx, point),
+            Act::Move => self.moved((canvas, sheet), ctx, point, kiln),
             Act::Lift(button) => {
                 if self.has_hand_on(canvas, window) && self.drag.as_ref().is_some_and(|drag| drag.button == button) {
                     self.let_go(canvas, Some(&point.pen), ctx.input(|i| i.time));
@@ -190,6 +212,9 @@ impl Paint {
             PointerButton::Secondary => 1,
             _ => return None,
         };
+        if self.boxed_on(canvas) {
+            return (which == 0 && self.press_box(canvas, sheet, point.pen.at.into(), keys, kiln)).then_some(Does::Box);
+        }
         if which == 1
             && keys.alt
             && let Some(was) = self.kit.size()
@@ -197,14 +222,17 @@ impl Paint {
             return Some(Does::Size { from: point.at, was, moved: false });
         }
         // What lies over the picture is in front of the tools.
+        // With these tools Alt takes away from what is selected.
+        let tool = self.kit.tool();
+        let selects = self.takes_away();
         if which == 0
-            && !keys.alt
+            && (!keys.alt || selects)
             && !self.canvases.get(&canvas)?.painting.is_drawing()
             && let Some(aid) = self.press_aid(canvas, sheet, point.at)
         {
             return Some(aid);
         }
-        if keys.alt || self.kit.tool() == Tool::Picker {
+        if (keys.alt && !selects) || self.kit.tool() == Tool::Picker {
             self.kit.used();
             self.pick(canvas, which, &point.pen);
             return Some(Does::Pick(which));
@@ -216,14 +244,16 @@ impl Paint {
             kiln.say(Level::Info, format!("Copying from {x}, {y}"));
             return None;
         }
-        if self.kit.tool() == Tool::Move {
-            let held = self.canvases.get(&canvas).filter(|_| which == 0)?.hold(point.pen.at.into(), sheet.view.zoom);
-            return held
-                .unwrap_or_else(|why| {
-                    kiln.say(Level::Info, why);
-                    None
-                })
-                .map(Does::Move);
+        if tool == Tool::Move || tool == Tool::Crop {
+            let does = match tool {
+                _ if which != 0 => Ok(None),
+                Tool::Crop => Ok(self.press_frame(canvas, sheet, point).then_some(Does::Frame)),
+                _ => self.press_move(canvas, sheet.view.zoom, point.pen.at.into(), keys),
+            };
+            return told(does, kiln);
+        }
+        if selects {
+            return told(self.press_selecting((canvas, sheet.view.zoom), which, keys, point.pen.at), kiln);
         }
         // What comes by a wire is changed where it comes from, and a click leads there.
         let current = self.canvases.get(&canvas).and_then(|sheets| sheets.painting.layers().get(sheets.layer()?));
@@ -231,13 +261,33 @@ impl Paint {
             kiln.ask(Request::EditedOn(from.place));
             return None;
         }
-        match self.stroke((canvas, sheet.view.zoom), which, keys.shift, &point.pen) {
-            Ok(does) => does,
-            Err(why) => {
-                kiln.say(Level::Info, why);
-                None
+        let place = (canvas, sheet.view.zoom);
+        told(
+            if tool.draws() {
+                self.stroke(place, which, keys.shift, &point.pen)
+            } else {
+                self.press_selecting(place, which, keys, point.pen.at)
+            },
+            kiln,
+        )
+    }
+
+    /// Takes hold of what the Move tool moves: the box of a layer that came by a wire, or else the pixels themselves.
+    fn press_move(&mut self, canvas: Place, zoom: f32, at: [f32; 2], keys: Modifiers) -> Result<Option<Does>, &'static str> {
+        let goes_round = self.aids.goes_round;
+        let takes = self.kit.picks.takes_layer;
+        let Some(sheets) = self.canvases.get_mut(&canvas) else { return Ok(None) };
+        if takes && sheets.painting.selection().is_none() {
+            let is_held = sheets.hold(at, zoom).is_ok_and(|moving| moving.is_some());
+            if let Some(layer) = sheets.painting.layers().painted_at(pixel_of(at.into())).filter(|_| !is_held) {
+                sheets.take_layer(layer);
             }
         }
+        let is_received = |id| sheets.painting.layers().get(id).is_some_and(|layer| matches!(layer.kind, Kind::Received(_)));
+        if sheets.targets().len() == 1 && sheets.painting.selection().is_none() && sheets.layer().is_some_and(is_received) {
+            return sheets.hold(at, zoom).map(|moving| moving.map(Does::Move));
+        }
+        sheets.carry(at, keys.command, goes_round).map(|carries| Some(Does::Carry(carries)))
     }
 
     /// Begins a stroke or a shape with the first or the second colour. With `goes_on` a stroke is a straight line from the end of
@@ -311,7 +361,7 @@ impl Paint {
         Ok(Some(does))
     }
 
-    fn moved(&mut self, (canvas, sheet): (Place, &Sheet), ctx: &Context, point: &Point) {
+    fn moved(&mut self, (canvas, sheet): (Place, &Sheet), ctx: &Context, point: &Point, kiln: &mut Requests) {
         let window = ctx.viewport_id();
         let Some(drag) = self.drag.as_mut().filter(|drag| drag.canvas == canvas && drag.window == window) else { return };
         match &mut drag.does {
@@ -334,6 +384,17 @@ impl Paint {
                     sheets.drag_to(moving, point.pen.at.into(), keys);
                 }
             }
+            Does::Carry(carries) => {
+                let shift = ctx.input(|i| i.modifiers.shift);
+                let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
+                if let Err(why) = sheets.carry_to(carries, point.pen.at.into(), shift) {
+                    self.drag = None;
+                    kiln.say(Level::Info, why);
+                }
+            }
+            Does::Select(_) | Does::Fill(_) | Does::Gradient(_) => self.drag_selecting(canvas, point.pen.at),
+            Does::Box => self.drag_box(canvas, point.pen.at.into(), ctx),
+            Does::Frame => self.drag_frame(canvas, sheet, point, ctx.input(|i| i.modifiers.shift)),
             Does::Pick(which) => {
                 let which = *which;
                 self.pick(canvas, which, &point.pen);
@@ -367,6 +428,16 @@ impl Paint {
                     sheets.painting.change(true, |_| ());
                 }
             }
+            Some(Does::Carry(carries)) => {
+                if let Some(sheets) = self.canvases.get_mut(&canvas) {
+                    sheets.lay_down(carries, now);
+                }
+            }
+            Some(does @ (Does::Select(_) | Does::Fill(_) | Does::Gradient(_))) => {
+                self.end_selecting(canvas, does, pen.map(|pen| pen.at), now);
+            }
+            Some(Does::Box) => self.let_go_of_box(),
+            Some(Does::Frame) => self.let_go_of_frame(),
             // A click: it takes the second colour.
             Some(Does::Size { moved: false, .. }) => {
                 if let Some(pen) = pen {
@@ -392,18 +463,21 @@ impl Paint {
             self.let_go(canvas, None, self.ctx.input(|i| i.time));
             self.give_steps(canvas, kiln);
         }
+        self.polygon = None;
+        self.apply_box(kiln);
     }
 
     /// Takes back the stroke that is being drawn on a canvas, or where a layer is dragged. False when neither is.
     pub(crate) fn drop_stroke(&mut self, canvas: Place) -> bool {
-        let is_work = |drag: &mut Drag| {
-            drag.canvas == canvas && matches!(drag.does, Does::Stroke { .. } | Does::Shape { .. } | Does::Move(_) | Does::Aid(_))
-        };
+        let is_work =
+            |drag: &mut Drag| drag.canvas == canvas && !matches!(drag.does, Does::Pick(_) | Does::Size { .. } | Does::Box | Does::Frame);
         let Some(drag) = self.drag.take_if(is_work) else { return false };
         if let Some(sheets) = self.canvases.get_mut(&canvas) {
             match drag.does {
                 Does::Move(moving) => sheets.put_back(&moving),
                 Does::Aid(aid) => Self::put_aid_back(sheets, aid),
+                Does::Carry(carries) => sheets.carry_back(&carries),
+                Does::Select(selects) => sheets.painting.select(selects.was),
                 _ => sheets.painting.cancel(),
             }
         }
@@ -454,6 +528,14 @@ impl Paint {
     pub(crate) fn held(&self, window: ViewportId) -> Option<&Hold> {
         self.hold.as_ref().filter(|hold| hold.window == window)
     }
+}
+
+/// Says why something could not be done.
+fn told(does: Result<Option<Does>, &'static str>, kiln: &mut Requests) -> Option<Does> {
+    does.unwrap_or_else(|why| {
+        kiln.say(Level::Info, why);
+        None
+    })
 }
 
 /// Whether the pointer is on the canvas, and on nothing above it. A quick click is over before its first frame.

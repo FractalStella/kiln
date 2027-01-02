@@ -6,6 +6,7 @@ use kiln_brushes::shapes::{Shape, even_pixels};
 use kiln_brushes::{Carry, Copy, Damp, Pen, Stroke};
 use kiln_layers::Pixels;
 use kiln_layers::symmetry::Turn;
+use kiln_selections::Keeper;
 
 use crate::painting::On;
 
@@ -57,6 +58,8 @@ pub(crate) enum Does {
         plain: Plain,
         from: End,
     },
+    /// Anything else, see [`crate::Job`].
+    Job,
 }
 
 fn strokes(copies: &mut [(Copy, Stroke)]) -> Vec<&mut Stroke> {
@@ -74,6 +77,8 @@ pub(crate) struct Drawn {
     /// The colours it paints with, for a canvas with few colours. None for a brush that works on what is there.
     pub inks: Vec<[u8; 3]>,
     pub before: Pixels,
+    /// Keeps it in the selection.
+    pub keeper: Option<Keeper>,
     /// The last point of the pen.
     pub last: Pen,
     pub does: Does,
@@ -89,8 +94,26 @@ impl Drawn {
                 let to = pixel_of(pen.at);
                 plain.ink().lay(pixels, &trail(tip.pressed(pen.pressure), *last, to));
                 *last = to;
+                self.look(pixels);
             }
-            Does::Shape { .. } => {}
+            Does::Shape { .. } | Does::Job => {}
+        }
+    }
+
+    /// Takes back what was drawn past the selection.
+    fn look(&mut self, pixels: &mut Pixels) {
+        if let Some(keeper) = &mut self.keeper {
+            keeper.look(pixels);
+        }
+    }
+
+    /// Draws it again from the pixels of before.
+    pub fn anew(&mut self, pixels: &mut Pixels, draw: impl FnOnce(&mut Pixels)) {
+        pixels.clone_from(&self.before);
+        draw(pixels);
+        // One of its own for each time, as this has nothing to do with what was there the last time.
+        if let Some(mut keeper) = self.keeper.clone() {
+            keeper.look(pixels);
         }
     }
 
@@ -100,15 +123,17 @@ impl Drawn {
         // The pen presses less and less when it lifts, which does not make the shape thinner.
         what.tip.size = what.tip.size.max(full.pressed(pressure).size);
         let pixel = if is_even { even_pixels(what.outline, from.pixel, to.pixel) } else { to.pixel };
-        pixels.clone_from(&self.before);
-        // Each of these has its own copies of pixels only.
-        if *smooth && !plain.goes_round && plain.turns.len() <= 1 {
-            let at = if is_even { (pixel[0] as f32 + 0.5, pixel[1] as f32 + 0.5) } else { to.at };
-            what.draw(pixels, from.at, at, plain.colour, plain.lock_opacity, plain.space);
-        } else {
-            let ink = plain.ink();
-            ink.lay(pixels, &shape(what, from.pixel, pixel, ink.within(pixels)));
-        }
+        let (what, smooth, plain, from) = (*what, *smooth, plain.clone(), *from);
+        self.anew(pixels, |pixels| {
+            // Each of these has its own copies of pixels only.
+            if smooth && !plain.goes_round && plain.turns.len() <= 1 {
+                let at = if is_even { (pixel[0] as f32 + 0.5, pixel[1] as f32 + 0.5) } else { to.at };
+                what.draw(pixels, from.at, at, plain.colour, plain.lock_opacity, plain.space);
+            } else {
+                let ink = plain.ink();
+                ink.lay(pixels, &shape(&what, from.pixel, pixel, ink.within(pixels)));
+            }
+        });
     }
 
     pub fn rest(&mut self, pixels: &mut Pixels, pen: &Pen) -> bool {
@@ -120,6 +145,7 @@ impl Drawn {
     pub fn show(&mut self, pixels: &mut Pixels) {
         if let Does::Brush { copies, .. } = &mut self.does {
             Stroke::show_together(&mut strokes(copies), pixels);
+            self.look(pixels);
         }
     }
 
@@ -131,6 +157,7 @@ impl Drawn {
         }
         if let Does::Brush { copies, .. } = &mut self.does {
             Stroke::finish_together(&mut strokes(copies), pixels, damp, now);
+            self.look(pixels);
         }
     }
 

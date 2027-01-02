@@ -3,6 +3,7 @@
 //!
 //! - [`PAINT`] is what Kiln's window knows of it.
 //! - [`size`] are the sizes of a canvas, in pixels and on paper, and [`new_canvas`] is the window that asks for one.
+//! - [`cropping`] is the frame of the Crop tool, and [`resizing`] the window for another size.
 //! - [`place`] is the box of the Move tool: its handles and what they do.
 //! - [`aids`] are the guides, the grids and the lines of a page, and how the ends of a shape snap to them.
 //! - [`pen_curve`] is what counts of the pressure of the pen.
@@ -11,9 +12,13 @@
 mod actions;
 pub mod aids;
 mod bars;
+mod boxing;
 mod correction_form;
+pub mod cropping;
 mod cursor;
+mod deleted;
 mod drawing_rulers;
+mod edit_menu;
 mod files;
 mod filter_brush;
 mod hand;
@@ -28,9 +33,15 @@ mod own;
 mod palette_form;
 mod panels;
 pub mod pen_curve;
+mod picks;
 pub mod place;
 pub mod points;
+pub mod resizing;
 mod results;
+mod select_acts;
+mod select_bar;
+mod select_values;
+mod selecting;
 pub mod size;
 mod stock;
 mod told_faces;
@@ -52,7 +63,10 @@ pub static PAINT: Kind = Kind {
     files: Some(FILES),
     is_plain: false,
     has_example: false,
-    parts: &[Part { id: module::CANVAS, name: "New canvas", tip: "One more canvas in the drawing that you are in" }],
+    parts: &[
+        Part { id: module::CANVAS, name: "New canvas", tip: "One more canvas in the drawing that you are in" },
+        Part { id: module::DELETED, name: "Deleted canvas", tip: "Brings back a canvas that was deleted in the last two weeks" },
+    ],
     actions: &[&actions::ACTIONS],
     make: |ctx| Box::new(module::Paint::new(ctx)),
 };

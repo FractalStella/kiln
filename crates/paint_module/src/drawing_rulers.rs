@@ -12,6 +12,7 @@ use kiln_look::colours::{ACCENT, BACKGROUND, GROUP_6, INFO, SHADOW, faded};
 use kiln_look::sizes::BORDER;
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
+use kiln_window::Requests;
 use kiln_work::board::Sheet;
 use std::f32::consts::TAU;
 
@@ -252,7 +253,7 @@ impl Paint {
     }
 
     /// The symmetry goes off, or the next drag draws its line.
-    pub(crate) fn switch_symmetry(&mut self, canvas: Place) {
+    pub(crate) fn switch_symmetry(&mut self, canvas: Place, kiln: &mut Requests) {
         let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
         let mut now = sheets.symmetry();
         if now.is_on() {
@@ -262,7 +263,7 @@ impl Paint {
         } else {
             self.arms_mirror = (self.arms_mirror != Some(canvas)).then_some(canvas);
             if !self.kit.tool().draws() {
-                self.take_tool(Tool::Brush);
+                self.take_tool(Tool::Brush, kiln);
                 self.arms_mirror = Some(canvas);
             }
         }

@@ -1,5 +1,6 @@
 //! What the user paints with: the tool in use, the brush of each, the two colours, and how the picker looks.
-use crate::actions::{ACTIONS, BRUSH, ERASER, LINE, MOVE, PENCIL, PICKER, SHAPE};
+use crate::actions::{ACTIONS, BRUSH, COLOUR_RANGE, CROP, ERASER, FILL, GRADIENT, LASSO, LINE, MOVE, PENCIL, PICKER, SELECT, SHAPE, WAND};
+use crate::picks::Picks;
 use egui::{Vec2, ViewportId};
 use kiln_brushes::hard::Tip;
 use kiln_brushes::settings::key;
@@ -18,6 +19,8 @@ const COLOURS: [[u8; 3]; 2] = [[0xe8, 0xde, 0xc4], [0x25, 0x1f, 0x19]];
 /// How large a brush can be, in pixels of the canvas, and how opaque, in percent.
 pub(crate) const SIZES: RangeInclusive<f32> = 1.0..=500.0;
 pub(crate) const OPACITIES: RangeInclusive<f32> = 1.0..=100.0;
+/// How much of a shaky hand a brush can take out, in percent: with all of it, it would not move.
+pub(crate) const STEADY: RangeInclusive<f32> = 0.0..=95.0;
 /// A step of the keys for the size is this part of it, and at least a pixel.
 const STEP: f32 = 1.0 / 8.0;
 /// Dragging the size: pixels for each point to the side, and percent of opacity for each point up.
@@ -36,12 +39,34 @@ pub(crate) enum Tool {
     Pencil,
     Line,
     Shape,
+    Fill,
+    Gradient,
+    Select,
+    Lasso,
+    Wand,
+    ColourRange,
     Move,
+    Crop,
     Picker,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 7] = [Tool::Brush, Tool::Eraser, Tool::Pencil, Tool::Line, Tool::Shape, Tool::Move, Tool::Picker];
+    pub const ALL: [Tool; 14] = [
+        Tool::Brush,
+        Tool::Eraser,
+        Tool::Pencil,
+        Tool::Line,
+        Tool::Shape,
+        Tool::Fill,
+        Tool::Gradient,
+        Tool::Select,
+        Tool::Lasso,
+        Tool::Wand,
+        Tool::ColourRange,
+        Tool::Move,
+        Tool::Crop,
+        Tool::Picker,
+    ];
 
     /// The action that takes it, which has its name, its icon and its keys.
     pub fn action(self) -> &'static Action {
@@ -51,7 +76,14 @@ impl Tool {
             Tool::Pencil => PENCIL,
             Tool::Line => LINE,
             Tool::Shape => SHAPE,
+            Tool::Fill => FILL,
+            Tool::Gradient => GRADIENT,
+            Tool::Select => SELECT,
+            Tool::Lasso => LASSO,
+            Tool::Wand => WAND,
+            Tool::ColourRange => COLOUR_RANGE,
             Tool::Move => MOVE,
+            Tool::Crop => CROP,
             Tool::Picker => PICKER,
         })
     }
@@ -62,9 +94,13 @@ impl Tool {
     pub fn draws_shape(self) -> bool {
         matches!(self, Tool::Line | Tool::Shape)
     }
-    /// What it does is drawn on a layer: it takes the symmetry, and goes round the edges.
+    /// What it does is drawn on a layer as strokes: it takes the symmetry, and goes round the edges.
     pub fn draws(self) -> bool {
-        !matches!(self, Tool::Move | Tool::Picker)
+        matches!(self, Tool::Brush | Tool::Eraser | Tool::Pencil | Tool::Line | Tool::Shape)
+    }
+    /// It says what is selected. Alt and Shift say how that joins what is there.
+    pub fn selects(self) -> bool {
+        matches!(self, Tool::Select | Tool::Lasso | Tool::Wand | Tool::ColourRange)
     }
 }
 
@@ -138,6 +174,7 @@ pub(crate) struct Kit {
     /// A copying brush keeps its distance to what it copies from one stroke to the next.
     pub copies_along: bool,
     pub plain: Plain,
+    pub picks: Picks,
     before: Option<Before>,
     /// When another tool was taken last.
     pub taken: Option<f64>,
@@ -161,6 +198,7 @@ impl Default for Kit {
             copies_all: false,
             copies_along: true,
             plain: Plain::default(),
+            picks: Picks::default(),
             before: None,
             taken: None,
         }
@@ -249,6 +287,9 @@ impl Kit {
     /// The brush of the Brush tool, whatever tool is in use.
     pub fn own_brush(&self) -> &Brush {
         &self.brush
+    }
+    pub fn own_brush_mut(&mut self) -> &mut Brush {
+        &mut self.brush
     }
     pub fn eraser(&self) -> &Brush {
         &self.eraser

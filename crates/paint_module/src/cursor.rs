@@ -1,9 +1,11 @@
 //! Paint's own pointer over a canvas. The system has none that looks like a brush or a picker, so it is hidden, and this shows:
 //! the edge of the brush, a small cross on the pixel, and the tool beside it.
+use crate::cropping::Grip as Grab;
 use crate::hand::Does;
 use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
 use crate::place::{Grip, handle, stands};
+use crate::selecting::join_of;
 use egui::{Align2, Context, CursorIcon, FontId, Id, LayerId, Order, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use kiln_brushes::hard::Tip;
 use kiln_brushes::settings::key;
@@ -13,6 +15,7 @@ use kiln_look::Icon;
 use kiln_look::colours::{BACKGROUND, DOCK, TEXT};
 use kiln_look::sizes::{BORDER, ROUND, gap, text};
 use kiln_nodes::board::Place;
+use kiln_selections::Join;
 use kiln_window::Requests;
 use kiln_work::Pointer;
 use kiln_work::board::Sheet;
@@ -25,8 +28,9 @@ const THIN: f32 = 1.2;
 const SMALL: f32 = 4.0;
 /// The arms of the cross: from so far from the pointer to so far.
 const CROSS: [f32; 2] = [2.0, 7.0];
-/// Where the tool stands from the pointer, and its name after another one was taken.
+/// Where the tool stands from the pointer, beside it what a selection does with the one before, and its name after another one was taken.
 const TOOL: Vec2 = vec2(13.0, 13.0);
+const BADGE: Vec2 = vec2(30.0, 13.0);
 const NAME: Vec2 = vec2(18.0, -16.0);
 /// The same beside the tool of the picker, whose colours may stand above or below.
 const NAME_OF_PICKER: Vec2 = vec2(24.0, 2.0);
@@ -41,6 +45,19 @@ const LOUPE_RING: f32 = 34.0;
 const LOUPE_SIDE: f32 = 16.0;
 /// A tip that says nothing of its shape is round, with so many points.
 const POINTS: usize = 48;
+
+/// What the pointer looks like over the box of a transform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Mark {
+    /// It is on nothing.
+    Nothing,
+    Move,
+    Turn,
+    /// An arrow that goes this way.
+    Pull(Vec2),
+    /// The brush that pushes the pixels about.
+    Ring,
+}
 
 impl Paint {
     /// Draws the pointer over this canvas, when it is there.
@@ -65,6 +82,22 @@ impl Paint {
         if is_on_aid {
             return icon(&p, at, Icon::Move);
         }
+        if let Some(mark) = self.mark(canvas, sheet, at, drag.is_some()) {
+            return match mark {
+                Mark::Move => icon(&p, at, Icon::Move),
+                Mark::Turn => icon(&p, at, Icon::Rotate),
+                Mark::Pull(way) => arrow(&p, at, way),
+                Mark::Ring => {
+                    let tip = Tip { size: self.kit.picks.liquify_size.round() as i32, round: true };
+                    tip_edge(&p, &sheet.view, at, tip);
+                    cross(&p, at);
+                }
+                Mark::Nothing => {
+                    cross(&p, at);
+                    self.name(ctx, &p, at + NAME);
+                }
+            };
+        }
         if self.kit.tool() == Tool::Move && !ctx.input(|i| i.modifiers.alt && !works) {
             self.grip_mark(&p, canvas, sheet, at);
             return self.name(ctx, &p, at + NAME);
@@ -75,10 +108,13 @@ impl Paint {
             size_ring(&p, *from, radius, &words);
             return arrow(&p, at, Vec2::X);
         }
+        let badge = self.join_mark(ctx, drag.is_some());
         let is_stroke = matches!(drag, Some(Does::Stroke { .. } | Does::Shape { .. }));
         let picks = match drag {
             Some(Does::Pick(_)) => true,
             Some(_) => false,
+            // With these tools Alt takes away from what is selected.
+            None if self.takes_away() => false,
             None => self.kit.tool() == Tool::Picker || ctx.input(|i| i.modifiers.alt),
         };
         if picks {
@@ -96,8 +132,9 @@ impl Paint {
         if let Some(tip) = self.kit.tip().filter(|_| !picks) {
             tip_edge(&p, &sheet.view, at, tip);
         }
-        for way in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
-            line(&p, at + way * CROSS[0], at + way * CROSS[1]);
+        cross(&p, at);
+        if let Some(badge) = badge {
+            icon(&p, at + BADGE, badge);
         }
         let tool = if picks { Tool::Picker } else { self.kit.tool() };
         // Beside a stroke it would lie on what is being drawn.
@@ -105,6 +142,43 @@ impl Paint {
             icon(&p, at + TOOL, tool.icon());
         }
         self.name(ctx, &p, at + if picks { NAME_OF_PICKER } else { NAME });
+    }
+
+    /// What the box of a transform or the frame of a crop would do here. None when neither is there.
+    fn mark(&self, canvas: Place, sheet: &Sheet, at: Pos2, is_held: bool) -> Option<Mark> {
+        if let Some(boxed) = self.boxed.as_ref().filter(|boxed| boxed.canvas == canvas) {
+            return Some(boxed.mark(&sheet.view, at));
+        }
+        let frame = self.frame_on(canvas)?;
+        let to = sheet.view.to_picture(at);
+        Some(match frame.held().filter(|_| is_held) {
+            Some(Grab::Pull(way, _)) => Mark::Pull(frame.way(&sheet.view, way)),
+            Some(Grab::Move(..)) => Mark::Move,
+            Some(Grab::New(_)) => Mark::Nothing,
+            None => match frame.handle_at(&sheet.view, at) {
+                Some(way) => Mark::Pull(frame.way(&sheet.view, way)),
+                None if frame.area.contains([to.x.floor() as i32, to.y.floor() as i32]) => Mark::Move,
+                None => Mark::Nothing,
+            },
+        })
+    }
+
+    /// Whether Alt is for the selection, and not for a colour.
+    pub(crate) fn takes_away(&self) -> bool {
+        self.kit.tool().selects() && !(self.kit.tool() == Tool::Lasso && self.kit.picks.fills)
+    }
+
+    /// What a new selection does with the one that is there, when it does not take its place.
+    fn join_mark(&self, ctx: &Context, is_held: bool) -> Option<Icon> {
+        if !self.takes_away() || is_held {
+            return None;
+        }
+        match join_of(self.kit.picks.join, ctx.input(|i| i.modifiers)) {
+            Join::Replace => None,
+            Join::Add => Some(Icon::Plus),
+            Join::Take => Some(Icon::Minus),
+            Join::Both => Some(Icon::Mask),
+        }
     }
 
     /// What the Move tool would do here: arrows the way a handle pulls, or those of moving and turning.
@@ -118,9 +192,7 @@ impl Paint {
             (Some(Grip::Turn), _) => icon(p, at, Icon::Rotate),
             (Some(Grip::Move), _) => icon(p, at, Icon::Move),
             _ => {
-                for way in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
-                    line(p, at + way * CROSS[0], at + way * CROSS[1]);
-                }
+                cross(p, at);
                 icon(p, at + TOOL, Icon::Move);
             }
         }
@@ -219,6 +291,13 @@ fn label(p: &Painter, at: Pos2, align: Align2, words: &str, strength: f32) {
     let corner = corner.min(room.max - words.size() - 2.0 * margin).max(room.min);
     p.rect_filled(Rect::from_min_size(corner, words.size() + 2.0 * margin), ROUND, DOCK.gamma_multiply(strength));
     p.galley(corner + margin, words, TEXT);
+}
+
+/// The small cross on the pixel.
+fn cross(p: &Painter, at: Pos2) {
+    for way in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
+        line(p, at + way * CROSS[0], at + way * CROSS[1]);
+    }
 }
 
 fn line(p: &Painter, from: Pos2, to: Pos2) {

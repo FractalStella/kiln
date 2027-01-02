@@ -3,19 +3,17 @@
 use std::sync::{Mutex, PoisonError};
 
 use arboard::{Clipboard, Error, ImageData};
-use image::RgbaImage;
 
-/// Puts a picture on the clipboard.
-pub fn copy_image(picture: RgbaImage) -> Result<(), Error> {
-    let (width, height) = (picture.width() as usize, picture.height() as usize);
-    with_clipboard(|clipboard| clipboard.set_image(ImageData { width, height, bytes: picture.into_raw().into() }))
+/// Puts a picture on the clipboard: its size, and its pixels as red, green, blue and opacity.
+pub fn copy_image([width, height]: [u32; 2], rgba: Vec<u8>) -> Result<(), Error> {
+    with_clipboard(|clipboard| clipboard.set_image(ImageData { width: width as usize, height: height as usize, bytes: rgba.into() }))
 }
 
-/// Reads the picture on the clipboard. None when it holds something else, or nothing.
-pub fn paste_image() -> Option<RgbaImage> {
+/// Reads the picture on the clipboard, in the same form. None when it holds something else, or nothing.
+pub fn paste_image() -> Option<([u32; 2], Vec<u8>)> {
     let found = with_clipboard(Clipboard::get_image).ok()?;
-    let picture = RgbaImage::from_raw(found.width as u32, found.height as u32, found.bytes.into_owned())?;
-    (picture.width() > 0 && picture.height() > 0).then_some(picture)
+    let is_whole = found.bytes.len() == found.width * found.height * 4 && !found.bytes.is_empty();
+    is_whole.then(|| ([found.width as u32, found.height as u32], found.bytes.into_owned()))
 }
 
 /// Does something with the clipboard, opening it the first time. It stays open for as long as Kiln runs: on Linux a

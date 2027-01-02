@@ -112,3 +112,14 @@ fn a_version_that_is_not_on_the_disk_can_be_kept() {
     assert!(copies.iter().all(|copy| copy.starts_with(project.folder.join(".kiln/backups/project")) && copy.ends_with("art/a.txt")));
     assert_eq!(copies.map(|copy| fs::read(copy).unwrap()), [b"one", b"two"]);
 }
+
+#[test]
+fn safety_copies_are_listed_with_the_newest_first() {
+    let (_at, project) = project();
+    assert!(project.copies("paint").unwrap().is_empty());
+    let [old, new, middle] = [30, 1, 7].map(|hours| old_copy(&project, "paint", hours, 1));
+    fs::create_dir(project.backups("paint").unwrap().join("something else")).unwrap();
+    let copies = project.copies("paint").unwrap();
+    assert_eq!(copies.iter().map(|(_, folder)| folder).collect::<Vec<_>>(), [&new, &middle, &old]);
+    assert!(copies.is_sorted_by(|a, b| a.0 >= b.0));
+}

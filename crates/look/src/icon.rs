@@ -217,6 +217,8 @@ icons! {
     // Drawing and painting: `icon/draw.rs`.
     /// For: select, find the open file.
     Select,
+    /// A rectangle in dashes.
+    SelectBox,
     Move,
     Rotate,
     /// For: rotate left, rotate view left.
@@ -231,6 +233,10 @@ icons! {
     Eraser,
     /// For: fill.
     Bucket,
+    /// A strip that goes over from clear to full.
+    Gradient,
+    Lasso,
+    Wand,
     Eyedropper,
     Pen,
     PenNib,

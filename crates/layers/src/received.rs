@@ -160,6 +160,12 @@ impl Received {
         self.lay(colours);
     }
 
+    /// The same on a canvas of another size.
+    pub(crate) fn reframe(&mut self, lies: Lies, canvas: [u32; 2], colours: Option<&FewColours>) {
+        self.pixels = Pixels::new(canvas);
+        self.place(lies, colours);
+    }
+
     /// Makes what shows on the canvas again. With few colours, in those.
     pub(crate) fn lay(&mut self, colours: Option<&FewColours>) {
         let canvas = self.pixels.size();

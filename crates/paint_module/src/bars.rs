@@ -1,10 +1,12 @@
 //! What stands beside the panels while the user is in Paint: the bar of the tool in use, and the column of tools.
-use crate::actions::{ACTIONS, BIGGER, GO_ROUND, RESIZE, SMALLER, SYMMETRY};
-use crate::kit::{Kit, OPACITIES, SIZES, Tool};
+use crate::actions::{ACTIONS, BIGGER, GO_ROUND, RESIZE, SMALLER, SYMMETRY, TRANSFORM};
+use crate::kit::{Kit, OPACITIES, SIZES, STEADY, Tool};
 use crate::module::{Paint, Sheets};
 use crate::moving::box_values;
+use crate::select_acts::NO_CANVAS;
+use crate::select_values;
 use crate::tool_order::{self, Order};
-use crate::view_menu;
+use crate::{edit_menu, panels, view_menu};
 use egui::{Context, Stroke, Ui};
 use kiln_brushes::settings::{Key, key};
 use kiln_controls::choice::{self, Choice};
@@ -18,12 +20,10 @@ use kiln_look::sizes::{SELECTED_EDGE, gap};
 use kiln_nodes::board::Place;
 use kiln_panels::bar;
 use kiln_panels::tools::Tool as ColumnTool;
-use kiln_window::Requests;
+use kiln_window::{Module, Requests};
 use kiln_work::hand::rests;
 use std::ops::RangeInclusive;
 
-/// How much of a shaky hand a brush can take out, in percent: with all of it, it would not move.
-const STEADY: RangeInclusive<f32> = 0.0..=95.0;
 /// How many pixels across the picker can take the mean of.
 const ACROSS: [(i32, &str, &str); 3] =
     [(1, "1 × 1", "One pixel"), (3, "3 × 3", "The mean of 3 × 3 pixels"), (5, "5 × 5", "The mean of 5 × 5 pixels")];
@@ -34,7 +34,12 @@ impl Paint {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (ctx, tool) = (ui.ctx().clone(), self.kit.tool());
         let (facts, mut asked) = (self.view_facts(canvas), view_menu::Asked::default());
-        let panels = self.arranged.here(ui, kiln);
+        let (edits, mut edit) = (self.edit_facts(canvas), None);
+        let is_boxed = canvas.is_some_and(|canvas| self.boxed_on(canvas));
+        let has_frame = canvas.is_some_and(|canvas| self.frame_on(canvas).is_some());
+        // The values need all of Paint, so the panels are out of it meanwhile.
+        let mut arranged = std::mem::replace(&mut self.arranged, panels::arranged());
+        let shown = arranged.here(ui, kiln);
         // The menu is over the canvas, so the pen is not read there.
         let hand = self.points.entry(ctx.viewport_id()).or_default();
         hand.hear(&ctx);
@@ -42,16 +47,30 @@ impl Paint {
         let (pen, pressure, mut new_pen) = (self.own.pen, hand.raw_pressure(), None);
         let menu = |ui: &mut Ui| {
             let button = Button::icon(Icon::Docks, "Panels").tip("Shows and hides panels, and keeps ways to work");
-            button.menu_that_stays(ui, |ui| panels.menu(ui));
+            button.menu_that_stays(ui, |ui| shown.menu(ui));
             let button = Button::icon(Icon::Rulers, "Guides and grids").tip("Rulers, guides, grids, snapping and drawing rulers");
             button.menu_that_stays(ui, |ui| view_menu::show(ui, &facts, &mut asked));
+            let button = Button::icon(Icon::Edit, "Edit").tip("Copy and paste, the selection, and the size of the canvas");
+            edit = button.menu(ui, |ui| edit_menu::show(ui, &edits)).inner.flatten();
             new_pen = Paint::pen_button(ui, pen, pressure);
         };
-        let bar = bar::Tool::new(tool.icon(), tool.action().name);
-        // Nothing waits for Apply in these tools.
-        _ = bar
+        let transform = ACTIONS.get(TRANSFORM);
+        let (icon, name) = if is_boxed { (Icon::Scale, transform.name) } else { (tool.icon(), tool.action().name) };
+        let mut transforms = false;
+        let asks = bar::Tool::new(icon, name)
+            .pending(is_boxed || has_frame)
             .values(|ui| match tool {
-                Tool::Move => box_values(ui, canvas.and_then(|canvas| self.canvases.get_mut(&canvas))),
+                _ if is_boxed => self.box_bar(ui),
+                Tool::Crop => self.frame_bar(ui),
+                Tool::Move => {
+                    let tip = "Takes the layer that has paint where you press";
+                    Button::icon(Icon::Layers, "Pick the layer").tip(tip).switches(&mut self.kit.picks.takes_layer).show(ui);
+                    let button = Button::icon(Icon::Scale, transform.name).keys(ACTIONS.keys(&ctx, TRANSFORM)).tip(transform.tip);
+                    transforms = button.on_if(canvas.is_some()).why_off(NO_CANVAS).show(ui).clicked();
+                    ui.separator();
+                    box_values(ui, canvas.and_then(|canvas| self.canvases.get_mut(&canvas)));
+                }
+                _ if !tool.draws() && tool != Tool::Picker => select_values::show(ui, &mut self.kit),
                 _ => {
                     values(ui, &mut self.kit);
                     if tool.draws() {
@@ -65,8 +84,15 @@ impl Paint {
             })
             .view(menu)
             .show(ui, "paint_tool");
+        self.arranged = arranged;
+        if let Some(asks) = asks {
+            if is_boxed { self.end_box(asks, kiln) } else { self.end_frame(asks, kiln) }
+        }
         if let Some(canvas) = canvas.filter(|_| switches) {
-            self.switch_symmetry(canvas);
+            self.switch_symmetry(canvas, kiln);
+        }
+        if let Some(action) = edit.or(transforms.then_some(TRANSFORM)) {
+            self.run(ACTIONS.get(action), canvas, kiln);
         }
         self.view_asked(asked, &ctx, canvas, kiln);
         if let Some(pen) = new_pen {
@@ -127,7 +153,7 @@ impl Paint {
             self.set_tools(new, kiln);
         }
         if let Some(tool) = picked {
-            self.take_tool(tool);
+            self.take_tool(tool, kiln);
         }
     }
 }

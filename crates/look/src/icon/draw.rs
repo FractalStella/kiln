@@ -288,6 +288,34 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
             pen.segment((5.0, 2.5), (5.0, 7.0), thin);
             pen.segment((5.0, 7.0), (-5.0, 2.5), thin);
         }
+        Icon::Gradient => {
+            let strip = Rect::from_min_max(pos2(-7.5, -5.5), pos2(7.5, 5.5));
+            let mut mesh = Mesh::default();
+            for (x, ink) in [(strip.left(), faded(col, 0)), (strip.right(), col)] {
+                mesh.colored_vertex(pos2(x, strip.top()), ink);
+                mesh.colored_vertex(pos2(x, strip.bottom()), ink);
+            }
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(1, 2, 3);
+            pen.add(mesh);
+            pen.rect_stroke(strip, 0.0, thin, StrokeKind::Inside);
+        }
+        Icon::SelectBox => {
+            let (x, y) = (6.5, 5.5);
+            let corners = [pos2(-x, -y), pos2(x, -y), pos2(x, y), pos2(-x, y), pos2(-x, -y)];
+            pen.extend(Shape::dashed_line(&corners, st, 3.0, 3.0));
+        }
+        Icon::Lasso => {
+            let rope = (0..24).map(|n| Vec2::angled(n as f32 / 24.0 * TAU)).map(|at| pos2(at.x * 6.5, at.y * 4.5 - 1.5));
+            pen.add(Shape::closed_line(rope.collect(), st));
+            pen.line(&[(-2.5, 2.7), (-4.5, 5.0), (-1.5, 7.0)], st);
+        }
+        Icon::Wand => {
+            pen.segment((-6.5, 6.5), (1.0, -1.0), Stroke::new(2.4, col));
+            pen.segment((0.0, -3.5), (7.0, -3.5), st);
+            pen.segment((3.5, -7.0), (3.5, 0.0), st);
+            pen.circle_filled(pos2(-1.0, -5.5), 1.0, col);
+        }
         Icon::Polygon => {
             let q = [pos2(-7.0, 5.0), pos2(-5.0, -6.0), pos2(3.0, -4.0), pos2(7.0, 2.0), pos2(1.0, 6.5)];
             pen.add(Shape::closed_line(q.to_vec(), st));

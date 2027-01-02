@@ -6,6 +6,7 @@ use kiln_look::Icon;
 
 const NONE: Modifiers = Modifiers::NONE;
 const SHIFT: Modifiers = Modifiers::SHIFT;
+const ALT: Modifiers = Modifiers::ALT;
 const CTRL: Modifiers = Modifiers::COMMAND;
 const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
 const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
@@ -21,11 +22,46 @@ pub(crate) const SHAPE: &str = "tool_shape";
 pub(crate) const OUTLINE: &str = "shape_outline";
 pub(crate) const PICKER: &str = "tool_picker";
 pub(crate) const MOVE: &str = "tool_move";
+pub(crate) const FILL: &str = "tool_fill";
+pub(crate) const GRADIENT: &str = "tool_gradient";
+pub(crate) const SELECT: &str = "tool_select";
+pub(crate) const LASSO: &str = "tool_lasso";
+pub(crate) const WAND: &str = "tool_wand";
+pub(crate) const COLOUR_RANGE: &str = "tool_colour_range";
+pub(crate) const CROP: &str = "tool_crop";
 pub(crate) const SMALLER: &str = "brush_smaller";
 pub(crate) const BIGGER: &str = "brush_bigger";
 pub(crate) const RESIZE: &str = "brush_resize";
 pub(crate) const SWAP: &str = "swap_colours";
 pub(crate) const DELETE: &str = "delete";
+pub(crate) const SELECT_ALL: &str = "select_all";
+pub(crate) const DESELECT: &str = "deselect";
+pub(crate) const INVERT: &str = "invert_selection";
+pub(crate) const SELECT_PIXELS: &str = "select_pixels";
+pub(crate) const GROW: &str = "grow_selection";
+pub(crate) const SHRINK: &str = "shrink_selection";
+pub(crate) const SOFTEN: &str = "soften_selection";
+pub(crate) const BORDER: &str = "border_selection";
+pub(crate) const FILL_SELECTION: &str = "fill_selection";
+pub(crate) const STROKE_SELECTION: &str = "stroke_selection";
+pub(crate) const TRANSFORM: &str = "transform";
+pub(crate) const COPY: &str = "copy";
+pub(crate) const CUT: &str = "cut";
+pub(crate) const PASTE: &str = "paste";
+pub(crate) const COPY_CANVAS: &str = "copy_canvas";
+pub(crate) const CROP_TO_SELECTION: &str = "crop_to_selection";
+pub(crate) const RESIZE_CANVAS: &str = "resize_canvas";
+pub(crate) const TRIM: &str = "trim_canvas";
+pub(crate) const MIRROR_CANVAS: &str = "mirror_canvas";
+pub(crate) const MIRROR_CANVAS_DOWN: &str = "mirror_canvas_down";
+pub(crate) const TURN_CANVAS: &str = "turn_canvas";
+pub(crate) const TURN_CANVAS_BACK: &str = "turn_canvas_back";
+pub(crate) const RESTORE_CANVAS: &str = "restore_canvas";
+/// Those that are about what is selected, and need something to be.
+pub(crate) const OF_SELECTION: [&str; 9] =
+    [DESELECT, INVERT, GROW, SHRINK, SOFTEN, BORDER, FILL_SELECTION, STROKE_SELECTION, CROP_TO_SELECTION];
+/// Those that change a whole canvas.
+pub(crate) const OF_CANVAS: [&str; 6] = [RESIZE_CANVAS, TRIM, MIRROR_CANVAS, MIRROR_CANVAS_DOWN, TURN_CANVAS, TURN_CANVAS_BACK];
 pub(crate) const RULERS: &str = "rulers";
 pub(crate) const GUIDES: &str = "guides";
 pub(crate) const CLEAR_GUIDES: &str = "clear_guides";
@@ -85,7 +121,14 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::new(MOVE, "Move")
                     .icon(Icon::Move)
                     .key(NONE, Key::V)
-                    .tip("Moves, scales and turns a layer that comes from another canvas"),
+                    .tip("Moves what is selected, or the layer. Ctrl carries a copy"),
+                Action::new(FILL, "Fill").icon(Icon::Bucket).key(NONE, Key::G).tip("Fills an area of one colour"),
+                Action::new(GRADIENT, "Gradient").icon(Icon::Gradient).key(SHIFT, Key::G).tip("Drag from where it starts to where it ends"),
+                Action::new(SELECT, "Select").icon(Icon::SelectBox).key(NONE, Key::M).tip("Selects a rectangle or an ellipse"),
+                Action::new(LASSO, "Lasso").icon(Icon::Lasso).key(NONE, Key::L).tip("Draws round what is selected, or fills the loop"),
+                Action::new(WAND, "Wand").icon(Icon::Wand).key(NONE, Key::W).tip("Selects an area of one colour"),
+                Action::new(COLOUR_RANGE, "Select by colour").icon(Icon::Scatter).key(SHIFT, Key::W).tip("Selects a colour wherever it is"),
+                Action::new(CROP, "Crop").icon(Icon::Crop).key(SHIFT, Key::C).tip("Cuts the canvas to a frame"),
                 Action::new(PICKER, "Picker")
                     .icon(Icon::Eyedropper)
                     .key(NONE, Key::I)
@@ -109,6 +152,48 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::new("opacity_80", "Brush opacity 80 %").key(NONE, Key::Num8).not_in_search(),
                 Action::new("opacity_90", "Brush opacity 90 %").key(NONE, Key::Num9).not_in_search(),
                 Action::new("opacity_100", "Brush opacity 100 %").key(NONE, Key::Num0).not_in_search(),
+            ],
+        ),
+        (
+            "Selection",
+            &[
+                Action::new(SELECT_ALL, "Select all").icon(Icon::SelectAll).key(CTRL, Key::A),
+                Action::new(DESELECT, "Deselect").icon(Icon::Deselect).key(CTRL, Key::D),
+                Action::new(INVERT, "Invert the selection").icon(Icon::Invert).tip("Selects everything that is not selected now"),
+                Action::new(SELECT_PIXELS, "Select what is on the layer").icon(Icon::Pixels).tip("As much of each pixel as can be seen"),
+                Action::new(GROW, "Grow the selection").icon(Icon::Grow).tip("By the pixels that are set in the More menu of a selection"),
+                Action::new(SHRINK, "Shrink the selection").icon(Icon::Shrink).tip("By the pixels that are set there"),
+                Action::new(SOFTEN, "Soften the selection").icon(Icon::Liquid).tip("Gives it a soft edge, as wide as is set there"),
+                Action::new(BORDER, "Select the border").icon(Icon::Frame).tip("Only what is along the edge, inside the selection"),
+                Action::new(FILL_SELECTION, "Fill the selection").icon(Icon::Bucket).key(ALT, Key::Backspace).tip("With the first colour"),
+                Action::new(STROKE_SELECTION, "Paint the border of the selection").icon(Icon::Brush).tip("With the first colour"),
+                Action::new(TRANSFORM, "Transform")
+                    .icon(Icon::Scale)
+                    .key(CTRL, Key::T)
+                    .tip("Moves, scales, turns and bends what is selected, or the layer"),
+                Action::new(COPY, "Copy").icon(Icon::Copy).tip("What is selected, or the whole layer. Ctrl+C"),
+                Action::new(CUT, "Cut").icon(Icon::Cut).tip("What is selected. Ctrl+X"),
+                Action::new(PASTE, "Paste").icon(Icon::Paste).tip("On a new layer, in a box to move and scale it. Ctrl+V"),
+                Action::new(COPY_CANVAS, "Copy the canvas")
+                    .icon(Icon::Copy)
+                    .key(CTRL_SHIFT, Key::C)
+                    .tip("The picture as it shows, to paste in another program"),
+            ],
+        ),
+        (
+            "Canvas",
+            &[
+                Action::new(RESIZE_CANVAS, "Resize the canvas").icon(Icon::Fit).tip("Scales the picture, or gives it more or less room"),
+                Action::new(CROP_TO_SELECTION, "Crop to the selection").icon(Icon::Crop),
+                Action::new(TRIM, "Trim the canvas").icon(Icon::Cut).tip("Cuts the see-through edges off"),
+                Action::new(MIRROR_CANVAS, "Mirror the canvas left to right").icon(Icon::Mirror),
+                Action::new(MIRROR_CANVAS_DOWN, "Mirror the canvas top to bottom").icon(Icon::MirrorDown),
+                Action::new(TURN_CANVAS, "Turn the canvas to the right").icon(Icon::Rotate),
+                Action::new(TURN_CANVAS_BACK, "Turn the canvas to the left").icon(Icon::RotateLeft),
+                Action::new(RESTORE_CANVAS, "Restore a deleted canvas")
+                    .icon(Icon::History)
+                    .key(CTRL_SHIFT, Key::T)
+                    .tip("Also one that undo has forgotten"),
             ],
         ),
         (
@@ -176,11 +261,11 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::new(SYMMETRY, "Symmetry")
                     .icon(Icon::Mirror)
                     .tip("The next drag draws the line that strokes are mirrored at. Again, and it is off"),
-                Action::new(DELETE, "Delete the drawing ruler")
+                Action::new(DELETE, "Erase the selection, or delete the drawing ruler")
                     .icon(Icon::Delete)
                     .key(NONE, Key::Delete)
                     .key(NONE, Key::Backspace)
-                    .tip("The one whose handle was clicked"),
+                    .tip("The ruler whose handle was clicked, or else what is selected"),
             ],
         ),
         (
@@ -192,6 +277,9 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::gesture("pick", "Take a colour with any tool", "Alt-click"),
                 Action::gesture("size", "Size and opacity of the brush", "Alt and right-drag"),
                 Action::gesture("source", "Where a copying brush copies from", "Ctrl-click"),
+                Action::gesture("join", "Add to the selection, take from it, or keep the overlap", "Shift, Alt or both"),
+                Action::gesture("carry", "Carry a copy of what is selected", "Ctrl-drag in the selection, or with the Move tool"),
+                Action::gesture("polygon", "Close a polygon", "Enter, or a click on its first corner"),
                 Action::gesture("box", "Scale from the middle, or both ways alike", "Alt or Shift while a handle is dragged"),
                 Action::gesture("back", "Undo and redo", "Back and forward buttons"),
             ],

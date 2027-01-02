@@ -80,6 +80,14 @@ impl Project {
         Ok(aside)
     }
 
+    /// The safety copies of `owner`, the newest first: when each was made, and the folder it is in.
+    pub fn copies(&self, owner: &str) -> Result<Vec<(SystemTime, PathBuf)>> {
+        let folders = fs::read_dir(self.backups(owner)?)?.flatten().map(|entry| entry.path());
+        let mut copies: Vec<(SystemTime, PathBuf)> = folders.filter_map(|folder| Some((made_at(&folder)?, folder))).collect();
+        copies.sort_by(|a, b| b.cmp(a));
+        Ok(copies)
+    }
+
     /// Deletes the safety copies that are too old, and the oldest ones when all together are too big. It reads their
     /// sizes, so it runs on a thread, when a project opens.
     pub fn tidy_backups(&self) -> Result<()> {
@@ -135,7 +143,7 @@ impl Project {
     }
 
     /// A free place for a safety copy: a folder named after the time, and in it the path that the file has in the project.
-    fn place_for_copy(&self, owner: &str, path: &Path) -> Result<PathBuf> {
+    pub fn place_for_copy(&self, owner: &str, path: &Path) -> Result<PathBuf> {
         let owned = self.backups(owner)?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
         // Two copies in the same moment get two folders.

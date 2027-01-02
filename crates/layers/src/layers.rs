@@ -20,7 +20,7 @@ use crate::removed::Removed;
 pub struct Layers {
     size: [u32; 2],
     /// From the lowest up. A folder is right above all that is in it, and at least one layer is always there.
-    list: Vec<Layer>,
+    pub(crate) list: Vec<Layer>,
     /// The numbers its colours are mixed in.
     pub space: BlendSpace,
     /// The only colours it has, on a canvas with few colours. [`Layers::set_colours`] changes them.
@@ -212,6 +212,11 @@ impl Layers {
         self.list.iter().any(|layer| layer.name == name)
     }
 
+    /// Says how large it is, once every picture in it is.
+    pub(crate) fn set_size(&mut self, size: [u32; 2]) {
+        self.size = size;
+    }
+
     /// Adds a layer next to another one. Pictures of another size than the canvas are not taken: it is then not there.
     pub fn add(&mut self, mut layer: Layer, place: Place, to: Id) -> Option<Id> {
         let sizes = [layer.pixels(), layer.mask.as_ref().map(|mask| &mask.pixels)];
@@ -365,7 +370,9 @@ impl Layers {
             let (at, folder) = self.nearest_slot(*at, own.folder);
             last = Some(own.id);
             let (count, has_reference) = (layers.len(), self.has_reference());
+            let size = self.size;
             let back = layers.iter().cloned().map(|mut layer| {
+                Removed::fitted(&mut layer, size);
                 if let Some(now) = &self.colours {
                     now.take_over(&mut layer, removed.colours.as_deref());
                 }

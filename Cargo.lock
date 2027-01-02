@@ -2522,6 +2522,7 @@ dependencies = [
  "kiln_paint_nodes",
  "kiln_pictures",
  "kiln_project",
+ "kiln_selections",
  "kiln_undo",
  "kiln_work",
  "rayon",
@@ -2551,6 +2552,7 @@ dependencies = [
  "kiln_panels",
  "kiln_pictures",
  "kiln_project",
+ "kiln_selections",
  "kiln_settings",
  "kiln_system",
  "kiln_undo",
@@ -2722,7 +2724,6 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "gilrs",
- "image",
  "kiln_base",
  "percent-encoding",
  "tempfile",

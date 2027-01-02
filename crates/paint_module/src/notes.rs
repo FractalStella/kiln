@@ -4,6 +4,7 @@
 use crate::aids::Aids;
 use crate::kit::{Kit, Plain, Tool};
 use crate::module::{Paint, Sheets};
+use crate::picks::Picks;
 use crate::stock::Stock;
 use egui::Ui;
 use kiln_brushes::file::{read_settings, settings_text};
@@ -64,6 +65,7 @@ pub(crate) struct Notes {
     copies_all: bool,
     copies_along: bool,
     plain: Plain,
+    picks: Picks,
     aids: Aids,
     /// How the list of brushes looks: the name of the view.
     brushes_as: String,
@@ -108,6 +110,7 @@ impl Notes {
             copies_all: kit.copies_all,
             copies_along: kit.copies_along,
             plain: kit.plain,
+            picks: kit.picks.clone(),
             aids,
             brushes_as: mode.label().into(),
             canvases,
@@ -127,7 +130,7 @@ impl Notes {
         kit.shape = if self.has_triangle { Shape::Triangle } else { Shape::Square };
         (kit.harmony, kit.pick_size) = (self.harmony, self.pick_size.max(1));
         (kit.picks_all, kit.copies_all, kit.copies_along) = (self.picks_all, self.copies_all, self.copies_along);
-        kit.plain = self.plain.in_reach();
+        (kit.plain, kit.picks) = (self.plain.in_reach(), self.picks.in_reach());
         *mode = ListMode::ALL.into_iter().find(|mode| mode.label() == self.brushes_as).unwrap_or_default();
     }
 }

@@ -59,6 +59,7 @@ pub(crate) fn mode_of(layer: &Layer) -> &'static str {
 impl Paint {
     pub(crate) fn layer_panel(&mut self, ui: &mut Ui, canvas: Place, kiln: &mut Requests) {
         let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
+        let before = sheets.layer();
         let (list, mut acts) = (&mut self.layer_list, vec![]);
         let window = ui.ctx().viewport_id();
         if list.wants_rename.take_if(|wants| *wants == window).is_some() {
@@ -79,6 +80,12 @@ impl Paint {
         Strip::bottom("paint_layers").bare().row(ui, |ui| buttons(ui, sheets, &mut acts));
         rows(ui, canvas, sheets, list, &mut acts, kiln);
         let held = ui.input(|i| i.pointer.any_down()).then_some(window);
+        let is_other = sheets.layer() != before;
+        // What the box does belongs to the layer of before.
+        if (is_other || !acts.is_empty()) && self.boxed_on(canvas) {
+            self.apply_box(kiln);
+        }
+        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
         for act in acts {
             if let Err(why) = sheets.act(act, held) {
                 kiln.say(Level::Info, why);

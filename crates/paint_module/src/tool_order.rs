@@ -5,7 +5,12 @@ use crate::kit::Tool;
 pub(crate) type Order = Vec<Vec<Tool>>;
 
 /// As Kiln has it: what belongs together is in one group.
-const USUAL: [&[Tool]; 3] = [&[Tool::Brush, Tool::Eraser, Tool::Pencil], &[Tool::Line, Tool::Shape], &[Tool::Move, Tool::Picker]];
+const USUAL: [&[Tool]; 4] = [
+    &[Tool::Brush, Tool::Eraser, Tool::Pencil],
+    &[Tool::Line, Tool::Shape, Tool::Fill, Tool::Gradient],
+    &[Tool::Select, Tool::Lasso, Tool::Wand, Tool::ColourRange],
+    &[Tool::Move, Tool::Crop, Tool::Picker],
+];
 
 pub(crate) fn usual() -> Order {
     USUAL.iter().map(|group| group.to_vec()).collect()

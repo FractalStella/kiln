@@ -140,18 +140,39 @@ pub fn lay(pixels: &mut Pixels, piece: &Piece) {
 /// The same in an area only.
 pub fn lay_in(pixels: &mut Pixels, area: Area, piece: &Piece) {
     let area = area.meet(&piece.area());
-    let of_piece = |area: Area| Area { x: area.x - piece.at[0], y: area.y - piece.at[1], ..area };
     let has_paint = |part: &Part| {
-        let mut parts = piece.pixels.parts(of_piece(part.area));
+        let mut parts = piece.pixels.parts(from(piece, part.area));
         parts.any(|part| match piece.pixels.square(part.square) {
             Some(square) => part.rows().any(|(_, row)| square[row].iter().any(|pixel| pixel[3] > 0)),
             None => piece.pixels.empty()[3] > 0,
         })
     };
     pixels.change_where(area, has_paint, |part, square| {
-        let rows = piece.pixels.read(of_piece(part.area));
-        for (from, (_, to)) in rows.chunks_exact(part.area.w as usize).zip(part.rows()) {
-            square[to].iter_mut().zip(from).for_each(|(under, top)| *under = over(*under, *top));
+        let rows = piece.pixels.read(from(piece, part.area));
+        for (row, (_, to)) in rows.chunks_exact(part.area.w as usize).zip(part.rows()) {
+            square[to].iter_mut().zip(row).for_each(|(under, top)| *under = over(*under, *top));
         }
     });
+}
+
+/// Puts a piece in the place of what is there, with its see-through pixels too.
+pub fn put(pixels: &mut Pixels, piece: &Piece) {
+    let area = piece.area().meet(&pixels.area());
+    let changes = |pixels: &Pixels, part: &Part| pixels.read(part.area) != piece.pixels.read(from(piece, part.area));
+    let parts: Vec<Part> = pixels.parts(area).filter(|part| changes(pixels, part)).collect();
+    pixels.change_where(
+        area,
+        |part| parts.iter().any(|other| other.square == part.square),
+        |part, square| {
+            let rows = piece.pixels.read(from(piece, part.area));
+            for (row, (_, to)) in rows.chunks_exact(part.area.w as usize).zip(part.rows()) {
+                square[to].copy_from_slice(row);
+            }
+        },
+    );
+}
+
+/// Where an area of the canvas is on a piece.
+fn from(piece: &Piece, area: Area) -> Area {
+    Area { x: area.x - piece.at[0], y: area.y - piece.at[1], ..area }
 }

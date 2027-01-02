@@ -296,7 +296,7 @@ impl Paint {
                 let Some(brush) = self.stock.stored(&id).cloned() else { return };
                 let was = self.stock.stored(&self.kit.own_brush().id).cloned();
                 self.kit.pick(&brush, was.as_ref());
-                self.take_tool(Tool::Brush);
+                self.take_tool(Tool::Brush, kiln);
             }
             Ask::Star(id, on) => self.stock.set_favourite(&id, on, kiln),
             Ask::Move(from, to) => {
@@ -324,7 +324,7 @@ impl Paint {
                 if self.stock.save(&brush, kiln) {
                     self.brushes.name.clear();
                     self.kit.set_stored(brush);
-                    self.take_tool(Tool::Brush);
+                    self.take_tool(Tool::Brush, kiln);
                 }
             }
             Ask::Reset => {
