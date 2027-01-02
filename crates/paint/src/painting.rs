@@ -6,11 +6,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use kiln_brushes::stroke::works_on_paint;
 use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
-use kiln_layers::few::{FewColours, Own};
+use kiln_layers::few::Own;
 use kiln_layers::received::{Came, Lost};
 use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed, Wired};
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::From;
+use kiln_undo::Document;
 
 /// The last number that `Painting::version` gave. One for the whole program, as a closed drawing can be opened again.
 static LAST_VERSION: AtomicU64 = AtomicU64::new(0);
@@ -64,16 +65,34 @@ struct Uncoloured {
     after: Option<Layers>,
 }
 
+impl Uncoloured {
+    /// Whether nothing was done to the canvas since, which is `now`.
+    fn is_untouched(&self, now: &Layers) -> bool {
+        match &self.after {
+            Some(after) => after == now,
+            None => {
+                let mut wired = self.before.clone();
+                wired.palette.clone_from(&now.palette);
+                wired == *now
+            }
+        }
+    }
+}
+
 /// What the wire of a palette brought, to put it back.
 pub struct LostPalette {
     wired: Wired,
-    colours: Option<FewColours>,
+    uncoloured: Option<Uncoloured>,
+    /// The canvas with the palette, and after it lost it.
+    with: Layers,
+    without: Layers,
 }
 
 impl LostPalette {
     /// Roughly how much memory it needs.
     pub fn bytes(&self) -> usize {
-        size_of::<LostPalette>() + self.colours.as_ref().map_or(0, |colours| size_of_val(colours.list()))
+        let before = self.uncoloured.as_ref().map_or(0, |uncoloured| Document::bytes_beside(&uncoloured.before, &self.without));
+        size_of::<LostPalette>() + Document::bytes_beside(&self.with, &self.without) + before
     }
 }
 
@@ -143,7 +162,7 @@ impl Painting {
         let before = std::mem::replace(&mut self.kept, self.layers.clone());
         self.version = next_version();
         let name = name.map_or_else(|| Layers::step_name(&before, &self.layers), Into::into);
-        let bytes = kiln_undo::Document::bytes_beside(&before, &self.layers);
+        let bytes = Document::bytes_beside(&before, &self.layers);
         let is_wired = |layers: &Layers, id: Id| layers.get(id).is_some_and(|layer| layer.from.is_some());
         let all = before.list().iter().chain(self.layers.list()).map(|layer: &Layer| layer.id);
         let wires = all.filter(|id| is_wired(&before, *id) != is_wired(&self.layers, *id)).collect();
@@ -233,14 +252,16 @@ impl Painting {
     }
 
     /// Takes the colours that the wire of the palette brings now, or None when it brings nothing any more: then those that are
-    /// there stay. As with [`Painting::wire`], this is no step.
+    /// there stay. As with [`Painting::wire`], this is no step. During a stroke it does nothing: the version stays the old one, and
+    /// so they are brought again after it.
     pub fn receive_palette(&mut self, colours: Option<&[Own]>, version: u64) {
+        if self.is_drawing() {
+            return;
+        }
         let Some(colours) = colours else { return self.mark_palette(version) };
         let is_first = self.uncoloured.as_ref().is_some_and(|uncoloured| uncoloured.after.is_none());
-        let is_untouched =
-            self.uncoloured.as_ref().is_some_and(|uncoloured| uncoloured.after.as_ref().is_none_or(|after| *after == self.kept));
+        let is_untouched = self.uncoloured.as_ref().is_some_and(|uncoloured| uncoloured.is_untouched(&self.kept));
         let was = self.kept.colours().cloned();
-        self.cancel();
         let is_one = self.layers == self.kept;
         self.layers.take_palette(colours, is_first);
         if is_one {
@@ -250,13 +271,23 @@ impl Painting {
         }
         self.mark_palette(version);
         if let (Some(was), Some(now)) = (&was, self.kept.colours()) {
-            self.recoloured.extend(was.changes(now));
+            let changes = was.changes(now);
+            // One that changed before goes on to what it is now. All at once, as two colours can change places.
+            for [_, last] in &mut self.recoloured {
+                *last = changes.iter().find(|[was, _]| was == last).map_or(*last, |[_, now]| *now);
+            }
+            let is_new = |[was, _]: &[[u8; 3]; 2]| self.recoloured.iter().all(|[first, _]| first != was);
+            let new: Vec<_> = changes.into_iter().filter(is_new).collect();
+            self.recoloured.extend(new);
         }
         if self.kept.colours() != was.as_ref() {
             self.version = next_version();
         }
-        if let Some(uncoloured) = self.uncoloured.as_mut().filter(|_| is_untouched) {
-            uncoloured.after = Some(self.kept.clone());
+        if is_untouched {
+            self.uncoloured.iter_mut().for_each(|uncoloured| uncoloured.after = Some(self.kept.clone()));
+        } else if is_first {
+            // What was done while nothing came is in the colours of the palette now.
+            self.uncoloured = None;
         }
     }
 
@@ -273,29 +304,36 @@ impl Painting {
     pub fn lose_palette(&mut self) -> Option<LostPalette> {
         let wired = self.kept.palette.clone()?;
         self.cancel();
-        let lost = LostPalette { wired, colours: self.kept.colours().map(|colours| colours.as_ref().clone()) };
-        match self.uncoloured.take() {
-            // One that followed another palette before this one has no look without any.
-            Some(Uncoloured { before, after }) if before.palette.is_none() && after.as_ref().is_none_or(|after| *after == self.kept) => {
-                self.kept = before;
-            }
-            _ => {
-                self.kept.palette = None;
-                self.kept.set_colours(None);
-            }
+        let (uncoloured, with) = (self.uncoloured.take(), self.kept.clone());
+        self.kept.palette = None;
+        // One that followed another palette before this one has no look without any.
+        match uncoloured.as_ref().filter(|uncoloured| uncoloured.before.palette.is_none()) {
+            Some(uncoloured) if uncoloured.is_untouched(&with) => self.kept = uncoloured.before.clone(),
+            // Nothing came, so its colours are its own.
+            Some(Uncoloured { after: None, .. }) => {}
+            _ => self.kept.set_colours(None),
         }
         self.layers = self.kept.clone();
         self.version = next_version();
-        Some(lost)
+        Some(LostPalette { wired, uncoloured, with, without: self.kept.clone() })
     }
 
     /// Follows it again.
     pub fn give_back_palette(&mut self, lost: LostPalette) {
+        self.cancel();
+        if self.kept == lost.without {
+            self.kept = lost.with;
+            self.uncoloured = lost.uncoloured;
+            self.layers = self.kept.clone();
+            self.version = next_version();
+            return;
+        }
+        // Something was done to it meanwhile, so it takes the same colours once more.
         self.wire_palette(&lost.wired.from);
-        if let Some(colours) = lost.colours {
-            // By their ids, each colour that was there goes where it went before.
+        let has_come = lost.uncoloured.is_none_or(|uncoloured| uncoloured.after.is_some());
+        if let Some(colours) = lost.with.colours().filter(|_| has_come) {
             for layers in [&mut self.layers, &mut self.kept] {
-                layers.set_colours(Some(colours.clone()));
+                layers.take_palette(colours.list(), true);
             }
             self.set_palette(Some(lost.wired));
             self.uncoloured.iter_mut().for_each(|uncoloured| uncoloured.after = Some(self.kept.clone()));

@@ -48,7 +48,7 @@ pub(crate) const KINDS: &[Kind] = &[
         tip: "Where a picture has one colour",
         settings: &[
             colour("colour", "Colour", [214, 74, 62]),
-            amount("reach", "Reach", PERCENT, 12.0, "%"),
+            amount("reach", "Reach", PERCENT, 12.0, "%").tip("How different a colour can be and still count"),
             amount("soft", "Soften", PERCENT, 4.0, "%"),
         ],
         run: by_colour,
@@ -62,8 +62,8 @@ pub(crate) const KINDS: &[Kind] = &[
         gives: &[gives("shadows", "Shadows"), gives("middle", "Middle"), gives("highlights", "Highlights")],
         settings: &[
             amount("shadows_to", "Shadows to", PERCENT, 33.0, "%"),
-            amount("lights_from", "Lights from", PERCENT, 66.0, "%"),
-            amount("soft", "Edge", PERCENT, 20.0, "%"),
+            amount("lights_from", "Highlights from", PERCENT, 66.0, "%"),
+            amount("soft", "Soften", PERCENT, 20.0, "%"),
         ],
         run: by_light,
         ..PLAIN
@@ -95,7 +95,11 @@ pub(crate) const KINDS: &[Kind] = &[
         tip: "A mask made wider, tighter, softer or turned inside out",
         wants: "Join a mask",
         takes: &[TAKES],
-        settings: &[amount("grow", "Grow", [-100.0, 100.0], 8.0, "px"), amount("soft", "Soften", PERCENT, 0.0, "px"), INSIDE_OUT],
+        settings: &[
+            amount("grow", "Grow", [-100.0, 100.0], 8.0, "px").tip("Below zero it shrinks"),
+            amount("soft", "Soften", PERCENT, 0.0, "px"),
+            INSIDE_OUT,
+        ],
         run: grow,
         ..PLAIN
     },

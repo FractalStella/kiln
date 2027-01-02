@@ -15,7 +15,7 @@ use serde_json::json;
 use crate::forms::{PICTURE, Picture};
 use crate::mask::{MASK, Mask};
 use crate::over::part;
-use crate::palette::{PALETTE, Palette, looked_at, main_of, many_of, together};
+use crate::palette::{PALETTE, Palette, looked_at, main_of, main_of_all, many_of};
 use crate::recolour::{Mood, by_light, in_mood, nearest, swap};
 use crate::saved::{COLOUR, read_list_colour, write_colour_list};
 use crate::{GIVES_PICTURE, Made, PICTURE_DOT, TAKES_PICTURE, offer, picture_in, picture_made};
@@ -213,11 +213,13 @@ fn colours_in(asked: &Asked) -> Option<Vec<[u8; 3]>> {
 /// Gives a palette, and shows how much each colour takes.
 fn palette(asked: &Asked) -> Made {
     let kept = kept(asked.kind, &asked.node);
-    if !kept.is_empty() {
-        return Ok(vec![thing(Palette::from_list(&kept))]);
-    }
     let pictures: Vec<&Pixels> = asked.inputs(PICTURE_DOT).filter_map(is::<Picture>).map(|picture| &picture.0).collect();
-    let shares = together(&pictures, asked.choice("count").parse().unwrap_or(OTHERS));
+    if !kept.is_empty() {
+        let palette = Palette::from_list(&kept);
+        let shares = (!pictures.is_empty()).then(|| Arc::new(palette.shares_of(&pictures)) as Arc<dyn Thing>);
+        return Ok(vec![thing(palette), shares]);
+    }
+    let shares = main_of_all(&pictures, asked.choice("count").parse().unwrap_or(OTHERS));
     let colours: Vec<_> = shares.0.iter().map(|(colour, _)| *colour).collect();
     Ok(vec![thing(Palette::new(&colours)), Some(Arc::new(shares))])
 }
@@ -228,10 +230,12 @@ fn shades(asked: &Asked) -> Made {
         let end = if by > 0.0 { 255.0 } else { 0.0 };
         colour.map(|v| (f32::from(v) + (end - f32::from(v)) * by.abs()).round() as u8)
     };
-    let other = || other_in(asked).map(|pixels| main_of(pixels, SHADED));
-    let colours = palette_in(asked).map(Palette::colours).or_else(other).unwrap_or_default();
-    let all = colours.into_iter().flat_map(|colour| STEPS.map(|by| step(colour, by)));
-    Ok(vec![thing(Palette::new(&all.collect::<Vec<_>>()))])
+    let other = || other_in(asked).map(|pixels| Palette::new(&main_of(pixels, SHADED)));
+    let colours = palette_in(asked).cloned().or_else(other).unwrap_or_default();
+    // Each shade belongs to its colour, so that what follows the shades goes along when that one changes.
+    let shade = |own: &Own, (n, by): (u8, f32)| Own { id: own.id.made_of(n), colour: step(own.colour, by), began: step(own.began, by) };
+    let all = colours.0.iter().flat_map(|own| (0..).zip(STEPS).map(|by| shade(own, by)));
+    Ok(vec![thing(Palette::from_list(&all.collect::<Vec<_>>()))])
 }
 
 fn index(asked: &Asked) -> Made {
@@ -246,13 +250,14 @@ fn index(asked: &Asked) -> Made {
     Ok(vec![Some(Arc::new(Picture(indexed))), thing(palette)])
 }
 
-/// With a palette, the first colour of the picture becomes its first, and so on. Without one it shows those of the picture, which
-/// the user changes.
+/// With a palette, the first colour of the picture becomes its first, and so on. Without one they become what the user changed
+/// them to. It shows what they become.
 fn swapped(asked: &Asked) -> Made {
     let Some(pixels) = picture_in(asked) else { return Ok(vec![None]) };
     if let Some(to) = colours_in(asked) {
         let own = main_shares(pixels.read(pixels.area()).as_flattened(), to.len());
-        return picture_made(swap(pixels, &own.into_iter().map(|(colour, _)| colour).collect::<Vec<_>>(), &to));
+        let own: Vec<_> = own.into_iter().map(|(colour, _)| colour).collect();
+        return Ok(vec![Some(Arc::new(Picture(swap(pixels, &own, &to)))), thing(Palette::new(&to))]);
     }
     let own = Palette::found(&main_of(pixels, OTHERS), &kept(asked.kind, &asked.node));
     let began: Vec<_> = own.0.iter().map(|own| own.began).collect();
@@ -279,8 +284,11 @@ fn matched(asked: &Asked) -> Made {
     picture_made(mood.map_or_else(|| pixels.clone(), |mood| in_mood(pixels, &mood)))
 }
 
-/// How many inks a node is set to.
+/// How many inks a node is set to, or can have when a wire says it.
 fn inks(node: &Node) -> usize {
+    if node.takes.contains_key("count") {
+        return INKS[1] as usize;
+    }
     let set = node.settings.get("count").and_then(serde_json::Value::as_u64).map_or(3, |count| count as usize);
     set.clamp(INKS[0] as usize, INKS[1] as usize)
 }

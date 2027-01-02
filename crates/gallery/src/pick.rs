@@ -57,8 +57,11 @@ impl Gallery {
             }
         });
         colour::values(ui, &mut hsv, false).inspect(|_| self.paint = colour::wheel::rgb_from_hsv(hsv));
-        let began = self.began.get_or_insert_with(|| self.swatches.clone());
-        if let Some(colour::Press::Change(at, colour)) = colour::Swatches::new(&self.swatches, 24.0).edits(began).show(ui) {
+        // The first one was changed already, to see how that looks.
+        let as_began = || self.swatches.iter().enumerate().map(|(n, own)| if n == 0 { [70, 90, 200] } else { *own }).collect::<Vec<_>>();
+        let began = self.began.get_or_insert_with(as_began);
+        let notes = ["40% of the picture".to_owned()];
+        if let Some(colour::Press::Change(at, colour)) = colour::Swatches::new(&self.swatches, 24.0).edits(began).notes(&notes).show(ui) {
             self.swatches[at] = colour;
         }
         match colour::Swatches::new(&self.swatches, 18.0).picked(Some(self.paint)).second().removable().show(ui) {

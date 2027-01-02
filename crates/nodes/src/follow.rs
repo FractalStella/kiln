@@ -48,6 +48,8 @@ pub struct Follow {
     /// What had its turn. They wait until everything after them had one too: while a slider is dragged, the picture
     /// at the end then follows it, and not only the node with the slider.
     had_turn: BTreeSet<Place>,
+    /// The nodes that each canvas takes something from.
+    taken: BTreeMap<Place, BTreeSet<Place>>,
 }
 
 /// The last version that something got. One for the whole program, as a canvas remembers what it was given for longer than a
@@ -122,6 +124,11 @@ impl Follow {
         self.known.get(&node)?.shows.as_ref()
     }
 
+    /// Whether a canvas takes something from a node, also through a reroute.
+    pub fn is_taken(&self, node: Place) -> bool {
+        self.taken.values().any(|taken| taken.contains(&node))
+    }
+
     /// Works out what `wanted` needs, and only that: what is on the screen, or what an export asks for. Gives the state of
     /// each thing that was looked at. `wake` is called when something is done, to draw the window again.
     pub fn refresh(&mut self, whole: &mut Whole, wanted: &[Place], wake: impl FnMut() + Send + 'static) -> BTreeMap<Place, State> {
@@ -161,7 +168,9 @@ impl Follow {
 
     /// Lets go of what is no longer on any board.
     pub fn forget_gone(&mut self, whole: &Whole) {
-        self.known.retain(|place, _| whole.boards.get(&place.document).is_some_and(|board| board.has(place.item)));
+        let is_there = |place: &Place| whole.boards.get(&place.document).is_some_and(|board| board.has(place.item));
+        self.known.retain(|place, _| is_there(place));
+        self.taken.retain(|place, _| is_there(place));
     }
 
     /// Brings one thing up to date, after everything that it uses.
@@ -185,6 +194,7 @@ impl Follow {
         } else {
             match place.item {
                 Item::Canvas(_) => {
+                    self.taken.insert(place, wires.iter().filter_map(|wire| Some(whole.source(&wire.from)?.place)).collect());
                     self.bring(whole, place, &wires, round);
                     self.look_at_canvas(whole, place, round, wake)
                 }
@@ -228,7 +238,7 @@ impl Follow {
             let wire = wires.iter().find(|wire| wire.to.dot == **dot && !wire.is_guide)?;
             let waits = round.states.get(&wire.from.place) == Some(&State::Waits);
             let thing = passed.map(|passed| passed.thing.clone()).or_else(|| content.begins(dot).filter(|_| waits))?;
-            keeps(whole, wire.from.place, &*thing)
+            keeps(whole, whole.source(&wire.from)?.place, &*thing)
         });
         let keep: Vec<_> = keep.collect();
         if let Some(content) = whole.contents.get_mut(place) {

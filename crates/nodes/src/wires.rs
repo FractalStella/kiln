@@ -180,25 +180,26 @@ impl Whole<'_> {
 
     /// What goes out of a dot. None when nothing does, or when its node is of a kind that is not known.
     pub fn form(&self, from: &From) -> Option<Form> {
-        self.form_through(from, &mut vec![])
-    }
-
-    /// The same. `seen` are the reroutes that were passed: a damaged file can have them in a circle.
-    fn form_through(&self, from: &From, seen: &mut Vec<Place>) -> Option<Form> {
+        let from = self.source(from)?;
         let Item::Node(_) = from.place.item else {
             return self.contents.get(from.place)?.gives().into_iter().find(|given| given.dot == from.dot).map(|given| given.form);
         };
         let node = self.node(from.place)?;
-        let given = self.boards[&from.place.document].kinds.get(&node.kind)?.gives(&from.dot.key)?;
-        if node.kind != REROUTE {
-            return Some(given.form);
+        Some(self.boards[&from.place.document].kinds.get(&node.kind)?.gives(&from.dot.key)?.form)
+    }
+
+    /// Where what goes out of a dot is made: for a reroute that is what leads into it, and so on. None when nothing does.
+    pub fn source<'a>(&'a self, from: &'a From) -> Option<&'a From> {
+        // A damaged file can have them in a circle.
+        let (mut from, mut seen) = (from, vec![]);
+        while let Some(node) = self.node(from.place).filter(|node| node.kind == REROUTE) {
+            if seen.contains(&from.place) {
+                return None;
+            }
+            seen.push(from.place);
+            from = node.takes.values().flat_map(Took::wires).next()?.1;
         }
-        if seen.contains(&from.place) {
-            return None;
-        }
-        seen.push(from.place);
-        let (_, source) = node.takes.values().flat_map(Took::wires).next()?;
-        self.form_through(source, seen)
+        Some(from)
     }
 
     /// Whether this dot is there for this Kiln. One of a newer Kiln is not.

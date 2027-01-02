@@ -100,6 +100,11 @@ pub fn main_colours(rgba: &[u8], most: usize) -> Vec<[u8; 3]> {
     groups.iter().map(|group| mean(group)).collect()
 }
 
+/// How far two colours are apart, squared. To find the nearest one among few, where all that counts is which.
+pub fn apart(a: [u8; 3], b: [u8; 3]) -> u32 {
+    a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b)).pow(2)).sum()
+}
+
 /// How far two colours are apart as the eye sees it, from 0 to 1. Two that look alike are near each other.
 pub fn eye_apart(a: [u8; 3], b: [u8; 3]) -> f32 {
     let far = |n: usize| (f32::from(a[n]) - f32::from(b[n])) / 255.0;

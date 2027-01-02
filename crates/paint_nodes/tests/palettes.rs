@@ -85,6 +85,31 @@ fn shades_go_from_light_to_dark_around_each_colour() {
 }
 
 #[test]
+fn a_shade_keeps_its_id_when_its_colour_changes() {
+    let own = Palette::new(&[rgb(RED), rgb(BLUE)]).0.to_vec();
+    let shades = |list: &[Own]| {
+        let given = (Dot::new("palette"), Arc::new(Palette::from_list(list)) as Arc<dyn Thing>);
+        at::<Palette>(&all_of("shades", json!({}), vec![given]), 0).0.to_vec()
+    };
+    let (before, after) = (shades(&own), shades(&[Own { colour: GREEN, ..own[0] }, own[1]]));
+    let same = |of: fn(&Own) -> String| before.iter().map(of).eq(after.iter().map(of));
+    assert!(same(|own| own.id.to_string()) && same(|own| format!("{:?}", own.began)));
+    assert_eq!((after[2].colour, after[7].colour), (GREEN, rgb(BLUE)));
+    assert_eq!(shades(&after).len(), 50, "shades of shades are all there");
+}
+
+#[test]
+fn a_palette_that_keeps_its_colours_still_tells_how_much_each_takes() {
+    let own = Palette::new(&[rgb(RED), rgb(BLUE)]).0.to_vec();
+    let kept = json!({ "colours": keeping(&[Own { colour: GREEN, ..own[0] }, own[1]]) });
+    let made = all_of("palette", kept.clone(), vec![given("picture", picture())]);
+    let shares = &at::<Shares>(&made, 1).0;
+    assert_eq!(shares.iter().map(|(colour, _)| *colour).collect::<Vec<_>>(), [GREEN, rgb(BLUE)]);
+    assert!((shares.iter().map(|(_, share)| share).sum::<f32>() - 1.0).abs() < 1e-5);
+    assert!(all_of("palette", kept, vec![]).get(1).is_none_or(Option::is_none), "there is no picture");
+}
+
+#[test]
 fn indexed_pictures_have_only_the_colours_of_the_palette() {
     let noisy: Vec<Pixel> = (0..=255).map(|v| [v, 255 - v, v / 2, 255]).collect();
     let list = [[0, 255, 0], [255, 0, 120]];

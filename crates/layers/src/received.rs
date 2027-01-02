@@ -2,6 +2,7 @@
 //! belongs to the drawing. The picture itself comes again from where it was made.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use kiln_nodes::id::Id;
 
@@ -293,6 +294,14 @@ impl Layers {
             self.lose(id, Id::random());
         }
         if self.palette.is_some() || now.palette.is_some() {
+            let from = |layers: &Layers| layers.palette.as_ref().map(|palette| palette.from.clone());
+            if let (Some(own), Some(newest)) = (self.colours().cloned(), now.colours())
+                && now.palette.is_some()
+                && from(self) != from(now)
+            {
+                // Its colours went to this palette by their place.
+                self.colours = Some(Arc::new(own.standing_for(newest.list())));
+            }
             self.palette.clone_from(&now.palette);
             if self.colours != now.colours {
                 self.set_colours(now.colours().map(|colours| colours.as_ref().clone()));

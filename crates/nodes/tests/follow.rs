@@ -331,6 +331,20 @@ fn a_node_keeps_what_a_canvas_takes_of_it() {
 }
 
 #[test]
+fn a_node_keeps_what_a_canvas_takes_through_a_reroute() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, print, knot, back) = (project.picture("Front"), project.node("print"), project.node("reroute"), project.picture("Back"));
+    project.join(front, print, "picture");
+    project.join(print, knot, "in");
+    project.join(knot, back, "layer");
+    for _ in 0..2 {
+        settle(&mut follow, &mut project, &[back]);
+    }
+    assert_eq!(kept(&mut project, print), json!(["Front"]));
+    assert!(follow.is_taken(print) && !follow.is_taken(front));
+}
+
+#[test]
 fn a_node_that_gives_nothing_yet_begins_with_the_canvas() {
     let (mut project, mut follow) = (Project::new(), Follow::new());
     let (print, blur, back) = (project.node("print"), project.node("blur"), project.picture("Back"));

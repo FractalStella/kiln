@@ -155,8 +155,8 @@ impl Content for Sheets {
             kind: PALETTE_KIND,
             into: Dot::new(COLOURS),
             name: "Make a palette of its colours",
-            tip: "Adds a palette with the colours of this canvas. Change one there, and the canvas changes with it. One with more than 64 colours gets its 16 main ones",
-            why_off: self.painting.layers().palette.as_ref().map(|_| "It follows a palette already"),
+            tip: "A new palette, joined to this canvas. Above 64 colours it gets the 16 main ones",
+            why_off: self.painting.layers().palette.as_ref().map(|_| "This canvas already follows a palette"),
         }]
     }
     fn is_open(&self) -> bool {

@@ -2,9 +2,11 @@
 //! still belongs to one of them. Painting, undo and saving go on as on any canvas, and a colour that changes takes exactly
 //! its own pixels along.
 
+use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use kiln_base::colour::apart;
 use kiln_nodes::id::Id;
 
 use crate::area::Area;
@@ -39,11 +41,6 @@ const SOLID: u8 = 128;
 /// A colour that a stroke mixed may be this much further (squared) from the brush's own colour than from the nearest one and
 /// still be the brush's: rounding must not choose between two that look the same.
 const ROUNDING: u32 = 12;
-
-/// How far two colours are apart, squared.
-fn apart(a: [u8; 3], b: [u8; 3]) -> u32 {
-    a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b)).pow(2)).sum()
-}
 
 /// `colour`, or the one nearest to it that is not in `taken`. The eye cannot tell them apart.
 fn free(colour: [u8; 3], taken: &[Own]) -> [u8; 3] {
@@ -84,14 +81,14 @@ impl FewColours {
 
     /// With those of a palette instead, by their ids. After them come those of its own that the palette no longer has and that
     /// `is_used` says are still on the canvas: a palette never takes paint away where nobody may be looking. None without any.
-    pub fn following(&self, palette: &[Own], is_used: impl Fn([u8; 3]) -> bool) -> Option<FewColours> {
+    fn following(&self, palette: &[Own], is_used: impl Fn([u8; 3]) -> bool) -> Option<FewColours> {
         let is_gone = |own: &&Own| palette.iter().all(|other| other.id != own.id) && is_used(own.colour);
         let list: Vec<Own> = palette.iter().chain(self.list.iter().filter(is_gone)).copied().collect();
         FewColours::from_list(&list, None)
     }
 
     /// The same colours as those of a palette by their place: the first one is from now on the first of the palette.
-    fn standing_for(&self, palette: &[Own]) -> FewColours {
+    pub(crate) fn standing_for(&self, palette: &[Own]) -> FewColours {
         let own = |(n, own): (usize, &Own)| Own { id: palette.get(n).map_or_else(Id::random, |other| other.id), ..*own };
         FewColours { list: self.list.iter().enumerate().map(own).collect(), ..*self }
     }
@@ -207,22 +204,25 @@ impl FewColours {
     /// A picture from outside in these colours. What is in one of them stays. Other colours go to the one that was nearest at
     /// first, and so look as that one does now.
     pub fn take_in(&self, pixels: &Pixels) -> Pixels {
-        let taken = pixels.map(|[r, g, b, a]| {
-            let has = self.list.iter().any(|own| own.colour == [r, g, b]);
-            let near = self.list.iter().min_by_key(|own| apart(own.began, [r, g, b])).filter(|_| !has && a > 0);
-            let [r, g, b] = near.map_or([r, g, b], |own| own.colour);
-            [r, g, b, a]
-        });
-        self.snap(&taken)
+        pixels.map(|pixel| self.taken(pixel))
+    }
+
+    /// The same for one pixel.
+    fn taken(&self, [r, g, b, a]: Pixel) -> Pixel {
+        let has = self.list.iter().any(|own| own.colour == [r, g, b]);
+        let near = self.list.iter().min_by_key(|own| apart(own.began, [r, g, b])).filter(|_| !has && a > 0);
+        let [r, g, b] = near.map_or([r, g, b], |own| own.colour);
+        self.pixel([r, g, b, a], &[])
     }
 
     /// Puts a layer in these colours that was in those of `was`: each pixel follows its own colour, and one without takes the
-    /// nearest. A mask has no colours.
+    /// nearest. One that had all colours is taken in like a picture from outside. A mask has no colours.
     pub(crate) fn take_over(&self, layer: &mut Layer, was: Option<&FewColours>) {
         if let Kind::Received(received) = &mut layer.kind {
             return received.lay(Some(self));
         }
-        let becomes = was.map(|was| was.becomes(self)).unwrap_or_default();
+        let Some(was) = was else { return recolour(layer, &|pixel| self.taken(pixel)) };
+        let becomes = was.becomes(self);
         recolour(layer, &|[r, g, b, a]| match becomes.get(&[r, g, b]) {
             Some([r, g, b]) if a > 0 => self.pixel([*r, *g, *b, a], &[]),
             _ => self.pixel([r, g, b, a], &[]),
@@ -255,8 +255,8 @@ fn recolour(layer: &mut Layer, f: &(impl Fn(Pixel) -> Pixel + Sync)) {
 }
 
 impl Layers {
-    /// Gives the canvas only these colours, or all there are again. Each pixel follows its own colour, and one without takes
-    /// the nearest.
+    /// Gives the canvas only these colours, or all there are again. Each pixel follows its own colour. One without takes the
+    /// nearest, as [`FewColours::take_in`] does when the canvas had all colours.
     pub fn set_colours(&mut self, to: Option<FewColours>) {
         if let Some(to) = &to {
             let was = self.colours.clone();
@@ -279,10 +279,14 @@ impl Layers {
         if !first && self.colours.as_ref().is_some_and(|own| own.list.starts_with(palette)) {
             return;
         }
-        let used: HashSet<[u8; 3]> = self.used_colours().into_iter().map(|(colour, _)| colour).collect();
         let own = self.colours.take().map(|own| if first { Arc::new(own.standing_for(palette)) } else { own });
         let to = match &own {
-            Some(own) => own.following(palette, |colour| used.contains(&colour)),
+            Some(own) => {
+                // Looking at every pixel is slow, and most often the palette has all of them.
+                let used: LazyCell<HashSet<[u8; 3]>, _> =
+                    LazyCell::new(|| self.used_colours().into_iter().map(|(colour, _)| colour).collect());
+                own.following(palette, |colour| used.contains(&colour))
+            }
             None => FewColours::from_list(palette, None),
         };
         self.colours = own;

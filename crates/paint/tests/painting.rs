@@ -371,3 +371,70 @@ fn undo_goes_through_a_change_of_the_palette() {
     assert_eq!(painting.layers().get(top.layer).unwrap().opacity, 1.0);
     assert!(painting.layers().used_colours().iter().all(|(colour, _)| [[255; 3], BLUE].contains(colour)));
 }
+
+#[test]
+fn what_was_painted_before_a_palette_brought_anything_stays() {
+    let mut painting = Painting::new(simple());
+    painting.wire_palette(&from_palette());
+    let top = on(&painting, 1);
+    stroke(&mut painting, top, BLUE, 60.0).unwrap();
+    let pixels = painting.layers().list()[1].pixels().unwrap().clone();
+    let lost = painting.lose_palette().unwrap();
+    assert!(painting.layers().palette.is_none());
+    assert_eq!(painting.layers().list()[1].pixels(), Some(&pixels));
+    painting.give_back_palette(lost);
+    assert_eq!(painting.layers().list()[1].pixels(), Some(&pixels), "nothing came, so there are no colours to take");
+    painting.receive_palette(Some(&palette(RED)), 1);
+    painting.lose_palette().unwrap();
+    let colours = painting.layers().used_colours();
+    assert!(colours.iter().all(|(colour, _)| [[255; 3], RED].contains(colour)), "what was painted took the colours: {colours:?}");
+}
+
+/// Undo, redo and a colour that changed in between.
+#[test]
+fn a_palette_that_comes_back_finds_every_colour() {
+    let mut painting = following();
+    let lost = painting.lose_palette().unwrap();
+    // Something is done to the canvas without the palette.
+    let top = on(&painting, 1);
+    painting.change(true, |layers| layers.get_mut(top.layer).unwrap().opacity = 0.5);
+    painting.give_back_palette(lost);
+    assert_eq!(in_block(&painting), [20, 60, 210, 255], "red is the one that is blue now");
+    assert_eq!(painting.layers().get(top.layer).unwrap().opacity, 0.5);
+    painting.receive_palette(Some(&palette([0, 200, 0])), 3);
+    assert_eq!(in_block(&painting), [0, 200, 0, 255]);
+}
+
+#[test]
+fn undo_from_before_a_palette_takes_its_changed_colours() {
+    let mut painting = Painting::new(simple());
+    let top = on(&painting, 1);
+    painting.change(true, |layers| layers.get_mut(top.layer).unwrap().opacity = 0.5);
+    let mut step = painting.take_step().unwrap();
+    painting.wire_palette(&from_palette());
+    painting.receive_palette(Some(&palette(RED)), 1);
+    // Nearer to white than to red, so that only how it began tells which one it is.
+    painting.receive_palette(Some(&palette([250, 240, 230])), 2);
+    painting.turn(&mut step.before);
+    assert_eq!(in_block(&painting), [250, 240, 230, 255]);
+}
+
+#[test]
+fn a_palette_waits_for_the_end_of_a_stroke() {
+    let mut painting = following();
+    let top = on(&painting, 1);
+    painting.press(packs::usual(), Setup::default(), top, &Pen::mouse((40.0, 40.0), 0.0), &Group::seeded(1)).unwrap();
+    painting.receive_palette(Some(&palette(RED)), 3);
+    assert!(painting.is_drawing());
+    assert_eq!(painting.layers().palette.as_ref().and_then(|palette| palette.brought.0), Some(2), "so it is brought again");
+    painting.cancel();
+    painting.receive_palette(Some(&palette(RED)), 3);
+    assert_eq!(in_block(&painting), [200, 30, 20, 255]);
+}
+
+#[test]
+fn colours_that_change_twice_are_told_once() {
+    let mut painting = following();
+    painting.receive_palette(Some(&palette([0, 200, 0])), 3);
+    assert_eq!(painting.take_recoloured(), [[RED, [0, 200, 0]]]);
+}

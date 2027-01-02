@@ -113,7 +113,7 @@ impl<'a> Swatches<'a> {
         self.removable = true;
         self
     }
-    /// A click opens the picker to change the colour, and Alt and a click pick it. One that is not as it began, by its place in
+    /// A click opens the picker to change the colour. Ctrl or Alt and a click pick it: some desktops keep Alt for themselves. One that is not as it began, by its place in
     /// `began`, shows that in a corner.
     pub fn edits(mut self, began: &'a [[u8; 3]]) -> Self {
         (self.edits, self.began) = (true, began);
@@ -144,8 +144,14 @@ impl<'a> Swatches<'a> {
             let mut resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c));
             if let Some(was) = self.began.get(i).filter(|was| *was != c) {
                 let (at, side) = (resp.rect.left_top(), self.side * WAS);
-                let corner = vec![at, at + vec2(side, 0.0), at + vec2(0.0, side)];
+                let cut = SWATCH_ROUND * (1.0 - std::f32::consts::FRAC_1_SQRT_2);
+                let round = [vec2(0.0, SWATCH_ROUND), vec2(cut, cut), vec2(SWATCH_ROUND, 0.0)];
+                let ends = [at + vec2(side, 0.0), at + vec2(0.0, side)];
+                let corner = round.into_iter().map(|by| at + by).chain(ends).collect();
                 ui.painter().add(Shape::convex_polygon(corner, Color32::from_rgb(was[0], was[1], was[2]), Stroke::NONE));
+                // Two that are alike are still told apart.
+                ui.painter().line_segment(ends, Stroke::new(BORDER, TEXT));
+                by_hand::say(ui, &resp, &format!("{}, was {}", rgb_hex(*c), rgb_hex(*was)));
             }
             let mut tip = rgb_hex(*c);
             if let Some(note) = self.notes.get(i).filter(|note| !note.is_empty()) {
@@ -153,7 +159,7 @@ impl<'a> Swatches<'a> {
                 tip += note;
             }
             if self.edits {
-                tip += ". Click: change it. Alt+click: paint with it";
+                tip += ". Click: change it. Ctrl+click or Alt+click: paint with it";
             }
             if !self.tip.is_empty() {
                 tip += ": ";
@@ -166,7 +172,7 @@ impl<'a> Swatches<'a> {
                 tip += ". Shift+click: take it out";
             }
             resp = resp.on_hover_text(tip);
-            let is_picked = resp.clicked() && ui.input(|i| i.modifiers.alt);
+            let is_picked = resp.clicked() && ui.input(|i| i.modifiers.alt || i.modifiers.command);
             if self.edits && !is_picked {
                 let mut colour = *c;
                 super::pick(ui, &mut colour, &mut resp);

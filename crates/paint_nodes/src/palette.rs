@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use kiln_base::chance::ordered;
-use kiln_base::colour::{main_colours, main_shares};
+use kiln_base::colour::{apart, main_colours, main_shares};
 use kiln_layers::few::{FewColours, Own};
 use kiln_layers::{Area, Pixel, Pixels};
 use kiln_nodes::form::{Form, Plain, Sets, Thing, is};
@@ -41,11 +41,6 @@ impl Thing for Shares {
     fn is_same(&self, other: &dyn Thing) -> bool {
         is::<Shares>(other) == Some(self)
     }
-}
-
-/// How far two colours are apart, squared.
-fn apart(a: [u8; 3], b: [u8; 3]) -> u32 {
-    a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b)).pow(2)).sum()
 }
 
 /// The place of the colour nearest to `colour`, the first one of several.
@@ -91,6 +86,18 @@ impl Palette {
     /// How they look.
     pub fn colours(&self) -> Vec<[u8; 3]> {
         self.0.iter().map(|own| own.colour).collect()
+    }
+
+    /// How much of these pictures each takes, when every pixel goes to the one that began nearest to it.
+    pub(crate) fn shares_of(&self, pictures: &[&Pixels]) -> Shares {
+        let mut counts = vec![0_usize; self.0.len()];
+        for [r, g, b, _] in together(pictures).into_iter().filter(|pixel| pixel[3] > 0) {
+            if let Some(n) = nearest_of(self.0.iter().map(|own| own.began), [r, g, b]) {
+                counts[n] += 1;
+            }
+        }
+        let all = counts.iter().sum::<usize>().max(1) as f32;
+        Shares(self.0.iter().zip(counts).map(|(own, count)| (own.colour, count as f32 / all)).collect())
     }
 
     /// A picture in these colours. Each pixel gets the one that began nearest to it, so that it goes along when that is changed.
@@ -154,8 +161,8 @@ pub(crate) fn many_of(pixels: &Pixels, most: usize) -> Vec<[u8; 3]> {
     main_colours(looked_at(pixels).as_flattened(), most)
 }
 
-/// The main colours of several pictures, where each counts the same, whatever its size.
-pub(crate) fn together(pictures: &[&Pixels], most: usize) -> Shares {
+/// The pixels of several pictures, where each counts the same, whatever its size.
+fn together(pictures: &[&Pixels]) -> Vec<Pixel> {
     let mut all: Vec<Vec<Pixel>> = pictures.iter().map(|pixels| looked_at(pixels)).collect();
     let least = all.iter().map(Vec::len).min().unwrap_or_default();
     if all.len() > 1 {
@@ -163,5 +170,10 @@ pub(crate) fn together(pictures: &[&Pixels], most: usize) -> Shares {
             *picture = (0..least).map(|n| picture[n * picture.len() / least]).collect();
         }
     }
-    Shares(main_shares(all.concat().as_flattened(), most))
+    all.concat()
+}
+
+/// The main colours of several pictures.
+pub(crate) fn main_of_all(pictures: &[&Pixels], most: usize) -> Shares {
+    Shares(main_shares(together(pictures).as_flattened(), most))
 }

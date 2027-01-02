@@ -26,6 +26,13 @@ impl Id {
     pub const fn fixed(number: u128) -> Id {
         Id(number)
     }
+
+    /// The same one each time for the so many-th thing that is made out of what has this id.
+    pub const fn made_of(self, n: u8) -> Id {
+        /// Odd, so that no two get the same, and large, so that what is made of something made is nowhere near it.
+        const SPREAD: u128 = 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c835;
+        Id(self.0.wrapping_add(n as u128 + 1).wrapping_mul(SPREAD))
+    }
 }
 
 /// As it is in files: 32 letters and digits.

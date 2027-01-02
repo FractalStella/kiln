@@ -13,7 +13,8 @@ use crate::forms::{CORRECTION, Corrects, Picture};
 use crate::over::{TAKES_MASK, masked};
 use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, saved};
 
-const TAKES: &[Takes] = &[Takes { needed: false, ..TAKES_PICTURE }, TAKES_MASK];
+/// The mask is only for the picture: a correction layer has a mask of its own in its canvas.
+const TAKES: &[Takes] = &[Takes { needed: false, ..TAKES_PICTURE }, Takes { name: "Mask for the picture", ..TAKES_MASK }];
 /// The picture comes first: that is what a wire most often starts from.
 const GIVES: &[Gives] = &[GIVES_PICTURE, Gives { key: "correction", name: "Correction", form: CORRECTION }];
 

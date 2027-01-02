@@ -112,7 +112,7 @@ Which one:
 | pick one of two to five | `choice::row`; `Round` when the choices stand apart, each with something under it; `choice::tiles` when each needs a line about it |
 | pick one of more | `DropDown`; `menu::find` inside it when the list is long |
 | set a number | `Slider` when it has two ends, else `Number`; `Vector` for x, y and z |
-| pick a colour or a date | `colour::button`, `colour::choice` when a few colours are enough, `colour::Swatches` for a list of them (`edits`: a click changes one, Alt+click picks it, and a corner shows what it was); `date::field` |
+| pick a colour or a date | `colour::button`, `colour::choice` when a few colours are enough, `colour::Swatches` for a list of them (`edits`: a click changes one, Ctrl+click or Alt+click picks it, and a corner shows what it was); `date::field` |
 | type | `Field::line`, `Field::lines`, `Field::search` |
 | name a value in a panel | `Property`: the name in a column at the left, the value beside it |
 | group rows | `section::heading`; `Fold` when it can close; `section::card` on a page |

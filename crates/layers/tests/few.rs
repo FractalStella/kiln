@@ -159,6 +159,15 @@ fn a_canvas_with_all_colours_takes_those_of_a_palette() {
 }
 
 #[test]
+fn a_canvas_with_all_colours_goes_by_how_the_palette_began() {
+    let mut layers = canvas(vec![(paint("a", block([190, 30, 20, 255], Area::new(0, 0, 9, 9))), None)]);
+    let mut own = palette(&LIST);
+    own[2].colour = [0, 250, 0];
+    layers.take_palette(&own, true);
+    assert_eq!(layers.used_colours(), [([0, 250, 0], 81)]);
+}
+
+#[test]
 fn few_colours_become_those_of_the_palette_by_their_place() {
     let mut layers = canvas(vec![(paint("a", block([200, 20, 10, 255], Area::new(0, 0, 9, 9))), None)]);
     layers.set_colours(Some(few()));
