@@ -211,14 +211,9 @@ pub(crate) const KINDS: &[Kind] = &[
     ),
 ];
 
-const HALFTONE: &str = "halftone";
+pub(crate) const HALFTONE: &str = "halftone";
 const TONE: &str = "tone";
 const COLOUR: &str = "colour";
-
-/// The setting of a new node that begins as the colour that the user paints with, when its kind has one.
-pub fn ink(kind: &str) -> Option<&'static str> {
-    (kind == HALFTONE).then_some(COLOUR)
-}
 
 pub(crate) const BLURS: &[Offer] = &[
     offer("blur", "Soften evenly", "soft smooth gaussian"),
@@ -237,12 +232,11 @@ pub(crate) const EFFECTS: &[Offer] = &[
     offer("stars", "A star on each bright spot", "star glints glare streaks flare twinkle"),
     offer(HALFTONE, "Greys become dots or lines", "manga comic print dots tone"),
     offer("vignette", "Darker corners", "corners lens"),
+    offer("lens_bend", "Bulge out or pull in", "lens bend fisheye barrel pincushion warp"),
     offer("colour_fringe", "Red and blue edges, cheap lens", "colour fringes rgb split shift glitch"),
     offer("emboss", "Grey relief, lit from one side", "relief bump bevel"),
     offer("find_edges", "Dark lines where colours change", "sobel edge detect line art"),
 ];
-
-pub(crate) const MOVES: &[Offer] = &[offer("lens_bend", "Bulge out or pull in", "lens bend fisheye barrel pincushion warp")];
 
 pub(crate) const REPAIRS: &[Offer] = &[offer("despeckle", "Remove dust and specks", "dust scratches denoise noise median clean")];
 

@@ -19,6 +19,7 @@ mod names;
 mod pixels;
 pub mod received;
 mod removed;
+pub mod resample;
 pub mod wiggle;
 
 pub use area::Area;

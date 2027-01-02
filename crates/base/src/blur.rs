@@ -71,6 +71,17 @@ fn turn<const N: usize>(src: &[f32], out: &mut [f32], w: usize, h: usize) {
     }
 }
 
+/// The radii of three simple blurs that together come close to a Gaussian with this standard deviation.
+pub fn gaussian(radius: f32) -> [usize; 3] {
+    let wide = (12.0 * radius * radius / 3.0 + 1.0).sqrt();
+    let mut low = wide.floor() as i32;
+    if low % 2 == 0 {
+        low -= 1;
+    }
+    let of_low = ((12.0 * radius * radius - (3 * low * low + 12 * low + 9) as f32) / (-4 * low - 4) as f32).round() as i32;
+    std::array::from_fn(|n| ((if (n as i32) < of_low { low } else { low + 2 }) as usize - 1) / 2)
+}
+
 /// Blurs one number for each pixel softly, as far as about `reach` pixels. Nothing lies beyond the edge.
 pub fn soft(px: &mut Vec<f32>, w: usize, h: usize, reach: u32) {
     blur::<1>(px, w, h, &[soft_radius(reach); 3], Edge::Empty);

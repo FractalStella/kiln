@@ -34,7 +34,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | percent-encoding | 2.3 | MIT or Apache-2.0 | `%20` in addresses | the name of a picture in its link (`system::drops`) |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
-| rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`), mixing layers on the processor and drawing their effects (`layers`), blurring (`base::blur`), the filters (`filters`), the strokes of large brushes (`brushes`), the pictures of a drawing (`paint::file`) |
+| rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`), mixing layers on the processor and drawing their effects (`layers`), blurring (`base::blur`), the filters (`filters`), masks (`paint_nodes`), the strokes of large brushes (`brushes`), the pictures of a drawing (`paint::file`) |
 | regex | 1.13 | MIT or Apache-2.0 | patterns in text | find and replace in code (`code::find`) |
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | rfd | 0.18 | MIT | the system's own window for files | choosing a file or a folder, and saving anywhere on the computer (`saving::choose`). On Linux it asks the desktop (XDG portal), or runs `zenity` where there is none. Without its `wayland` part, which needs a library of the system to build |

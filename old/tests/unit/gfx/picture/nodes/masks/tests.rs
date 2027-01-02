@@ -33,25 +33,6 @@ fn the_three_parts_of_the_light_cover_a_picture_once() {
 }
 
 #[test]
-fn a_mask_grows_and_shrinks_by_pixels() {
-    let m = square(8, 13);
-    assert_eq!(sum(&m.grown(0.0, 0.0)), 25);
-    let wide = m.grown(3.0, 0.0);
-    assert_eq!([at(&wide, 5, 10), at(&wide, 4, 10)], [255, 0]);
-    assert_eq!(sum(&m.grown(-1.0, 0.0)), 9);
-    let soft = m.grown(0.0, 6.0);
-    assert!(at(&soft, 7, 10) > 0 && at(&soft, 10, 10) < 255, "its edge is blurred");
-}
-
-#[test]
-fn masks_come_together_three_ways() {
-    let (a, b) = (square(0, 10), square(5, 15));
-    assert_eq!(sum(&a.joined(&[b.clone()], Join::Add)), 175);
-    assert_eq!(sum(&a.joined(&[b.clone()], Join::TakeAway)), 75);
-    assert_eq!(sum(&a.joined(&[b], Join::Overlap)), 25);
-}
-
-#[test]
 fn a_fade_goes_down_from_the_inner_shape_to_the_outer_edge() {
     let m = square(9, 12).faded_to(&square(1, 20), false);
     let row: Vec<u8> = (10..SIDE).map(|x| at(&m, x, 10)).collect();
@@ -59,14 +40,6 @@ fn a_fade_goes_down_from_the_inner_shape_to_the_outer_edge() {
     assert!(row.windows(2).all(|p| p[0] >= p[1]) && row[5] > 60 && row[5] < 200, "{row:?}");
     let nothing = square(0, 0).faded_to(&square(1, 20), true);
     assert_eq!(sum(&nothing), 0, "no inner shape, nothing to fade from");
-}
-
-#[test]
-fn a_mask_of_another_size_is_stretched() {
-    let small = Mask { w: 2, h: 1, d: Arc::new(vec![255, 0]) };
-    let img = Img { w: 4, h: 2, d: vec![9, 9, 9, 200].repeat(8) };
-    let cut = cut_out(img, &small);
-    assert_eq!(cut.d.chunks_exact(4).map(|p| p[3]).collect::<Vec<_>>(), [200, 200, 0, 0, 200, 200, 0, 0]);
 }
 
 #[test]

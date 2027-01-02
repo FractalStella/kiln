@@ -10,5 +10,6 @@ kiln_base = { path = "../base" }
 kiln_filters = { path = "../filters" }
 kiln_layers = { path = "../layers" }
 kiln_nodes = { path = "../nodes" }
+rayon = "1"
 # As in documents/: the same order of keys and the same numbers as before.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

@@ -9,7 +9,7 @@ use kiln_layers::correction::Correction;
 use kiln_layers::{Kind as LayerKind, Layer, Layers, Place as Where};
 use kiln_nodes::board::{Node, Place};
 use kiln_nodes::id::Id;
-use kiln_nodes::wires::{Dot, From};
+use kiln_nodes::wires::{Dot, From, Took, WHOLE};
 use kiln_paint::Drawing;
 use serde_json::json;
 
@@ -33,6 +33,10 @@ fn wired(layers: &Layers) -> &Layer {
 
 fn click(kiln: &mut Kiln, name: &str) {
     let at = kiln.harness.query_all_by_label(name).next().unwrap_or_else(|| panic!("nothing is called {name}")).rect().center();
+    press(kiln, at);
+}
+
+fn press(kiln: &mut Kiln, at: egui::Pos2) {
     kiln.harness.event(Event::PointerMoved(at));
     kiln.harness.step();
     for pressed in [true, false] {
@@ -105,4 +109,26 @@ fn a_brush_can_filter_what_is_under_it() {
     let between = |pixel: &&[u8; 4]| pixel[2] > FIRST[2] && pixel[2] < 255;
     assert!(after.iter().filter(between).count() > before.iter().filter(between).count());
     assert_eq!(pixel(&after, [5, 5]), [255; 4]);
+}
+
+#[test]
+fn a_switch_is_set_by_the_names_of_what_it_gets() {
+    let mut hero = drawing();
+    let (document, canvas) = (hero.board.id, *hero.canvases.keys().next().unwrap());
+    let (outline, switch) = (Id::random(), Id::random());
+    let from = |place: Place, key: &str| From { place, dot: Dot::new(key) };
+    let whole = from(Place::canvas(document, canvas), WHOLE);
+    let mut lined = Node { kind: "outline".into(), at: [SIZE[0] as i32 + 60, 0], ..Node::default() };
+    lined.takes.insert("picture".into(), Took::One(whole.clone()));
+    let mut picks = Node { kind: "switch".into(), at: [SIZE[0] as i32 + 60, 500], ..Node::default() };
+    let wires = vec![(Id::random(), whole), (Id::random(), from(Place::node(document, outline), "picture"))];
+    picks.takes.insert("picture".into(), Took::Many(wires));
+    hero.board.nodes.extend([(outline, lined), (switch, picks)]);
+    let mut kiln = with_drawings(&[("hero", &hero)]);
+    kiln.go_into("hero");
+    let at = kiln.harness.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Shows").rect().center();
+    press(&mut kiln, at);
+    let row = kiln.harness.query_all_by_label("Outline").last().expect("the node is in the list").rect().center();
+    press(&mut kiln, row);
+    assert_eq!(kiln.project().boards[&document].nodes[&switch].settings["shows"], 2);
 }

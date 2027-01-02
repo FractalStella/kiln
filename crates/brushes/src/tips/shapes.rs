@@ -1,7 +1,7 @@
 //! The tips and grains drawn for the brush packs (`packs`), each worked out from noise and simple shapes. A tip made to
 //! follow the line runs along x: what is spread over y becomes the streaks of the stroke.
 use super::built_in::hills;
-use kiln_base::chance::{clouds, speck};
+use kiln_base::chance::{cells, clouds, speck};
 use std::f32::consts::{PI, TAU};
 
 /// 1 inside a shape whose edge is at `d` 1, fading over the last `w` before it.
@@ -21,25 +21,6 @@ fn places(n: i32, spread: f32, seed: u32) -> impl Iterator<Item = (i32, f32, f32
 fn turned(x: f32, y: f32, angle: f32) -> (f32, f32) {
     let (s, c) = angle.sin_cos();
     (x * c + y * s, -x * s + y * c)
-}
-/// Distances to the nearest and second nearest of points scattered one per cell, `cells` cells across, and the
-/// nearest one's own random number. Repeats every `cells` cells, so it can tile.
-pub fn cells(x: f32, y: f32, per: i32, seed: u32) -> (f32, f32, f32) {
-    let (ci, cj) = (x.floor() as i32, y.floor() as i32);
-    let (mut near, mut next, mut id) = (9.0f32, 9.0f32, 0.0);
-    for j in cj - 1..=cj + 1 {
-        for i in ci - 1..=ci + 1 {
-            let (a, b) = (i.rem_euclid(per), j.rem_euclid(per));
-            let (px, py) = (i as f32 + 0.15 + 0.7 * speck(a, b, seed), j as f32 + 0.15 + 0.7 * speck(a, b, seed + 1));
-            let d = (x - px).hypot(y - py);
-            if d < near {
-                (next, near, id) = (near, d, speck(a, b, seed + 2));
-            } else {
-                next = next.min(d);
-            }
-        }
-    }
-    (near, next, id)
 }
 /// Below 1 inside a heart that fills the tip.
 fn heart(u: f32, v: f32) -> f32 {

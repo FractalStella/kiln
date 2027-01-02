@@ -1,16 +1,20 @@
 //! Paint's kinds of nodes: what each takes, gives and can be set to, and what it works out. They know no interface.
 //!
 //! - [`kinds`] is all of them, for the board of a drawing.
-//! - [`forms`] is what goes through their wires: pictures and corrections.
+//! - [`forms`] and [`mask`] are what goes through their wires: pictures, corrections and masks.
 //! - [`saved`] has the fields of a correction. Nodes and correction layers are saved and checked with the same ones.
 
+mod combine;
 mod corrections;
+mod fills;
 mod filters;
 pub mod forms;
+pub mod mask;
+mod over;
 pub mod saved;
+mod shapes;
 
 pub use corrections::correction_of;
-pub use filters::ink;
 
 use kiln_filters::Pixel;
 use kiln_layers::Pixels;
@@ -31,8 +35,14 @@ const GIVES_PICTURE: Gives = Gives { key: PICTURE_DOT, name: "Picture", form: PI
 
 /// All kinds of nodes that a drawing can have.
 pub fn kinds() -> Arc<Kinds> {
-    static ALL: LazyLock<Arc<Kinds>> = LazyLock::new(|| Arc::new(Kinds::new(&[corrections::KINDS, filters::KINDS], MENU)));
+    static ALL: LazyLock<Arc<Kinds>> =
+        LazyLock::new(|| Arc::new(Kinds::new(&[corrections::KINDS, filters::KINDS, shapes::KINDS, combine::KINDS, fills::KINDS], MENU)));
     ALL.clone()
+}
+
+/// The setting of a new node that begins as the colour that the user paints with, when its kind has one.
+pub fn ink(kind: &str) -> Option<&'static str> {
+    [filters::HALFTONE, shapes::OUTLINE, fills::SOLID].contains(&kind).then_some("colour")
 }
 
 /// The menu that adds them, the most used first.
@@ -40,7 +50,9 @@ const MENU: &[MenuGroup] = &[
     MenuGroup { name: "Colour and light", colour: 2, offers: corrections::OFFERS },
     MenuGroup { name: "Blur and sharpen", colour: 5, offers: filters::BLURS },
     MenuGroup { name: "Effects", colour: 6, offers: filters::EFFECTS },
-    MenuGroup { name: "Combine and move", colour: 4, offers: filters::MOVES },
+    MenuGroup { name: "Round a shape", colour: 6, offers: shapes::OFFERS },
+    MenuGroup { name: "Combine and move", colour: 4, offers: combine::OFFERS },
+    MenuGroup { name: "Fills and patterns", colour: 0, offers: fills::OFFERS },
     MenuGroup { name: "Line art and repair", colour: 0, offers: filters::REPAIRS },
     MenuGroup { name: "Palettes", colour: 2, offers: filters::PALETTES },
     MenuGroup { name: "Pixel art and game sprites", colour: 3, offers: filters::SPRITES },

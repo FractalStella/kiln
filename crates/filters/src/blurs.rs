@@ -1,7 +1,7 @@
 //! Blurs, and the bend of a lens. Each pixel is made from others around it, where a colour counts as much as it can be seen: so
 //! clear parts do not darken the edges.
 
-use kiln_base::blur::{Edge, blur};
+use kiln_base::blur::{Edge, blur, gaussian};
 use kiln_base::colour::luma;
 use rayon::prelude::*;
 
@@ -91,22 +91,11 @@ pub(crate) fn soft(picture: &mut Picture, radius: f32) {
     let [w, h] = picture.size;
     let mut seen = Seen::of(picture);
     if radius > EXACT {
-        blur::<4>(&mut seen.values, w, h, &three_blurs(radius), Edge::Repeat);
+        blur::<4>(&mut seen.values, w, h, &gaussian(radius), Edge::Repeat);
     } else {
         exact(&mut seen, radius);
     }
     picture.pixels.par_iter_mut().zip(seen.values.as_chunks::<4>().0).for_each(|(pixel, v)| *pixel = straight(*v));
-}
-
-/// The radii of three simple blurs that together come close to a Gaussian with this standard deviation.
-fn three_blurs(radius: f32) -> [usize; 3] {
-    let wide = (12.0 * radius * radius / 3.0 + 1.0).sqrt();
-    let mut low = wide.floor() as i32;
-    if low % 2 == 0 {
-        low -= 1;
-    }
-    let of_low = ((12.0 * radius * radius - (3 * low * low + 12 * low + 9) as f32) / (-4 * low - 4) as f32).round() as i32;
-    std::array::from_fn(|n| ((if (n as i32) < of_low { low } else { low + 2 }) as usize - 1) / 2)
 }
 
 /// Sums up the curve itself, along the rows and then along the columns.

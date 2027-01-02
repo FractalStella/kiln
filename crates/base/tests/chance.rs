@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use kiln_base::chance::{clouds, scatter, speck};
+use kiln_base::chance::{cells, clouds, scatter, speck};
 
 #[test]
 fn numbers_beside_each_other_land_far_apart() {
@@ -30,5 +30,15 @@ fn clouds_are_smooth_and_repeat() {
         assert!((0.0..=1.0).contains(&here));
         assert!((clouds(x + 0.001, y, 8, 3, 3) - here).abs() < 0.02, "{x} {y}");
         assert!((clouds(x + 8.0, y + 16.0, 8, 3, 3) - here).abs() < 0.001, "{x} {y}");
+    }
+}
+
+#[test]
+fn cells_repeat_and_the_nearest_point_is_nearer_than_the_next() {
+    for (x, y) in [(0.3, 0.7), (2.9, 1.1), (4.0, 4.0)] {
+        let (near, next, own) = cells(x, y, 5, 7);
+        assert!(near <= next && (0.0..=1.0).contains(&own));
+        let (again, ..) = cells(x + 5.0, y + 10.0, 5, 7);
+        assert!((near - again).abs() < 1e-4, "{near} and {again}");
     }
 }

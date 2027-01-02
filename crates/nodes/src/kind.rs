@@ -75,11 +75,14 @@ pub struct Setting {
     pub is_spread: bool,
     /// It is there only while another setting, by its key, is this choice. What the user set stays meanwhile.
     pub only: Option<[&'static str; 2]>,
+    /// A whole number that picks one of the wires of this dot, which holds many. They count from 1, and the user picks by what
+    /// they come from.
+    pub among: Option<&'static str>,
 }
 
 /// A setting with nothing more to it than a field and a name. Such a field can also be one that the module draws.
 pub const fn setting(field: Field, name: &'static str) -> Setting {
-    Setting { field, name, unit: "", tip: "", is_spread: false, only: None }
+    Setting { field, name, unit: "", tip: "", is_spread: false, only: None, among: None }
 }
 
 /// A slider between `least` and `most`.
@@ -123,6 +126,9 @@ impl Setting {
     }
     pub const fn only(self, key: &'static str, choice: &'static str) -> Setting {
         Setting { only: Some([key, choice]), ..self }
+    }
+    pub const fn among(self, dot: &'static str) -> Setting {
+        Setting { among: Some(dot), ..self }
     }
     /// Whether the base has a control for it. The module draws all others, in a form of its own.
     pub fn is_plain(&self) -> bool {
@@ -301,6 +307,9 @@ impl Kinds {
         for kind in self.all() {
             let lost = kind.settings.iter().filter(|setting| setting.only.is_some_and(|[key, choice]| !holds(kind, key, choice)));
             found.extend(lost.map(|setting| format!("{}: {} is never there", kind.key, setting.field.key)));
+            let is_many = |dot: &str| kind.takes(dot).is_some_and(|takes| takes.many);
+            let lost = kind.settings.iter().filter(|setting| setting.among.is_some_and(|dot| !is_many(dot)));
+            found.extend(lost.map(|setting| format!("{}: {} picks among no wires", kind.key, setting.field.key)));
             let dots = |kind: &Kind| {
                 let takes = kind.takes.iter().map(|takes| (takes.key, takes.forms, takes.many));
                 (takes.collect::<Vec<_>>(), kind.gives.iter().map(|gives| (gives.key, gives.form)).collect::<Vec<_>>())

@@ -4,15 +4,15 @@
 use std::collections::BTreeSet;
 
 use kiln_nodes::id::Id;
-use rayon::prelude::*;
 
 use crate::area::Area;
 use crate::correction::Correction;
 use crate::few::FewColours;
 use crate::layer::{Brought, Kind, Layer};
 use crate::layers::{Layers, Place};
-use crate::pixels::{Pixel, Pixels};
+use crate::pixels::Pixels;
 use crate::removed::Removed;
+use crate::resample::{Rows, straight};
 
 /// A point on the canvas, across and down.
 type Point = [f32; 2];
@@ -359,74 +359,6 @@ fn point_in(corners: &[Point; 4], [u, v]: Point) -> Point {
     between(between(corners[0], corners[1], u), between(corners[3], corners[2], u), v)
 }
 
-/// A picture as rows, to read pixels between its pixels.
-struct Rows {
-    size: [i32; 2],
-    pixels: Vec<Pixel>,
-}
-
-impl Rows {
-    /// A pixel with its colour multiplied by its opacity. Clear outside the picture.
-    fn at(&self, x: i32, y: i32) -> [f32; 4] {
-        let [w, h] = self.size;
-        if x < 0 || y < 0 || x >= w || y >= h {
-            return [0.0; 4];
-        }
-        let [r, g, b, a] = self.pixels[(y * w + x) as usize].map(f32::from);
-        [r * a, g * a, b * a, a]
-    }
-
-    /// What is at a point: a mix of the four pixels round it when it is smooth, or else the pixel that it is in.
-    fn sample(&self, u: f32, v: f32, smooth: bool) -> [f32; 4] {
-        if !smooth {
-            /// A point on the edge of two pixels is in the second, also when counting made it a little less.
-            const EDGE: f32 = 1e-4;
-            return self.at((u + EDGE).floor() as i32, (v + EDGE).floor() as i32);
-        }
-        let (u, v) = (u - 0.5, v - 0.5);
-        let (x, y) = (u.floor(), v.floor());
-        let (right, low) = (u - x, v - y);
-        let mut sum = [0.0; 4];
-        let round = [(0, 0, (1.0 - right) * (1.0 - low)), (1, 0, right * (1.0 - low)), (0, 1, (1.0 - right) * low), (1, 1, right * low)];
-        for (across, down, much) in round {
-            let pixel = self.at(x as i32 + across, y as i32 + down);
-            (0..4).for_each(|n| sum[n] += pixel[n] * much);
-        }
-        sum
-    }
-
-    /// The mean of each so many pixels across and down, so that a picture that is drawn smaller loses none of them.
-    fn reduced(&self, [across, down]: [i32; 2]) -> Rows {
-        let [w, h] = self.size;
-        let size = [(w + across - 1) / across, (h + down - 1) / down];
-        let mut pixels = vec![[0; 4]; (size[0] * size[1]) as usize];
-        pixels.par_chunks_mut(size[0] as usize).zip(0..size[1]).for_each(|(row, y)| {
-            for (pixel, x) in row.iter_mut().zip(0..) {
-                let (mut sum, mut count) = ([0.0_f32; 4], 0.0_f32);
-                for from_y in y * down..((y + 1) * down).min(h) {
-                    for from_x in x * across..((x + 1) * across).min(w) {
-                        let one = self.at(from_x, from_y);
-                        (0..4).for_each(|n| sum[n] += one[n]);
-                        count += 1.0;
-                    }
-                }
-                let [r, g, b, a] = sum;
-                *pixel = straight([r, g, b, a], a / count);
-            }
-        });
-        Rows { size, pixels }
-    }
-}
-
-/// A stored pixel again, from colours multiplied by the opacity `sum[3]`, with this opacity.
-fn straight([r, g, b, all]: [f32; 4], opacity: f32) -> Pixel {
-    if all <= 0.0 {
-        return [0; 4];
-    }
-    let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
-    [byte(r / all), byte(g / all), byte(b / all), byte(opacity)]
-}
-
 /// How much larger the picture is drawn across and down: the mean of the sides across from each other.
 fn scale(corners: &[Point; 4], size: [i32; 2]) -> [f32; 2] {
     let far = |a: usize, b: usize| {
@@ -444,7 +376,7 @@ fn stretched(source: &Pixels, corners: &[Point; 4], smooth: bool, canvas: [u32; 
     let (right, bottom) = (end(f32::max, 0).ceil() as i32, end(f32::max, 1).ceil() as i32);
     let area = Area::new(left, top, right.saturating_sub(left), bottom.saturating_sub(top)).meet(&out.area());
     let Some(m) = to_corners(corners).and_then(back).filter(|_| !area.is_empty()) else { return out };
-    let whole = Rows { size: source.size().map(|side| side as i32), pixels: source.read(source.area()) };
+    let whole = Rows::new(source);
     let steps = scale(corners, whole.size).map(|scale| (1.0 / scale.max(1e-3)).floor().max(1.0) as i32);
     let steps = if smooth { [steps[0].min(whole.size[0]), steps[1].min(whole.size[1])] } else { [1, 1] };
     // The whole picture in pixels of the reduced one: no round number when the last step was cut short at the edge.

@@ -62,3 +62,39 @@ fn the_ready_made_ones_go_from_end_to_end() {
         assert!(stops.windows(2).all(|w| w[0].at < w[1].at), "{name}");
     }
 }
+
+#[test]
+fn a_gradient_spreads_from_its_start() {
+    let end = [10.0, 0.0];
+    let is_at = |shape: Shape, at: [f32; 2], place: f32| {
+        let found = shape.place(end, at);
+        assert!((found - place).abs() < 1e-5, "{shape:?} at {at:?}: {found} and not {place}");
+    };
+    for (at, place) in [([0.0, 5.0], 0.0), ([5.0, 9.0], 0.5), ([30.0, 0.0], 1.0), ([-4.0, 0.0], 0.0)] {
+        is_at(Shape::Linear, at, place);
+    }
+    for at in [[0.0, 5.0], [-5.0, 0.0]] {
+        is_at(Shape::Radial, at, 0.5);
+    }
+    is_at(Shape::Reflected, [-5.0, 7.0], 0.5);
+    for at in [[3.0, 2.0], [-3.0, -2.0]] {
+        is_at(Shape::Diamond, at, 0.5);
+    }
+    for (at, place) in [([5.0, 0.0], 0.0), ([0.0, 5.0], 0.25), ([-5.0, 0.0], 0.5)] {
+        is_at(Shape::Angle, at, place);
+    }
+}
+
+#[test]
+fn a_ramp_gives_what_mixing_gives() {
+    let stops = [stop(0.0, [200, 40, 10, 255]), stop(0.4, [0, 90, 255, 0]), stop(1.0, [10, 10, 10, 255])];
+    let ramp = Ramp::new(&stops);
+    for t in (0..=200).map(|n| n as f32 / 200.0) {
+        let (a, b, between) = around(&stops, t);
+        let (mixed, looked_up) = (mix(a, b, between, 0.2), ramp.at(t, 0.2));
+        // Where nothing can be seen, the ramp has no colour.
+        let is_near = mixed.iter().zip(looked_up).all(|(a, b)| a.abs_diff(b) <= 1);
+        assert!(is_near || looked_up == [0; 4] && mixed[3] <= 1, "{t}: {mixed:?} and {looked_up:?}");
+    }
+    assert_eq!([ramp.at(0.0, 0.3), ramp.at(1.0, 0.3)], [[200, 40, 10, 255], [10, 10, 10, 255]], "noise leaves the ends");
+}

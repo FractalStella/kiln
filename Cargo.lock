@@ -2571,6 +2571,7 @@ dependencies = [
  "kiln_filters",
  "kiln_layers",
  "kiln_nodes",
+ "rayon",
  "serde_json",
 ]
 

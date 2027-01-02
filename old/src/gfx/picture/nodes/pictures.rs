@@ -7,105 +7,6 @@ use crate::gfx::brush::tips::{cells, fbm, hash};
 use rayon::prelude::*;
 use std::f32::consts::TAU;
 
-/// What a Generate node draws, in the order its setting lists them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pattern {
-    Clouds,
-    Paper,
-    Cells,
-    Waves,
-    SpeedLines,
-    FocusLines,
-}
-
-pub(super) const PATTERNS: [Pattern; 6] =
-    [Pattern::Clouds, Pattern::Paper, Pattern::Cells, Pattern::Waves, Pattern::SpeedLines, Pattern::FocusLines];
-
-/// The noise starts again after so many of its own cells: past the edge of any canvas.
-const FAR: i32 = 1 << 14;
-/// How far clouds and cells are pulled apart into dark and light.
-const CLOUD_CONTRAST: f32 = 2.2;
-const CELL_CONTRAST: f32 = 1.6;
-/// How light paper is where it is flat, and how much its fibres show.
-const PAPER_LIGHT: f32 = 0.92;
-const PAPER_ROUGH: f32 = 1.2;
-/// Pixels worked on in one go.
-const PIECE: usize = 4096;
-/// The lines of speed and focus lines are as wide as this part of the size at most, and this share of them is there.
-const LINE_PART: f32 = 0.125;
-const LINES_THERE: f32 = 0.6;
-
-fn grey(v: f32) -> [u8; 4] {
-    let v = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    [v, v, v, 255]
-}
-
-fn ink(cover: f32) -> [u8; 4] {
-    [0, 0, 0, (cover.clamp(0.0, 1.0) * 255.0).round() as u8]
-}
-
-/// A pattern `w` by `h` pixels: shades of grey, or for the lines black ink on nothing. `size` is about how large its
-/// parts are in pixels, `seed` which one of its kind it is.
-pub(super) fn generate(pattern: Pattern, (w, h): (i32, i32), size: f32, seed: u32) -> Img {
-    let size = size.max(1.0);
-    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
-    let at = |x: f32, y: f32| -> [u8; 4] {
-        let (u, v) = (x / size, y / size);
-        match pattern {
-            // The noise keeps near its middle, so it is stretched to go from black to white.
-            Pattern::Clouds => grey((fbm(u, v, FAR, seed, 6) - 0.5) * CLOUD_CONTRAST + 0.5),
-            Pattern::Paper => {
-                let rough = |x: f32, y: f32| fbm(x / size * 8.0, y / size * 5.0, FAR, seed, 4);
-                // Lit from the upper left.
-                grey(PAPER_LIGHT + (rough(x, y) - rough(x + 1.0, y + 1.0)) * PAPER_ROUGH)
-            }
-            Pattern::Cells => {
-                let (near, next, _) = cells(u, v, FAR, seed);
-                grey((next - near) * CELL_CONTRAST)
-            }
-            Pattern::Waves => {
-                let bent = (u * 0.4 * TAU).sin() * 0.2 + (fbm(u * 0.5, v * 0.5, FAR, seed, 3) - 0.5) * 0.8;
-                grey(0.5 + 0.5 * ((v + bent) * TAU).sin())
-            }
-            Pattern::SpeedLines => {
-                let wide = size * LINE_PART;
-                ink(lines([y / wide, x / w.max(1) as f32], wide, 0.95, FAR, seed))
-            }
-            Pattern::FocusLines => {
-                let (dx, dy) = ((x - cx) / cx, (y - cy) / cy);
-                let out = dx.hypot(dy);
-                let round = TAU * cx.max(cy);
-                let count = (round / (size * LINE_PART)).max(8.0).round();
-                let turn = (dy.atan2(dx) / TAU + 0.5) * count;
-                // From the edge inwards, thinner towards the middle.
-                let wide = round * out / count;
-                ink(lines([turn, 1.0 - out / 1.42], wide, 0.6, count as i32, seed))
-            }
-        }
-    };
-    let mut img = Img::new(w, h);
-    img.d.par_chunks_mut(w.max(1) as usize * 4).enumerate().for_each(|(y, row)| {
-        for (x, p) in row.chunks_exact_mut(4).enumerate() {
-            p.copy_from_slice(&at(x as f32 + 0.5, y as f32 + 0.5));
-        }
-    });
-    img
-}
-
-/// How much of a pixel lines cover that lie side by side, one for each whole number of `at`, which are `wide` pixels
-/// apart there. Each gets thinner to its end, somewhere between a quarter and `longest` of the way `along` (0 to 1). They
-/// repeat after `count`.
-fn lines([at, along]: [f32; 2], wide: f32, longest: f32, count: i32, seed: u32) -> f32 {
-    let n = (at.floor() as i32).rem_euclid(count);
-    if hash(n, 0, seed) > LINES_THERE {
-        return 0.0;
-    }
-    let end = 0.25 + (longest - 0.25) * hash(n, 1, seed);
-    let half = 0.5 * hash(n, 2, seed).max(0.2) * (1.0 - along / end);
-    let off = (at.fract().abs() - 0.5).abs();
-    if half <= 0.0 { 0.0 } else { ((half - off) * wide + 0.5).clamp(0.0, 1.0) }
-}
-
 /// How far below white the paper of a scan goes over into its lines, as a part of the way to black.
 const INK_FADE: f32 = 0.35;
 
@@ -124,29 +25,6 @@ pub(super) fn clean_lines(img: &mut Img, white: f32, drop_colour: bool) {
         let c = on.map(|v| (own(v) * 255.0).round() as u8);
         p.copy_from_slice(&[c[0], c[1], c[2], (cover * 255.0).round() as u8]);
     });
-}
-
-/// The picture with every pixel read from up to `most` pixels away, as `by` says there: its red to the right, its green
-/// down, middle grey from where it is. `by` is stretched over the picture.
-pub(super) fn bend(img: &Img, by: &Img, most: f32) -> Img {
-    let mut out = Img::new(img.w, img.h);
-    let (sx, sy) = (by.w as f32 / img.w.max(1) as f32, by.h as f32 / img.h.max(1) as f32);
-    out.d.par_chunks_mut(img.w.max(1) as usize * 4).enumerate().for_each(|(y, row)| {
-        for (x, p) in row.chunks_exact_mut(4).enumerate() {
-            let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
-            // Colour times alpha; what is clear moves nothing. At the edge the last pixel goes on.
-            let b = lasso::sample(by, (x * sx).max(0.5).min(by.w as f32 - 0.5), (y * sy).max(0.5).min(by.h as f32 - 0.5), true);
-            let off = |v: f32| if b[3] > 0.0 { (v / b[3] - 128.0) / 127.0 * b[3] / 255.0 * most } else { 0.0 };
-            let s = lasso::sample(img, x + off(b[0]), y + off(b[1]), true);
-            if s[3] > 0.0 {
-                for k in 0..3 {
-                    p[k] = (s[k] / s[3]).round().clamp(0.0, 255.0) as u8;
-                }
-                p[3] = s[3].round().clamp(0.0, 255.0) as u8;
-            }
-        }
-    });
-    out
 }
 
 /// The eight pixels round one, in a circle from the upper left.

@@ -143,17 +143,6 @@ fn a_correction_is_there_without_a_picture_and_changes_one() {
 }
 
 #[test]
-fn a_switch_passes_on_the_one_it_shows() {
-    let two = || pictures(vec![plain(1, [1, 1, 1, 255], 4, 4), plain(2, [2, 2, 2, 255], 8, 8)]);
-    let mut j = job(Kind::Switch, two());
-    assert_eq!(first_pixel(&j.run().outs[0])[0], 1);
-    j.node.set(0, 1.0);
-    assert_eq!(first_pixel(&j.run().outs[0])[0], 2);
-    j.node.set(0, 7.0);
-    assert_eq!(first_pixel(&j.run().outs[0])[0], 2, "the wire of the one it showed was cut");
-}
-
-#[test]
 fn every_kind_is_listed_once_with_dots_that_fit_it() {
     let all: Vec<Kind> = Kind::all().collect();
     for k in &all {

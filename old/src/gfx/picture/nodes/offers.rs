@@ -129,9 +129,6 @@ pub static GROUPS: &[Group] = &[
         icon: "effect",
         what: "Glow, outline, screentone",
         offers: &[
-            node(Kind::Outline, "A line round a shape, or inside it", "stroke border contour pixel outline sticker"),
-            node(Kind::Shadow, "A soft shadow under a shape", "shade cast"),
-            node(Kind::RimLight, "Lit edge on the side of the light", "edge light backlight inner glow bevel"),
         ],
     },
     Group {
@@ -139,13 +136,7 @@ pub static GROUPS: &[Group] = &[
         icon: "merge",
         what: "Blend, transform, resize, crop",
         offers: &[
-            node(Kind::Blend, "One over another, blend modes", "merge mix composite alpha over multiply screen overlay add"),
-            node(Kind::Transform, "Move, scale, turn or flip", "rotate mirror position"),
-            node(Kind::Resize, "Larger or smaller, also pixel art", "scale upscale downscale image size"),
-            node(Kind::Trim, "Cut clear edges, or add space", "crop margin padding border"),
-            node(Kind::Switch, "Choose which picture goes on", "variant choose toggle"),
             node(Kind::Layers, "A dot for each layer of a canvas", "separate layers list"),
-            node(Kind::Warp, "One picture bends another", "displace warp distort ripple heat"),
         ],
     },
     Group {
@@ -176,22 +167,6 @@ pub static GROUPS: &[Group] = &[
             node(Kind::CleanLines, "Lines of a scan, without paper", "clean lines extract lines from paper scan sketch blue pencil"),
             node(Kind::Flats, "Colour line art from rough strokes", "flatting scribble flats colourise fill bucket"),
             node(Kind::Repair, "Fill a masked part from round it", "inpaint repair content aware heal smart patch remove"),
-        ],
-    },
-    Group {
-        name: "Make a picture",
-        icon: "generate",
-        what: "Gradient, clouds, speed lines",
-        offers: &[
-            node(Kind::Solid, "One plain colour", "flat fill background constant"),
-            node(Kind::Gradient, "One colour into another", "ramp fade linear radial"),
-            node(Kind::Pattern, "Checks, dots, stripes or a grid", "checker checkerboard polka tile generate"),
-            pick(Kind::Generate, 0, "Soft random clouds", "fog", "noise perlin fractal smoke generate"),
-            pick(Kind::Generate, 1, "Grain of drawing paper", "paper", "canvas grain generate"),
-            pick(Kind::Generate, 2, "Cells, stones or scales", "scatter", "voronoi worley cellular cracks generate"),
-            pick(Kind::Generate, 3, "Wavy bands, like water or wood", "wind", "water ripple wood generate"),
-            pick(Kind::Generate, 4, "Manga lines to one side", "align_justify", "manga motion action generate"),
-            pick(Kind::Generate, 5, "Manga lines towards the middle", "center", "manga burst radial action generate"),
         ],
     },
     Group {

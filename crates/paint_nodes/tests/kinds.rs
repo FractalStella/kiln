@@ -46,13 +46,17 @@ fn the_kinds_are_described_without_mistakes() {
     }
 }
 
+/// Blank pictures for all that a node needs, and it makes one as large. Resize makes another size, and Switch makes nothing.
 #[test]
 fn every_kind_makes_a_picture_as_large_as_the_one_it_gets() {
-    for kind in kinds().all() {
+    let makes = |kind: &&'static Kind| kind.gives(PICTURE_DOT).is_some() && !["resize", "switch"].contains(&kind.key);
+    for kind in kinds().all().filter(makes) {
         for size in [SIZE, [1, 1]] {
-            let made = run(kind, json!({}), Some(Pixels::new(size)));
+            let needed = kind.takes.iter().filter(|takes| takes.needed);
+            let inputs = needed.map(|takes| (Dot::new(takes.key), Arc::new(Picture(Pixels::new(size))) as Arc<dyn Thing>)).collect();
+            let made = (kind.run)(&Asked { kind, node: node(kind, json!({})), inputs }).unwrap_or_else(|why| panic!("{}: {why}", kind.key));
             assert_eq!(made.len(), kind.gives.len(), "{}", kind.key);
-            assert_eq!(pixels(&made[0]).size(), size, "{}", kind.key);
+            assert_eq!(pixels(&made[0]).size(), if kind.key == "trim" { [1, 1] } else { size }, "{}", kind.key);
         }
         let _ = run(kind, json!({}), Some(picture()));
     }

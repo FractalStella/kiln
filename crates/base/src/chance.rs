@@ -39,6 +39,26 @@ pub fn clouds(x: f32, y: f32, repeat: i32, seed: u32, layers: u32) -> f32 {
     if all > 0.0 { sum / all } else { 0.0 }
 }
 
+/// How far a place is from the nearest and from the second nearest of points that lie one in each cell, by chance, and a
+/// number from 0 to 1 that the nearest one has to itself. They repeat after `repeat` cells.
+pub fn cells(x: f32, y: f32, repeat: i32, seed: u32) -> (f32, f32, f32) {
+    let (ci, cj) = (x.floor() as i32, y.floor() as i32);
+    let (mut near, mut next, mut id) = (9.0f32, 9.0f32, 0.0);
+    for j in cj - 1..=cj + 1 {
+        for i in ci - 1..=ci + 1 {
+            let (a, b) = (i.rem_euclid(repeat), j.rem_euclid(repeat));
+            let (px, py) = (i as f32 + 0.15 + 0.7 * speck(a, b, seed), j as f32 + 0.15 + 0.7 * speck(a, b, seed + 1));
+            let d = (x - px).hypot(y - py);
+            if d < near {
+                (next, near, id) = (near, d, speck(a, b, seed + 2));
+            } else {
+                next = next.min(d);
+            }
+        }
+    }
+    (near, next, id)
+}
+
 /// Where the steps of an ordered dither are at a pixel, from 0 to 1: the well-known pattern of Bayer, which repeats after 4
 /// pixels.
 pub fn ordered(x: i32, y: i32) -> f32 {

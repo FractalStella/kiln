@@ -104,7 +104,7 @@ impl Effects {
 
     /// What is drawn below a layer with this `shape`: how much paint is at each of `w` by `h` places, row by row. The shadow is
     /// lowest, then the glow, then the outlines.
-    pub(crate) fn draw(&self, shape: &[u8], [w, h]: [usize; 2]) -> Vec<Pixel> {
+    pub fn draw(&self, shape: &[u8], [w, h]: [usize; 2]) -> Vec<Pixel> {
         let mut out = vec![[0; 4]; w * h];
         if let Some(shadow) = self.shadow {
             let [right, down] = shadow.moved;

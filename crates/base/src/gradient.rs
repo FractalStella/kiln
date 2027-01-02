@@ -45,17 +45,85 @@ pub fn colour_at(stops: &[Stop], t: f32) -> [u8; 4] {
 /// to 0.5, moves a value that lies between two steps to one of them: other noise for each pixel hides the bands of a
 /// long, soft gradient. 0 rounds.
 pub fn mix(a: [u8; 4], b: [u8; 4], t: f32, noise: f32) -> [u8; 4] {
+    rounded(mixed(a, b, t), noise)
+}
+
+/// The same before it is rounded.
+fn mixed(a: [u8; 4], b: [u8; 4], t: f32) -> [f32; 4] {
     // Each colour counts as much as it can be seen.
     let seen = |c: [u8; 4]| [0, 1, 2, 3].map(|k| f32::from(c[k]) * if k == 3 { 1.0 } else { f32::from(c[3]) });
     let (from, to) = (seen(a), seen(b));
-    let mixed: [f32; 4] = std::array::from_fn(|k| from[k] + (to[k] - from[k]) * t);
-    let alpha = mixed[3];
-    if alpha <= 0.0 {
-        return [0; 4];
-    }
+    let [r, g, b, alpha]: [f32; 4] = std::array::from_fn(|k| from[k] + (to[k] - from[k]) * t);
+    if alpha > 0.0 { [r / alpha, g / alpha, b / alpha, alpha] } else { [0.0; 4] }
+}
+
+fn rounded(colour: [f32; 4], noise: f32) -> [u8; 4] {
     // The noise leaves the ends exact, as they are whole already.
     let step = |v: f32| (if v.fract() == 0.0 { v } else { (v + noise).round() }).clamp(0.0, 255.0) as u8;
-    std::array::from_fn(|k| step(if k == 3 { alpha } else { mixed[k] / alpha }))
+    colour.map(step)
+}
+
+/// How a gradient spreads from where it starts.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Debug)]
+pub enum Shape {
+    /// Straight, from the start to the end.
+    #[default]
+    Linear,
+    /// Rings round the start.
+    Radial,
+    /// Straight, and mirrored on the other side of the start.
+    Reflected,
+    /// Square rings round the start.
+    Diamond,
+    /// A sweep round the start.
+    Angle,
+}
+
+impl Shape {
+    /// Where a place is on the gradient, from 0 to 1. Both it and the end of the gradient are told from its start.
+    pub fn place(self, end: [f32; 2], at: [f32; 2]) -> f32 {
+        let squared = (end[0] * end[0] + end[1] * end[1]).max(1.0);
+        let long = squared.sqrt();
+        let along = at[0] * end[0] + at[1] * end[1];
+        let place = match self {
+            Shape::Linear => along / squared,
+            Shape::Radial => (at[0] * at[0] + at[1] * at[1]).sqrt() / long,
+            Shape::Reflected => (along / squared).abs(),
+            Shape::Diamond => ((along / long).abs() + ((at[0] * end[1] - at[1] * end[0]) / long).abs()) / long,
+            Shape::Angle => {
+                let turn = at[1].atan2(at[0]) - end[1].atan2(end[0]);
+                turn.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU
+            }
+        };
+        place.clamp(0.0, 1.0)
+    }
+}
+
+/// A gradient worked out at so many places that no more can be seen: looking a colour up is much faster than mixing it, which
+/// counts where every pixel of a canvas has another one.
+pub struct Ramp {
+    /// Not rounded, so that noise can still move them.
+    colours: Vec<[f32; 4]>,
+}
+
+impl Ramp {
+    const STEPS: usize = 4096;
+
+    /// Of stops that are in order.
+    pub fn new(stops: &[Stop]) -> Ramp {
+        let colour = |n: usize| {
+            let (a, b, between) = around(stops, n as f32 / Ramp::STEPS as f32);
+            mixed(a, b, between)
+        };
+        Ramp { colours: (0..=Ramp::STEPS).map(colour).collect() }
+    }
+
+    /// The colour at `t`, from 0 to 1. `noise` is as in [`mix`].
+    pub fn at(&self, t: f32, noise: f32) -> [u8; 4] {
+        let colour = rounded(self.colours[(t * Ramp::STEPS as f32 + 0.5) as usize], noise);
+        // What cannot be seen has no colour.
+        if colour[3] == 0 { [0; 4] } else { colour }
+    }
 }
 
 /// Colours that cannot be seen through, spread evenly.

@@ -609,50 +609,6 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
     (Img { w, h, d }, x0, y0)
 }
 
-/// The picture turned by `degrees` and scaled, centred on canvas point `centre`. Only the part inside a
-/// `canvas`-sized area is made; returns it and its top left corner (a 1 by 1 clear picture when none of it shows).
-pub fn transform(
-    image: &Img,
-    degrees: f32,
-    scale_x: f32,
-    scale_y: f32,
-    smooth: bool,
-    centre: (f32, f32),
-    canvas: (i32, i32),
-) -> (Img, i32, i32) {
-    let (sin, cos) = degrees.to_radians().sin_cos();
-    let (sx, sy) = (if scale_x.abs() < 0.01 { 0.01 } else { scale_x }, if scale_y.abs() < 0.01 { 0.01 } else { scale_y });
-    let (half_w, half_h) = (image.w as f32 / 2.0, image.h as f32 / 2.0);
-    let reach_x = (half_w * sx).abs() * cos.abs() + (half_h * sy).abs() * sin.abs();
-    let reach_y = (half_w * sx).abs() * sin.abs() + (half_h * sy).abs() * cos.abs();
-    let full_w = ((reach_x * 2.0 - 0.01).ceil() as i64).max(1);
-    let full_h = ((reach_y * 2.0 - 0.01).ceil() as i64).max(1);
-    let px = (centre.0 - full_w as f32 / 2.0).round() as i64;
-    let py = (centre.1 - full_h as f32 / 2.0).round() as i64;
-    let (x0, y0) = (px.max(0), py.max(0));
-    let (x1, y1) = ((px + full_w).min(canvas.0 as i64), (py + full_h).min(canvas.1 as i64));
-    if x1 <= x0 || y1 <= y0 || image.w < 1 || image.h < 1 {
-        return (Img::new(1, 1), 0, 0);
-    }
-    let reduced = if smooth { prefiltered(image, sx.abs(), sy.abs()) } else { None };
-    let (src, fx, fy) = match &reduced {
-        Some((r, fx, fy)) => (r, *fx as f32, *fy as f32),
-        None => (image, 1.0, 1.0),
-    };
-    let (w, h) = ((x1 - x0) as i32, (y1 - y0) as i32);
-    let mut d = vec![0u8; (w * h * 4) as usize];
-    d.par_chunks_mut((w * 4) as usize).zip(0..h).for_each(|(row, y)| {
-        for x in 0..w {
-            let dx = (x0 - px + x as i64) as f32 + 0.5 - full_w as f32 / 2.0;
-            let dy = (y0 - py + y as i64) as f32 + 0.5 - full_h as f32 / 2.0;
-            let u = ((dx * cos + dy * sin) / sx + half_w) / fx;
-            let v = ((-dx * sin + dy * cos) / sy + half_h) / fy;
-            put(row, (x * 4) as usize, sample(src, u, v, smooth));
-        }
-    });
-    (Img { w, h, d }, x0 as i32, y0 as i32)
-}
-
 /// The picture averaged down by whole steps when it is drawn at half size or less (`kx`, `ky` its scale each way),
 /// so shrinking blends the pixels it drops instead of skipping them; returns it and the steps, None when no step
 /// is needed.

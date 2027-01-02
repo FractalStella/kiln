@@ -43,62 +43,9 @@ impl Mask {
         let one = |p: &[u8]| byte(cover([p[0], p[1], p[2]]) * f32::from(p[3]) / 255.0);
         Mask { w: img.w, h: img.h, d: Arc::new(img.d.par_chunks_exact(4).with_min_len(PIECE).map(one).collect()) }
     }
-    pub(super) fn with(&self, d: Vec<u8>) -> Mask {
-        Mask { d: Arc::new(d), ..*self }
-    }
-    pub(super) fn mapped(&self, f: impl Fn(u8) -> u8 + Sync + Send) -> Mask {
-        self.with(self.d.par_iter().with_min_len(PIECE).map(|v| f(*v)).collect())
-    }
-    /// The mask `w` by `h` large, stretched when it was made for a picture of another size.
-    pub fn fitted(&self, w: i32, h: i32) -> Mask {
-        if (self.w, self.h) == (w, h) {
-            return self.clone();
-        }
-        let (from, to) = ([self.w.max(1) as usize, self.h.max(1) as usize], [w.max(1) as usize, h.max(1) as usize]);
-        let row = |y: usize| {
-            let line = y * from[1] / to[1] * from[0];
-            (0..to[0]).map(move |x| self.d.get(line + x * from[0] / to[0]).copied().unwrap_or(0))
-        };
-        Mask { w, h, d: Arc::new((0..to[1]).flat_map(row).collect()) }
-    }
-    pub fn inside_out(&self) -> Mask {
-        self.mapped(|v| 255 - v)
-    }
     /// White where it shows, black elsewhere, to look at.
     pub fn seen(&self) -> Img {
         Img { w: self.w, h: self.h, d: self.d.iter().flat_map(|v| [*v, *v, *v, 255]).collect() }
-    }
-    /// How far each pixel is inside of its edge, below zero outside; the edge itself runs between pixels.
-    fn from_edge(&self) -> Vec<f32> {
-        let (w, h) = (self.w as usize, self.h as usize);
-        let (out, into) = rayon::join(|| edge_distance(&self.d, w, h), || edge_distance(&self.inside_out().d, w, h));
-        out.into_iter().zip(into).map(|(out, into)| if into > 0.0 { into - 0.5 } else { 0.5 - out }).collect()
-    }
-    /// `by` pixels wider, or tighter below zero, its edge then blurred over `soft` pixels.
-    pub(super) fn grown(&self, by: f32, soft: f32) -> Mask {
-        let mut out = self.clone();
-        if by != 0.0 {
-            // Half a pixel more, as this is about the middle of each pixel.
-            out = self.with(self.from_edge().into_par_iter().with_min_len(PIECE).map(|d| byte((d + by + 0.5).clamp(0.0, 1.0))).collect());
-        }
-        if soft > 0.0 {
-            let mut v: Vec<f32> = out.d.iter().map(|v| f32::from(*v)).collect();
-            ops::blur_grey(&mut v, self.w as usize, self.h as usize, soft / 2.0);
-            out = self.with(v.into_iter().map(|v| v.round() as u8).collect());
-        }
-        out
-    }
-    /// This mask and the others, one after the other.
-    pub(super) fn joined(&self, others: &[Mask], how: Join) -> Mask {
-        others.iter().fold(self.clone(), |all, m| {
-            let m = m.fitted(all.w, all.h);
-            let both = |(a, b): (&u8, &u8)| match how {
-                Join::Add => *a.max(b),
-                Join::TakeAway => (u16::from(*a) * u16::from(255 - b) / 255) as u8,
-                Join::Overlap => *a.min(b),
-            };
-            all.with(all.d.par_iter().with_min_len(PIECE).zip(&*m.d).map(both).collect())
-        })
     }
     /// Full inside `self` and gone outside `outer`, going evenly over from the one edge to the other.
     pub(super) fn faded_to(&self, outer: &Mask, curved: bool) -> Mask {
@@ -120,11 +67,6 @@ impl Mask {
         };
         self.with(to_inner.par_iter().zip(&to_outside).enumerate().map(one).collect())
     }
-}
-
-/// Where there is anything of a picture, as strongly as it covers.
-pub(super) fn of_shape(img: &Img) -> Mask {
-    Mask::of(img, |_| 1.0)
 }
 
 /// Where a picture has the colour `ink`: within `reach` of it (0 to 1), going out over `soft` more.

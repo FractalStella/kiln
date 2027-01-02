@@ -9,6 +9,7 @@ use kiln_nodes::board::Place;
 use kiln_nodes::fields::{Holds, read_colour};
 use kiln_nodes::kind::Setting;
 use kiln_nodes::steps::Change;
+use kiln_nodes::wires::{From, Took};
 use serde_json::Value;
 
 /// Limits wider than this are none to the user: a slider between them could not be used.
@@ -23,13 +24,23 @@ impl BoardView {
         let key = setting.field.key;
         let value = kind.value(node, key);
         let is_wired = node.takes.contains_key(key);
+        let wires = setting.among.and_then(|dot| node.takes.get(dot));
+        let among: Option<Vec<String>> = setting.among.map(|_| match wires {
+            Some(Took::Many(wires)) => wires.iter().map(|(_, from)| name_of(desk, from)).collect(),
+            _ => vec![],
+        });
         let mut new = None;
         let row = ui.scope_builder(UiBuilder::new().max_rect(at).id_salt((place, key)), |ui| {
             ui.set_width(at.width());
-            new = tip::group_on_if(ui, !is_wired, "A wire sets it", |ui| control(ui, setting, &value));
+            let why_off = if is_wired { "A wire sets it" } else { "Join something first" };
+            let is_on = !is_wired && among.as_ref().is_none_or(|names| !names.is_empty());
+            new = tip::group_on_if(ui, is_on, why_off, |ui| match &among {
+                Some(names) => picks(ui, setting, &value, names),
+                None => control(ui, setting, &value),
+            });
         });
         // A drop-down shows only what is picked.
-        let is_choice = matches!(setting.field.holds, Holds::Choice(_));
+        let is_choice = setting.among.is_some() || matches!(setting.field.holds, Holds::Choice(_));
         let says = if setting.tip.is_empty() && is_choice { setting.name } else { setting.tip };
         if !says.is_empty() && !is_wired {
             row.response.on_hover_text(says);
@@ -72,6 +83,26 @@ impl BoardView {
             change
         });
     }
+}
+
+/// What the user calls what a wire comes from.
+fn name_of(desk: &Desk, from: &From) -> String {
+    let name = desk.boards.get(&from.place.document).map(|board| board.name(from.place.item));
+    name.unwrap_or_else(|| "Something that is gone".into())
+}
+
+/// Draws a drop-down of what comes in by the wires of a dot, and gives the number of the one that the user picks.
+fn picks(ui: &mut Ui, setting: &Setting, value: &Value, names: &[String]) -> Option<Value> {
+    // With fewer wires than that, the last one counts.
+    let mut picked = (value.as_u64().unwrap_or(1) as usize).clamp(1, names.len().max(1));
+    let shown = names.get(picked - 1).map_or("Nothing is joined", |name| name);
+    let was = picked;
+    DropDown::new(setting.name, shown).width(ui.available_width()).show(ui, |ui| {
+        for (n, name) in names.iter().enumerate() {
+            Item::new(name).choose(ui, &mut picked, n + 1);
+        }
+    });
+    (picked != was).then(|| picked.into())
 }
 
 /// Draws the control. Gives the value when the user changes it.
