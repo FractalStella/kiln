@@ -46,6 +46,9 @@ impl KilnWindow {
 
     /// Does what the user wants with a template, and asks first when one would be lost.
     pub(crate) fn template(&mut self, wanted: Templating, place: Where) {
+        // Another Kiln can have written some since.
+        self.forget_templates();
+        self.read_templates();
         let is_lost = match &wanted {
             Templating::Keep(new) => self.twin(new).is_some(),
             Templating::Delete(_) => true,
@@ -96,7 +99,9 @@ impl KilnWindow {
                 let Some(open) = &self.open else { return };
                 let is_own =
                     |id: &&kiln_nodes::id::Id| open.boards.get(id).is_some_and(|board| Arc::ptr_eq(&board.kinds, &new.board().kinds));
-                let Some(kind) = open.documents.keys().find(is_own).and_then(|id| open.kind_of(*id)) else { return };
+                let Some(kind) = open.documents.keys().find(is_own).and_then(|id| open.kind_of(*id)) else {
+                    return self.fail("The template could not be saved", "The file with its nodes is no longer open");
+                };
                 match templates::save(&self.templates_folder(kind), &new) {
                     Ok(()) => self.say(Level::Done, format!("Saved the template \"{}\". It is in the Add menu of every project", new.name)),
                     Err(e) => self.fail("The template could not be saved", e),

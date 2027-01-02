@@ -566,7 +566,8 @@ impl Laid {
             let dot = Dot::new(gives.key);
             let wired = taken.contains(&(place, dot.clone()));
             let called = kind.called(node, gives.key).unwrap_or_default();
-            add(dot, &called.name, true, line(n), wired, !is_reroute || wired);
+            let name = if called.is_gone { format!("{} (gone)", called.name) } else { called.name };
+            add(dot, &name, true, line(n), wired, !is_reroute || wired);
         }
         for (n, setting) in card.settings.iter().enumerate().filter(|(_, setting)| setting.takes().is_some()) {
             let wired = node.takes.contains_key(setting.field.key);

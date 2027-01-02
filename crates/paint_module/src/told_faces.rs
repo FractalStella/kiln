@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The pixels to an inch of a canvas that does not say it, as on a screen.
 pub(crate) const SCREEN: f32 = 72.0;
 /// How wide the line between two pictures is for the pointer.
-const GRIP: f32 = 12.0;
+const GRIP: f32 = gap::L;
 /// The names of three tones, in the order of their shares.
 const TONES: [&str; 3] = ["Dark", "Middle", "Light"];
 
@@ -64,6 +64,8 @@ pub(crate) fn compared(ui: &Ui, id: egui::Id, at: Rect, [before, after]: [Textur
         p.image(picture, shown, Rect::from_min_max(pos2(from, 0.0), pos2(to, 1.0)), NO_TINT);
     }
     let edge = Stroke::new(SELECTED_EDGE, LINE_INK);
+    // Dark round light, so that it shows on any picture.
+    p.vline(line(*part), at.y_range(), Stroke::new(SELECTED_EDGE * 2.0, DOCK));
     p.vline(line(*part), at.y_range(), edge);
     p.circle(pos2(line(*part), at.center().y), gap::S, DOCK, edge);
     hit.on_hover_text("Drag to show more of one picture")

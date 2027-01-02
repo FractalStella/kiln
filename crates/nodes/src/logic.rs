@@ -80,7 +80,7 @@ pub(crate) const KINDS: &[Kind] = &[
         key: "variations",
         name: "Variations",
         icon: "Variations",
-        tip: "Names the variations of a design, such as Day and Night, and says which one shows. Wire it to Switch and If nodes, then change them all here",
+        tip: "Names versions, such as Day and Night, and picks the one that shows in every Switch and If node wired to it",
         wants: "Pick a variation",
         family: "",
         takes: &[],
@@ -91,7 +91,7 @@ pub(crate) const KINDS: &[Kind] = &[
         }),
         settings: &[
             whole("shown", "The variation that shows", [1, VARIATIONS as i64], 1, "").named(variations),
-            words(NAMES, "Names, with commas between"),
+            words(NAMES, "Names, such as: Day, Night"),
         ],
         run: which,
     },

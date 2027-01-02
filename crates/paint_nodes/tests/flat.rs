@@ -159,7 +159,7 @@ fn a_dot_with_a_wire_waits_for_its_colour_and_one_without_goes() {
     flats.wire(&[red]);
     let made = flats.ask(strokes(&[PAPER, BLUE]));
     let dot = flats.dots()[red - 1].clone();
-    assert_eq!((dot.name.as_str(), dot.is_gone), ("#c82828, no longer scribbled", true));
+    assert_eq!((dot.name.as_str(), dot.is_gone), ("#c82828", true));
     let empty = picture(&made[red]);
     assert!(empty.read(empty.area()).iter().all(|pixel| *pixel == CLEAR));
     flats.ask(strokes(&[RED, BLUE]));
@@ -167,6 +167,17 @@ fn a_dot_with_a_wire_waits_for_its_colour_and_one_without_goes() {
     flats.wire(&[]);
     flats.ask(strokes(&[PAPER, BLUE]));
     assert_eq!(flats.colours().last(), Some(&BLUE));
+}
+
+/// Two people can add colours at once, so a file can have more of them than there are dots.
+#[test]
+fn more_colours_than_dots_are_left_out() {
+    let mut flats = Flats::new();
+    let many: serde_json::Value = (0..40).map(|n| serde_json::json!({ "colour": format!("#{:02x}0000", n * 6) })).collect();
+    flats.node.settings.insert("inks".into(), many);
+    flats.wire(&[1, 32]);
+    flats.ask(strokes(&[GREEN, BLUE]));
+    assert!(flats.colours().len() <= 32);
 }
 
 #[test]

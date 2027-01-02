@@ -79,6 +79,8 @@ struct Question {
     version: u64,
     /// What comes into a node. A canvas is given that first, which makes another version of it.
     inputs: Vec<(Dot, u64)>,
+    /// The dots on its right that wires leave from, for a node that learns something by itself: what it keeps can depend on them.
+    taken: Vec<String>,
 }
 
 /// What a node is set to. Where it stands does not change what it gives.
@@ -282,7 +284,7 @@ impl Follow {
             return State::Working;
         }
         let needed = round.needed.get(&place).cloned().unwrap_or_default();
-        let question = Question { node: None, version: content.version(), inputs: vec![] };
+        let question = Question { node: None, version: content.version(), inputs: vec![], taken: vec![] };
         if let Some(known) = self.known.get(&place).filter(|known| known.question == question && known.asked.is_superset(&needed)) {
             return known.failed.clone().map_or(State::Ready, State::Failed);
         }
@@ -324,6 +326,11 @@ impl Follow {
             self.known.remove(&place);
             return State::Waits;
         }
+        let taken = || -> Vec<String> {
+            let wires = whole.wires().into_iter().filter(|wire| wire.from.place == place);
+            wires.map(|wire| wire.from.dot.key).collect()
+        };
+        let learns = kind.settings.iter().any(|setting| setting.learns.is_some());
         let mut settings = node.settings.clone();
         // What the node fills in comes of the answer.
         kind.settings.iter().filter(|setting| setting.learns.is_some()).for_each(|setting| _ = settings.shift_remove(setting.field.key));
@@ -331,6 +338,7 @@ impl Follow {
             node: Some(Settings { kind: node.kind.clone(), settings, text: node.text.clone() }),
             version: 0,
             inputs: inputs.iter().map(|(dot, passed)| (dot.clone(), passed.version)).collect(),
+            taken: if learns { taken() } else { vec![] },
         };
         if let Some(known) = self.known.get(&place).filter(|known| known.question == question) {
             return known.failed.clone().map_or(State::Ready, State::Failed);
@@ -338,8 +346,7 @@ impl Follow {
         let dots = kind.gives.iter().map(|gives| Dot::new(gives.key)).collect();
         let last = self.shown(place).map(|passed| passed.thing.clone());
         self.start(place, question, dots, wake, || {
-            let wires = whole.wires().into_iter().filter(|wire| wire.from.place == place);
-            let asked = Asked { taken: wires.map(|wire| wire.from.dot.key).collect(), last, ..ask(kind, node, inputs) };
+            let asked = Asked { taken: taken(), last, ..ask(kind, node, inputs) };
             Box::new(move || (kind.run)(&asked))
         })
     }

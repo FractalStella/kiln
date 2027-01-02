@@ -44,7 +44,7 @@ pub(super) fn only_name(ui: &Ui, own: Rect, scale: f32, name: &str) {
 
 /// The name beside a dot, `line` down, with the colour that it stands for.
 pub(super) fn dot_words(ui: &Ui, called: &Called, line: f32, right: bool) {
-    const SWATCH: f32 = 12.0;
+    const SWATCH: f32 = gap::L;
     let has_swatch = called.colour.is_some() || called.is_gone;
     let aside = if has_swatch { SWATCH + gap::S } else { 0.0 };
     let ink = if called.is_gone { TEXT_MUTED } else { TEXT_SECONDARY };

@@ -27,7 +27,10 @@ fn group(kiln: &mut Kiln, file: &Path, name: &str, strength: f64) {
 
 /// Opens the menu of the group with this name.
 fn menu(kiln: &mut Kiln, name: &str) {
-    let pos = kiln.harness.get_all_by_label(name).next().expect("the group is there").rect().center();
+    // A group of another drawing can have the same name: it is the one in the middle of the window.
+    let places = kiln.harness.get_all_by_label(name).map(|node| node.rect().center());
+    let far = |at: &egui::Pos2| at.distance((LARGE * 0.5).to_pos2());
+    let pos = places.min_by(|a, b| far(a).total_cmp(&far(b))).expect("the group is there");
     kiln.harness.event(Event::PointerMoved(pos));
     kiln.harness.step();
     for pressed in [true, false] {

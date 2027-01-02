@@ -79,7 +79,7 @@ pub(crate) const KINDS: &[Kind] = &[Kind {
     key: "flat_colours",
     name: "Flat colours",
     icon: "Bucket",
-    tip: "Fills line art from a few rough strokes of colour; the first 32 colours get a wire each",
+    tip: "Fills line art from a few rough strokes of colour; the first 32 colours get a dot each",
     wants: "Join line art, and strokes of colour",
     family: "",
     takes: &[Takes { name: "Lines", ..TAKES_PICTURE }, Takes { key: HINTS, name: "Colour hints", ..TAKES_PICTURE }],
@@ -112,14 +112,13 @@ fn is_near(a: &Colour, b: &Colour) -> bool {
 fn inks(node: &Node) -> Vec<(Colour, bool)> {
     // They were checked when they were set.
     let read = |ink: &Value| Some((read_colour(ink["colour"].as_str()?)?, ink["gone"] == true));
-    node.settings.get(INKS).and_then(Value::as_array).into_iter().flatten().filter_map(read).collect()
+    node.settings.get(INKS).and_then(Value::as_array).into_iter().flatten().filter_map(read).take(DOTS.len()).collect()
 }
 
 /// A dot is called by its colour.
 fn called(node: &Node, dot: usize) -> Option<Called> {
     let (colour, is_gone) = *inks(node).get(dot.checked_sub(1)?)?;
-    let name = if is_gone { format!("{}, no longer scribbled", rgb_hex(colour)) } else { rgb_hex(colour) };
-    Some(Called { name, colour: Some(colour), is_gone })
+    Some(Called { name: rgb_hex(colour), colour: Some(colour), is_gone })
 }
 
 /// What a node worked out, kept until the next time: reading lines is slow, and the strokes tell what became of each colour.

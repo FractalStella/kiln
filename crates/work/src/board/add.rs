@@ -224,7 +224,7 @@ impl BoardView {
                 let item = Item::new(ready.template.name.as_str()).tip(ready.what);
                 item.icon(Icon::named(ready.icon).unwrap_or(Icon::Nodes))
             }
-            Row::Template(n) => Item::new(self.templates[*n].1.name.as_str()).icon(Icon::Nodes).tip("A group of nodes that you kept"),
+            Row::Template(n) => Item::new(self.templates[*n].1.name.as_str()).icon(Icon::Nodes).tip("A group of nodes that you saved"),
             Row::Offer(n) => {
                 let offer = &self.offers[*n];
                 Item::new(offer.name.as_str()).thing(offer.icon, offer.colour).tip(offer.tip.as_str())

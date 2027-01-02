@@ -62,10 +62,14 @@ fn three_tones_say_how_much_each_takes() {
 
 #[test]
 fn compared_colours_have_the_names_of_their_pictures() {
+    let names = |kiln: &Kiln| kiln.harness.query_all_by_label("hero").count();
+    let (mut kiln, _) = beside("picture_info", &["picture"], None);
+    says(&mut kiln, "1 colour");
+    let without = names(&kiln);
     let (mut kiln, _) = beside("compare_colours", &["many"], None);
     says(&mut kiln, "Reference");
     says(&mut kiln, "100%");
-    assert!(kiln.harness.query_all_by_label("hero").count() >= 2);
+    assert_eq!(names(&kiln), without + 2);
 }
 
 #[test]
