@@ -33,7 +33,7 @@ pub(crate) const KINDS: &[Kind] = &[
             TAKES_MASK,
         ],
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[MODE, STRENGTH],
         run: blend,
     },
@@ -46,7 +46,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: ONE,
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[
             amount("x", "Move across", FAR, 0.0, "px"),
             amount("y", "Move down", FAR, 0.0, "px"),
@@ -67,7 +67,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: ONE,
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[amount("size", "Size", [5.0, 800.0], 200.0, "%"), tick("sharp", "Keep pixels sharp", false)],
         run: resize,
     },
@@ -80,7 +80,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: ONE,
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[tick("trim", "Trim clear edges", true), whole("space", "Space round it", [0, 512], 0, "px")],
         run: trim,
     },
@@ -93,7 +93,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[TAKES_PICTURE, Takes { key: BY, name: "Displace by", forms: &[PICTURE], many: false, needed: true }],
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[amount("strength", "Strength", [0.0, 300.0], 24.0, "px")],
         run: displace,
     },
@@ -106,7 +106,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[Takes { many: true, ..TAKES_PICTURE }],
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[whole(SHOWS, "Picture shown", [1, i32::MAX as i64], 1, "").among(PICTURE_DOT)],
         run: switch,
     },
@@ -123,7 +123,8 @@ pub(crate) const OFFERS: &[Offer] = &[
     offer("displace", "One picture bends another", "displace warp distort ripple heat"),
 ];
 
-fn second<'a>(asked: &'a Asked, dot: &str) -> Option<&'a Pixels> {
+/// The picture that came in by one of the other dots.
+pub(crate) fn second<'a>(asked: &'a Asked, dot: &str) -> Option<&'a Pixels> {
     asked.input(dot).and_then(is::<Picture>).map(|picture| &picture.0)
 }
 

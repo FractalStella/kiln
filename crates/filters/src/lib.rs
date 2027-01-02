@@ -3,17 +3,36 @@
 //!
 //! - [`Filter`] says which one it is, with its settings.
 //! - [`Picture`] is what it works on: a whole picture, or a part that knows where it is, so that parts fit together.
+//!
+//! The rest works on whole pictures only, for nodes:
+//! - [`repair`] fills holes, [`lines_only`], [`drop_strays`] and [`drop_corners`] put a drawing right.
+//! - [`flats`] colours line art from rough strokes.
+//! - [`sheet`], [`slice`], [`tiles`] and [`normals`] are for the sprites of games.
+//! - [`looks`] shows what is wrong with a picture, and what can be said of it.
 
 mod blurs;
 mod detail;
+mod drawn;
+pub mod flats;
+mod ground;
 mod halftone;
 mod light;
+pub mod looks;
+mod pack;
 mod picture;
+mod relief;
+mod repair;
+mod sheet;
 mod tile;
 mod tones;
 
+pub use drawn::{drop_corners, drop_strays, lines_only};
+pub use ground::{ACROSS, DOWN, masks, tiles};
 pub use halftone::{Dots, Halftone, Ink};
 pub use picture::{Picture, Pixel, Whole};
+pub use relief::normals;
+pub use repair::repair;
+pub use sheet::{Layout, Pivot, Sheet, Spot, draw_cuts, sheet, slice};
 
 /// A filter with its settings. Lengths are in pixels, angles in degrees, and shares from 0 to 100 unless it says otherwise.
 #[derive(Clone, Debug, PartialEq)]

@@ -480,7 +480,7 @@ fn nodes_are_copied_and_templates_put_down_again() {
     desk.key(Modifiers::COMMAND, Key::D);
     assert_eq!((desk.board().nodes.len(), desk.board().canvases.len()), (2, 2), "a canvas is copied by its module");
     let template = desk.project().change(|whole| whole.template(document, id)).unwrap();
-    desk.project().view.templates.push((Default::default(), template));
+    std::sync::Arc::make_mut(&mut desk.project().view.templates).push((Default::default(), template));
     desk.key(Modifiers::SHIFT, Key::A);
     // The groups on the board have the same name: the row of the menu is the last one drawn.
     let row = desk.0.get_all_by_label("Studies").last().unwrap().rect().center();

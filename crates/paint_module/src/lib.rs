@@ -27,6 +27,7 @@ pub mod points;
 mod results;
 pub mod size;
 mod stock;
+mod told_faces;
 mod wires;
 
 use kiln_look::Icon;

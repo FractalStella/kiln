@@ -34,7 +34,7 @@ pub fn given_mask(dot: &str, mask: &Mask) -> Input {
 pub fn all_of(kind: &str, settings: Value, inputs: Vec<Input>) -> Vec<Option<Arc<dyn Thing>>> {
     let kind = kinds().get(kind).unwrap();
     let node = Node { kind: kind.key.into(), settings: settings.as_object().unwrap().clone(), ..Node::default() };
-    (kind.run)(&Asked { kind, node, inputs }).unwrap()
+    (kind.run)(&Asked::new(kind, node, inputs)).unwrap()
 }
 
 /// The thing at a dot.

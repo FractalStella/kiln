@@ -4,7 +4,7 @@ use super::add::{new_node, scale_beside};
 use super::comments::Typed;
 use super::stands::{Stands, things_of};
 use super::view::BoardView;
-use super::{Desk, Thing, WIDTH, colour};
+use super::{Desk, Templating, Thing, WIDTH, colour};
 use egui::{Response, Ui};
 use kiln_controls::menu::{self, Item};
 use kiln_look::Icon;
@@ -16,6 +16,7 @@ use kiln_nodes::kind::Setting;
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// Why some things cannot be in one group.
 const PARTS: &str = "Select all of each drawing, or things of one drawing only";
@@ -130,6 +131,27 @@ impl BoardView {
             }
         }
         self.shown_menu(ui, desk, place);
+        self.delete_template_item(ui, desk, place.document);
+    }
+
+    /// The user's own templates for the nodes of a document, to delete one. Nothing when there are none.
+    fn delete_template_item(&mut self, ui: &mut Ui, desk: &Desk, document: Id) {
+        let Some(board) = desk.boards.get(&document) else { return };
+        let own: Vec<_> = self.templates.iter().filter(|(_, template)| Arc::ptr_eq(&template.board().kinds, &board.kinds)).collect();
+        if own.is_empty() {
+            return;
+        }
+        let mut wanted = None;
+        Item::new("Delete a template").icon(Icon::Delete).sub(ui, |ui| {
+            for (file, template) in own {
+                if Item::new(template.name.as_str()).icon(Icon::Nodes).removes().show(ui).clicked() {
+                    wanted = Some(Templating::Delete(file.clone()));
+                }
+            }
+        });
+        if let Some(wanted) = wanted {
+            self.template(wanted);
+        }
     }
 
     /// Which settings of a node its group shows while it is closed.
@@ -207,8 +229,9 @@ impl BoardView {
         if saves.on_if(template.is_some()).why_off("There is no node in it").show(ui).clicked()
             && let Some(template) = template
         {
-            self.keep_template(template);
+            self.template(Templating::Keep(Box::new(template)));
         }
+        self.delete_template_item(ui, desk, document);
         self.duplicate_item(ui, desk);
         self.group_item(ui, desk);
         let item = Item::new("Ungroup").icon(Icon::Ungroup).keys(keys(ui.ctx(), "ungroup")).tip("What is in it stays");

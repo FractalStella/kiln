@@ -34,8 +34,10 @@ use kiln_look::Icon;
 use kiln_look::colours::GROUPS;
 use kiln_nodes::board::{Board, Contents, Node, Place, Whole};
 use kiln_nodes::id::Id;
+use kiln_nodes::templates::Template;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// The width of a node in its own units. One that is made wider is larger as a whole, with all that is in it.
 pub const WIDTH: f32 = 200.0;
@@ -54,8 +56,8 @@ pub trait Face: Contents {
     fn height(&self, _place: Place, _node: &Node) -> f32 {
         0.0
     }
-    /// Draws that picture.
-    fn show(&mut self, _ui: &mut Ui, _place: Place, _node: &Node, _at: Rect) {}
+    /// Draws that picture. The boards are there for what it says of where its wires come from.
+    fn show(&mut self, _ui: &mut Ui, _place: Place, _node: &Node, _boards: &BTreeMap<Id, Board>, _at: Rect) {}
     /// How high the form is for the settings that the base has no control for, such as a curve. 0 for none.
     fn form_height(&self, _place: Place, _node: &Node) -> f32 {
         0.0
@@ -91,6 +93,14 @@ pub struct Offered {
     /// Where it goes on the board of the project, and in which group there.
     pub at: [i32; 2],
     pub group: Option<Id>,
+}
+
+/// What the user wants with a template of their own.
+#[derive(Clone, Debug)]
+pub enum Templating {
+    Keep(Box<Template>),
+    /// The one with this file.
+    Delete(PathBuf),
 }
 
 /// Where a canvas is drawn.

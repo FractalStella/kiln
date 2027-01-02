@@ -359,11 +359,11 @@ pub struct Requests<'a> {
     pub recent: &'a [PathBuf],
     /// For the program: Kiln asks about work that is not saved, or saves it, before something closes.
     pub closing: bool,
-    /// What stands on the boards. Not while the big canvas itself is drawn.
+    /// What stands on the boards. On the big canvas itself, only while a node shows something.
     pub(crate) boards: Option<&'a BTreeMap<Id, Board>>,
     /// The steps that were done in each canvas.
     pub(crate) drawn: Option<&'a BTreeMap<Place, Steps<CanvasStep>>>,
-    asks: Asks,
+    pub(crate) asks: Asks,
 }
 
 /// All that was asked.
@@ -402,9 +402,17 @@ impl<'a> Requests<'a> {
     pub(crate) fn with(project: &'a Project, follow: &'a Follow) -> Self {
         Requests { follow: Some(follow), ..Requests::new(Some(project)) }
     }
-    /// What the user calls something on a board, for [`Module::panels`]. None when it is not there, as the file of its document is gone.
+    /// What stands on the boards, for [`Module::panels`] and [`Module::show`].
+    pub fn boards(&self) -> Option<&'a BTreeMap<Id, Board>> {
+        self.boards
+    }
+    /// What the user calls something on a board, where those are there. None when it is not there, as the file of its document is gone.
     pub fn name(&self, place: Place) -> Option<String> {
         self.boards?.get(&place.document).filter(|board| board.has(place.item)).map(|board| board.name(place.item))
+    }
+    /// The same facts, without what was asked.
+    pub(crate) fn facts(&self) -> Requests<'a> {
+        Requests { asks: Asks::default(), ..*self }
     }
     /// Asks for something.
     pub fn ask(&mut self, request: Request) {

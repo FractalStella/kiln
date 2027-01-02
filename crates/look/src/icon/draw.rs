@@ -252,6 +252,26 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
             pen.segment((2.5, 5.0), (7.0, 5.0), thin);
             pen.segment((7.0, 5.0), (2.5, -5.0), thin);
         }
+        Icon::Silhouette => {
+            pen.circle_filled(pos2(0.0, -3.5), 3.5, col);
+            let mut shoulders = arc_points(0.0, 8.0, 7.0, PI, TAU);
+            shoulders.push(pos2(7.0, 8.0));
+            pen.add(Shape::convex_polygon(shoulders, col, Stroke::NONE));
+        }
+        Icon::Saturation => {
+            pen.add(Shape::convex_polygon(arc_points(0.0, 0.0, 7.0, -PI * 0.5, PI * 0.5), col, Stroke::NONE));
+            pen.circle_stroke(Pos2::ZERO, 7.0, st);
+        }
+        Icon::ColourBlind => {
+            pen.circle_filled(pos2(-3.0, 0.0), 5.0, soft);
+            pen.circle_stroke(pos2(-3.0, 0.0), 5.0, st);
+            pen.circle_stroke(pos2(3.0, 0.0), 5.0, st);
+        }
+        Icon::Variations => {
+            pen.frame(-8.0, -5.0, 4.5, 10.0, 1.0, thin);
+            pen.block(-2.5, -7.0, 5.0, 14.0, 1.0, col);
+            pen.frame(3.5, -5.0, 4.5, 10.0, 1.0, thin);
+        }
         Icon::MirrorDown => {
             pen.segment((-8.0, 0.0), (8.0, 0.0), thin);
             pen.segment((-5.0, -2.5), (5.0, -2.5), st);

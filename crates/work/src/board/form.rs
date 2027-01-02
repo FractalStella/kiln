@@ -26,11 +26,11 @@ impl BoardView {
         let is_wired = node.takes.contains_key(key);
         let off = setting.off_while.filter(|[other, _]| kind.is_on(&node, other)).map(|[_, why]| why);
         let wires = setting.among.and_then(|dot| node.takes.get(dot));
-        let among: Option<Vec<String>> = setting.among.map(|_| match wires {
+        let among: Option<Vec<String>> = setting.named.map(|names| names(&node)).or(setting.among.map(|_| match wires {
             // Two of them can have the same name.
             Some(Took::Many(wires)) => (1..).zip(wires).map(|(n, (_, from))| format!("{n}. {}", desk.whole().name(from.place))).collect(),
             _ => vec![],
-        });
+        }));
         let why_off = match &among {
             _ if is_wired => Some("A wire sets it"),
             Some(names) if names.is_empty() => Some("Join something first"),
@@ -45,7 +45,7 @@ impl BoardView {
             });
         });
         // A drop-down shows only what is picked.
-        let is_choice = setting.among.is_some() || matches!(setting.field.holds, Holds::Choice(_));
+        let is_choice = among.is_some() || matches!(setting.field.holds, Holds::Choice(_));
         let says = if setting.tip.is_empty() && is_choice { setting.name } else { setting.tip };
         if !says.is_empty() && why_off.is_none() {
             row.response.on_hover_text(says);
@@ -90,7 +90,7 @@ impl BoardView {
     }
 }
 
-/// Draws a drop-down of what comes in by the wires of a dot, and gives the number of the one that the user picks.
+/// Draws a drop-down of names, such as of what comes in by the wires of a dot, and gives the number of the one that the user picks.
 fn picks(ui: &mut Ui, setting: &Setting, value: &Value, names: &[String]) -> Option<Value> {
     // With fewer wires than that, the last one counts.
     let mut picked = (value.as_u64().unwrap_or(1) as usize).clamp(1, names.len().max(1));

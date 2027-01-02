@@ -5,7 +5,7 @@ mod common;
 use common::{PICTURE, Project, picture_kinds, shape_kinds};
 use kiln_nodes::board::{Comment, Group, Node, Place, Shown};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::{Kind, Kinds, Takes, tick, whole};
+use kiln_nodes::kind::{Called, Kind, Kinds, Takes, tick, whole};
 use kiln_nodes::wires::{Dot, Refused, To};
 use kiln_undo::{Limit, Steps};
 use serde_json::{Map, json};
@@ -41,7 +41,7 @@ fn a_kind_that_leans_on_what_is_not_there_is_a_mistake() {
         family: "",
         takes: &[DOT, Takes { key: "one", many: false, ..DOT }],
         gives: &[],
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run: |_| Ok(vec![]),
     };
@@ -58,11 +58,12 @@ fn a_kind_that_leans_on_what_is_not_there_is_a_mistake() {
             whole("shown", "Shown", [1, 9], 1, "").among("one"),
             whole("size", "Size", [1, 9], 1, "").off_while("shown", "It is shown"),
             tick("own", "Own", false).in_place_of("nothing"),
+            whole("none", "None", [0, 9], 1, "").named(|_| vec![]),
         ],
         ..PLAIN
     }];
     assert_eq!(Kinds::new(&[GOOD], &[]).mistakes(), Vec::<String>::new());
-    assert_eq!(Kinds::new(&[BAD], &[]).mistakes().len(), 3);
+    assert_eq!(Kinds::new(&[BAD], &[]).mistakes().len(), 4);
 }
 
 /// How many dots a node has can depend on how it is set, but no wire loses its dot.
@@ -75,6 +76,38 @@ fn a_node_has_the_dots_that_it_is_set_to() {
     assert_eq!(dots(&node, "second"), ["picture", "second"]);
     node.settings.insert("twice".into(), true.into());
     assert_eq!(dots(&node, ""), ["picture", "second"]);
+}
+
+/// A dot is called by what the node knows, else by its own name.
+#[test]
+fn a_dot_is_called_by_its_node() {
+    let (kinds, mut node) = (picture_kinds(), Node { kind: "tally".into(), ..Node::default() });
+    let tally = kinds.get("tally").unwrap();
+    assert_eq!(tally.called(&node, "picture"), Some(Called::new("Picture")));
+    node.settings.insert("counted".into(), json!(["Front"]));
+    assert_eq!(tally.called(&node, "picture"), Some(Called { colour: Some([1, 2, 3]), ..Called::new("Front") }));
+    assert_eq!(tally.called(&node, "nothing"), None);
+    let counted = tally.setting("counted").unwrap();
+    assert!(!counted.is_plain() && !counted.is_formed(), "nobody draws what it fills in by itself");
+}
+
+#[test]
+fn a_variation_is_picked_by_its_name() {
+    let (kinds, mut node) = (picture_kinds(), Node { kind: "variations".into(), ..Node::default() });
+    let kind = kinds.get("variations").unwrap();
+    let names = |node: &Node| kind.setting("shown").unwrap().named.unwrap()(node);
+    let dots = |node: &Node| -> Vec<String> {
+        kind.gives_of(node, |_| false).iter().map(|gives| kind.called(node, gives.key).unwrap().name).collect()
+    };
+    assert_eq!(
+        (names(&node), dots(&node)),
+        (vec!["First".into(), "Second".into()], vec!["Which one".into(), "First".into(), "Second".into()])
+    );
+    node.settings.insert("names".into(), json!(" Day, Night ,, Rain"));
+    assert_eq!(names(&node), ["Day", "Night", "Rain"]);
+    assert_eq!(dots(&node), ["Which one", "Day", "Night", "Rain"]);
+    node.settings.insert("names".into(), json!(vec!["A"; 40].join(",")));
+    assert_eq!((names(&node).len(), dots(&node).len()), (12, 13));
 }
 
 #[test]

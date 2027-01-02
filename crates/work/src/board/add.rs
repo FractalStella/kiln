@@ -18,6 +18,7 @@ use kiln_nodes::id::Id;
 use kiln_nodes::kind::{Kind, Offer};
 use kiln_nodes::logic::REROUTE;
 use kiln_nodes::steps::Change;
+use kiln_nodes::templates::{Ready, Template};
 use kiln_nodes::wires::{Dot, From, To};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -60,7 +61,9 @@ enum Row {
     Kind(&'static str, u8, &'static Kind, &'static Offer),
     Comment,
     Group,
-    /// One of the templates, by its place in the list.
+    /// One of the templates that come with the module.
+    Ready(&'static Ready),
+    /// One of the user's own templates, by its place in the list.
     Template(usize),
     /// One of the offers of the program, by its place in the list.
     Offer(usize),
@@ -127,7 +130,7 @@ impl BoardView {
                 let under = match &rows[n] {
                     Row::Kind(name, ..) => name,
                     Row::Comment | Row::Group => "Board",
-                    Row::Template(_) => "Templates",
+                    Row::Ready(_) | Row::Template(_) => "Templates",
                     Row::Offer(n) => self.offers[*n].heading,
                 };
                 if under != heading {
@@ -173,16 +176,25 @@ impl BoardView {
         }
         // One of another module would be full of nodes that this one does not know.
         let own = self.templates.iter().enumerate().filter(|(_, (_, template))| Arc::ptr_eq(&template.board().kinds, &kinds));
-        let templates = own.filter(|(_, (_, template))| match (end, form) {
+        let fits = |template: &Template| match (end, form) {
             (None, _) => true,
             (Some(End::Out(_)), form) => form.is_some_and(|form| !template.takes(&form).is_empty()),
             (Some(End::In(to)), _) => template.gives(|form| whole.fits(form, to)).is_some(),
-        });
-        rows.extend(templates.map(|(n, _)| Row::Template(n)));
+        };
+        rows.extend(own.filter(|(_, (_, template))| fits(template)).map(|(n, _)| Row::Template(n)));
+        rows.extend(kinds.templates().iter().filter(|ready| fits(&ready.template)).map(Row::Ready));
         if end.is_none() {
             rows.extend([Row::Comment, Row::Group]);
         }
         rows
+    }
+
+    fn template_of<'a>(&'a self, row: &Row) -> Option<&'a Template> {
+        match row {
+            Row::Ready(ready) => Some(&ready.template),
+            Row::Template(n) => self.templates.get(*n).map(|(_, template)| template),
+            _ => None,
+        }
     }
 
     fn search_words(&self, row: &Row) -> String {
@@ -190,6 +202,7 @@ impl BoardView {
             Row::Kind(_, _, kind, offer) => format!("{} {} {}", offer_name(kind, offer), offer.what, offer.also),
             Row::Comment => "Comment note text words".into(),
             Row::Group => "Group frame".into(),
+            Row::Ready(ready) => format!("{} {} {}", ready.template.name, ready.what, ready.also),
             Row::Template(n) => self.templates[*n].1.name.clone(),
             Row::Offer(n) => format!("{} {}", self.offers[*n].name, self.offers[*n].tip),
         }
@@ -207,6 +220,10 @@ impl BoardView {
             }
             Row::Comment => Item::new("Comment").thing(Icon::Note, NOTE).tip("Words on the board, for people"),
             Row::Group => Item::new("Group").icon(Icon::Group).tip("An empty frame to put things in"),
+            Row::Ready(ready) => {
+                let item = Item::new(ready.template.name.as_str()).tip(ready.what);
+                item.icon(Icon::named(ready.icon).unwrap_or(Icon::Nodes))
+            }
             Row::Template(n) => Item::new(self.templates[*n].1.name.as_str()).icon(Icon::Nodes).tip("A group of nodes that you kept"),
             Row::Offer(n) => {
                 let offer = &self.offers[*n];
@@ -267,8 +284,8 @@ impl BoardView {
                 self.picked = [Thing::Item(place)].into();
                 self.did(format!("Add {}", offer_name(kind, offer)), change);
             }
-            Row::Template(n) => {
-                let template = self.templates[*n].1.clone();
+            Row::Ready(_) | Row::Template(_) => {
+                let Some(template) = self.template_of(row).cloned() else { return };
                 let mut whole = desk.whole();
                 let (new, mut change) = whole.put_template(document, &template, whole_place(pos2(corner.x, corner.y)), f64::from(scale));
                 match &adding.end {

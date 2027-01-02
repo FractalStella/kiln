@@ -8,12 +8,14 @@ use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use kiln_base::text::count;
+use kiln_controls::colour::swatch;
 use kiln_controls::text::one_line;
 use kiln_controls::{button, by_hand, tip};
 use kiln_look::colours::{ACCENT, BAR, TEXT, TEXT_MUTED, TEXT_SECONDARY, faded};
 use kiln_look::fonts::medium;
 use kiln_look::sizes::{BORDER, CONTROL, ICON, ROUND, ROW, SELECTED_EDGE, gap, text};
 use kiln_nodes::board::Item;
+use kiln_nodes::kind::Called;
 
 /// A frame narrower than this on screen shows no title.
 const LEAST: f32 = 48.0;
@@ -40,11 +42,20 @@ pub(super) fn only_name(ui: &Ui, own: Rect, scale: f32, name: &str) {
     ui.painter().galley(Align2::CENTER_CENTER.anchor_size(own.center(), name.size()).min, name, TEXT);
 }
 
-/// The names beside the dots of one side, the first of them `top` down.
-pub(super) fn dot_words(ui: &Ui, words: &str, line: f32, right: bool) {
-    let words = one_line(ui.painter(), words, FontId::proportional(text::SMALL), TEXT_SECONDARY, WIDTH * 0.5 - gap::L);
+/// The name beside a dot, `line` down, with the colour that it stands for.
+pub(super) fn dot_words(ui: &Ui, called: &Called, line: f32, right: bool) {
+    const SWATCH: f32 = 12.0;
+    let has_swatch = called.colour.is_some() || called.is_gone;
+    let aside = if has_swatch { SWATCH + gap::S } else { 0.0 };
+    let ink = if called.is_gone { TEXT_MUTED } else { TEXT_SECONDARY };
+    let words = one_line(ui.painter(), &called.name, FontId::proportional(text::SMALL), ink, WIDTH * 0.5 - gap::L - aside);
     let (align, x) = if right { (Align2::RIGHT_CENTER, WIDTH - gap::L) } else { (Align2::LEFT_CENTER, gap::L) };
-    ui.painter().galley(align.anchor_size(pos2(x, line), words.size()).min, words, TEXT_SECONDARY);
+    if has_swatch {
+        let at = align.anchor_size(pos2(x, line), Vec2::splat(SWATCH));
+        swatch(ui.painter(), at, called.colour.filter(|_| !called.is_gone).map(|[r, g, b]| [r, g, b, u8::MAX]));
+    }
+    let x = if right { x - aside } else { x + aside };
+    ui.painter().galley(align.anchor_size(pos2(x, line), words.size()).min, words, ink);
 }
 
 impl BoardView {
@@ -157,7 +168,7 @@ impl BoardView {
         let shows = |node| group.settings.iter().any(|(own, _)| *own == node);
         let lines = frame.laid.dots_of(Owner::Box(group.key())).map(|dot| (dot, (dot.at.y - group.at.top()) / group.scale));
         for (dot, line) in lines.filter(|(dot, line)| *line > HEAD && (dot.out || *line < group.settings_top() || !shows(dot.place))) {
-            dot_words(ui, &dot.name, line, dot.out);
+            dot_words(ui, &Called::new(dot.name.as_str()), line, dot.out);
         }
         let canvases: Vec<_> = group.holds.iter().filter(|place| matches!(place.item, Item::Canvas(_))).copied().collect();
         for (n, place) in canvases.iter().take(PICTURES).enumerate() {

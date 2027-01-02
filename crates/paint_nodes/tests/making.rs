@@ -98,7 +98,7 @@ fn a_switch_passes_on_the_one_it_shows() {
         let colour = [RED, BLUE];
         let picture = |n: &usize| Arc::new(Picture(Pixels::filled([1, 1], colour[*n]))) as Arc<dyn Thing>;
         let inputs = came.iter().map(|n| (Dot::of("picture", ids[*n]), picture(n))).collect();
-        let made = (kind.run)(&Asked { kind, node, inputs }).unwrap();
+        let made = (kind.run)(&Asked::new(kind, node, inputs)).unwrap();
         made[0].as_deref().and_then(is::<Picture>).map(|picture| picture.0.get([0, 0]))
     };
     assert_eq!(shown(json!({}), &[0, 1]), Some(RED));

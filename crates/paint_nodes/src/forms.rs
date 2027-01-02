@@ -18,6 +18,19 @@ impl Thing for Picture {
     }
 }
 
+/// Several pictures in their order, for the wires of every module: the pieces of a sheet, or an animation.
+pub const FRAMES: Form = Form { key: "frames", name: "frames", colour: 6, sets: None };
+
+/// What a `FRAMES` wire brings.
+#[derive(Clone, Debug)]
+pub struct Frames(pub Vec<Pixels>);
+
+impl Thing for Frames {
+    fn is_same(&self, other: &dyn Thing) -> bool {
+        is::<Frames>(other).is_some_and(|other| self.0 == other.0)
+    }
+}
+
 /// A change of colours, which a canvas makes a correction layer of.
 pub const CORRECTION: Form = Form { key: "correction", name: "correction", colour: 2, sets: None };
 

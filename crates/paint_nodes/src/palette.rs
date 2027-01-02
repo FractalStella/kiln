@@ -136,10 +136,15 @@ fn id_of([r, g, b]: [u8; 3], time: u8) -> Id {
 
 /// A picture with fewer pixels, each one of its own, as its colours are found in that.
 pub(crate) fn looked_at(pixels: &Pixels) -> Vec<Pixel> {
+    smaller(pixels).1
+}
+
+/// The same with its size.
+pub(crate) fn smaller(pixels: &Pixels) -> ([u32; 2], Vec<Pixel>) {
     let size = pixels.size();
     let scale = (LOOKED_AT as f32 / size[0].max(size[1]).max(1) as f32).min(1.0);
     if scale == 1.0 {
-        return pixels.read(pixels.area());
+        return (size, pixels.read(pixels.area()));
     }
     let to = size.map(|side| ((side as f32 * scale) as u32).max(1));
     let from = |n: u32, axis: usize| u64::from(n) * u64::from(size[axis]) / u64::from(to[axis]);
@@ -147,7 +152,7 @@ pub(crate) fn looked_at(pixels: &Pixels) -> Vec<Pixel> {
         let row = pixels.read(Area::new(0, from(y, 1) as i32, size[0] as i32, 1));
         (0..to[0]).map(|x| row[from(x, 0) as usize]).collect::<Vec<_>>()
     };
-    (0..to[1]).into_par_iter().flat_map_iter(row).collect()
+    (to, (0..to[1]).into_par_iter().flat_map_iter(row).collect())
 }
 
 /// The main colours of a picture that look different, `most` at most, the one that takes most of it first.

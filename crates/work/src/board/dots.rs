@@ -29,7 +29,10 @@ impl BoardView {
             }
         };
         let Some(at) = at.filter(|at| at.expand(GRAB).intersects(frame.area)) else { return };
-        let is_near = frame.pointer.is_some_and(|p| at.expand(gap::XL).contains(p)) || self.picked.contains(&thing);
+        // One that is pressed stays: a quick hand is far away before the press counts as a drag.
+        let pressed = ui.input(|i| i.pointer.press_origin());
+        let holds = |p: Option<Pos2>| p.is_some_and(|p| at.expand(gap::XL).contains(p));
+        let is_near = holds(frame.pointer) || holds(pressed) || self.picked.contains(&thing);
         let is_reroute = matches!(owner, Owner::Item(place) if desk.whole().node(place).is_some_and(|node| node.kind == REROUTE));
         let is_large = at.height() >= if is_reroute { LEAST_REROUTE } else { LEAST };
         for dot in frame.laid.dots_of(owner) {

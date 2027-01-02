@@ -27,7 +27,7 @@ fn node(kind: &Kind, settings: Value) -> Node {
 
 fn run(kind: &'static Kind, settings: Value, picture: Option<Pixels>) -> Vec<Option<Arc<dyn Thing>>> {
     let picture = picture.map(|pixels| (Dot::new(PICTURE_DOT), Arc::new(Picture(pixels)) as Arc<dyn Thing>));
-    let asked = Asked { kind, node: node(kind, settings), inputs: picture.into_iter().collect() };
+    let asked = Asked::new(kind, node(kind, settings), picture.into_iter().collect());
     (kind.run)(&asked).unwrap_or_else(|why| panic!("{}: {why}", kind.key))
 }
 
@@ -47,11 +47,18 @@ fn the_kinds_are_described_without_mistakes() {
     }
 }
 
-/// Blank pictures for all that a node needs, and it makes one as large. Resize makes another size, and Switch and Join channels, which
-/// need nothing, make nothing.
+/// Kinds that make a picture of another size.
+const RESIZES: [&str; 3] = ["resize", "tileset", "repeat"];
+/// Those that need nothing, and make nothing of it.
+const NEEDS_NOTHING: [&str; 3] = ["switch", "channels_join", "if_picture"];
+/// Those that take more than one picture at once, and make nothing of blank ones.
+const TAKES_FRAMES: [&str; 1] = ["sprite_sheet"];
+
+/// Blank pictures for all that a node needs, and it makes one as large.
 #[test]
 fn every_kind_makes_a_picture_as_large_as_the_one_it_gets() {
-    let makes = |kind: &&'static Kind| kind.gives(PICTURE_DOT).is_some() && !["resize", "switch", "channels_join"].contains(&kind.key);
+    let others = [&RESIZES[..], &NEEDS_NOTHING, &TAKES_FRAMES].concat();
+    let makes = |kind: &&'static Kind| kind.gives(PICTURE_DOT).is_some() && !others.contains(&kind.key);
     for kind in kinds().all().filter(makes) {
         for size in [SIZE, [1, 1]] {
             let needed = kind.takes.iter().filter(|takes| takes.needed || takes.key == PICTURE_DOT);
@@ -61,7 +68,7 @@ fn every_kind_makes_a_picture_as_large_as_the_one_it_gets() {
                 if is_mask { Arc::new(mask()) } else { Arc::new(Picture(Pixels::new(size))) }
             };
             let inputs = needed.map(|takes| (Dot::new(takes.key), blank(takes))).collect();
-            let made = (kind.run)(&Asked { kind, node: node(kind, json!({})), inputs }).unwrap_or_else(|why| panic!("{}: {why}", kind.key));
+            let made = (kind.run)(&Asked::new(kind, node(kind, json!({})), inputs)).unwrap_or_else(|why| panic!("{}: {why}", kind.key));
             assert!([0, 1].contains(&(made.len() - kind.gives.len())), "{}", kind.key);
             assert_eq!(pixels(&made[0]).size(), if kind.key == "trim" { [1, 1] } else { size }, "{}", kind.key);
         }

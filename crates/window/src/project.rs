@@ -125,6 +125,7 @@ impl KilnWindow {
             single: None,
             leaving: None,
             wanted: None,
+            templates: Default::default(),
             copies,
             copied_at: Some(now),
             left,

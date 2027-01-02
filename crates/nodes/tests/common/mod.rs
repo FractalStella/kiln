@@ -10,7 +10,7 @@ use kiln_nodes::fields::{Choice, Field, Holds, Start};
 use kiln_nodes::follow::Passed;
 use kiln_nodes::form::{Form, Plain, Sets, Thing, is};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, setting, tick, words};
+use kiln_nodes::kind::{Called, Gives, GivesBy, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, setting, tick, words};
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::Step;
@@ -41,6 +41,8 @@ impl Thing for Palette {
 
 /// How often `blur` was worked out.
 pub static BLURRED: AtomicUsize = AtomicUsize::new(0);
+/// How often `tally` was.
+pub static TALLIED: AtomicUsize = AtomicUsize::new(0);
 
 fn words_of(things: impl Iterator<Item = impl std::ops::Deref<Target = str>>) -> String {
     things.map(|words| words.to_string()).collect::<Vec<_>>().join("+")
@@ -62,7 +64,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "filter",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[
             amount("size", "Size", [0.0, 100.0], 10.0, "px"),
             choice("edge", "Edge", EDGES, "soft"),
@@ -90,7 +92,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "filter",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[
             amount("size", "Size", [0.0, 20.0], 10.0, "px"),
             choice("way", "Kind", WAYS, "even"),
@@ -108,7 +110,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run: |asked| {
             let all = asked.inputs("pictures").filter_map(is::<Made>).map(|made| made.0.as_str());
@@ -124,7 +126,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: &[Gives { key: "colours", name: "Colours", form: PALETTE }],
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run: |_| Ok(vec![Some(Arc::new(Palette(vec![[1, 2, 3], [4, 5, 6]])))]),
     },
@@ -137,7 +139,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: &[GIVES_PICTURE[0], Gives { key: "second", name: "Second", form: PICTURE }],
-        gives_first: Some(|node| if node.settings.get("twice").is_some_and(|twice| twice == true) { 2 } else { 1 }),
+        gives_by: Some(GivesBy::count(|node, _| if node.settings.get("twice").is_some_and(|twice| twice == true) { 2 } else { 1 })),
         settings: &[
             tick("twice", "Twice", false),
             amount("size", "Size", [0.0, 100.0], 10.0, "px").off_while("kept", "It keeps its picture"),
@@ -155,6 +157,33 @@ const OF_PICTURES: &[Kind] = &[
             Ok(vec![Some(made.clone()), Some(made), Some(Arc::new(shows))])
         },
     },
+    Kind {
+        key: "tally",
+        name: "Tally",
+        icon: "Layers",
+        tip: "Remembers what it was last asked to count, and calls its dot by it",
+        wants: "Join a picture",
+        family: "",
+        takes: ONE_PICTURE,
+        gives: GIVES_PICTURE,
+        gives_by: Some(GivesBy {
+            first: |_, _| 1,
+            called: |node, _| {
+                let name = node.settings.get("counted")?[0].as_str()?;
+                Some(Called { colour: Some([1, 2, 3]), ..Called::new(name) })
+            },
+        }),
+        settings: &[setting(Field { key: "counted", holds: Holds::List(&Holds::Words), start: Start::Empty }, "Counted")
+            .learns(|thing| is::<Made>(thing).map(|made| json!([made.0])))],
+        // It shows what it counted, and what it knew and who uses it goes out.
+        run: |asked| {
+            TALLIED.fetch_add(1, Ordering::SeqCst);
+            let came = asked.input("picture").and_then(is::<Made>).map_or(String::new(), |made| made.0.clone());
+            let before = asked.last.as_deref().and_then(is::<Made>).map_or("nothing", |made| &made.0);
+            let out = Made(format!("{before} then {came} for {}", asked.taken.join(",")));
+            Ok(vec![Some(Arc::new(out)), Some(Arc::new(Made(came)))])
+        },
+    },
 ];
 
 const OF_SHAPES: &[Kind] = &[Kind {
@@ -166,7 +195,7 @@ const OF_SHAPES: &[Kind] = &[Kind {
     family: "",
     takes: &[Takes { key: "shape", name: "Shape", forms: &[SHAPE], many: false, needed: true }],
     gives: &[Gives { key: "shape", name: "Shape", form: SHAPE }],
-    gives_first: None,
+    gives_by: None,
     settings: &[],
     run: |asked| Ok(vec![asked.inputs.first().map(|(_, thing)| thing.clone())]),
 }];

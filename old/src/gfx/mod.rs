@@ -1,14 +1,11 @@
-pub mod blob_tiles;
 pub mod booklet;
 pub mod brush;
 pub mod colour_blend;
 pub mod colour_map;
-pub mod flats;
 pub mod gfx3d;
 pub mod gpu;
 pub mod lettering;
 pub mod letters;
-pub mod packing;
 pub mod picture;
 pub mod rig2d;
 pub mod scene3d;

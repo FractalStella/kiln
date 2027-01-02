@@ -5,12 +5,23 @@ use std::sync::Arc;
 
 use kiln_base::chance::scatter;
 
+use crate::board::Node;
 use crate::fields::Choice;
 use crate::form::{Form, NUMBER, Number, Thing, YES_NO, YesNo, is};
-use crate::kind::{Asked, Gives, Kind, MenuGroup, Offer, Setting, Takes, amount, choice, number, tick};
+use crate::kind::{Asked, Called, Gives, GivesBy, Kind, MenuGroup, Offer, Setting, Takes, amount, choice, number, tick, whole, words};
 
 /// The key of the reroute. What goes out of it is whatever goes in.
 pub const REROUTE: &str = "reroute";
+
+/// The name of this part of the menu. What a module adds to it under the same name stands with it.
+pub const LOGIC: &str = "Variations and logic";
+
+/// The setting of a Variations node for their names.
+const NAMES: &str = "names";
+/// Those of one that has none.
+const UNNAMED: [&str; 2] = ["First", "Second"];
+/// The most variations a node can have: each has a dot.
+const VARIATIONS: usize = 12;
 
 /// What a node works out, for `Kind::run`.
 type Made = Result<Vec<Option<Arc<dyn Thing>>>, String>;
@@ -47,11 +58,43 @@ const RULES: &[Choice] =
 
 const GIVES_NUMBER: &[Gives] = &[Gives { key: "number", name: "Number", form: NUMBER }];
 const GIVES_YES_NO: &[Gives] = &[Gives { key: "yes", name: "Yes or no", form: YES_NO }];
-const YES: Setting = tick("yes", "Yes", true);
+/// The keys of the dots that say whether a variation shows.
+const IS: [&str; VARIATIONS] = ["is_1", "is_2", "is_3", "is_4", "is_5", "is_6", "is_7", "is_8", "is_9", "is_10", "is_11", "is_12"];
+/// The number of the variation that shows, then whether it is this one: a dot for each, called by its name.
+const GIVES_VARIATIONS: [Gives; VARIATIONS + 1] = {
+    let mut all = [Gives { key: "number", name: "Which one", form: NUMBER }; VARIATIONS + 1];
+    let mut n = 0;
+    while n < VARIATIONS {
+        all[n + 1] = Gives { key: IS[n], name: "This variation", form: YES_NO };
+        n += 1;
+    }
+    all
+};
+/// The tick of everything that goes on with one thing or another.
+pub const YES: Setting = tick("yes", "Yes", true);
 /// A reroute names the form of what goes in. This stands there while nothing does.
 const ANYTHING: Form = Form { key: "anything", name: "anything", colour: 0, sets: None };
 
 pub(crate) const KINDS: &[Kind] = &[
+    Kind {
+        key: "variations",
+        name: "Variations",
+        icon: "Variations",
+        tip: "Names the variations of a design, such as Day and Night, and says which one shows. Wire it to Switch and If nodes, then change them all here",
+        wants: "Pick a variation",
+        family: "",
+        takes: &[],
+        gives: &GIVES_VARIATIONS,
+        gives_by: Some(GivesBy {
+            first: |node, wired| wired.max(variations(node).len() + 1),
+            called: |node, dot| Some(Called::new(variations(node).into_iter().nth(dot.checked_sub(1)?)?)),
+        }),
+        settings: &[
+            whole("shown", "The variation that shows", [1, VARIATIONS as i64], 1, "").named(variations),
+            words(NAMES, "Names, with commas between"),
+        ],
+        run: which,
+    },
     Kind {
         key: "number",
         name: "Number",
@@ -61,7 +104,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[],
         gives: GIVES_NUMBER,
-        gives_first: None,
+        gives_by: None,
         settings: &[number("number", "Number", 1.0)],
         run: |asked| Ok(vec![Some(Number::thing(asked.number("number")))]),
     },
@@ -74,7 +117,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[],
         gives: GIVES_NUMBER,
-        gives_first: None,
+        gives_by: None,
         settings: &[choice("sum", "What it works out", SUMS, "add"), number("a", "A", 1.0), number("b", "B", 1.0)],
         run: maths,
     },
@@ -87,7 +130,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[],
         gives: GIVES_NUMBER,
-        gives_first: None,
+        gives_by: None,
         settings: &[
             number("from", "From", 1.0),
             number("to", "To", 10.0),
@@ -105,7 +148,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[],
         gives: GIVES_NUMBER,
-        gives_first: None,
+        gives_by: None,
         settings: &[YES, number("then", "Then", 1.0), number("otherwise", "Otherwise", 0.0)],
         run: |asked| Ok(vec![Some(Number::thing(asked.number(if asked.is_ticked("yes") { "then" } else { "otherwise" })))]),
     },
@@ -118,7 +161,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[],
         gives: GIVES_YES_NO,
-        gives_first: None,
+        gives_by: None,
         settings: &[YES],
         run: |asked| Ok(vec![yes_no(asked.is_ticked("yes"))]),
     },
@@ -131,7 +174,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[Takes { key: "each", name: "Yes or no", forms: &[YES_NO], many: true, needed: true }],
         gives: GIVES_YES_NO,
-        gives_first: None,
+        gives_by: None,
         settings: &[choice("rule", "When it says yes", RULES, "all")],
         run: logic,
     },
@@ -144,7 +187,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[],
         gives: GIVES_YES_NO,
-        gives_first: None,
+        gives_by: None,
         settings: &[choice("question", "What it asks", QUESTIONS, "is"), number("a", "A", 0.0), number("b", "B", 0.0)],
         run: compare,
     },
@@ -157,16 +200,21 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[Takes { key: "in", name: "Anything", forms: &[], many: false, needed: true }],
         gives: &[Gives { key: "out", name: "The same", form: ANYTHING }],
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run: |asked| Ok(vec![asked.inputs.first().map(|(_, thing)| thing.clone())]),
     },
 ];
 
 pub(crate) const MENU: MenuGroup = MenuGroup {
-    name: "Logic",
+    name: LOGIC,
     colour: 1,
     offers: &[
+        offer(
+            "variations",
+            "Name them, and pick the one to show",
+            "variants versions options enum select layer comp composition master day night",
+        ),
         offer("if_number", "One number or another", "condition conditional branch switch boolean value"),
         offer("yes_no", "A tick that many nodes follow", "boolean bool true false toggle flag"),
         offer("logic", "One yes or no from several", "logic boolean all any none xor nand nor invert"),
@@ -190,6 +238,20 @@ fn yes_no(yes: bool) -> Option<Arc<dyn Thing>> {
 /// Whether two numbers are the same but for what counting with fractions loses.
 fn is_near(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+}
+
+/// The names of the variations of a node, one at least.
+fn variations(node: &Node) -> Vec<String> {
+    let names = node.settings.get(NAMES).and_then(|names| names.as_str()).unwrap_or_default();
+    let own: Vec<String> = names.split(',').map(str::trim).filter(|name| !name.is_empty()).take(VARIATIONS).map(Into::into).collect();
+    if own.is_empty() { UNNAMED.map(Into::into).to_vec() } else { own }
+}
+
+/// Which variation shows, as a number and as a yes or no for each.
+fn which(asked: &Asked) -> Made {
+    let count = variations(&asked.node).len();
+    let shown = asked.whole("shown").clamp(1, count);
+    Ok([Some(Number::thing(shown as f64))].into_iter().chain((1..=count).map(|n| yes_no(n == shown))).collect())
 }
 
 fn maths(asked: &Asked) -> Made {

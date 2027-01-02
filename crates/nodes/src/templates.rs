@@ -1,5 +1,5 @@
 //! Templates: a group of nodes with their settings and the wires between them, to put down again anywhere. Those of the user
-//! are a file each, in a folder for each module, and are there in every project.
+//! are a file each, in a folder for each module, and are there in every project. Others come with a module ([`Ready`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -12,14 +12,14 @@ use kiln_base::text::{file_name, numbered_name};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::board::{Board, Item, Node, Place, Whole};
+use crate::board::{Board, Content, Contents, Group, Item, Lost, Node, Place, Whole};
 use crate::fields::Wrong;
 use crate::form::Form;
 use crate::id::Id;
 use crate::kind::Kinds;
 use crate::save::{self, Read};
 use crate::steps::Change;
-use crate::wires::{Dot, From, Took};
+use crate::wires::{Dot, From, To, Took};
 
 /// What a file says. One with a higher number is of a newer Kiln and is left alone.
 const FORMAT: u64 = 1;
@@ -43,6 +43,84 @@ pub struct Template {
 pub struct At {
     pub node: Id,
     pub dot: String,
+}
+
+/// A template that comes with a module.
+#[derive(Debug)]
+pub struct Ready {
+    pub template: Template,
+    pub icon: &'static str,
+    /// What it does, in a few words.
+    pub what: &'static str,
+    /// What other people call it, for the search.
+    pub also: &'static str,
+}
+
+/// A template while it is made by code, with the same rules as by hand.
+pub struct Making {
+    boards: BTreeMap<Id, Board>,
+    document: Id,
+    /// The dots that the one wire from outside goes to.
+    feeds: Vec<At>,
+}
+
+/// Where no canvas is, as in a template.
+struct NoCanvases;
+
+impl Contents for NoCanvases {
+    fn get(&self, _: Place) -> Option<&dyn Content> {
+        None
+    }
+    fn get_mut(&mut self, _: Place) -> Option<&mut dyn Content> {
+        None
+    }
+    fn remove(&mut self, _: Place) -> Option<Lost> {
+        None
+    }
+    fn give_back(&mut self, _: Place, _: Lost) {}
+}
+
+impl Making {
+    pub fn new(kinds: Arc<Kinds>) -> Making {
+        let document = Id::random();
+        Making { boards: [(document, Board::new(document, kinds))].into(), document, feeds: vec![] }
+    }
+    fn change<R>(&mut self, job: impl FnOnce(&mut Whole) -> R) -> R {
+        job(&mut Whole { boards: &mut self.boards, contents: &mut NoCanvases })
+    }
+    /// A node of this kind with these settings.
+    pub fn node(&mut self, kind: &str, at: [i32; 2], settings: &[(&str, Value)]) -> Id {
+        let document = self.document;
+        self.change(|whole| {
+            let (place, _) = whole.add_node(document, Node { kind: kind.into(), at, ..Node::default() });
+            for (key, value) in settings {
+                let set = whole.set(place, key, value.clone());
+                debug_assert!(set.is_ok(), "{kind}: {key} can't be {value}");
+            }
+            place.item.id()
+        })
+    }
+    /// Joins a dot of one node to a dot of another.
+    pub fn join(&mut self, from: At, to: At) {
+        let place = |id: Id| Place::node(self.document, id);
+        let (from, to) = (From { place: place(from.node), dot: Dot::new(from.dot) }, To { place: place(to.node), dot: Dot::new(to.dot) });
+        let joined = self.change(|whole| whole.join(from, to));
+        debug_assert!(joined.is_ok(), "{:?}", joined.err());
+    }
+    /// The wire that the template is put on goes into this dot, and into all others that are fed.
+    pub fn feed(&mut self, at: At) {
+        self.feeds.push(at);
+    }
+    /// All of it, in a group with its name.
+    pub fn done(mut self, name: &str) -> Option<Template> {
+        let (document, feeds) = (self.document, std::mem::take(&mut self.feeds));
+        let template = self.change(|whole| {
+            let items: Vec<Item> = whole.boards[&document].nodes.keys().map(|id| Item::Node(*id)).collect();
+            let (group, _) = whole.group(document, &items, &[], Group { name: name.into(), ..Group::default() }).ok()?;
+            whole.template(document, group)
+        })?;
+        Some(Template { feeds: vec![feeds], ..template })
+    }
 }
 
 /// What is in the file besides the board.
@@ -182,7 +260,7 @@ impl Whole<'_> {
         let mut change = Change::default();
         for at in dots {
             let Some(place) = put.get(&at.node) else { continue };
-            change.and(self.join(from.clone(), crate::wires::To { place: *place, dot: Dot::new(&at.dot) }).unwrap_or_default());
+            change.and(self.join(from.clone(), To { place: *place, dot: Dot::new(&at.dot) }).unwrap_or_default());
         }
         change
     }

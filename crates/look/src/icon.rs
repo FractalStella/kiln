@@ -255,6 +255,10 @@ icons! {
     Mirror,
     /// For: flip vertical, flip vertically, flip top-bottom, mirror y.
     MirrorDown,
+    Silhouette,
+    Saturation,
+    ColourBlind,
+    Variations,
     /// For: edit points of a shape.
     Polygon,
     Rect,

@@ -21,7 +21,7 @@ const PERCENT: [f64; 2] = [0.0, 100.0];
 const THRESHOLD: [f64; 2] = [0.0, 99.0];
 
 const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'static str, settings: &'static [Setting]) -> Kind {
-    Kind { key, name, icon, tip, wants: "Join a picture", family: "filter", takes: TAKES, gives: GIVES, gives_first: None, settings, run }
+    Kind { key, name, icon, tip, wants: "Join a picture", family: "filter", takes: TAKES, gives: GIVES, gives_by: None, settings, run }
 }
 
 const fn one(key: &'static str, name: &'static str) -> Choice {
@@ -236,16 +236,16 @@ pub(crate) const EFFECTS: &[Offer] = &[
     offer("find_edges", "Dark lines where colours change", "sobel edge detect line art"),
 ];
 
-pub(crate) const REPAIRS: &[Offer] = &[offer("despeckle", "Remove dust and specks", "dust scratches denoise noise median clean")];
+/// Among what puts line art right.
+pub(crate) const DESPECKLE: Offer = offer("despeckle", "Remove dust and specks", "dust scratches denoise noise median clean");
 
 /// Among the palettes in the menu.
 pub(crate) const DITHER: Offer = offer("dither", "Dots in place of smooth tones", "bayer ordered retro");
 
-pub(crate) const SPRITES: &[Offer] = &[
-    offer("pixelate", "Big square pixels", "mosaic pixel art"),
-    offer("seamless", "Edges that meet when repeated", "tile tileable seamless wrap"),
-    offer("offset", "Slide round, to see the seams", "wrap scroll seam"),
-];
+/// Among the nodes for pixel art and sprites.
+pub(crate) const PIXELATE: Offer = offer("pixelate", "Big square pixels", "mosaic pixel art");
+pub(crate) const SEAMLESS: Offer = offer("seamless", "Edges that meet when repeated", "tile tileable seamless wrap");
+pub(crate) const OFFSET: Offer = offer("offset", "Slide round, to see the seams", "wrap scroll seam");
 
 /// The filter of a node, as it is set. None for a node that is no filter.
 fn filter_of(asked: &Asked) -> Option<Filter> {

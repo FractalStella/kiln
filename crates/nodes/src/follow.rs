@@ -198,7 +198,10 @@ impl Follow {
                     self.bring(whole, place, &wires, round);
                     self.look_at_canvas(whole, place, round, wake)
                 }
-                Item::Node(_) => self.look_at_node(whole, place, &wires, wake),
+                Item::Node(_) => {
+                    self.learn(whole, place);
+                    self.look_at_node(whole, place, &wires, wake)
+                }
                 Item::Comment(_) | Item::Document(_) => State::Ready,
             }
         };
@@ -247,7 +250,16 @@ impl Follow {
         self.set(whole, keep);
     }
 
-    /// Sets the nodes that a canvas takes something from, so that they keep it.
+    /// Fills in the settings that a node has from what it shows, also after a step of undo took them back.
+    fn learn(&mut self, whole: &mut Whole, place: Place) {
+        let Some(node) = whole.node(place) else { return };
+        let (Some(kind), Some(shown)) = (whole.boards[&place.document].kinds.get(&node.kind), self.shown(place)) else { return };
+        let all = kind.settings.iter().filter_map(|setting| Some((place, setting.field.key, setting.learns?(&*shown.thing)?)));
+        let all = all.collect();
+        self.set(whole, all);
+    }
+
+    /// Sets nodes to what came of them, such as what a canvas takes from one.
     fn set(&mut self, whole: &mut Whole, all: Vec<(Place, &'static str, Value)>) {
         for (place, key, value) in all {
             // A later step of undo turns the whole node, and it then keeps what it gives again.
@@ -312,8 +324,11 @@ impl Follow {
             self.known.remove(&place);
             return State::Waits;
         }
+        let mut settings = node.settings.clone();
+        // What the node fills in comes of the answer.
+        kind.settings.iter().filter(|setting| setting.learns.is_some()).for_each(|setting| _ = settings.shift_remove(setting.field.key));
         let question = Question {
-            node: Some(Settings { kind: node.kind.clone(), settings: node.settings.clone(), text: node.text.clone() }),
+            node: Some(Settings { kind: node.kind.clone(), settings, text: node.text.clone() }),
             version: 0,
             inputs: inputs.iter().map(|(dot, passed)| (dot.clone(), passed.version)).collect(),
         };
@@ -321,8 +336,10 @@ impl Follow {
             return known.failed.clone().map_or(State::Ready, State::Failed);
         }
         let dots = kind.gives.iter().map(|gives| Dot::new(gives.key)).collect();
+        let last = self.shown(place).map(|passed| passed.thing.clone());
         self.start(place, question, dots, wake, || {
-            let asked = ask(kind, node, inputs);
+            let wires = whole.wires().into_iter().filter(|wire| wire.from.place == place);
+            let asked = Asked { taken: wires.map(|wire| wire.from.dot.key).collect(), last, ..ask(kind, node, inputs) };
             Box::new(move || (kind.run)(&asked))
         })
     }
@@ -400,19 +417,13 @@ fn keeps(whole: &Whole, place: Place, thing: &dyn Thing) -> Option<(Place, &'sta
     (!kind.is_on(node, key)).then(|| keeps(thing)).flatten().map(|value| (place, key, value))
 }
 
-/// Puts together what a node is asked, with the settings that wires set.
+/// Puts together what a node is asked, with the settings that wires set. What those bring comes in by the dots of the settings too,
+/// for a node that wants more of it than a setting holds.
 fn ask(kind: &'static Kind, node: &Node, inputs: Vec<(Dot, Passed)>) -> Asked {
     let mut node = node.clone();
-    let mut by_dots = vec![];
-    for (dot, passed) in inputs {
-        match kind.setting(&dot.key) {
-            Some(setting) => {
-                if let Some(value) = passed.thing.plain().and_then(|plain| setting.from_wire(plain)) {
-                    node.settings.insert(dot.key, value);
-                }
-            }
-            None => by_dots.push((dot, passed.thing)),
-        }
+    for (dot, passed) in &inputs {
+        let value = kind.setting(&dot.key).and_then(|setting| setting.from_wire(passed.thing.plain()?));
+        value.map(|value| node.settings.insert(dot.key.clone(), value));
     }
-    Asked { kind, node, inputs: by_dots }
+    Asked::new(kind, node, inputs.into_iter().map(|(dot, passed)| (dot, passed.thing)).collect())
 }

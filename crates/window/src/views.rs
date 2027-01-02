@@ -150,6 +150,7 @@ impl KilnWindow {
         if !see_through::is_on(&ctx) {
             ui.painter().rect_filled(rect, 0.0, BACKGROUND);
         }
+        self.read_templates();
         let (at, offers) = (self.at(place), self.offers(place));
         if !self.fill_with_file(at) {
             return self.run(Request::Project(None), &ctx, None);
@@ -164,6 +165,7 @@ impl KilnWindow {
         (view.board.project, view.board.closed) = (Some(open.grid), self.closed.clone());
         let (offers, rows): (Vec<Offers>, Vec<Offer>) = offers.into_iter().unzip();
         view.board.offers = rows;
+        view.board.templates = self.templates.all.clone();
         let free = view.module.and_then(|module| {
             let canvas = view.canvas_of(open, module);
             open.ask(module, |module, kiln| ui.push_id(("kiln_module", view.id), |ui| module.panels(ui, canvas, kiln)).inner)
@@ -196,6 +198,9 @@ impl KilnWindow {
                     self.begin(Wanted { kind, new, at: Some((picked.at, picked.group)), place }, &ctx);
                 }
             }
+        }
+        if let Some(wanted) = done.template {
+            self.template(wanted, place);
         }
         self.take_asks(&ctx, place);
     }
@@ -325,6 +330,7 @@ impl KilnWindow {
 
     /// Opens the views that a project was left with.
     pub(crate) fn open_views(&mut self) {
+        self.forget_templates();
         let Some(open) = &self.open else { return };
         let kept = KeptViews::read(&open.project);
         self.closed = kept.closed.iter().copied().collect::<BTreeSet<_>>();

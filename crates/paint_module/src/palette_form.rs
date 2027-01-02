@@ -58,7 +58,8 @@ impl Paint {
         let shares: Vec<f32> =
             shown.filter(|shares| shares.0.len() == list.len()).map_or(vec![], |shares| shares.0.iter().map(|(_, share)| *share).collect());
         if !shares.is_empty() {
-            share_bar(ui, &list, &shares);
+            let parts = list.iter().map(|own| own.colour).zip(shares.iter().copied());
+            share_bar(ui, parts, "How much of the picture each colour takes");
         }
         let changed = self.show_colours(ui, &list, &shares, can_change, if has_own { ACROSS } else { SHADES });
         let mut new = changed.map(|(n, colour)| {
@@ -122,12 +123,11 @@ impl Paint {
     }
 }
 
-/// How much of the picture each colour takes, as parts of a bar.
-fn share_bar(ui: &mut Ui, list: &[Own], shares: &[f32]) {
-    let bar = by_hand::area(ui, vec2(ui.available_width(), BAR), Sense::hover(), "How much of the picture each colour takes").rect;
-    let (all, mut left) = (shares.iter().sum::<f32>().max(f32::EPSILON), bar.left());
-    for (own, share) in list.iter().zip(shares) {
-        let [r, g, b] = own.colour;
+/// How much each colour takes, as parts of a bar. `name` says of what.
+pub(crate) fn share_bar(ui: &mut Ui, parts: impl Iterator<Item = ([u8; 3], f32)> + Clone, name: &str) {
+    let bar = by_hand::area(ui, vec2(ui.available_width(), BAR), Sense::hover(), name).rect;
+    let (all, mut left) = (parts.clone().map(|(_, share)| share).sum::<f32>().max(f32::EPSILON), bar.left());
+    for ([r, g, b], share) in parts {
         let wide = bar.width() * share / all;
         ui.painter().rect_filled(Rect::from_min_size(pos2(left, bar.top()), vec2(wide, BAR)), 0.0, Color32::from_rgb(r, g, b));
         left += wide;

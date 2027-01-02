@@ -8,6 +8,7 @@ use crate::messages::{Level, Messages};
 use crate::module::{Asks, Kind, New, Now, Request, Requests, Said, Screen, ScreenKind};
 use crate::open::OpenProject;
 use crate::project::Opening;
+use crate::templates::Templates;
 use crate::views::{KeptViews, View, Where, viewport};
 use egui::{Color32, Context, Rect, Ui, UiBuilder, ViewportCommand, ViewportId, vec2};
 use kiln_commands::help::{Help, Topic};
@@ -168,6 +169,7 @@ pub struct KilnWindow {
 
     /// Something new that its module asks about.
     pub(crate) wanted: Option<Wanted>,
+    pub(crate) templates: Templates,
     pub(crate) search: Option<Search>,
     pub(crate) help: Option<Help>,
     pub(crate) page_of_messages: bool,
@@ -660,6 +662,7 @@ impl KilnWindow {
             self.show_search(ctx);
         }
         self.ask_wanted(ctx, place);
+        self.ask_template(ctx, place);
         if place.is_none() {
             self.ask_leaving(ctx);
             self.ask_left(ctx);

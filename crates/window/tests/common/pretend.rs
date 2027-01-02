@@ -21,7 +21,7 @@ use kiln_window::{
     Files, Kind, Level, Loaded, Look, Module, Now, Opened, Part, Picture, Place, Program, Request, Requests, Screen, ScreenKind, UNDO,
 };
 use kiln_work::board::Sheet;
-use project::{Drawn, Line, MENU, OF_PICTURES, PICTURE, Paper, SHAPE, SHOWN, SIZE};
+use project::{Drawn, Line, PICTURE, Paper, SHAPE, SHOWN, SIZE};
 use serde_json::{Map, Value};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -140,7 +140,7 @@ const BREAKS: &str = "breaks.json";
 
 /// The nodes that both modules have.
 fn kinds() -> Arc<Kinds> {
-    static KINDS: LazyLock<Arc<Kinds>> = LazyLock::new(|| Arc::new(Kinds::new(&[OF_PICTURES], MENU)));
+    static KINDS: LazyLock<Arc<Kinds>> = LazyLock::new(|| Arc::new(project::kinds()));
     KINDS.clone()
 }
 

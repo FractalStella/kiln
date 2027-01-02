@@ -31,7 +31,7 @@ const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'
         family: "fill",
         takes: TAKES,
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings,
         run,
     }

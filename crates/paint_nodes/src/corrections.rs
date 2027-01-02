@@ -23,7 +23,7 @@ const BOTH_WAYS: [f64; 2] = [-100.0, 100.0];
 
 const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'static str, settings: &'static [Setting]) -> Kind {
     let wants = "Wire it to a canvas, or join a picture";
-    Kind { key, name, icon, tip, wants, family: "correction", takes: TAKES, gives: GIVES, gives_first: None, settings, run }
+    Kind { key, name, icon, tip, wants, family: "correction", takes: TAKES, gives: GIVES, gives_by: None, settings, run }
 }
 
 /// Without one it goes from black to white.

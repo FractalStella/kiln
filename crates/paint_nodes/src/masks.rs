@@ -35,7 +35,7 @@ const PLAIN: Kind = Kind {
     family: "",
     takes: ONE_PICTURE,
     gives: GIVES,
-    gives_first: None,
+    gives_by: None,
     settings: &[],
     run: by_shape,
 };

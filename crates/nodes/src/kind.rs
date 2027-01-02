@@ -11,6 +11,7 @@ use crate::board::Node;
 use crate::fields::{Choice, Field, Holds, Start, read_colour};
 use crate::form::{Form, Plain, Sets, Thing};
 use crate::logic;
+use crate::templates::Ready;
 use crate::wires::Dot;
 
 /// A kind of node.
@@ -32,8 +33,8 @@ pub struct Kind {
     pub takes: &'static [Takes],
     /// The dots on its right.
     pub gives: &'static [Gives],
-    /// How many of them a node has, the first ones, where that depends on how it is set. None for all.
-    pub gives_first: Option<fn(&Node) -> usize>,
+    /// Where its dots depend on the node. None when it always has all of them, by their own names.
+    pub gives_by: Option<GivesBy>,
     pub settings: &'static [Setting],
     pub run: Run,
 }
@@ -63,6 +64,39 @@ pub struct Gives {
     pub form: Form,
 }
 
+/// How the dots on the right of a node depend on it.
+#[derive(Clone, Copy, Debug)]
+pub struct GivesBy {
+    /// How many it has, the first ones, when wires leave from no more than this many of them.
+    pub first: fn(&Node, usize) -> usize,
+    /// What the one at this place is called. None for its own name.
+    pub called: fn(&Node, usize) -> Option<Called>,
+}
+
+impl GivesBy {
+    /// Only their number depends on the node.
+    pub const fn count(first: fn(&Node, usize) -> usize) -> GivesBy {
+        GivesBy { first, called: |_, _| None }
+    }
+}
+
+/// What a dot on the right of a node is called.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Called {
+    pub name: String,
+    /// The colour that it stands for, which is shown beside its name.
+    pub colour: Option<[u8; 3]>,
+    /// Nothing comes out of it any more. It is there for its wires.
+    pub is_gone: bool,
+}
+
+impl Called {
+    /// One with only a name.
+    pub fn new(name: impl Into<String>) -> Called {
+        Called { name: name.into(), ..Called::default() }
+    }
+}
+
 /// Something the user sets on a node. A wire can set it too.
 #[derive(Clone, Copy, Debug)]
 pub struct Setting {
@@ -82,18 +116,36 @@ pub struct Setting {
     /// A whole number that picks one of the wires of this dot, which holds many. They count from 1, and the user picks by what
     /// they come from.
     pub among: Option<&'static str>,
+    /// A whole number that picks one of these names, which depend on the node. They count from 1.
+    pub named: Option<fn(&Node) -> Vec<String>>,
     /// While it is on (see [`Kind::is_on`]), the node does not wait for this dot, which it otherwise needs.
     pub in_place_of: Option<&'static str>,
     /// Once a canvas takes what the node gives, this keeps it: then the canvas changes only when the user changes the node.
     pub keeps: Option<Keeps>,
+    /// The node fills it in with this by itself, from what it shows, each time it was worked out. What it gives does not depend on
+    /// it, only by which dot.
+    pub learns: Option<Keeps>,
 }
 
-/// Makes what a setting holds of what the node gives. None when it is something else.
+/// Makes what a setting holds of what the node gives or shows. None when it is something else.
 pub type Keeps = fn(&dyn Thing) -> Option<Value>;
 
 /// A setting with nothing more to it than a field and a name. Such a field can also be one that the module draws.
 pub const fn setting(field: Field, name: &'static str) -> Setting {
-    Setting { field, name, unit: "", tip: "", is_spread: false, only: None, off_while: None, among: None, in_place_of: None, keeps: None }
+    Setting {
+        field,
+        name,
+        unit: "",
+        tip: "",
+        is_spread: false,
+        only: None,
+        off_while: None,
+        among: None,
+        named: None,
+        in_place_of: None,
+        keeps: None,
+        learns: None,
+    }
 }
 
 /// A slider between `least` and `most`.
@@ -144,15 +196,25 @@ impl Setting {
     pub const fn among(self, dot: &'static str) -> Setting {
         Setting { among: Some(dot), ..self }
     }
+    pub const fn named(self, names: fn(&Node) -> Vec<String>) -> Setting {
+        Setting { named: Some(names), ..self }
+    }
     pub const fn in_place_of(self, dot: &'static str) -> Setting {
         Setting { in_place_of: Some(dot), ..self }
     }
     pub const fn keeps(self, keeps: Keeps) -> Setting {
         Setting { keeps: Some(keeps), ..self }
     }
-    /// Whether the base has a control for it. The module draws all others, in a form of its own.
+    pub const fn learns(self, learns: Keeps) -> Setting {
+        Setting { learns: Some(learns), ..self }
+    }
+    /// Whether the base has a control for it.
     pub fn is_plain(&self) -> bool {
         self.takes().is_some() || matches!(self.field.holds, Holds::Words)
+    }
+    /// Whether the module draws it, in a form of its own. One that the node fills in by itself is not drawn.
+    pub fn is_formed(&self) -> bool {
+        !self.is_plain() && self.learns.is_none()
     }
     /// What a wire has to bring to set it. None when no wire can.
     pub fn takes(&self) -> Option<Sets> {
@@ -191,9 +253,15 @@ impl Kind {
     }
     /// The dots on the right that this node has. One that a wire leaves from stays: `is_wired` says which.
     pub fn gives_of(&self, node: &Node, is_wired: impl Fn(&str) -> bool) -> &'static [Gives] {
-        let first = self.gives_first.map_or(self.gives.len(), |first| first(node));
         let wired = self.gives.iter().rposition(|gives| is_wired(gives.key)).map_or(0, |last| last + 1);
+        let first = self.gives_by.map_or(self.gives.len(), |by| (by.first)(node, wired));
         &self.gives[..first.max(wired).min(self.gives.len())]
+    }
+    /// What the dot on the right with this key is called on this node. None when there is no such dot.
+    pub fn called(&self, node: &Node, key: &str) -> Option<Called> {
+        let place = self.gives.iter().position(|gives| gives.key == key)?;
+        let own = || Called::new(self.gives[place].name);
+        Some(self.gives_by.and_then(|by| (by.called)(node, place)).unwrap_or_else(own))
     }
     pub fn setting(&self, key: &str) -> Option<&'static Setting> {
         self.settings.iter().find(|setting| setting.field.key == key)
@@ -228,11 +296,19 @@ pub struct Asked {
     pub kind: &'static Kind,
     /// Its settings, with those that wires set already in it.
     pub node: Node,
-    /// What came in by the dots on its left, in the order of the wires.
+    /// What came in by its dots, also those of its settings, in the order of the wires.
     pub inputs: Vec<(Dot, Arc<dyn Thing>)>,
+    /// The keys of the dots on its right that wires leave from.
+    pub taken: Vec<String>,
+    /// What the node showed the last time, so that it need not begin anew.
+    pub last: Option<Arc<dyn Thing>>,
 }
 
 impl Asked {
+    /// A node that nothing follows, asked for the first time.
+    pub fn new(kind: &'static Kind, node: Node, inputs: Vec<(Dot, Arc<dyn Thing>)>) -> Asked {
+        Asked { kind, node, inputs, taken: vec![], last: None }
+    }
     /// All that came in by one dot.
     pub fn inputs(&self, key: &str) -> impl Iterator<Item = &dyn Thing> {
         self.inputs.iter().filter(move |(dot, _)| dot.key == key).map(|(_, thing)| &**thing)
@@ -247,6 +323,10 @@ impl Asked {
     }
     pub fn number(&self, key: &str) -> f64 {
         self.kind.value(&self.node, key).as_f64().unwrap_or_default()
+    }
+    /// A whole number that is not below 0.
+    pub fn whole(&self, key: &str) -> usize {
+        self.number(key).max(0.0) as usize
     }
     pub fn is_ticked(&self, key: &str) -> bool {
         self.kind.value(&self.node, key) == true
@@ -293,6 +373,8 @@ pub struct Kinds {
     twice: Vec<&'static str>,
     /// The menu that adds them, those of every module last.
     pub menu: Vec<MenuGroup>,
+    /// The templates that come with the module. They are made of these kinds, so only once somebody asks.
+    ready: Option<fn() -> &'static [Ready]>,
 }
 
 impl Kinds {
@@ -301,7 +383,15 @@ impl Kinds {
         let mut kinds = BTreeMap::new();
         let all = own.iter().copied().flatten().chain(logic::KINDS);
         let twice = all.filter_map(|kind| kinds.insert(kind.key, kind)).map(|kind| kind.key).collect();
-        Kinds { kinds, twice, menu: menu.iter().copied().chain([logic::MENU]).collect() }
+        Kinds { kinds, twice, menu: menu.iter().copied().chain([logic::MENU]).collect(), ready: None }
+    }
+    /// Gives them the templates that come with the module.
+    pub fn with_templates(self, ready: fn() -> &'static [Ready]) -> Kinds {
+        Kinds { ready: Some(ready), ..self }
+    }
+    /// The templates that come with the module, in the order of the menu.
+    pub fn templates(&self) -> &'static [Ready] {
+        self.ready.map_or(&[], |ready| ready())
     }
     pub fn get(&self, key: &str) -> Option<&'static Kind> {
         self.kinds.get(key).copied()
@@ -349,6 +439,9 @@ impl Kinds {
             let is_many = |dot: &str| kind.takes(dot).is_some_and(|takes| takes.many);
             let lost = kind.settings.iter().filter(|setting| setting.among.is_some_and(|dot| !is_many(dot)));
             found.extend(lost.map(|setting| format!("{}: {} picks among no wires", kind.key, setting.field.key)));
+            let is_whole = |setting: &Setting| matches!(setting.field.holds, Holds::Whole(1, _));
+            let lost = kind.settings.iter().filter(|setting| (setting.among.is_some() || setting.named.is_some()) && !is_whole(setting));
+            found.extend(lost.map(|setting| format!("{}: {} does not count from 1", kind.key, setting.field.key)));
             let is_dot = |dot: &str| kind.takes(dot).is_some_and(|takes| takes.needed);
             let lost = kind.settings.iter().filter(|setting| setting.in_place_of.is_some_and(|dot| !is_dot(dot)));
             found.extend(lost.map(|setting| format!("{}: {} is there in place of nothing needed", kind.key, setting.field.key)));

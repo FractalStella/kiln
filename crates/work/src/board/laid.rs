@@ -10,7 +10,7 @@ use kiln_look::sizes::{CONTROL, ROW, gap};
 use kiln_nodes::board::{Board, Item, Node, Place};
 use kiln_nodes::follow::State;
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::{Kind, Setting};
+use kiln_nodes::kind::{Called, Kind, Setting};
 use kiln_nodes::logic::REROUTE;
 use kiln_nodes::wires::{Dot, Took, Wire};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -56,8 +56,8 @@ pub(super) struct LaidDot {
 /// A line of a node with a dot at one end or both.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Row {
-    pub left: Option<String>,
-    pub right: Option<String>,
+    pub left: Option<Called>,
+    pub right: Option<Called>,
 }
 
 /// How a node is laid out, in its own units.
@@ -565,7 +565,8 @@ impl Laid {
         for (n, gives) in kind.gives_of(node, is_taken).iter().enumerate() {
             let dot = Dot::new(gives.key);
             let wired = taken.contains(&(place, dot.clone()));
-            add(dot, gives.name, true, line(n), wired, !is_reroute || wired);
+            let called = kind.called(node, gives.key).unwrap_or_default();
+            add(dot, &called.name, true, line(n), wired, !is_reroute || wired);
         }
         for (n, setting) in card.settings.iter().enumerate().filter(|(_, setting)| setting.takes().is_some()) {
             let wired = node.takes.contains_key(setting.field.key);
@@ -629,7 +630,10 @@ fn card(desk: &Desk, place: Place, node: &Node, state: Option<&State>, taken: &B
     let kind = desk.boards[&place.document].kinds.get(&node.kind);
     let left = kind.map_or(vec![], |kind| left_dots(kind, node));
     let right = kind.map_or(&[][..], |kind| kind.gives_of(node, |key| taken.contains(&(place, Dot::new(key)))));
-    let row = |n: usize| Row { left: left.get(n).map(|(_, name, _)| name.to_string()), right: right.get(n).map(|gives| gives.name.into()) };
+    let row = |n: usize| Row {
+        left: left.get(n).map(|(_, name, _)| Called::new(*name)),
+        right: right.get(n).and_then(|gives| kind?.called(node, gives.key)),
+    };
     let says = match (kind, state) {
         (None, _) => Some(("Made with a newer Kiln".into(), TEXT_MUTED)),
         (Some(kind), Some(State::Waits)) => Some((kind.wants.into(), TEXT_MUTED)),
@@ -649,13 +653,14 @@ fn card(desk: &Desk, place: Place, node: &Node, state: Option<&State>, taken: &B
 
 /// What a dot is called on a closed group, where it stands without its node.
 fn dot_name(desk: &Desk, place: Place, dot: &Dot, out: bool, cards: &BTreeMap<Place, Card>) -> String {
-    let item = desk.boards.get(&place.document).map_or(String::new(), |board| board.name(place.item));
+    let board = desk.boards.get(&place.document);
+    let item = board.map_or(String::new(), |board| board.name(place.item));
     let kind = cards.get(&place).and_then(|card| card.kind);
     let of_node = kind.and_then(|kind| {
         if out {
-            return kind.gives(&dot.key).map(|gives| gives.name);
+            return kind.called(board?.nodes.get(&place.item.id())?, &dot.key).map(|called| called.name);
         }
-        kind.takes(&dot.key).map(|takes| takes.name).or(kind.setting(&dot.key).map(|setting| setting.name))
+        kind.takes(&dot.key).map(|takes| takes.name).or(kind.setting(&dot.key).map(|setting| setting.name)).map(String::from)
     });
     of_node.map_or(item.clone(), |name| format!("{name} of {item}"))
 }
@@ -666,8 +671,10 @@ fn first_out(desk: &Desk, place: Place) -> Option<(Dot, String)> {
         Item::Canvas(_) => desk.face.get(place)?.gives().into_iter().next().map(|given| (given.dot, given.name)),
         Item::Node(id) => {
             let board = &desk.boards[&place.document];
-            let gives = board.kinds.get(&board.nodes.get(&id)?.kind)?.gives.first()?;
-            Some((Dot::new(gives.key), gives.name.into()))
+            let node = board.nodes.get(&id)?;
+            let kind = board.kinds.get(&node.kind)?;
+            let gives = kind.gives.first()?;
+            Some((Dot::new(gives.key), kind.called(node, gives.key)?.name))
         }
         Item::Comment(_) | Item::Document(_) => None,
     }

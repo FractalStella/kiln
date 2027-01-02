@@ -67,9 +67,9 @@ impl BoardView {
 
         for (n, row) in card.rows.iter().enumerate() {
             let line = HEAD + gap::S + (n as f32 + 0.5) * ROW;
-            for (words, right) in [(&row.left, false), (&row.right, true)] {
-                if let Some(words) = words {
-                    dot_words(ui, words, line, right);
+            for (called, right) in [(&row.left, false), (&row.right, true)] {
+                if let Some(called) = called {
+                    dot_words(ui, called, line, right);
                 }
             }
         }
@@ -78,8 +78,8 @@ impl BoardView {
             let at = Rect::from_min_size(pos2(gap::M, card.picture_top()), vec2(wide, card.picture));
             let mut inside = ui.new_child(UiBuilder::new().max_rect(at).id_salt((place, "picture")));
             inside.set_clip_rect(at.intersect(ui.clip_rect()));
-            if let Some(node) = desk.whole().node(place).cloned() {
-                desk.face.show(&mut inside, place, &node, at);
+            if let Some(node) = desk.boards[&place.document].nodes.get(&place.item.id()) {
+                desk.face.show(&mut inside, place, node, desk.boards, at);
             }
         }
         if let Some((words, ink)) = &card.says {

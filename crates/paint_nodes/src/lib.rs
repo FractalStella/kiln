@@ -3,12 +3,17 @@
 //! - [`kinds`] is all of them, for the board of a drawing.
 //! - [`forms`], [`mask`] and [`palette`] are what goes through their wires: pictures, corrections, masks and colours.
 //! - [`palettes`] has the nodes with colours of their own, which the user changes.
+//! - [`told`] is what the nodes show that say something of a picture.
 //! - [`saved`] has the fields of a correction and of a colour. Nodes and canvases are saved and checked with the same ones.
 
+mod checks;
+mod choose;
 mod combine;
 mod corrections;
+mod drawn;
 mod fills;
 mod filters;
+mod flat;
 pub mod forms;
 pub mod mask;
 mod masks;
@@ -18,13 +23,17 @@ pub mod palettes;
 mod recolour;
 pub mod saved;
 mod shapes;
+mod sprites;
+mod templates;
+pub mod told;
 
 pub use corrections::correction_of;
 
-use kiln_filters::Pixel;
+use kiln_filters::{Picture as Rows, Pixel};
 use kiln_layers::Pixels;
 use kiln_nodes::form::Thing;
 use kiln_nodes::kind::{Asked, Gives, Kinds, MenuGroup, Offer, Takes};
+use kiln_nodes::logic::LOGIC;
 use std::sync::{Arc, LazyLock};
 
 use forms::{PICTURE, Picture};
@@ -41,10 +50,24 @@ const GIVES_PICTURE: Gives = Gives { key: PICTURE_DOT, name: "Picture", form: PI
 /// All kinds of nodes that a drawing can have.
 pub fn kinds() -> Arc<Kinds> {
     static ALL: LazyLock<Arc<Kinds>> = LazyLock::new(|| {
-        Arc::new(Kinds::new(
-            &[corrections::KINDS, filters::KINDS, shapes::KINDS, combine::KINDS, fills::KINDS, masks::KINDS, palettes::KINDS],
+        let all = Kinds::new(
+            &[
+                corrections::KINDS,
+                filters::KINDS,
+                shapes::KINDS,
+                combine::KINDS,
+                fills::KINDS,
+                masks::KINDS,
+                palettes::KINDS,
+                drawn::KINDS,
+                flat::KINDS,
+                sprites::KINDS,
+                checks::KINDS,
+                choose::KINDS,
+            ],
             MENU,
-        ))
+        );
+        Arc::new(all.with_templates(templates::ready))
     });
     ALL.clone()
 }
@@ -62,10 +85,12 @@ const MENU: &[MenuGroup] = &[
     MenuGroup { name: "Round a shape", colour: 1, offers: shapes::OFFERS },
     MenuGroup { name: "Combine and move", colour: 4, offers: combine::OFFERS },
     MenuGroup { name: "Fills and patterns", colour: 7, offers: fills::OFFERS },
-    MenuGroup { name: "Line art and repair", colour: 0, offers: filters::REPAIRS },
+    MenuGroup { name: "Line art and repair", colour: 0, offers: drawn::OFFERS },
     MenuGroup { name: "Masks", colour: 3, offers: masks::OFFERS },
     MenuGroup { name: "Palettes", colour: 2, offers: palettes::OFFERS },
-    MenuGroup { name: "Pixel art and game sprites", colour: 3, offers: filters::SPRITES },
+    MenuGroup { name: "Pixel art and game sprites", colour: 3, offers: sprites::OFFERS },
+    MenuGroup { name: "Check", colour: 5, offers: checks::OFFERS },
+    MenuGroup { name: LOGIC, colour: 1, offers: choose::OFFERS },
 ];
 
 /// A row of the menu for a kind as it is.
@@ -81,6 +106,16 @@ fn picture_in(asked: &Asked) -> Option<&Pixels> {
 /// What a node gives that makes one picture.
 fn picture_made(pixels: Pixels) -> Made {
     Ok(vec![Some(Arc::new(Picture(pixels)))])
+}
+
+/// A picture row by row, as whole pictures are worked on.
+fn rows_of(pixels: &Pixels) -> Rows {
+    Rows { size: pixels.size().map(|side| side as usize), pixels: pixels.read(pixels.area()), at: [0; 2], whole: None }
+}
+
+/// The picture that these rows are.
+fn from_rows(rows: &Rows) -> Result<Pixels, String> {
+    Pixels::from_rows(rows.size.map(|side| side as u32), &rows.pixels).ok_or_else(|| "It made a picture that is too large".into())
 }
 
 /// The same picture with other pixels, which `change` makes of all of them, row by row.

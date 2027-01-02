@@ -27,6 +27,7 @@ pub mod module;
 pub mod open;
 mod previews;
 mod project;
+mod templates;
 mod top_bar;
 mod views;
 mod window;

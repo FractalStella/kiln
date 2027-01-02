@@ -5,7 +5,7 @@ use super::laid::{Laid, LaidItem, Owner, Setup};
 use super::moving::Moving;
 use super::pull::Pull;
 use super::stands::{Stands, things_of};
-use super::{ACTIONS, Desk, Face, Offer, Offered, Thing, actions};
+use super::{ACTIONS, Desk, Face, Offer, Offered, Templating, Thing, actions};
 use crate::Canvas;
 use crate::canvas::{SelectBox, View, grid};
 use crate::hand::rests;
@@ -25,6 +25,7 @@ use kiln_undo::Step;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::Hash;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// The squares behind everything, and how far apart they are on screen at least.
 const SQUARE: f32 = 32.0;
@@ -45,8 +46,8 @@ const TOLD_WIDTH: f32 = 320.0;
 pub struct Done {
     /// What was finished, each one step of undo for the history of the boards, with its name.
     pub steps: Vec<(String, Change)>,
-    /// A template to keep. It becomes a file, so the module writes it.
-    pub template: Option<Template>,
+    /// What the user wants with a template. Each is a file, so the program does it.
+    pub template: Option<Templating>,
     /// An offer of the program that was picked in the add menu.
     pub offered: Option<Offered>,
     /// The key of the module whose group was pressed, or something in it.
@@ -83,7 +84,7 @@ pub struct BoardView {
     /// The closed groups, by their document and id. Kept on this computer, not in the project.
     pub closed: BTreeSet<(Id, Id)>,
     /// The templates that the add menu offers, with their files.
-    pub templates: Vec<(PathBuf, Template)>,
+    pub templates: Arc<Vec<(PathBuf, Template)>>,
     /// The document on whose board the others stand: the project. None when they only stand side by side.
     pub project: Option<Id>,
     /// What the program puts in the add menu.
@@ -168,7 +169,7 @@ impl BoardView {
             canvas: Canvas::new().fits_up_to(1.0),
             picked: BTreeSet::new(),
             closed: BTreeSet::new(),
-            templates: vec![],
+            templates: Arc::default(),
             project: None,
             offers: vec![],
             alone: false,
@@ -340,9 +341,9 @@ impl BoardView {
         }
     }
 
-    /// Asks for a template to be kept.
-    pub(super) fn keep_template(&mut self, template: Template) {
-        self.done.template = Some(template);
+    /// Asks for a template to be kept or deleted.
+    pub(super) fn template(&mut self, wanted: Templating) {
+        self.done.template = Some(wanted);
     }
 
     /// Tells the user why something was not done.

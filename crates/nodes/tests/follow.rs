@@ -8,12 +8,13 @@ use std::sync::atomic::Ordering;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{BLURRED, Made, Project, from_first};
+use common::{BLURRED, Made, Project, TALLIED, from_first};
 use kiln_nodes::board::{Item, Place};
 use kiln_nodes::follow::{Follow, State};
-use kiln_nodes::form::{Number, YesNo, is};
+use kiln_nodes::form::{Number, Thing, YesNo, is};
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::{Dot, From, To};
+use kiln_undo::Step;
 use serde_json::{Value, json};
 
 /// The tests that count how often something was worked out run one after the other.
@@ -302,6 +303,76 @@ fn chance_stays_between_its_ends_and_is_the_same_again() {
 fn if_gives_one_of_two_numbers() {
     let ask = |yes: bool| answer("if_number", &[("yes", json!(yes)), ("then", json!(4)), ("otherwise", json!(5))]);
     assert_eq!((ask(true), ask(false)), (json!(4.0), json!(5.0)));
+}
+
+#[test]
+fn variations_say_which_one_shows() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let node = project.node("variations");
+    let mut ask = |settings: &[(&str, Value)]| {
+        for (key, value) in settings {
+            drop(project.whole().set(node, key, value.clone()).unwrap());
+        }
+        settle(&mut follow, &mut project, &[node]);
+        let is = |n: usize| follow.passed(&From { place: node, dot: Dot::new(format!("is_{n}")) }).map(|passed| passed.thing.clone());
+        let all: Vec<bool> = (1..=12).map_while(is).map(|thing| is_yes(&*thing)).collect();
+        (given(&follow, node), all)
+    };
+    assert_eq!(ask(&[]), (json!(1.0), vec![true, false]), "without names there are two");
+    assert_eq!(ask(&[("names", json!(" Day, Night ,, Rain")), ("shown", json!(2))]), (json!(2.0), vec![false, true, false]));
+    assert_eq!(ask(&[("names", json!("Day"))]), (json!(1.0), vec![true]), "the last one when there are fewer");
+}
+
+fn is_yes(thing: &dyn Thing) -> bool {
+    is::<YesNo>(thing).unwrap().0
+}
+
+/// What a tally has counted.
+fn counted(project: &mut Project, node: Place) -> Value {
+    project.whole().node(node).unwrap().settings.get("counted").cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_node_fills_in_what_it_learns_and_is_not_worked_out_again_for_it() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, tally, blur) = (project.picture("Front"), project.node("tally"), project.node("blur"));
+    project.join(front, tally, "picture");
+    let mut change = project.whole().join(from_first(tally), To { place: blur, dot: Dot::new("picture") }).unwrap();
+    let before = TALLIED.load(Ordering::SeqCst);
+    for _ in 0..3 {
+        settle(&mut follow, &mut project, &[blur]);
+    }
+    assert_eq!(counted(&mut project, tally), json!(["Front"]));
+    assert_eq!(words(&follow, tally).as_deref(), Some("nothing then Front for picture"), "it knows which dots are used");
+    assert_eq!(TALLIED.load(Ordering::SeqCst), before + 1, "what it learned changes nothing of what it gives");
+    assert_eq!(follow.take_set(), [project.pictures], "its file has to be saved");
+    project.drawn(front).draw("!");
+    settle(&mut follow, &mut project, &[blur]);
+    settle(&mut follow, &mut project, &[blur]);
+    assert_eq!(words(&follow, tally).as_deref(), Some("Front then Front! for picture"), "it goes on from the last time");
+    change.undo(&mut project.whole());
+    for _ in 0..2 {
+        settle(&mut follow, &mut project, &[tally]);
+    }
+    assert_eq!(words(&follow, tally).as_deref(), Some("Front! then Front! for "));
+}
+
+#[test]
+fn what_a_node_learned_is_back_after_undo() {
+    let _alone = ALONE.lock();
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, tally) = (project.picture("Front"), project.node("tally"));
+    project.join(front, tally, "picture");
+    let mut change = project.whole().edit_node(tally, |node| node.folded = true);
+    for _ in 0..2 {
+        settle(&mut follow, &mut project, &[tally]);
+    }
+    change.undo(&mut project.whole());
+    assert_eq!(counted(&mut project, tally), Value::Null, "the step knew nothing of it");
+    settle(&mut follow, &mut project, &[tally]);
+    settle(&mut follow, &mut project, &[tally]);
+    assert_eq!(counted(&mut project, tally), json!(["Front"]));
 }
 
 /// What a print keeps.

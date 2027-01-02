@@ -8,7 +8,7 @@ use egui::{Context, Rect, TextureId, Ui, Vec2, pos2};
 use kiln_controls::message::Card;
 use kiln_look::colours::{BAR, NO_TINT, WARNING};
 use kiln_look::{Icon, sizes::gap};
-use kiln_nodes::board::{Content, Contents, Lost, Node, Place};
+use kiln_nodes::board::{Board, Content, Contents, Lost, Node, Place};
 use kiln_nodes::id::Id;
 use kiln_system::background::Job;
 use kiln_work::board::{Face, Settings, Sheet};
@@ -129,6 +129,14 @@ impl Modules {
     pub(crate) fn lost(&self) -> Option<&'static Kind> {
         self.all.iter().map(|running| running.kind).find(|kind| !self.takes_work(kind.id))
     }
+    /// Calls a module, which may change it. None when it broke, or does now.
+    fn ask<R>(&mut self, kind: &str, ask: impl FnOnce(&mut dyn Module) -> R) -> Option<R> {
+        let running = self.all.iter_mut().find(|running| running.kind.id == kind && running.broke.is_none())?;
+        let id = running.kind.id;
+        self.asked.set(Some(id));
+        let asked = catch_unwind(AssertUnwindSafe(|| ask(&mut *running.module)));
+        asked.map_err(|why| self.breaks(id, words_of(why), false)).ok()
+    }
     /// Gives a module something that it must not miss. None when it did not take it.
     pub fn tell<R>(&mut self, kind: &str, tell: impl FnOnce(&mut dyn Module) -> R) -> Option<R> {
         if !self.takes_work(kind) {
@@ -189,11 +197,7 @@ pub(crate) struct Hands<'a> {
 impl<'a> Hands<'a> {
     /// Calls a module. None when it broke, or does now.
     pub fn ask<R>(&mut self, kind: &str, ask: impl FnOnce(&mut dyn Module, &mut Requests<'a>) -> R) -> Option<R> {
-        let running = self.modules.all.iter_mut().find(|running| running.kind.id == kind && running.broke.is_none())?;
-        let id = running.kind.id;
-        self.modules.asked.set(Some(id));
-        let asked = catch_unwind(AssertUnwindSafe(|| ask(&mut *running.module, &mut self.kiln)));
-        asked.map_err(|why| self.modules.breaks(id, words_of(why), false)).ok()
+        self.modules.ask(kind, |module| ask(module, &mut self.kiln))
     }
 
     fn kind_of(&self, document: Id) -> Option<&'static Kind> {
@@ -300,10 +304,12 @@ impl Face for Hands<'_> {
     fn height(&self, place: Place, node: &Node) -> f32 {
         self.peek(place.document, |module| module.height(place, node)).unwrap_or_default()
     }
-    fn show(&mut self, ui: &mut Ui, place: Place, node: &Node, at: Rect) {
-        if let Some(document) = self.documents.get(&place.document).filter(|document| document.is_open()) {
-            self.ask(document.kind.id, |module, kiln| module.show(ui, place, node, at, kiln));
-        }
+    fn show(&mut self, ui: &mut Ui, place: Place, node: &Node, boards: &BTreeMap<Id, Board>, at: Rect) {
+        let Some(document) = self.documents.get(&place.document).filter(|document| document.is_open()) else { return };
+        // What is asked of Kiln goes on in the requests of this frame.
+        let mut kiln = Requests { boards: Some(boards), asks: std::mem::take(&mut self.kiln.asks), ..self.kiln.facts() };
+        self.modules.ask(document.kind.id, |module| module.show(ui, place, node, at, &mut kiln));
+        self.kiln.asks = kiln.asks;
     }
     fn form_height(&self, place: Place, node: &Node) -> f32 {
         self.peek(place.document, |module| module.form_height(place, node)).unwrap_or_default()

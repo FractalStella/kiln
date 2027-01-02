@@ -13,8 +13,9 @@ use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choi
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::{Document, Limit, Steps, Undo};
-use kiln_work::board::{BoardView, Face, Offered, Sheet};
+use kiln_work::board::{BoardView, Face, Offered, Sheet, Templating};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -72,7 +73,7 @@ fn each(asked: &kiln_nodes::kind::Asked, change: impl Fn(&mut Line)) -> Vec<Opti
 /// A setting that the base has no control for.
 const AXIS: Field = Field { key: "axis", holds: Holds::Row(2, &Holds::Whole(0, 400)), start: Start::Zeros(2) };
 
-pub const OF_PICTURES: &[Kind] = &[
+const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "fade",
         name: "Fade",
@@ -82,7 +83,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[amount("strength", "Strength", [0.0, 100.0], 50.0, "%")],
         run: |asked| Ok(each(asked, |line| line.ink = line.ink.gamma_multiply(asked.number("strength") as f32 / 100.0))),
     },
@@ -95,7 +96,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[colour("ink", "Ink", [214, 60, 52]), tick("on", "On", true)],
         run: |asked| {
             let [r, g, b] = asked.colour("ink");
@@ -112,7 +113,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[choice("way", "Way", WAYS, "sideways"), setting(AXIS, "Axis")],
         run: |asked| {
             let sideways = asked.choice("way") == "sideways";
@@ -129,7 +130,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
         gives: GIVES_PICTURE,
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run: |asked| Ok(each(asked, |_| ())),
     },
@@ -140,10 +141,15 @@ const fn offer(kind: &'static str, what: &'static str, also: &'static str) -> Of
     Offer { kind, set: None, what, also }
 }
 
-pub const MENU: &[MenuGroup] = &[
+const MENU: &[MenuGroup] = &[
     MenuGroup { name: "Filters", colour: 6, offers: &[offer("fade", "Less strong", "opacity"), offer("recolour", "One colour", "tint")] },
     MenuGroup { name: "Pictures", colour: 3, offers: &[offer("flip", "Turned over", "mirror"), offer("stack", "On each other", "merge")] },
 ];
+
+/// The nodes of Pictures.
+pub fn kinds() -> Kinds {
+    Kinds::new(&[OF_PICTURES], MENU)
+}
 
 /// A canvas of either module: what was drawn in it, and a layer under that for each wire.
 #[derive(Clone, Debug)]
@@ -328,7 +334,7 @@ impl Face for Hands<'_> {
     fn height(&self, _: Place, _: &Node) -> f32 {
         SHOWN
     }
-    fn show(&mut self, ui: &mut Ui, node: Place, _: &Node, at: Rect) {
+    fn show(&mut self, ui: &mut Ui, node: Place, _: &Node, _: &BTreeMap<Id, Board>, at: Rect) {
         show_node(ui, node, at, self.follow);
     }
 }
@@ -349,14 +355,20 @@ pub struct Project {
     pub asked: Vec<Place>,
     /// What was picked in the add menu of the program's own, and the module that was pressed last.
     pub offered: Vec<Offered>,
+    /// The files of the templates that the user wanted to delete.
+    pub deleted: Vec<PathBuf>,
     pub module: Option<String>,
 }
 
 impl Project {
     /// Both modules, with nothing in them.
     pub fn empty() -> Project {
+        Project::with(kinds())
+    }
+    /// The same, with these nodes for the pictures.
+    pub fn with(pictured: Kinds) -> Project {
         let (pictures, shapes) = (Id::random(), Id::random());
-        let kinds = [(pictures, Kinds::new(&[OF_PICTURES], MENU)), (shapes, Kinds::new(&[], &[]))];
+        let kinds = [(pictures, pictured), (shapes, Kinds::new(&[], &[]))];
         Project {
             boards: kinds.into_iter().map(|(id, kinds)| (id, Board::new(id, Arc::new(kinds)))).collect(),
             papers: BTreeMap::new(),
@@ -369,6 +381,7 @@ impl Project {
             states: BTreeMap::new(),
             asked: vec![],
             offered: vec![],
+            deleted: vec![],
             module: None,
         }
     }
@@ -469,8 +482,10 @@ impl Project {
         }
         self.offered.extend(done.offered);
         self.module = done.module.or(self.module.take());
-        if let Some(template) = done.template {
-            self.view.templates.push((Default::default(), template));
+        match done.template {
+            Some(Templating::Keep(template)) => Arc::make_mut(&mut self.view.templates).push((Default::default(), *template)),
+            Some(Templating::Delete(file)) => self.deleted.push(file),
+            None => {}
         }
         if let Some(open) = self.view.open()
             && let Some(paper) = self.papers.get(&open)

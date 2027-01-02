@@ -31,6 +31,11 @@ impl Picture {
         (pixels.len() == size[0] * size[1]).then_some(Picture { size, pixels, at: [0; 2], whole: None })
     }
 
+    /// A whole picture with nothing on it.
+    pub(crate) fn clear(size: [usize; 2]) -> Picture {
+        Picture { size, pixels: vec![[0; 4]; size[0] * size[1]], at: [0; 2], whole: None }
+    }
+
     /// Does something to each pixel, with its place in the picture. Several rows are worked on at once.
     pub(crate) fn each(&mut self, f: impl Fn([i32; 2], &mut Pixel) + Sync) {
         self.pixels.par_chunks_mut(self.size[0]).enumerate().for_each(|(y, row)| {

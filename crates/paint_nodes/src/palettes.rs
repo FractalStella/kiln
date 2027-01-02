@@ -9,7 +9,7 @@ use kiln_layers::few::Own;
 use kiln_nodes::board::Node;
 use kiln_nodes::fields::{Choice, Field, Fields, Holds, Start};
 use kiln_nodes::form::{Thing, is};
-use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Run, Setting, Takes, amount, choice, setting, whole};
+use kiln_nodes::kind::{Asked, Gives, GivesBy, Kind, Offer, Run, Setting, Takes, amount, choice, setting, whole};
 use serde_json::json;
 
 use crate::forms::{PICTURE, Picture};
@@ -63,7 +63,7 @@ const fn recolour(key: &'static str, name: &'static str, icon: &'static str, tip
         family: "recolour",
         takes: &[TAKES_PICTURE, TAKES_COLOURS],
         gives: &[GIVES_PICTURE],
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run,
     }
@@ -83,7 +83,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[Takes { many: true, ..TAKES_PICTURE }],
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[
             choice("count", "How many colours", COUNTS, "8").off_while(COLOURS, "The palette keeps its colours"),
             OWN.in_place_of(PICTURE_DOT).keeps(|thing| is::<Palette>(thing).map(|palette| write_colour_list(&palette.0))),
@@ -99,7 +99,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[TAKES_COLOURS],
         gives: GIVES,
-        gives_first: None,
+        gives_by: None,
         settings: &[],
         run: shades,
     },
@@ -112,7 +112,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[TAKES_PICTURE, TAKES_PALETTE],
         gives: &[GIVES_PICTURE, GIVES_PALETTE],
-        gives_first: None,
+        gives_by: None,
         settings: &[whole("count", "Colours", [2, 64], 16, ""), amount("dither", "Dither", [0.0, 100.0], 0.0, "%"), OWN],
         run: index,
     },
@@ -158,7 +158,7 @@ pub(crate) const KINDS: &[Kind] = &[
             ink("ink_7", "Ink 7"),
             ink("ink_8", "Ink 8"),
         ],
-        gives_first: Some(inks),
+        gives_by: Some(GivesBy::count(inks)),
         settings: &[whole("count", "Inks", INKS, 3, "")],
         run: split,
     },
@@ -285,7 +285,7 @@ fn matched(asked: &Asked) -> Made {
 }
 
 /// How many inks a node is set to, or can have when a wire says it.
-fn inks(node: &Node) -> usize {
+fn inks(node: &Node, _: usize) -> usize {
     if node.takes.contains_key("count") {
         return INKS[1] as usize;
     }

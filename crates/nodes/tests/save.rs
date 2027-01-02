@@ -2,15 +2,18 @@
 
 mod common;
 
+use std::sync::LazyLock;
+
 use common::{PICTURE, Project, from_first, picture_kinds};
 use kiln_nodes::board::{Board, Canvas, Comment, Group, Node, Place, Shown, Standing};
 use kiln_nodes::fields::Field;
 use kiln_nodes::id::Id;
+use kiln_nodes::kind::Kinds;
 use kiln_nodes::merge::merge;
 use kiln_nodes::save::{
     CANVAS_FIELDS, COMMENT_FIELDS, DOCUMENT_FIELDS, FROM_FIELDS, GROUP_FIELDS, NODE_FIELDS, read, read_from, reads_back, write, write_from,
 };
-use kiln_nodes::templates;
+use kiln_nodes::templates::{self, At, Making, Ready};
 use kiln_nodes::wires::{Dot, From, Took};
 use serde_json::{Map, Value, json};
 
@@ -358,6 +361,40 @@ fn a_template_is_put_down_again_with_its_wires() {
     assert_eq!(sizes, [json!(30)]);
     kiln_undo::Step::undo(&mut change, &mut project.whole());
     assert_eq!(project.seen(), before);
+}
+
+/// Two blurs of one picture on each other.
+fn ready() -> &'static [Ready] {
+    static ALL: LazyLock<Vec<Ready>> = LazyLock::new(|| {
+        let mut making = Making::new(picture_kinds());
+        let at = |node: Id, dot: &str| At { node, dot: dot.into() };
+        let stack = making.node("stack", [300, 50], &[]);
+        for (row, size) in [(0, 20), (100, 30)] {
+            let blur = making.node("blur", [0, row], &[("size", json!(size))]);
+            making.feed(at(blur, "picture"));
+            making.join(at(blur, "picture"), at(stack, "pictures"));
+        }
+        vec![Ready { template: making.done("Twice").unwrap(), icon: "Blend", what: "Blurred twice", also: "" }]
+    });
+    &ALL
+}
+
+#[test]
+fn a_template_of_a_module_is_put_down_as_one_of_the_user() {
+    let kinds = Kinds::new(&[], &[]).with_templates(ready);
+    let template = &kinds.templates()[0].template;
+    assert_eq!((template.name.as_str(), template.board().nodes.len(), template.takes(&PICTURE).len()), ("Twice", 3, 2));
+    let mut project = Project::new();
+    let (document, front) = (project.pictures, project.picture("Front"));
+    let (put, _) = project.whole().put_template(document, template, [10, 20], 1.0);
+    drop(project.whole().feed_template(&from_first(front), &template.takes(&PICTURE), &put));
+    let stack = put[&template.gives(|form| *form == PICTURE).unwrap().node];
+    let wires = project.whole().wires_into(stack);
+    assert_eq!((wires.len(), project.boards[&document].groups.len()), (2, 1));
+    for wire in wires {
+        assert_eq!(project.whole().wires_into(wire.from.place)[0].from.place, front);
+    }
+    assert!(picture_kinds().templates().is_empty(), "a module need not have any");
 }
 
 #[test]
