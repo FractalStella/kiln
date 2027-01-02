@@ -9,10 +9,6 @@ use kiln_window::KilnWindow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The graphics card of the window, which is given in the same way as in Kiln.
-#[path = "../../kiln/src/card.rs"]
-mod card;
-
 /// The gallery, or all of Kiln's window with pretended modules in it.
 enum App {
     Gallery(Box<Gallery>),
@@ -33,10 +29,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions { viewport: window, ..Default::default() };
     let start = |cc: &eframe::CreationContext| -> Result<Box<dyn eframe::App>, _> {
         kiln_look::apply(&cc.egui_ctx);
-        if let Some(state) = &cc.wgpu_render_state {
-            card::give(&cc.egui_ctx, state);
-        }
-        // `-- panels`, `-- work`, `-- board`, `-- code`, `-- window` and `-- paint` open it there.
+        // `-- panels`, `-- work`, `-- board`, `-- code` and `-- window` open it there.
         let word = std::env::args().nth(1).unwrap_or_default();
         let folder = std::env::temp_dir().join("Kiln gallery");
         std::fs::create_dir_all(&folder)?;
@@ -61,7 +54,6 @@ fn main() -> eframe::Result {
             "board" => Page::Board,
             "code" => Page::Code,
             "window" => Page::Window,
-            "paint" => Page::Paint,
             _ => Page::Controls,
         });
         // A project to save into, which stays there for the next time.

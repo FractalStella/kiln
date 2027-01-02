@@ -1,10 +1,11 @@
 //! Opening files, saving the project, and noticing what other programs do to its files.
 use crate::disk::{self, stamp};
+use crate::leave::Act;
 use crate::messages::Level;
 use crate::module::{Kind, Request, Requests};
 use crate::open::WasSaved;
 use crate::views::Where;
-use crate::window::KilnWindow;
+use crate::window::{KilnWindow, project_of};
 use egui::{Context, ViewportId};
 use kiln_base::files::{is_same_place, slashed};
 use kiln_nodes::id::Id;
@@ -54,13 +55,14 @@ impl KilnWindow {
         for (kind, files) in self.kinds_with_files() {
             choose = choose.types(&format!("Files of {}", kind.name), &[files.end]);
         }
-        if let Some(project) = self.project() {
-            choose = choose.starts_in(&project.folder);
+        let folder = self.project().map(|project| project.folder.as_path());
+        if let Some(folder) = folder.or_else(|| self.alone()?.parent()) {
+            choose = choose.starts_in(folder);
         }
         self.choosing = Some(choose.ask(ctx));
     }
 
-    /// Goes to the document in a file. Its project is opened first.
+    /// Goes to the document in a file. Its project is opened first. One that is in no project opens alone.
     pub(crate) fn open_file(&mut self, file: &Path, ctx: &Context, place: Where) {
         let Some(kind) = self.program.kinds().iter().copied().find(|kind| kind.opens(file)) else {
             return self.say(Level::Info, format!("No module opens {}", name_of(file)));
@@ -84,8 +86,10 @@ impl KilnWindow {
             return self.is_recent(file);
         }
         let Some(folder) = here else {
-            let words = format!("{} is in no project. Put it in the folder of one, and open it from there", name_of(file));
-            return self.say(Level::Info, words);
+            if !file.is_file() {
+                return self.fail(format!("{} is not there", name_of(file)), file.display());
+            }
+            return self.leave(Act::File(file.into()), ctx);
         };
         let is_here = self.open.as_ref().is_some_and(|open| is_same_place(&open.project.folder, folder));
         if is_here {
@@ -126,7 +130,7 @@ impl KilnWindow {
             for WasSaved { kind, file, before } in files {
                 self.remembered.recent.retain(|other| Some(other) != before.as_ref());
                 self.is_recent(&file);
-                let mut kiln = Requests::new(self.open.as_ref().map(|open| &open.project));
+                let mut kiln = Requests::new(project_of(&self.open, &self.opening));
                 self.program.saved(kind, &file, &mut kiln);
                 let asks = kiln.taken();
                 self.answer(asks, ctx, None);
@@ -166,7 +170,7 @@ impl KilnWindow {
                 self.single = None;
                 let (Some(file), Some(open)) = (files.into_iter().next(), &mut self.open) else { return };
                 if open.files().iter().any(|own| is_same_place(own, &file)) {
-                    return self.say(Level::Warning, format!("{} is in the project. Give the copy another name", name_of(&file)));
+                    return self.say(Level::Warning, format!("Kiln works with {}. Give the copy another name", name_of(&file)));
                 }
                 let Some(write) = open.single(id, self.program.version()) else { return };
                 let (wake, to) = (ctx.clone(), file.clone());
@@ -218,7 +222,7 @@ impl KilnWindow {
 
     /// Looks for documents that were added to the project, such as by a pull.
     pub(crate) fn find_new(&mut self, ctx: &Context) {
-        let Some(open) = self.open.as_ref().filter(|_| self.finding.is_none()) else { return };
+        let Some(open) = self.open.as_ref().filter(|open| self.finding.is_none() && open.alone.is_none()) else { return };
         let (folder, known, kinds) = (open.project.folder.clone(), open.files(), self.program.kinds().to_vec());
         let (taken, wake) = (open.there(), ctx.clone());
         let find = move || {

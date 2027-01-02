@@ -122,6 +122,9 @@ struct Saving {
 /// The open project.
 pub struct OpenProject {
     pub project: Project,
+    /// The file that is open instead, when it is in no project. Then `project` is no project of the user, only a folder of
+    /// Kiln for its notes and safety copies, and the big canvas is neither shown nor saved.
+    pub alone: Option<PathBuf>,
     pub boards: BTreeMap<Id, Board>,
     /// The board of the project itself, on which the documents stand.
     pub grid: Id,
@@ -168,10 +171,17 @@ pub use saving::WasSaved;
 
 impl OpenProject {
     /// A project with what was read of it. Modules with documents that the big canvas does not know yet are added to it.
-    pub(crate) fn new(project: Project, grid: Id, scan: Scan, ctx: &Context, kinds: &[&'static Kind]) -> OpenProject {
+    pub(crate) fn new(
+        (project, alone): (Project, Option<PathBuf>),
+        grid: Id,
+        scan: Scan,
+        ctx: &Context,
+        kinds: &[&'static Kind],
+    ) -> OpenProject {
         let Grid { board, other, wrongs, mended } = scan.grid;
         let mut new = OpenProject {
             project,
+            alone,
             boards: [(grid, board)].into(),
             grid,
             other,

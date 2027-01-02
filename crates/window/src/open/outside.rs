@@ -46,7 +46,8 @@ impl OpenProject {
     /// The files to look at now and then, with what was known of them.
     pub(crate) fn watched(&self) -> Vec<(Id, PathBuf)> {
         let there = self.documents.iter().filter(|(id, document)| self.boards.contains_key(id) && document.stamp.is_some());
-        there.map(|(id, document)| (*id, document.file.clone())).chain([(self.grid, grid::file_of(&self.project))]).collect()
+        let grid = self.alone.is_none().then(|| (self.grid, grid::file_of(&self.project)));
+        there.map(|(id, document)| (*id, document.file.clone())).chain(grid).collect()
     }
 
     /// The disk says `now` of a file: reads it again when another program changed it, but never over work that is not saved.

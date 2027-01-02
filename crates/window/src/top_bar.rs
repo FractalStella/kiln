@@ -3,7 +3,7 @@
 //! what the module puts there. The right side is measured first and always keeps its room, so nothing overlaps.
 use crate::module::{Request, Requests};
 use crate::views::Where;
-use crate::window::{BOARD_ID, KilnWindow, NO_SETTINGS, Page, Who};
+use crate::window::{BOARD_ID, KilnWindow, NO_SETTINGS, Page, Who, project_of};
 use egui::{Align, Color32, FontId, Layout, Painter, Pos2, Rect, Response, Sense, Ui, UiBuilder, pos2, vec2};
 use kiln_commands::{Action, ActionList, Fixed};
 use kiln_controls::menu::Item;
@@ -49,8 +49,8 @@ impl KilnWindow {
         let room = Rect::from_min_max(pos2(bar.left() + gap::M, bar.top()), pos2(right, bar.bottom()));
         let mut row = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::left_to_right(Align::Center)).id_salt("kiln_left"));
         row.spacing_mut().item_spacing.x = gap::S;
-        self.main_menu(&mut row, place);
-        let left = self.add_button(&mut row, place).right();
+        let menu = self.main_menu(&mut row, place);
+        let left = if self.alone().is_none() { self.add_button(&mut row, place) } else { menu }.right();
         self.middle(ui, Rect::from_min_max(pos2(left + gap::L, bar.top()), room.max), bar.center().x, place);
     }
 
@@ -68,7 +68,11 @@ impl KilnWindow {
         self.main_menu(&mut ui, None);
         ui.add_space(gap::M);
         let end = self.project_menu(&mut ui, bar.width()).right();
-        if self.page == Page::Canvas && self.open.is_some() { self.add_button(&mut ui, None).right() } else { end }
+        if self.page == Page::Canvas && self.open.is_some() && self.alone().is_none() {
+            self.add_button(&mut ui, None).right()
+        } else {
+            end
+        }
     }
 
     /// The button that opens the menu of what can be added to the big canvas.
@@ -124,7 +128,7 @@ impl KilnWindow {
         }
         if let Some(open) = self.open.as_ref().filter(|_| self.shows_canvas(view)) {
             ui.add_space(gap::M);
-            let tip = "One more window on the big canvas, with its own place and zoom";
+            let tip = "One more window on the same canvas, with its own place and zoom";
             if Button::icon(Icon::PopOut, "New view").tip(tip).keys(Fixed::NewView.keys()).show(ui).clicked() {
                 asked = Some(Request::NewView);
             }
@@ -142,7 +146,7 @@ impl KilnWindow {
             }
         }
         if view.is_none() {
-            let mut kiln = Requests::new(self.open.as_ref().map(|open| &open.project));
+            let mut kiln = Requests::new(project_of(&self.open, &self.opening));
             self.program.passing(ui, &mut kiln);
             let asks = kiln.taken();
             self.answer(asks, &ctx, view);
@@ -216,7 +220,7 @@ impl KilnWindow {
                     self.action_rows(ui, view, (who, list), actions, &mut asked);
                 }
             });
-            if canvas {
+            if canvas && self.alone().is_none() {
                 ui.separator();
                 self.action_menus(ui, view, Who::Board, &mut asked);
             }
@@ -253,7 +257,6 @@ impl KilnWindow {
         let module = if let Some(Who::Module(id)) = self.here(view) { self.kind(id) } else { None };
         let (kind, is_open) = (module.filter(|kind| kind.files.is_some()), self.open.is_some());
         let new = kind.and_then(|kind| kind.files).map_or("New document".into(), |files| format!("New {}", files.name.to_lowercase()));
-        let can_close = view.is_some() || matches!(self.page, Page::Screen(_));
         let single = self.document_here(view).map(|_| Request::SaveSingle);
         let none = "Open a project first";
         let no_new = module.map_or("Click in the group of a module first".into(), |module| format!("{} has no files yet", module.name));
@@ -267,7 +270,7 @@ impl KilnWindow {
                 "Close".into(),
                 Icon::Close,
                 Some(Fixed::Close),
-                can_close.then_some(Request::Close),
+                self.closes(view).then_some(Request::Close),
                 "Only another view or a screen can be closed",
             ),
         ];
@@ -300,12 +303,16 @@ impl KilnWindow {
         }
     }
 
+    /// Whether Close does something in this window.
+    pub(crate) fn closes(&self, view: Where) -> bool {
+        view.is_some() || matches!(self.page, Page::Screen(_)) || (self.page == Page::Canvas && self.alone().is_some())
+    }
+
     /// The name on the button of the project.
     fn project_name(&self, bar: f32) -> String {
         let most = if bar >= WIDE_FROM { PROJECT } else { PROJECT_NARROW };
-        let Some(project) = self.project() else { return "No project".into() };
-        let name = &project.about.name;
-        if name.chars().count() <= most { name.clone() } else { name.chars().take(most - 1).chain(['…']).collect() }
+        let Some(name) = self.open_name() else { return "No project".into() };
+        if name.chars().count() <= most { name.into() } else { name.chars().take(most - 1).chain(['…']).collect() }
     }
 
     /// The project: a click shows its big canvas. Beside it the projects of this computer, to change to one.
@@ -313,19 +320,26 @@ impl KilnWindow {
         let name = self.project_name(bar);
         let own = self.project().map(|project| project.folder.clone());
         let (mut asked, mut sets_up) = (None, false);
-        if let Some(project) = self.project() {
-            let about = format!("The big canvas of {}, in {}", project.about.name, project.folder.display());
-            let button = if bar < NAMES_FROM { Button::icon(Icon::Board, &*name) } else { Button::quiet(&*name) };
+        let about = match (self.project(), self.alone()) {
+            (Some(project), _) => Some((Icon::Board, format!("The big canvas of {}, in {}", project.about.name, project.folder.display()))),
+            (None, file) => file.map(|file| {
+                let kind = self.program.kinds().iter().find(|kind| kind.opens(file));
+                (kind.map_or(Icon::Board, |kind| kind.icon), format!("{}\nIt is in no project", file.display()))
+            }),
+        };
+        let is_open = about.is_some();
+        if let Some((icon, about)) = about {
+            let button = if bar < NAMES_FROM { Button::icon(icon, &*name) } else { Button::quiet(&*name) };
             let (mut button, ink) = (button.tip(about).chosen(self.page == Page::Canvas), self.project_colour);
-            if bar >= WIDE_FROM {
+            if bar >= WIDE_FROM && own.is_some() {
                 button = button.drawn(move |p, at, _| draw_dot(p, at, ink));
             }
             if button.show(ui).clicked() {
                 asked = Some(Request::Canvas);
             }
         }
-        let button = match own {
-            Some(_) => Button::icon(Icon::Down, "Projects").small().tip("Your projects, and the settings of this one"),
+        let button = match is_open.then_some(()) {
+            Some(()) => Button::icon(Icon::Down, "Projects").small().tip("Your projects, and the settings of this one"),
             None if bar < NAMES_FROM => Button::icon(Icon::Folder, name).tip(NO_PROJECT),
             None => Button::quiet(name).tip(NO_PROJECT),
         };
@@ -345,7 +359,8 @@ impl KilnWindow {
             ui.separator();
             let settings = Item::new("Project settings…").icon(Icon::Gear).on_if(own.is_some()).why_off("No project is open");
             sets_up = settings.show(ui).clicked();
-            if Item::new("Close the project").icon(Icon::Close).on_if(own.is_some()).why_off("No project is open").show(ui).clicked() {
+            let close = if self.alone().is_some() { "Close the file" } else { "Close the project" };
+            if Item::new(close).icon(Icon::Close).on_if(is_open).why_off("No project is open").show(ui).clicked() {
                 asked = Some(Request::Project(None));
             }
         });
@@ -450,8 +465,8 @@ fn undo_item(next: Option<String>, redo: bool) -> Item<'static> {
 fn save_state(ui: &mut Ui, is_saving: bool, unsaved: &[String], words: bool) -> Response {
     const MOST: usize = 8;
     let (state, mut about) = match (is_saving, unsaved) {
-        (true, _) => ("Saving…", "The project is being written".to_string()),
-        (_, []) => ("Saved", "Everything in the project is saved".to_string()),
+        (true, _) => ("Saving…", "Your work is being written".to_string()),
+        (_, []) => ("Saved", "Everything is saved".to_string()),
         (_, names) => {
             let names = names.iter().take(MOST).map(String::as_str).collect::<Vec<_>>().join("\n");
             ("Unsaved", format!("Click to save:\n{names}"))

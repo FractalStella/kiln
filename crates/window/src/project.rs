@@ -4,7 +4,7 @@ use crate::disk::{self, Scan};
 use crate::messages::{Level, Messages};
 use crate::open::{OpenProject, grid_id};
 use crate::views::{KeptViews, View};
-use crate::window::{KilnWindow, Page, Program, Remembered};
+use crate::window::{KilnWindow, Page, Program, Remembered, project_of};
 use crate::zoom;
 use egui::{Color32, Context};
 use kiln_commands::{Fixed, Keys};
@@ -26,10 +26,14 @@ use std::time::Instant;
 const FOLDER: &str = "window";
 const REMEMBERED: &str = "window.json";
 const COPIES: &str = "unsaved";
+/// The folder for the notes about files that are in no project, the same for all of them.
+const ALONE: &str = "alone";
 
-/// A project that is being read.
+/// A project that is being read, or a file without one.
 pub(crate) struct Opening {
     pub project: Project,
+    /// The file that is opened instead, as in [`OpenProject`].
+    pub alone: Option<PathBuf>,
     grid: Id,
     job: Option<Job<Result<Scan>>>,
 }
@@ -149,6 +153,32 @@ impl KilnWindow {
             self.then.clear();
             return self.fail(format!("{} could not be opened", crate::files::name_of(&folder)), format!("{}\n{e}", folder.display()));
         }
+        self.close_open(ctx);
+        self.page = if folder.is_some() { Page::Canvas } else { Page::Home };
+        self.enter(folder, ctx);
+    }
+
+    /// Closes the project and opens a file that is in none.
+    pub(crate) fn change_to_file(&mut self, file: PathBuf, ctx: &Context) {
+        let name = crate::files::name_of(&file);
+        let Some(kind) = self.program.kinds().iter().copied().find(|kind| kind.opens(&file)) else {
+            return self.say(Level::Info, format!("No module opens {name}"));
+        };
+        self.close_open(ctx);
+        self.enter(None, ctx);
+        self.page = Page::Canvas;
+        // Beside the file of the user goes only what it was before the last save.
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        let project = Project::stand_in(self.folders.state.join(FOLDER).join(ALONE), &stem);
+        let (grid, old, wake, of_thread) = (grid_id(&project), project.clone(), ctx.clone(), file.clone());
+        let job = background::start(move || wake.request_repaint(), move || Ok(disk::scan_file(grid, kind, of_thread)));
+        // The pictures are only for a big canvas. Nobody waits for it.
+        drop(background::start(|| {}, move || old.tidy_backups().and(old.clear_cache())));
+        self.opening = Some(Opening { project, alone: Some(file), grid, job: Some(job) });
+    }
+
+    /// Closes what is open. Nothing is asked.
+    fn close_open(&mut self, ctx: &Context) {
         self.keep_views(ctx, true);
         // What was not saved is thrown away on purpose: its safety copy too.
         self.copied_at = None;
@@ -159,8 +189,6 @@ impl KilnWindow {
         }
         (self.views, self.closed) = (vec![View::new(0)], BTreeSet::new());
         (self.stamps, self.finding, self.wanted) = (None, None, None);
-        self.page = if folder.is_some() { Page::Canvas } else { Page::Home };
-        self.enter(folder, ctx);
     }
 
     /// Begins to open a project when none is open.
@@ -187,22 +215,31 @@ impl KilnWindow {
             let old = project.clone();
             // Nobody waits for it, and what it cannot delete stays for the next time.
             drop(background::start(|| {}, move || old.tidy_backups()));
-            self.opening = Some(Opening { project, grid, job: Some(job) });
+            self.opening = Some(Opening { project, alone: None, grid, job: Some(job) });
         } else {
             self.then.clear();
         }
         let list = read(changed, "The list of projects", &mut self.messages);
         self.project_colour = self.colour_in(list);
-        let project = self.opening.as_ref().map(|opening| &opening.project);
-        self.program.project_changed(project);
+        self.program.project_changed(project_of(&self.open, &self.opening));
     }
 
     /// Opens the project once it was read, and does what waited for it.
     pub(crate) fn finish_opening(&mut self, ctx: &Context) {
         let Some(scan) = self.opening.as_mut().and_then(|opening| background::take(&mut opening.job)) else { return };
-        let Some(Opening { project, grid, .. }) = self.opening.take() else { return };
-        match scan.unwrap_or_else(|| Err(std::io::Error::other("a module stopped while its files were read"))) {
-            Ok(scan) => self.open = Some(OpenProject::new(project, grid, scan, ctx, self.program.kinds())),
+        let Some(Opening { project, alone, grid, .. }) = self.opening.take() else { return };
+        let mut scan = scan.unwrap_or_else(|| Err(std::io::Error::other("a module stopped while its files were read")));
+        if alone.is_some()
+            && let Ok(found) = scan.as_mut().map(|scan| &mut scan.found)
+            && let Some(failed) = found.pop_if(|found| found.look.is_err())
+            // Work that comes back does not need the file that it is of.
+            && self.bringing.is_none()
+            && let Err(e) = failed.look
+        {
+            scan = Err(e);
+        }
+        match scan {
+            Ok(scan) => self.open = Some(OpenProject::new((project, alone), grid, scan, ctx, self.program.kinds())),
             Err(e) => {
                 self.then.clear();
                 self.page = Page::Home;
@@ -210,7 +247,18 @@ impl KilnWindow {
                 return self.fail(format!("{} could not be opened", project.about.name), e);
             }
         }
-        self.open_views();
+        if let Some(file) = self.alone().cloned() {
+            self.is_recent(&file);
+            let canvases = self.open.iter().flat_map(|open| open.documents.keys().filter_map(|id| open.boards.get(id)));
+            let count = canvases.map(|board| board.canvases.len()).sum::<usize>();
+            if count > 1 {
+                let words =
+                    format!("{} has {count} canvases. One shows here, and the search finds the others", crate::files::name_of(&file));
+                self.say(Level::Info, words);
+            }
+        } else {
+            self.open_views();
+        }
         self.take_asks(ctx, None);
         if let Some(left) = self.bringing.take() {
             self.bring_back(left, ctx);
@@ -233,7 +281,7 @@ impl KilnWindow {
 
     /// Reads the settings of the open project again. It stays as it was when that fails.
     pub(crate) fn look_at_project(&mut self) {
-        let Some(project) = self.open.as_mut().map(|open| &mut open.project) else { return };
+        let Some(project) = self.open.as_mut().filter(|open| open.alone.is_none()).map(|open| &mut open.project) else { return };
         match Project::open(&project.folder) {
             Ok(now) => *project = now,
             Err(e) => return self.fail("The settings of the project could not be read", e),

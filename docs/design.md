@@ -252,6 +252,7 @@ What a module can do is an `Action` in an `ActionList` of `crates/commands`: its
 - **A module that breaks** says so in its own group, with Try again. The rest goes on, and its files stay as they were.
 - **Messages** are said with `Requests::say`, bottom right, one at a time: 4 seconds for what is done, 7 for a warning, 10 for an error. All stay on the page Messages, with their details to copy. A message never asks anything.
 - **A view** is one more window on the same canvas, with a place and a zoom of its own, and the same keys, menu and questions. What changes in one shows in all. Closing it closes nothing else. A project opens where it was left.
+- **A file that is in no project** opens alone: one canvas fills the work area, with the tools and the panels of its module, and nothing leads to a big canvas. The top bar has its name where that of the project is. It is saved where it is, as one file with everything in it, and Kiln puts only the version before (`.bak`) beside it. It asks the same questions about work that is not saved, and Ctrl+W closes it. Something new still goes in a project: the one that was open last. When the file has several canvases, a message says so and the search leads to the others.
 - **The settings are a screen**, like Home: the project stays open behind it.
 
 ## Home

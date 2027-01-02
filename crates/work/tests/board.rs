@@ -362,6 +362,25 @@ fn a_key_leaves_focus_and_full_screen_also_when_the_canvas_is_far_away() {
     assert_eq!(desk.project().view.full_screen(), None);
 }
 
+#[test]
+fn a_canvas_that_is_alone_stays_in_full_screen() {
+    let (mut desk, [forest, lake, _]) = three();
+    let view = &mut desk.project().view;
+    view.alone = true;
+    view.show_full_screen(Some(forest));
+    desk.steps(2);
+    assert!(desk.0.query_by_label("Leave full screen").is_none() && desk.0.query_by_label("Name of forest").is_none());
+    desk.key(Modifiers::SHIFT, Key::Escape);
+    desk.key(Modifiers::SHIFT, Key::A);
+    let view = &mut desk.project().view;
+    ["back", "add", "select_all"].into_iter().for_each(|action| view.run(action));
+    view.go_to(Thing::Item(lake));
+    desk.steps(2);
+    let view = &desk.project().view;
+    assert_eq!((view.full_screen(), view.works_in()), (Some(forest), Some(forest)));
+    assert!(view.picked.is_empty() && view.off("add").is_some());
+}
+
 /// A slider of a node does not count as work in the canvas that was drawn in before.
 #[test]
 fn undo_is_about_the_board_after_a_setting() {

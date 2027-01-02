@@ -24,6 +24,8 @@ const NAMES: f32 = 200.0;
 pub(crate) enum Act {
     /// Changes to the project in this folder, or to none.
     Project(Option<PathBuf>),
+    /// Changes to this file, which is in no project.
+    File(PathBuf),
     Quit,
     /// Kiln closes and starts again.
     Restart,
@@ -84,9 +86,11 @@ impl KilnWindow {
     pub(crate) fn ask_leaving(&mut self, ctx: &Context) {
         let Some(act) = self.leaving.as_ref().filter(|leaving| leaving.is_asking()).map(|leaving| leaving.act.clone()) else { return };
         let Some(open) = &self.open else { return self.stop_leaving() };
-        let (project, names) = (open.project.about.name.clone(), open.unsaved_names());
+        // A file without a project is in the title already.
+        let names = if open.alone.is_some() { vec![] } else { open.unsaved_names() };
+        let project = open.project.about.name.clone();
         let why = match &act {
-            Act::Project(_) => "before it closes",
+            Act::Project(_) | Act::File(_) => "before it closes",
             Act::Quit => "before Kiln closes",
             Act::Restart => "before Kiln starts again",
         };
@@ -125,6 +129,7 @@ impl KilnWindow {
     fn perform(&mut self, act: Act, ctx: &Context) {
         match act {
             Act::Project(folder) => self.change_project(folder, ctx),
+            Act::File(file) => self.change_to_file(file, ctx),
             Act::Quit | Act::Restart => {
                 self.keep_views(ctx, true);
                 self.restarts = act == Act::Restart;
@@ -201,13 +206,19 @@ impl KilnWindow {
 
     /// Puts what a Kiln left in its project, and opens that first. The copies stay until this Kiln has its own.
     pub(crate) fn bring_back(&mut self, left: crate::copies::Left, ctx: &Context) {
-        if self.opening.is_some() || left.project.as_ref() != self.project().map(|project| &project.folder) {
+        // Work of no project is that of one file.
+        let file = left.works.first().and_then(|work| work.file.as_ref()).filter(|_| left.project.is_none());
+        let is_here = match file {
+            Some(file) => self.alone() == Some(file),
+            None => left.project.as_ref() == self.project().map(|project| &project.folder),
+        };
+        if self.opening.is_some() || !is_here {
             if self.has_unsaved() {
                 self.say(Level::Warning, "Save your work first: what comes back is of another project. Kiln asks again at its next start");
                 return;
             }
-            if self.opening.as_ref().is_none_or(|opening| Some(&opening.project.folder) != left.project.as_ref()) {
-                self.change_project(left.project.clone(), ctx);
+            if !is_here {
+                self.perform(file.map_or_else(|| Act::Project(left.project.clone()), |file| Act::File(file.clone())), ctx);
             }
             // When it cannot be opened, it said why. The copies stay for the next start.
             self.bringing = self.opening.is_some().then_some(left);

@@ -88,6 +88,8 @@ pub struct BoardView {
     pub project: Option<Id>,
     /// What the program puts in the add menu.
     pub offers: Vec<Offer>,
+    /// The canvas in full screen is all there is, such as a drawing that is in no project: nothing leads back to the board.
+    pub alone: bool,
     /// The canvas that the user is in.
     pub(super) open: Option<Place>,
     /// The last thing that was pressed was that canvas, and not the board.
@@ -169,6 +171,7 @@ impl BoardView {
             templates: vec![],
             project: None,
             offers: vec![],
+            alone: false,
             open: None,
             in_hand: false,
             full: None,
@@ -217,9 +220,9 @@ impl BoardView {
     pub fn full_screen(&self) -> Option<Place> {
         self.full.as_ref().map(|full| full.place)
     }
-    /// Lets a canvas fill the work area, or goes back to where the board was.
+    /// Lets a canvas fill the work area, or goes back to where the board was. One that is alone stays.
     pub fn show_full_screen(&mut self, canvas: Option<Place>) {
-        if canvas != self.full_screen() {
+        if canvas != self.full_screen() && !(self.alone && canvas.is_none()) {
             self.let_go();
             self.full = canvas.map(|place| Full { place, canvas: Canvas::new().fits_up_to(8.0) });
             if canvas.is_some() {

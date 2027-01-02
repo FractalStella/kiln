@@ -52,7 +52,6 @@ static GALLERY_ACTIONS: ActionList = ActionList {
             Action::new("board", "Show the big canvas"),
             Action::new("code", "Show the code editor"),
             Action::new("window", "Show search, help and saving"),
-            Action::new("paint", "Show a canvas to draw on"),
         ],
     )],
 };
@@ -65,7 +64,6 @@ fn page_of(action: &str) -> Page {
         "board" => Page::Board,
         "code" => Page::Code,
         "window" => Page::Window,
-        "paint" => Page::Paint,
         _ => Page::Controls,
     }
 }

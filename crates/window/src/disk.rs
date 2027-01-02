@@ -71,6 +71,11 @@ pub(crate) fn scan(project: &Project, id: Id, kinds: &[&'static Kind]) -> Result
     Ok(Scan { grid, grid_stamp, found: look_at(documents_in(&project.folder, kinds), &mut BTreeSet::from([id])) })
 }
 
+/// The same for a file that is in no project: it stands on a big canvas that nobody sees and that is never saved.
+pub(crate) fn scan_file(id: Id, kind: &'static Kind, file: PathBuf) -> Scan {
+    Scan { grid: Grid::empty(id), grid_stamp: None, found: look_at(vec![(kind, file)], &mut BTreeSet::from([id])) }
+}
+
 /// Looks at these files. `taken`: the ids that there are already. Of two files with one id, the copy gets a new one.
 pub(crate) fn look_at(mut files: Vec<(&'static Kind, PathBuf)>, taken: &mut BTreeSet<Id>) -> Vec<Found> {
     // A copy has a longer name than what it was copied from: "Hero (2)", "Hero copy".

@@ -71,6 +71,9 @@ impl BoardView {
 
     /// Does one of its actions, in the next frame.
     pub fn run(&mut self, action: &'static str) {
+        if self.alone {
+            return;
+        }
         if ROOM.actions().any(|own| own.id == action) {
             return match (action, self.full_screen(), self.focus()) {
                 ("full_screen", None, _) => self.show_full_screen(self.open()),
@@ -86,6 +89,7 @@ impl BoardView {
     /// Why one of its actions cannot be done now.
     pub fn off(&self, action: &str) -> Option<&'static str> {
         match action {
+            _ if self.alone => Some("This canvas stands alone: it is in no project"),
             "full_screen" | "focus" if self.open().is_none() => Some("Click in a canvas first"),
             "back" if self.full_screen().is_none() && self.focus().is_none() => Some("No canvas is in full screen or in focus"),
             "add" | "group" | "ungroup" | "duplicate" | "rename" | "delete" if self.focus().is_some() => Some("Leave focus first"),

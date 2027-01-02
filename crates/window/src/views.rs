@@ -112,7 +112,7 @@ enum Offers {
 impl KilnWindow {
     /// What can be added to the big canvas of the open project.
     fn offers(&self, place: Where) -> Vec<(Offers, Offer)> {
-        let Some(open) = &self.open else { return vec![] };
+        let Some(open) = self.open.as_ref().filter(|open| open.alone.is_none()) else { return vec![] };
         let is_there = |kind: &Kind| open.boards[&open.grid].module_group(kind.id).is_some();
         let kinds = self.program.kinds().iter().copied();
         let (there, others): (Vec<_>, Vec<_>) = kinds.partition(|kind| is_there(kind));
@@ -151,8 +151,11 @@ impl KilnWindow {
             ui.painter().rect_filled(rect, 0.0, BACKGROUND);
         }
         let (at, offers) = (self.at(place), self.offers(place));
+        if !self.fill_with_file(at) {
+            return self.run(Request::Project(None), &ctx, None);
+        }
         let Some(open) = &mut self.open else {
-            let name = self.opening.as_ref().map_or("the project", |opening| &opening.project.about.name);
+            let name = self.open_name().unwrap_or("the project");
             _ = Card::loading(&format!("Opening {name}"), "Kiln looks at all that is in it.").show(ui, rect);
             return;
         };
@@ -195,6 +198,21 @@ impl KilnWindow {
             }
         }
         self.take_asks(&ctx, place);
+    }
+
+    /// Lets a view show only the canvas of the file that is open without a project: the one that the user went to, or the first.
+    /// False when that is gone.
+    fn fill_with_file(&mut self, at: usize) -> bool {
+        let Some(open) = self.open.as_ref().filter(|open| open.alone.is_some()) else { return true };
+        let view = &mut self.views[at];
+        let canvases = || open.documents.keys().filter_map(|id| Some((*id, open.boards.get(id)?)));
+        let first = || canvases().find_map(|(id, board)| Some(Place::canvas(id, *board.canvases.keys().next()?)));
+        let now = view.board.open().filter(|canvas| open.boards.get(&canvas.document).is_some_and(|board| board.has(canvas.item)));
+        let Some(canvas) = now.or_else(first) else { return false };
+        view.board.alone = true;
+        view.board.show_full_screen(Some(canvas));
+        view.module = open.kind_of(canvas.document).map(|kind| kind.id);
+        true
     }
 
     /// Goes into the first canvas of a document. It fills the work area when `goes`, else the view moves only to bring it in
@@ -266,7 +284,7 @@ impl KilnWindow {
             return;
         }
         for (id, size) in self.views.iter().skip(1).map(|view| (view.id, view.size)).collect::<Vec<_>>() {
-            let name = self.project().map(|project| project.about.name.clone()).unwrap_or_default();
+            let name = self.open_name().unwrap_or_default().to_string();
             let builder = ViewportBuilder::default()
                 .with_title(format!("{name}, view {} - {}", self.at(Some(id)) + 1, self.program.name()))
                 .with_inner_size(size)
@@ -327,7 +345,7 @@ impl KilnWindow {
 
     /// Writes down what the views look at, when that changed: now and then, or `now`.
     pub(crate) fn keep_views(&mut self, ctx: &Context, now: bool) {
-        let Some(open) = &self.open else { return };
+        let Some(open) = self.open.as_ref().filter(|open| open.alone.is_none()) else { return };
         let views = self.views.iter().map(|view| {
             let place = view.place();
             KeptView {

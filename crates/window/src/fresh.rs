@@ -38,7 +38,8 @@ impl KilnWindow {
 
     /// Begins a part of the document that the user is in.
     pub(crate) fn add_part(&mut self, id: &'static str, ctx: &Context, place: Where) {
-        let Some((document, kind)) = self.document_here(place) else { return };
+        // A file without a project shows one canvas, and the new one would take its place.
+        let Some((document, kind)) = self.document_here(place).filter(|_| self.alone().is_none()) else { return };
         if kind.parts.iter().any(|part| part.id == id) {
             self.begin(Wanted { kind, new: New::Part(id, document), at: None, place }, ctx);
         }

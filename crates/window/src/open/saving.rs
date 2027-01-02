@@ -12,6 +12,9 @@ pub struct WasSaved {
 impl OpenProject {
     /// Whether what this mark is about is another one than in its file.
     pub(super) fn differs(&self, mark: Mark) -> bool {
+        if self.alone.is_some() && mark == Mark::Board(self.grid) {
+            return false;
+        }
         let at = |marks: &Marks| marks.get(&mark).copied().unwrap_or_default();
         at(&self.marks) != at(&self.saved)
     }
@@ -139,7 +142,7 @@ impl OpenProject {
         let written = background::take(&mut self.saving.as_mut()?.job)?;
         let Saving { marks, names: written_names, .. } = self.saving.take()?;
         let Some(written) = written else {
-            self.says(Level::Error, "The project was not saved", Some("Kiln made a mistake while it was written.".into()));
+            self.says(Level::Error, "Your work was not saved", Some("Kiln made a mistake while it was written.".into()));
             return Some((vec![], false));
         };
         let (mut files, mut failed, mut damaged) = (vec![], vec![], vec![]);
@@ -229,7 +232,8 @@ impl OpenProject {
             let own = document.stamp;
             let (source, board, version, path) = (self.source(id), self.boards[&id].clone(), version.clone(), file.clone());
             // A new one has only the name of a file that is not there yet, and that another one can take.
-            let own = own.map(|_| file);
+            // A file without a project is found again by its name alone.
+            let own = (own.is_some() || self.alone.is_some()).then_some(file);
             let work = move || {
                 let loaded = match source.map_err(std::io::Error::other)? {
                     Source::Module(loaded) => loaded,

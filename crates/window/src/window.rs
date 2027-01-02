@@ -205,9 +205,18 @@ pub struct KilnWindow {
 }
 
 impl KilnWindow {
-    /// The project that is open, or that is being opened.
+    /// The project that is open, or that is being opened. None for a file that is in no project.
     pub fn project(&self) -> Option<&Project> {
-        self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project))
+        project_of(&self.open, &self.opening)
+    }
+    /// The file that is open, or being opened, without a project.
+    pub(crate) fn alone(&self) -> Option<&PathBuf> {
+        self.open.as_ref().map_or_else(|| self.opening.as_ref()?.alone.as_ref(), |open| open.alone.as_ref())
+    }
+    /// What the user calls that which is open: the name of the project, or of the file.
+    pub(crate) fn open_name(&self) -> Option<&str> {
+        let project = self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project));
+        project.map(|project| project.about.name.as_str())
     }
     /// The kind of module with this id.
     pub(crate) fn kind(&self, id: &str) -> Option<&'static Kind> {
@@ -268,10 +277,7 @@ impl KilnWindow {
         let ctx = ui.ctx().clone();
         self.finish_jobs(&ctx);
         let mut kiln = Requests::new(None);
-        (kiln.project, kiln.closing) = (
-            self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project)),
-            self.leaving.is_some(),
-        );
+        (kiln.project, kiln.closing) = (project_of(&self.open, &self.opening), self.leaving.is_some());
         self.program.go_on(&ctx, &mut kiln);
         let asks = kiln.taken();
         self.answer(asks, &ctx, None);
@@ -314,12 +320,11 @@ impl KilnWindow {
         let ctx = ui.ctx().clone();
         let mut ui = ui.new_child(UiBuilder::new().max_rect(rect).id_salt("kiln_content"));
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-        if self.page == Page::Canvas && self.project().is_some() {
+        if self.page == Page::Canvas && (self.open.is_some() || self.opening.is_some()) {
             return self.show_canvas(&mut ui, rect, None);
         }
         ui.painter().rect_filled(rect, 0.0, see_through::fill(&ctx, BACKGROUND));
-        let project = self.open.as_ref().map(|open| &open.project).or(self.opening.as_ref().map(|opening| &opening.project));
-        let mut kiln = Requests::new(project);
+        let mut kiln = Requests::new(project_of(&self.open, &self.opening));
         kiln.recent = &self.remembered.recent;
         match self.page {
             Page::Screen(id) => {
@@ -339,8 +344,7 @@ impl KilnWindow {
 
     /// Lets everything that is not on the screen go on, and tells what broke.
     fn go_on(&mut self, ctx: &Context) {
-        let project = self.open.as_ref().map(|open| &open.project);
-        let mut kiln = Requests::new(project);
+        let mut kiln = Requests::new(project_of(&self.open, &self.opening));
         for (_, screen) in self.screens.iter_mut().filter(|(kind, _)| self.page != Page::Screen(kind.id)) {
             screen.hidden(ctx, &mut kiln);
         }
@@ -441,7 +445,7 @@ impl KilnWindow {
                 self.remembered.recent.retain(|file| of.is_some_and(|kind| !kind.opens(file)));
             }
             Request::Add => {
-                if self.open.is_some() && self.shows_canvas(place) {
+                if self.open.is_some() && self.alone().is_none() && self.shows_canvas(place) {
                     self.views[at].board.open_add();
                 }
             }
@@ -455,6 +459,7 @@ impl KilnWindow {
             Request::Close => match (place, self.page) {
                 (Some(id), _) => self.close_view(id),
                 (None, Page::Screen(_)) => self.page = self.before,
+                (None, Page::Canvas) if self.alone().is_some() => self.leave(Act::Project(None), ctx),
                 _ => {}
             },
             Request::Fullscreen => {
@@ -520,19 +525,12 @@ impl KilnWindow {
         let Some(kind) = self.kind(id) else {
             return self.say(Level::Info, "This edition of Kiln does not have that module");
         };
-        let Some(open) = &mut self.open else {
-            return match self.latest_project() {
-                Some(folder) => {
-                    self.leave(Act::Project(Some(folder)), ctx);
-                    if self.opening.is_some() {
-                        self.then.push((Request::Show(id), place));
-                    }
-                }
-                None => {
-                    self.page = Page::Home;
-                    self.program.make_project(id);
-                }
-            };
+        let is_of_file = self.alone().is_some_and(|file| kind.opens(file));
+        if is_of_file {
+            return self.run(Request::Canvas, ctx, place);
+        }
+        let Some(open) = self.open.as_mut().filter(|open| open.alone.is_none()) else {
+            return self.in_last_project(id, [Request::Show(id)], ctx, place);
         };
         let (grid, group) = (open.grid, open.add_module(kind, None, ctx));
         let Some(group) = group else { return };
@@ -540,14 +538,23 @@ impl KilnWindow {
         self.go_to(board::Thing::Group(grid, group), place);
     }
 
-    /// Begins a new document in a module.
+    /// Opens the project that was open last and does this there, or offers to make one for this module.
+    fn in_last_project(&mut self, id: &'static str, what: impl IntoIterator<Item = Request>, ctx: &Context, place: Where) {
+        let Some(folder) = self.latest_project() else {
+            self.page = Page::Home;
+            return self.program.make_project(id);
+        };
+        self.leave(Act::Project(Some(folder)), ctx);
+        if self.opening.is_some() || self.leaving.is_some() {
+            self.then.extend(what.into_iter().map(|request| (request, place)));
+        }
+    }
+
+    /// Begins a new document in a module. One that is new has its place in a project.
     fn new_document(&mut self, id: &'static str, is_example: bool, ctx: &Context, place: Where) {
-        if self.open.is_none() {
-            self.show_module(id, ctx, place);
-            if !self.then.is_empty() {
-                self.then.push((if is_example { Request::Example(id) } else { Request::New(id) }, place));
-            }
-            return;
+        if self.open.is_none() || self.alone().is_some() {
+            let new = if is_example { Request::Example(id) } else { Request::New(id) };
+            return self.in_last_project(id, [Request::Show(id), new], ctx, place);
         }
         let Some(kind) = self.kind(id) else { return };
         let new = if is_example { New::Example } else { New::Document };
@@ -598,7 +605,7 @@ impl KilnWindow {
                 self.take_asks(ctx, place);
             }
             Who::Screen(id) => {
-                let mut kiln = Requests::new(self.open.as_ref().map(|open| &open.project));
+                let mut kiln = Requests::new(project_of(&self.open, &self.opening));
                 if let Some((_, screen)) = self.screens.iter_mut().find(|(kind, _)| kind.id == id) {
                     screen.run(action, &mut kiln);
                 }
@@ -667,7 +674,7 @@ impl KilnWindow {
     /// Names the window after the screen and the project.
     fn set_title(&mut self, ctx: &Context) {
         let mark = if self.open.as_ref().is_some_and(OpenProject::has_unsaved) { "• " } else { "" };
-        let project = self.project().map(|project| format!("{mark}{}", project.about.name));
+        let project = self.open_name().map(|name| format!("{mark}{name}"));
         let screen = if let Page::Screen(id) = self.page { self.screen(id).map(|screen| screen.name.into()) } else { None };
         let parts = [screen, project, Some(self.program.name().into())];
         let title = parts.into_iter().flatten().collect::<Vec<_>>().join(" - ");
@@ -675,6 +682,15 @@ impl KilnWindow {
             ctx.send_viewport_cmd_to(viewport(0), ViewportCommand::Title(title.clone()));
             self.title = title;
         }
+    }
+}
+
+/// The project that is open or being opened, for what asks about it while the rest of the window is in use.
+pub(crate) fn project_of<'a>(open: &'a Option<OpenProject>, opening: &'a Option<Opening>) -> Option<&'a Project> {
+    match (open, opening) {
+        (Some(open), _) => open.alone.is_none().then_some(&open.project),
+        (None, Some(opening)) => opening.alone.is_none().then_some(&opening.project),
+        (None, None) => None,
     }
 }
 

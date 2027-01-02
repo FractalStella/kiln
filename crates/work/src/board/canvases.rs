@@ -149,6 +149,9 @@ impl BoardView {
         let hit = by_hand::at(ui, rect, frame.id.with((place, "full")), Sense::click_and_drag(), &name);
         let at = frame.view.part_to_screen(Rect::from_min_size(Pos2::ZERO, desk.face.size(place)));
         draw(ui, desk, place, (at, frame.area), (!frame.moves_view).then_some(hit), true);
+        if self.alone {
+            return;
+        }
         let corner = rect.min + Vec2::splat(gap::M);
         let words = one_line(ui.painter(), &name, FontId::new(text::BODY, medium()), TEXT, rect.width() * 0.5);
         let pill = Rect::from_min_size(corner, vec2(words.size().x + ICON_BUTTON + 3.0 * gap::M, ICON_BUTTON + gap::S));

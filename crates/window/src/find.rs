@@ -1,6 +1,6 @@
 //! What the search finds and the help says, from the modules.
 use crate::module::{Kind, Request};
-use crate::window::{BOARD, BOARD_ID, KilnWindow, Page, Who};
+use crate::window::{BOARD, BOARD_ID, KilnWindow, Who};
 use egui::Context;
 use kiln_commands::Fixed;
 use kiln_commands::help::{After, Chapter};
@@ -45,7 +45,8 @@ impl KilnWindow {
             Some(Who::Module(id)) => self.kind(id).filter(|kind| kind.files.is_some()).map(|kind| Request::New(kind.id)),
             _ => None,
         };
-        let (is_open, closes) = (self.open.is_some(), place.is_some() || matches!(self.page, Page::Screen(_)));
+        let (is_open, closes) = (self.open.is_some(), self.closes(place));
+        let has_board = is_open && self.alone().is_none();
         let kilns = [
             (Fixed::New, Icon::Plus, new),
             (Fixed::Open, Icon::Folder, self.opens_files().then_some(Request::ChooseFile)),
@@ -61,15 +62,19 @@ impl KilnWindow {
                 all.push((Entry { icon: grey(icon), keys: key.keys(), ..entry(key.name(), "Kiln") }, request));
             }
         }
-        let parts = self.document_here(place).into_iter().flat_map(|(_, kind)| kind.parts.iter().map(move |part| (kind, part)));
+        let parts = self
+            .document_here(place)
+            .filter(|_| has_board)
+            .into_iter()
+            .flat_map(|(_, kind)| kind.parts.iter().map(move |part| (kind, part)));
         for (kind, part) in parts {
             let icon = Some((kind.icon, kind.colour));
             all.push((Entry { icon, words: part.tip.into(), ..entry(part.name, kind.name) }, Request::Part(part.id)));
         }
-        if is_open {
+        if has_board {
             all.push((Entry { icon: grey(Icon::Board), ..entry(BOARD_NAME, "Kiln") }, Request::Canvas));
         }
-        let board = is_open.then_some((Who::Board, BOARD_ID, BOARD_NAME));
+        let board = has_board.then_some((Who::Board, BOARD_ID, BOARD_NAME));
         let modules = self.program.kinds().iter().map(|kind| (Who::Module(kind.id), kind.id, kind.name));
         let screens = self.program.screens().iter().map(|screen| (Who::Screen(screen.id), screen.id, screen.name));
         for (who, id, name) in board.into_iter().chain(modules).chain(screens) {

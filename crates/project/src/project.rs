@@ -119,6 +119,12 @@ impl Project {
         Ok(Project { folder: folder.into(), about })
     }
 
+    /// What stands in for the project of a file that is in none: `folder` is one of Kiln's own, where the notes and safety
+    /// copies go. It gets no `project.kproject`, so [`open`](Self::open) never takes it for a project of the user.
+    pub fn stand_in(folder: PathBuf, name: &str) -> Project {
+        Project { folder, about: About { name: name.into(), ..About::default() } }
+    }
+
     /// Makes a new project in a folder of its own, named after it.
     pub fn create_in(parent: &Path, name: &str) -> Result<Project> {
         let folder = parent.join(file_name(name, NEW));

@@ -413,10 +413,6 @@ fn a_file_of_another_project_opens_that_one_and_goes_there() {
     assert_eq!(kiln.project().project.about.name, "Fern");
     kiln.until("all of it", |kiln| kiln.open.as_ref().unwrap().documents.values().all(|document| document.is_open()));
     assert!(kiln.shows("4 lines in this canvas"));
-    // One that belongs to no project, and one that no module opens.
-    drawing(&at.path().join("alone.kdraw"), 1);
-    kiln.ask(Request::Open(at.path().join("alone.kdraw")));
-    assert!(kiln.said().starts_with("alone.kdraw is in no project"), "{}", kiln.said());
     kiln.ask(Request::Open(at.path().join("a.xyz")));
     assert_eq!(kiln.said(), "No module opens a.xyz");
 }
