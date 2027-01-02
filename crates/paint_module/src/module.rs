@@ -23,6 +23,7 @@ use crate::panels::palettes::PaletteList;
 use crate::points::Points;
 use crate::resizing::Resizing;
 use crate::results::Kept;
+use crate::scribbling::Works;
 use crate::select_acts::{Copied, NO_CANVAS};
 use crate::selecting::{Floating, Polygon};
 use crate::stock::Stock;
@@ -192,6 +193,10 @@ pub(crate) struct Paint {
     pub last_filters: LastSettings,
     /// The window where one was closed just now, which puts its panel away.
     pub filter_ended: Option<ViewportId>,
+    /// The panels that were in sight before its panel came.
+    pub filter_covers: Vec<&'static str>,
+    /// The colours of flats layers that are being worked out.
+    pub flats: Works,
     pub polygon: Option<Polygon>,
     pub frame: Option<Frame>,
     /// The window for another size of the canvas, while it is open.
@@ -235,6 +240,8 @@ impl Paint {
             filtering: None,
             last_filters: LastSettings::new(),
             filter_ended: None,
+            filter_covers: vec![],
+            flats: Works::default(),
             polygon: None,
             frame: None,
             resizing: None,
@@ -490,6 +497,7 @@ impl Module for Paint {
 
     fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet, kiln: &mut Requests) {
         self.work(ui, canvas, sheet, kiln);
+        self.go_on_with_flats(ui.ctx(), canvas, kiln);
         self.give_steps(canvas, kiln);
         let now = ui.input(|i| i.time);
         self.views.retain(|_, (_, last)| now - *last < RESTS);
@@ -527,6 +535,7 @@ impl Module for Paint {
         }
         self.draw_aids(ui, canvas, sheet);
         self.draw_box(ui, canvas, sheet);
+        self.draw_scribbles(ui, canvas, sheet);
         self.draw_selection(ui, canvas, sheet);
         self.draw_frame(ui, canvas, sheet);
         self.draw_transform(ui, canvas, sheet);

@@ -7,6 +7,7 @@ use egui::ViewportId;
 use kiln_layers::few::{FewColours, Own};
 use kiln_layers::machines::Machine;
 use kiln_nodes::board::Place;
+use kiln_nodes::id::Id;
 use kiln_nodes::logic::REROUTE;
 use kiln_nodes::wires::{Dot, To, Took};
 use kiln_paint_nodes::kinds;
@@ -124,6 +125,17 @@ impl Paint {
             machine: few.machine(),
             node: kind.map(|kind| kind.name).or_else(|| self.layers(canvas)?.palette.as_ref().map(|_| "joined")),
         }
+    }
+
+    /// The nodes of a drawing that give colours now, each with its name.
+    pub(crate) fn palettes_of_nodes(&self, document: Id, kiln: &Requests) -> Vec<(String, Vec<[u8; 3]>)> {
+        let (Some(follow), Some(board)) = (kiln.follow, kiln.boards().and_then(|boards| boards.get(&document))) else { return vec![] };
+        let of = |id: &Id| {
+            let place = Place::node(document, *id);
+            let colours: Vec<[u8; 3]> = palette_of(follow, place)?.0.iter().map(|own| own.colour).collect();
+            (!colours.is_empty()).then(|| (kiln.name(place).unwrap_or_default(), colours))
+        };
+        board.nodes.iter().filter(|(_, node)| node.kind != REROUTE).filter_map(|(id, _)| of(id)).collect()
     }
 
     /// Changes the palette that the panel lists. While a button is down in the window `held`, the change is no step yet.

@@ -93,6 +93,10 @@ impl Paint {
                     ui.separator();
                     box_values(ui, canvas.and_then(|canvas| self.canvases.get_mut(&canvas)));
                 }
+                Tool::Flats => {
+                    sliders(ui, &ctx, &mut self.kit);
+                    self.flats_bar(ui, canvas, kiln);
+                }
                 _ if !tool.draws() && tool != Tool::Picker => select_values::show(ui, &mut self.kit),
                 _ => {
                     values(ui, &mut self.kit);

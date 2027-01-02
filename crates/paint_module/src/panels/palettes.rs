@@ -60,7 +60,7 @@ impl Paint {
                     if add.on_if(ink.is_some()).why_off("See-through is no colour of a palette").show(ui).clicked() {
                         asks.extend(ink.map(|ink| Asks::Edit(Edit::Add(ink))));
                     }
-                    Button::icon(Icon::Menu, "Palette").menu(ui, |ui| self.palette_menu(ui, canvas, &listed, &mut asks));
+                    Button::icon(Icon::Menu, "Palette").menu(ui, |ui| self.palette_menu(ui, canvas, &listed, &mut asks, kiln));
                     if listed.is_few && Button::quiet("Use any colour").tip(stop_tip(&listed)).show(ui).clicked() {
                         asks.push(Asks::Few(Few::Any));
                     }
@@ -114,7 +114,7 @@ impl Paint {
         }
     }
 
-    fn palette_menu(&mut self, ui: &mut Ui, canvas: Place, listed: &Listed, asks: &mut Vec<Asks>) {
+    fn palette_menu(&mut self, ui: &mut Ui, canvas: Place, listed: &Listed, asks: &mut Vec<Asks>, kiln: &Requests) {
         let ctx = ui.ctx().clone();
         if Item::new("Import…").icon(Icon::Import).tip("A palette of GIMP, JASC or Paint.NET, or a list of colours").show(ui).clicked() {
             let choose = Choose::file("Import a palette").types("Palettes", &["hex", "gpl", "pal", "txt"]);
@@ -134,6 +134,15 @@ impl Paint {
         {
             self.palette_list.extracts = Some((ctx.viewport_id(), canvas));
         }
+        let nodes = self.palettes_of_nodes(canvas.document, kiln);
+        let item = Item::new("Take from a node").icon(Icon::Nodes).tip("The colours that a node of this drawing gives now");
+        item.on_if(!nodes.is_empty()).why_off("No node of this drawing gives colours").sub(ui, |ui| {
+            for (name, colours) in nodes {
+                if Item::new(&*name).icon(Icon::Nodes).show(ui).clicked() {
+                    asks.push(Asks::Edit(Edit::All(colours)));
+                }
+            }
+        });
         let clear = Item::new("Clear the palette").icon(Icon::Clear);
         let why = if listed.is_few { "A canvas with few colours keeps at least one" } else { why };
         if clear.on_if(has_any && !listed.is_few).why_off(why).show(ui).clicked() {

@@ -7,7 +7,7 @@ pub(crate) type Order = Vec<Vec<Tool>>;
 /// As Kiln has it: what belongs together is in one group.
 const USUAL: [&[Tool]; 4] = [
     &[Tool::Brush, Tool::Eraser, Tool::Pencil],
-    &[Tool::Line, Tool::Shape, Tool::Fill, Tool::Gradient],
+    &[Tool::Line, Tool::Shape, Tool::Fill, Tool::Gradient, Tool::Flats],
     &[Tool::Select, Tool::Lasso, Tool::Wand, Tool::ColourRange],
     &[Tool::Move, Tool::Crop, Tool::Picker],
 ];

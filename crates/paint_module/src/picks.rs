@@ -1,4 +1,5 @@
 //! How the tools are set that select, fill and move.
+use crate::scribbling::Says;
 use kiln_base::gradient::{Shape, Stop};
 use kiln_selections::bend::MOST_POINTS;
 use kiln_selections::find::{MOST_REACH, Reach};
@@ -64,6 +65,9 @@ pub(crate) struct Picks {
     pub ends: Ends,
     /// Colours of its own, when there are two or more.
     pub stops: Vec<Stop>,
+    /// What a stroke of Scribble flats says, and whether the strokes show while that tool is in hand.
+    pub says: Says,
+    pub shows_scribbles: bool,
     /// In a pattern of dots.
     pub dots: bool,
     /// The Move tool takes the layer that was painted on where it is pressed.
@@ -94,6 +98,8 @@ impl Default for Picks {
             shape: Shape::Linear,
             ends: Ends::Both,
             stops: vec![],
+            says: Says::default(),
+            shows_scribbles: true,
             dots: false,
             takes_layer: false,
             soft: 8,

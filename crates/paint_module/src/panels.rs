@@ -158,11 +158,21 @@ impl Paint {
         }
         let window = ui.ctx().viewport_id();
         if self.filter_ended.take_if(|ended| *ended == window).is_some() && self.filter_bar(window).is_none() {
-            arranged.here(ui, kiln).put_away(FILTER);
+            let panels = arranged.here(ui, kiln);
+            panels.put_away(FILTER);
+            // The panel that it covered is in front again, and not the one beside it.
+            for panel in std::mem::take(&mut self.filter_covers) {
+                if panels.layout().is_open(panel) && !panels.in_sight(panel) {
+                    panels.bring(panel);
+                }
+            }
         }
         let is_there = arranged.here(ui, kiln).layout().is_open(FILTER);
         if self.wants_filter_panel(window, is_there) {
-            arranged.here(ui, kiln).bring(FILTER);
+            let panels = arranged.here(ui, kiln);
+            self.filter_covers =
+                [COLOUR, PALETTES, SETTINGS, LAYERS, BRUSHES, HISTORY].into_iter().filter(|panel| panels.in_sight(panel)).collect();
+            panels.bring(FILTER);
         }
         if self.filter_bar(window).is_some() {
             arranged.here(ui, kiln).keep_in_sight(FILTER, Align2::RIGHT_TOP);
@@ -187,6 +197,9 @@ fn step_icon(name: &str) -> Icon {
         ("New", Icon::Plus),
         ("Delete", Icon::Delete),
         ("Colours of the canvas", Icon::PaintDots),
+        ("Scribbles", Icon::Scribble),
+        ("One layer for each", Icon::Layers),
+        ("Mix colours", Icon::Blend),
         ("Add mask", Icon::Mask),
         ("Apply the mask", Icon::Mask),
         ("Apply the effects", Icon::EffectLayer),

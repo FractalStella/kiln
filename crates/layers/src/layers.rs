@@ -481,6 +481,9 @@ impl Layers {
                 return Some("This layer is edited where its wire comes from. To paint on it here, pick Make it mine in its menu");
             }
             Kind::Rulers(_) => return Some("This is a ruler layer: pick another one to paint on"),
+            Kind::Flats(_) => {
+                return Some("This is a flats layer: use the Scribble flats tool, or turn it into paint from its layer menu");
+            }
             Kind::Unknown(..) => return Some("This layer was made with a newer Kiln: turn it into paint from its layer menu"),
             Kind::Paint(_) | Kind::Folder { .. } | Kind::Received(_) => {}
         }

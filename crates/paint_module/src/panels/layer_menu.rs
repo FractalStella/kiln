@@ -156,6 +156,10 @@ fn about_picture(ui: &mut Ui, rows: &mut Rows, layer: &Layer, about: &About) {
     }
     match &layer.kind {
         Kind::Fill(_) | Kind::Unknown(..) => rows.act(ui, Icon::Pixels, "Turn into paint", Act::ToPaint),
+        Kind::Flats(_) => {
+            rows.act(ui, Icon::Pixels, "Turn into paint", Act::ToPaint);
+            rows.act(ui, Icon::Layers, "Turn into one layer for each colour", Act::SplitFlats);
+        }
         Kind::Correction(_) if layer.from.is_some() => rows.act(ui, Icon::Edit, "Make it mine", Act::ToPaint),
         Kind::Received(received) => {
             let why = received.source().is_none().then_some(NO_PICTURE);

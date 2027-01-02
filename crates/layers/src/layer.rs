@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::correction::Correction;
 use crate::effects::Effects;
 use crate::fill::Filled;
+use crate::flats::Flats;
 use crate::pixels::{Pixel, Pixels};
 use crate::received::Received;
 use crate::rulers::Rulers;
@@ -83,6 +84,8 @@ pub enum Kind {
     Received(Received),
     /// It has no pixels, and is in no picture: strokes follow what is on it.
     Rulers(Rulers),
+    /// Flat colours that follow lines, from rough strokes.
+    Flats(Flats),
     /// A kind that this Kiln does not know, by its name in files, with the pixels it was saved with.
     Unknown(String, Pixels),
 }
@@ -169,6 +172,7 @@ impl Layer {
             Kind::Paint(pixels) | Kind::Unknown(_, pixels) => Some(pixels),
             Kind::Fill(filled) => Some(filled.pixels()),
             Kind::Received(received) => Some(received.pixels()),
+            Kind::Flats(flats) => Some(flats.pixels()),
             Kind::Folder { .. } | Kind::Correction(_) | Kind::Rulers(_) => None,
         }
     }
@@ -200,6 +204,7 @@ impl Layer {
     pub(crate) fn is_same_but_pixels(&self, other: &Layer) -> bool {
         let kinds = match (&self.kind, &other.kind) {
             (Kind::Paint(_), Kind::Paint(_)) | (Kind::Fill(_), Kind::Fill(_)) | (Kind::Received(_), Kind::Received(_)) => true,
+            (Kind::Flats(_), Kind::Flats(_)) => true,
             // They are in no picture.
             (Kind::Rulers(_), Kind::Rulers(_)) => true,
             (Kind::Unknown(a, _), Kind::Unknown(b, _)) => a == b,

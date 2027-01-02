@@ -233,6 +233,8 @@ icons! {
     Eraser,
     /// For: fill.
     Bucket,
+    /// A rough stroke to and fro.
+    Scribble,
     /// A strip that goes over from clear to full.
     Gradient,
     Lasso,

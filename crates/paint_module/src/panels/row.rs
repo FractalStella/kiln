@@ -190,6 +190,7 @@ fn kind_of(layer: &Layer) -> (Icon, Color32, &'static str) {
         Kind::Paint(_) => (Icon::Brush, TEXT_SECONDARY, "Paint layer"),
         Kind::Folder { .. } => (Icon::Folder, GROUP_6, "Folder"),
         Kind::Fill(_) => (Icon::Bucket, GROUP_6, "Fill layer"),
+        Kind::Flats(_) => (Icon::Scribble, GROUP_6, "Flats layer: its colours follow the lines"),
         Kind::Correction(_) if layer.from.is_some() => {
             (Icon::Sliders, GROUP_5, "Correction layer: it follows the node that it is wired from")
         }

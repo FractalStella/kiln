@@ -8,6 +8,7 @@ use crate::module::{Paint, Sheets};
 use crate::moving::Moving;
 use crate::place::Keys;
 use crate::points::{Act, Point, Read};
+use crate::scribbling::Draws;
 use crate::selecting::{Carries, Fills, Lays, Selects};
 use egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, Rect, Response, Ui, ViewportId, vec2};
 use kiln_brushes::stroke::Paints;
@@ -59,6 +60,8 @@ pub(crate) enum Does {
     Select(Selects),
     Fill(Fills),
     Gradient(Lays),
+    /// A rough stroke that becomes a flat colour.
+    Scribble(Draws),
     /// Carries what is selected, a layer or several.
     Carry(Carries),
     /// Takes the colour under the pointer, as the first or the second.
@@ -275,6 +278,10 @@ impl Paint {
             kiln.say(Level::Info, why);
             return None;
         }
+        // It goes to a layer of its own, whatever the current one is.
+        if tool == Tool::Flats {
+            return told(self.press_scribble(canvas, which, point.pen.at.into()), kiln);
+        }
         // What comes by a wire is changed where it comes from, and a click leads there.
         let current = self.canvases.get(&canvas).filter(|sheets| !sheets.is_on_mask());
         let current = current.and_then(|sheets| sheets.painting.layers().get(sheets.layer()?));
@@ -416,6 +423,7 @@ impl Paint {
                     kiln.say(Level::Info, why);
                 }
             }
+            Does::Scribble(draws) => draws.goes_to(point.pen.at.into()),
             Does::Select(_) | Does::Fill(_) | Does::Gradient(_) => self.drag_selecting(canvas, point.pen.at),
             Does::Box => self.drag_box(canvas, point.pen.at.into(), ctx),
             Does::Frame => self.drag_frame(canvas, sheet, point, ctx.input(|i| i.modifiers.shift)),
@@ -465,6 +473,7 @@ impl Paint {
             Some(does @ (Does::Select(_) | Does::Fill(_) | Does::Gradient(_))) => {
                 self.end_selecting(canvas, does, pen.map(|pen| pen.at), now);
             }
+            Some(Does::Scribble(draws)) => self.end_scribble(canvas, draws),
             Some(Does::Box) => self.let_go_of_box(),
             Some(Does::Frame) => self.let_go_of_frame(),
             // A click: it takes the second colour.

@@ -263,6 +263,13 @@ fn recolour(layer: &mut Layer, f: &(impl Fn(Pixel) -> Pixel + Sync)) {
                 *filled = Filled::new(new, filled.pixels().size());
             }
         }
+        Kind::Flats(flats) => {
+            let scribbles = flats.scribbles().recoloured(|[r, g, b]| {
+                let [r, g, b, _] = f([r, g, b, u8::MAX]);
+                [r, g, b]
+            });
+            flats.follow(scribbles, flats.pixels().map(f));
+        }
         // What came is made again from itself, with all the colours that it has.
         Kind::Folder { .. } | Kind::Correction(_) | Kind::Received(_) | Kind::Rulers(_) => {}
     }

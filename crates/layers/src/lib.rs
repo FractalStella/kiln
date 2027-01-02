@@ -11,6 +11,7 @@ pub mod correction;
 pub mod effects;
 pub mod few;
 pub mod fill;
+pub mod flats;
 pub mod guides;
 mod layer;
 mod layers;

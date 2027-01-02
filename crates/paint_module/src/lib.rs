@@ -41,6 +41,7 @@ pub mod place;
 pub mod points;
 pub mod resizing;
 mod results;
+mod scribbling;
 mod select_acts;
 mod select_bar;
 mod select_values;

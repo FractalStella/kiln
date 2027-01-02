@@ -414,6 +414,17 @@ impl Painting {
         Some(id)
     }
 
+    /// Makes ordinary layers of a flats layer, as [`Layers::split_flats`] does. Gives the topmost.
+    pub fn split_flats(&mut self, id: Id) -> Option<Id> {
+        if self.is_drawing() {
+            return None;
+        }
+        let (top, removed) = self.layers.split_flats(id)?;
+        self.keep(Some("One layer for each colour"));
+        self.bin.put(removed);
+        Some(top)
+    }
+
     /// What [`Painting::bring_back`] would bring back.
     pub fn removed(&self) -> Option<&Removed> {
         self.bin.next(&self.layers)

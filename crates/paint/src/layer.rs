@@ -1,12 +1,14 @@
 //! A layer as it is in a file. Its pixels are pictures beside the text, one for the layer and one for its mask.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use kiln_base::blend::Blend;
 use kiln_base::colour::{rgb_hex, rgba_hex};
 use kiln_layers::correction::Correction;
 use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
+use kiln_layers::flats::{Flats, Scribble, Scribbles};
 use kiln_layers::received::{Lies, Received};
 use kiln_layers::rulers::{self, Ruler, Rulers};
 use kiln_layers::symmetry::{self, Symmetry};
@@ -18,7 +20,7 @@ use kiln_nodes::save::{read_from, write_from};
 use kiln_paint_nodes::saved;
 use serde_json::{Map, Value, json};
 
-use crate::fields::{EFFECTS, FILL, LAYER, MASK, RECEIVED, SYMMETRY};
+use crate::fields::{EFFECTS, FILL, FLATS, LAYER, MASK, RECEIVED, SYMMETRY};
 
 /// The pictures of a drawing, by the name of their entry in the file.
 pub type Pictures = BTreeMap<String, Pixels>;
@@ -30,6 +32,7 @@ const FILL_KIND: &str = "fill";
 const CORRECTION: &str = "correction";
 const RECEIVED_KIND: &str = "received";
 const RULERS: &str = "rulers";
+const FLATS_KIND: &str = "flats";
 const SYMMETRY_ITEM: &str = "symmetry";
 
 /// The entry with the pixels of a layer. Two canvases can have the same layer, when one is a copy of the other.
@@ -127,6 +130,7 @@ pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictu
         Kind::Correction(_) => CORRECTION,
         Kind::Received(_) => RECEIVED_KIND,
         Kind::Rulers(_) => RULERS,
+        Kind::Flats(_) => FLATS_KIND,
         Kind::Unknown(kind, _) => kind,
     };
     let Value::Object(mut fields) = json!({
@@ -146,6 +150,10 @@ pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictu
             write_item(&mut fields, other, CORRECTION, item);
         }
         Kind::Received(received) => write_item(&mut fields, other, RECEIVED_KIND, write_lies(&received.lies())),
+        Kind::Flats(flats) => {
+            write_pixels(flats.pixels(), picture_of(canvas, *id), &mut fields, pictures);
+            write_item(&mut fields, other, FLATS_KIND, write_flats(flats));
+        }
         Kind::Rulers(rulers) => {
             fields.insert(RULERS.into(), rulers.list.iter().map(write_ruler).collect());
             let own = write_symmetry(&rulers.symmetry);
@@ -181,6 +189,38 @@ fn write_lies(lies: &Lies) -> Map<String, Value> {
     let Value::Object(mut fields) = json!({ "size": size, "corners": corners, "smooth": smooth }) else { unreachable!("it has fields") };
     thin(RECEIVED, &mut fields);
     fields
+}
+
+fn write_flats(flats: &Flats) -> Map<String, Value> {
+    let scribble = |Scribble { ink, width, points }: &Scribble| {
+        let points: Vec<_> = points.iter().map(|point| point.map(exact)).collect();
+        json!({ "ink": ink.map(rgb_hex), "width": exact(*width), "points": points })
+    };
+    let Scribbles { list, below } = flats.scribbles().as_ref();
+    let list: Vec<Value> = list.iter().map(|one| scribble(one)).collect();
+    let Value::Object(mut fields) = json!({ "below": below, "due": flats.due().is_some(), "scribbles": list }) else {
+        unreachable!("flats have fields")
+    };
+    thin(FLATS, &mut fields);
+    fields
+}
+
+/// Reads the strokes of a flats layer, and whether its picture shows them. One without a point is left out.
+fn read_flats(fields: &mut Fields, other: &mut BTreeMap<String, Value>) -> (Scribbles, bool) {
+    let Some(mut item) = fields.item(FLATS_KIND) else { return (Scribbles::default(), true) };
+    let (below, due): (bool, bool) = (item.take("below"), item.take("due"));
+    let mut empty = 0;
+    let list = item.items("scribbles", |mut one| {
+        let scribble = Scribble { ink: one.read("ink", read_colour), width: one.take("width"), points: one.take("points") };
+        one.end();
+        empty += usize::from(scribble.points.is_empty());
+        (!scribble.points.is_empty()).then(|| Arc::new(scribble))
+    });
+    if empty > 0 {
+        item.wrong(format!("{empty} of its strokes have no points. They are left out"));
+    }
+    keep(other, FLATS_KIND, item.rest());
+    (Scribbles { list: list.into_iter().flatten().collect(), below }, !due)
 }
 
 fn write_ruler(Ruler { kind, points }: &Ruler) -> Value {
@@ -321,6 +361,10 @@ pub fn read(
                 lies
             });
             Kind::Received(Received::new(lies.unwrap_or_else(|| Lies::waiting(size)), size))
+        }
+        FLATS_KIND => {
+            let (scribbles, is_made) = read_flats(&mut fields, &mut other);
+            Kind::Flats(Flats::new(scribbles, picture(&mut fields), is_made))
         }
         RULERS => Kind::Rulers(read_rulers(&mut fields, &mut other)),
         _ => {

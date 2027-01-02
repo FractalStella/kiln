@@ -4,6 +4,7 @@
 //! - [`forms`], [`mask`] and [`palette`] are what goes through their wires: pictures, corrections, masks and colours.
 //! - [`palettes`] has the nodes with colours of their own, which the user changes.
 //! - [`told`] is what the nodes show that say something of a picture.
+//! - [`scribbled`] works out the colours of a flats layer.
 //! - [`saved`] has the fields of a correction and of a colour. Nodes and canvases are saved and checked with the same ones.
 
 mod checks;
@@ -22,6 +23,7 @@ pub mod palette;
 pub mod palettes;
 mod recolour;
 pub mod saved;
+pub mod scribbled;
 mod shapes;
 mod sprites;
 mod templates;

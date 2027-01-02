@@ -310,6 +310,9 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
             pen.add(Shape::closed_line(rope.collect(), st));
             pen.line(&[(-2.5, 2.7), (-4.5, 5.0), (-1.5, 7.0)], st);
         }
+        Icon::Scribble => {
+            pen.line(&[(-7.0, 2.0), (-2.5, -5.5), (-3.0, 4.5), (1.5, -5.0), (1.0, 5.5), (5.0, -3.0), (7.0, 3.5)], st);
+        }
         Icon::Wand => {
             pen.segment((-6.5, 6.5), (1.0, -1.0), Stroke::new(2.4, col));
             pen.segment((0.0, -3.5), (7.0, -3.5), st);

@@ -58,6 +58,8 @@ pub(crate) enum Act {
     Ungroup,
     Clip,
     ToPaint,
+    /// Makes a layer for each colour of a flats layer.
+    SplitFlats,
     /// Lays one that came by a wire there.
     Place(Id, Lies),
     /// Gives a layer a dot of its own on the canvas, or takes it.
@@ -136,7 +138,14 @@ impl Sheets {
         let is_open = !self.folded.contains(&current);
         self.slides = held.filter(|_| act.slides());
         let is_over = self.slides.is_none();
-        // These two keep what is gone, to bring it back.
+        // These read the pixels, and the last colours may still be on their way.
+        if matches!(
+            act,
+            Act::Merge | Act::MergeShown | Act::Flatten | Act::ToPaint | Act::SplitFlats | Act::ApplyMask(_) | Act::ApplyEffects
+        ) {
+            self.settle_flats();
+        }
+        // These keep what is gone, to bring it back.
         match act {
             Act::Merge => {
                 if let Some(why) = self.merge_why_not() {
@@ -155,6 +164,11 @@ impl Sheets {
             Act::Flatten => {
                 let layer = self.painting.flatten(current).ok_or("Pick a folder to make one layer of it")?;
                 self.take_layer(layer);
+                return Ok(());
+            }
+            Act::SplitFlats => {
+                let top = self.painting.split_flats(current).ok_or("This flats layer shows no colours yet")?;
+                self.take_layer(top);
                 return Ok(());
             }
             Act::Delete => {
@@ -312,7 +326,7 @@ impl Sheets {
                     layers.get_mut(current).into_iter().for_each(|layer| set(layer, &act));
                     Some(current)
                 }
-                Act::Merge | Act::MergeShown | Act::Flatten | Act::Delete | Act::BringBack => None,
+                Act::Merge | Act::MergeShown | Act::Flatten | Act::SplitFlats | Act::Delete | Act::BringBack => None,
             })
         });
         if is_alone {

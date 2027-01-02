@@ -17,6 +17,7 @@ impl Layers {
                 Kind::Correction(_) => "correction layer",
                 Kind::Fill(_) => "fill layer",
                 Kind::Rulers(_) => "ruler layer",
+                Kind::Flats(_) => "flats layer",
                 Kind::Paint(_) | Kind::Received(_) | Kind::Unknown(..) => "layer",
             };
             return format!("New {word}: {}", new.name);
@@ -57,6 +58,7 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
         (Kind::Rulers(was), Kind::Rulers(now)) => {
             (was != now).then(|| format!("{} of {name}", if was.symmetry == now.symmetry { "Rulers" } else { "Symmetry" }))
         }
+        (Kind::Flats(was), Kind::Flats(now)) => (was != now).then(|| format!("Scribbles of {name}")),
         (Kind::Received(_), _) => Some(format!("Make {name} mine")),
         // A tool changes none of these, only the colours of the whole canvas do.
         (Kind::Unknown(..), Kind::Unknown(..)) => None,

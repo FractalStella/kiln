@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use kiln_documents::entries::Entries;
 use kiln_layers::few::FewColours;
-use kiln_layers::{Kind, Layers, Pixels};
+use kiln_layers::flats::Flats;
+use kiln_layers::{Kind, Layer, Layers, Pixels};
 use kiln_merge::json::{Rules, merge_values};
 use kiln_nodes::id::Id;
 use kiln_nodes::merge as boards;
@@ -104,8 +105,13 @@ pub fn merge(base: &Drawing, mine: &Drawing, theirs: &Drawing, answers: &Answers
             pictures.insert(if is_mask { mask_of(canvas, layer) } else { picture_of(canvas, layer) }, pixels.clone());
         }
     });
+    // So that none is missing. Which one is right shows once the strokes are read.
+    for (canvas, layer, flats) in sides.iter().flat_map(all_flats) {
+        pictures.entry(picture_of(canvas, layer)).or_insert_with(|| flats.pixels().clone());
+    }
     let read = text::read(file, Seen::All(&pictures))?;
     let mut drawing = read.drawing;
+    settle_flats(&mut drawing, &sides);
     drawing.files = merge_files([base, mine, theirs].map(|side| &*side.files), answers, &mut questions);
     let kept =
         merged.kept.iter().map(|place| format!("{} was deleted by one of you and changed by the other. It stays", names.place(place)));
@@ -247,6 +253,28 @@ fn pixels_in(drawing: &Drawing, canvas: Id, layer: Id, is_mask: bool) -> Option<
     }
 }
 
+/// The flats layers of a drawing, each with its canvas.
+fn all_flats(drawing: &Drawing) -> impl Iterator<Item = (Id, Id, Flats)> {
+    drawing.canvases.iter().flat_map(|(canvas, layers)| {
+        let flats = |layer: &'_ Layer| Some((layer.id, layer.flats()?.clone()));
+        layers.list().iter().filter_map(flats).map(|(layer, flats)| (*canvas, layer, flats))
+    })
+}
+
+/// Gives each flats layer the picture of the version that has the same strokes. Where the strokes are of both it is made again.
+fn settle_flats(merged: &mut Drawing, sides: &[Drawing; 3]) {
+    let all: Vec<_> = all_flats(merged).collect();
+    for (canvas, id, flats) in all {
+        let in_side = |side: &Drawing| side.canvases.get(&canvas)?.get(id)?.flats().cloned();
+        let same = sides.iter().filter_map(in_side).find(|side| side.due().is_none() && *side == flats);
+        let Some(layers) = merged.canvases.get_mut(&canvas) else { continue };
+        match same {
+            Some(same) => layers.show_flats(id, flats.scribbles(), Some(same.pixels())),
+            None => layers.flats_again(id),
+        }
+    }
+}
+
 /// Whether a layer is one painted by hand in any version.
 fn is_paint(sides: &[Drawing; 3], canvas: Id, layer: Id) -> bool {
     sides.iter().any(|side| {
@@ -263,6 +291,11 @@ fn for_each_picture(file: &mut Map<String, Value>, mut job: impl FnMut(Id, Id, b
             let Some(layer_id) = id(layer) else { continue };
             if let Some(mask) = layer.get_mut("mask").and_then(Value::as_object_mut) {
                 job(own, layer_id, true, mask);
+            }
+            // That of a flats layer follows from its strokes: see `settle_flats`.
+            if layer["kind"] == "flats" {
+                layer.shift_remove("plain");
+                continue;
             }
             if !["folder", "fill", "correction", "received"].iter().any(|kind| layer["kind"] == *kind) {
                 job(own, layer_id, false, layer);

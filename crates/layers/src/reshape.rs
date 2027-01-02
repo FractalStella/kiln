@@ -116,6 +116,14 @@ impl Layers {
                     let lies = received.lies().moved(|corner| way.place(corner));
                     received.reframe(lies, size, colours.as_deref());
                 }
+                Kind::Flats(flats) => {
+                    // The pixels go along: made again from lines that were cut, they could come out otherwise.
+                    let [a, b, c, d] = way.by;
+                    let scribbles = flats.scribbles().moved((a * d - b * c).abs().sqrt(), |point| way.place(point));
+                    let pixels = how.picture(flats.pixels(), CLEAR);
+                    let snaps = colours.as_ref().filter(|_| matches!(how, Reshape::Size { smooth: true, .. }));
+                    flats.follow(scribbles, snaps.map_or_else(|| pixels.clone(), |colours| colours.snap(&pixels)));
+                }
                 Kind::Rulers(rulers) => {
                     for point in rulers.list.iter_mut().flat_map(|ruler| &mut ruler.points) {
                         *point = way.place((*point).into()).into();
@@ -147,6 +155,7 @@ impl Layers {
             match (&mut layer.kind, &before.kind) {
                 (Kind::Received(now), Kind::Received(before)) => now.place(before.lies(), colours.as_deref()),
                 (Kind::Paint(now), Kind::Paint(before)) | (Kind::Unknown(_, now), Kind::Unknown(_, before)) => now.clone_from(before),
+                (Kind::Flats(now), Kind::Flats(before)) => now.clone_from(before),
                 _ => {}
             }
             layer.mask.clone_from(&before.mask);
@@ -165,6 +174,10 @@ impl Layers {
                 Kind::Received(received) => {
                     let lies = received.lies().moved(|[across, down]| [across + x as f32, down + y as f32]);
                     received.place(lies, colours.as_deref());
+                }
+                Kind::Flats(flats) => {
+                    let scribbles = flats.scribbles().moved(1.0, |[across, down]| [across + x as f32, down + y as f32]);
+                    flats.follow(scribbles, framed(flats.pixels(), area, CLEAR));
                 }
                 Kind::Fill(_) => continue,
                 Kind::Folder { .. } | Kind::Correction(_) | Kind::Rulers(_) => {}
@@ -200,6 +213,9 @@ impl Layer {
         match &mut layer.kind {
             Kind::Paint(pixels) | Kind::Unknown(_, pixels) if pixels.size() != size => *pixels = framed(pixels, area, CLEAR),
             Kind::Fill(filled) if filled.pixels().size() != size => *filled = Filled::new(filled.fill(), size),
+            Kind::Flats(flats) if flats.pixels().size() != size => {
+                flats.follow(flats.scribbles().as_ref().clone(), framed(flats.pixels(), area, CLEAR));
+            }
             Kind::Received(received) if received.pixels().size() != size => received.reframe(received.lies(), size, None),
             _ => {}
         }

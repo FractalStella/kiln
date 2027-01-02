@@ -24,6 +24,7 @@ pub(crate) const PICKER: &str = "tool_picker";
 pub(crate) const MOVE: &str = "tool_move";
 pub(crate) const FILL: &str = "tool_fill";
 pub(crate) const GRADIENT: &str = "tool_gradient";
+pub(crate) const FLATS: &str = "tool_flats";
 pub(crate) const SELECT: &str = "tool_select";
 pub(crate) const LASSO: &str = "tool_lasso";
 pub(crate) const WAND: &str = "tool_wand";
@@ -136,6 +137,9 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                     .tip("Moves what is selected, or the layer. Ctrl carries a copy"),
                 Action::new(FILL, "Fill").icon(Icon::Bucket).key(NONE, Key::G).tip("Fills an area of one colour"),
                 Action::new(GRADIENT, "Gradient").icon(Icon::Gradient).key(SHIFT, Key::G).tip("Drag from where it starts to where it ends"),
+                Action::new(FLATS, "Scribble flats")
+                    .icon(Icon::Scribble)
+                    .tip("Scribble colours roughly over your lines: each shape fills with its colour, on a layer of its own"),
                 Action::new(SELECT, "Select").icon(Icon::SelectBox).key(NONE, Key::M).tip("Selects a rectangle or an ellipse"),
                 Action::new(LASSO, "Lasso").icon(Icon::Lasso).key(NONE, Key::L).tip("Draw round what you want to select, or fill the loop"),
                 Action::new(WAND, "Wand").icon(Icon::Wand).key(NONE, Key::W).tip("Selects an area of one colour"),

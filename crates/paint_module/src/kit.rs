@@ -1,5 +1,7 @@
 //! What the user paints with: the tool in use, the brush of each, the two colours, and how the picker looks.
-use crate::actions::{ACTIONS, BRUSH, COLOUR_RANGE, CROP, ERASER, FILL, GRADIENT, LASSO, LINE, MOVE, PENCIL, PICKER, SELECT, SHAPE, WAND};
+use crate::actions::{
+    ACTIONS, BRUSH, COLOUR_RANGE, CROP, ERASER, FILL, FLATS, GRADIENT, LASSO, LINE, MOVE, PENCIL, PICKER, SELECT, SHAPE, WAND,
+};
 use crate::picks::Picks;
 use egui::{Vec2, ViewportId};
 use kiln_brushes::hard::Tip;
@@ -41,6 +43,8 @@ pub(crate) enum Tool {
     Shape,
     Fill,
     Gradient,
+    /// Rough strokes that become flat colours below the lines.
+    Flats,
     Select,
     Lasso,
     Wand,
@@ -51,7 +55,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Tool; 14] = [
+    pub const ALL: [Tool; 15] = [
         Tool::Brush,
         Tool::Eraser,
         Tool::Pencil,
@@ -59,6 +63,7 @@ impl Tool {
         Tool::Shape,
         Tool::Fill,
         Tool::Gradient,
+        Tool::Flats,
         Tool::Select,
         Tool::Lasso,
         Tool::Wand,
@@ -78,6 +83,7 @@ impl Tool {
             Tool::Shape => SHAPE,
             Tool::Fill => FILL,
             Tool::Gradient => GRADIENT,
+            Tool::Flats => FLATS,
             Tool::Select => SELECT,
             Tool::Lasso => LASSO,
             Tool::Wand => WAND,
@@ -112,6 +118,8 @@ pub(crate) struct Plain {
     pub eraser: Tip,
     pub line: Tip,
     pub shape: Tip,
+    /// How wide the strokes are that become flat colours.
+    pub flats: Tip,
     /// The eraser takes away with its brush, and lines and shapes have soft edges. Else all of them draw whole pixels.
     pub smooth: bool,
     /// A line ends in an arrow.
@@ -124,14 +132,24 @@ impl Default for Plain {
     fn default() -> Plain {
         let pixel = Tip { size: 1, round: false };
         let eraser = Tip { size: 8, ..pixel };
-        Plain { pencil: pixel, eraser, line: pixel, shape: pixel, smooth: true, arrow: false, ellipse: false, filled: false }
+        Plain {
+            pencil: pixel,
+            eraser,
+            line: pixel,
+            shape: pixel,
+            flats: Tip { size: 16, round: true },
+            smooth: true,
+            arrow: false,
+            ellipse: false,
+            filled: false,
+        }
     }
 }
 
 impl Plain {
     /// With sizes that there are, for what was read from a file.
     pub fn in_reach(mut self) -> Plain {
-        for tip in [&mut self.pencil, &mut self.eraser, &mut self.line, &mut self.shape] {
+        for tip in [&mut self.pencil, &mut self.eraser, &mut self.line, &mut self.shape, &mut self.flats] {
             tip.size = tip.size.clamp(*SIZES.start() as i32, *SIZES.end() as i32);
         }
         self
@@ -259,6 +277,7 @@ impl Kit {
             Tool::Pencil => Some(plain.pencil),
             Tool::Line => Some(plain.line),
             Tool::Shape => Some(plain.shape),
+            Tool::Flats => Some(plain.flats),
             _ => None,
         }
     }
@@ -269,6 +288,7 @@ impl Kit {
             Tool::Pencil => Some(&mut plain.pencil),
             Tool::Line => Some(&mut plain.line),
             Tool::Shape => Some(&mut plain.shape),
+            Tool::Flats => Some(&mut plain.flats),
             _ => None,
         }
     }

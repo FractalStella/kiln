@@ -4,6 +4,7 @@
 use kiln_base::blend::Blend;
 use kiln_layers::effects::Effects;
 use kiln_layers::fill::Pattern;
+use kiln_layers::flats::WIDTHS;
 use kiln_layers::machines::MACHINES;
 use kiln_layers::rulers;
 use kiln_layers::symmetry::{self, COUNTS};
@@ -151,9 +152,25 @@ pub const LAYER: &[Field] = &[
     // Of a layer that a wire brings only. `from` is read by `kiln_nodes::save::read_from`.
     field("from", Holds::Other, Start::None),
     field("received", Holds::Item(RECEIVED), Start::None),
+    // Of a flats layer only.
+    field("flats", Holds::Item(FLATS), Start::None),
     // Of a layer of rulers only.
     field("rulers", Holds::List(&Holds::Item(RULER)), Start::Empty),
     field("symmetry", Holds::Item(SYMMETRY), Start::None),
+];
+
+pub const FLATS: &[Field] = &[
+    tick("below"),
+    // Its picture does not show all of its strokes yet.
+    tick("due"),
+    field("scribbles", Holds::List(&Holds::Item(SCRIBBLE)), Start::Empty),
+];
+
+pub const SCRIBBLE: &[Field] = &[
+    // Without one, nothing is filled there.
+    field("ink", Holds::Colour, Start::None),
+    field("width", Holds::Amount(*WIDTHS.start() as f64, *WIDTHS.end() as f64), Start::Needed),
+    field("points", Holds::List(&Holds::Row(2, &Holds::Amount(-FAR, FAR))), Start::Needed),
 ];
 
 pub const RULER: &[Field] = &[
