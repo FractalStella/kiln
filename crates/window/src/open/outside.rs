@@ -21,7 +21,10 @@ impl OpenProject {
             return Err(std::io::Error::other("its module stopped"));
         }
         let stamp = file.as_deref().and_then(stamp);
-        let file = file.unwrap_or_else(|| self.project.folder.join(files.folder).join(format!("{name}.{}", files.end)));
+        let file = file.unwrap_or_else(|| {
+            let name = file_name(name, files.name);
+            self.project.folder.join(files.folder).join(format!("{name}.{}", files.end))
+        });
         let now = Document { state: State::Open, ..Document::new(kind, file, stamp) };
         self.documents.insert(id, now);
         self.boards.insert(id, board);
@@ -118,11 +121,8 @@ impl OpenProject {
         self.boards.insert(id, look.board);
         self.start_over(id);
         ctx.request_repaint();
-        self.tell_of(&name, &look.wrongs, &look.kept);
-        if !lost.is_empty() {
-            let words = format!("Parts of {name} could not be read. Kiln keeps the old file when you save it");
-            self.says(Level::Warning, words, Some(lost.join("\n")));
-        }
+        let wrongs: Vec<String> = look.wrongs.iter().map(ToString::to_string).chain(lost).collect();
+        self.tell_of(&name, &wrongs, &look.kept);
         if !look.mended.is_empty() {
             self.changed(Mark::Board(id));
         }

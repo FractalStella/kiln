@@ -224,7 +224,7 @@ impl OpenProject {
             let Look { mut board, light, wrongs, mended, kept } = match look {
                 Ok(look) => look,
                 Err(e) => {
-                    failed.push(format!("{}\n{e}", file.display()));
+                    failed.push((crate::files::name_of(&file), format!("{}\n{e}", file.display())));
                     continue;
                 }
             };
@@ -253,7 +253,7 @@ impl OpenProject {
             let mut document = Document::new(kind, file, stamp);
             document.backs_up = !wrongs.is_empty();
             board.name = document.name();
-            self.tell_of(&board.name, &wrongs, &kept);
+            self.tell_of(&board.name, &wrongs.iter().map(ToString::to_string).collect::<Vec<_>>(), &kept);
             if !mended.is_empty() {
                 all_mended.push(format!("{}\n{}", board.name, list(&mended)));
                 self.changed(Mark::Board(id));
@@ -271,8 +271,12 @@ impl OpenProject {
             self.says(Level::Info, words, Some(all_mended.join("\n\n")));
         }
         if !failed.is_empty() {
-            let words = format!("{} could not be read, so it is not on the big canvas", count(failed.len(), "file"));
-            self.says(Level::Error, words, Some(failed.join("\n\n")));
+            let words = match &failed[..] {
+                [(name, _)] => format!("{name} could not be read, so it is not on the big canvas. Its file stays as it is"),
+                all => format!("{} files could not be read, so they are not on the big canvas. They stay as they are", all.len()),
+            };
+            let why: Vec<String> = failed.into_iter().map(|(_, why)| why).collect();
+            self.says(Level::Error, words, Some(why.join("\n\n")));
         }
     }
 
@@ -291,10 +295,10 @@ impl OpenProject {
     }
 
     /// Tells what of a document could not be read, and what only a newer Kiln can use.
-    fn tell_of(&mut self, name: &str, wrongs: &[Wrong], kept: &[Wrong]) {
+    fn tell_of(&mut self, name: &str, wrongs: &[String], kept: &[Wrong]) {
         if !wrongs.is_empty() {
             let words = format!("Parts of {name} could not be read. Kiln keeps the old file when you save it");
-            self.says(Level::Warning, words, Some(list(wrongs)));
+            self.says(Level::Warning, words, Some(wrongs.join("\n")));
         }
         if !kept.is_empty() {
             self.says(Level::Info, format!("{name} has parts that this Kiln cannot show. They stay in its file"), Some(list(kept)));

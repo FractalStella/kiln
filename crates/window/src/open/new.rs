@@ -128,6 +128,10 @@ impl OpenProject {
     /// project, when there is room.
     pub(crate) fn new_part(&mut self, document: Id, part: &'static Part, at: Option<[i32; 2]>, form: Loaded) -> Option<Place> {
         let kind = self.kind_of(document)?;
+        // It can have been deleted in another view while the user was asked.
+        if !self.boards.contains_key(&document) {
+            return None;
+        }
         self.open_now(document);
         if !self.documents[&document].is_open() {
             return None;
@@ -137,6 +141,8 @@ impl OpenProject {
         let size = kiln_work::board::Face::size(&hands!(self), place);
         let corner = self.boards[&self.grid].documents.get(&document).map(|standing| standing.at).unwrap_or_default();
         canvas.at = self.free_place(document, size, at.map(|[x, y]| [x - corner[0], y - corner[1]]));
+        let names: BTreeSet<&str> = self.boards[&document].canvases.values().map(|canvas| canvas.name.as_str()).collect();
+        canvas.name = numbered_name(&canvas.name, " ", |name| names.contains(name));
         // The only canvas had the name of its document, and keeps it now that both have one.
         let first = self.boards[&document].only_canvas().map(|first| (Place::canvas(document, first), self.boards[&document].name.clone()));
         self.change(part.name, |whole| {

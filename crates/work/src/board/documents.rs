@@ -53,7 +53,7 @@ impl BoardView {
                 self.start_typing(Typed::Document(id), name.clone());
             }
             menu::right_click(&hit, |ui| {
-                if Item::new("Rename").icon(Icon::Rename).show(ui).clicked() {
+                if Item::new("Rename").icon(Icon::Rename).keys(actions::keys(ui.ctx(), "rename")).show(ui).clicked() {
                     self.start_typing(Typed::Document(id), name.clone());
                 }
                 if Item::new("Zoom to selection").icon(Icon::Fit).keys(actions::keys(ui.ctx(), "show_picked")).show(ui).clicked() {

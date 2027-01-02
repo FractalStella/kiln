@@ -4,8 +4,10 @@ mod common;
 use common::*;
 use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::kittest::Queryable;
+use kiln_documents::document::{self, Document};
 use kiln_nodes::board::{Item, Place};
 use kiln_paint::Drawing;
+use kiln_paint::file::{KIND, Saved, to_entries};
 use kiln_window::{Level, Request};
 use kiln_work::board::Thing;
 use std::fs;
@@ -167,7 +169,7 @@ fn a_damaged_drawing_says_so_keeps_its_old_file_and_the_others_open() {
     kiln.open_project();
     let said = kiln.said();
     assert!(said.iter().any(|words| words.starts_with("Parts of hero could not be read")), "{said:?}");
-    assert!(said.iter().any(|words| words.contains("1 file could not be read")), "{said:?}");
+    assert!(said.iter().any(|words| words.starts_with("torn.kpaint could not be read")), "{said:?}");
     assert!(kiln.window().messages.list().iter().any(|message| message.level == Level::Error));
     kiln.go_into("tree");
     kiln.go_into("hero");
@@ -190,4 +192,40 @@ fn a_picture_is_kept_for_a_drawing_that_nobody_opened() {
     let previews = kiln.moss.join(".kiln/cache/paint/previews");
     kiln.until("the picture", |_| fs::read_dir(&previews).is_ok_and(|mut all| all.next().is_some()));
     assert!(!kiln.is_open("hero"));
+}
+
+#[test]
+fn a_damaged_picture_of_a_drawing_that_nobody_opened_is_never_saved_over_in_silence() {
+    let hero = drawing(1);
+    let mut kiln = with_drawings(&[("hero", &hero)]);
+    kiln.ask(Request::Project(None));
+    let mut entries = to_entries(&hero, &Saved::default()).unwrap();
+    let picture = entries.0.keys().find(|name| name.starts_with("pixels/")).unwrap().clone();
+    entries.add(&picture, b"no picture".to_vec());
+    let file = kiln.art("hero");
+    document::save(&file, &Document { kind: KIND.into(), kiln_version: VERSION, entries }).unwrap();
+    kiln.open_project();
+    assert!(!kiln.said().iter().any(|words| words.contains("could not be read")), "nobody read the pixels yet");
+    rename(&mut kiln, "hero", "knight");
+    assert!(!kiln.is_open("hero"));
+    kiln.save();
+    let said = kiln.said();
+    assert!(said.iter().any(|words| words.starts_with("Parts of") && words.contains("could not be read")), "{said:?}");
+    assert!(fs::read_dir(kiln.moss.join(".kiln/backups")).unwrap().next().is_some(), "the old file is kept");
+}
+
+#[test]
+fn a_new_canvas_in_a_drawing_that_was_deleted_meanwhile_makes_nothing() {
+    let hero = drawing(1);
+    let mut kiln = with_drawings(&[("hero", &hero)]);
+    kiln.go_into("hero");
+    kiln.ask(Request::Part("canvas"));
+    let (id, canvas) = (kiln.document("hero"), hero.main.unwrap());
+    let view = &mut kiln.window().views[0].board;
+    view.go_into(None);
+    view.picked = [Thing::Item(Place::canvas(id, canvas))].into();
+    kiln.ask(Request::Run("big_canvas", "big_canvas", "delete"));
+    assert!(!kiln.project().boards.contains_key(&id));
+    kiln.click_button("Create canvas");
+    assert!(!kiln.project().boards.contains_key(&id));
 }

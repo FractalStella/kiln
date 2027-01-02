@@ -153,7 +153,7 @@ pub fn choice<C: Colour>(ui: &mut Ui, list: &[[u8; 3]], colour: &mut C) -> bool 
         }
         // A colour that is one of the swatches, or none, is not shown a second time.
         let own = now.is_some_and(|c| !list.contains(&c));
-        changed | opener(ui, colour, "Another colour", own).on_hover_text("Pick any colour").changed()
+        changed | other(ui, colour, "Another colour", own).changed()
     })
     .inner
 }
@@ -161,6 +161,11 @@ pub fn choice<C: Colour>(ui: &mut Ui, list: &[[u8; 3]], colour: &mut C) -> bool 
 /// A button that shows `colour` and opens the picker. `name` is what has that colour. `changed` says when it did.
 pub fn button<C: Colour>(ui: &mut Ui, colour: &mut C, name: &str) -> Response {
     opener(ui, colour, name, true)
+}
+
+/// The last of a row of swatches: picks any other colour. `is_own` when that is the chosen one: then it shows that, else a plus.
+pub fn other<C: Colour>(ui: &mut Ui, colour: &mut C, name: &str, is_own: bool) -> Response {
+    opener(ui, colour, name, is_own).on_hover_text("Pick any colour")
 }
 
 /// `button`, or with `shows` off a plus in its place.

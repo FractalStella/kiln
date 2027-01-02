@@ -186,10 +186,17 @@ pub(crate) struct Todo {
     pub grid: Option<(Board, Map<String, Value>, bool)>,
 }
 
+/// A document that was written.
+pub(crate) struct Saved {
+    pub stamp: Stamp,
+    /// What of the old file could not be read, which only showed now that all of it was. The old file is kept.
+    pub lost: Vec<String>,
+}
+
 /// What came of it.
 pub(crate) struct Written {
     /// Each document with where it is now. One that could not be written is where it was.
-    pub documents: Vec<(Id, PathBuf, Result<Stamp>)>,
+    pub documents: Vec<(Id, PathBuf, Result<Saved>)>,
     pub gone: Vec<(Id, PathBuf, Result<()>)>,
     pub grid: Option<Result<Stamp>>,
     /// The Kiln that saved last is noted in the project.
@@ -220,7 +227,7 @@ pub(crate) fn write(todo: Todo) -> Written {
 }
 
 /// Writes a document, and gives its file another name first when it has to have one.
-fn write_at(project: &Project, version: &Version, one: &ToWrite) -> (PathBuf, Result<Stamp>) {
+fn write_at(project: &Project, version: &Version, one: &ToWrite) -> (PathBuf, Result<Saved>) {
     let Some(before) = &one.before else {
         let file = free_beside(&one.file);
         let written = write_one(project, version, one, &file);
@@ -235,30 +242,31 @@ fn write_at(project: &Project, version: &Version, one: &ToWrite) -> (PathBuf, Re
         return (before.clone(), Err(e));
     }
     match write_one(project, version, one, &file) {
-        Ok(stamp) => (file, Ok(stamp)),
+        Ok(saved) => (file, Ok(saved)),
         // It keeps its old name as long as it has its old text.
         Err(e) if fs::rename(&file, before).is_ok() => (before.clone(), Err(e)),
         Err(e) => (file, Err(e)),
     }
 }
 
-fn write_one(project: &Project, version: &Version, one: &ToWrite, file: &Path) -> Result<Stamp> {
+fn write_one(project: &Project, version: &Version, one: &ToWrite, file: &Path) -> Result<Saved> {
     let files = one.kind.files.ok_or_else(|| Error::other("this module saves nothing"))?;
-    if one.backs_up && file.exists() {
-        project.back_up(one.kind.id, file)?;
-    }
     let read;
-    let loaded = match &one.source {
-        Source::Module(loaded) => loaded,
+    let (loaded, lost) = match &one.source {
+        Source::Module(loaded) => (loaded, vec![]),
         Source::File => {
-            read = load(&files, file, one.id)?.0;
-            &read
+            let (all, lost) = load(&files, file, one.id)?;
+            read = all;
+            (&read, lost)
         }
     };
+    if (one.backs_up || !lost.is_empty()) && file.exists() {
+        project.back_up(one.kind.id, file)?;
+    }
     document::save(file, &document_of(one.kind, loaded, &one.board, version)?)?;
     // They can be made again at any time.
     let _ = keep_pictures(project, one.kind, loaded, &one.board);
-    Ok(stamp(file))
+    Ok(Saved { stamp: stamp(file), lost })
 }
 
 /// This file, or the first one beside it that is not there: "Hero 2".

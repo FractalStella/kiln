@@ -36,6 +36,20 @@ impl KilnWindow {
         self.take_asks(ctx, wanted.place);
     }
 
+    /// Begins a part of the document that the user is in.
+    pub(crate) fn add_part(&mut self, id: &'static str, ctx: &Context, place: Where) {
+        let Some((document, kind)) = self.document_here(place) else { return };
+        if kind.parts.iter().any(|part| part.id == id) {
+            self.begin(Wanted { kind, new: New::Part(id, document), at: None, place }, ctx);
+        }
+    }
+
+    /// The document of the canvas that the user is in, and its kind of module.
+    pub(crate) fn document_here(&self, place: Where) -> Option<(Id, &'static Kind)> {
+        let canvas = self.views[self.at(place)].board.open().filter(|_| self.shows_canvas(place))?;
+        Some((canvas.document, self.open.as_ref()?.kind_of(canvas.document)?))
+    }
+
     /// Lets a module ask about something new, in the window where it was wanted.
     pub(crate) fn ask_wanted(&mut self, ctx: &Context, place: Where) {
         let Some(mut wanted) = self.wanted.take() else { return };

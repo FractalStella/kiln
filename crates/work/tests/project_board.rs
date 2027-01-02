@@ -240,3 +240,18 @@ fn the_group_goes_round_the_frame_of_a_drawing_and_a_closed_one_hides_it() {
     three.desk.steps(3);
     assert!(!three.desk.has("Name of Hero"));
 }
+
+#[test]
+fn f2_renames_the_drawing_of_which_all_is_picked() {
+    let mut three = named();
+    let front = three.places[0];
+    three.desk.click(three.desk.place_of("Name of Hero"));
+    three.desk.project().view.run("rename");
+    three.desk.steps(3);
+    three.desk.key(Modifiers::COMMAND, Key::A);
+    three.desk.type_in("Knight");
+    assert_eq!(three.desk.project().boards[&front.document].name, "Knight");
+    // With one more thing there is no telling what to rename.
+    three.desk.click_with(PointerButton::Primary, three.desk.name(three.places[2]), Modifiers::SHIFT);
+    assert!(three.desk.project().view.off("rename").is_some());
+}

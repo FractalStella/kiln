@@ -37,6 +37,17 @@ impl BoardView {
                 self.show_canvas(ui, desk, frame, *place, *at);
             }
         }
+        // A name is wider than a small canvas. Of two that would lie on each other one shows: that of the canvas in use, and
+        // then that of the one under the pointer.
+        let is_near = |at: Rect| frame.pointer.is_some_and(|p| at.with_min_y(at.top() - NAME).contains(p));
+        let mut all: Vec<&LaidItem> = frame.laid.canvases.iter().filter(|item| frame.focus != Some(item.place)).collect();
+        all.sort_by_key(|item| (self.open != Some(item.place), !is_near(item.at)));
+        let mut taken = vec![];
+        for LaidItem { place, at } in all {
+            if at.with_min_y(at.top() - NAME).intersects(frame.area) {
+                self.show_name(ui, desk, frame, *place, *at, &mut taken);
+            }
+        }
     }
 
     pub(super) fn show_canvas(&mut self, ui: &mut Ui, desk: &mut Desk, frame: &Frame, place: Place, at: Rect) {
@@ -53,7 +64,6 @@ impl BoardView {
             _ => (SEPARATOR, BORDER),
         };
         ui.painter().rect_stroke(at, 0.0, Stroke::new(width, edge), StrokeKind::Outside);
-        self.show_name(ui, desk, frame, place, at);
     }
 
     /// What a press on a canvas does: the user is in it from then on, and its tool has the pointer at once. With Shift, one
@@ -78,7 +88,8 @@ impl BoardView {
     }
 
     /// The name above a canvas: what it is moved and picked by, with its two buttons while it is in use.
-    fn show_name(&mut self, ui: &mut Ui, desk: &mut Desk, frame: &Frame, place: Place, at: Rect) {
+    /// `taken` is where others are already.
+    pub(super) fn show_name(&mut self, ui: &mut Ui, desk: &mut Desk, frame: &Frame, place: Place, at: Rect, taken: &mut Vec<Rect>) {
         let strip = Rect::from_min_size(pos2(at.left(), at.top() - NAME), vec2(at.width(), NAME));
         let is_near = frame.pointer.is_some_and(|p| at.union(strip).contains(p));
         let has_buttons = self.open == Some(place) || frame.focus == Some(place) || (is_near && at.width() > 6.0 * ICON_BUTTON);
@@ -98,6 +109,11 @@ impl BoardView {
             corner = corner.min(frame.area.max - all).max(frame.area.min);
         }
         let pill = Rect::from_min_size(corner, size);
+        let whole = Rect::from_min_size(corner, all);
+        if taken.iter().any(|other| other.intersects(whole)) {
+            return;
+        }
+        taken.push(whole);
         let thing = Thing::Item(place);
         let hit = by_hand::at(ui, pill, frame.id.with((place, "name")), Sense::click_and_drag(), &format!("Name of {name}"));
         let fill = if self.picked.contains(&thing) { SELECTED } else { BAR };

@@ -104,6 +104,10 @@ impl OpenProject {
     fn file_for(&self, id: Id) -> PathBuf {
         let file = &self.documents[&id].file;
         let now = self.documents[&id].name();
+        // Nobody renamed it: a name that another program gave stays as it is.
+        if self.name(id) == now {
+            return file.clone();
+        }
         let name = file_name(&self.name(id), &now);
         // Of two with one name, the second has a number. It keeps that.
         if name == now {
@@ -138,11 +142,14 @@ impl OpenProject {
             self.says(Level::Error, "The project was not saved", Some("Kiln made a mistake while it was written.".into()));
             return Some((vec![], false));
         };
-        let (mut files, mut failed) = (vec![], vec![]);
+        let (mut files, mut failed, mut damaged) = (vec![], vec![], vec![]);
         for (id, file, done) in written.documents {
             let Some(document) = self.documents.get_mut(&id) else { continue };
             match done {
-                Ok(stamp) => {
+                Ok(disk::Saved { stamp, lost }) => {
+                    if !lost.is_empty() {
+                        damaged.push((document.name(), lost));
+                    }
                     let (was_new, before) = (document.stamp.is_none(), std::mem::replace(&mut document.file, file.clone()));
                     (document.stamp, document.backs_up) = (stamp, false);
                     // A file cannot have every name, and the one that was wanted can be taken.
@@ -161,8 +168,14 @@ impl OpenProject {
                     let before = Some(before).filter(|before| !was_new && *before != file);
                     files.push(WasSaved { kind: document.kind, file, before });
                 }
-                Err(e) => failed.push(format!("{}\n{e}", file.display())),
+                Err(e) => {
+                    failed.push(format!("{}\n{e}", file.display()));
+                    document.file = file;
+                }
             }
+        }
+        for (name, lost) in damaged {
+            self.says(Level::Warning, format!("Parts of {name} could not be read. Kiln kept the old file"), Some(lost.join("\n")));
         }
         for (id, file, done) in written.gone {
             match (done, self.documents.get_mut(&id)) {

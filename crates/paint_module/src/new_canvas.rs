@@ -173,7 +173,7 @@ impl NewCanvas {
                 column(ui, LIST, |ui| self.list(ui));
                 column(ui, REST, |ui| self.rest(ui, colours));
             });
-            buttons.off_when(!self.size.is_possible(), "This size is not possible");
+            buttons.off_when(!self.size.is_possible(), possible());
             if !self.trouble.is_empty() {
                 buttons.error(self.trouble.clone());
             }
@@ -208,9 +208,10 @@ impl NewCanvas {
             let is_now = |size: &Size| (size.width, size.height, size.unit) == (self.size.width, self.size.height, self.size.unit);
             let sizes = self.group.sizes().iter().map(|ready| (ready, ready.size(&self.size)));
             let clicked = self.clicked.filter(|name| sizes.clone().any(|(ready, size)| ready.name == *name && is_now(&size)));
+            let is_kept = self.clicked.is_none() && self.remembered.kept.iter().any(|kept| kept.size == self.size);
             let mut picked = None;
             for (ready, size) in sizes {
-                let is_picked = is_now(&size) && clicked.is_none_or(|name| name == ready.name);
+                let is_picked = !is_kept && is_now(&size) && clicked.is_none_or(|name| name == ready.name);
                 if size_row(ui, ready.name, &size, is_picked).clicked() {
                     picked = Some((ready.name, size));
                 }
@@ -235,7 +236,7 @@ impl NewCanvas {
                     let room = ui.available_width() - ICON_BUTTON - gap::XS;
                     let hit = ui.scope(|ui| {
                         ui.set_width(room);
-                        size_row(ui, name, size, *size == self.size)
+                        size_row(ui, name, size, self.clicked.is_none() && *size == self.size)
                     });
                     if hit.inner.clicked() {
                         picked = Some(*size);
@@ -247,7 +248,7 @@ impl NewCanvas {
             });
         }
         if let Some(size) = picked {
-            (self.size, self.forgotten) = (size, None);
+            (self.size, self.clicked, self.forgotten) = (size, None, None);
         }
         if let Some(n) = forget {
             let gone = self.remembered.kept[n].clone();
@@ -335,7 +336,8 @@ impl NewCanvas {
             }
             tip::titled(hit, name, "");
         }
-        if colour::button(ui, &mut self.other, "Another colour").on_hover_text("Pick any colour").changed() {
+        let is_own = matches!(self.fill, Fill::Colour(_)) && !fills(colours).iter().any(|(fill, _)| *fill == self.fill);
+        if colour::other(ui, &mut self.other, "Another colour", is_own).changed() {
             self.fill = Fill::Colour(self.other);
         }
     }
@@ -359,7 +361,7 @@ impl NewCanvas {
                     ui.label(RichText::new(format!("{fill}, at most {bytes} for each layer")).color(TEXT_SECONDARY));
                 } else {
                     ui.label(RichText::new(format!("{w} × {h} px")).color(DANGER));
-                    ui.label(RichText::new(format!("Each side has {LEAST_SIDE} to {MOST_SIDE} pixels")).color(DANGER));
+                    ui.label(RichText::new(possible()).color(DANGER));
                 }
             });
         });
@@ -369,13 +371,13 @@ impl NewCanvas {
     fn keep(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let room = ui.available_width() - kiln_controls::button::width(ui, "Keep size") - ui.spacing().item_spacing.x;
-            let field = Field::line(&mut self.keeps, "Name of the size").hint("Name this size, to find it again").width(room).show(ui);
+            let field = Field::line(&mut self.keeps, "Name of the size").hint("Sprite sheet").width(room).show(ui);
             let name = self.keeps.trim().to_string();
-            let why = if name.is_empty() { "Name the size first" } else { "This size is not possible" };
+            let why = if name.is_empty() { "Name the size first".into() } else { possible() };
             let can = !name.is_empty() && self.size.is_possible();
             // Always asked, so that Enter in this field never makes the canvas.
             let is_entered = keyboard::submitted_here(&field);
-            let button = Button::new("Keep size").tip("Puts it in the list, for every project").on_if(can).why_off(why);
+            let button = Button::new("Keep size").tip("Puts it in the list, for every project").on_if(can).why_off(&why);
             if button.show(ui).clicked() || (is_entered && can) {
                 let kept = Kept { name, size: self.size };
                 self.remember(|all| {
@@ -386,6 +388,11 @@ impl NewCanvas {
             }
         });
     }
+}
+
+/// What a size has to be.
+fn possible() -> String {
+    format!("Each side has to have {LEAST_SIDE} to {MOST_SIDE} pixels")
 }
 
 /// A part of the window with a width of its own.

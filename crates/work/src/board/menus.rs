@@ -205,6 +205,8 @@ impl BoardView {
     pub(super) fn rename_picked(&mut self, desk: &Desk) {
         if let (Some(thing), 1) = (self.picked.first().copied(), self.picked.len()) {
             self.rename(desk, thing);
+        } else if let Some((id, board)) = self.picked_document.and_then(|id| Some((id, desk.boards.get(&id)?))) {
+            self.start_typing(Typed::Document(id), board.name.clone());
         }
     }
 

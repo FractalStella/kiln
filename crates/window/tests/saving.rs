@@ -443,3 +443,31 @@ fn a_name_that_a_file_cannot_have_is_made_into_one_that_it_can() {
     assert_eq!(names.len(), 1, "{names:?}");
     assert_eq!(lines(&moss.join("source/art").join(&names[0])), 2);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_another_program_named_keeps_its_name() {
+    let (_at, moss, mut kiln) = with_drawings(&[("what?", 1)]);
+    let file = art(&moss, "what?");
+    kiln.save();
+    kiln.go_into(&file);
+    kiln.key(NONE, Key::L);
+    kiln.save();
+    assert_eq!(lines(&file), 2, "Windows would refuse it, but nobody renamed it");
+}
+
+#[test]
+fn work_with_a_name_that_is_no_file_name_comes_back_inside_the_project() {
+    let (at, moss, mut kiln) = with_drawings(&[]);
+    kiln.ask(Request::New("draw"));
+    kiln.key(NONE, Key::L);
+    rename(&mut kiln, &art(&moss, "New drawing"), "../../out/side");
+    crash(kiln);
+    let mut kiln = start(&at.path().join("kiln"), LARGE);
+    kiln.click_button("Bring it back");
+    kiln.until("the work", |kiln| kiln.open.as_ref().is_some_and(|open| open.has_unsaved() && open.documents.len() == 1));
+    let folder = kiln.project().documents.values().next().unwrap().file.parent().unwrap().to_owned();
+    assert_eq!(folder, moss.join("source/art"));
+    kiln.save();
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+}

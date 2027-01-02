@@ -94,7 +94,7 @@ impl BoardView {
             "ungroup" | "close_group" if !self.picked.iter().any(|thing| matches!(thing, super::Thing::Group(..))) => {
                 Some("Select a group first")
             }
-            "rename" if self.picked.len() != 1 => Some("Select one thing first"),
+            "rename" if self.picked.len() != 1 && self.picked_document.is_none() => Some("Select one thing first"),
             _ => None,
         }
     }

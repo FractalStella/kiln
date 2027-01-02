@@ -31,8 +31,11 @@ pub fn search(typed: &str, list: &[impl AsRef<str>]) -> Vec<usize> {
 /// Turns a title into a file name that works on Windows and Linux: "Boss: part 1/2" is "Boss_ part 1_2".
 /// Gives `empty` when the title is empty.
 pub fn file_name(title: &str, empty: &str) -> String {
+    // Disks take 255 bytes, and the ending and a number come after it.
+    const MOST: usize = 200;
     let options = Options { windows: true, truncate: true, replacement: "_" };
     let name = sanitize_filename::sanitize_with_options(title.trim(), options);
+    let name = &name[..name.floor_char_boundary(MOST)];
     // Cutting a long name can leave a space or a dot at the end, which Windows refuses.
     let name = name.trim_end_matches([' ', '.']);
     if name.is_empty() { empty.into() } else { name.into() }

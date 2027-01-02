@@ -396,6 +396,7 @@ impl KilnWindow {
                 | Request::Run(..)
                 | Request::New(_)
                 | Request::Example(_)
+                | Request::Part(_)
                 | Request::Open(_)
         );
         let of_screen = matches!(request, Request::Show(id) | Request::Run(id, ..) if self.screen(id).is_some());
@@ -432,6 +433,7 @@ impl KilnWindow {
             Request::Run(id, list, action) => self.run_action(id, list, action, ctx, place),
             Request::New(kind) => self.new_document(kind, false, ctx, place),
             Request::Example(kind) => self.new_document(kind, true, ctx, place),
+            Request::Part(id) => self.add_part(id, ctx, place),
             Request::Open(file) => self.open_file(&file, ctx, place),
             Request::ChooseFile => self.choose_file(ctx),
             Request::ForgetRecent(of) => {

@@ -140,6 +140,21 @@ fn a_module_puts_its_own_rows_in_the_add_menu_while_the_user_is_in_a_drawing() {
 }
 
 #[test]
+fn a_part_can_be_added_by_the_search_too_and_has_a_name_of_its_own() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 1)]);
+    kiln.ask(Request::Part("canvas"));
+    let id = kiln.document(&art(&moss, "hero"));
+    assert_eq!(kiln.project().boards[&id].canvases.len(), 1, "the user is in no drawing");
+    for _ in 0..2 {
+        kiln.go_into(&art(&moss, "hero"));
+        kiln.ask(Request::Part("canvas"));
+    }
+    let mut names: Vec<String> = kiln.project().boards[&id].canvases.values().map(|canvas| canvas.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, ["More", "More 2", "hero"]);
+}
+
+#[test]
 fn the_picture_of_a_drawing_that_is_not_read_is_kept() {
     let (_at, moss, mut kiln) = with_drawings(&[("hero", 3)]);
     let previews = moss.join(".kiln/cache/draw/previews");
@@ -346,7 +361,7 @@ fn a_file_that_cannot_be_read_says_why_and_the_others_open() {
     let mut kiln = start(&at.path().join("kiln"), LARGE);
     kiln.open_project(&moss);
     assert_eq!(kiln.project().documents.len(), 1);
-    assert_eq!(kiln.said(), "1 file could not be read, so it is not on the big canvas");
+    assert_eq!(kiln.said(), "broken.kdraw could not be read, so it is not on the big canvas. Its file stays as it is");
     assert!(kiln.window().messages.list()[0].details.is_some());
     assert_eq!(fs::read(art(&moss, "broken")).unwrap(), b"nothing of Kiln");
     // One that was whole when the project opened, and is not any more.

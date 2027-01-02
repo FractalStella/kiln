@@ -149,14 +149,9 @@ impl KilnWindow {
         }
     }
 
-    /// The document that the user is in.
-    pub(crate) fn document_here(&self, place: Where) -> Option<Id> {
-        self.views[self.at(place)].board.open().filter(|_| self.shows_canvas(place)).map(|canvas| canvas.document)
-    }
-
     /// Asks where the copy of a document goes that has everything in it.
     pub(crate) fn choose_single(&mut self, ctx: &Context, place: Where) {
-        let (Some(id), Some(open), None) = (self.document_here(place), &self.open, &self.single) else { return };
+        let (Some((id, _)), Some(open), None) = (self.document_here(place), &self.open, &self.single) else { return };
         let Some((document, files)) = open.documents.get(&id).and_then(|document| Some((document, document.kind.files?))) else { return };
         let choose = Choose::save("Save a copy as one file", name_of(&document.file)).types(files.name, &[files.end]);
         self.single = Some(Single::Asks(id, Some(choose.ask(ctx))));

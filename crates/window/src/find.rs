@@ -61,6 +61,11 @@ impl KilnWindow {
                 all.push((Entry { icon: grey(icon), keys: key.keys(), ..entry(key.name(), "Kiln") }, request));
             }
         }
+        let parts = self.document_here(place).into_iter().flat_map(|(_, kind)| kind.parts.iter().map(move |part| (kind, part)));
+        for (kind, part) in parts {
+            let icon = Some((kind.icon, kind.colour));
+            all.push((Entry { icon, words: part.tip.into(), ..entry(part.name, kind.name) }, Request::Part(part.id)));
+        }
         if is_open {
             all.push((Entry { icon: grey(Icon::Board), ..entry(BOARD_NAME, "Kiln") }, Request::Canvas));
         }

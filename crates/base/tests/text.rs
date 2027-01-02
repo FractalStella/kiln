@@ -64,8 +64,9 @@ fn a_title_becomes_a_safe_file_name() {
         assert_eq!(file_name(title, "note"), name, "{title}");
     }
     assert!(!file_name("../../etc", "note").contains('/'), "never a way out of the folder");
-    assert_eq!(file_name(&("a".repeat(254) + " b"), "note"), "a".repeat(254), "no space left at the cut");
-    assert!(file_name(&"é".repeat(400), "note").len() <= 255, "no longer than a disk accepts");
+    assert_eq!(file_name(&("a".repeat(199) + " b"), "note"), "a".repeat(199), "no space left at the cut");
+    let long = file_name(&"é".repeat(400), "note");
+    assert!(format!("{long} 12.kpaint").len() <= 255, "a disk accepts it, with a number and an ending too");
 }
 
 #[test]

@@ -31,7 +31,7 @@ pub struct Kind {
     pub is_plain: bool,
     /// It can fill a new document with an example ([`Module::start`]).
     pub has_example: bool,
-    /// What else than nodes the user can add to a document ([`Module::add`]). The add menu offers it while they are in one.
+    /// What else than nodes the user can add to a document ([`Module::add`]). The add menu and the search offer it while they are in one.
     pub parts: &'static [Part],
     /// Everything it can do.
     pub actions: &'static [&'static ActionList],
@@ -258,6 +258,8 @@ pub enum Request {
     New(&'static str),
     /// Opens the example of a kind of module.
     Example(&'static str),
+    /// Adds one of [`Kind::parts`], by its id, to the document that the user is in.
+    Part(&'static str),
     /// Goes to the document in this file, and opens its project first.
     Open(PathBuf),
     /// Asks which file to open.

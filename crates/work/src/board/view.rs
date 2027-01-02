@@ -1,10 +1,10 @@
 //! The state of the big canvas, and one frame of it.
 use super::add::Adding;
 use super::comments::Typing;
-use super::laid::{Laid, Owner, Setup};
+use super::laid::{Laid, LaidItem, Owner, Setup};
 use super::moving::Moving;
 use super::pull::Pull;
-use super::stands::Stands;
+use super::stands::{Stands, things_of};
 use super::{ACTIONS, Desk, Face, Offer, Offered, Thing, actions};
 use crate::Canvas;
 use crate::canvas::{SelectBox, View, grid};
@@ -108,6 +108,8 @@ pub struct BoardView {
     pub(super) takes_keys: bool,
     /// The group of a module is picked: it has no group round it, and stays.
     pub(super) picked_module: bool,
+    /// The document with a frame of its own of which everything is picked, and nothing else.
+    pub(super) picked_document: Option<Id>,
     pub(super) typing: Option<Typing>,
     doing: Option<Doing>,
     told: Option<Told>,
@@ -180,6 +182,7 @@ impl BoardView {
             asked: vec![],
             takes_keys: false,
             picked_module: false,
+            picked_document: None,
             typing: None,
             doing: None,
             told: None,
@@ -557,6 +560,7 @@ impl BoardView {
         above.painter().rect_filled(frame.area, 0.0, faded(SHADOW, DIM));
         by_hand::at(above, frame.area, frame.id.with("beside"), Sense::click_and_drag(), "Beside the canvas in focus");
         self.show_canvas(above, desk, frame, place, at);
+        self.show_name(above, desk, frame, place, at, &mut vec![]);
     }
 
     /// Why something was not done, at the foot of the board, with a way to what it is about.
@@ -698,6 +702,8 @@ impl BoardView {
             desk.boards.get(document).and_then(|board| board.groups.get(id)).is_some_and(|group| group.module.is_some())
         };
         self.picked_module = self.picked.iter().any(is_module);
+        let is_picked = |document: &&LaidItem| things_of(desk.boards, document.place).collect::<BTreeSet<_>>() == self.picked;
+        self.picked_document = frame.laid.documents.iter().find(is_picked).map(|document| document.place.item.id());
         let asked = std::mem::take(&mut self.asked);
         if is_busy {
             return;
