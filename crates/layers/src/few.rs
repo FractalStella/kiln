@@ -82,6 +82,25 @@ impl FewColours {
         (!kept.is_empty()).then_some(FewColours { list: kept, machine })
     }
 
+    /// With those of a palette instead, by their ids. After them come those of its own that the palette no longer has and that
+    /// `is_used` says are still on the canvas: a palette never takes paint away where nobody may be looking. None without any.
+    pub fn following(&self, palette: &[Own], is_used: impl Fn([u8; 3]) -> bool) -> Option<FewColours> {
+        let is_gone = |own: &&Own| palette.iter().all(|other| other.id != own.id) && is_used(own.colour);
+        let list: Vec<Own> = palette.iter().chain(self.list.iter().filter(is_gone)).copied().collect();
+        FewColours::from_list(&list, None)
+    }
+
+    /// The same colours as those of a palette by their place: the first one is from now on the first of the palette.
+    fn standing_for(&self, palette: &[Own]) -> FewColours {
+        let own = |(n, own): (usize, &Own)| Own { id: palette.get(n).map_or_else(Id::random, |other| other.id), ..*own };
+        FewColours { list: self.list.iter().enumerate().map(own).collect(), ..*self }
+    }
+
+    /// What a colour that changes in `to` was before, and is then.
+    pub fn changes(&self, to: &FewColours) -> Vec<[[u8; 3]; 2]> {
+        self.becomes(to).into_iter().filter(|(was, now)| was != now).map(|(was, now)| [was, now]).collect()
+    }
+
     /// All of them, in the order of the palette.
     pub fn list(&self) -> &[Own] {
         &self.list
@@ -252,6 +271,24 @@ impl Layers {
             }
         }
         self.colours = to.map(Arc::new);
+    }
+
+    /// Takes the colours of a palette that a wire brings. At the `first` time, each colour that the canvas has becomes the one at
+    /// its place in the palette, or the nearest when it had all colours. Later each follows its own.
+    pub fn take_palette(&mut self, palette: &[Own], first: bool) {
+        if !first && self.colours.as_ref().is_some_and(|own| own.list.starts_with(palette)) {
+            return;
+        }
+        let used: HashSet<[u8; 3]> = self.used_colours().into_iter().map(|(colour, _)| colour).collect();
+        let own = self.colours.take().map(|own| if first { Arc::new(own.standing_for(palette)) } else { own });
+        let to = match &own {
+            Some(own) => own.following(palette, |colour| used.contains(&colour)),
+            None => FewColours::from_list(palette, None),
+        };
+        self.colours = own;
+        if to.is_some() && to.as_ref() != self.colours.as_deref() {
+            self.set_colours(to);
+        }
     }
 
     /// Every colour the layers have, with how many pixels have it, the most used first.

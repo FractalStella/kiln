@@ -2,7 +2,6 @@
 //! canvas it is all there is.
 
 use std::f32::consts::TAU;
-use std::sync::Arc;
 
 use kiln_base::chance::{cells, clouds, speck};
 use kiln_base::gradient::{Ramp, Shape, Stop};
@@ -12,9 +11,8 @@ use kiln_nodes::choices;
 use kiln_nodes::fields::Choice;
 use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Setting, Takes, amount, choice, colour, tick, whole};
 
-use crate::forms::Picture;
 use crate::over::{MODE, Over, STRENGTH, TAKES_MASK};
-use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in};
+use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, picture_made};
 
 const TAKES: &[Takes] = &[TAKES_PICTURE, TAKES_MASK];
 const GIVES: &[Gives] = &[GIVES_PICTURE];
@@ -24,7 +22,19 @@ const WHITE: [u8; 3] = [255; 3];
 pub(crate) const SOLID: &str = "solid";
 
 const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'static str, settings: &'static [Setting]) -> Kind {
-    Kind { key, name, icon, tip, wants: "Join a canvas to draw on", family: "fill", takes: TAKES, gives: GIVES, settings, run }
+    Kind {
+        key,
+        name,
+        icon,
+        tip,
+        wants: "Join a canvas to draw on",
+        family: "fill",
+        takes: TAKES,
+        gives: GIVES,
+        gives_first: None,
+        settings,
+        run,
+    }
 }
 
 const fn one(key: &'static str, name: &'static str) -> Choice {
@@ -117,7 +127,7 @@ fn run(asked: &Asked) -> Made {
         }
         _ => by_chance(asked, size).ok_or("This Kiln does not know this pattern")?,
     };
-    Ok(vec![Some(Arc::new(Picture(Over::of(asked, size).lay(pixels, draws))))])
+    picture_made(Over::of(asked, size).lay(pixels, draws))
 }
 
 /// One colour into another, `turn` degrees clockwise from left to right. The round ones go outwards from the middle.

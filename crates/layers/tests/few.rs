@@ -139,3 +139,50 @@ fn a_layer_that_is_brought_back_follows_the_palette() {
     assert_eq!(layers.bring_back(&removed), Some(b));
     assert_eq!(layers.get(b).and_then(Layer::pixels).map(|pixels| pixels.get([1, 1])), Some([0, 250, 0, 255]));
 }
+
+/// A palette as a wire brings it.
+fn palette(colours: &[[u8; 3]]) -> Vec<Own> {
+    FewColours::new(colours, None).expect("there are some").list().to_vec()
+}
+
+#[test]
+fn a_canvas_with_all_colours_takes_those_of_a_palette() {
+    let mut layers = canvas(vec![(paint("a", block([190, 30, 20, 255], Area::new(0, 0, 9, 9))), None)]);
+    let mut own = palette(&LIST);
+    layers.take_palette(&own, true);
+    let pixel = |layers: &kiln_layers::Layers| layers.get(id(layers, "a")).and_then(Layer::pixels).map(|pixels| pixels.get([1, 1]));
+    assert_eq!(pixel(&layers), Some([200, 20, 10, 255]), "the nearest one");
+    own[2].colour = [0, 250, 0];
+    layers.take_palette(&own, false);
+    assert_eq!(pixel(&layers), Some([0, 250, 0, 255]));
+    assert_eq!(layers.colours().map(|few| few.list().to_vec()), Some(own));
+}
+
+#[test]
+fn few_colours_become_those_of_the_palette_by_their_place() {
+    let mut layers = canvas(vec![(paint("a", block([200, 20, 10, 255], Area::new(0, 0, 9, 9))), None)]);
+    layers.set_colours(Some(few()));
+    layers.take_palette(&palette(&[[1, 1, 1], [2, 2, 2], [3, 3, 3], [4, 4, 4]]), true);
+    assert_eq!(layers.used_colours(), [([3, 3, 3], 81)], "the third one becomes the third one");
+}
+
+#[test]
+fn a_palette_takes_no_paint_away() {
+    let red = LIST[2];
+    let mut layers = canvas(vec![(paint("a", block([200, 20, 10, 255], Area::new(0, 0, 9, 9))), None)]);
+    let own = palette(&LIST);
+    layers.take_palette(&own, true);
+    // Without blue, which nothing uses, and without red.
+    layers.take_palette(&own[..2], false);
+    let left = layers.colours().map(|few| colours(few));
+    assert_eq!(left, Some(vec![LIST[0], LIST[1], red]), "what is on the canvas stays, at the end");
+    assert_eq!(layers.used_colours(), [(red, 81)]);
+}
+
+#[test]
+fn what_changed_is_told_with_what_it_was() {
+    let few = few();
+    let changed = few.with_colour(few.list()[1].id, [250, 250, 250]).expect("it is there");
+    assert_eq!(few.changes(&changed), [[[255; 3], [250; 3]]]);
+    assert!(few.changes(&few).is_empty());
+}

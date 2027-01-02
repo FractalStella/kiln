@@ -32,6 +32,8 @@ pub struct Kind {
     pub takes: &'static [Takes],
     /// The dots on its right.
     pub gives: &'static [Gives],
+    /// How many of them a node has, the first ones, where that depends on how it is set. None for all.
+    pub gives_first: Option<fn(&Node) -> usize>,
     pub settings: &'static [Setting],
     pub run: Run,
 }
@@ -75,16 +77,23 @@ pub struct Setting {
     pub is_spread: bool,
     /// It is there only while another setting, by its key, is this choice. What the user set stays meanwhile.
     pub only: Option<[&'static str; 2]>,
-    /// It can't be used while this other setting, by its key, is ticked, and why.
+    /// It can't be used while this other setting, by its key, is on (see [`Kind::is_on`]), and why.
     pub off_while: Option<[&'static str; 2]>,
     /// A whole number that picks one of the wires of this dot, which holds many. They count from 1, and the user picks by what
     /// they come from.
     pub among: Option<&'static str>,
+    /// While it is on (see [`Kind::is_on`]), the node does not wait for this dot, which it otherwise needs.
+    pub in_place_of: Option<&'static str>,
+    /// Once a canvas takes what the node gives, this keeps it: then the canvas changes only when the user changes the node.
+    pub keeps: Option<Keeps>,
 }
+
+/// Makes what a setting holds of what the node gives. None when it is something else.
+pub type Keeps = fn(&dyn Thing) -> Option<Value>;
 
 /// A setting with nothing more to it than a field and a name. Such a field can also be one that the module draws.
 pub const fn setting(field: Field, name: &'static str) -> Setting {
-    Setting { field, name, unit: "", tip: "", is_spread: false, only: None, off_while: None, among: None }
+    Setting { field, name, unit: "", tip: "", is_spread: false, only: None, off_while: None, among: None, in_place_of: None, keeps: None }
 }
 
 /// A slider between `least` and `most`.
@@ -135,6 +144,12 @@ impl Setting {
     pub const fn among(self, dot: &'static str) -> Setting {
         Setting { among: Some(dot), ..self }
     }
+    pub const fn in_place_of(self, dot: &'static str) -> Setting {
+        Setting { in_place_of: Some(dot), ..self }
+    }
+    pub const fn keeps(self, keeps: Keeps) -> Setting {
+        Setting { keeps: Some(keeps), ..self }
+    }
     /// Whether the base has a control for it. The module draws all others, in a form of its own.
     pub fn is_plain(&self) -> bool {
         self.takes().is_some() || matches!(self.field.holds, Holds::Words)
@@ -174,6 +189,12 @@ impl Kind {
     pub fn gives(&self, key: &str) -> Option<&'static Gives> {
         self.gives.iter().find(|gives| gives.key == key)
     }
+    /// The dots on the right that this node has. One that a wire leaves from stays: `is_wired` says which.
+    pub fn gives_of(&self, node: &Node, is_wired: impl Fn(&str) -> bool) -> &'static [Gives] {
+        let first = self.gives_first.map_or(self.gives.len(), |first| first(node));
+        let wired = self.gives.iter().rposition(|gives| is_wired(gives.key)).map_or(0, |last| last + 1);
+        &self.gives[..first.max(wired).min(self.gives.len())]
+    }
     pub fn setting(&self, key: &str) -> Option<&'static Setting> {
         self.settings.iter().find(|setting| setting.field.key == key)
     }
@@ -183,6 +204,16 @@ impl Kind {
             setting.only.is_none_or(|[key, choice]| self.value(node, key) == choice || node.takes.contains_key(setting.field.key))
         };
         self.settings.iter().filter(is_there)
+    }
+    /// Whether a setting of `node` is ticked, or is a list with anything in it.
+    pub fn is_on(&self, node: &Node, key: &str) -> bool {
+        let value = self.value(node, key);
+        value == true || value.as_array().is_some_and(|list| !list.is_empty())
+    }
+    /// Whether `node` waits until something comes in by this dot.
+    pub fn needs(&self, node: &Node, takes: &Takes) -> bool {
+        let is_instead = |setting: &Setting| setting.in_place_of == Some(takes.key) && self.is_on(node, setting.field.key);
+        takes.needed && !self.settings.iter().any(is_instead)
     }
     /// What `node` has for a setting: what the user set, or what it is at the start.
     pub fn value(&self, node: &Node, key: &str) -> Value {
@@ -312,12 +343,15 @@ impl Kinds {
         for kind in self.all() {
             let lost = kind.settings.iter().filter(|setting| setting.only.is_some_and(|[key, choice]| !holds(kind, key, choice)));
             found.extend(lost.map(|setting| format!("{}: {} is never there", kind.key, setting.field.key)));
-            let is_tick = |key: &str| kind.setting(key).is_some_and(|setting| matches!(setting.field.holds, Holds::YesNo));
+            let is_tick = |key: &str| kind.setting(key).is_some_and(|setting| matches!(setting.field.holds, Holds::YesNo | Holds::List(_)));
             let lost = kind.settings.iter().filter(|setting| setting.off_while.is_some_and(|[key, _]| !is_tick(key)));
-            found.extend(lost.map(|setting| format!("{}: {} is off by something that is not ticked", kind.key, setting.field.key)));
+            found.extend(lost.map(|setting| format!("{}: {} is off by something that is never on", kind.key, setting.field.key)));
             let is_many = |dot: &str| kind.takes(dot).is_some_and(|takes| takes.many);
             let lost = kind.settings.iter().filter(|setting| setting.among.is_some_and(|dot| !is_many(dot)));
             found.extend(lost.map(|setting| format!("{}: {} picks among no wires", kind.key, setting.field.key)));
+            let is_dot = |dot: &str| kind.takes(dot).is_some_and(|takes| takes.needed);
+            let lost = kind.settings.iter().filter(|setting| setting.in_place_of.is_some_and(|dot| !is_dot(dot)));
+            found.extend(lost.map(|setting| format!("{}: {} is there in place of nothing needed", kind.key, setting.field.key)));
             let dots = |kind: &Kind| {
                 let takes = kind.takes.iter().map(|takes| (takes.key, takes.forms, takes.many));
                 (takes.collect::<Vec<_>>(), kind.gives.iter().map(|gives| (gives.key, gives.form)).collect::<Vec<_>>())

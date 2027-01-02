@@ -114,7 +114,6 @@ pub static GROUPS: &[Group] = &[
         icon: "sliders",
         what: "Curves, levels, gradient map",
         offers: &[
-            pick(Kind::Recolour, 3, "Take the mood of another picture", "eyedropper", "transfer same mood grading recolour"),
         ],
     },
     Group {
@@ -167,36 +166,6 @@ pub static GROUPS: &[Group] = &[
             node(Kind::CleanLines, "Lines of a scan, without paper", "clean lines extract lines from paper scan sketch blue pencil"),
             node(Kind::Flats, "Colour line art from rough strokes", "flatting scribble flats colourise fill bucket"),
             node(Kind::Repair, "Fill a masked part from round it", "inpaint repair content aware heal smart patch remove"),
-        ],
-    },
-    Group {
-        name: "Masks",
-        icon: "mask",
-        what: "By colour, brightness, shape",
-        offers: &[
-            node(Kind::ColourMask, "Where a picture has one colour", "colour to mask select colour range colour key chroma"),
-            node(Kind::LightMask, "Shadows, middle and highlights", "light to mask luminosity luma key split"),
-            node(Kind::ShapeMask, "Where there is paint", "alpha transparency silhouette"),
-            node(Kind::CutOut, "Show a picture only in the mask", "cut out clip set alpha stencil"),
-            node(Kind::Grow, "Wider, tighter, softer or inverted", "expand contract feather blur invert dilate erode"),
-            node(Kind::Combine, "Add, take away or overlap masks", "mask maths math add subtract intersect union"),
-            node(Kind::Fade, "Smooth fade between two shapes", "double edge mask fade between gradient soft shading"),
-            node(Kind::Channels, "Red, green, blue and alpha apart", "separate rgb rgba colour"),
-            node(Kind::JoinChannels, "Four masks into one picture", "combine rgb rgba pack colour orm"),
-        ],
-    },
-    Group {
-        name: "Palettes",
-        icon: "swatches",
-        what: "Palette swap, fewer colours",
-        offers: &[
-            node(Kind::Palette, "Colours canvases and nodes share", "swatches colours extract"),
-            node(Kind::Shades, "Steps from light to dark", "shades tints ramp"),
-            node(Kind::Index, "Only a few colours, with dither", "limit palette quantise reduce colours indexed colour"),
-            pick(Kind::Recolour, 2, "Change the colours of a picture", "swap", "team colours variant swap in order recolour"),
-            pick(Kind::Recolour, 0, "The nearest colour of a palette", "snap", "nearest colour limit palette recolour"),
-            pick(Kind::Recolour, 1, "Dark to light, palette colours", "fxlayer", "gradient map by lightness recolour"),
-            node(Kind::Split, "A mask for each ink, for printing", "split inks spot riso print plates"),
         ],
     },
     Group {

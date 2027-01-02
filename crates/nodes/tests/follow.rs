@@ -303,3 +303,42 @@ fn if_gives_one_of_two_numbers() {
     let ask = |yes: bool| answer("if_number", &[("yes", json!(yes)), ("then", json!(4)), ("otherwise", json!(5))]);
     assert_eq!((ask(true), ask(false)), (json!(4.0), json!(5.0)));
 }
+
+/// What a print keeps.
+fn kept(project: &mut Project, node: Place) -> Value {
+    project.whole().node(node).unwrap().settings.get("kept").cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_node_keeps_what_a_canvas_takes_of_it() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (front, print, other, back) = (project.picture("Front"), project.node("print"), project.node("print"), project.picture("Back"));
+    project.join(front, print, "picture");
+    project.join(front, other, "picture");
+    project.join(print, back, "layer");
+    let all = [back, other];
+    settle(&mut follow, &mut project, &all);
+    settle(&mut follow, &mut project, &all);
+    assert_eq!((kept(&mut project, print), kept(&mut project, other)), (json!(["Front"]), Value::Null));
+    assert_eq!(follow.take_set(), [project.pictures], "its file has to be saved");
+    assert!(follow.take_set().is_empty());
+    project.drawn(front).draw("!");
+    settle(&mut follow, &mut project, &all);
+    assert_eq!(shown(&mut project, back), "Back+Front", "the canvas changes only when the user changes the node");
+    assert_eq!(words(&follow, other).as_deref(), Some("Front!"));
+    let shows = follow.shown(other).and_then(|shown| is::<Made>(&*shown.thing)).map(|made| made.0.clone());
+    assert_eq!(shows.as_deref(), Some("6 letters"), "what it shows is none of its dots");
+}
+
+#[test]
+fn a_node_that_gives_nothing_yet_begins_with_the_canvas() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (print, blur, back) = (project.node("print"), project.node("blur"), project.picture("Back"));
+    project.join(print, back, "layer");
+    project.join(blur, back, "layer");
+    settle(&mut follow, &mut project, &[back]);
+    let states = settle(&mut follow, &mut project, &[back]);
+    assert_eq!(kept(&mut project, print), json!(["Back"]));
+    assert_eq!((&states[&print], &states[&blur]), (&State::Ready, &State::Waits), "only one that can keep it");
+    assert_eq!(shown(&mut project, back), "Back+Back");
+}

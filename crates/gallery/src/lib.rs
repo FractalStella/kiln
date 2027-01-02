@@ -53,6 +53,8 @@ pub struct Gallery {
     pub glass: [u8; 4],
     pub tag: Option<[u8; 3]>,
     pub swatches: Vec<[u8; 3]>,
+    /// What those were before they were changed here.
+    pub began: Option<Vec<[u8; 3]>>,
     pub layers: Vec<(String, bool, bool)>,
     pub renaming: Option<usize>,
     pub list: ListMode,
@@ -118,6 +120,7 @@ impl Default for Gallery {
             paint: [214, 60, 52],
             glass: [70, 160, 180, 120],
             tag: None,
+            began: None,
             swatches: vec![[214, 60, 52], [100, 170, 90], [80, 120, 210], [240, 200, 80]],
             layers: ["Sky", "Trees", "A layer whose name is far too long for its row"].map(layer).into(),
             renaming: None,

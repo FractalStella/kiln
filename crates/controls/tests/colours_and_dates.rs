@@ -5,7 +5,7 @@ use common::{Screen, harness, press, seen, typed};
 use egui::{Color32, Key, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use kiln_controls::colour::wheel::{Layout, Shape, follow, hsv_from_rgb, rgb_from_hsv, wheel};
-use kiln_controls::colour::{self, Colour};
+use kiln_controls::colour::{self, Colour, Press, Swatches};
 use kiln_controls::date;
 use kiln_look::colours::CONTROL;
 
@@ -83,6 +83,33 @@ fn a_click_opens_the_card_and_a_click_outside_closes_it() {
     screen.settle(&mut add);
     assert!(!egui::Popup::is_any_open(&screen.ctx), "a click outside closes it");
     assert_eq!(paint, [10, 20, 30], "opening and closing it changes nothing");
+}
+
+/// What was done to swatches that can be changed, after this.
+fn done_to_swatches(modifiers: egui::Modifiers, words: Option<&str>) -> Option<Press> {
+    let list = [[200, 30, 20], [0, 0, 0]];
+    let mut harness = harness(vec2(800.0, 600.0), None, move |ui, done| {
+        let press = Swatches::new(&list, 24.0).edits(&[[200, 30, 20], [9, 9, 9]]).show(ui);
+        *done = press.or(*done);
+    });
+    harness.get_by_label("#000000").click_modifiers(modifiers);
+    harness.run_steps(6);
+    if let Some(words) = words {
+        harness.get_by_label("Hex").click();
+        harness.run_steps(3);
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        harness.run_steps(2);
+        typed(words).into_iter().chain(press(Key::Enter)).for_each(|event| harness.event(event));
+        harness.run_steps(5);
+    }
+    *harness.state()
+}
+
+#[test]
+fn a_swatch_that_can_be_changed_opens_the_picker_and_alt_picks_it() {
+    assert_eq!(done_to_swatches(egui::Modifiers::NONE, None), None, "the picker alone changes nothing");
+    assert_eq!(done_to_swatches(egui::Modifiers::NONE, Some("00ff10")), Some(Press::Change(1, [0, 255, 16])));
+    assert_eq!(done_to_swatches(egui::Modifiers::ALT, None), Some(Press::Pick([0; 3])));
 }
 
 #[test]

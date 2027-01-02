@@ -57,11 +57,18 @@ impl Gallery {
             }
         });
         colour::values(ui, &mut hsv, false).inspect(|_| self.paint = colour::wheel::rgb_from_hsv(hsv));
+        let began = self.began.get_or_insert_with(|| self.swatches.clone());
+        if let Some(colour::Press::Change(at, colour)) = colour::Swatches::new(&self.swatches, 24.0).edits(began).show(ui) {
+            self.swatches[at] = colour;
+        }
         match colour::Swatches::new(&self.swatches, 18.0).picked(Some(self.paint)).second().removable().show(ui) {
             Some(colour::Press::Pick(colour)) => self.paint = colour,
             Some(colour::Press::Second(colour)) => self.tag = Some(colour),
-            Some(colour::Press::Remove(at)) => drop(self.swatches.remove(at)),
-            None => {}
+            Some(colour::Press::Remove(at)) => {
+                self.swatches.remove(at);
+                began.remove(at);
+            }
+            Some(colour::Press::Change(..)) | None => {}
         }
         ui.horizontal(|ui| {
             chip::show(ui, "Ready", SUCCESS);

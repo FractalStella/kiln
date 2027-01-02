@@ -98,3 +98,10 @@ fn a_ramp_gives_what_mixing_gives() {
     }
     assert_eq!([ramp.at(0.0, 0.3), ramp.at(1.0, 0.3)], [[200, 40, 10, 255], [10, 10, 10, 255]], "noise leaves the ends");
 }
+
+#[test]
+fn a_smooth_step_is_slow_at_both_ends() {
+    use kiln_base::gradient::smooth;
+    assert_eq!([-1.0, 0.0, 0.5, 1.0, 3.0].map(smooth), [0.0, 0.0, 0.5, 1.0, 1.0]);
+    assert!(smooth(0.1) < 0.1 && smooth(0.9) > 0.9);
+}

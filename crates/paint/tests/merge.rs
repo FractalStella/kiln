@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{BLUE, RED, SIZE, block, entries, id, opened, paint, received, simple, stroke, text, with_text};
+use common::{BLUE, RED, SIZE, block, entries, from_palette, id, opened, paint, received, simple, stroke, text, with_text};
 use kiln_layers::few::FewColours;
 use kiln_layers::{Kind, Layers, Pixels, Place};
 use kiln_nodes::id::Id;
@@ -231,6 +231,60 @@ fn few_colours_that_only_one_has_count_as_a_whole() {
     // When only one of them did, there is nothing to ask.
     let only = merged(&off, &off, &theirs, &Answers::new());
     assert!(only.questions.is_empty() && only.drawing.canvases[&canvas] == theirs.canvases[&canvas]);
+}
+
+/// The canvas of `few` with its colours from a palette node.
+fn follows(base: &Drawing, canvas: Id) -> Drawing {
+    changed(base, canvas, |layers| {
+        let mut painting = Painting::new(layers.clone());
+        let own = layers.colours().unwrap().list().to_vec();
+        painting.wire_palette(&from_palette());
+        painting.receive_palette(Some(&own), 1);
+        *layers = painting.layers().clone();
+    })
+}
+
+#[test]
+fn the_wire_of_a_palette_comes_together_with_paint() {
+    let (base, canvas, _) = few();
+    let (mine, theirs) = (follows(&base, canvas), painted(&base, canvas, 0, RED, 70.0));
+    let both = merged(&base, &mine, &theirs, &Answers::new());
+    assert!(both.questions.is_empty(), "{:?}", both.questions);
+    let layers = &both.drawing.canvases[&canvas];
+    assert!(layers.palette == mine.canvases[&canvas].palette && layers.palette.is_some());
+    assert!(pixels(&both.drawing, canvas, 0) == pixels(&theirs, canvas, 0));
+}
+
+#[test]
+fn two_palettes_for_one_canvas_are_asked_about() {
+    let (base, canvas, _) = few();
+    let (mine, theirs) = (follows(&base, canvas), follows(&base, canvas));
+    let asked = merged(&base, &mine, &theirs, &Answers::new());
+    assert!(!asked.questions.is_empty());
+    assert!(asked.drawing.canvases[&canvas].palette == mine.canvases[&canvas].palette);
+    let picked = merged(&base, &mine, &theirs, &all(&asked, Answer::Theirs));
+    assert!(picked.drawing.canvases[&canvas].palette == theirs.canvases[&canvas].palette);
+}
+
+#[test]
+fn a_palette_that_one_cut_and_the_other_changed_goes_with_its_colours() {
+    let (base, canvas, [_, red, _]) = few();
+    let base = follows(&base, canvas);
+    let cut = changed(&base, canvas, |layers| {
+        let mut painting = Painting::new(layers.clone());
+        painting.lose_palette().unwrap();
+        *layers = painting.layers().clone();
+    });
+    let theirs = changed(&base, canvas, |layers| {
+        let colours = layers.colours().unwrap().with_colour(red, BLUE);
+        layers.set_colours(colours);
+    });
+    let asked = merged(&base, &cut, &theirs, &Answers::new());
+    assert_eq!(asked.questions.len(), 1, "{:?}", asked.questions);
+    let mine = &asked.drawing.canvases[&canvas];
+    assert!(mine.colours().is_none() && mine.palette.is_none());
+    let picked = merged(&base, &cut, &theirs, &all(&asked, Answer::Theirs));
+    assert!(picked.drawing.canvases[&canvas] == theirs.canvases[&canvas]);
 }
 
 #[test]

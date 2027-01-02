@@ -4,10 +4,14 @@ use std::sync::Arc;
 
 use kiln_base::blend::to_byte;
 use kiln_base::blur::{Edge, blur, gaussian};
+use kiln_base::colour::eye_apart;
+use kiln_base::gradient::smooth;
 use kiln_base::nearest::nearest;
 use kiln_layers::Pixels;
 use kiln_nodes::form::{Form, Thing, is};
 use rayon::prelude::*;
+
+use crate::recolour::light;
 
 /// A mask, for the wires of every module.
 pub const MASK: Form = Form { key: "mask", name: "mask", colour: 3, sets: None };
@@ -32,6 +36,11 @@ pub enum Join {
     Overlap,
 }
 
+/// 0 below `at` and 1 above it, going over within `soft`.
+fn step(v: f32, at: f32, soft: f32) -> f32 {
+    if soft <= 0.0 { f32::from(v >= at) } else { smooth((v - at) / soft + 0.5) }
+}
+
 impl Thing for Mask {
     fn is_same(&self, other: &dyn Thing) -> bool {
         is::<Mask>(other) == Some(self)
@@ -44,10 +53,39 @@ impl Mask {
         (values.len() == size[0] as usize * size[1] as usize).then(|| Mask { size, values: Arc::new(values) })
     }
 
+    /// Where a picture has colours that `cover` shows, from 0 to 1. What is clear is never in it.
+    fn of(picture: &Pixels, cover: impl Fn([u8; 3]) -> f32 + Sync) -> Mask {
+        let pixels = picture.read(picture.area());
+        let value = |[r, g, b, a]: &[u8; 4]| to_byte(cover([*r, *g, *b]) * f32::from(*a) / 255.0);
+        Mask { size: picture.size(), values: Arc::new(pixels.par_iter().with_min_len(PIECE).map(value).collect()) }
+    }
+
+    /// Where a picture has a colour: within `reach` of it, from 0 to 1, and fading over `soft` more.
+    pub fn of_colour(picture: &Pixels, colour: [u8; 3], reach: f32, soft: f32) -> Mask {
+        Mask::of(picture, |other| 1.0 - step(eye_apart(other, colour), reach + soft * 0.5, soft))
+    }
+
+    /// The dark, middle and light parts of a picture, which cover it once together. `ends` are the edges between them, and `soft`
+    /// how wide those are, all as lightness from 0 to 1.
+    pub fn of_light(picture: &Pixels, ends: [f32; 2], soft: f32) -> [Mask; 3] {
+        let [dark, bright] = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        let lit = |colour: [u8; 3], at: f32| step(light(colour), at, soft);
+        [
+            Mask::of(picture, |colour| 1.0 - lit(colour, dark)),
+            Mask::of(picture, |colour| (lit(colour, dark) - lit(colour, bright)).max(0.0)),
+            Mask::of(picture, |colour| lit(colour, bright)),
+        ]
+    }
+
+    /// One of the channels of a picture: red, green, blue or alpha.
+    pub fn of_channel(picture: &Pixels, channel: usize) -> Mask {
+        let values = picture.read(picture.area()).into_iter().map(|pixel| pixel[channel]).collect();
+        Mask { size: picture.size(), values: Arc::new(values) }
+    }
+
     /// Where there is anything of a picture, as strongly as it covers.
     pub fn of_shape(picture: &Pixels) -> Mask {
-        let values = picture.read(picture.area()).into_iter().map(|[_, _, _, a]| a).collect();
-        Mask { size: picture.size(), values: Arc::new(values) }
+        Mask::of_channel(picture, 3)
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -116,6 +154,24 @@ impl Mask {
     fn inside(&self) -> Vec<f32> {
         let (outside, inside) = rayon::join(|| self.to_shape(), || self.inverted().to_shape());
         outside.into_iter().zip(inside).map(|(out, into)| if into > 0.0 { into - 0.5 } else { 0.5 - out }).collect()
+    }
+
+    /// Full inside this one and gone outside `outer`, fading from the one edge to the other.
+    pub fn faded_to(&self, outer: &Mask, is_curved: bool) -> Mask {
+        if self.values.iter().all(|v| *v < HALF) {
+            return self.map(|_| 0);
+        }
+        let outer = outer.fitted(self.size).inverted();
+        let (to_inner, to_outside) = rayon::join(|| self.to_shape(), || outer.to_shape());
+        let value = |((v, near), far): ((&u8, &f32), &f32)| {
+            if *v >= HALF {
+                return 255;
+            }
+            // Without an edge outside, nothing fades.
+            let t = if far.is_finite() { far / (near + far).max(f32::EPSILON) } else { 1.0 };
+            to_byte(if is_curved { smooth(t) } else { t })
+        };
+        self.with(self.values.par_iter().zip(&to_inner).zip(&to_outside).map(value).collect())
     }
 
     /// Wider by so many pixels, or tighter below zero, and its edge then soft over `soft` pixels.

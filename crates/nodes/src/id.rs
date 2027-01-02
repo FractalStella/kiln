@@ -20,6 +20,12 @@ impl Id {
         getrandom::fill(&mut bytes).expect("the system gives random numbers");
         Id(u128::from_le_bytes(bytes))
     }
+
+    /// One that is the same each time, for what is made again and has to be known again. `number` has to say what it is too, or
+    /// two things could get the same one.
+    pub const fn fixed(number: u128) -> Id {
+        Id(number)
+    }
 }
 
 /// As it is in files: 32 letters and digits.

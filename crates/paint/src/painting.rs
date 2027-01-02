@@ -6,9 +6,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use kiln_brushes::stroke::works_on_paint;
 use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
+use kiln_layers::few::{FewColours, Own};
 use kiln_layers::received::{Came, Lost};
-use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed};
+use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed, Wired};
 use kiln_nodes::id::Id;
+use kiln_nodes::wires::From;
 
 /// The last number that `Painting::version` gave. One for the whole program, as a closed drawing can be opened again.
 static LAST_VERSION: AtomicU64 = AtomicU64::new(0);
@@ -28,6 +30,10 @@ pub struct Painting {
     steps: VecDeque<Step>,
     bin: Bin,
     stroke: Option<Drawn>,
+    /// The canvas before it took the colours of a palette by a wire, and after that.
+    uncoloured: Option<Uncoloured>,
+    /// What colours became since someone took it, for the colours that the user paints with.
+    recoloured: Vec<[[u8; 3]; 2]>,
     /// Paper that earlier strokes left wet, and on which layer.
     damp: (Option<On>, Damp),
     /// The paint that the last stroke left on a brush, by the id of the brush.
@@ -48,6 +54,27 @@ pub struct Held {
     layers: Layers,
     /// The layers whose wires this step itself made or took away. All other wires stay as the board has them.
     wires: BTreeSet<Id>,
+}
+
+/// See [`Painting::lose_palette`].
+#[derive(Clone)]
+struct Uncoloured {
+    before: Layers,
+    /// None while nothing came by the wire.
+    after: Option<Layers>,
+}
+
+/// What the wire of a palette brought, to put it back.
+pub struct LostPalette {
+    wired: Wired,
+    colours: Option<FewColours>,
+}
+
+impl LostPalette {
+    /// Roughly how much memory it needs.
+    pub fn bytes(&self) -> usize {
+        size_of::<LostPalette>() + self.colours.as_ref().map_or(0, |colours| size_of_val(colours.list()))
+    }
 }
 
 /// What is painted on.
@@ -81,6 +108,8 @@ impl Painting {
             steps: VecDeque::new(),
             bin: Bin::default(),
             stroke: None,
+            uncoloured: None,
+            recoloured: vec![],
             damp: (None, Damp::default()),
             carried: None,
         }
@@ -138,6 +167,13 @@ impl Painting {
     pub fn wire<T>(&mut self, change: impl Fn(&mut Layers) -> T) -> T {
         // Most often both are the same, and only one has to be worked out.
         let is_one = self.stroke.is_none() && self.layers == self.kept;
+        // What came by other wires belongs to both sides of this too.
+        if let Some(Uncoloured { before, after }) = &mut self.uncoloured {
+            change(before);
+            if let Some(after) = after {
+                change(after);
+            }
+        }
         let made = change(&mut self.layers);
         self.version = next_version();
         if is_one {
@@ -174,6 +210,101 @@ impl Painting {
     pub fn lose(&mut self, id: Id) -> Option<Lost> {
         let instead = Id::random();
         self.wire(|layers| layers.lose(id, instead))
+    }
+
+    /// Follows a palette from now on, which comes by `from`.
+    pub fn wire_palette(&mut self, from: &From) {
+        self.uncoloured = Some(Uncoloured { before: self.kept.clone(), after: None });
+        self.set_palette(Some(Wired { from: from.clone(), brought: Brought::default() }));
+    }
+
+    /// Changes only where the palette comes from.
+    pub fn set_palette(&mut self, palette: Option<Wired>) {
+        self.layers.palette.clone_from(&palette);
+        self.kept.palette = palette;
+        self.version = next_version();
+    }
+
+    /// Takes the palette from somewhere else. Its first colour takes the place of the first one of before, and so on.
+    pub fn follow_palette(&mut self, from: &From) {
+        if self.kept.palette.is_some() {
+            self.wire_palette(from);
+        }
+    }
+
+    /// Takes the colours that the wire of the palette brings now, or None when it brings nothing any more: then those that are
+    /// there stay. As with [`Painting::wire`], this is no step.
+    pub fn receive_palette(&mut self, colours: Option<&[Own]>, version: u64) {
+        let Some(colours) = colours else { return self.mark_palette(version) };
+        let is_first = self.uncoloured.as_ref().is_some_and(|uncoloured| uncoloured.after.is_none());
+        let is_untouched =
+            self.uncoloured.as_ref().is_some_and(|uncoloured| uncoloured.after.as_ref().is_none_or(|after| *after == self.kept));
+        let was = self.kept.colours().cloned();
+        self.cancel();
+        let is_one = self.layers == self.kept;
+        self.layers.take_palette(colours, is_first);
+        if is_one {
+            self.kept = self.layers.clone();
+        } else {
+            self.kept.take_palette(colours, is_first);
+        }
+        self.mark_palette(version);
+        if let (Some(was), Some(now)) = (&was, self.kept.colours()) {
+            self.recoloured.extend(was.changes(now));
+        }
+        if self.kept.colours() != was.as_ref() {
+            self.version = next_version();
+        }
+        if let Some(uncoloured) = self.uncoloured.as_mut().filter(|_| is_untouched) {
+            uncoloured.after = Some(self.kept.clone());
+        }
+    }
+
+    fn mark_palette(&mut self, version: u64) {
+        for layers in [&mut self.layers, &mut self.kept] {
+            if let Some(palette) = &mut layers.palette {
+                palette.brought = Brought(Some(version));
+            }
+        }
+    }
+
+    /// Stops following a palette. The canvas has all colours again, and when nothing was done to it since it took the palette,
+    /// it looks as it did before.
+    pub fn lose_palette(&mut self) -> Option<LostPalette> {
+        let wired = self.kept.palette.clone()?;
+        self.cancel();
+        let lost = LostPalette { wired, colours: self.kept.colours().map(|colours| colours.as_ref().clone()) };
+        match self.uncoloured.take() {
+            // One that followed another palette before this one has no look without any.
+            Some(Uncoloured { before, after }) if before.palette.is_none() && after.as_ref().is_none_or(|after| *after == self.kept) => {
+                self.kept = before;
+            }
+            _ => {
+                self.kept.palette = None;
+                self.kept.set_colours(None);
+            }
+        }
+        self.layers = self.kept.clone();
+        self.version = next_version();
+        Some(lost)
+    }
+
+    /// Follows it again.
+    pub fn give_back_palette(&mut self, lost: LostPalette) {
+        self.wire_palette(&lost.wired.from);
+        if let Some(colours) = lost.colours {
+            // By their ids, each colour that was there goes where it went before.
+            for layers in [&mut self.layers, &mut self.kept] {
+                layers.set_colours(Some(colours.clone()));
+            }
+            self.set_palette(Some(lost.wired));
+            self.uncoloured.iter_mut().for_each(|uncoloured| uncoloured.after = Some(self.kept.clone()));
+        }
+    }
+
+    /// What colours became since the last call, as a palette changed them: what each was, and is now.
+    pub fn take_recoloured(&mut self) -> Vec<[[u8; 3]; 2]> {
+        std::mem::take(&mut self.recoloured)
     }
 
     pub fn is_drawing(&self) -> bool {

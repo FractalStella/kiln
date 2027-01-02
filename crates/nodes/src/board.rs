@@ -62,9 +62,6 @@ pub struct Node {
     #[serde(skip)]
     pub takes: BTreeMap<String, Took>,
     pub text: String,
-    /// The colours it keeps.
-    #[serde(with = "crate::save::colours")]
-    pub colours: Vec<[u8; 3]>,
     pub folded: bool,
     /// The group it is in.
     pub group: Option<Id>,
@@ -183,6 +180,14 @@ pub trait Content {
     /// What a wire brings now, or None when it brings nothing any more. This is no step to undo, as undo goes by what it comes
     /// from.
     fn receive(&mut self, into: &Dot, passed: Option<&Passed>);
+    /// What a node that gives nothing yet begins with, once it is joined to this dot: see [`Setting::keeps`](crate::kind::Setting).
+    fn begins(&self, _into: &Dot) -> Option<Arc<dyn Thing>> {
+        None
+    }
+    /// Nodes that its menu adds and joins to it.
+    fn adds(&self) -> Vec<Adds> {
+        vec![]
+    }
     /// Whether all of it was read. What only says what it receives gives nothing yet, and is given nothing.
     fn is_open(&self) -> bool {
         true
@@ -194,6 +199,7 @@ pub trait Content {
 }
 
 /// What a node or a canvas gives by each of its dots, or why it cannot.
+/// A node can give one more thing after those: what it shows, where that is none of them.
 pub type Answer = Result<Vec<Option<Arc<dyn Thing>>>, String>;
 /// Works that out.
 pub type Work = Box<dyn FnOnce() -> Answer + Send>;
@@ -222,6 +228,20 @@ pub struct Free {
     pub dot: Dot,
     /// What a wire makes there, such as "New layer".
     pub name: String,
+}
+
+/// A node that the menu of a canvas adds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Adds {
+    /// The key of its kind.
+    pub kind: &'static str,
+    /// The dot of the canvas that it is joined to.
+    pub into: Dot,
+    /// What the menu says.
+    pub name: &'static str,
+    pub tip: &'static str,
+    /// Why it cannot be added now.
+    pub why_off: Option<&'static str>,
 }
 
 /// Something that was taken away and can come back. Only what took it away can read it.

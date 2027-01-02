@@ -1,7 +1,10 @@
 //! The nodes that make pictures and put them together, and the masks that they use.
 
+mod common;
+
 use std::sync::Arc;
 
+use common::{BLACK, BLUE, CLEAR, RED, WHITE, given, make};
 use kiln_layers::{Area, Pixel, Pixels};
 use kiln_nodes::board::{Node, Place};
 use kiln_nodes::form::{Thing, is};
@@ -14,28 +17,12 @@ use kiln_paint_nodes::mask::{Join, Mask};
 use serde_json::{Value, json};
 
 const SIDE: u32 = 11;
-const RED: Pixel = [255, 0, 0, 255];
-const BLUE: Pixel = [0, 0, 255, 255];
-const WHITE: Pixel = [255; 4];
-const BLACK: Pixel = [0, 0, 0, 255];
-const CLEAR: Pixel = [0; 4];
 
 /// A red square of 3 pixels in the middle of nothing.
 fn square() -> Pixels {
     let mut pixels = Pixels::new([SIDE, SIDE]);
     pixels.write(Area::new(4, 4, 3, 3), &[RED; 9]);
     pixels
-}
-
-fn given(dot: &str, pixels: Pixels) -> (Dot, Arc<dyn Thing>) {
-    (Dot::new(dot), Arc::new(Picture(pixels)))
-}
-
-fn make(kind: &str, settings: Value, inputs: Vec<(Dot, Arc<dyn Thing>)>) -> Pixels {
-    let kind = kinds().get(kind).unwrap();
-    let node = Node { kind: kind.key.into(), settings: settings.as_object().unwrap().clone(), ..Node::default() };
-    let made = (kind.run)(&Asked { kind, node, inputs }).unwrap();
-    made[0].as_deref().and_then(is::<Picture>).expect("a picture").0.clone()
 }
 
 fn of_one(kind: &str, settings: Value, pixels: Pixels) -> Pixels {

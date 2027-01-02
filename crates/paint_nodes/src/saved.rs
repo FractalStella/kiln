@@ -1,9 +1,12 @@
-//! A correction as it is in a file: its kind, and only the settings of that kind.
+//! What nodes and canvases save in the same way: a correction, which is its kind and only the settings of that kind, and the
+//! colours of a palette.
 
 use kiln_base::colour::{rgb_hex, rgba_hex};
 use kiln_base::gradient::Stop;
 use kiln_layers::correction::{Correction, Level};
+use kiln_layers::few::Own;
 use kiln_nodes::fields::{Field, Fields, Holds, Start, Wrong, exact, read_colour, read_pixel, thin};
+use kiln_nodes::id::Id;
 use serde_json::{Map, Value, json};
 
 /// The names of the channels, in the order of `Correction`.
@@ -218,4 +221,31 @@ pub fn with(kind: &str, settings: Map<String, Value>) -> Option<Correction> {
     let mut wrongs: Vec<Wrong> = vec![];
     let mut fields = Fields::new(fields_of(kind)?, item.into(), kind, &mut wrongs).ok()?;
     read(kind, &mut fields)
+}
+
+/// One of the colours of a palette, and of a canvas with few colours.
+pub const COLOUR: &[Field] = &[
+    field("id", Holds::Id, Start::Needed),
+    field("colour", Holds::Colour, Start::Needed),
+    // How it looked at first. Without it, as it looks now.
+    field("began", Holds::Colour, Start::None),
+];
+
+/// The colours of a palette, as `COLOUR` says.
+pub fn write_colour_list(list: &[Own]) -> Value {
+    let own = |Own { id, colour, began }: &Own| match began == colour {
+        true => json!({ "id": id, "colour": rgb_hex(*colour) }),
+        false => json!({ "id": id, "colour": rgb_hex(*colour), "began": rgb_hex(*began) }),
+    };
+    list.iter().map(own).collect()
+}
+
+/// Reads one of them.
+pub fn read_list_colour(mut item: Fields) -> Own {
+    let colour = item.read("colour", read_colour).unwrap_or_default();
+    let began = item.read("began", read_colour).unwrap_or(colour);
+    // It was checked: an item without an id is not in the list.
+    let own = Own { id: item.take::<Option<Id>>("id").unwrap_or_else(Id::random), colour, began };
+    item.end();
+    own
 }

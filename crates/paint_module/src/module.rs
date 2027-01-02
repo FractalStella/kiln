@@ -316,11 +316,11 @@ impl Module for Paint {
     fn height(&self, place: Place, node: &Node) -> f32 {
         self.node_height(place, node)
     }
-    fn show(&mut self, ui: &mut Ui, place: Place, _: &Node, at: Rect, kiln: &mut Requests) {
-        self.show_node(ui, place, at, kiln);
+    fn show(&mut self, ui: &mut Ui, place: Place, node: &Node, at: Rect, kiln: &mut Requests) {
+        self.show_node(ui, place, node, at, kiln);
     }
-    fn form_height(&self, _: Place, node: &Node) -> f32 {
-        self.node_form_height(node)
+    fn form_height(&self, place: Place, node: &Node) -> f32 {
+        self.node_form_height(place, node)
     }
     fn form(&mut self, ui: &mut Ui, place: Place, node: &Node, _: Rect, kiln: &mut Requests) -> Settings {
         self.node_form(ui, place, node, kiln)
@@ -333,6 +333,7 @@ impl Module for Paint {
         let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
         self.kit.settle(hear::is_held(&ctx, &ACTIONS, PICKER), now, ctx.viewport_id());
         self.remember(ui, kiln);
+        self.follow_recoloured(canvas);
         self.bars(ui, canvas, kiln);
         let free = self.docks(ui, canvas, kiln);
         // A slider is over when its button is. Another window does not know of that button.

@@ -279,3 +279,41 @@ fn a_look_reads_all_but_the_pixels() {
     assert_eq!(look(&text, Some(other)).unwrap().drawing.board.id, other);
     assert_eq!(from_entries(file, Some(other), &Saved::default()).unwrap().drawing.board.id, other);
 }
+
+/// The colours that a palette node keeps are checked like every other field.
+#[test]
+fn each_broken_colour_of_a_palette_node_is_told() {
+    let (mut drawing, _) = Drawing::new("Hero", simple());
+    let colours = json!([
+        {"id": Id::random(), "colour": "#00fa00", "began": "#c81e14"},
+        {"id": Id::random(), "colour": "#ffffff"}
+    ]);
+    let settings = json!({ "colours": colours }).as_object().unwrap().clone();
+    let node = kiln_nodes::board::Node { kind: "palette".into(), settings, ..Default::default() };
+    drawing.board.nodes.insert(Id::random(), node);
+    let file = entries(&drawing);
+    assert!(opened(&file) == drawing);
+    let whole = Value::from(text(&file));
+    let mut all = vec![];
+    places(&whole["nodes"][0]["settings"], "/nodes/0/settings", &mut all);
+    assert_eq!(all.len(), 8, "{all:?}");
+    for place in all {
+        for wrong in [json!("blue"), json!(5), Value::Null, json!([{"wrong": true}])] {
+            let mut broken = whole.clone();
+            *broken.pointer_mut(&place).unwrap() = wrong.clone();
+            let read = from_entries(with_text(&file, broken.as_object().unwrap()), None, &Saved::default()).unwrap();
+            assert!(!read.wrongs.is_empty(), "{place} as {wrong} is not told");
+            assert!(opened(&entries(&read.drawing)) == read.drawing, "{place} as {wrong}");
+        }
+    }
+}
+
+#[test]
+fn a_canvas_that_waits_for_its_palette_opens_without_a_mistake() {
+    let (mut drawing, canvas) = Drawing::new("Hero", simple());
+    let mut painting = kiln_paint::Painting::new(drawing.canvases[&canvas].clone());
+    painting.wire_palette(&common::from_palette());
+    drawing.canvases.insert(canvas, painting.layers().clone());
+    let read = opened(&entries(&drawing));
+    assert!(read == drawing && read.canvases[&canvas].palette.is_some());
+}

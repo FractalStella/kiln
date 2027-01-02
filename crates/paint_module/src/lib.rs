@@ -20,6 +20,7 @@ mod moving;
 pub mod new_canvas;
 mod node_faces;
 mod notes;
+mod palette_form;
 mod panels;
 pub mod place;
 pub mod points;

@@ -1,9 +1,10 @@
 //! One canvas in another: wires between drawings, where what comes lies, and what is kept of it.
 mod common;
 
+use common::by_name::{button, click, drag, pick_in_menu, place_of};
 use common::canvas::{LEFT, NONE};
 use common::*;
-use egui::{Event, Key, PointerButton, Pos2, Vec2, vec2};
+use egui::{Event, Key, Pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use kiln_documents::document::{self, Document};
 use kiln_layers::received::{Lies, Received};
@@ -64,43 +65,6 @@ fn came(kiln: &mut Kiln) {
     kiln.until("the picture of the hero", move |kiln| {
         looks(kiln, "card").is_some_and(|card| pixel(&card, [15, 25]) == hero[(5 * HERO[0] + 5) as usize])
     });
-}
-
-fn place_of(kiln: &Kiln, name: &str) -> Pos2 {
-    let found = kiln.harness.query_all_by_label(name).next();
-    found.unwrap_or_else(|| panic!("nothing on the screen is called {name}")).rect().center()
-}
-
-fn button(kiln: &mut Kiln, pos: Pos2, button: PointerButton, pressed: bool) {
-    kiln.harness.event(Event::PointerButton { pos, button, pressed, modifiers: NONE });
-    kiln.harness.step();
-}
-
-fn drag(kiln: &mut Kiln, from: Pos2, by: Vec2) {
-    kiln.harness.event(Event::PointerMoved(from));
-    kiln.harness.step();
-    button(kiln, from, LEFT, true);
-    for part in [0.3, 0.7, 1.0] {
-        kiln.harness.event(Event::PointerMoved(from + by * part));
-        kiln.harness.step();
-    }
-    button(kiln, from + by, LEFT, false);
-    kiln.step();
-}
-
-fn pick_in_menu(kiln: &mut Kiln, of: &str, entry: &str) {
-    let at = place_of(kiln, of);
-    kiln.harness.event(Event::PointerMoved(at));
-    kiln.harness.step();
-    button(kiln, at, PointerButton::Secondary, true);
-    button(kiln, at, PointerButton::Secondary, false);
-    kiln.step();
-    click(kiln, entry);
-}
-
-fn click(kiln: &mut Kiln, name: &str) {
-    let at = place_of(kiln, name);
-    drag(kiln, at, Vec2::ZERO);
 }
 
 /// Where a pixel of a canvas is on the screen.

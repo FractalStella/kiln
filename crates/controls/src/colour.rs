@@ -184,15 +184,21 @@ fn opener<C: Colour>(ui: &mut Ui, colour: &mut C, name: &str, shows: bool) -> Re
         ui.painter().rect_stroke(rect, SWATCH_ROUND, Stroke::new(BORDER, TEXT), StrokeKind::Inside);
     }
     states::focus_ring(ui, &resp);
-    let id = resp.id.with("colour");
+    pick(ui, colour, &mut resp);
+    resp
+}
+
+/// Opens the picker at a click on what shows `colour`. `hit` says changed when that did.
+fn pick<C: Colour>(ui: &mut Ui, colour: &mut C, hit: &mut Response) {
+    let (id, now) = (hit.id.with("colour"), colour.rgba());
     // A type that forgets the colour of what is fully see-through gives back less than was picked.
     let kept: Option<Kept> = ui.data(|d| d.get_temp(id.with("kept")));
     let shown = kept.filter(|k| now == Some(k.read)).map_or(now, |k| Some(k.picked));
-    if let Some(new) = card(ui, id, &resp, shown, C::ALPHA, C::NONE)
+    if let Some(new) = card(ui, id, hit, shown, C::ALPHA, C::NONE)
         && new != shown
     {
         colour.set(new);
-        resp.mark_changed();
+        hit.mark_changed();
         let kept = new.zip(colour.rgba()).map(|(picked, read)| Kept { picked, read });
         ui.data_mut(|d| match kept.filter(|k| k.picked != k.read) {
             Some(k) => {
@@ -201,7 +207,6 @@ fn opener<C: Colour>(ui: &mut Ui, colour: &mut C, name: &str, shows: bool) -> Re
             None => d.remove::<Kept>(id.with("kept")),
         });
     }
-    resp
 }
 
 /// The colour picked, and what the value gave back for it.

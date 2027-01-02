@@ -1,6 +1,7 @@
 //! What Paint draws on its nodes: the picture that each makes, and a form for settings that are no single number.
 use crate::correction_form::{self, Tones, tones_of};
 use crate::module::Paint;
+use crate::palette_form::has_colours;
 use crate::panels::thumbs::small;
 use egui::{Rect, TextureHandle, TextureOptions, Ui, Vec2, pos2};
 use kiln_controls::Button;
@@ -9,11 +10,12 @@ use kiln_look::colours::{BAR, CONTROL, DOCK, NO_TINT};
 use kiln_look::sizes::gap;
 use kiln_nodes::board::{Node, Place};
 use kiln_nodes::follow::Passed;
-use kiln_nodes::form::is;
+use kiln_nodes::form::{Thing, is};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::Kind;
+use kiln_nodes::kind::{Kind, Takes};
 use kiln_nodes::wires::{Dot, From, Took};
-use kiln_paint_nodes::forms::Picture;
+use kiln_paint_nodes::forms::{PICTURE, Picture};
+use kiln_paint_nodes::mask::{MASK, Mask};
 use kiln_paint_nodes::{PICTURE_DOT, correction_of, ink, kinds, saved};
 use kiln_window::Requests;
 use kiln_work::board::{Settings, WIDTH};
@@ -51,8 +53,9 @@ pub(crate) struct Faces {
     shapes: BTreeMap<Place, f32>,
     /// The tones of what came into a node, with its version.
     tones: BTreeMap<Place, (u64, Box<Tones>)>,
-    /// How high the form of each kind was the last time.
-    forms: HashMap<&'static str, f32>,
+    /// How high the form of each node was the last time, and of each kind, for a new node.
+    forms: BTreeMap<Place, f32>,
+    kinds: HashMap<&'static str, f32>,
 }
 
 impl Faces {
@@ -61,6 +64,7 @@ impl Faces {
         self.pictures.retain(|place, _| place.document != document);
         self.shapes.retain(|place, _| place.document != document);
         self.tones.retain(|place, _| place.document != document);
+        self.forms.retain(|place, _| place.document != document);
     }
 }
 
@@ -73,33 +77,56 @@ fn comes_in<'a>(node: &Node, kiln: &'a Requests) -> Option<(&'a Passed, &'a Pict
 
 /// The kind of a node, when its module draws a form for it.
 fn formed(node: &Node) -> Option<&'static Kind> {
-    kinds()
-        .get(&node.kind)
-        .filter(|kind| [OFFSET, THRESHOLD].contains(&kind.key) || kind.settings.iter().any(|setting| !setting.is_plain()))
+    kinds().get(&node.kind).filter(|kind| {
+        [OFFSET, THRESHOLD].contains(&kind.key) || has_colours(kind) || kind.settings.iter().any(|setting| !setting.is_plain())
+    })
+}
+
+/// Whether something comes out of a node that can be looked at: a picture or a mask.
+fn is_seen(node: &Node) -> bool {
+    kinds().get(&node.kind).is_some_and(|kind| {
+        let is_joined = |takes: &Takes| node.takes.contains_key(takes.key);
+        // Without a picture, at most a correction comes out of one that can take it.
+        let is_whole = kind.takes.iter().all(|takes| is_joined(takes) || !(takes.needed || takes.key == PICTURE_DOT));
+        is_whole && kind.takes.iter().any(is_joined) && kind.gives.first().is_some_and(|gives| [PICTURE, MASK].contains(&gives.form))
+    })
+}
+
+/// What a node shows, or else what it gives first, as a picture that is at most `SIDE` large, and whether that is smaller than it is.
+fn seen(thing: &dyn Thing) -> Option<([u32; 2], Vec<[u8; 4]>, bool)> {
+    if let Some(Picture(pixels)) = is::<Picture>(thing) {
+        let (size, rgba) = small(pixels, SIDE);
+        return Some((size, rgba, size != pixels.size()));
+    }
+    let mask = is::<Mask>(thing)?;
+    let long = mask.size()[0].max(mask.size()[1]).max(1);
+    let size = mask.size().map(|side| if long > SIDE { (side * SIDE / long).max(1) } else { side });
+    Some((size, mask.fitted(size).values().iter().map(|v| [*v, *v, *v, u8::MAX]).collect(), size != mask.size()))
 }
 
 impl Paint {
     pub fn node_height(&self, place: Place, node: &Node) -> f32 {
-        // Nothing comes out of one without a picture, at most a correction.
-        if !node.takes.contains_key(PICTURE_DOT) || kinds().get(&node.kind).is_none_or(|kind| kind.gives(PICTURE_DOT).is_none()) {
+        if !is_seen(node) {
             return 0.0;
         }
         let wide = WIDTH - 2.0 * gap::M;
         self.faces.shapes.get(&place).map_or(EMPTY, |shape| (wide * shape).clamp(EMPTY, wide * HIGHEST))
     }
 
-    pub fn show_node(&mut self, ui: &mut Ui, place: Place, at: Rect, kiln: &Requests) {
+    pub fn show_node(&mut self, ui: &mut Ui, place: Place, node: &Node, at: Rect, kiln: &Requests) {
         let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
         self.faces.pictures.retain(|_, shown| now - shown.last < RESTS);
-        let passed = kiln.follow.and_then(|follow| follow.passed(&From { place, dot: Dot::new(PICTURE_DOT) }));
-        let Some((passed, picture)) = passed.and_then(|passed| Some((passed, is::<Picture>(&*passed.thing)?))) else {
+        let first = kinds().get(&node.kind).and_then(|kind| kind.gives.first()).map_or(PICTURE_DOT, |gives| gives.key);
+        let all = kiln.follow.map(|follow| [follow.shown(place), follow.passed(&From { place, dot: Dot::new(first) })]);
+        let is_one = |passed: &&Passed| is::<Picture>(&*passed.thing).is_some() || is::<Mask>(&*passed.thing).is_some();
+        let Some(passed) = all.into_iter().flatten().flatten().find(is_one) else {
             self.faces.pictures.remove(&place);
             ui.painter().rect_filled(at, 0.0, BAR);
             return;
         };
         if self.faces.pictures.get(&place).is_none_or(|shown| shown.version != passed.version) {
-            let (size, rgba) = small(&picture.0, SIDE);
-            let options = if size == picture.0.size() { TextureOptions::NEAREST } else { TextureOptions::LINEAR };
+            let Some((size, rgba, is_small)) = seen(&*passed.thing) else { return };
+            let options = if is_small { TextureOptions::LINEAR } else { TextureOptions::NEAREST };
             let size = size.map(|side| side as usize);
             let picture = kiln_work::picture::upload(&ctx, "paint_node", size, rgba.as_flattened(), options);
             self.faces.shapes.insert(place, picture.aspect_ratio().recip());
@@ -115,8 +142,10 @@ impl Paint {
         ui.painter().image(shown.picture.id(), fitted, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), NO_TINT);
     }
 
-    pub fn node_form_height(&self, node: &Node) -> f32 {
-        formed(node).map_or(0.0, |kind| self.faces.forms.get(kind.key).copied().unwrap_or(FORM))
+    pub fn node_form_height(&self, place: Place, node: &Node) -> f32 {
+        let high = |kind: &Kind| self.faces.forms.get(&place).or_else(|| self.faces.kinds.get(kind.key)).copied().unwrap_or(FORM);
+        // One that has nothing in it now is still drawn, or nothing would ever come back.
+        formed(node).map_or(0.0, |kind| high(kind).max(1.0))
     }
 
     /// Draws the form of a node, and gives what the user changed.
@@ -125,7 +154,9 @@ impl Paint {
         ui.spacing_mut().item_spacing = Vec2::splat(gap::S);
         let top = ui.cursor().top();
         let came = comes_in(node, kiln);
-        let changed = if kind.key == OFFSET {
+        let changed = if has_colours(kind) {
+            self.palette_form(ui, place, kind, node, kiln)
+        } else if kind.key == OFFSET {
             let half = Button::new("Half").tip("Slide by half the picture, so its edges meet in the middle");
             let is_clicked = half.on_if(came.is_some()).why_off("Join a picture first").show(ui).clicked();
             let size = came.filter(|_| is_clicked).map(|(_, picture)| picture.0.size());
@@ -152,7 +183,8 @@ impl Paint {
             })
         };
         let high = ui.min_rect().bottom() - top;
-        if self.faces.forms.insert(kind.key, high) != Some(high) {
+        self.faces.kinds.insert(kind.key, high);
+        if self.faces.forms.insert(place, high) != Some(high) {
             ui.ctx().request_repaint();
         }
         changed

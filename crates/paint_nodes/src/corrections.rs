@@ -10,9 +10,10 @@ use kiln_nodes::form::Thing;
 use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Setting, Takes, amount, colour, setting, tick, whole};
 
 use crate::forms::{CORRECTION, Corrects, Picture};
+use crate::over::{TAKES_MASK, masked};
 use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, saved};
 
-const TAKES: &[Takes] = &[Takes { needed: false, ..TAKES_PICTURE }];
+const TAKES: &[Takes] = &[Takes { needed: false, ..TAKES_PICTURE }, TAKES_MASK];
 /// The picture comes first: that is what a wire most often starts from.
 const GIVES: &[Gives] = &[GIVES_PICTURE, Gives { key: "correction", name: "Correction", form: CORRECTION }];
 
@@ -21,7 +22,7 @@ const BOTH_WAYS: [f64; 2] = [-100.0, 100.0];
 
 const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'static str, settings: &'static [Setting]) -> Kind {
     let wants = "Wire it to a canvas, or join a picture";
-    Kind { key, name, icon, tip, wants, family: "correction", takes: TAKES, gives: GIVES, settings, run }
+    Kind { key, name, icon, tip, wants, family: "correction", takes: TAKES, gives: GIVES, gives_first: None, settings, run }
 }
 
 /// Without one it goes from black to white.
@@ -140,6 +141,7 @@ pub(crate) const OFFERS: &[Offer] = &[
     offer("hue_mix", "Change only the reds, blues, etc.", "selective colour hue correct hsl colour by hue"),
     offer("split_tone", "Tint shadows and highlights apart", "duotone grading toning"),
     offer("gradient_map", "Greys become a ramp of colours", "colour ramp gradient ramp duotone tint"),
+    crate::palettes::MATCH,
     offer("posterize", "Only a few steps, like cel shading", "toon steps bands"),
     offer("threshold", "Only pure black and white", "binary one bit black and white"),
     offer("invert", "Each colour becomes its opposite", "negative"),
@@ -155,10 +157,11 @@ fn run(asked: &Asked) -> Made {
     let correction = correction_of(asked.kind, &asked.node).ok_or("This Kiln does not know this correction")?;
     let map = correction.map();
     let corrected = picture_in(asked).map(|pixels| {
-        pixels.map(|[r, g, b, a]| {
+        let corrected = pixels.map(|[r, g, b, a]| {
             let [r, g, b] = map.at([r, g, b]);
             [r, g, b, a]
-        })
+        });
+        masked(asked, pixels, corrected)
     });
     let picture = corrected.map(|pixels| Arc::new(Picture(pixels)) as Arc<dyn Thing>);
     Ok(vec![picture, Some(Arc::new(Corrects(correction)))])

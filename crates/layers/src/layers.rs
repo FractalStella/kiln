@@ -7,9 +7,10 @@ use std::sync::Arc;
 use kiln_base::blend::{Blend, BlendSpace};
 use kiln_base::text::free_name;
 use kiln_nodes::id::Id;
+use kiln_nodes::wires::From;
 
 use crate::few::FewColours;
-use crate::layer::{Edit, Kind, Layer, Mask};
+use crate::layer::{Brought, Edit, Kind, Layer, Mask};
 use crate::pixels::Pixels;
 use crate::removed::Removed;
 
@@ -23,6 +24,16 @@ pub struct Layers {
     pub space: BlendSpace,
     /// The only colours it has, on a canvas with few colours. [`Layers::set_colours`] changes them.
     pub(crate) colours: Option<Arc<FewColours>>,
+    /// Where a wire brings these from.
+    pub palette: Option<Wired>,
+}
+
+/// A wire that brings something to the canvas itself, and not to one of its layers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wired {
+    pub from: From,
+    /// The version of what it brought.
+    pub brought: Brought,
 }
 
 /// Where a layer goes, next to another one.
@@ -60,7 +71,7 @@ impl Layers {
         let mut ids = HashSet::new();
         let is_right = !list.is_empty() && list.iter().all(|layer| fits(layer) && ids.insert(layer.id));
         is_right.then(|| {
-            let mut layers = Layers { size, list, space, colours: None };
+            let mut layers = Layers { size, list, space, colours: None, palette: None };
             layers.tidy();
             layers
         })
@@ -70,7 +81,7 @@ impl Layers {
     pub fn blank(size: [u32; 2], background: [u8; 4]) -> Layers {
         let layer = |name: &str, colour| Layer::new(name, Kind::Paint(Pixels::filled(size, colour)));
         let list = vec![layer("Background", background), layer("Layer 1", [0; 4])];
-        Layers { size, list, space: BlendSpace::default(), colours: None }
+        Layers { size, list, space: BlendSpace::default(), colours: None, palette: None }
     }
 
     pub fn size(&self) -> [u32; 2] {

@@ -8,6 +8,7 @@ use kiln_layers::machines::MACHINES;
 use kiln_layers::wiggle::Wiggle;
 use kiln_nodes::choices;
 use kiln_nodes::fields::{Choice, Field, Holds, Start};
+use kiln_paint_nodes::saved::COLOUR;
 
 /// The most pixels a canvas has across or down.
 pub const MOST_SIDE: i64 = 8192;
@@ -79,13 +80,8 @@ const SPACES: &[Choice] = &[only("linear", "Real light"), only("gamma", "Screen 
 pub const COLOURS: &[Field] = &[
     field("list", Holds::List(&Holds::Item(COLOUR)), Start::Empty),
     field("machine", Holds::Choice(choices!(MACHINES, machine => machine.key, machine.name)), Start::None),
-];
-
-const COLOUR: &[Field] = &[
-    field("id", Holds::Id, Start::Needed),
-    field("colour", Holds::Colour, Start::Needed),
-    // How it looked at first. Without it, as it looks now.
-    field("began", Holds::Colour, Start::None),
+    // Of a canvas that follows a palette. `kiln_nodes::save::read_from` reads it.
+    field("from", Holds::Other, Start::None),
 ];
 
 const GUIDES: &[Field] = &[

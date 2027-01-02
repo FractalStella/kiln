@@ -87,3 +87,19 @@ fn main_colours_skip_what_cannot_be_seen() {
     assert!(main_colours(&[], 3).is_empty());
     assert!(main_colours(&RED, 0).is_empty());
 }
+
+#[test]
+fn two_colours_that_look_alike_are_near_each_other() {
+    assert_eq!(eye_apart([9, 8, 7], [9, 8, 7]), 0.0);
+    assert!((eye_apart([0; 3], [255; 3]) - 1.0).abs() < 0.03);
+    assert!(eye_apart([100, 100, 100], [100, 120, 100]) > eye_apart([100, 100, 100], [100, 100, 120]), "the eye sees green best");
+}
+
+#[test]
+fn main_shares_say_how_much_each_colour_takes() {
+    let blue = [0, 0, 255, 255];
+    let shares = main_shares(&picture(&[(blue, 100), (RED, 290), ([250, 4, 2, 255], 10)]), 4);
+    assert_eq!(shares.len(), 2, "two reds that look the same are one: {shares:?}");
+    assert!(shares[0].0[0] > 250 && (shares[0].1 - 0.75).abs() < 0.01 && (shares[1].1 - 0.25).abs() < 0.01, "{shares:?}");
+    assert!(main_shares(&[], 4).is_empty());
+}

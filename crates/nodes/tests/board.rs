@@ -3,7 +3,7 @@
 mod common;
 
 use common::{PICTURE, Project, picture_kinds, shape_kinds};
-use kiln_nodes::board::{Comment, Group, Place, Shown};
+use kiln_nodes::board::{Comment, Group, Node, Place, Shown};
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::{Kind, Kinds, Takes, tick, whole};
 use kiln_nodes::wires::{Dot, Refused, To};
@@ -41,6 +41,7 @@ fn a_kind_that_leans_on_what_is_not_there_is_a_mistake() {
         family: "",
         takes: &[DOT, Takes { key: "one", many: false, ..DOT }],
         gives: &[],
+        gives_first: None,
         settings: &[],
         run: |_| Ok(vec![]),
     };
@@ -56,11 +57,33 @@ fn a_kind_that_leans_on_what_is_not_there_is_a_mistake() {
         settings: &[
             whole("shown", "Shown", [1, 9], 1, "").among("one"),
             whole("size", "Size", [1, 9], 1, "").off_while("shown", "It is shown"),
+            tick("own", "Own", false).in_place_of("nothing"),
         ],
         ..PLAIN
     }];
     assert_eq!(Kinds::new(&[GOOD], &[]).mistakes(), Vec::<String>::new());
-    assert_eq!(Kinds::new(&[BAD], &[]).mistakes().len(), 2);
+    assert_eq!(Kinds::new(&[BAD], &[]).mistakes().len(), 3);
+}
+
+/// How many dots a node has can depend on how it is set, but no wire loses its dot.
+#[test]
+fn a_node_has_the_dots_that_it_is_set_to() {
+    let (kinds, mut node) = (picture_kinds(), Node { kind: "print".into(), ..Node::default() });
+    let print = kinds.get("print").unwrap();
+    let dots = |node: &Node, wired: &str| print.gives_of(node, |dot| dot == wired).iter().map(|gives| gives.key).collect::<Vec<_>>();
+    assert_eq!(dots(&node, ""), ["picture"]);
+    assert_eq!(dots(&node, "second"), ["picture", "second"]);
+    node.settings.insert("twice".into(), true.into());
+    assert_eq!(dots(&node, ""), ["picture", "second"]);
+}
+
+#[test]
+fn a_setting_can_stand_in_for_what_comes_in() {
+    let (kinds, mut node) = (picture_kinds(), Node { kind: "print".into(), ..Node::default() });
+    let print = kinds.get("print").unwrap();
+    assert!(print.needs(&node, &print.takes[0]) && !print.is_on(&node, "kept"));
+    node.settings.insert("kept".into(), json!(["Hi"]));
+    assert!(!print.needs(&node, &print.takes[0]) && print.is_on(&node, "kept"));
 }
 
 #[test]

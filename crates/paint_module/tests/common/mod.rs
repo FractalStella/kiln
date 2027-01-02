@@ -1,5 +1,6 @@
 //! Kiln's window with the real Paint in it, in folders of its own, and used as a user does.
 #![allow(dead_code)] // Each file of tests uses only some of it.
+pub mod by_name;
 pub mod canvas;
 #[path = "../../../controls/tests/common/mod.rs"]
 pub mod controls;

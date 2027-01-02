@@ -292,6 +292,12 @@ impl Layers {
         for id in gone {
             self.lose(id, Id::random());
         }
+        if self.palette.is_some() || now.palette.is_some() {
+            self.palette.clone_from(&now.palette);
+            if self.colours != now.colours {
+                self.set_colours(now.colours().map(|colours| colours.as_ref().clone()));
+            }
+        }
     }
 }
 

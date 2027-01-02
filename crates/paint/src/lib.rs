@@ -17,4 +17,4 @@ mod text;
 pub mod view;
 
 pub use drawing::Drawing;
-pub use painting::{Held, On, Painting, Step};
+pub use painting::{Held, LostPalette, On, Painting, Step};

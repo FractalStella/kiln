@@ -26,7 +26,7 @@ pub use area::Area;
 pub use card::Shown;
 pub use changes::Change;
 pub use layer::{Brought, Edit, Kind, Layer, Mask, shows};
-pub use layers::{Alone, Layers, Place};
+pub use layers::{Alone, Layers, Place, Wired};
 pub use mix::{Given, Made};
 pub use pixels::{Part, Pixel, Pixels, SIDE, Square};
 pub use removed::{Bin, Removed};

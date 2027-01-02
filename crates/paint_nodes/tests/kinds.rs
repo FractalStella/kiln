@@ -7,9 +7,10 @@ use kiln_layers::correction::Correction;
 use kiln_nodes::board::Node;
 use kiln_nodes::fields::{Fields, Wrong};
 use kiln_nodes::form::{Thing, is};
-use kiln_nodes::kind::{Asked, Kind};
+use kiln_nodes::kind::{Asked, Kind, Takes};
 use kiln_nodes::wires::Dot;
-use kiln_paint_nodes::forms::{Corrects, Picture};
+use kiln_paint_nodes::forms::{Corrects, PICTURE, Picture};
+use kiln_paint_nodes::mask::Mask;
 use kiln_paint_nodes::{PICTURE_DOT, correction_of, kinds, saved};
 use serde_json::{Value, json};
 
@@ -46,16 +47,22 @@ fn the_kinds_are_described_without_mistakes() {
     }
 }
 
-/// Blank pictures for all that a node needs, and it makes one as large. Resize makes another size, and Switch makes nothing.
+/// Blank pictures for all that a node needs, and it makes one as large. Resize makes another size, and Switch and Join channels, which
+/// need nothing, make nothing.
 #[test]
 fn every_kind_makes_a_picture_as_large_as_the_one_it_gets() {
-    let makes = |kind: &&'static Kind| kind.gives(PICTURE_DOT).is_some() && !["resize", "switch"].contains(&kind.key);
+    let makes = |kind: &&'static Kind| kind.gives(PICTURE_DOT).is_some() && !["resize", "switch", "channels_join"].contains(&kind.key);
     for kind in kinds().all().filter(makes) {
         for size in [SIZE, [1, 1]] {
             let needed = kind.takes.iter().filter(|takes| takes.needed || takes.key == PICTURE_DOT);
-            let inputs = needed.map(|takes| (Dot::new(takes.key), Arc::new(Picture(Pixels::new(size))) as Arc<dyn Thing>)).collect();
+            let blank = |takes: &Takes| -> Arc<dyn Thing> {
+                let is_mask = !takes.forms.contains(&PICTURE);
+                let mask = || Mask::new(size, vec![0; (size[0] * size[1]) as usize]).unwrap();
+                if is_mask { Arc::new(mask()) } else { Arc::new(Picture(Pixels::new(size))) }
+            };
+            let inputs = needed.map(|takes| (Dot::new(takes.key), blank(takes))).collect();
             let made = (kind.run)(&Asked { kind, node: node(kind, json!({})), inputs }).unwrap_or_else(|why| panic!("{}: {why}", kind.key));
-            assert_eq!(made.len(), kind.gives.len(), "{}", kind.key);
+            assert!([0, 1].contains(&(made.len() - kind.gives.len())), "{}", kind.key);
             assert_eq!(pixels(&made[0]).size(), if kind.key == "trim" { [1, 1] } else { size }, "{}", kind.key);
         }
         let _ = run(kind, json!({}), Some(picture()));

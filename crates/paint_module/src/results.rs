@@ -77,6 +77,8 @@ fn take_in(loaded: &mut Loaded, board: &Board) -> usize {
     let Some(Work { drawing, .. }) = loaded.downcast_mut() else { return 0 };
     let mut missing = 0;
     for layers in drawing.canvases.values_mut() {
+        // The colours that a palette brought stay as its own.
+        layers.palette.take_if(|palette| needs_others(board, &palette.from, &mut BTreeSet::new()));
         // Where no picture came yet the layer stays as it is, and says that its source is missing: not an empty one of its own.
         // The settings of a correction are in the file.
         let is_there = |layer: &Layer| match &layer.kind {

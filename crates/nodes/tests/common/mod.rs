@@ -6,14 +6,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Lost, New, Node, Place, Whole, Work};
-use kiln_nodes::fields::Choice;
+use kiln_nodes::fields::{Choice, Field, Holds, Start};
 use kiln_nodes::follow::Passed;
 use kiln_nodes::form::{Form, Plain, Sets, Thing, is};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, tick, words};
+use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, setting, tick, words};
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::Step;
+use serde_json::json;
 
 pub const PICTURE: Form = Form { key: "picture", name: "picture", colour: 7, sets: None };
 pub const SHAPE: Form = Form { key: "shape", name: "shape", colour: 5, sets: None };
@@ -61,6 +62,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "filter",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[
             amount("size", "Size", [0.0, 100.0], 10.0, "px"),
             choice("edge", "Edge", EDGES, "soft"),
@@ -88,6 +90,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "filter",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[
             amount("size", "Size", [0.0, 20.0], 10.0, "px"),
             choice("way", "Kind", WAYS, "even"),
@@ -105,6 +108,7 @@ const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[],
         run: |asked| {
             let all = asked.inputs("pictures").filter_map(is::<Made>).map(|made| made.0.as_str());
@@ -120,8 +124,36 @@ const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: &[Gives { key: "colours", name: "Colours", form: PALETTE }],
+        gives_first: None,
         settings: &[],
         run: |_| Ok(vec![Some(Arc::new(Palette(vec![[1, 2, 3], [4, 5, 6]])))]),
+    },
+    Kind {
+        key: "print",
+        name: "Print",
+        icon: "Layers",
+        tip: "Keeps the picture that a canvas takes of it, and can give it twice",
+        wants: "Join a picture",
+        family: "",
+        takes: ONE_PICTURE,
+        gives: &[GIVES_PICTURE[0], Gives { key: "second", name: "Second", form: PICTURE }],
+        gives_first: Some(|node| if node.settings.get("twice").is_some_and(|twice| twice == true) { 2 } else { 1 }),
+        settings: &[
+            tick("twice", "Twice", false),
+            amount("size", "Size", [0.0, 100.0], 10.0, "px").off_while("kept", "It keeps its picture"),
+            setting(Field { key: "kept", holds: Holds::List(&Holds::Words), start: Start::Empty }, "Kept")
+                .in_place_of("picture")
+                .keeps(|thing| is::<Made>(thing).map(|made| json!([made.0]))),
+        ],
+        // After its two dots comes what it shows.
+        run: |asked| {
+            let kept = asked.kind.value(&asked.node, "kept")[0].as_str().map(String::from);
+            let came = || asked.input("picture").and_then(is::<Made>).map_or(String::new(), |made| made.0.clone());
+            let words = kept.unwrap_or_else(came);
+            let shows = Made(format!("{} letters", words.len()));
+            let made: Arc<dyn Thing> = Arc::new(Made(words));
+            Ok(vec![Some(made.clone()), Some(made), Some(Arc::new(shows))])
+        },
     },
 ];
 
@@ -134,6 +166,7 @@ const OF_SHAPES: &[Kind] = &[Kind {
     family: "",
     takes: &[Takes { key: "shape", name: "Shape", forms: &[SHAPE], many: false, needed: true }],
     gives: &[Gives { key: "shape", name: "Shape", form: SHAPE }],
+    gives_first: None,
     settings: &[],
     run: |asked| Ok(vec![asked.inputs.first().map(|(_, thing)| thing.clone())]),
 }];
@@ -243,6 +276,9 @@ impl Content for Drawn {
         let words = passed.and_then(|passed| is::<Made>(&*passed.thing)).map(|made| made.0.clone());
         self.got.insert(into.of.unwrap(), (passed.map_or(0, |passed| passed.version), words));
         self.version += 1;
+    }
+    fn begins(&self, _: &Dot) -> Option<Arc<dyn Thing>> {
+        Some(Arc::new(Made(self.drawn.clone())))
     }
     fn is_open(&self) -> bool {
         !self.is_closed

@@ -1,7 +1,7 @@
 //! Colours to look at and to click: one swatch, or rows of them.
 use super::opaque;
 use crate::by_hand;
-use egui::{Color32, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
+use egui::{Color32, Painter, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, vec2};
 use kiln_base::colour::rgb_hex;
 use kiln_look::colours::*;
 use kiln_look::sizes::{BORDER, SELECTED_EDGE as EDGE, gap};
@@ -63,6 +63,9 @@ pub(super) fn swatch_button(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, pic
     resp
 }
 
+/// How much of a swatch the corner takes that shows how the colour began.
+const WAS: f32 = 0.45;
+
 /// What was done to one of `Swatches`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Press {
@@ -72,6 +75,8 @@ pub enum Press {
     Second([u8; 3]),
     /// Shift and a click.
     Remove(usize),
+    /// Another colour for the one at this place, from its picker.
+    Change(usize, [u8; 3]),
 }
 
 /// Rows of swatches, as many in a row as fit.
@@ -82,13 +87,16 @@ pub struct Swatches<'a> {
     picked: Option<[u8; 3]>,
     second: bool,
     removable: bool,
+    edits: bool,
+    began: &'a [[u8; 3]],
+    notes: &'a [String],
     tip: &'a str,
 }
 
 impl<'a> Swatches<'a> {
     /// `side` is how large each is.
     pub fn new(list: &'a [[u8; 3]], side: f32) -> Self {
-        Self { list, side, picked: None, second: false, removable: false, tip: "" }
+        Self { list, side, picked: None, second: false, removable: false, edits: false, began: &[], notes: &[], tip: "" }
     }
     /// Marks the current colour.
     pub fn picked(mut self, colour: Option<[u8; 3]>) -> Self {
@@ -103,6 +111,17 @@ impl<'a> Swatches<'a> {
     /// Shift and a click take one out.
     pub fn removable(mut self) -> Self {
         self.removable = true;
+        self
+    }
+    /// A click opens the picker to change the colour, and Alt and a click pick it. One that is not as it began, by its place in
+    /// `began`, shows that in a corner.
+    pub fn edits(mut self, began: &'a [[u8; 3]]) -> Self {
+        (self.edits, self.began) = (true, began);
+        self
+    }
+    /// What the tip says of each, after the colour.
+    pub fn notes(mut self, notes: &'a [String]) -> Self {
+        self.notes = notes;
         self
     }
     /// What a click does, when it does not pick the colour.
@@ -122,8 +141,20 @@ impl<'a> Swatches<'a> {
     pub(super) fn each(&self, ui: &mut Ui) -> Option<Press> {
         let mut press = None;
         for (i, c) in self.list.iter().enumerate() {
-            let resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c));
+            let mut resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c));
+            if let Some(was) = self.began.get(i).filter(|was| *was != c) {
+                let (at, side) = (resp.rect.left_top(), self.side * WAS);
+                let corner = vec![at, at + vec2(side, 0.0), at + vec2(0.0, side)];
+                ui.painter().add(Shape::convex_polygon(corner, Color32::from_rgb(was[0], was[1], was[2]), Stroke::NONE));
+            }
             let mut tip = rgb_hex(*c);
+            if let Some(note) = self.notes.get(i).filter(|note| !note.is_empty()) {
+                tip += ", ";
+                tip += note;
+            }
+            if self.edits {
+                tip += ". Click: change it. Alt+click: paint with it";
+            }
             if !self.tip.is_empty() {
                 tip += ": ";
                 tip += self.tip;
@@ -134,8 +165,15 @@ impl<'a> Swatches<'a> {
             if self.removable {
                 tip += ". Shift+click: take it out";
             }
-            let resp = resp.on_hover_text(tip);
-            if resp.clicked() {
+            resp = resp.on_hover_text(tip);
+            let is_picked = resp.clicked() && ui.input(|i| i.modifiers.alt);
+            if self.edits && !is_picked {
+                let mut colour = *c;
+                super::pick(ui, &mut colour, &mut resp);
+                if resp.changed() {
+                    press = Some(Press::Change(i, colour));
+                }
+            } else if resp.clicked() {
                 let remove = self.removable && ui.input(|i| i.modifiers.shift);
                 press = Some(if remove { Press::Remove(i) } else { Press::Pick(*c) });
             }

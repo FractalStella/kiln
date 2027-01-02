@@ -1,17 +1,14 @@
 //! Nodes that draw along the edge of the shape in a picture: an outline, a shadow, a lit side.
 
-use std::sync::Arc;
-
 use kiln_base::blend::to_byte;
 use kiln_layers::effects::{Effects, Shadow};
 use kiln_layers::{Pixel, Pixels};
 use kiln_nodes::fields::Choice;
 use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Setting, Takes, amount, choice, colour, tick, whole};
 
-use crate::forms::Picture;
 use crate::mask::{Join, Mask};
 use crate::over::{Over, part};
-use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in};
+use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, picture_made};
 
 const TAKES: &[Takes] = &[TAKES_PICTURE];
 const GIVES: &[Gives] = &[GIVES_PICTURE];
@@ -23,7 +20,19 @@ const HARD: u8 = 192;
 pub(crate) const OUTLINE: &str = "outline";
 
 const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'static str, settings: &'static [Setting]) -> Kind {
-    Kind { key, name, icon, tip, wants: "Join a picture with clear parts", family: "", takes: TAKES, gives: GIVES, settings, run }
+    Kind {
+        key,
+        name,
+        icon,
+        tip,
+        wants: "Join a picture with clear parts",
+        family: "",
+        takes: TAKES,
+        gives: GIVES,
+        gives_first: None,
+        settings,
+        run,
+    }
 }
 
 pub(crate) const KINDS: &[Kind] = &[
@@ -88,7 +97,7 @@ fn run(asked: &Asked) -> Made {
         "shadow" => shadow(asked, pixels)?,
         _ => rim_light(asked, pixels),
     };
-    Ok(vec![Some(Arc::new(Picture(made)))])
+    picture_made(made)
 }
 
 /// Lays the picture over what was drawn for it, row by row.

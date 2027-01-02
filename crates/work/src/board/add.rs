@@ -25,6 +25,9 @@ use std::sync::Arc;
 /// The size of a new empty group on screen.
 const GROUP: [f32; 2] = [320.0, 220.0];
 
+/// How much smaller or larger than usual a new node can be.
+const SCALES: std::ops::Range<f32> = 0.05..100.0;
+
 /// How wide the menu is.
 const MENU: f32 = 240.0;
 
@@ -218,7 +221,7 @@ impl BoardView {
         match desk.boards.get(&place.document).and_then(|board| board.nodes.get(&place.item.id())) {
             Some(node) if node.kind != REROUTE => scale_of(node),
             Some(_) => 1.0 / frame.view.zoom,
-            None => desk.face.size(place).x * 0.5 / WIDTH,
+            None => scale_beside(desk, place),
         }
     }
 
@@ -226,7 +229,7 @@ impl BoardView {
     fn add(&mut self, ui: &Ui, desk: &mut Desk, frame: &Frame, goes: &Goes, adding: &Adding, row: &Row) {
         let document = if matches!(row, Row::Comment | Row::Group | Row::Offer(_)) { goes.rest } else { goes.nodes.unwrap_or(goes.rest) };
         let group = frame.laid.group_at(adding.screen, |group| group.document == document && !group.is_closed).map(|group| group.id);
-        let scale = self.scale_for(desk, frame, adding.end.as_ref()).clamp(0.05, 100.0);
+        let scale = self.scale_for(desk, frame, adding.end.as_ref()).clamp(SCALES.start, SCALES.end);
         let on_left = matches!(adding.end, Some(End::In(_)));
         // The title is where the wire was let go.
         let corner = match &adding.end {
@@ -250,11 +253,7 @@ impl BoardView {
                 self.start_typing(Typed::Group(document, id), "Group".into());
             }
             Row::Kind(_, _, kind, offer) => {
-                let mut node = Node { kind: kind.key.into(), at: whole_place(corner), group, ..Node::default() };
-                if kind.key != REROUTE {
-                    let width = (WIDTH * scale).round() as u32;
-                    node.width = (width != WIDTH as u32).then_some(width.max(1));
-                }
+                let mut node = new_node(kind, whole_place(corner), group, scale);
                 if let Some([key, choice]) = offer.set {
                     node.settings.insert(key.into(), choice.into());
                 }
@@ -292,6 +291,17 @@ impl BoardView {
         }
         ui.ctx().request_repaint();
     }
+}
+
+/// How much larger than usual a node is that goes beside a canvas.
+pub(super) fn scale_beside(desk: &Desk, canvas: Place) -> f32 {
+    (desk.face.size(canvas).x * 0.5 / WIDTH).clamp(SCALES.start, SCALES.end)
+}
+
+pub(super) fn new_node(kind: &'static Kind, at: [i32; 2], group: Option<Id>, scale: f32) -> Node {
+    let width = (WIDTH * scale).round() as u32;
+    let width = (kind.key != REROUTE && width != WIDTH as u32).then_some(width.max(1));
+    Node { kind: kind.key.into(), at, width, group, ..Node::default() }
 }
 
 /// What a row is called: the choice that it starts with, or its kind.

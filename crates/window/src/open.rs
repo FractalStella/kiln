@@ -625,6 +625,9 @@ impl OpenProject {
             }
             Err(why) => self.modules.last_breaks(words_of(why)),
         }
+        for document in self.follow.take_set() {
+            self.changed(Mark::Board(document));
+        }
         soon.extend(of_still.into_iter().filter(|(own, sources)| self.is_behind(*own, sources)).map(|(own, _)| own));
         soon.into_iter().for_each(|id| self.open_soon(id, ctx));
         let OpenProject { previews, documents, boards, project, .. } = self;

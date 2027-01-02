@@ -179,7 +179,7 @@ fn press(kit: &mut Kit, pressed: Option<Press>) {
     match pressed {
         Some(Press::Pick(colour)) => kit.colours[0] = Some(colour),
         Some(Press::Second(colour)) => kit.colours[1] = Some(colour),
-        Some(Press::Remove(_)) | None => {}
+        Some(Press::Remove(_) | Press::Change(..)) | None => {}
     }
 }
 

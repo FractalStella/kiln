@@ -1,6 +1,7 @@
 //! Laying one thing over a picture: what Blend, the effects round a shape and the fills have in common.
 
 use kiln_base::blend::{Blend, BlendSpace, mix};
+use kiln_base::gradient;
 use kiln_layers::{Pixel, Pixels};
 use kiln_nodes::choices;
 use kiln_nodes::fields::Choice;
@@ -14,7 +15,7 @@ const MODES: &[Choice] = choices!(Blend::ALL, row => row.1, row.2);
 pub(crate) const MODE: Setting = choice("mode", "Blend mode", MODES, "normal");
 pub(crate) const STRENGTH: Setting = amount("strength", "Opacity", [0.0, 100.0], 100.0, "%");
 
-const MASK_DOT: &str = "mask";
+pub(crate) const MASK_DOT: &str = "mask";
 pub(crate) const TAKES_MASK: Takes = Takes { key: MASK_DOT, name: "Mask", forms: &[MASK], many: false, needed: false };
 
 /// How something is laid over a picture.
@@ -32,7 +33,7 @@ impl Over {
 
     /// As a node with `MODE`, `STRENGTH` and `TAKES_MASK` is set, for a picture of this size.
     pub fn of(asked: &Asked, size: [u32; 2]) -> Over {
-        let mask = asked.input(MASK_DOT).and_then(kiln_nodes::form::is::<Mask>).map(|mask| mask.fitted(size));
+        let mask = mask_in(asked, MASK_DOT).map(|mask| mask.fitted(size));
         let mode = Blend::from_key(&asked.choice(MODE.field.key)).unwrap_or(Blend::Normal);
         Over { mode, strength: part(asked, STRENGTH.field.key), mask }
     }
@@ -54,6 +55,29 @@ impl Over {
         out.tidy(under.area());
         out
     }
+}
+
+/// The mask that came in by a dot.
+pub(crate) fn mask_in<'a>(asked: &'a Asked, dot: &str) -> Option<&'a Mask> {
+    asked.input(dot).and_then(kiln_nodes::form::is::<Mask>)
+}
+
+/// What a node changed in its picture, only where its mask shows it. All of it without a mask.
+pub(crate) fn masked(asked: &Asked, before: &Pixels, mut after: Pixels) -> Pixels {
+    let Some(mask) = mask_in(asked, MASK_DOT).filter(|_| before.size() == after.size()) else { return after };
+    let mask = mask.fitted(before.size());
+    after.change(before.area(), |part, square| {
+        for ([x, y], row) in part.rows() {
+            for (pixel, x) in square[row].iter_mut().zip(x..) {
+                let shown = mask.at([x, y]);
+                if shown < u8::MAX {
+                    *pixel = gradient::mix(before.get([x, y]), *pixel, f32::from(shown) / 255.0, 0.0);
+                }
+            }
+        }
+    });
+    after.tidy(before.area());
+    after
 }
 
 /// A setting in percent, as a part of the whole.

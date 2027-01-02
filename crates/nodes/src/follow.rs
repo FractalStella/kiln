@@ -2,6 +2,7 @@
 //! beside the window. What was there stays until the new result is ready, and a result that is the same as before stops there.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::board::{Answer, Item, Node, Place, Whole, Work};
 use crate::form::Thing;
+use crate::id::Id;
 use crate::kind::{Asked, Kind};
 use crate::wires::{Dot, From, Wire};
 
@@ -38,6 +40,8 @@ pub enum State {
 #[derive(Default)]
 pub struct Follow {
     known: BTreeMap<Place, Known>,
+    /// See [`Follow::take_set`].
+    set: Vec<Id>,
     /// What is being worked out. One at a time, so that the rest of the computer stays free.
     running: Option<Running>,
     job: Option<Job<Answer>>,
@@ -60,6 +64,8 @@ struct Known {
     asked: BTreeSet<Dot>,
     /// By the dot it goes out of.
     gives: BTreeMap<Dot, Passed>,
+    /// What it shows, where that is nothing that it gives.
+    shows: Option<Passed>,
     failed: Option<String>,
 }
 
@@ -79,7 +85,6 @@ struct Settings {
     kind: String,
     settings: Map<String, Value>,
     text: String,
-    colours: Vec<[u8; 3]>,
 }
 
 struct Running {
@@ -112,6 +117,11 @@ impl Follow {
         self.known.get(&from.place)?.gives.get(&from.dot)
     }
 
+    /// What a node shows that it gives by none of its dots, such as how much of a picture each colour takes.
+    pub fn shown(&self, node: Place) -> Option<&Passed> {
+        self.known.get(&node)?.shows.as_ref()
+    }
+
     /// Works out what `wanted` needs, and only that: what is on the screen, or what an export asks for. Gives the state of
     /// each thing that was looked at. `wake` is called when something is done, to draw the window again.
     pub fn refresh(&mut self, whole: &mut Whole, wanted: &[Place], wake: impl FnMut() + Send + 'static) -> BTreeMap<Place, State> {
@@ -141,6 +151,12 @@ impl Follow {
             self.bring(whole, *place, &guides, &round);
         }
         round.states
+    }
+
+    /// The documents with nodes that were set since the last call, as a canvas takes what they give. It was no step of the user's, so
+    /// whoever saves them has to be told.
+    pub fn take_set(&mut self) -> Vec<Id> {
+        mem::take(&mut self.set)
     }
 
     /// Lets go of what is no longer on any board.
@@ -192,7 +208,7 @@ impl Follow {
     }
 
     /// Gives a canvas what its wires bring, where that is something else than it has.
-    fn bring(&self, whole: &mut Whole, place: Place, wires: &[Wire], round: &Round) {
+    fn bring(&mut self, whole: &mut Whole, place: Place, wires: &[Wire], round: &Round) {
         let Some(content) = whole.contents.get(place).filter(|content| content.is_open()) else { return };
         let new: Vec<_> = wires
             .iter()
@@ -208,8 +224,26 @@ impl Follow {
         if new.is_empty() {
             return;
         }
+        let keep = new.iter().filter_map(|(dot, passed)| {
+            let wire = wires.iter().find(|wire| wire.to.dot == **dot && !wire.is_guide)?;
+            let waits = round.states.get(&wire.from.place) == Some(&State::Waits);
+            let thing = passed.map(|passed| passed.thing.clone()).or_else(|| content.begins(dot).filter(|_| waits))?;
+            keeps(whole, wire.from.place, &*thing)
+        });
+        let keep: Vec<_> = keep.collect();
         if let Some(content) = whole.contents.get_mut(place) {
             new.into_iter().for_each(|(dot, passed)| content.receive(dot, passed));
+        }
+        self.set(whole, keep);
+    }
+
+    /// Sets the nodes that a canvas takes something from, so that they keep it.
+    fn set(&mut self, whole: &mut Whole, all: Vec<(Place, &'static str, Value)>) {
+        for (place, key, value) in all {
+            // A later step of undo turns the whole node, and it then keeps what it gives again.
+            if whole.set(place, key, value).is_ok_and(|change| !change.is_empty()) {
+                self.set.push(place.document);
+            }
         }
     }
 
@@ -263,18 +297,13 @@ impl Follow {
             return State::Failed("This Kiln does not know this kind of node".into());
         };
         let inputs = self.inputs(wires);
-        if kind.takes.iter().any(|takes| takes.needed && !inputs.iter().any(|(dot, _)| dot.key == takes.key)) {
+        if kind.takes.iter().any(|takes| kind.needs(node, takes) && !inputs.iter().any(|(dot, _)| dot.key == takes.key)) {
             // What it gave came from a wire that is cut.
             self.known.remove(&place);
             return State::Waits;
         }
         let question = Question {
-            node: Some(Settings {
-                kind: node.kind.clone(),
-                settings: node.settings.clone(),
-                text: node.text.clone(),
-                colours: node.colours.clone(),
-            }),
+            node: Some(Settings { kind: node.kind.clone(), settings: node.settings.clone(), text: node.text.clone() }),
             version: 0,
             inputs: inputs.iter().map(|(dot, passed)| (dot.clone(), passed.version)).collect(),
         };
@@ -294,25 +323,37 @@ impl Follow {
         let Some(answer) = background::take(&mut self.job) else { return };
         let Some(Running { place, dots, question }) = self.running.take() else { return };
         self.had_turn.insert(place);
-        let (things, failed) = match answer.unwrap_or_else(|| Err("Kiln made a mistake while working this out".into())) {
+        let (mut things, failed) = match answer.unwrap_or_else(|| Err("Kiln made a mistake while working this out".into())) {
             Ok(things) => (things, None),
             Err(why) => (vec![], Some(why)),
         };
+        let shows = if things.len() > dots.len() { things.pop().flatten() } else { None };
         let asked = dots.iter().cloned().collect();
         let gives = dots.into_iter().zip(things).filter_map(|(dot, thing)| Some((dot, thing?)));
-        self.keep(place, question, asked, gives.collect(), failed);
+        self.keep(place, question, asked, gives.collect(), shows, failed);
     }
 
     /// Remembers what something gives. What is the same as before keeps its version, so nothing after it changes.
-    fn keep(&mut self, place: Place, question: Question, asked: BTreeSet<Dot>, things: Vec<(Dot, Arc<dyn Thing>)>, failed: Option<String>) {
-        let mut had = self.known.remove(&place).map(|known| known.gives).unwrap_or_default();
+    fn keep(
+        &mut self,
+        place: Place,
+        question: Question,
+        asked: BTreeSet<Dot>,
+        things: Vec<(Dot, Arc<dyn Thing>)>,
+        shows: Option<Arc<dyn Thing>>,
+        failed: Option<String>,
+    ) {
+        let (mut had, had_shown) = self.known.remove(&place).map(|known| (known.gives, known.shows)).unwrap_or_default();
+        let passed = |thing: Arc<dyn Thing>, had: Option<Passed>| {
+            let same = had.filter(|had| Arc::ptr_eq(&had.thing, &thing) || thing.is_same(&*had.thing));
+            same.unwrap_or_else(|| Passed { version: LAST_VERSION.fetch_add(1, Ordering::Relaxed) + 1, thing })
+        };
         let mut gives = BTreeMap::new();
         for (dot, thing) in things {
-            let same = had.remove(&dot).filter(|had| Arc::ptr_eq(&had.thing, &thing) || thing.is_same(&*had.thing));
-            let passed = same.unwrap_or_else(|| Passed { version: LAST_VERSION.fetch_add(1, Ordering::Relaxed) + 1, thing });
+            let passed = passed(thing, had.remove(&dot));
             gives.insert(dot, passed);
         }
-        self.known.insert(place, Known { question, asked, gives, failed });
+        self.known.insert(place, Known { question, asked, gives, shows: shows.map(|thing| passed(thing, had_shown)), failed });
     }
 }
 
@@ -338,6 +379,15 @@ impl Whole<'_> {
         }
         needed
     }
+}
+
+/// What a node is set to, so that it keeps what a canvas takes from it. None when it keeps something already, or never does.
+fn keeps(whole: &Whole, place: Place, thing: &dyn Thing) -> Option<(Place, &'static str, Value)> {
+    let node = whole.node(place)?;
+    let kind = whole.boards[&place.document].kinds.get(&node.kind)?;
+    let (setting, keeps) = kind.settings.iter().find_map(|setting| Some((setting, setting.keeps?)))?;
+    let key = setting.field.key;
+    (!kind.is_on(node, key)).then(|| keeps(thing)).flatten().map(|value| (place, key, value))
 }
 
 /// Puts together what a node is asked, with the settings that wires set.

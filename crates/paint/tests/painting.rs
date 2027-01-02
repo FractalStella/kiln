@@ -2,9 +2,10 @@
 
 mod common;
 
-use common::{BLUE, RED, SIZE, block, received, simple, stroke};
+use common::{BLUE, RED, SIZE, block, from_palette, received, simple, stroke};
 use egui::Context;
 use kiln_brushes::{Group, Pen, Setup, packs};
+use kiln_layers::few::{FewColours, Own};
 use kiln_layers::{Area, Kind, Layer, Layers, Made, Mask, Pixels, Place};
 use kiln_nodes::id::Id;
 use kiln_paint::view::View;
@@ -290,4 +291,83 @@ fn a_picture_that_comes_during_a_stroke_stays_when_the_stroke_is_taken_back() {
     assert!(painting.is_drawing());
     painting.cancel();
     assert!(source(&painting, hero) == Some(&block(BLUE, [5, 5])));
+}
+
+/// White and red, all that `simple` has, and the red one in this colour instead.
+fn palette(red: [u8; 3]) -> Vec<Own> {
+    static LIST: std::sync::LazyLock<Vec<Own>> =
+        std::sync::LazyLock::new(|| FewColours::new(&[[255; 3], RED], None).unwrap().list().to_vec());
+    vec![LIST[0], Own { colour: red, ..LIST[1] }]
+}
+
+/// The pixel in the red block.
+fn in_block(painting: &Painting) -> [u8; 4] {
+    painting.layers().list()[1].pixels().unwrap().get([15, 15])
+}
+
+/// A canvas that follows a palette, which was made blue since.
+fn following() -> Painting {
+    let mut painting = Painting::new(simple());
+    painting.wire_palette(&from_palette());
+    painting.receive_palette(Some(&palette(RED)), 1);
+    assert_eq!(in_block(&painting), [200, 30, 20, 255]);
+    assert!(painting.take_recoloured().is_empty());
+    painting.receive_palette(Some(&palette(BLUE)), 2);
+    painting
+}
+
+#[test]
+fn a_canvas_follows_its_palette_without_a_step() {
+    let mut painting = following();
+    assert_eq!(in_block(&painting), [20, 60, 210, 255]);
+    assert_eq!(painting.layers().palette.as_ref().and_then(|palette| palette.brought.0), Some(2));
+    assert_eq!(painting.take_recoloured(), [[RED, BLUE]]);
+    assert!(painting.take_recoloured().is_empty());
+    assert!(painting.take_step().is_none(), "the step is the one of the node");
+    painting.receive_palette(None, 3);
+    assert_eq!(in_block(&painting), [20, 60, 210, 255], "what is there stays when nothing comes any more");
+}
+
+#[test]
+fn a_canvas_that_loses_its_palette_is_as_before_when_nobody_touched_it() {
+    let mut painting = following();
+    let with = painting.layers().clone();
+    let lost = painting.lose_palette().unwrap();
+    assert!(*painting.layers() == simple_like(&with));
+    painting.give_back_palette(lost);
+    assert!(*painting.layers() == with);
+    assert!(painting.lose_palette().is_some() && painting.lose_palette().is_none());
+}
+
+/// `simple` with the ids of these layers.
+fn simple_like(with: &Layers) -> Layers {
+    let mut list = simple().list().to_vec();
+    list.iter_mut().zip(with.list()).for_each(|(layer, other)| layer.id = other.id);
+    Layers::new(SIZE, with.space, list).unwrap()
+}
+
+#[test]
+fn what_was_painted_since_stays_when_the_palette_goes() {
+    let mut painting = following();
+    let top = on(&painting, 1);
+    stroke(&mut painting, top, BLUE, 60.0).unwrap();
+    let pixels = painting.layers().list()[1].pixels().unwrap().clone();
+    painting.lose_palette().unwrap();
+    assert!(painting.layers().palette.is_none() && painting.layers().colours().is_none());
+    assert_eq!(painting.layers().list()[1].pixels(), Some(&pixels));
+}
+
+/// The steps of undo from before the palette have to fit a canvas that follows one.
+#[test]
+fn undo_goes_through_a_change_of_the_palette() {
+    let mut painting = Painting::new(simple());
+    let top = on(&painting, 1);
+    painting.change(true, |layers| layers.get_mut(top.layer).unwrap().opacity = 0.5);
+    let mut step = painting.take_step().unwrap();
+    painting.wire_palette(&from_palette());
+    painting.receive_palette(Some(&palette(BLUE)), 1);
+    painting.turn(&mut step.before);
+    assert!(painting.layers().palette.is_some());
+    assert_eq!(painting.layers().get(top.layer).unwrap().opacity, 1.0);
+    assert!(painting.layers().used_colours().iter().all(|(colour, _)| [[255; 3], BLUE].contains(colour)));
 }

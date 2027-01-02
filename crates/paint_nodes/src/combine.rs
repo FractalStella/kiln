@@ -1,7 +1,5 @@
 //! Nodes that put pictures together, and that move and frame them.
 
-use std::sync::Arc;
-
 use kiln_layers::resample::{Moved, Rows, moved, resized, straight};
 use kiln_layers::{Area, Pixels};
 use kiln_nodes::form::is;
@@ -10,7 +8,7 @@ use kiln_nodes::wires::Took;
 
 use crate::forms::{PICTURE, Picture};
 use crate::over::{MODE, Over, STRENGTH, TAKES_MASK, part};
-use crate::{GIVES_PICTURE, Made, PICTURE_DOT, TAKES_PICTURE, offer, picture_in};
+use crate::{GIVES_PICTURE, Made, PICTURE_DOT, TAKES_PICTURE, offer, picture_in, picture_made};
 
 const GIVES: &[Gives] = &[GIVES_PICTURE];
 const ONE: &[Takes] = &[TAKES_PICTURE];
@@ -35,6 +33,7 @@ pub(crate) const KINDS: &[Kind] = &[
             TAKES_MASK,
         ],
         gives: GIVES,
+        gives_first: None,
         settings: &[MODE, STRENGTH],
         run: blend,
     },
@@ -47,6 +46,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: ONE,
         gives: GIVES,
+        gives_first: None,
         settings: &[
             amount("x", "Move across", FAR, 0.0, "px"),
             amount("y", "Move down", FAR, 0.0, "px"),
@@ -67,6 +67,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: ONE,
         gives: GIVES,
+        gives_first: None,
         settings: &[amount("size", "Size", [5.0, 800.0], 200.0, "%"), tick("sharp", "Keep pixels sharp", false)],
         run: resize,
     },
@@ -79,6 +80,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: ONE,
         gives: GIVES,
+        gives_first: None,
         settings: &[tick("trim", "Trim clear edges", true), whole("space", "Space round it", [0, 512], 0, "px")],
         run: trim,
     },
@@ -91,6 +93,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[TAKES_PICTURE, Takes { key: BY, name: "Displace by", forms: &[PICTURE], many: false, needed: true }],
         gives: GIVES,
+        gives_first: None,
         settings: &[amount("strength", "Strength", [0.0, 300.0], 24.0, "px")],
         run: displace,
     },
@@ -103,6 +106,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[Takes { many: true, ..TAKES_PICTURE }],
         gives: GIVES,
+        gives_first: None,
         settings: &[whole(SHOWS, "Picture shown", [1, i32::MAX as i64], 1, "").among(PICTURE_DOT)],
         run: switch,
     },
@@ -119,10 +123,6 @@ pub(crate) const OFFERS: &[Offer] = &[
     offer("displace", "One picture bends another", "displace warp distort ripple heat"),
 ];
 
-fn made(pixels: Pixels) -> Made {
-    Ok(vec![Some(Arc::new(Picture(pixels)))])
-}
-
 fn second<'a>(asked: &'a Asked, dot: &str) -> Option<&'a Pixels> {
     asked.input(dot).and_then(is::<Picture>).map(|picture| &picture.0)
 }
@@ -130,7 +130,7 @@ fn second<'a>(asked: &'a Asked, dot: &str) -> Option<&'a Pixels> {
 fn blend(asked: &Asked) -> Made {
     let (Some(lower), Some(upper)) = (picture_in(asked), second(asked, UPPER)) else { return Ok(vec![None]) };
     let [x, y] = [0, 1].map(|n| (lower.size()[n] as i32 - upper.size()[n] as i32) / 2);
-    made(Over::of(asked, lower.size()).lay(lower, |at| upper.get([at[0] - x, at[1] - y])))
+    picture_made(Over::of(asked, lower.size()).lay(lower, |at| upper.get([at[0] - x, at[1] - y])))
 }
 
 fn transform(asked: &Asked) -> Made {
@@ -138,7 +138,7 @@ fn transform(asked: &Asked) -> Made {
     let number = |key: &str| asked.number(key) as f32;
     let scale = part(asked, "size");
     let flipped = |key: &str| if asked.is_ticked(key) { -scale } else { scale };
-    made(moved(
+    picture_made(moved(
         pixels,
         &Moved {
             by: [number("x"), number("y")],
@@ -153,7 +153,7 @@ fn resize(asked: &Asked) -> Made {
     let Some(pixels) = picture_in(asked) else { return Ok(vec![None]) };
     let size = pixels.size();
     let scale = part(asked, "size").min(MOST_SIDE as f32 / size[0].max(size[1]).max(1) as f32);
-    made(resized(pixels, size.map(|side| ((side as f32 * scale).round() as u32).max(1)), !asked.is_ticked("sharp")))
+    picture_made(resized(pixels, size.map(|side| ((side as f32 * scale).round() as u32).max(1)), !asked.is_ticked("sharp")))
 }
 
 fn trim(asked: &Asked) -> Made {
@@ -165,7 +165,7 @@ fn trim(asked: &Asked) -> Made {
     let space = (asked.number("space") as i32).clamp(0, room);
     let mut framed = Pixels::new([kept.w, kept.h].map(|side| (side + 2 * space) as u32));
     framed.write(Area { x: space, y: space, ..kept }, &pixels.read(kept));
-    made(framed)
+    picture_made(framed)
 }
 
 /// Each pixel is read from so far away as the other picture says there: its red to the right and its green down, where middle
@@ -177,7 +177,7 @@ fn displace(asked: &Asked) -> Made {
     let (rows, moves, most) = (Rows::new(pixels), Rows::new(by), asked.number("strength") as f32);
     let size = by.size().map(|side| side as f32);
     let stretched = [0, 1].map(|n| size[n] / pixels.size()[n].max(1) as f32);
-    made(Pixels::make(pixels.size(), [0; 4], |part, square| {
+    picture_made(Pixels::make(pixels.size(), [0; 4], |part, square| {
         for ([x, y], row) in part.rows() {
             for (pixel, x) in square[row].iter_mut().zip(x..) {
                 let at = [x, y].map(|v| v as f32 + 0.5);

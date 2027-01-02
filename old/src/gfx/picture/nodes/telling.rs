@@ -1,4 +1,4 @@
-//! What the nodes that only tell something work out: main colours, steps of a colour, how close canvases are, the check
+//! What the nodes that only tell something work out: how close canvases are, the check
 //! views, and what is wrong with a booklet before it is printed.
 use super::super::ops::{self, Img};
 use super::{Finding, Made, Matched, Pic, Shares};
@@ -9,8 +9,6 @@ use crate::util::color::{BlendSpace, apart, luma, main_colours_by_share, srgb_to
 pub(super) const MATCHED: usize = 6;
 /// Colours further apart than this do not match at all.
 const FAR: f32 = 0.35;
-/// How far towards white and black the outer steps of a ramp go.
-pub(super) const RAMP: [f32; 5] = [0.6, 0.3, 0.0, -0.3, -0.6];
 /// The edges between the three tones, as grey from 0 to 255: a third and two thirds of the way up in lightness (CIELAB
 /// L* 33 and 67), which is where the eye puts them.
 const TONE_EDGES: [u8; 2] = [79, 162];
@@ -40,35 +38,6 @@ pub(super) fn match_all(pictures: &[&Pic]) -> Option<Vec<Matched>> {
     let all: Vec<(String, Shares)> = pictures.iter().map(|p| (p.name.clone(), main_colours_by_share(&p.small().d, MATCHED))).collect();
     let first = all.first().filter(|_| all.len() > 1)?.1.clone();
     Some(all.into_iter().map(|(name, colours)| Matched { name, close: closeness(&first, &colours), colours }).collect())
-}
-
-/// The main colours of several pictures, each picture counting the same whatever its size.
-pub(super) fn together(pictures: &[Img], n: usize) -> Option<Shares> {
-    if pictures.is_empty() {
-        return None;
-    }
-    if let [one] = pictures {
-        return Some(main_colours_by_share(&one.d, n));
-    }
-    let least = pictures.iter().map(|p| p.d.len() / 4).min().unwrap_or(1).max(1);
-    let mut all = Vec::with_capacity(least * 4 * pictures.len());
-    for p in pictures {
-        let count = p.d.len() / 4;
-        for k in 0..least {
-            all.extend_from_slice(&p.d[k * count / least * 4..][..4]);
-        }
-    }
-    Some(main_colours_by_share(&all, n))
-}
-
-/// A colour's steps, light to dark, with the colour itself in the middle.
-pub(super) fn ramp(c: [u8; 3]) -> Vec<[u8; 3]> {
-    RAMP.iter()
-        .map(|by| {
-            let end = if *by > 0.0 { 255.0 } else { 0.0 };
-            c.map(|v| (f32::from(v) + (end - f32::from(v)) * by.abs()).round() as u8)
-        })
-        .collect()
 }
 
 /// How close two canvases' colours are, from 0 to 1: every colour looks for its nearest on the other side, and counts for as

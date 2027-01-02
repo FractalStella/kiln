@@ -4,7 +4,7 @@
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_look::colours::{GROUPS, PAPER, PAPER_TEXT, SEPARATOR};
-use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Group, Lost, New, Node, Place, Whole, Work};
+use kiln_nodes::board::{Adds, Board, Canvas, Comment, Content, Contents, Free, Given, Group, Lost, New, Node, Place, Whole, Work};
 use kiln_nodes::fields::{Choice, Field, Holds, Start};
 use kiln_nodes::follow::{Follow, Passed, State};
 use kiln_nodes::form::{Form, Thing, is};
@@ -82,6 +82,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[amount("strength", "Strength", [0.0, 100.0], 50.0, "%")],
         run: |asked| Ok(each(asked, |line| line.ink = line.ink.gamma_multiply(asked.number("strength") as f32 / 100.0))),
     },
@@ -94,6 +95,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[colour("ink", "Ink", [214, 60, 52]), tick("on", "On", true)],
         run: |asked| {
             let [r, g, b] = asked.colour("ink");
@@ -110,6 +112,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[choice("way", "Way", WAYS, "sideways"), setting(AXIS, "Axis")],
         run: |asked| {
             let sideways = asked.choice("way") == "sideways";
@@ -126,6 +129,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
         gives: GIVES_PICTURE,
+        gives_first: None,
         settings: &[],
         run: |asked| Ok(each(asked, |_| ())),
     },
@@ -254,6 +258,11 @@ impl Content for Paper {
         let lines = passed.and_then(|passed| is::<Lines>(&*passed.thing)).map(|lines| lines.0.clone());
         self.got.insert(id, (passed.map_or(0, |passed| passed.version), lines.unwrap_or_default()));
         self.changed();
+    }
+    fn adds(&self) -> Vec<Adds> {
+        let why_off = (!self.layers.is_empty()).then_some("It has one already");
+        let flipped = Adds { kind: "flip", into: Dot::new("layer"), name: "Put a flipped picture in it", tip: "", why_off };
+        (self.form == PICTURE).then_some(flipped).into_iter().collect()
     }
     fn shows(&self, dots: &[Dot]) -> Work {
         let own = self.layers.iter().filter(|(id, _)| !self.guides.contains(id));

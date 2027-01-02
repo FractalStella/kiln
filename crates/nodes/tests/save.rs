@@ -37,7 +37,6 @@ fn full() -> Board {
         settings: map(json!({"size": 12.5, "edge": "hard", "tint": "#0102ff", "of_a_newer_kiln": [1]})),
         takes: [("picture".into(), Took::One(own.clone()))].into(),
         text: "Hi".into(),
-        colours: vec![[1, 2, 3], [255, 0, 171]],
         folded: true,
         group: Some(group),
         other: map(json!({"glow": true})),

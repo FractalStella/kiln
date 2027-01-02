@@ -142,3 +142,9 @@ pub const READY_MADE: [(&str, &[[u8; 3]]); 7] = [
     ("Forest", &[[8, 40, 24], [30, 110, 50], [140, 190, 70], [235, 240, 150]]),
     ("Mono", &[[0, 0, 0], [255, 255, 255]]),
 ];
+
+/// `t`, kept between 0 and 1, slow at both ends and fast in the middle.
+pub fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}

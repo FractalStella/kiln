@@ -1,8 +1,9 @@
 //! Paint's kinds of nodes: what each takes, gives and can be set to, and what it works out. They know no interface.
 //!
 //! - [`kinds`] is all of them, for the board of a drawing.
-//! - [`forms`] and [`mask`] are what goes through their wires: pictures, corrections and masks.
-//! - [`saved`] has the fields of a correction. Nodes and correction layers are saved and checked with the same ones.
+//! - [`forms`], [`mask`] and [`palette`] are what goes through their wires: pictures, corrections, masks and colours.
+//! - [`palettes`] has the nodes with colours of their own, which the user changes.
+//! - [`saved`] has the fields of a correction and of a colour. Nodes and canvases are saved and checked with the same ones.
 
 mod combine;
 mod corrections;
@@ -10,7 +11,11 @@ mod fills;
 mod filters;
 pub mod forms;
 pub mod mask;
+mod masks;
 mod over;
+pub mod palette;
+pub mod palettes;
+mod recolour;
 pub mod saved;
 mod shapes;
 
@@ -35,8 +40,12 @@ const GIVES_PICTURE: Gives = Gives { key: PICTURE_DOT, name: "Picture", form: PI
 
 /// All kinds of nodes that a drawing can have.
 pub fn kinds() -> Arc<Kinds> {
-    static ALL: LazyLock<Arc<Kinds>> =
-        LazyLock::new(|| Arc::new(Kinds::new(&[corrections::KINDS, filters::KINDS, shapes::KINDS, combine::KINDS, fills::KINDS], MENU)));
+    static ALL: LazyLock<Arc<Kinds>> = LazyLock::new(|| {
+        Arc::new(Kinds::new(
+            &[corrections::KINDS, filters::KINDS, shapes::KINDS, combine::KINDS, fills::KINDS, masks::KINDS, palettes::KINDS],
+            MENU,
+        ))
+    });
     ALL.clone()
 }
 
@@ -54,7 +63,8 @@ const MENU: &[MenuGroup] = &[
     MenuGroup { name: "Combine and move", colour: 4, offers: combine::OFFERS },
     MenuGroup { name: "Fills and patterns", colour: 7, offers: fills::OFFERS },
     MenuGroup { name: "Line art and repair", colour: 0, offers: filters::REPAIRS },
-    MenuGroup { name: "Palettes", colour: 2, offers: filters::PALETTES },
+    MenuGroup { name: "Masks", colour: 3, offers: masks::OFFERS },
+    MenuGroup { name: "Palettes", colour: 2, offers: palettes::OFFERS },
     MenuGroup { name: "Pixel art and game sprites", colour: 3, offers: filters::SPRITES },
 ];
 
@@ -66,6 +76,11 @@ const fn offer(kind: &'static str, what: &'static str, also: &'static str) -> Of
 /// The picture that came in by the dot for it.
 fn picture_in(asked: &Asked) -> Option<&Pixels> {
     asked.input(PICTURE_DOT).and_then(kiln_nodes::form::is::<Picture>).map(|picture| &picture.0)
+}
+
+/// What a node gives that makes one picture.
+fn picture_made(pixels: Pixels) -> Made {
+    Ok(vec![Some(Arc::new(Picture(pixels)))])
 }
 
 /// The same picture with other pixels, which `change` makes of all of them, row by row.

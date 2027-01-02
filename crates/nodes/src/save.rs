@@ -35,7 +35,6 @@ pub const NODE_FIELDS: &[Field] = &[
     // Read by `read_from`, for each dot.
     Field { key: "takes", holds: Holds::Item(&[]), start: Start::None },
     Field { key: "text", holds: Holds::Words, start: Start::Words("") },
-    Field { key: "colours", holds: Holds::List(&Holds::Colour), start: Start::Empty },
     Field { key: "folded", holds: Holds::YesNo, start: Start::YesNo(false) },
     GROUP,
 ];
@@ -391,23 +390,5 @@ fn mend_sources(board: &mut Board, mended: &mut Vec<Wrong>) {
                 mended.push(Wrong { at: node.kind.clone(), says: "the same wire was there twice".into() });
             }
         }
-    }
-}
-
-/// Colours in files, such as `#d64a3e`.
-pub(crate) mod colours {
-    use serde::{Deserialize, Deserializer, Serializer, de};
-
-    use kiln_base::colour::rgb_hex;
-
-    use crate::fields::read_colour;
-
-    pub fn serialize<S: Serializer>(colours: &[[u8; 3]], to: S) -> Result<S::Ok, S::Error> {
-        to.collect_seq(colours.iter().map(|colour| rgb_hex(*colour)))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<[u8; 3]>, D::Error> {
-        let texts = Vec::<String>::deserialize(from)?;
-        texts.iter().map(|text| read_colour(text).ok_or_else(|| de::Error::custom("not a colour"))).collect()
     }
 }

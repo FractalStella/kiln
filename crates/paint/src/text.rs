@@ -4,12 +4,13 @@ use std::collections::BTreeSet;
 
 use kiln_base::blend::BlendSpace;
 use kiln_base::colour::rgb_hex;
-use kiln_layers::few::{FewColours, Own};
+use kiln_layers::few::FewColours;
 use kiln_layers::machines::Machine;
-use kiln_layers::{Kind, Layer, Layers, Pixels};
+use kiln_layers::{Brought, Kind, Layer, Layers, Pixels, Wired};
 use kiln_nodes::fields::{Fields, Wrong, read_colour, thin};
 use kiln_nodes::id::Id;
-use kiln_nodes::save;
+use kiln_nodes::save::{self, read_from, write_from};
+use kiln_paint_nodes::saved::{read_list_colour, write_colour_list};
 use serde_json::{Map, Value, json};
 
 use crate::drawing::Drawing;
@@ -35,7 +36,7 @@ pub struct Read {
 pub fn tidy(drawing: &Drawing) -> Drawing {
     let mut tidy = drawing.clone();
     for (id, layers) in &mut tidy.canvases {
-        if let Some(canvas) = tidy.board.canvases.get_mut(id).filter(|_| layers.colours().is_none()) {
+        if let Some(canvas) = tidy.board.canvases.get_mut(id).filter(|_| layers.colours().is_none() && layers.palette.is_none()) {
             canvas.other.shift_remove("colours");
         }
         let is_loose = |layer: &&Layer| layer.mask.is_none() && layer.other.contains_key("mask");
@@ -76,8 +77,14 @@ fn write_canvas([drawing, canvas]: [Id; 2], layers: &Layers, mut other: Map<Stri
         ("blend".into(), layers.space.key().into()),
         ("layers".into(), list.into()),
     ]);
-    if let Some(colours) = layers.colours() {
-        let Value::Object(mut item) = write_colours(colours) else { unreachable!("colours have fields") };
+    if layers.colours().is_some() || layers.palette.is_some() {
+        let mut item = match layers.colours().map(|colours| write_colours(colours)) {
+            Some(Value::Object(item)) => item,
+            _ => Map::new(),
+        };
+        if let Some(wired) = &layers.palette {
+            item.insert("from".into(), write_from(&wired.from, drawing).into());
+        }
         if let Some(Value::Object(rest)) = other.shift_remove("colours") {
             item.extend(rest);
         }
@@ -90,11 +97,7 @@ fn write_canvas([drawing, canvas]: [Id; 2], layers: &Layers, mut other: Map<Stri
 
 /// The fields of few colours.
 pub fn write_colours(colours: &FewColours) -> Value {
-    let own = |Own { id, colour, began }: &Own| match began == colour {
-        true => json!({ "id": id, "colour": rgb_hex(*colour) }),
-        false => json!({ "id": id, "colour": rgb_hex(*colour), "began": rgb_hex(*began) }),
-    };
-    let mut item = json!({ "list": colours.list().iter().map(own).collect::<Value>() });
+    let mut item = json!({ "list": write_colour_list(colours.list()) });
     if let Some(machine) = colours.machine() {
         item["machine"] = machine.key.into();
     }
@@ -163,15 +166,27 @@ fn read_canvas(
         list.push(Layer::new("Layer 1", Kind::Paint(Pixels::new(size))));
     }
     mend_layers(&mut list, mended);
-    let colours = fields.item("colours").map(|mut item| (read_colours(&mut item), item.rest()));
-    if matches!(colours, Some((None, _))) {
+    let mut from = None;
+    let colours = fields.item("colours").map(|mut item| {
+        from = item.take::<Option<Value>>("from").map(|from| read_from(&from, drawing));
+        (read_colours(&mut item), item.rest())
+    });
+    if let Some(Err(why)) = &from {
+        fields.wrong(format!("the wire of its colours is lost: {why}"));
+    }
+    let palette = from.and_then(Result::ok).map(|from| Wired { from, brought: Brought::default() });
+    // While nothing came by the wire, there are none yet.
+    if matches!(colours, Some((None, _))) && palette.is_none() {
         fields.wrong("none of its few colours can be read. It has all colours now".into());
     }
     let mut other = fields.rest();
     let mut layers = Layers::new(size, space, list).ok_or("its layers do not fit it")?;
-    if let Some((Some(few), rest)) = colours {
+    layers.palette = palette;
+    if let Some((few, rest)) = colours {
         // Each pixel has one of them already, unless something went wrong.
-        layers.set_colours(Some(few));
+        if few.is_some() {
+            layers.set_colours(few);
+        }
         if !rest.is_empty() {
             other.insert("colours".into(), rest.into());
         }
@@ -181,23 +196,13 @@ fn read_canvas(
 }
 
 fn read_colours(item: &mut Fields) -> Option<FewColours> {
-    let list = item.items("list", read_colour_of);
+    let list = item.items("list", read_list_colour);
     FewColours::from_list(&list, item.read("machine", Machine::from_key))
 }
 
 /// Reads what [`write_colours`] wrote. None without any colour.
 pub fn colours_of(item: Value) -> Option<FewColours> {
     Fields::new(COLOURS, item, "", &mut vec![]).ok().and_then(|mut item| read_colours(&mut item))
-}
-
-/// One of the few colours of a canvas.
-fn read_colour_of(mut item: Fields) -> Own {
-    let colour = item.read("colour", read_colour).unwrap_or_default();
-    let began = item.read("began", read_colour).unwrap_or(colour);
-    // It was checked: an item without an id is not in the list.
-    let own = Own { id: item.take::<Option<Id>>("id").unwrap_or_else(Id::random), colour, began };
-    item.end();
-    own
 }
 
 /// Says what two people can cause together in a list of layers. `Layers::new` puts the folders right.

@@ -1,18 +1,20 @@
 //! The menus of a right click on something, and what they and the keys do with what is picked.
 use super::actions::keys;
+use super::add::{new_node, scale_beside};
 use super::comments::Typed;
 use super::stands::{Stands, things_of};
 use super::view::BoardView;
-use super::{Desk, Thing, colour};
+use super::{Desk, Thing, WIDTH, colour};
 use egui::{Response, Ui};
 use kiln_controls::menu::{self, Item};
 use kiln_look::Icon;
 use kiln_look::colours::{GROUP_NAMES, GROUPS};
 use kiln_look::sizes::gap;
-use kiln_nodes::board::{self, Group, Place, Shown};
+use kiln_nodes::board::{self, Adds, Group, Place, Shown};
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::Setting;
 use kiln_nodes::steps::Change;
+use kiln_nodes::wires::{Dot, From, To};
 use std::collections::BTreeSet;
 
 /// Why some things cannot be in one group.
@@ -72,6 +74,33 @@ impl BoardView {
             self.rename(desk, Thing::Item(place));
         }
         self.room_items(ui, place);
+        let adds = desk.face.get(place).map_or(vec![], |content| content.adds());
+        for adds in &adds {
+            let icon = desk.boards[&place.document].kinds.get(adds.kind).and_then(|kind| Icon::named(kind.icon)).unwrap_or(Icon::Nodes);
+            let item = Item::new(adds.name).icon(icon).tip(adds.tip);
+            if item.on_if(adds.why_off.is_none()).why_off(adds.why_off.unwrap_or_default()).show(ui).clicked() {
+                self.add_to_canvas(desk, place, adds);
+            }
+        }
+    }
+
+    /// Adds a node to the left of a canvas, joined to it.
+    fn add_to_canvas(&mut self, desk: &mut Desk, place: Place, adds: &Adds) {
+        /// How far from the canvas it stands, as a part of its width.
+        const ASIDE: f32 = 0.25;
+        let scale = scale_beside(desk, place);
+        let board = &desk.boards[&place.document];
+        let (Some(canvas), Some(kind)) = (board.canvases.get(&place.item.id()), board.kinds.get(adds.kind)) else { return };
+        let at = [canvas.at[0].saturating_sub((WIDTH * scale * (1.0 + ASIDE)).round() as i32), canvas.at[1]];
+        let node = new_node(kind, at, canvas.group, scale);
+        let mut whole = desk.whole();
+        let (new, mut change) = whole.add_node(place.document, node);
+        if let Some(gives) = kind.gives.first() {
+            let from = From { place: new, dot: Dot::new(gives.key) };
+            change.and(whole.join(from, To { place, dot: adds.into.clone() }).unwrap_or_default());
+        }
+        self.picked = [Thing::Item(new)].into();
+        self.did(format!("Add {}", kind.name), change);
     }
 
     /// Gives a canvas more room, or none to everything else.

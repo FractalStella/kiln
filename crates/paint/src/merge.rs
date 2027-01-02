@@ -174,6 +174,9 @@ fn settle_colours(sides: &mut [Drawing; 3], answers: &Answers, questions: &mut V
                 }
                 let says = format!("{}: you both changed its few colours", name_of(&sides[1], id));
                 questions.push(Question { place, says, can_both: false });
+                // The palette they come from goes with them.
+                let palette = sides[counts].canvases[&id].palette.clone();
+                sides.iter_mut().filter_map(|side| side.canvases.get_mut(&id)).for_each(|layers| layers.palette.clone_from(&palette));
             }
             set_all(sides, id, all[counts].as_deref());
             continue;

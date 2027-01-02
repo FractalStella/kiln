@@ -249,6 +249,27 @@ fn a_wire_let_go_on_nothing_opens_the_menu_and_joins_what_is_added() {
 }
 
 #[test]
+fn the_menu_of_a_canvas_adds_a_node_that_is_joined_to_it() {
+    let (mut desk, [forest, ..]) = three();
+    let add = |desk: &mut Desk| {
+        desk.click_with(egui::PointerButton::Secondary, desk.name(forest), egui::Modifiers::NONE);
+        desk.press("Put a flipped picture in it");
+    };
+    add(&mut desk);
+    let id = *desk.board().nodes.iter().find(|(_, node)| node.kind == "flip").expect("it was added").0;
+    let flip = Place::node(forest.document, id);
+    assert!(desk.joined(flip, forest));
+    assert!(desk.at(flip).right() < desk.at(forest).left(), "it stands on the left");
+    assert_eq!(desk.project().view.picked, [Thing::Item(flip)].into());
+    let nodes = desk.board().nodes.len();
+    add(&mut desk);
+    assert_eq!(desk.board().nodes.len(), nodes, "the canvas has one already");
+    desk.key(egui::Modifiers::NONE, egui::Key::Escape);
+    desk.undo();
+    assert!(!desk.board().nodes.contains_key(&id) && desk.wires().is_empty(), "adding and joining are one step");
+}
+
+#[test]
 fn the_view_goes_along_with_a_wire_at_the_edge_faster_near_it() {
     let went = |far: f32| {
         let (mut desk, [forest, ..]) = three();

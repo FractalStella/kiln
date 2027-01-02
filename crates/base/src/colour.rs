@@ -100,6 +100,44 @@ pub fn main_colours(rgba: &[u8], most: usize) -> Vec<[u8; 3]> {
     groups.iter().map(|group| mean(group)).collect()
 }
 
+/// How far two colours are apart as the eye sees it, from 0 to 1. Two that look alike are near each other.
+pub fn eye_apart(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let far = |n: usize| (f32::from(a[n]) - f32::from(b[n])) / 255.0;
+    let red = (f32::from(a[0]) + f32::from(b[0])) / 510.0;
+    let (r, g, b) = (far(0), far(1), far(2));
+    (((2.0 + red) * r * r + 4.0 * g * g + (3.0 - red) * b * b) / 9.0).sqrt()
+}
+
+/// Finds the main colours of a picture (RGBA bytes) that look different, `most` at most, each with the part of the picture that
+/// it stands for, the largest first.
+pub fn main_shares(rgba: &[u8], most: usize) -> Vec<([u8; 3], f32)> {
+    /// Nearer than this, two are one: the shades of paper, or an edge that is smoothed.
+    const SAME: f32 = 0.055;
+    /// Counting more pixels than about these changes nothing that can be seen.
+    const LOOKED_AT: usize = 20_000;
+    let mut kept: Vec<[u8; 3]> = vec![];
+    // More than asked for, as a large plain area takes several of them, which then become one.
+    for colour in main_colours(rgba, most * 4) {
+        if kept.iter().all(|other| eye_apart(*other, colour) > SAME) {
+            kept.push(colour);
+        }
+    }
+    let mut counts = vec![0_usize; kept.len()];
+    let pixels = rgba.as_chunks::<4>().0;
+    for [r, g, b, _] in pixels.iter().step_by((pixels.len() / LOOKED_AT).max(1)).filter(|pixel| pixel[3] > 8) {
+        let far = |n: &usize| eye_apart(kept[*n], [*r, *g, *b]);
+        if let Some(nearest) = (0..kept.len()).min_by(|a, b| far(a).total_cmp(&far(b))) {
+            counts[nearest] += 1;
+        }
+    }
+    let all = counts.iter().sum::<usize>().max(1) as f32;
+    let shares = kept.into_iter().zip(counts).filter(|(_, count)| *count > 0);
+    let mut shares: Vec<_> = shares.map(|(colour, count)| (colour, count as f32 / all)).collect();
+    shares.sort_by(|a, b| b.1.total_cmp(&a.1));
+    shares.truncate(most);
+    shares
+}
+
 /// Picks about `most` pixels spread evenly over a picture (RGBA bytes); all of them when it is small.
 fn sample(rgba: &[u8], most: usize) -> impl Iterator<Item = [u8; 4]> {
     let pixels = rgba.as_chunks::<4>().0;

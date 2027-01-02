@@ -223,7 +223,7 @@ impl Laid {
         laid.stands = Stands::new(desk.boards);
         let mut cards: BTreeMap<Place, Card> = BTreeMap::new();
         for document in desk.boards.keys() {
-            laid.place_items(desk, *document, setup, &mut cards);
+            laid.place_items(desk, *document, setup, &taken, &mut cards);
         }
         laid.add_all(desk, setup, &taken, cards);
         laid.by_dot = laid.dots.iter().enumerate().map(|(n, dot)| ((dot.place, dot.dot.clone(), dot.out), n)).collect();
@@ -256,7 +256,7 @@ impl Laid {
     }
 
     /// Finds out where everything of one document is on the big canvas, without what is being dragged.
-    fn place_items(&mut self, desk: &Desk, document: Id, setup: &Setup, cards: &mut BTreeMap<Place, Card>) {
+    fn place_items(&mut self, desk: &Desk, document: Id, setup: &Setup, taken: &BTreeSet<(Place, Dot)>, cards: &mut BTreeMap<Place, Card>) {
         let board = &desk.boards[&document];
         let corner = self.stands.corner(document);
         let mut add = |item: Item, at: [i32; 2], size: Vec2| {
@@ -268,7 +268,7 @@ impl Laid {
         }
         for (id, node) in &board.nodes {
             let place = Place::node(document, *id);
-            let card = card(desk, place, node, setup.states.get(&place));
+            let card = card(desk, place, node, setup.states.get(&place), taken);
             let size = if node.kind == REROUTE { Vec2::splat(REROUTE_SIDE) } else { vec2(WIDTH, card.height()) };
             add(Item::Node(*id), node.at, size * scale_of(node));
             cards.insert(place, card);
@@ -561,7 +561,8 @@ impl Laid {
         for (n, (dot, name, wired)) in left_dots(kind, node).into_iter().enumerate() {
             add(dot, name, false, line(n), wired, !is_reroute || wired);
         }
-        for (n, gives) in kind.gives.iter().enumerate() {
+        let is_taken = |key: &str| taken.contains(&(place, Dot::new(key)));
+        for (n, gives) in kind.gives_of(node, is_taken).iter().enumerate() {
             let dot = Dot::new(gives.key);
             let wired = taken.contains(&(place, dot.clone()));
             add(dot, gives.name, true, line(n), wired, !is_reroute || wired);
@@ -624,10 +625,10 @@ fn left_dots(kind: &'static Kind, node: &Node) -> Vec<(Dot, &'static str, bool)>
 }
 
 /// Works out what a node shows.
-fn card(desk: &Desk, place: Place, node: &Node, state: Option<&State>) -> Card {
+fn card(desk: &Desk, place: Place, node: &Node, state: Option<&State>, taken: &BTreeSet<(Place, Dot)>) -> Card {
     let kind = desk.boards[&place.document].kinds.get(&node.kind);
     let left = kind.map_or(vec![], |kind| left_dots(kind, node));
-    let right = kind.map_or(&[][..], |kind| kind.gives);
+    let right = kind.map_or(&[][..], |kind| kind.gives_of(node, |key| taken.contains(&(place, Dot::new(key)))));
     let row = |n: usize| Row { left: left.get(n).map(|(_, name, _)| name.to_string()), right: right.get(n).map(|gives| gives.name.into()) };
     let says = match (kind, state) {
         (None, _) => Some(("Made with a newer Kiln".into(), TEXT_MUTED)),

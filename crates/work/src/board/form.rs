@@ -24,7 +24,7 @@ impl BoardView {
         let key = setting.field.key;
         let value = kind.value(&node, key);
         let is_wired = node.takes.contains_key(key);
-        let off = setting.off_while.filter(|[other, _]| kind.value(&node, other) == true).map(|[_, why]| why);
+        let off = setting.off_while.filter(|[other, _]| kind.is_on(&node, other)).map(|[_, why]| why);
         let wires = setting.among.and_then(|dot| node.takes.get(dot));
         let among: Option<Vec<String>> = setting.among.map(|_| match wires {
             // Two of them can have the same name.

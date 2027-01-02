@@ -3,18 +3,14 @@ use super::super::adjust;
 use super::super::dots::Dot;
 use super::super::layers::Correction;
 use super::super::ops::{self, Img};
-use super::super::slots::Slots;
-use super::colours::{self, WAYS};
 use super::pictures::{self, PATTERNS};
 use super::specs::PIECE_DOTS;
 use super::sprites::{self, Layout, PIVOTS};
-use super::telling::{LOOKS, MATCHED, TONES, check, colour_blind, info, match_all, print_check, ramp, together};
-use super::{Inks, Job, Kind, Looked, Made, Mask, Node, Pic, Value, Worked, flats, masks, repair, shapes, specs};
-use crate::util::color::{main_colours, main_colours_by_share, rgb_hex};
+use super::telling::{LOOKS, check, colour_blind, info, match_all, print_check};
+use super::{Inks, Job, Kind, Looked, Made, Mask, Node, Pic, Value, Worked, flats, repair, shapes, specs};
+use crate::util::color::rgb_hex;
 use std::sync::Arc;
 
-/// How many colours Recolour takes from another picture, or shows of its own for Palette swap.
-const OTHERS: usize = 8;
 /// The grain of a filter that adds noise: always the same, or the picture would change each time it is worked out.
 const GRAIN: u32 = 1;
 
@@ -36,32 +32,10 @@ impl Job {
     pub(super) fn mask(&self, n: usize) -> Option<Mask> {
         self.masks(n).into_iter().next()
     }
-    fn slots(&self, n: usize) -> Option<&Arc<Slots>> {
-        self.inputs_of(n).find_map(|v| if let Value::Colours(c) = v { Some(c) } else { None })
-    }
     pub(super) fn truths(&self, n: usize) -> impl Iterator<Item = bool> {
         self.inputs_of(n).filter_map(|v| if let Value::Truth(yes) = v { Some(*yes) } else { None })
     }
-    fn colours(&self, n: usize) -> Option<&Vec<[u8; 3]>> {
-        self.slots(n).map(|s| &s.colours).filter(|c| !c.is_empty())
-    }
 
-    /// The node's own colours for `p`: the main ones of the picture, at most `most`, with the changes made to them.
-    fn own(&self, p: &Pic, most: usize) -> Slots {
-        let small = p.small();
-        // Index colours needs as many as it is set to, also ones that look alike.
-        let mut found: Vec<[u8; 3]> = match self.node.kind {
-            Kind::Index => main_colours(&small.d, most),
-            _ => main_colours_by_share(&small.d, most).into_iter().map(|c| c.0).collect(),
-        };
-        // A large plain area gives the same colour several times.
-        let mut seen = std::collections::HashSet::new();
-        found.retain(|c| seen.insert(*c));
-        match &self.node.slots {
-            Some(kept) => kept.with_found(&found),
-            None => Slots::of(&found),
-        }
-    }
 
     pub fn run(&self) -> Worked {
         self.made(self.driven().as_ref().unwrap_or(&self.node)).unwrap_or_default()
@@ -150,22 +124,6 @@ impl Job {
                 let p = self.picture(0)?;
                 picture(p.made(sprites::normals(p, part(0))))
             }
-            Kind::Recolour => {
-                let p = self.picture(0)?;
-                let way = WAYS.get(node.picked(0)).copied().unwrap_or(WAYS[0]);
-                let mut img = p.img();
-                if node.has_own() && self.inputs_of(1).next().is_none() {
-                    let own = self.own(p, OTHERS);
-                    colours::swap(&mut img, own.began(), &own.colours);
-                    return Some(Worked { own: Some(own), ..picture(p.made(img)) });
-                }
-                match (self.colours(1), self.picture(1)) {
-                    (Some(palette), _) => colours::recolour(&mut img, palette, way),
-                    (None, Some(other)) if way == colours::Way::Mood => colours::mood(&mut img, &other.small()),
-                    (None, other) => colours::recolour(&mut img, &main_colours(&other?.small().d, OTHERS), way),
-                }
-                picture(p.made(img))
-            }
             Kind::Index => {
                 let p = self.picture(0)?;
                 let (palette, own) = match self.slots(1) {
@@ -181,64 +139,6 @@ impl Job {
                 worked.outs.push(Some(Value::Colours(palette)));
                 Worked { own, ..worked }
             }
-            Kind::Split => {
-                let p = self.picture(0)?;
-                let count = node.picked(0).max(1);
-                let own = || main_colours_by_share(&p.small().d, count).into_iter().map(|c| c.0).collect();
-                let mut inks: Vec<[u8; 3]> = self.colours(1).map_or_else(own, |c| c.to_vec());
-                let mut seen = std::collections::HashSet::new();
-                inks.retain(|c| seen.insert(*c));
-                inks.truncate(count);
-                let img = p.img();
-                let mut seen = p.small();
-                ops::quantize_palette(&mut seen, &inks);
-                let outs = colours::split(&img, &inks).into_iter().map(|m| Some(Value::Mask(m))).collect();
-                Worked { outs, ..told(Made::Picture(seen, None)) }
-            }
-            Kind::Palette => {
-                if let Some(held) = node.slots.as_ref().filter(|_| node.holds()) {
-                    // No longer of a picture, so each counts the same.
-                    let found = held.colours.iter().map(|c| (*c, 1.0 / held.colours.len() as f32)).collect();
-                    return Some(Worked { outs: vec![Some(Value::Colours(Arc::new(held.clone())))], ..told(Made::Colours(found)) });
-                }
-                let found = {
-                    let seen: Vec<Img> = self.pictures(0).into_iter().map(Pic::small).collect();
-                    together(&seen, specs::COUNT.get(node.picked(0)).copied().unwrap_or(specs::COUNT[0]))?
-                };
-                let colours: Vec<[u8; 3]> = found.iter().map(|c| c.0).collect();
-                Worked { outs: vec![Some(Value::Colours(Arc::new(Slots::of(&colours))))], ..told(Made::Colours(found)) }
-            }
-            Kind::Shades => {
-                let from = match self.colours(0) {
-                    Some(c) => c.to_vec(),
-                    None => main_colours_by_share(&self.picture(0)?.small().d, MATCHED).into_iter().map(|c| c.0).collect(),
-                };
-                let ramps: Vec<Vec<[u8; 3]>> = from.into_iter().map(ramp).collect();
-                Worked { outs: vec![Some(Value::Colours(Arc::new(Slots::of(&ramps.concat()))))], ..told(Made::Ramps(ramps)) }
-            }
-            Kind::ColourMask => mask(masks::of_colour(&self.picture(0)?.img(), node.ink(0), part(1), part(2))),
-            Kind::LightMask => {
-                let all = masks::of_light(&self.picture(0)?.img(), [part(0), part(1)], part(2));
-                // The three as three greys, as the Three-tone check has them.
-                let grey = |i: usize| all.iter().zip(TONES).map(|(m, tone)| f32::from(m.d[i]) / 255.0 * f32::from(tone)).sum::<f32>();
-                let seen = Mask { d: Arc::new((0..all[0].d.len()).map(|i| grey(i).min(255.0) as u8).collect()), ..all[0] };
-                Worked { made: shown_mask(&seen), outs: all.into_iter().map(|m| Some(Value::Mask(m))).collect(), ..Worked::default() }
-            }
-            Kind::Grow => {
-                let m = self.mask(0)?.grown(node.value(0), node.value(1));
-                mask(if node.ticked(2) { m.inside_out() } else { m })
-            }
-            Kind::Combine => {
-                let all = self.masks(0);
-                let how = masks::JOINS.get(node.picked(0)).copied().unwrap_or(masks::Join::Add);
-                mask(all.first()?.joined(&all[1..], how))
-            }
-            Kind::Fade => mask(self.mask(0)?.faded_to(&self.mask(1)?, node.picked(0) == 0)),
-            Kind::CutOut => {
-                let (p, m) = (self.picture(0)?, self.mask(1)?);
-                let m = if node.ticked(0) { m.inside_out() } else { m };
-                picture(p.made(masks::cut_out(p.img(), &m)))
-            }
             Kind::Check => told(check(self.picture(0)?.small(), LOOKS.get(node.picked(0)).copied().unwrap_or(LOOKS[0]))),
             Kind::ColourBlind => told(colour_blind(self.picture(0)?.small(), node.picked(0))),
             Kind::Info => told(info(self.picture(0)?)),
@@ -253,16 +153,6 @@ impl Job {
                 let p = self.picture(0)?;
                 picture(p.made(shapes::repeat(&p.img(), [node.value(0), node.value(1)].map(|v| v.round() as i32))))
             }
-            Kind::ShapeMask => {
-                let m = masks::of_shape(&self.picture(0)?.img());
-                mask(if node.ticked(0) { m.inside_out() } else { m })
-            }
-            Kind::Channels => {
-                let p = self.picture(0)?;
-                let outs = shapes::channels(&p.img()).into_iter().map(|m| Some(Value::Mask(m))).collect();
-                Worked { outs, ..told(Made::Picture(p.small(), None)) }
-            }
-            Kind::JoinChannels => picture(Pic::new(shapes::joined([0, 1, 2, 3].map(|n| self.mask(n)))?, node.label())),
             Kind::File => told(Made::Picture(self.picture(0)?.small(), None)),
             Kind::Print | Kind::Booklet => told(Made::Print(print_check(&self.pictures(0))?)),
             Kind::Variations

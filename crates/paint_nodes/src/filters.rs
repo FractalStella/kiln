@@ -1,15 +1,13 @@
 //! A node for each filter.
 
-use std::sync::Arc;
-
 use kiln_filters::{Dots, Filter, Halftone, Ink, Picture as Filtered};
 use kiln_nodes::fields::Choice;
 use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Setting, Takes, amount, choice, colour, whole};
 
-use crate::forms::Picture;
-use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, redrawn};
+use crate::over::{TAKES_MASK, masked};
+use crate::{GIVES_PICTURE, Made, TAKES_PICTURE, offer, picture_in, picture_made, redrawn};
 
-const TAKES: &[Takes] = &[TAKES_PICTURE];
+const TAKES: &[Takes] = &[TAKES_PICTURE, TAKES_MASK];
 const GIVES: &[Gives] = &[GIVES_PICTURE];
 
 /// The same each time, so that the grain stays where it is.
@@ -23,7 +21,7 @@ const PERCENT: [f64; 2] = [0.0, 100.0];
 const THRESHOLD: [f64; 2] = [0.0, 99.0];
 
 const fn kind(key: &'static str, name: &'static str, icon: &'static str, tip: &'static str, settings: &'static [Setting]) -> Kind {
-    Kind { key, name, icon, tip, wants: "Join a picture", family: "filter", takes: TAKES, gives: GIVES, settings, run }
+    Kind { key, name, icon, tip, wants: "Join a picture", family: "filter", takes: TAKES, gives: GIVES, gives_first: None, settings, run }
 }
 
 const fn one(key: &'static str, name: &'static str) -> Choice {
@@ -240,7 +238,8 @@ pub(crate) const EFFECTS: &[Offer] = &[
 
 pub(crate) const REPAIRS: &[Offer] = &[offer("despeckle", "Remove dust and specks", "dust scratches denoise noise median clean")];
 
-pub(crate) const PALETTES: &[Offer] = &[offer("dither", "Dots in place of smooth tones", "bayer ordered retro")];
+/// Among the palettes in the menu.
+pub(crate) const DITHER: Offer = offer("dither", "Dots in place of smooth tones", "bayer ordered retro");
 
 pub(crate) const SPRITES: &[Offer] = &[
     offer("pixelate", "Big square pixels", "mosaic pixel art"),
@@ -316,5 +315,5 @@ fn run(asked: &Asked) -> Made {
         filter.run(&mut picture);
         Ok(picture.pixels)
     })?;
-    Ok(vec![Some(Arc::new(Picture(made)))])
+    picture_made(masked(asked, pixels, made))
 }

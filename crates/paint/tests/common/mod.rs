@@ -49,6 +49,11 @@ pub fn simple() -> Layers {
     layers
 }
 
+/// Where a palette comes from, a node of this drawing or of any.
+pub fn from_palette() -> From {
+    From { place: kiln_nodes::board::Place::node(Id::random(), Id::random()), dot: Dot::new("palette") }
+}
+
 /// Draws a line with the usual brush.
 pub fn stroke(painting: &mut Painting, on: On, colour: [u8; 3], y: f32) -> Result<(), &'static str> {
     let brush = packs::usual();
@@ -158,6 +163,7 @@ pub fn full_file() -> Entries {
         } else {
             assert_eq!(canvas["id"], *few.to_string());
             canvas["colours"]["list"][1]["began"] = "#c81e15".into();
+            canvas["colours"]["from"] = json!({"document": Id::random(), "node": node, "dot": "palette"});
         }
     }
     with_text(&entries, &text)
