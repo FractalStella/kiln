@@ -3,12 +3,12 @@
 use crate::hand::Does;
 use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
-use egui::{Align2, Color32, Context, CursorIcon, FontId, Id, LayerId, Order, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
+use egui::{Align2, Context, CursorIcon, FontId, Id, LayerId, Order, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use kiln_brushes::settings::key;
 use kiln_brushes::{Brush, pressed, ring};
-use kiln_controls::colour::checker;
+use kiln_controls::colour::{SWATCH_ROUND, swatch};
 use kiln_look::Icon;
-use kiln_look::colours::{BACKGROUND, CONTROL, DOCK, TEXT};
+use kiln_look::colours::{BACKGROUND, DOCK, TEXT};
 use kiln_look::sizes::{BORDER, ROUND, gap, text};
 use kiln_nodes::board::Place;
 use kiln_window::Requests;
@@ -25,14 +25,16 @@ const CROSS: [f32; 2] = [2.0, 7.0];
 /// Where the tool stands from the pointer, and its name after another one was taken.
 const TOOL: Vec2 = vec2(13.0, 13.0);
 const NAME: Vec2 = vec2(18.0, -16.0);
+/// The same beside the tool of the picker, whose colours may stand above or below.
+const NAME_OF_PICKER: Vec2 = vec2(24.0, 2.0);
 /// How long that name shows, in seconds.
 const NAMED: f64 = 1.0;
 /// Half the arrow that shows while the brush is sized, and its heads.
 const ARROW: f32 = 8.0;
 const HEAD: f32 = 3.0;
-/// The colour that the picker would take: how far it stands from the pointer, and how large it is. Round it is the one of now.
-const LOUPE: f32 = 26.0;
-const LOUPE_RING: f32 = 17.0;
+/// The colour that the picker would take: how far it stands from the pointer, and how wide it is. Round it is the one of now.
+const LOUPE: f32 = 28.0;
+const LOUPE_RING: f32 = 34.0;
 const LOUPE_SIDE: f32 = 16.0;
 /// A tip that says nothing of its shape is round, with so many points.
 const POINTS: usize = 48;
@@ -51,12 +53,12 @@ impl Paint {
         let (size, opacity) = self.kit.size().unzip();
         let radius = size.unwrap_or_default() / 2.0 * zoom;
         if let Some(hold) = self.held(window) {
-            size_ring(&p, hold.centre, radius, &format!("{:.0} px", size.unwrap_or_default()));
+            size_ring(&p, hold.centre, radius, &format!("{:.1} px", size.unwrap_or_default()));
             return arrow(&p, at, (at - hold.centre).normalized());
         }
         let drag = self.drag.as_ref().filter(|_| works).map(|drag| &drag.does);
         if let Some(Does::Size { from, moved: true, .. }) = drag {
-            let words = format!("{:.0} px   {:.0} %", size.unwrap_or_default(), opacity.unwrap_or_default());
+            let words = format!("{:.1} px   {:.0} %", size.unwrap_or_default(), opacity.unwrap_or_default());
             size_ring(&p, *from, radius, &words);
             return arrow(&p, at, Vec2::X);
         }
@@ -86,7 +88,7 @@ impl Paint {
         if picks || (!is_stroke && 2.0 * radius < SMALL) {
             icon(&p, at + TOOL, tool.icon());
         }
-        self.name(ctx, &p, at);
+        self.name(ctx, &p, at + if picks { NAME_OF_PICKER } else { NAME });
     }
 
     /// The name of a tool that was just taken.
@@ -97,7 +99,7 @@ impl Paint {
             return;
         }
         let left = (1.0 - (since / NAMED) as f32).clamp(0.0, 1.0).sqrt();
-        label(p, at + NAME, Align2::LEFT_TOP, self.kit.tool().action().name, left);
+        label(p, at, Align2::LEFT_TOP, self.kit.tool().action().name, left);
         ctx.request_repaint();
     }
 
@@ -106,19 +108,18 @@ impl Paint {
         let (pen, across, all) = (sheet.view.to_picture(at), self.kit.pick_size, self.kit.picks_all);
         let Some(seen) = self.canvases.get_mut(&canvas).and_then(|sheets| sheets.colour_at((pen.x, pen.y), across, all)) else { return };
         let room = p.clip_rect();
-        let reach = LOUPE + LOUPE_RING;
+        let reach = LOUPE + LOUPE_RING / 2.0;
         let x = if at.x + reach > room.right() { -LOUPE } else { LOUPE };
         let y = if at.y - reach < room.top() { LOUPE } else { -LOUPE };
         let middle = at + vec2(x, y);
         let which = if let Some(Does::Pick(which)) = self.drag.as_ref().map(|drag| &drag.does) { *which } else { 0 };
-        let solid = |[r, g, b]: [u8; 3]| Color32::from_rgb(r, g, b);
-        p.circle(middle, LOUPE_RING, self.kit.colours[which].map_or(CONTROL, solid), Stroke::new(THIN, BACKGROUND));
-        let square = Rect::from_center_size(middle, Vec2::splat(LOUPE_SIDE));
-        match seen {
-            Some(colour) => _ = p.rect_filled(square, 0.0, solid(colour)),
-            None => checker(p, square, LOUPE_SIDE / 4.0, DOCK, CONTROL),
+        for (side, colour) in [(LOUPE_RING, self.kit.colours[which]), (LOUPE_SIDE, seen)] {
+            let square = Rect::from_center_size(middle, Vec2::splat(side));
+            p.rect_filled(square.expand(2.0 * BORDER), SWATCH_ROUND, BACKGROUND);
+            p.rect_filled(square.expand(BORDER), SWATCH_ROUND, TEXT);
+            p.rect_filled(square, SWATCH_ROUND, DOCK);
+            swatch(p, square, colour.map(|[r, g, b]| [r, g, b, 255]));
         }
-        p.rect_stroke(square, 0.0, Stroke::new(BORDER, TEXT), egui::StrokeKind::Outside);
     }
 }
 

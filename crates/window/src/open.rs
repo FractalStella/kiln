@@ -377,8 +377,18 @@ impl OpenProject {
 
     /// What the modules asked and said. Their steps and changes are kept here.
     pub(crate) fn take_asks(&mut self) -> (Vec<Request>, Vec<Said>) {
-        let Asks { asked, mut said, did, changes } = std::mem::take(&mut self.asks);
-        for did in did {
+        self.keep_steps();
+        let Asks { asked, mut said, changes, .. } = std::mem::take(&mut self.asks);
+        for (name, change) in changes {
+            self.change(&name, change);
+        }
+        said.append(&mut self.asks.said);
+        (asked, said)
+    }
+
+    /// Keeps the steps that modules did in their canvases.
+    fn keep_steps(&mut self) {
+        for did in std::mem::take(&mut self.asks.did) {
             self.number += 1;
             let turned = Turned::new([Mark::Canvas(did.canvas)], self.number, &mut self.marks);
             let step = CanvasStep { canvas: did.canvas, held: did.held, bytes: did.bytes, turned };
@@ -386,11 +396,14 @@ impl OpenProject {
             let limit = Limit { bytes: files.map_or(UNDO, |files| files.undo), ..Limit::default() };
             self.drawn.entry(did.canvas).or_insert_with(|| Steps::new(limit)).add(&did.name, step);
         }
-        for (name, change) in changes {
-            self.change(&name, change);
+    }
+
+    /// Lets every module end what is going on, such as a stroke while the button is down. That is then work like any other.
+    pub(crate) fn finish(&mut self) {
+        for kind in self.modules.kinds() {
+            self.ask(kind.id, |module, kiln| module.finish(kiln));
         }
-        said.append(&mut self.asks.said);
-        (asked, said)
+        self.keep_steps();
     }
 
     /// The name of the step that Undo undoes in this view, or that Redo does again: that of the canvas that was worked in
@@ -417,7 +430,9 @@ impl OpenProject {
         if let Some(kind) = stopped {
             return self.says(Level::Info, format!("{} stopped. Press Try again in its group first", kind.name), None);
         }
-        if let Some(canvas) = canvas.filter(|_| !redo)
+        if redo {
+            self.finish();
+        } else if let Some(canvas) = canvas
             && let Some(kind) = self.kind_of(canvas.document)
             && self.modules.tell(kind.id, |module| module.cancel(canvas)) == Some(true)
         {

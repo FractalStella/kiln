@@ -133,7 +133,11 @@ impl Paint {
         let window = ctx.viewport_id();
         match point.act {
             Act::Press(button, keys) => {
-                let is_free = self.drag.is_none() && self.hold.is_none() && over.is_some_and(|canvas| canvas.contains(point.at));
+                // There is one pointer, so what another window or canvas still waits for never comes.
+                if self.drag.as_ref().is_some_and(|drag| drag.window != window || drag.canvas != canvas) {
+                    self.end_all(kiln);
+                }
+                let is_free = self.drag.is_none() && self.held(window).is_none() && over.is_some_and(|canvas| canvas.contains(point.at));
                 if is_free && let Some(does) = self.press(canvas, button, keys, point, kiln) {
                     self.drag = Some(Drag { canvas, window, button, does });
                 }
@@ -265,6 +269,16 @@ impl Paint {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Ends what is going on in any window, which may not draw another frame, and gives Kiln the step.
+    pub(crate) fn end_all(&mut self, kiln: &mut Requests) {
+        self.hold = None;
+        self.key_down = None;
+        if let Some(canvas) = self.drag.as_ref().map(|drag| drag.canvas) {
+            self.let_go(canvas, None, self.ctx.input(|i| i.time));
+            self.give_steps(canvas, kiln);
         }
     }
 

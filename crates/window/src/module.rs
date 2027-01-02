@@ -202,6 +202,9 @@ pub trait Module: Contents {
     fn cancel(&mut self, _canvas: Place) -> bool {
         false
     }
+    /// Ends what is going on, in any canvas and window, and gives it as a step: a window or the project closes, or Redo was
+    /// asked.
+    fn finish(&mut self, _kiln: &mut Requests) {}
 
     /// Its part of the middle of the top bar, such as its pages, in one row from the left. Only as wide as it has to be: when
     /// that is more than there is room for, it does not show.

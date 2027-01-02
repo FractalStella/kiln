@@ -191,21 +191,14 @@ fn a_steadied_stroke_ends_where_the_pen_did() {
     let (mut painting, on) = red_square(false);
     let mut brush = packs::find(packs::USUAL).unwrap().clone();
     brush.values.set(kiln_brushes::settings::key::STEADY, 95.0);
-    let setup = || Setup { colour: [0, 0, 255], ..Setup::default() };
-    painting.press(&brush, setup(), on, &Pen::mouse((5.0, 30.0), 0.0), &Group::seeded(1)).unwrap();
+    let before = painting.layers().clone();
+    let setup = Setup { colour: [0, 0, 255], ..Setup::default() };
+    painting.press(&brush, setup, on, &Pen::mouse((5.0, 30.0), 0.0), &Group::seeded(1)).unwrap();
     painting.follow(&Pen::mouse((55.0, 30.0), 0.01));
     painting.show();
-    assert!(*painting.settled() == red_as(&painting, on), "what is saved has no half of a stroke");
+    assert!(*painting.layers() != before);
+    assert!(*painting.settled() == before, "what is saved has no half of a stroke");
     painting.lift(0.02);
     assert_eq!(painting.layers().get(on.layer).unwrap().pixels().unwrap().get([55, 30]), [0, 0, 255, 255]);
     assert!(painting.settled() == painting.layers());
-}
-
-/// The layers of before the stroke.
-fn red_as(painting: &Painting, on: On) -> Layers {
-    let mut layers = painting.layers().clone();
-    let clean = painting.settled().get(on.layer).unwrap().clone();
-    assert_eq!(clean.pixels().unwrap().get([5, 30]), RED_PIXEL);
-    *layers.get_mut(on.layer).unwrap() = clean;
-    layers
 }

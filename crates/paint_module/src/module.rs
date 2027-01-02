@@ -1,7 +1,7 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
 use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, OPACITY, PICKER, SMALLER, SWAP};
 use crate::files::Work;
-use crate::hand::{Drag, Hold};
+use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
 use crate::points::Points;
@@ -64,7 +64,7 @@ struct Rest {
 
 /// The module.
 pub(crate) struct Paint {
-    ctx: Context,
+    pub ctx: Context,
     pub canvases: BTreeMap<Place, Sheets>,
     drawings: BTreeMap<Id, Rest>,
     /// The pictures on screen, and when each was last drawn.
@@ -104,6 +104,7 @@ impl Paint {
     fn take(&mut self, id: Id, loaded: Loaded) {
         let Ok(work) = loaded.downcast::<Work>() else { return };
         let Work { mut drawing, saved } = *work;
+        self.drag.take_if(|drag| drag.canvas.document == id);
         self.canvases.retain(|canvas, _| canvas.document != id);
         self.views.retain(|canvas, _| canvas.document != id);
         let canvases = std::mem::take(&mut drawing.canvases).into_iter();
@@ -124,11 +125,13 @@ impl Paint {
 
     /// Takes another tool.
     pub(crate) fn take_tool(&mut self, tool: Tool) {
+        // The size that is dragged is that of the brush before.
+        self.drag.take_if(|drag| matches!(drag.does, Does::Size { .. }));
         self.kit.take(tool, self.ctx.input(|i| i.time), self.ctx.viewport_id());
     }
 
     /// Gives the finished steps to Kiln, which has the undo.
-    fn give_steps(&mut self, canvas: Place, kiln: &mut Requests) {
+    pub(crate) fn give_steps(&mut self, canvas: Place, kiln: &mut Requests) {
         let Some(sheet) = self.canvases.get_mut(&canvas) else { return };
         while let Some(step) = sheet.painting.take_step() {
             kiln.did(canvas, step.name, Box::new(step.before), step.bytes);
@@ -189,6 +192,9 @@ impl Contents for Paint {
     }
     fn remove(&mut self, canvas: Place) -> Option<Lost> {
         self.views.remove(&canvas);
+        // It may be deleted in another view while a stroke is drawn.
+        self.drop_stroke(canvas);
+        self.drag.take_if(|drag| drag.canvas == canvas);
         let sheet = self.canvases.remove(&canvas)?;
         let layers = sheet.painting.layers();
         // All of it goes with the canvas: nothing else has its pixels.
@@ -310,14 +316,19 @@ impl Module for Paint {
         self.drop_stroke(canvas)
     }
 
+    fn finish(&mut self, kiln: &mut Requests) {
+        self.end_all(kiln);
+    }
+
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {
         if let (Some(sheet), Some(layers)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Layers>()) {
             sheet.painting.turn(layers);
         }
     }
 
-    fn hidden(&mut self, _: &Context, _: &mut Requests) {
+    fn hidden(&mut self, _: &Context, kiln: &mut Requests) {
         self.views.clear();
+        self.end_all(kiln);
     }
 }
 

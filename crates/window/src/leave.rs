@@ -55,6 +55,9 @@ impl KilnWindow {
         if self.leaving.as_ref().is_some_and(Leaving::is_asking) {
             return;
         }
+        if let Some(open) = &mut self.open {
+            open.finish();
+        }
         // A file that is still written must not be cut off, and when that fails the user has to hear it.
         if self.is_saving() {
             self.leaving = Some(Leaving { act, saves: true });

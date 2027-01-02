@@ -232,3 +232,72 @@ fn the_tools_are_actions_too() {
     kiln.ask(Request::Run("paint", "paint", "tool_brush"));
     assert!(kiln.shows("Second colour"));
 }
+
+/// Begins a stroke and does not let go.
+fn begin(kiln: &mut Kiln) {
+    go(kiln, [20.0, 30.0]);
+    button(kiln, [20.0, 30.0], LEFT, true, NONE);
+    go(kiln, [100.0, 30.0]);
+}
+
+#[test]
+fn a_stroke_ends_when_paint_goes_off_the_screen() {
+    let (mut kiln, _) = in_canvas();
+    begin(&mut kiln);
+    kiln.ask(Request::Home);
+    assert!(kiln.project().has_unsaved());
+    assert_eq!(pixel(&seen(&mut kiln), [60, 30]), FIRST);
+}
+
+#[test]
+fn quitting_during_a_stroke_asks_about_it() {
+    let (mut kiln, _) = in_canvas();
+    begin(&mut kiln);
+    kiln.ask(Request::Project(None));
+    assert!(kiln.window().open.is_some() && kiln.shows("Save Moss?"));
+}
+
+#[test]
+fn redo_during_a_stroke_ends_it() {
+    let (mut kiln, _) = in_canvas();
+    drag(&mut kiln, LEFT, NONE, &[[20.0, 80.0], [180.0, 80.0]]);
+    kiln.ctrl(Key::Z);
+    begin(&mut kiln);
+    kiln.ctrl(Key::Y);
+    let now = seen(&mut kiln);
+    assert_eq!((pixel(&now, [60, 30]), pixel(&now, [60, 80])), (FIRST, [255; 4]));
+}
+
+#[test]
+fn a_canvas_that_goes_during_a_stroke_does_not_stop_the_others() {
+    let mut kiln = with_drawings(&[("hero", &drawing()), ("tree", &drawing())]);
+    let tree = kiln.go_into("tree");
+    kiln.window().views[0].board.show_full_screen(Some(tree));
+    kiln.step();
+    let middle = kiln.harness.get_by_label("tree").rect().center();
+    kiln.harness.event(Event::PointerMoved(middle));
+    kiln.harness.event(Event::PointerButton { pos: middle, button: LEFT, pressed: true, modifiers: NONE });
+    kiln.harness.step();
+    kiln.project().modules.tell("paint", |module| module.remove(tree).is_some());
+    kiln.harness.event(Event::PointerButton { pos: middle, button: LEFT, pressed: false, modifiers: NONE });
+    let hero = kiln.go_into("hero");
+    kiln.window().views[0].board.show_full_screen(Some(hero));
+    kiln.step();
+    drag(&mut kiln, LEFT, NONE, &[[20.0, 30.0], [180.0, 30.0]]);
+    assert_eq!(pixel(&seen(&mut kiln), [60, 30]), FIRST);
+}
+
+#[test]
+fn another_tool_keeps_its_size_when_it_is_taken_during_a_drag() {
+    let (mut kiln, _) = in_canvas();
+    drag(&mut kiln, LEFT, NONE, &[[20.0, 60.0], [180.0, 60.0]]);
+    go(&mut kiln, [60.0, 60.0]);
+    button(&mut kiln, [60.0, 60.0], RIGHT, true, Modifiers::ALT);
+    go(&mut kiln, [90.0, 60.0]);
+    kiln.ask(Request::Run("paint", "paint", "tool_eraser"));
+    go(&mut kiln, [120.0, 60.0]);
+    button(&mut kiln, [120.0, 60.0], RIGHT, false, Modifiers::ALT);
+    drag(&mut kiln, LEFT, NONE, &[[100.0, 30.0], [100.0, 90.0]]);
+    let now = seen(&mut kiln);
+    assert_eq!((pixel(&now, [100, 60]), pixel(&now, [112, 60])), ([255; 4], FIRST));
+}

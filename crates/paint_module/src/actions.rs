@@ -28,7 +28,7 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::new(PICKER, "Picker")
                     .icon(Icon::Eyedropper)
                     .key(NONE, Key::I)
-                    .tip("Takes a colour from the picture, the right button the second colour. Hold its key to use it for a moment"),
+                    .tip("Takes a colour from the picture. Right-click sets the second colour. Hold its key to pick for a moment"),
             ],
         ),
         (

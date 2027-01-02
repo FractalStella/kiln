@@ -51,12 +51,13 @@ fn values(ui: &mut Ui, kit: &mut Kit) {
         if kit.copies() {
             layers(ui, &mut kit.copies_all, ["Copies the current layer alone", "Copies the picture as it shows"]);
             let along = "Each stroke goes on from where the last one stopped";
-            Button::icon(Icon::Link, "Keep the distance").tip(along).switches(&mut kit.copies_along).show(ui);
+            Button::icon(Icon::Link, "Source goes along").tip(along).switches(&mut kit.copies_along).show(ui);
         }
     }
     if kit.tool() != Tool::Eraser {
-        for (colour, name) in kit.colours.iter_mut().zip(["Colour", "Second colour"]) {
-            colour::button(ui, colour, name);
+        let names = [("Colour", "Paints with the left button or the pen"), ("Second colour", "Paints with the right button")];
+        for (colour, (name, tip)) in kit.colours.iter_mut().zip(names) {
+            colour::button(ui, colour, name).on_hover_text(tip);
         }
         if ACTIONS.as_button(&ctx, SWAP).show(ui).clicked() {
             kit.colours.swap(0, 1);
@@ -67,7 +68,7 @@ fn values(ui: &mut Ui, kit: &mut Kit) {
 fn sliders(ui: &mut Ui, ctx: &Context, kit: &mut Kit) {
     let keys = |id| ACTIONS.keys(ctx, id);
     let size = format!(
-        "How wide the brush is. {} and {} change it, and so does holding {} or a drag with Alt and the right button",
+        "How wide the brush is: {} and {}, or hold {} and move. Alt and right-drag changes the opacity too",
         keys(SMALLER),
         keys(BIGGER),
         keys(RESIZE)
@@ -77,12 +78,12 @@ fn sliders(ui: &mut Ui, ctx: &Context, kit: &mut Kit) {
         let mut value = brush.num(id);
         let slider = Slider::new(&mut value, range, name).unit(unit).most_decimals(usize::from(id == key::SIZE));
         let slider = if id == key::SIZE { slider.logarithmic() } else { slider };
-        if slider.show(ui).on_hover_text(tip).changed() {
+        if slider.tip(tip).show(ui).changed() {
             brush.values.set(id, value);
         }
     };
     slide(key::SIZE, "Size", SIZES, " px", &size);
-    slide(key::OPACITY, "Opacity", OPACITIES, " %", "The most that one stroke covers");
+    slide(key::OPACITY, "Opacity", OPACITIES, " %", "The most that one stroke covers. The keys 1 to 0 set it");
     slide(key::FLOW, "Flow", OPACITIES, " %", "How fast the paint builds up within a stroke");
     slide(key::STEADY, "Stabiliser", STEADY, " %", "Smooths out a shaky hand");
 }

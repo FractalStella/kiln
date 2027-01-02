@@ -130,7 +130,7 @@ impl Modules {
         self.all.iter().map(|running| running.kind).find(|kind| !self.takes_work(kind.id))
     }
     /// Gives a module something that it must not miss. None when it did not take it.
-    pub(crate) fn tell<R>(&mut self, kind: &str, tell: impl FnOnce(&mut dyn Module) -> R) -> Option<R> {
+    pub fn tell<R>(&mut self, kind: &str, tell: impl FnOnce(&mut dyn Module) -> R) -> Option<R> {
         if !self.takes_work(kind) {
             return None;
         }

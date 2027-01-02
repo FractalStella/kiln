@@ -253,6 +253,8 @@ impl KilnWindow {
             let steps = view.board.end();
             if let Some(open) = &mut self.open {
                 steps.into_iter().for_each(|(name, change)| open.keep(&name, change));
+                // A stroke that is still drawn in it.
+                open.finish();
             }
         }
         self.views.retain(|view| view.id == 0 || view.id != id);
