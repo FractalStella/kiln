@@ -149,7 +149,7 @@ pub fn full_file() -> Entries {
 /// Opens entries that are whole.
 #[track_caller]
 pub fn opened(entries: &Entries) -> Drawing {
-    let read = from_entries(entries.clone(), &Saved::default()).unwrap();
+    let read = from_entries(entries.clone(), None, &Saved::default()).unwrap();
     assert!(read.wrongs.is_empty() && read.mended.is_empty(), "{:?} {:?}", read.wrongs, read.mended);
     read.drawing
 }

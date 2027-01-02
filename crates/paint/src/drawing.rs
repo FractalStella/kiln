@@ -61,7 +61,8 @@ impl Drawing {
 impl PartialEq for Drawing {
     fn eq(&self, other: &Drawing) -> bool {
         let board = |drawing: &Drawing| {
-            let Board { id, kinds: _, canvases, nodes, comments, groups, documents } = drawing.board.clone();
+            // The name is that of the file.
+            let Board { id, name: _, kinds: _, canvases, nodes, comments, groups, documents } = drawing.board.clone();
             (id, canvases, nodes, comments, groups, documents)
         };
         (self.main, &self.palette, &self.other, &self.files) == (other.main, &other.palette, &other.other, &other.files)

@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::drawing::Drawing;
 use crate::file::{Saved, from_entries, to_entries};
-use crate::layer::{Pictures, mask_of, picture_of};
+use crate::layer::{Pictures, Seen, mask_of, picture_of};
 use crate::text::{self, colours_of, write_colours};
 
 /// What the user says to a question.
@@ -104,7 +104,7 @@ pub fn merge(base: &Drawing, mine: &Drawing, theirs: &Drawing, answers: &Answers
             pictures.insert(if is_mask { mask_of(canvas, layer) } else { picture_of(canvas, layer) }, pixels.clone());
         }
     });
-    let read = text::read(file, &pictures)?;
+    let read = text::read(file, Seen::All(&pictures))?;
     let mut drawing = read.drawing;
     drawing.files = merge_files([base, mine, theirs].map(|side| &*side.files), answers, &mut questions);
     let kept =
@@ -119,7 +119,7 @@ const PICTURE_OF: &str = "picture_of";
 /// The same for entries of files, as `kiln_sharing` has them: one file of two, what both changed, and what was settled
 /// without asking. None when one of them cannot be read, or is not whole.
 pub fn merge_entries(base: &Entries, mine: &Entries, theirs: &Entries) -> Option<(Entries, Vec<String>, Vec<String>)> {
-    let read = |entries: &Entries| from_entries(entries.clone(), &Saved::default()).ok().filter(|read| read.wrongs.is_empty());
+    let read = |entries: &Entries| from_entries(entries.clone(), None, &Saved::default()).ok().filter(|read| read.wrongs.is_empty());
     let [base, mine, theirs] = [read(base)?.drawing, read(mine)?.drawing, read(theirs)?.drawing];
     if base.board.id != mine.board.id || theirs.board.id != mine.board.id {
         return None;

@@ -2193,6 +2193,7 @@ dependencies = [
  "kiln_merge",
  "kiln_nodes",
  "kiln_paint",
+ "kiln_paint_module",
  "kiln_pictures",
  "kiln_preferences",
  "kiln_project",
@@ -2521,6 +2522,30 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "kiln_paint_module"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "kiln_base",
+ "kiln_controls",
+ "kiln_documents",
+ "kiln_layers",
+ "kiln_look",
+ "kiln_nodes",
+ "kiln_paint",
+ "kiln_pictures",
+ "kiln_project",
+ "kiln_settings",
+ "kiln_undo",
+ "kiln_window",
+ "kiln_work",
+ "semver",
+ "serde",
  "tempfile",
 ]
 

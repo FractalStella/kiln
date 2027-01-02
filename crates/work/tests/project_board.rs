@@ -187,3 +187,56 @@ fn what_is_shown_first_is_all_of_the_project() {
     let screen = egui::Rect::from_min_size(pos2(0.0, 0.0), SCREEN);
     assert!(three.places.iter().all(|place| screen.contains_rect(three.desk.at(*place))));
 }
+
+/// [`three`], with names for the drawings as files have them.
+fn named() -> Three {
+    let mut three = three();
+    for (place, name) in [(three.places[0], "Hero"), (three.places[2], "Moss")] {
+        drop(three.desk.project().change(|whole| whole.rename_document(place.document, name)));
+    }
+    three.desk.steps(3);
+    three
+}
+
+#[test]
+fn a_drawing_with_several_canvases_has_a_frame_that_moves_all_of_it() {
+    let mut three = named();
+    let [front, back, moss, _] = three.places;
+    assert!(three.desk.has("Name of Hero") && three.desk.has("Name of Front") && three.desk.has("Name of Back"));
+    assert!(three.desk.has("Name of Moss") && !three.desk.has("Name of Canvas"), "one with a single canvas has one name");
+    let (stood, other, canvas) = (three.standing(front), three.standing(moss), three.canvas(front));
+    let name = three.desk.place_of("Name of Hero");
+    three.desk.drag(name, name + vec2(0.0, -30.0));
+    let all = [front, back].map(Thing::Item);
+    assert!(all.iter().all(|thing| three.desk.project().view.picked.contains(thing)));
+    assert!(three.standing(front).at[1] < stood.at[1]);
+    assert_eq!((three.standing(moss), three.canvas(front).at), (other, canvas.at), "nothing else moved");
+    three.desk.undo();
+    assert_eq!(three.standing(front), stood);
+}
+
+#[test]
+fn a_double_click_on_the_name_of_a_drawing_renames_it_and_not_its_canvases() {
+    let mut three = named();
+    let front = three.places[0];
+    let name = three.desk.place_of("Name of Hero");
+    three.desk.double_click(name);
+    three.desk.key(Modifiers::COMMAND, Key::A);
+    three.desk.type_in("Knight");
+    assert_eq!(three.desk.project().boards[&front.document].name, "Knight");
+    assert_eq!(three.canvas(front).name, "Front");
+    three.desk.undo();
+    assert!(three.desk.has("Name of Hero"));
+}
+
+#[test]
+fn the_group_goes_round_the_frame_of_a_drawing_and_a_closed_one_hides_it() {
+    let mut three = named();
+    let (grid, draw) = (three.grid, three.draw);
+    three.desk.drag(three.desk.place_of("Name of Hero"), three.desk.place_of("Name of Hero") + vec2(0.0, -120.0));
+    let (own, group) = (three.desk.place_of("Name of Hero"), three.desk.place_of("draw"));
+    assert!(group.y < own.y && own.y - group.y < 60.0, "the group grew up to it: {group:?} {own:?}");
+    three.desk.project().view.closed.insert((grid, draw));
+    three.desk.steps(3);
+    assert!(!three.desk.has("Name of Hero"));
+}

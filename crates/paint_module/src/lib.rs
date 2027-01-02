@@ -1,0 +1,41 @@
+//! Paint as a module of Kiln: what is seen of it on the big canvas, its windows, and what it does with a drawing. The drawing
+//! itself (its file, layers and strokes) is in `kiln_paint`, which knows nothing of the interface.
+//!
+//! - [`PAINT`] is what Kiln's window knows of it.
+//! - [`size`] are the sizes of a canvas, in pixels and on paper, and [`new_canvas`] is the window that asks for one.
+
+mod files;
+mod module;
+pub mod new_canvas;
+pub mod size;
+
+use kiln_look::Icon;
+use kiln_look::colours::GROUP_5;
+use kiln_window::{Files, Kind, Part};
+
+/// The module.
+pub static PAINT: Kind = Kind {
+    id: "paint",
+    name: "Paint",
+    icon: Icon::Brush,
+    colour: GROUP_5,
+    about: "Draw and animate.",
+    files: Some(FILES),
+    is_plain: false,
+    has_example: false,
+    parts: &[Part { id: module::CANVAS, name: "New canvas", tip: "One more canvas in the drawing that you are in" }],
+    actions: &[],
+    make: |ctx| Box::new(module::Paint::new(ctx)),
+};
+
+const FILES: Files = Files {
+    name: "Drawing",
+    end: kiln_paint::file::EXTENSION,
+    folder: "source/art",
+    look: files::look,
+    load: files::load,
+    write: files::write,
+    picture: files::picture,
+    // Steps share the squares that did not change, so this is many strokes.
+    undo: 512 << 20,
+};

@@ -91,6 +91,10 @@ impl Desk<'_> {
         let at = self.0.get_all_by_label(name).next().expect(name).rect().center();
         self.click(at);
     }
+    /// Where something with this name is on the screen.
+    pub fn place_of(&self, name: &str) -> Pos2 {
+        self.0.get_all_by_label(name).next().expect(name).rect().center()
+    }
     pub fn has(&self, name: &str) -> bool {
         self.0.query_all_by_label(name).next().is_some()
     }

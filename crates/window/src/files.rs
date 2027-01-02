@@ -2,6 +2,7 @@
 use crate::disk::{self, stamp};
 use crate::messages::Level;
 use crate::module::{Kind, Request, Requests};
+use crate::open::WasSaved;
 use crate::views::Where;
 use crate::window::KilnWindow;
 use egui::{Context, ViewportId};
@@ -122,7 +123,8 @@ impl KilnWindow {
         }
         let version = self.program.version();
         if let Some((files, is_fine)) = self.open.as_mut().and_then(|open| open.saved(&version, ctx)) {
-            for (kind, file) in files {
+            for WasSaved { kind, file, before } in files {
+                self.remembered.recent.retain(|other| Some(other) != before.as_ref());
                 self.is_recent(&file);
                 let mut kiln = Requests::new(self.open.as_ref().map(|open| &open.project));
                 self.program.saved(kind, &file, &mut kiln);

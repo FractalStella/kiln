@@ -1,13 +1,12 @@
 //! The lists of modules and screens. It is the only place in Kiln that knows all of them: a new one gets a line here.
-use egui::{Ui, Vec2};
+use egui::Ui;
 use kiln_commands::{Action, ActionList};
 use kiln_gallery::{Gallery, Page};
 use kiln_look::Icon;
-use kiln_look::colours::{GROUP_2, GROUP_5};
-use kiln_nodes::board::{Content, Contents, Lost, Place};
+use kiln_look::colours::GROUP_2;
+use kiln_paint_module::PAINT;
 use kiln_preferences::SETTINGS;
-use kiln_window::{Kind, Module, Now, Requests, Screen, ScreenKind};
-use kiln_work::board::Sheet;
+use kiln_window::{Kind, Now, Requests, Screen, ScreenKind};
 
 /// Every module of this Kiln, in the order of Home.
 pub fn all() -> &'static [&'static Kind] {
@@ -28,43 +27,6 @@ pub fn screens(is_beta: bool) -> &'static [&'static ScreenKind] {
     static FINISHED: &[&ScreenKind] = &[&SETTINGS];
     static BETA: &[&ScreenKind] = &[&SETTINGS, &GALLERY];
     if is_beta { BETA } else { FINISHED }
-}
-
-/// Paint. It has its group on the big canvas, and no drawings yet: those come with its own folder.
-static PAINT: Kind = Kind {
-    id: "paint",
-    name: "Paint",
-    icon: Icon::Brush,
-    colour: GROUP_5,
-    about: "Draw and animate. Its drawings are not in this version yet.",
-    files: None,
-    is_plain: false,
-    has_example: false,
-    actions: &[],
-    make: |_| Box::new(Empty),
-};
-
-/// A module that has nothing in its group yet.
-struct Empty;
-
-impl Contents for Empty {
-    fn get(&self, _canvas: Place) -> Option<&dyn Content> {
-        None
-    }
-    fn get_mut(&mut self, _canvas: Place) -> Option<&mut dyn Content> {
-        None
-    }
-    fn remove(&mut self, _canvas: Place) -> Option<Lost> {
-        None
-    }
-    fn give_back(&mut self, _canvas: Place, _lost: Lost) {}
-}
-
-impl Module for Empty {
-    fn size(&self, _canvas: Place) -> Vec2 {
-        Vec2::ZERO
-    }
-    fn draw(&mut self, _ui: &mut Ui, _canvas: Place, _sheet: &Sheet, _kiln: &mut Requests) {}
 }
 
 /// Every control of Kiln, to try. In betas only: a finished Kiln has no way to it. The search and the help lead there.

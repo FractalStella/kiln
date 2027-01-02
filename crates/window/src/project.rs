@@ -50,10 +50,16 @@ fn read<T>(loaded: Result<Loaded<T>>, what: &str, messages: &mut Messages) -> Op
     }
 }
 
+/// The folders of the user, for a module that keeps something for all projects. Kiln's window has them as soon as it starts.
+pub fn folders_of(ctx: &Context) -> Option<Folders> {
+    ctx.data(|data| data.get_temp(egui::Id::NULL))
+}
+
 impl KilnWindow {
     /// Starts Kiln: on Home, with the project that was open last behind it. `folders` are those of the user.
     pub fn start(ctx: &Context, folders: Folders, program: Box<dyn Program>) -> KilnWindow {
         let mut messages = Messages::default();
+        ctx.data_mut(|data| data.insert_temp(egui::Id::NULL, folders.clone()));
         if let Some(keys) = read(Keys::open(&folders), "Your keys", &mut messages) {
             keys.share(ctx);
         }
@@ -107,6 +113,7 @@ impl KilnWindow {
             choosing: None,
             single: None,
             leaving: None,
+            wanted: None,
             copies,
             copied_at: Some(now),
             left,
@@ -144,7 +151,7 @@ impl KilnWindow {
             }
         }
         (self.views, self.closed) = (vec![View::new(0)], BTreeSet::new());
-        (self.stamps, self.finding) = (None, None);
+        (self.stamps, self.finding, self.wanted) = (None, None, None);
         self.page = if folder.is_some() { Page::Canvas } else { Page::Home };
         self.enter(folder, ctx);
     }

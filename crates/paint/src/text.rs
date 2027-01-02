@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::drawing::Drawing;
 use crate::fields::{CANVAS, COLOURS, DRAWING, Fields};
-use crate::layer::{self, Pictures};
+use crate::layer::{self, Pictures, Seen};
 
 /// The fields that `kiln_nodes` reads and writes.
 const LISTS: [&str; 5] = ["canvases", "nodes", "comments", "groups", "documents"];
@@ -101,7 +101,7 @@ pub fn write_colours(colours: &FewColours) -> Value {
 }
 
 /// Reads a drawing. What cannot be used is as at the start or left out, and told. Fails when it has no id: it is no drawing.
-pub fn read(mut file: Map<String, Value>, pictures: &Pictures) -> Result<Read, String> {
+pub fn read(mut file: Map<String, Value>, pictures: Seen) -> Result<Read, String> {
     let id = file.shift_remove("id").and_then(|id| id.as_str()?.parse::<Id>().ok()).ok_or("it does not say which drawing it is")?;
     let mut drawing = Drawing::empty(id);
     let save::Read { mut board, mut wrongs, mut mended } = save::read(id, drawing.board.kinds.clone(), &file);
@@ -139,7 +139,7 @@ fn read_canvas(
     id: Id,
     fields: Map<String, Value>,
     name: &str,
-    pictures: &Pictures,
+    pictures: Seen,
     [wrongs, mended, kept]: [&mut Vec<Wrong>; 3],
 ) -> Result<(Layers, Map<String, Value>), String> {
     let mut told = vec![];

@@ -1,6 +1,7 @@
 //! The views of the big canvas: the one in Kiln's window, and more windows that each have a place and a zoom of their own. All
 //! show the same canvas. What they looked at is kept in the project, on this computer.
-use crate::module::{Kind, Request};
+use crate::fresh::Wanted;
+use crate::module::{Kind, New, Part, Request};
 use crate::open::OpenProject;
 use crate::window::{BOARD_ID, KilnWindow, LEAST};
 use egui::{Context, Id as WidgetId, Pos2, Rect, Ui, UiBuilder, ViewportBuilder, ViewportCommand, ViewportId, pos2};
@@ -104,11 +105,13 @@ impl KeptViews {
 enum Offers {
     Module(&'static Kind),
     Document(&'static Kind),
+    /// A part of this document, which the user is in.
+    Part(&'static Kind, &'static Part, Id),
 }
 
 impl KilnWindow {
     /// What can be added to the big canvas of the open project.
-    fn offers(&self) -> Vec<(Offers, Offer)> {
+    fn offers(&self, at: usize) -> Vec<(Offers, Offer)> {
         let Some(open) = &self.open else { return vec![] };
         let is_there = |kind: &Kind| open.boards[&open.grid].module_group(kind.id).is_some();
         let kinds = self.program.kinds().iter().copied();
@@ -122,7 +125,18 @@ impl KilnWindow {
             let (name, tip) = (kind.name.into(), kind.about.into());
             (Offers::Module(kind), Offer { heading: "Modules", name, icon: kind.icon, colour: kind.colour, tip })
         });
-        new.chain(modules).collect()
+        let here = self.views[at].board.open().map(|canvas| canvas.document);
+        let parts = here.and_then(|id| Some((id, open.kind_of(id)?))).into_iter().flat_map(|(id, kind)| {
+            let offer = |part: &'static Part| Offer {
+                heading: kind.name,
+                name: part.name.into(),
+                icon: kind.icon,
+                colour: kind.colour,
+                tip: part.tip.into(),
+            };
+            kind.parts.iter().map(move |part| (Offers::Part(kind, part, id), offer(part)))
+        });
+        parts.chain(new).chain(modules).collect()
     }
 
     /// Which of the views this is. Kiln's own when its window is gone.
@@ -137,7 +151,7 @@ impl KilnWindow {
         if !see_through::is_on(&ctx) {
             ui.painter().rect_filled(rect, 0.0, BACKGROUND);
         }
-        let (at, offers) = (self.at(place), self.offers());
+        let (at, offers) = (self.at(place), self.offers(self.at(place)));
         let Some(open) = &mut self.open else {
             let name = self.opening.as_ref().map_or("the project", |opening| &opening.project.about.name);
             _ = Card::loading(&format!("Opening {name}"), "Kiln looks at all that is in it.").show(ui, rect);
@@ -173,8 +187,11 @@ impl KilnWindow {
                     }
                 }
                 Offers::Document(kind) => {
-                    let id = open.new_document(kind, Some((picked.at, picked.group)), false, &ctx);
-                    self.enter_document(id, place, false);
+                    self.begin(Wanted { kind, new: New::Document, at: Some((picked.at, picked.group)), place }, &ctx);
+                }
+                Offers::Part(kind, part, document) => {
+                    let new = New::Part(part.id, document);
+                    self.begin(Wanted { kind, new, at: Some((picked.at, picked.group)), place }, &ctx);
                 }
             }
         }

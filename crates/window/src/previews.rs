@@ -58,8 +58,14 @@ impl Previews {
     pub fn go_on(&mut self, ctx: &Context, project: &Project, find: impl FnOnce(Id) -> Option<Wanted>) {
         if let Some(made) = background::take(&mut self.job) {
             for (canvas, picture) in made.unwrap_or_default() {
-                let options = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
-                let shown = picture.map_or(Shown::Nothing, |picture| Shown::Ready(ctx.load_texture("kiln_preview", picture, options)));
+                let shown = picture.map_or(Shown::Nothing, |picture| {
+                    let mut options = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+                    // One that is smaller than it may be has every pixel of its canvas: those stay square.
+                    if picture.resolution().into_iter().max().is_some_and(|side| side < PICTURE as usize) {
+                        options.magnification = egui::TextureFilter::Nearest;
+                    }
+                    Shown::Ready(ctx.load_texture("kiln_preview", picture, options))
+                });
                 // Forgotten meanwhile, it is asked for again.
                 if self.known.contains_key(&canvas) {
                     self.known.insert(canvas, shown);

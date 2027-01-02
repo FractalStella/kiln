@@ -2,9 +2,10 @@
 use crate::copies::{Copies, Left};
 use crate::disk::Stamp;
 use crate::files::Single;
+use crate::fresh::Wanted;
 use crate::leave::{Act, Leaving};
 use crate::messages::{Level, Messages};
-use crate::module::{Asks, Kind, Now, Request, Requests, Said, Screen, ScreenKind};
+use crate::module::{Asks, Kind, New, Now, Request, Requests, Said, Screen, ScreenKind};
 use crate::open::OpenProject;
 use crate::project::Opening;
 use crate::views::{KeptViews, View, Where, viewport};
@@ -165,6 +166,8 @@ pub struct KilnWindow {
     pub(crate) kept: Option<Kept<Remembered>>,
     pub(crate) favourites: Option<Favourites>,
 
+    /// Something new that its module asks about.
+    pub(crate) wanted: Option<Wanted>,
     pub(crate) search: Option<Search>,
     pub(crate) help: Option<Help>,
     pub(crate) page_of_messages: bool,
@@ -538,10 +541,9 @@ impl KilnWindow {
             }
             return;
         }
-        let (Some(kind), Some(open)) = (self.kind(id), &mut self.open) else { return };
-        let new = open.new_document(kind, None, is_example, ctx);
-        self.run(Request::Canvas, ctx, place);
-        self.enter_document(new, place, true);
+        let Some(kind) = self.kind(id) else { return };
+        let new = if is_example { New::Example } else { New::Document };
+        self.begin(Wanted { kind, new, at: None, place }, ctx);
     }
 
     /// The lists of what does things, by its id.
@@ -628,6 +630,7 @@ impl KilnWindow {
             self.show_help(ctx);
             self.show_search(ctx);
         }
+        self.ask_wanted(ctx, place);
         if place.is_none() {
             self.ask_leaving(ctx);
             self.ask_left(ctx);

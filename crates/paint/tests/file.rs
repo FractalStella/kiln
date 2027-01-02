@@ -7,7 +7,7 @@ use kiln_documents::entries::Entries;
 use kiln_layers::{Layers, Pixels};
 use kiln_nodes::id::Id;
 use kiln_paint::Drawing;
-use kiln_paint::file::{EXTENSION, Saved, from_entries, open, save, to_entries};
+use kiln_paint::file::{EXTENSION, Saved, from_entries, look, open, save, to_entries};
 use kiln_project::project::Project;
 use semver::Version;
 use serde_json::{Map, Value, json};
@@ -72,7 +72,7 @@ fn each_value_that_is_broken_is_told_and_the_rest_opens() {
         // No field holds a list with this in it.
         *broken.pointer_mut(place).unwrap() = json!([{"wrong": true}]);
         let Value::Object(broken) = broken else { unreachable!() };
-        let read = from_entries(with_text(&file, &broken), &Saved::default()).unwrap_or_else(|why| panic!("{place}: {why}"));
+        let read = from_entries(with_text(&file, &broken), None, &Saved::default()).unwrap_or_else(|why| panic!("{place}: {why}"));
         assert!(!read.wrongs.is_empty() || !read.kept.is_empty(), "a wrong {place} is not told");
         // What is left of it is right, and can be saved.
         let again = to_entries(&read.drawing, &Saved::default()).unwrap_or_else(|why| panic!("{place}: {why}"));
@@ -80,7 +80,7 @@ fn each_value_that_is_broken_is_told_and_the_rest_opens() {
     }
     let mut nameless = text(&file);
     nameless.insert("id".into(), 5.into());
-    assert!(from_entries(with_text(&file, &nameless), &Saved::default()).is_err());
+    assert!(from_entries(with_text(&file, &nameless), None, &Saved::default()).is_err());
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn a_file_without_some_of_its_values_opens() {
             _ => unreachable!(),
         }
         let Value::Object(less) = less else { unreachable!() };
-        let read = from_entries(with_text(&file, &less), &Saved::default()).unwrap_or_else(|why| panic!("{place}: {why}"));
+        let read = from_entries(with_text(&file, &less), None, &Saved::default()).unwrap_or_else(|why| panic!("{place}: {why}"));
         to_entries(&read.drawing, &Saved::default()).unwrap_or_else(|why| panic!("{place}: {why}"));
     }
 }
@@ -123,7 +123,7 @@ fn what_a_newer_kiln_wrote_is_kept() {
     // Pictures of something that only it knows, one of them in a form of its own.
     newer_file.add_picture("pixels/of/a/frame", 1, 1, &[1, 2, 3, 4]).unwrap();
     newer_file.add("mask/of/a/frame", vec![9]);
-    let read = from_entries(newer_file, &Saved::default()).unwrap();
+    let read = from_entries(newer_file, None, &Saved::default()).unwrap();
     assert!(read.wrongs.is_empty() && read.kept.len() == 1, "{:?} {:?}", read.wrongs, read.kept);
     let again = entries(&read.drawing);
     let after = text(&again);
@@ -162,7 +162,7 @@ fn pictures_that_are_gone_or_damaged_are_told() {
     let entry = format!("pixels/{canvas}/{layer}");
     assert!(file.bytes(&entry).is_some());
     let empty = |file: Entries| {
-        let read = from_entries(file, &Saved::default()).unwrap();
+        let read = from_entries(file, None, &Saved::default()).unwrap();
         assert_eq!(read.wrongs.len(), 1, "{:?}", read.wrongs);
         assert_eq!(read.drawing.canvases[&canvas].list()[1].pixels(), Some(&Pixels::new(SIZE)));
     };
@@ -174,7 +174,7 @@ fn pictures_that_are_gone_or_damaged_are_told() {
     // One of another size is cut to fit.
     let mut large = file.clone();
     large.add_picture(&entry, 200, 200, &[7; 200 * 200 * 4]).unwrap();
-    let read = from_entries(large, &Saved::default()).unwrap();
+    let read = from_entries(large, None, &Saved::default()).unwrap();
     assert_eq!(read.wrongs.len(), 1);
     assert_eq!(read.drawing.canvases[&canvas].list()[1].pixels().unwrap().get([149, 89]), [7; 4]);
 }
@@ -192,7 +192,7 @@ fn two_changes_that_do_not_fit_together_are_mended() {
     list.iter_mut().find(|layer| layer["id"] == *top.to_string()).unwrap()["reference"] = true.into();
     list.retain(|layer| layer["id"] != *folder.to_string());
     both.insert("main".into(), Id::random().to_string().into());
-    let read = from_entries(with_text(&file, &both), &Saved::default()).unwrap();
+    let read = from_entries(with_text(&file, &both), None, &Saved::default()).unwrap();
     assert!(read.wrongs.is_empty(), "{:?}", read.wrongs);
     assert_eq!(read.mended.len(), 3, "{:?}", read.mended);
     let list = read.drawing.canvases[&canvas].list();
@@ -206,7 +206,7 @@ fn an_id_that_is_there_twice_gets_a_new_one() {
     let mut twice = text(&file);
     let list = twice["canvases"][0]["layers"].as_array_mut().unwrap();
     list.push(list[0].clone());
-    let read = from_entries(with_text(&file, &twice), &Saved::default()).unwrap();
+    let read = from_entries(with_text(&file, &twice), None, &Saved::default()).unwrap();
     assert_eq!(read.wrongs.len(), 1);
     let ids: std::collections::BTreeSet<Id> = read.drawing.canvases[&canvas].list().iter().map(|layer| layer.id).collect();
     assert_eq!(ids.len(), 3);
@@ -214,9 +214,9 @@ fn an_id_that_is_there_twice_gets_a_new_one() {
 
 #[test]
 fn no_file_and_another_kind_of_file_are_refused() {
-    let none = from_entries(Entries::default(), &Saved::default());
+    let none = from_entries(Entries::default(), None, &Saved::default());
     assert!(none.is_err());
-    let empty = from_entries(with_text(&Entries::default(), &Map::new()), &Saved::default());
+    let empty = from_entries(with_text(&Entries::default(), &Map::new()), None, &Saved::default());
     assert!(empty.unwrap_err().to_string().contains("which drawing"));
     let at = tempfile::tempdir().unwrap();
     let path = at.path().join("a.kmodel");
@@ -258,4 +258,24 @@ fn a_drawing_that_would_not_open_the_same_is_not_saved() {
     layers.get_mut(top).unwrap().opacity = f32::NAN;
     let (drawing, _) = Drawing::new("Hero", layers);
     assert!(to_entries(&drawing, &Saved::default()).is_err());
+}
+
+#[test]
+fn a_look_reads_all_but_the_pixels() {
+    let (mut drawing, _) = Drawing::new("Hero", with_everything());
+    drawing.add("Another", [300, -40], simple());
+    let file = to_entries(&drawing, &Saved::default()).unwrap();
+    let text = Entries([("drawing.json".to_string(), file.bytes("drawing.json").unwrap().to_vec())].into());
+    let read = look(&text, None).unwrap();
+    assert!(read.wrongs.is_empty() && read.mended.is_empty() && read.kept.is_empty(), "{read:?}");
+    assert_eq!(kiln_nodes::save::write(&read.drawing.board), kiln_nodes::save::write(&drawing.board));
+    for (canvas, layers) in &drawing.canvases {
+        let seen = &read.drawing.canvases[canvas];
+        assert_eq!(seen.size(), layers.size());
+        let names = |layers: &kiln_layers::Layers| layers.list().iter().map(|layer| (layer.id, layer.name.clone())).collect::<Vec<_>>();
+        assert_eq!(names(seen), names(layers));
+    }
+    let other = kiln_nodes::id::Id::random();
+    assert_eq!(look(&text, Some(other)).unwrap().drawing.board.id, other);
+    assert_eq!(from_entries(file, Some(other), &Saved::default()).unwrap().drawing.board.id, other);
 }

@@ -108,13 +108,35 @@ fn going_to_a_module_leaves_the_canvas_of_another() {
 fn drawings_of_the_folder_are_there_and_only_the_one_the_user_goes_into_is_read() {
     let (_at, moss, mut kiln) = with_drawings(&[("hero", 3), ("tree", 2)]);
     assert_eq!((kiln.project().documents.len(), read(&mut kiln).len()), (2, 0));
-    assert!(kiln.shows("hero") || kiln.shows("First"));
+    assert!(kiln.shows_part("hero") && !kiln.shows_part("First"));
     kiln.go_into(&art(&moss, "hero"));
     assert_eq!((read(&mut kiln), kiln.front()), (vec!["hero".to_string()], "canvas, draw".into()));
     assert!(kiln.shows("3 lines in this canvas"));
     // It stays when the user goes elsewhere.
     kiln.go_into(&art(&moss, "tree"));
     assert_eq!(read(&mut kiln), ["hero", "tree"]);
+}
+
+#[test]
+fn a_module_puts_its_own_rows_in_the_add_menu_while_the_user_is_in_a_drawing() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 1)]);
+    kiln.click_button("Add");
+    assert!(kiln.shows("New drawing") && !kiln.shows("New canvas"), "there is no drawing to put it in");
+    kiln.key(NONE, Key::Escape);
+    kiln.go_into(&art(&moss, "hero"));
+    kiln.click_button("Add");
+    kiln.click("New canvas");
+    let id = kiln.document(&art(&moss, "hero"));
+    let board = &kiln.project().boards[&id];
+    let mut names: Vec<String> = board.canvases.values().map(|canvas| canvas.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, ["More", "hero"], "the first keeps the name that it had");
+    let now = kiln.window().views[0].board.open().unwrap();
+    assert_eq!(kiln.project().boards[&id].canvases[&now.item.id()].name, "More", "the user is in the new one");
+    kiln.window().views[0].board.go_into(None);
+    kiln.ctrl(Key::Z);
+    assert_eq!(kiln.project().boards[&id].canvases.len(), 1);
+    assert!(kiln.unsaved().is_empty(), "undone is as it was saved");
 }
 
 #[test]

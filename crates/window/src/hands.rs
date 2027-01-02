@@ -48,7 +48,7 @@ impl Document {
     pub(crate) fn new(kind: &'static Kind, file: PathBuf, stamp: disk::Stamp) -> Document {
         Document { kind, file, state: State::Seen, job: None, stamp, backs_up: false }
     }
-    /// What the user calls it: the name of its file without its ending.
+    /// The name of its file without its ending. What the user calls it now is the name of its board.
     pub fn name(&self) -> String {
         self.file.file_stem().unwrap_or_default().to_string_lossy().into_owned()
     }
@@ -237,7 +237,7 @@ impl<'a> Hands<'a> {
                 document.state = State::Open;
                 if !missing.is_empty() {
                     document.backs_up = true;
-                    let words = format!("Parts of {name} are missing. Kiln keeps the old file when you save it");
+                    let words = format!("Parts of {name} could not be read. Kiln keeps the old file when you save it");
                     self.kiln.say_more(Level::Warning, words, missing.join("\n"));
                 }
             }

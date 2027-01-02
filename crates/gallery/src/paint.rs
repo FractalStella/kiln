@@ -16,6 +16,7 @@ use kiln_paint::view::View;
 use kiln_paint::{Drawing, On, Painting};
 use kiln_panels::bar::{self, Slots, Strip};
 use kiln_panels::{Content, Layout, Node, Panel, Panels, Room, Side};
+use kiln_undo::{Limit, Undo};
 use kiln_work::canvas::{self, Canvas, ZoomKeys};
 use kiln_work::history::{self, UndoKeys};
 use kiln_work::{Pointer, pen};
@@ -28,6 +29,8 @@ const LIST: [Panel; 3] = [
     Panel::new("brush", "Brush", Icon::Sliders).tip("Its colours, size and opacity").least(150.0),
     Panel::new("layers", "Layers", Icon::Layers).tip("What the canvas is made of").least(180.0),
 ];
+/// How much undo it keeps.
+const LIMIT: Limit = Limit { steps: 200, bytes: 512 << 20 };
 const UNDO: UndoKeys = UndoKeys { undo: "Ctrl+Z", redo: "Ctrl+Y" };
 const SIZE: [u32; 2] = [1280, 800];
 /// The squares behind what is see-through, in points on screen.
@@ -51,6 +54,7 @@ pub struct PaintPage {
 /// What the page works on.
 pub struct Work {
     pub painting: Painting,
+    undo: Undo<kiln_layers::Layers>,
     /// The layer that is painted on.
     pub layer: Id,
     /// The brush, with the size that is set here.
@@ -78,6 +82,7 @@ impl Default for PaintPage {
         let painting = Painting::new(kiln_layers::Layers::blank(SIZE, [255; 4]));
         let work = Work {
             layer: painting.layers().list()[1].id,
+            undo: Undo::new(painting.layers(), LIMIT),
             painting,
             brush: packs::find(packs::USUAL).unwrap_or(&packs::all()[0]).clone(),
             group: packs::GROUPS[0],
@@ -112,7 +117,10 @@ impl PaintPage {
 
 impl Work {
     fn bar(&mut self, ui: &mut Ui) {
-        let past = self.painting.undo().past();
+        while let Some(step) = self.painting.take_step() {
+            self.undo.keep(self.painting.layers(), &step.name);
+        }
+        let past = self.undo.past();
         let (mut to, mut job) = (undo_by_keys(ui, past.done(), false), None);
         let has_saved = place().exists();
         let (erases, canvas) = (&mut self.erases, &mut self.canvas);
@@ -130,7 +138,9 @@ impl Work {
         let right = |ui: &mut Ui| canvas::zoom_buttons(ui, canvas, true, ZoomKeys::default());
         bar::module(ui, "paint", Slots::new().left(left).right(right));
         if let Some(to) = to {
-            self.painting.go_to(to);
+            let mut layers = self.painting.layers().clone();
+            self.undo.go_to(&mut layers, to);
+            self.painting.turn(&mut layers);
             self.find_layer();
         }
         if let Some((job, what)) = job {

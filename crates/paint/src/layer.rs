@@ -35,6 +35,14 @@ pub fn mask_of(canvas: Id, layer: Id) -> String {
     format!("mask/{canvas}/{layer}")
 }
 
+/// What is known of the pictures while a text is read.
+#[derive(Clone, Copy)]
+pub enum Seen<'a> {
+    All(&'a Pictures),
+    /// Nobody looked: the layers are empty then, and it is not told.
+    Nobody,
+}
+
 /// Puts a picture in `pictures`, or only its colour in `fields` when it has nothing but that.
 fn write_pixels(pixels: &Pixels, entry: String, fields: &mut Map<String, Value>, pictures: &mut Pictures) {
     if pixels.is_empty() {
@@ -45,10 +53,11 @@ fn write_pixels(pixels: &Pixels, entry: String, fields: &mut Map<String, Value>,
 }
 
 /// Reads what `write_pixels` wrote.
-fn read_pixels(fields: &mut Fields, entry: &str, what: &str, size: [u32; 2], pictures: &Pictures) -> Pixels {
+fn read_pixels(fields: &mut Fields, entry: &str, what: &str, size: [u32; 2], pictures: Seen) -> Pixels {
     if let Some(plain) = fields.read("plain", read_pixel) {
         return Pixels::filled(size, plain);
     }
+    let Seen::All(pictures) = pictures else { return Pixels::new(size) };
     let Some(pixels) = pictures.get(entry) else {
         fields.wrong(format!("{what} is missing from the file. It is empty now"));
         return Pixels::new(size);
@@ -158,7 +167,7 @@ fn write_effects(effects: &Effects) -> Map<String, Value> {
 
 /// Reads a layer of a canvas of this size. What is wrong is told, and what cannot be used and stays as it is goes in `kept`. None
 /// when nothing can be made of it.
-pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: &Pictures, wrongs: &mut Vec<Wrong>, kept: &mut Vec<Wrong>) -> Option<Layer> {
+pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: Seen, wrongs: &mut Vec<Wrong>, kept: &mut Vec<Wrong>) -> Option<Layer> {
     let name = item["name"].as_str().filter(|name| !name.is_empty()).unwrap_or("A layer without a name").to_string();
     let kind = item["kind"].as_str().unwrap_or_default().to_string();
     let mut fields = match Fields::new(LAYER, item, &name, wrongs) {
@@ -201,7 +210,7 @@ pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: &Pictures, wrongs
         }
         _ => {
             let entry = picture_of(canvas, id);
-            let has = pictures.contains_key(&entry) || fields.has("plain");
+            let has = fields.has("plain") || matches!(pictures, Seen::All(pictures) if pictures.contains_key(&entry));
             Kind::Unknown(kind, if has { picture(&mut fields) } else { Pixels::new(size) })
         }
     };

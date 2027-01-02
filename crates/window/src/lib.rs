@@ -19,6 +19,7 @@ pub mod copies;
 mod disk;
 mod files;
 mod find;
+mod fresh;
 mod hands;
 mod keys;
 mod leave;
@@ -35,7 +36,10 @@ pub mod zoom;
 pub use find::board;
 pub use hands::{Document, State};
 pub use messages::Level;
-pub use module::{Asks, Files, Kind, Loaded, Look, Module, Now, Picture, Request, Requests, Screen, ScreenKind};
+pub use module::{
+    Answer, Asks, Files, Kind, Loaded, Look, Module, New, Now, Opened, Part, Picture, Request, Requests, Screen, ScreenKind, UNDO,
+};
 pub use open::OpenProject;
+pub use project::folders_of;
 pub use views::View;
 pub use window::{KilnWindow, LEAST, Page, Place, Program};

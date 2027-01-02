@@ -3,7 +3,7 @@
 mod common;
 
 use common::{PICTURE, Project, picture_kinds, shape_kinds};
-use kiln_nodes::board::{Comment, Group, Shown};
+use kiln_nodes::board::{Comment, Group, Place, Shown};
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::Kinds;
 use kiln_nodes::wires::{Dot, Refused, To};
@@ -51,6 +51,25 @@ fn everything_on_the_board_can_be_undone() {
     let wire = project.whole().wires_into(back)[0].clone();
     project.there_and_back(|whole| whole.cut(&wire.to));
     project.there_and_back(|whole| whole.remove(&[front, blur, stack, note]).unwrap_or_else(|why| panic!("{why}")));
+}
+
+#[test]
+fn a_document_and_its_only_canvas_have_one_name() {
+    let mut project = Project::new();
+    let document = project.pictures;
+    let front = project.picture("Front");
+    drop(project.whole().rename_document(document, "Hero"));
+    let name = |project: &Project, place: Place| project.boards[&document].name(place.item);
+    assert_eq!(name(&project, front), "Hero", "what it was called in the file does not count");
+    project.there_and_back(|whole| whole.rename_canvas(front, "Knight"));
+    assert_eq!((name(&project, front), project.boards[&document].name.as_str()), ("Knight".into(), "Knight"));
+    // With a second one, each has its own, and the document too.
+    let back = project.picture("Back");
+    project.there_and_back(|whole| whole.rename_canvas(back, "Shadow"));
+    project.there_and_back(|whole| whole.rename_document(document, "Chess"));
+    assert_eq!((name(&project, front), name(&project, back)), ("Knight".into(), "Shadow".into()));
+    assert_eq!(project.boards[&document].name, "Chess");
+    assert!(project.whole().rename_document(document, "Chess").is_empty(), "the same name is no step");
 }
 
 #[test]

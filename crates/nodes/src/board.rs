@@ -135,6 +135,8 @@ pub struct Shown {
 pub struct Board {
     /// The id of the document.
     pub id: Id,
+    /// What the user calls the document: the name of its file, which does not have it in it. Empty when nobody said.
+    pub name: String,
     /// The kinds of nodes of its module.
     pub kinds: Arc<Kinds>,
     pub canvases: BTreeMap<Id, Canvas>,
@@ -242,11 +244,17 @@ impl Board {
     /// A board with nothing on it.
     pub fn new(id: Id, kinds: Arc<Kinds>) -> Board {
         let (canvases, nodes, comments, groups, documents) = Default::default();
-        Board { id, kinds, canvases, nodes, comments, groups, documents }
+        Board { id, name: String::new(), kinds, canvases, nodes, comments, groups, documents }
+    }
+    /// Its canvas, when it has only one. The user then has one name for both, which is that of the document.
+    pub fn only_canvas(&self) -> Option<Id> {
+        let mut all = self.canvases.keys();
+        all.next().copied().filter(|_| all.next().is_none())
     }
     /// What the user calls an item.
     pub fn name(&self, item: Item) -> String {
         let name = match item {
+            Item::Canvas(id) if !self.name.is_empty() && self.only_canvas() == Some(id) => Some(self.name.clone()),
             Item::Canvas(id) => self.canvases.get(&id).map(|canvas| canvas.name.clone()),
             Item::Node(id) => self.nodes.get(&id).map(|node| self.kinds.get(&node.kind).map_or(node.kind.clone(), |kind| kind.name.into())),
             Item::Comment(id) => self.comments.get(&id).map(|_| "Comment".into()),
@@ -375,6 +383,25 @@ impl Whole<'_> {
     pub fn edit_node(&mut self, place: Place, edit: impl FnOnce(&mut Node)) -> Change {
         let now = self.node(place).cloned();
         self.edit(now, edit, |new| Part::Node(place.document, place.item.id(), Some(new)))
+    }
+
+    /// Gives a canvas another name, and its document too when it is the only one there.
+    pub fn rename_canvas(&mut self, place: Place, name: &str) -> Change {
+        let is_only = self.boards.get(&place.document).is_some_and(|board| board.only_canvas() == Some(place.item.id()));
+        let mut change = self.edit_canvas(place, |canvas| canvas.name = name.into());
+        if is_only {
+            change.and(self.rename_document(place.document, name));
+        }
+        change
+    }
+
+    /// Gives a document another name.
+    pub fn rename_document(&mut self, id: Id, name: &str) -> Change {
+        let mut change = Change::default();
+        if self.boards.get(&id).is_some_and(|board| board.name != name) {
+            self.turn(Part::Name(id, name.into()), &mut change);
+        }
+        change
     }
 
     /// Changes a comment: its text, for example.

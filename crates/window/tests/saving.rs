@@ -388,3 +388,58 @@ fn a_file_that_was_just_put_in_the_project_opens_at_once() {
     kiln.until("all of it", |kiln| kiln.views[0].board.open().is_some());
     assert_eq!(kiln.document(&tree), kiln.window().views[0].board.open().unwrap().document);
 }
+
+/// Gives a drawing another name, as the user does on the big canvas.
+fn rename(kiln: &mut Kiln, file: &Path, name: &str) {
+    let id = kiln.document(file);
+    let canvas = *kiln.project().boards[&id].canvases.keys().next().unwrap();
+    let view = &mut kiln.window().views[0].board;
+    view.go_into(None);
+    view.picked = [Thing::Item(Place::canvas(id, canvas))].into();
+    kiln.ask(Request::Run("big_canvas", "big_canvas", "rename"));
+    kiln.ctrl(Key::A);
+    kiln.harness.event(egui::Event::Text(name.into()));
+    kiln.key(NONE, Key::Enter);
+}
+
+#[test]
+fn a_drawing_with_another_name_gets_its_file_renamed_by_a_save() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 2)]);
+    let (hero, knight) = (art(&moss, "hero"), art(&moss, "knight"));
+    kiln.save();
+    rename(&mut kiln, &hero, "knight");
+    assert_eq!((kiln.unsaved(), hero.exists()), (vec!["knight".to_string()], true));
+    kiln.save();
+    assert!(!hero.exists());
+    assert_eq!(lines(&knight), 2, "nobody went into it, and it has all its lines");
+    kiln.ctrl(Key::Z);
+    kiln.save();
+    assert!(!knight.exists());
+    assert_eq!(lines(&hero), 2);
+}
+
+#[test]
+fn a_name_that_is_taken_gets_a_number() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 2), ("tree", 1)]);
+    let hero = art(&moss, "hero");
+    kiln.save();
+    let id = kiln.document(&hero);
+    rename(&mut kiln, &hero, "tree");
+    kiln.save();
+    assert_eq!((lines(&art(&moss, "tree")), lines(&art(&moss, "tree 2"))), (1, 2));
+    assert_eq!(kiln.project().boards[&id].name, "tree 2", "the big canvas says what the file is called");
+    assert!(kiln.unsaved().is_empty());
+}
+
+#[test]
+fn a_name_that_a_file_cannot_have_is_made_into_one_that_it_can() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 2)]);
+    let hero = art(&moss, "hero");
+    kiln.save();
+    kiln.go_into(&hero);
+    rename(&mut kiln, &hero, "a/b: c?");
+    kiln.save();
+    let names: Vec<_> = fs::read_dir(moss.join("source/art")).unwrap().map(|file| file.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert_eq!(lines(&moss.join("source/art").join(&names[0])), 2);
+}

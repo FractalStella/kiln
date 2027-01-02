@@ -502,6 +502,7 @@ impl BoardView {
         self.aim_moving(desk, frame);
         self.aim_pull(ui, desk, frame);
         self.show_frames(ui, desk, frame);
+        self.show_documents(ui, desk, frame);
         self.show_canvases(ui, desk, frame);
         self.show_wires(ui, desk, frame, &back);
         for item in &frame.laid.canvases {
@@ -647,9 +648,14 @@ impl BoardView {
             self.pick(thing, starts && adds(ui));
         }
         if starts {
-            self.in_hand = false;
-            self.moving = Moving::begin(ui, desk, &frame.view, &self.picked, self.picked_items(desk));
+            self.begin_moving(ui, desk, frame);
         }
+    }
+
+    /// Begins to drag what is picked.
+    pub(super) fn begin_moving(&mut self, ui: &Ui, desk: &Desk, frame: &Frame) {
+        self.in_hand = false;
+        self.moving = Moving::begin(ui, desk, &frame.view, &self.picked, self.picked_items(desk));
     }
 
     /// Moves the view while something is dragged at its edge.

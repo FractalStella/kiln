@@ -17,7 +17,9 @@ use kiln_nodes::kind::Kinds;
 use kiln_nodes::save;
 use kiln_nodes::wires::{Dot, From, To, Took, WHOLE};
 use kiln_project::project::Project;
-use kiln_window::{Files, Kind, Level, Loaded, Look, Module, Now, Picture, Place, Program, Request, Requests, Screen, ScreenKind};
+use kiln_window::{
+    Files, Kind, Level, Loaded, Look, Module, Now, Opened, Part, Picture, Place, Program, Request, Requests, Screen, ScreenKind, UNDO,
+};
 use kiln_work::board::Sheet;
 use project::{Drawn, Line, MENU, OF_PICTURES, PICTURE, Paper, SHAPE, SHOWN, SIZE};
 use serde_json::{Map, Value};
@@ -55,8 +57,16 @@ static SHAPES: ActionList = ActionList {
     groups: &[("Shapes", &[Action::new("add", "Add a shape").icon(Icon::Plus), Action::new("remember", "Remember this canvas")])],
 };
 
-pub const DRAW_FILES: Files =
-    Files { name: "Drawing", end: "kdraw", folder: "source/art", look, load, write: |papers, board| write(papers, board), picture };
+pub const DRAW_FILES: Files = Files {
+    name: "Drawing",
+    end: "kdraw",
+    folder: "source/art",
+    look,
+    load,
+    write: |papers, board| write(papers, board),
+    picture,
+    undo: UNDO,
+};
 pub const SHAPE_FILES: Files = Files {
     name: "Set of shapes",
     end: "kshapes",
@@ -69,6 +79,7 @@ pub const SHAPE_FILES: Files = Files {
         write(papers, board)
     },
     picture,
+    undo: UNDO,
 };
 
 pub static DRAW: Kind = Kind {
@@ -80,6 +91,7 @@ pub static DRAW: Kind = Kind {
     files: Some(DRAW_FILES),
     is_plain: false,
     has_example: true,
+    parts: &[Part { id: "canvas", name: "New canvas", tip: "One more in this drawing" }],
     actions: &[&DRAWS],
     make: |_| Box::new(Papers::default()),
 };
@@ -92,6 +104,7 @@ pub static SHAPE_KIND: Kind = Kind {
     files: Some(SHAPE_FILES),
     is_plain: false,
     has_example: false,
+    parts: &[],
     actions: &[&SHAPES],
     make: |_| Box::new(Papers { is_shapes: true, ..Papers::default() }),
 };
@@ -146,10 +159,10 @@ fn look(id: Option<Id>, entries: &Entries) -> Result<Look> {
         paper
     };
     let all: All = read.board.canvases.keys().map(|canvas| (At::canvas(id, *canvas), paper(canvas))).collect();
-    Ok(Look { board: read.board, light: Box::new(all), wrongs: read.wrongs })
+    Ok(Look { board: read.board, light: Box::new(all), wrongs: read.wrongs, mended: read.mended, kept: vec![] })
 }
 
-fn load(id: Id, entries: Entries) -> Result<Loaded> {
+fn load(id: Id, entries: Entries) -> Result<Opened> {
     let mut all = taken(look(Some(id), &entries)?.light);
     for (place, paper) in &mut all {
         let lines = entries.bytes(&format!("lines/{}", place.item.id())).ok_or_else(|| Error::other("a canvas has no lines"))?;
@@ -160,7 +173,7 @@ fn load(id: Id, entries: Entries) -> Result<Loaded> {
         };
         paper.drawn = Drawn(lines.into_iter().map(line).collect());
     }
-    Ok(Box::new(all))
+    Ok((Box::new(all), vec![]))
 }
 
 fn write(papers: &Loaded, board: &Board) -> Result<Entries> {
@@ -292,7 +305,7 @@ impl Module for Papers {
             self.all.iter().filter(|(place, _)| place.document == document).map(|(place, paper)| (*place, paper.clone())).collect::<All>(),
         )
     }
-    fn start(&mut self, document: Id, is_example: bool) -> Option<Board> {
+    fn start(&mut self, document: Id, is_example: bool, _: Loaded) -> Option<Board> {
         let (form, drawn) = if self.is_shapes { (SHAPE, vec![star(0)]) } else { (PICTURE, vec![]) };
         let mut board = Board::new(document, kinds());
         let mut add = |name: &str, x: i32, paper: Paper| {
@@ -315,6 +328,11 @@ impl Module for Papers {
             board.nodes.insert(node, Node { kind: "fade".into(), at: [400, 0], takes, ..Node::default() });
         }
         Some(board)
+    }
+    fn add(&mut self, document: Id, _: &'static str, _: Loaded) -> Option<(Id, Canvas)> {
+        let id = Id::random();
+        self.all.insert(At::canvas(document, id), Paper::new(PICTURE, Drawn::default()));
+        Some((id, Canvas { name: "More".into(), ..Canvas::default() }))
     }
 
     fn size(&self, _: At) -> Vec2 {
@@ -457,7 +475,7 @@ fn save_drawing(file: &Path, lines: usize, breaks: bool) {
 /// How many lines all canvases of a file have together.
 pub fn lines(file: &Path) -> usize {
     let entries = document::open(file).unwrap().document.entries;
-    taken(load(Id::random(), entries).unwrap()).values().map(|paper| paper.drawn.0.len()).sum()
+    taken(load(Id::random(), entries).unwrap().0).values().map(|paper| paper.drawn.0.len()).sum()
 }
 
 /// The wallpapers of the pretended modules.

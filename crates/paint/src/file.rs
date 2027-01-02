@@ -26,7 +26,7 @@ use semver::Version;
 use serde_json::{Map, Value};
 
 use crate::drawing::Drawing;
-use crate::layer::{Pictures, mask_of, picture_of};
+use crate::layer::{Pictures, Seen, mask_of, picture_of};
 use crate::text;
 pub use crate::text::Read;
 
@@ -85,7 +85,7 @@ pub fn to_entries(drawing: &Drawing, saved: &Saved) -> Result<Entries> {
 /// Reads the text back before it is saved.
 fn check(drawing: &Drawing, file: &Map<String, Value>, pictures: &Pictures) -> Result<()> {
     let refuse = |why: String| damaged(format!("it would not open again as it is now, so the file from before was left alone ({why})"));
-    let read = text::read(file.clone(), pictures).map_err(refuse)?;
+    let read = text::read(file.clone(), Seen::All(pictures)).map_err(refuse)?;
     if let Some(wrong) = read.wrongs.iter().chain(&read.mended).next() {
         return Err(refuse(wrong.to_string()));
     }
@@ -93,11 +93,25 @@ fn check(drawing: &Drawing, file: &Map<String, Value>, pictures: &Pictures) -> R
     if again == *drawing { Ok(()) } else { Err(refuse("something in it reads back differently".into())) }
 }
 
-/// Reads the entries of a file. Fails only when nothing can be made of them.
-pub fn from_entries(mut entries: Entries, saved: &Saved) -> Result<Read> {
+/// The text of a drawing. With an id, it is that of another drawing, as a copy of a file has to be.
+fn text_of(entries: &Entries, id: Option<Id>) -> Result<Map<String, Value>> {
     let file: Value = entries.json(TEXT)?.ok_or_else(|| damaged("it has no drawing in it"))?;
+    let Value::Object(mut file) = file else { return Err(damaged("its drawing cannot be read")) };
+    if let Some(id) = id {
+        file.insert("id".into(), id.to_string().into());
+    }
+    Ok(file)
+}
+
+/// Reads the text alone, which takes no time: the layers have no pixels then. What is wrong with the pictures is not told.
+pub fn look(entries: &Entries, id: Option<Id>) -> Result<Read> {
+    text::read(text_of(entries, id)?, Seen::Nobody).map_err(damaged)
+}
+
+/// Reads the entries of a file, as another drawing when there is an id. Fails only when nothing can be made of them.
+pub fn from_entries(mut entries: Entries, id: Option<Id>, saved: &Saved) -> Result<Read> {
+    let file = text_of(&entries, id)?;
     entries.0.remove(TEXT);
-    let Value::Object(file) = file else { return Err(damaged("its drawing cannot be read")) };
     let (pictures, mut files): (BTreeMap<_, _>, BTreeMap<_, _>) =
         entries.0.into_iter().partition(|(entry, _)| PICTURES.iter().any(|start| entry.starts_with(start)));
     let decode = |(entry, bytes): (String, Vec<u8>)| {
@@ -111,7 +125,7 @@ pub fn from_entries(mut entries: Entries, saved: &Saved) -> Result<Read> {
     };
     let (mut decoded, unread): (Encoded, BTreeMap<_, _>) = pictures.into_par_iter().partition_map(decode);
     let pictures = decoded.iter().map(|(entry, (pixels, _))| (entry.clone(), pixels.clone())).collect();
-    let mut read = text::read(file, &pictures).map_err(damaged)?;
+    let mut read = text::read(file, Seen::All(&pictures)).map_err(damaged)?;
     // Those that no layer here has can be of something that only a newer Kiln knows.
     let owned = owned(&read.drawing);
     files.extend(unread.into_iter().filter(|(entry, _)| !owned.contains(entry)));
@@ -138,7 +152,7 @@ pub fn open(path: &Path, saved: &Saved) -> Result<Read> {
     if opened.document.kind != KIND {
         return Err(damaged("it is no drawing"));
     }
-    let mut read = from_entries(opened.document.entries, saved)?;
+    let mut read = from_entries(opened.document.entries, None, saved)?;
     let lost: Vec<Wrong> = opened.missing.iter().filter_map(|missing| lost(&read.drawing, missing)).collect();
     read.wrongs.extend(lost);
     Ok(read)

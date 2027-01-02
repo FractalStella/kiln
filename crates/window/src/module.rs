@@ -4,7 +4,7 @@ use egui::{Color32, Context, Rect, Ui, Vec2};
 use kiln_commands::{Action, ActionList};
 use kiln_documents::entries::Entries;
 use kiln_look::Icon;
-use kiln_nodes::board::{Board, Contents, Place, Whole};
+use kiln_nodes::board::{Board, Canvas, Contents, Place, Whole};
 use kiln_nodes::fields::Wrong;
 use kiln_nodes::follow::Follow;
 use kiln_nodes::id::Id;
@@ -31,10 +31,22 @@ pub struct Kind {
     pub is_plain: bool,
     /// It can fill a new document with an example ([`Module::start`]).
     pub has_example: bool,
+    /// What else than nodes the user can add to a document ([`Module::add`]). The add menu offers it while they are in one.
+    pub parts: &'static [Part],
     /// Everything it can do.
     pub actions: &'static [&'static ActionList],
     /// Makes the one that has all documents of its kind in a project.
     pub make: fn(&Context) -> Box<dyn Module>,
+}
+
+/// Something that the user adds to a document and that is no node: another canvas.
+#[derive(Debug)]
+pub struct Part {
+    pub id: &'static str,
+    /// "New canvas".
+    pub name: &'static str,
+    /// What it is for, in one line.
+    pub tip: &'static str,
 }
 
 /// The files of a kind of module. The functions run on threads, so they get all that they need.
@@ -49,13 +61,18 @@ pub struct Files {
     /// Reads what stands on the board of a document, from its texts only. With an id, it is read as another document: two
     /// files have the same one after a copy.
     pub look: fn(Option<Id>, &Entries) -> Result<Look>,
-    /// Reads all of the document with this id.
-    pub load: fn(Id, Entries) -> Result<Loaded>,
+    /// Reads all of the document with this id. What could not be used of its large data is told: `look` did not see that.
+    pub load: fn(Id, Entries) -> Result<Opened>,
     /// Makes the entries of its file. They must read back as the same.
     pub write: fn(&Loaded, &Board) -> Result<Entries>,
     /// Draws one of its canvases, at most so many pixels wide and high. None when there is nothing to draw.
     pub picture: fn(&Loaded, &Board, Id, u32) -> Option<Picture>,
+    /// How many bytes of memory the undo of one canvas may take. [`UNDO`] is enough for what is small.
+    pub undo: usize,
 }
+
+/// How much the undo of a canvas may take in most modules.
+pub const UNDO: usize = 64 << 20;
 
 /// A document without its large data: enough for its board, its wires, and the size of its canvases.
 pub struct Look {
@@ -65,7 +82,14 @@ pub struct Look {
     pub light: Loaded,
     /// What could not be used. The user is told, and the old file is kept before it is saved over.
     pub wrongs: Vec<Wrong>,
+    /// What two right changes made wrong together, and was mended without losing anything. The user is told.
+    pub mended: Vec<Wrong>,
+    /// What only a newer Kiln can use. It is saved again as it is, and the user is told.
+    pub kept: Vec<Wrong>,
 }
+
+/// All of a document, and what of its large data could not be used.
+pub type Opened = (Loaded, Vec<Wrong>);
 
 /// A document of a module, or a part of one. Only the module knows what is in it.
 pub type Loaded = Box<dyn Any + Send>;
@@ -82,6 +106,26 @@ impl Kind {
         let end = file.extension().unwrap_or_default().to_string_lossy().to_lowercase();
         self.files.is_some_and(|files| files.end == end)
     }
+}
+
+/// What the user wants to be new in a module.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum New {
+    Document,
+    /// A document that shows what the module can do.
+    Example,
+    /// One of [`Kind::parts`], by its id, in this document.
+    Part(&'static str, Id),
+}
+
+/// What came of asking the user first.
+pub enum Answer {
+    /// They did not say yet.
+    Waits,
+    /// They want nothing new after all.
+    No,
+    /// The name that they gave it, empty for one that Kiln makes up, and what else the module needs to know.
+    Yes { name: String, form: Loaded },
 }
 
 /// How an action stands now, for menus and the search.
@@ -107,8 +151,22 @@ pub trait Module: Contents {
     fn copy(&self, _document: Id) -> Loaded {
         Box::new(())
     }
-    /// Begins a new document, or an example, and gives its board.
-    fn start(&mut self, _document: Id, _is_example: bool) -> Option<Board> {
+    /// Something new is wanted. True when the user has to say something first, such as its size: then [`asks`](Self::asks)
+    /// is called in every frame until they did.
+    fn wants(&mut self, _new: New) -> bool {
+        false
+    }
+    /// Asks the user, in a dialog.
+    fn asks(&mut self, _ctx: &Context, _new: New, _kiln: &mut Requests) -> Answer {
+        Answer::No
+    }
+    /// Begins a new document, or an example, and gives its board. `form` is what came of asking, or `()` when nobody asked.
+    fn start(&mut self, _document: Id, _is_example: bool, _form: Loaded) -> Option<Board> {
+        None
+    }
+    /// Makes one of [`Kind::parts`] in an open document, and keeps what it holds. Gives its canvas, which Kiln puts on the
+    /// board in a free place.
+    fn add(&mut self, _document: Id, _part: &'static str, _form: Loaded) -> Option<(Id, Canvas)> {
         None
     }
 

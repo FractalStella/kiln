@@ -8,7 +8,8 @@ use kiln_work::picture;
 /// What is kept of one canvas that is on screen.
 #[derive(Default)]
 pub struct View {
-    card: Option<(Shown, Option<OnScreen>)>,
+    /// What the interface shows of it: smooth, and sharp. Two windows can need both in one frame.
+    card: Option<(Shown, [Option<OnScreen>; 2])>,
     made: Made,
     /// What the processor mixed last, of which layers, with which copy of those that shake, and whether it is sharp.
     sent: Option<(Layers, Option<u8>, bool, TextureHandle)>,
@@ -35,13 +36,14 @@ impl View {
     /// None when there is no card, or the canvas is too large for it.
     fn on_card(&mut self, ctx: &Context, layers: &Layers, wave: Option<u8>, is_sharp: bool) -> Option<TextureId> {
         if self.card.is_none() {
-            self.card = Some((Shown::new(&card::of(ctx)?), None));
+            self.card = Some((Shown::new(&card::of(ctx)?), [None, None]));
         }
         let (shown, on_screen) = self.card.as_mut()?;
         let Some(picture) = shown.show(layers, wave) else {
-            *on_screen = None;
+            *on_screen = [None, None];
             return None;
         };
+        let on_screen = &mut on_screen[usize::from(is_sharp)];
         if !on_screen.as_ref().is_some_and(|now| now.shows(picture, is_sharp)) {
             *on_screen = OnScreen::new(ctx, picture, is_sharp);
         }

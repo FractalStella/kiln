@@ -24,6 +24,8 @@ const CORNER: f32 = 12.0;
 pub(super) enum Typed {
     /// The name of a canvas.
     Canvas(Place),
+    /// The name of a document with several canvases.
+    Document(Id),
     /// The name of a group, by its document and id.
     Group(Id, Id),
     Comment(Place),
@@ -43,7 +45,7 @@ impl Typing {
         match self.what {
             Typed::Canvas(place) | Typed::Comment(place) => boards.get(&place.document).is_some_and(|board| board.has(place.item)),
             Typed::Group(document, id) => boards.get(&document).is_some_and(|board| board.groups.contains_key(&id)),
-            Typed::New(document, ..) => boards.contains_key(&document),
+            Typed::Document(document) | Typed::New(document, ..) => boards.contains_key(&document),
         }
     }
 }
@@ -124,6 +126,10 @@ impl BoardView {
             Typed::Group(document, id) => laid.groups.iter().find(|group| group.key() == (document, id)).map(|group| {
                 Rect::from_min_size(group.at.min + vec2(CONTROL + gap::S, (TITLE - CONTROL) * 0.5), vec2(NAME_WIDTH, CONTROL))
             }),
+            Typed::Document(id) => {
+                let item = laid.documents.iter().find(|item| item.place.item.id() == id);
+                item.map(|item| Rect::from_min_size(item.at.min, vec2(NAME_WIDTH, CONTROL)))
+            }
             Typed::Comment(place) => laid.shown.get(&place).map(|at| Rect::from_min_size(at.min, at.size().max(FIELD))),
             Typed::New(document, [x, y], _) => {
                 let at = pos2(x as f32, y as f32) + laid.stands.corner(document);
@@ -134,7 +140,7 @@ impl BoardView {
         // Asked before the field is drawn: Esc also takes the keyboard from it.
         let is_dropped = above.input(|i| i.key_pressed(Key::Escape));
         let id = frame.id.with("typed");
-        let is_name = matches!(what, Typed::Canvas(_) | Typed::Group(..));
+        let is_name = matches!(what, Typed::Canvas(_) | Typed::Document(_) | Typed::Group(..));
         let hit = above.place(place, |ui: &mut Ui| {
             if is_name {
                 return Field::line(&mut words, "Name").id(id).width(place.width()).show(ui);
@@ -158,8 +164,9 @@ impl BoardView {
     fn typed(&mut self, desk: &mut Desk, what: Typed, words: &str) {
         let mut whole = desk.whole();
         let (name, change) = match what {
-            Typed::Canvas(_) | Typed::Group(..) if words.is_empty() => return,
-            Typed::Canvas(place) => ("Rename canvas", whole.edit_canvas(place, |canvas| canvas.name = words.into())),
+            Typed::Canvas(_) | Typed::Document(_) | Typed::Group(..) if words.is_empty() => return,
+            Typed::Canvas(place) => ("Rename canvas", whole.rename_canvas(place, words)),
+            Typed::Document(id) => ("Rename", whole.rename_document(id, words)),
             Typed::Group(document, id) => ("Rename group", whole.edit_group(document, id, |group| group.name = words.into())),
             Typed::Comment(place) if words.is_empty() => ("Delete comment", whole.remove(&[place]).unwrap_or_default()),
             Typed::Comment(place) => ("Change comment", whole.edit_comment(place, |comment| comment.text = words.into())),

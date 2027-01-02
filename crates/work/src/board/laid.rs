@@ -7,7 +7,7 @@ use crate::canvas::View;
 use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 use kiln_look::colours::{DANGER, TEXT_MUTED};
 use kiln_look::sizes::{CONTROL, ROW, gap};
-use kiln_nodes::board::{Item, Node, Place};
+use kiln_nodes::board::{Board, Item, Node, Place};
 use kiln_nodes::follow::State;
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::{Kind, Setting};
@@ -22,6 +22,8 @@ pub(super) const NAME: f32 = 22.0;
 pub(super) const TITLE: f32 = 26.0;
 /// The room round what is in a group, on screen.
 const AROUND: f32 = 14.0;
+/// The same for the frame of a document with several canvases.
+const AROUND_DOCUMENT: f32 = 8.0;
 /// A setting of a node with the gap under it.
 pub(super) const SETTING: f32 = CONTROL + gap::S;
 /// The small pictures in a closed group.
@@ -157,6 +159,8 @@ pub(super) struct Laid {
     pub canvases: Vec<LaidItem>,
     pub nodes: Vec<LaidNode>,
     pub comments: Vec<LaidItem>,
+    /// The frames of documents with several canvases, with the room for their names. One with a single canvas needs none.
+    pub documents: Vec<LaidItem>,
     /// The outer ones first. Those inside a closed one are not in it.
     pub groups: Vec<LaidGroup>,
     pub dots: Vec<LaidDot>,
@@ -316,6 +320,17 @@ impl Laid {
         let mut open: Vec<&(Key, Vec<Key>)> = groups.iter().filter(|(_, round)| !round.iter().any(is_closed)).collect();
         open.sort_by_key(|(_, round)| std::cmp::Reverse(round.len()));
         let mut frames: BTreeMap<Key, Option<Rect>> = BTreeMap::new();
+        // The documents with a frame of their own, of which nothing is in a closed group, and the groups that they are in.
+        let framed: Vec<(Place, Vec<Key>)> = boards
+            .values()
+            .filter(|board| is_framed(board))
+            .filter_map(|board| stands.place(board.id))
+            .map(|place| (place, stands.round_item(boards, place)))
+            .filter(|(_, round)| !round.iter().any(is_closed))
+            .collect();
+        let groups_in = |frames: &BTreeMap<Key, Option<Rect>>, id: Id| {
+            frames.iter().filter(|((document, _), _)| *document == id).filter_map(|(_, at)| *at).reduce(Rect::union)
+        };
         let mut members: BTreeMap<Key, Vec<Place>> = BTreeMap::new();
         for (place, round) in &rounds {
             if let Some(key) = round.first() {
@@ -333,13 +348,21 @@ impl Laid {
             let aside = setup.moving.filter(|_| is_moving).map_or(Vec2::ZERO, |moving| moving.by);
             let own = members.get(key).into_iter().flatten().map(|place| {
                 let at = setup.on_screen(places[place], aside);
-                if matches!(place.item, Item::Canvas(_)) { at.with_min_y(at.top() - NAME) } else { at }
+                match place.item {
+                    Item::Canvas(_) => at.with_min_y(at.top() - NAME),
+                    _ => at,
+                }
             });
             let inside = inner.get(key).into_iter().flatten().filter_map(|inner| {
                 let still = boxes.get(inner).filter(|boxed| !boxed.is_moving || is_moving).map(|boxed| boxed.at);
                 still.or_else(|| frames.get(inner).copied().flatten())
             });
-            let all = own.chain(inside).reduce(Rect::union).map(|all| all.expand(AROUND));
+            let documents = framed.iter().filter(|(_, round)| round.first() == Some(key)).filter_map(|(place, _)| {
+                let id = place.item.id();
+                let own = places.iter().filter(|(place, _)| place.document == id).map(|(_, at)| setup.on_screen(*at, aside));
+                own.chain(groups_in(&frames, id)).reduce(Rect::union).map(around_document)
+            });
+            let all = own.chain(inside).chain(documents).reduce(Rect::union).map(|all| all.expand(AROUND));
             let group = &boards[&key.0].groups[&key.1];
             let home = group.home.map(|[left, top, width, height]| {
                 let corner = pos2(left as f32, top as f32) + stands.corner(key.0);
@@ -363,6 +386,12 @@ impl Laid {
                     is_moving,
                 });
             }
+        }
+        for (place, _) in &framed {
+            let Some(at) = self.shown.get(place) else { continue };
+            // The groups in it have frames of their own.
+            let at = groups_in(&frames, place.item.id()).map_or(*at, |inside| inside.union(*at));
+            self.documents.push(LaidItem { place: *place, at: around_document(at) });
         }
         for (_, boxed) in boxes {
             self.box_dots(desk, &boxed, &cards, taken);
@@ -626,4 +655,15 @@ fn first_out(desk: &Desk, place: Place) -> Option<(Dot, String)> {
         }
         Item::Comment(_) | Item::Document(_) => None,
     }
+}
+
+/// Whether a document has a frame with its name: one with a single canvas has the name of that.
+fn is_framed(board: &Board) -> bool {
+    !board.name.is_empty() && board.canvases.len() > 1
+}
+
+/// The frame of a document round all that is in it, with its name on top.
+fn around_document(at: Rect) -> Rect {
+    let at = at.with_min_y(at.top() - NAME).expand(AROUND_DOCUMENT);
+    at.with_min_y(at.top() - NAME)
 }

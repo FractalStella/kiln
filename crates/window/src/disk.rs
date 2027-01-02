@@ -1,7 +1,7 @@
 //! What is read and written of a project, on threads. Without a screen.
 use crate::hands::words_of;
 use crate::module::{Files, Kind, Loaded, Look};
-use kiln_base::files::{files_in, is_not_source, save_file};
+use kiln_base::files::{files_in, is_not_source, is_same_place, save_file};
 use kiln_base::text::numbered_name;
 use kiln_documents::document::{self, Document};
 use kiln_documents::entries::Entries;
@@ -115,18 +115,20 @@ pub(crate) fn look_in(files: &Files, entries: &Entries, id: Option<Id>) -> Resul
 }
 
 /// Makes what a module works with of what was read.
-pub(crate) fn load_from(files: &Files, entries: Entries, id: Id) -> Result<Loaded> {
-    guarded(|| (files.load)(id, entries))
+pub(crate) fn load_from(files: &Files, entries: Entries, id: Id) -> Result<Read> {
+    let (loaded, wrongs) = guarded(|| (files.load)(id, entries))?;
+    Ok((loaded, wrongs.iter().map(ToString::to_string).collect()))
 }
 
-/// All of a document, and the names of the parts that its file lacks.
+/// All of a document, and what of its large data is missing or could not be used.
 pub(crate) type Read = (Loaded, Vec<String>);
 
 /// Reads all of a document.
 pub(crate) fn load(files: &Files, file: &Path, id: Id) -> Result<Read> {
     let opened = document::open(file)?;
-    let missing = opened.missing.into_iter().map(|missing| missing.entry).collect();
-    Ok((load_from(files, opened.document.entries, id)?, missing))
+    let (loaded, mut lost) = load_from(files, opened.document.entries, id)?;
+    lost.extend(opened.missing.into_iter().map(|missing| missing.entry));
+    Ok((loaded, lost))
 }
 
 /// Makes the document of what a module has.
@@ -163,9 +165,10 @@ pub(crate) enum Source {
 pub(crate) struct ToWrite {
     pub id: Id,
     pub kind: &'static Kind,
-    /// Where to. A new one that finds its place taken goes beside it.
+    /// Where to. One that is new or gets another name goes beside it when the place is taken.
     pub file: PathBuf,
-    pub is_new: bool,
+    /// Where it was. None for a new one.
+    pub before: Option<PathBuf>,
     pub source: Source,
     pub board: Board,
     /// Parts of the old file could not be read, so it is kept.
@@ -185,7 +188,7 @@ pub(crate) struct Todo {
 
 /// What came of it.
 pub(crate) struct Written {
-    /// Each document with where it is now.
+    /// Each document with where it is now. One that could not be written is where it was.
     pub documents: Vec<(Id, PathBuf, Result<Stamp>)>,
     pub gone: Vec<(Id, PathBuf, Result<()>)>,
     pub grid: Option<Result<Stamp>>,
@@ -197,8 +200,7 @@ pub(crate) struct Written {
 pub(crate) fn write(todo: Todo) -> Written {
     let Todo { mut project, version, documents, gone, grid } = todo;
     let documents = documents.into_iter().map(|one| {
-        let file = if one.is_new { free_beside(&one.file) } else { one.file.clone() };
-        let written = write_one(&project, &version, &one, &file);
+        let (file, written) = write_at(&project, &version, &one);
         (one.id, file, written)
     });
     let documents: Vec<_> = documents.collect();
@@ -215,6 +217,29 @@ pub(crate) fn write(todo: Todo) -> Written {
     // Only who reads the list of projects misses it.
     let _ = project.saved_with(&version);
     Written { documents, gone, grid, project }
+}
+
+/// Writes a document, and gives its file another name first when it has to have one.
+fn write_at(project: &Project, version: &Version, one: &ToWrite) -> (PathBuf, Result<Stamp>) {
+    let Some(before) = &one.before else {
+        let file = free_beside(&one.file);
+        let written = write_one(project, version, one, &file);
+        return (file, written);
+    };
+    if *before == one.file || !before.exists() {
+        return (one.file.clone(), write_one(project, version, one, &one.file));
+    }
+    // Where small and large letters are the same, "hero" has the place of "Hero" already.
+    let file = if is_same_place(before, &one.file) { one.file.clone() } else { free_beside(&one.file) };
+    if let Err(e) = fs::rename(before, &file) {
+        return (before.clone(), Err(e));
+    }
+    match write_one(project, version, one, &file) {
+        Ok(stamp) => (file, Ok(stamp)),
+        // It keeps its old name as long as it has its old text.
+        Err(e) if fs::rename(&file, before).is_ok() => (before.clone(), Err(e)),
+        Err(e) => (file, Err(e)),
+    }
 }
 
 fn write_one(project: &Project, version: &Version, one: &ToWrite, file: &Path) -> Result<Stamp> {

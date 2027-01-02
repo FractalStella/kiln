@@ -1,0 +1,254 @@
+//! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
+use crate::files::Work;
+use crate::new_canvas::{Asked, NewCanvas, Wanted};
+use egui::{Context, Pos2, Rect, Ui, Vec2, pos2, vec2};
+use kiln_controls::colour::checker;
+use kiln_layers::{Layers, wiggle};
+use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
+use kiln_nodes::board::{Board, Canvas, Content, Contents, Free, Given, Lost, Place};
+use kiln_nodes::form::{Form, Thing};
+use kiln_nodes::id::Id;
+use kiln_nodes::wires::{Dot, From};
+use kiln_paint::file::Saved;
+use kiln_paint::view::View;
+use kiln_paint::{Drawing, Painting};
+use kiln_undo::Document as _;
+use kiln_window::{Answer, Loaded, Module, New, Requests, folders_of};
+use kiln_work::board::Sheet;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The id of the part "New canvas".
+pub(crate) const CANVAS: &str = "canvas";
+/// What the first canvas of a drawing is called in its file. The user sees the name of the drawing as long as it is alone.
+const FIRST: &str = "Canvas";
+/// The squares behind what is see-through, in points on screen.
+const CHECK: f32 = 12.0;
+/// From this zoom on, pixels show as squares.
+const SHARP: f32 = 2.0;
+/// How long the picture of a canvas stays on the graphics card when nobody looks at it, in seconds.
+const RESTS: f64 = 10.0;
+/// The two colours that a new user paints with.
+const COLOURS: [[u8; 3]; 2] = [[0xe8, 0xde, 0xc4], [0x25, 0x1f, 0x19]];
+
+/// A canvas of a drawing.
+pub(crate) struct Sheets {
+    pub painting: Painting,
+}
+
+/// What else a drawing has than its board and its canvases.
+struct Rest {
+    drawing: Drawing,
+    saved: Arc<Saved>,
+}
+
+/// The module.
+pub(crate) struct Paint {
+    ctx: Context,
+    canvases: BTreeMap<Place, Sheets>,
+    drawings: BTreeMap<Id, Rest>,
+    /// The pictures on screen, and when each was last drawn.
+    views: BTreeMap<Place, (View, f64)>,
+    /// The window for a new drawing or canvas, while it is open.
+    asking: Option<NewCanvas>,
+    colours: [[u8; 3]; 2],
+}
+
+impl Paint {
+    pub fn new(ctx: &Context) -> Paint {
+        Paint {
+            ctx: ctx.clone(),
+            canvases: BTreeMap::new(),
+            drawings: BTreeMap::new(),
+            views: BTreeMap::new(),
+            asking: None,
+            colours: COLOURS,
+        }
+    }
+
+    /// Puts a drawing in the place of what was there of it.
+    fn take(&mut self, id: Id, loaded: Loaded) {
+        let Ok(work) = loaded.downcast::<Work>() else { return };
+        let Work { mut drawing, saved } = *work;
+        self.canvases.retain(|canvas, _| canvas.document != id);
+        self.views.retain(|canvas, _| canvas.document != id);
+        let canvases = std::mem::take(&mut drawing.canvases).into_iter();
+        self.canvases.extend(canvases.map(|(canvas, layers)| (Place::canvas(id, canvas), Sheets { painting: Painting::new(layers) })));
+        self.drawings.insert(id, Rest { drawing, saved });
+    }
+
+    fn layers(&self, canvas: Place) -> Option<&Layers> {
+        self.canvases.get(&canvas).map(|sheet| sheet.painting.layers())
+    }
+
+    /// Keeps a new canvas.
+    fn keep(&mut self, document: Id, layers: Layers) -> Id {
+        let id = Id::random();
+        self.canvases.insert(Place::canvas(document, id), Sheets { painting: Painting::new(layers) });
+        id
+    }
+
+    /// Gives the finished steps to Kiln, which has the undo.
+    fn give_steps(&mut self, canvas: Place, kiln: &mut Requests) {
+        let Some(sheet) = self.canvases.get_mut(&canvas) else { return };
+        while let Some(step) = sheet.painting.take_step() {
+            kiln.did(canvas, step.name, Box::new(step.before), step.bytes);
+        }
+    }
+}
+
+/// The canvas as it stands on the board of its drawing.
+fn on_board(name: &str, wanted: &Wanted) -> Canvas {
+    let mut canvas = Canvas { name: name.into(), ..Canvas::default() };
+    // As in the file, where the usual ones are left out.
+    let usual = Wanted::default();
+    if wanted.dpi != usual.dpi {
+        canvas.other.insert("dpi".into(), wanted.dpi.into());
+    }
+    if wanted.linear {
+        canvas.other.insert("linear".into(), true.into());
+    }
+    canvas
+}
+
+impl Content for Sheets {
+    // Wires come with Paint's own nodes, in step 6 of the rework.
+    fn gives(&self) -> Vec<Given> {
+        vec![]
+    }
+    fn takes(&self) -> Vec<Free> {
+        vec![]
+    }
+    fn receives(&self) -> Vec<(Dot, From)> {
+        vec![]
+    }
+    fn refuses(&self, _into: &Dot, _form: &Form) -> Option<String> {
+        Some("Canvases cannot be joined in this version yet".into())
+    }
+    fn take(&mut self, into: &Dot, _from: &From, _form: &Form) -> Dot {
+        into.clone()
+    }
+    fn follow(&mut self, _into: &Dot, _from: &From) {}
+    fn lose(&mut self, _into: &Dot) -> Option<Lost> {
+        None
+    }
+    fn give_back(&mut self, _lost: Lost) {}
+    fn shows(&self, _dot: &Dot, _received: &[(Dot, Arc<dyn Thing>)]) -> Option<Arc<dyn Thing>> {
+        None
+    }
+    fn version(&self) -> u64 {
+        0
+    }
+}
+
+impl Contents for Paint {
+    fn get(&self, canvas: Place) -> Option<&dyn Content> {
+        self.canvases.get(&canvas).map(|sheet| sheet as _)
+    }
+    fn get_mut(&mut self, canvas: Place) -> Option<&mut dyn Content> {
+        self.canvases.get_mut(&canvas).map(|sheet| sheet as _)
+    }
+    fn remove(&mut self, canvas: Place) -> Option<Lost> {
+        self.views.remove(&canvas);
+        let sheet = self.canvases.remove(&canvas)?;
+        let layers = sheet.painting.layers();
+        // All of it goes with the canvas: nothing else has its pixels.
+        let bytes = layers.bytes_beside(&Layers::blank(layers.size(), [0; 4]));
+        Some(Lost { bytes, held: Box::new(sheet) })
+    }
+    fn give_back(&mut self, canvas: Place, lost: Lost) {
+        if let Ok(sheet) = lost.held.downcast::<Sheets>() {
+            self.canvases.insert(canvas, *sheet);
+        }
+    }
+}
+
+impl Module for Paint {
+    fn seen(&mut self, document: Id, light: Loaded) {
+        self.take(document, light);
+    }
+    fn open(&mut self, document: Id, loaded: Loaded) {
+        self.take(document, loaded);
+    }
+    fn copy(&self, document: Id) -> Loaded {
+        // The pixels are shared, so this costs almost nothing. The board is put in when it is written.
+        let Some(rest) = self.drawings.get(&document) else { return Box::new(()) };
+        let own = self.canvases.iter().filter(|(canvas, _)| canvas.document == document);
+        let canvases = own.map(|(canvas, sheet)| (canvas.item.id(), sheet.painting.layers().clone())).collect();
+        Box::new(Work { drawing: Drawing { canvases, ..rest.drawing.clone() }, saved: rest.saved.clone() })
+    }
+
+    fn wants(&mut self, new: New) -> bool {
+        let is_drawing = !matches!(new, New::Part(..));
+        self.asking = Some(NewCanvas::new(is_drawing, "", folders_of(&self.ctx).as_ref()));
+        true
+    }
+    fn asks(&mut self, ctx: &Context, _: New, _: &mut Requests) -> Answer {
+        let Some(asking) = &mut self.asking else { return Answer::No };
+        let answer = match asking.show(ctx, self.colours) {
+            Asked::Nothing => return Answer::Waits,
+            Asked::Cancel => Answer::No,
+            Asked::Make(name, wanted) => Answer::Yes { form: Box::new((name.clone(), wanted)), name },
+        };
+        self.asking = None;
+        answer
+    }
+    fn start(&mut self, document: Id, _: bool, form: Loaded) -> Option<Board> {
+        let (_, wanted) = asked(form);
+        let id = self.keep(document, wanted.layers());
+        let mut drawing = Drawing::empty(document);
+        drawing.main = Some(id);
+        drawing.board.canvases.insert(id, on_board(FIRST, &wanted));
+        let board = drawing.board.clone();
+        self.drawings.insert(document, Rest { drawing, saved: Arc::default() });
+        Some(board)
+    }
+    fn add(&mut self, document: Id, _: &'static str, form: Loaded) -> Option<(Id, Canvas)> {
+        let (name, wanted) = asked(form);
+        let id = self.keep(document, wanted.layers());
+        Some((id, on_board(if name.is_empty() { FIRST } else { &name }, &wanted)))
+    }
+
+    fn size(&self, canvas: Place) -> Vec2 {
+        let [w, h] = self.layers(canvas).map(Layers::size).unwrap_or_default();
+        vec2(w as f32, h as f32)
+    }
+
+    fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet, kiln: &mut Requests) {
+        self.give_steps(canvas, kiln);
+        let now = ui.input(|i| i.time);
+        self.views.retain(|_, (_, last)| now - *last < RESTS);
+        let Some(layers) = self.canvases.get(&canvas).map(|sheet| sheet.painting.layers()) else { return };
+        let in_sight = sheet.at.intersect(ui.clip_rect());
+        if !in_sight.is_positive() {
+            return;
+        }
+        checker(ui.painter(), in_sight, CHECK, DOCK, CONTROL);
+        let wave = layers.moves().then(|| {
+            let length = f64::from(wiggle::PICTURE_MS) / 1000.0;
+            ui.ctx().request_repaint_after(Duration::from_millis(wiggle::PICTURE_MS.into()));
+            ((now / length) as u64 % u64::from(wiggle::PICTURES)) as u8
+        });
+        let is_sharp = sheet.view.zoom >= SHARP;
+        let (view, last) = self.views.entry(canvas).or_default();
+        *last = now;
+        let picture = view.show(ui.ctx(), layers, wave, is_sharp);
+        ui.painter().image(picture, sheet.at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), NO_TINT);
+    }
+
+    fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {
+        if let (Some(sheet), Some(layers)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Layers>()) {
+            sheet.painting.turn(layers);
+        }
+    }
+
+    fn hidden(&mut self, _: &Context, _: &mut Requests) {
+        self.views.clear();
+    }
+}
+
+/// What the window asked for. The usual canvas when nobody asked.
+fn asked(form: Loaded) -> (String, Wanted) {
+    form.downcast().map(|form| *form).unwrap_or_default()
+}

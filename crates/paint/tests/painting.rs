@@ -1,4 +1,4 @@
-//! Tests of painting on a canvas with undo.
+//! Tests of painting on a canvas, and of the steps for undo.
 
 mod common;
 
@@ -7,7 +7,11 @@ use egui::Context;
 use kiln_brushes::{Group, Pen, Setup, packs};
 use kiln_layers::{Kind, Layer, Layers, Made, Mask, Pixels, Place};
 use kiln_paint::view::View;
-use kiln_paint::{On, Painting};
+use kiln_paint::{On, Painting, Step};
+
+fn steps_of(painting: &mut Painting) -> Vec<Step> {
+    std::iter::from_fn(|| painting.take_step()).collect()
+}
 
 fn on(painting: &Painting, place: usize) -> On {
     On { layer: painting.layers().list()[place].id, mask: false }
@@ -30,11 +34,17 @@ fn every_step_goes_back_and_forth_exactly() {
     states.push(painting.layers().clone());
     painting.merge(&[painting.layers().list()[1].id, painting.layers().list()[2].id]).unwrap();
     states.push(painting.layers().clone());
-    assert_eq!(painting.undo().past().done(), 5);
-    for done in (0..=5).rev().chain(0..=5) {
-        painting.go_to(done);
+    let mut steps = steps_of(&mut painting);
+    assert_eq!(steps.len(), 5);
+    for done in (0..5).rev() {
+        painting.turn(&mut steps[done].before);
         assert!(*painting.layers() == states[done], "after {done} steps");
     }
+    for done in 1..=5 {
+        painting.turn(&mut steps[done - 1].before);
+        assert!(*painting.layers() == states[done], "after {done} steps again");
+    }
+    assert!(painting.take_step().is_none(), "undoing is no step");
 }
 
 #[test]
@@ -44,12 +54,13 @@ fn a_change_that_goes_on_is_one_step() {
     for opacity in [0.9, 0.7, 0.4] {
         painting.change(opacity == 0.4, |layers| layers.get_mut(top).unwrap().opacity = opacity);
     }
-    assert_eq!(painting.undo().past().done(), 1);
-    painting.go_to(0);
+    let mut steps = steps_of(&mut painting);
+    assert_eq!(steps.len(), 1);
+    painting.turn(&mut steps[0].before);
     assert_eq!(painting.layers().get(top).unwrap().opacity, 1.0);
     // Nothing changed, so there is nothing to undo.
     painting.change(true, |_| ());
-    assert_eq!(painting.undo().past().done(), 0);
+    assert!(painting.take_step().is_none());
 }
 
 #[test]
@@ -69,8 +80,8 @@ fn a_stroke_that_is_taken_back_leaves_nothing() {
     painting.cancel();
     assert!(!painting.is_drawing() && *painting.layers() == before);
     start(&mut painting);
-    assert!(painting.go_to(0));
-    assert!(*painting.layers() == before && painting.undo().past().done() == 0);
+    painting.turn(&mut before.clone());
+    assert!(!painting.is_drawing() && *painting.layers() == before && painting.take_step().is_none());
 }
 
 #[test]

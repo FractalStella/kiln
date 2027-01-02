@@ -12,6 +12,7 @@ mod add;
 mod canvases;
 mod cards;
 mod comments;
+mod documents;
 mod dots;
 mod form;
 mod frames;

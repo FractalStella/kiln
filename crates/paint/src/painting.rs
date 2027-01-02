@@ -1,25 +1,35 @@
-//! A canvas that is worked on: strokes on its layers, undo, and deleted layers to bring back. A frame takes in every point that
+//! A canvas that is worked on: strokes on its layers, the steps they make, and deleted layers to bring back. A frame takes in every point that
 //! the pen gave, then shows the stroke once.
+
+use std::collections::VecDeque;
 
 use kiln_brushes::stroke::works_on_paint;
 use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
 use kiln_layers::{Area, Bin, Edit, Kind, Layers, Made, Pixels, Removed};
 use kiln_nodes::id::Id;
-use kiln_undo::{Limit, Undo};
 
-/// How much undo a canvas keeps. Steps share the squares that did not change, so this is many strokes.
-const LIMIT: Limit = Limit { steps: 200, bytes: 512 << 20 };
-
-/// A canvas with its undo.
+/// A canvas while it is worked on. It keeps no steps itself: whoever has it takes them with [`Painting::take_step`].
 pub struct Painting {
     layers: Layers,
-    undo: Undo<Layers>,
+    /// The layers after the last step.
+    kept: Layers,
+    /// The steps that nobody took yet.
+    steps: VecDeque<Step>,
     bin: Bin,
     stroke: Option<Drawn>,
     /// Paper that earlier strokes left wet, and on which layer.
     damp: (Option<On>, Damp),
     /// The paint that the last stroke left on a brush, by the id of the brush.
     carried: Option<(String, Carry)>,
+}
+
+/// Something that was done. To undo it, give `before` to [`Painting::turn`].
+pub struct Step {
+    /// What the user reads, such as "Brush stroke".
+    pub name: String,
+    pub before: Layers,
+    /// About how much memory `before` needs, as it shares most of its pixels with what came after.
+    pub bytes: usize,
 }
 
 /// What is painted on.
@@ -44,8 +54,15 @@ struct Drawn {
 
 impl Painting {
     pub fn new(layers: Layers) -> Painting {
-        let undo = Undo::new(&layers, LIMIT);
-        Painting { layers, undo, bin: Bin::default(), stroke: None, damp: (None, Damp::default()), carried: None }
+        Painting {
+            kept: layers.clone(),
+            layers,
+            steps: VecDeque::new(),
+            bin: Bin::default(),
+            stroke: None,
+            damp: (None, Damp::default()),
+            carried: None,
+        }
     }
 
     /// As it is now, with what is drawn of a stroke so far.
@@ -53,9 +70,27 @@ impl Painting {
         &self.layers
     }
 
-    /// The steps, for the undo buttons and the history.
-    pub fn undo(&self) -> &Undo<Layers> {
-        &self.undo
+    /// The oldest step that nobody took yet.
+    pub fn take_step(&mut self) -> Option<Step> {
+        self.steps.pop_front()
+    }
+
+    /// Makes a step of what changed since the last one. None when nothing did.
+    fn keep(&mut self, name: Option<&str>) {
+        if self.layers == self.kept {
+            return;
+        }
+        let before = std::mem::replace(&mut self.kept, self.layers.clone());
+        let name = name.map_or_else(|| Layers::step_name(&before, &self.layers), Into::into);
+        self.steps.push_back(Step { name, bytes: kiln_undo::Document::bytes_beside(&before, &self.layers), before });
+    }
+
+    /// Puts other layers in the place of these, which `held` has then: undoes a step, and the next time does it again. A
+    /// stroke that is being drawn goes.
+    pub fn turn(&mut self, held: &mut Layers) {
+        self.cancel();
+        std::mem::swap(&mut self.layers, held);
+        self.kept = self.layers.clone();
     }
 
     pub fn is_drawing(&self) -> bool {
@@ -70,7 +105,7 @@ impl Painting {
         }
         let made = change(&mut self.layers);
         if is_over {
-            self.undo.keep_with(&self.layers, Layers::step_name);
+            self.keep(None);
         }
         Some(made)
     }
@@ -174,7 +209,7 @@ impl Painting {
         if drawn.keeps_paint {
             self.carried = drawn.stroke.carried().map(|paint| (drawn.brush, paint));
         }
-        self.undo.keep(&self.layers, drawn.name);
+        self.keep(Some(drawn.name));
     }
 
     /// Takes the stroke back that is being drawn.
@@ -184,15 +219,6 @@ impl Painting {
         {
             *pixels = drawn.before;
         }
-    }
-
-    /// Undoes or redoes until so many steps are done. During a stroke, only the stroke goes. False when nothing moved.
-    pub fn go_to(&mut self, done: usize) -> bool {
-        if self.is_drawing() {
-            self.cancel();
-            return true;
-        }
-        self.undo.go_to(&mut self.layers, done)
     }
 }
 

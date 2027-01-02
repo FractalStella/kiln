@@ -7,7 +7,7 @@ use kiln_commands::help::{After, Chapter};
 use kiln_commands::search::{Done, Entry};
 use kiln_look::Icon;
 use kiln_look::colours::{GROUPS, TEXT_SECONDARY};
-use kiln_nodes::board::Place;
+use kiln_nodes::board::{Item, Place};
 use kiln_settings::favourites::Group;
 use kiln_work::board::Thing;
 
@@ -97,7 +97,7 @@ impl KilnWindow {
         let mut all = vec![];
         for (document, board) in &open.boards {
             let (within, icon) = match open.documents.get(document) {
-                Some(one) => (one.name(), Some((one.kind.icon, one.kind.colour))),
+                Some(one) => (open.name(*document), Some((one.kind.icon, one.kind.colour))),
                 None => (BOARD_NAME.into(), Some((Icon::Group, TEXT_SECONDARY))),
             };
             let entry = |name: &str, what: &str, icon| Entry {
@@ -107,8 +107,8 @@ impl KilnWindow {
                 icon,
                 ..Entry::default()
             };
-            for (id, canvas) in &board.canvases {
-                all.push((entry(&canvas.name, "Canvas", icon), Request::Go(Thing::Item(Place::canvas(*document, *id)))));
+            for id in board.canvases.keys() {
+                all.push((entry(&board.name(Item::Canvas(*id)), "Canvas", icon), Request::Go(Thing::Item(Place::canvas(*document, *id)))));
             }
             // The group of a module is found by the name of the module.
             for (id, group) in board.groups.iter().filter(|(_, group)| group.module.is_none()) {

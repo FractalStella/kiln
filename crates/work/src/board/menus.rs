@@ -190,15 +190,15 @@ impl BoardView {
     fn rename(&mut self, desk: &Desk, thing: Thing) {
         let Some(board) = desk.boards.get(&thing.document()) else { return };
         let typed = match thing {
-            Thing::Group(document, id) => board.groups.get(&id).map(|group| (Typed::Group(document, id), &group.name)),
+            Thing::Group(document, id) => board.groups.get(&id).map(|group| (Typed::Group(document, id), group.name.clone())),
             Thing::Item(place) => match place.item {
-                board::Item::Canvas(id) => board.canvases.get(&id).map(|canvas| (Typed::Canvas(place), &canvas.name)),
-                board::Item::Comment(id) => board.comments.get(&id).map(|comment| (Typed::Comment(place), &comment.text)),
+                board::Item::Canvas(_) => Some((Typed::Canvas(place), board.name(place.item))),
+                board::Item::Comment(id) => board.comments.get(&id).map(|comment| (Typed::Comment(place), comment.text.clone())),
                 board::Item::Node(_) | board::Item::Document(_) => None,
             },
         };
         if let Some((what, words)) = typed {
-            self.start_typing(what, words.clone());
+            self.start_typing(what, words);
         }
     }
     /// The same for the one thing that is picked.

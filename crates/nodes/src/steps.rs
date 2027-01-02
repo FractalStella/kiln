@@ -28,6 +28,8 @@ pub(crate) enum Part {
     Group(Id, Id, Option<Group>),
     /// Where another document stands on the board of a project.
     Document(Id, Id, Option<Standing>),
+    /// What a document is called.
+    Name(Id, String),
     /// The whole board of a document. None while it is there.
     Board(Id, Option<Board>),
     /// What a canvas holds. None while it is there.
@@ -54,6 +56,7 @@ impl Change {
             | Part::Comment(document, ..)
             | Part::Group(document, ..)
             | Part::Document(document, ..)
+            | Part::Name(document, _)
             | Part::Board(document, _) => *document,
             Part::Content(place, _) | Part::Brought(place, ..) | Part::Follow(place, ..) => place.document,
         };
@@ -84,6 +87,7 @@ impl Part {
             Part::Comment(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.comments, *id, held))),
             Part::Group(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.groups, *id, held))),
             Part::Document(document, id, held) => drop(boards.get_mut(document).map(|board| swap(&mut board.documents, *id, held))),
+            Part::Name(document, held) => drop(boards.get_mut(document).map(|board| mem::swap(&mut board.name, held))),
             Part::Board(id, held) => swap(boards, *id, held),
             Part::Content(place, held) => match held.take() {
                 Some(lost) => contents.give_back(*place, lost),
