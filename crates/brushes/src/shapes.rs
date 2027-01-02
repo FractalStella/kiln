@@ -83,8 +83,12 @@ impl Shape {
         arrow(from, to, width).filter(|_| self.arrow).map_or_else(|| vec![[from, to]], Vec::from)
     }
 
-    /// Draws it with smooth edges. None as a colour takes the paint away.
+    /// Draws it with smooth edges. None as a colour takes the paint away, which
+    /// changes nothing where the opacity is locked.
     pub fn draw(&self, pixels: &mut Pixels, from: Point, to: Point, colour: Option<[u8; 3]>, lock_opacity: bool, space: BlendSpace) {
+        if colour.is_none() && lock_opacity {
+            return;
+        }
         let lines = if self.outline == Outline::Line { self.lines([from, to], self.tip.size as f32) } else { vec![[from, to]] };
         let parts: Vec<Smooth> = lines.iter().map(|[from, to]| Smooth::new(self, *from, *to)).collect();
         let Some(area) = parts.iter().map(|part| part.area).reduce(|all, area| all.join(&area)) else { return };

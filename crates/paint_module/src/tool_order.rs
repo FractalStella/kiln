@@ -81,3 +81,15 @@ pub(crate) fn split(order: &mut Order, tool: Tool) {
         order.insert(group + 1, vec![tool]);
     }
 }
+
+/// Puts a tool one place up or down, into the next group at the end of its own. None when it is at the end of the column.
+pub(crate) fn step(order: &Order, tool: Tool, down: bool) -> Option<Order> {
+    let all: Vec<Tool> = order.iter().flatten().copied().collect();
+    let at = all.iter().position(|other| *other == tool)?;
+    let beside = *all.get(if down { at + 1 } else { at.checked_sub(1)? })?;
+    let mut new = order.clone();
+    // At the edge of its group it changes to the next one, and not past the tool there.
+    let is_near = place(order, tool)?.0 == place(order, beside)?.0;
+    move_tool(&mut new, tool, beside, down == is_near);
+    Some(new)
+}

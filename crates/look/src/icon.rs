@@ -253,7 +253,9 @@ icons! {
     Radial,
     Kaleidoscope,
     Wrap,
-    /// For: mirror, flip view, flip horizontal, flip horizontally, flip left-right.
+    /// For: flip view.
+    Flip,
+    /// For: mirror, flip horizontal, flip horizontally, flip left-right.
     Mirror,
     /// For: flip vertical, flip vertically, flip top-bottom, mirror y.
     MirrorDown,
@@ -273,6 +275,7 @@ icons! {
     SnapEdges,
     SnapSurface,
     Rulers,
+    Guides,
     Measure,
     Scatter,
     Hand,

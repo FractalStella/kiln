@@ -381,6 +381,8 @@ impl Paint {
     pub(crate) fn end_all(&mut self, kiln: &mut Requests) {
         self.hold = None;
         self.key_down = None;
+        self.write_own(kiln);
+        self.end_layout(kiln);
         let slides: Vec<Place> = self.canvases.iter().filter(|(_, sheets)| sheets.slides.is_some()).map(|(canvas, _)| *canvas).collect();
         for canvas in slides {
             self.canvases.get_mut(&canvas).into_iter().for_each(Sheets::settle);

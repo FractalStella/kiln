@@ -144,7 +144,8 @@ impl Paint {
         let Some(sheets) = self.canvases.get(&canvas).filter(|_| self.aids.snap) else { return Lines::default() };
         let (layers, layout) = (sheets.painting.layers(), self.layout(canvas.document));
         let size = layers.size();
-        let mut at = layers.guides.clone();
+        // Only what shows.
+        let mut at = if self.aids.guides { layers.guides.clone() } else { Guides::default() };
         let whole = Rect::from_min_size(Pos2::ZERO, Vec2::from(size.map(|side| side as f32)));
         let page = if self.aids.page_lines { page_lines(size, sheets.dpi, &layout) } else { [None; 2] };
         for lines in page.into_iter().flatten().chain([whole]) {
@@ -203,6 +204,30 @@ impl Paint {
     }
 }
 
+/// A dashed line. Only what is in view is cut into dashes, or a canvas that is zoomed in would have thousands.
+pub(crate) fn dashes(p: &Painter, line: [Pos2; 2], stroke: Stroke) {
+    if let Some(line) = within(p.clip_rect(), line) {
+        p.extend(Shape::dashed_line(&line, stroke, gap::S, gap::S));
+    }
+}
+
+/// The part of a line in a rectangle. None when it goes past it.
+fn within(room: Rect, [from, to]: [Pos2; 2]) -> Option<[Pos2; 2]> {
+    let way = to - from;
+    let (mut first, mut last) = (0.0f32, 1.0f32);
+    for (start, step, low, high) in [(from.x, way.x, room.left(), room.right()), (from.y, way.y, room.top(), room.bottom())] {
+        if step == 0.0 {
+            if start < low || start > high {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((low - start) / step, (high - start) / step);
+        (first, last) = (first.max(a.min(b)), last.min(a.max(b)));
+    }
+    (first < last).then(|| [from + way * first, from + way * last])
+}
+
 /// Lines across all that is in view.
 fn draw_guides(p: &Painter, view: &View, guides: &Guides) {
     let (seen, line) = (view.seen(), Stroke::new(BORDER, INFO));
@@ -228,6 +253,6 @@ fn draw_page(p: &Painter, view: &View, whole: Rect, [cut, safe]: [Option<Rect>; 
     }
     if let Some(safe) = safe {
         let [a, b, c, d] = view.corners(safe);
-        p.extend(Shape::dashed_line(&[a, b, c, d, a], line, gap::S, gap::S));
+        [[a, b], [b, c], [c, d], [d, a]].into_iter().for_each(|side| dashes(p, side, line));
     }
 }

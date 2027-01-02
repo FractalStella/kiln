@@ -1,12 +1,13 @@
 //! The menu with everything that helps to lay a picture out: rulers, guides, grids, snapping, page lines and drawing rulers.
 use crate::actions::{
-    ACTIONS, CLEAR_GUIDES, FOLLOW_RULERS, GO_ROUND, GUIDES, HARD_PIXELS, LAYOUT_GRID, PAGE_LINES, PIXEL_GRID, REPEATED, RULERS, SNAP,
+    ACTIONS, ADD_RULERS, CLEAR_GUIDES, CLEAR_RULERS, FOLLOW_RULERS, GO_ROUND, GUIDES, HARD_PIXELS, LAYOUT_GRID, PAGE_LINES, PIXEL_GRID,
+    REPEATED, RULERS, SNAP,
 };
 use crate::module::{MOST_MM, Paint};
-use egui::Ui;
+use egui::{Context, Ui};
 use kiln_controls::Number;
 use kiln_controls::menu::Item;
-use kiln_layers::rulers::Kind;
+use kiln_controls::tip::group_on_if;
 use kiln_look::Icon;
 use kiln_look::sizes::gap;
 use kiln_nodes::board::Place;
@@ -25,7 +26,6 @@ pub(crate) struct Facts {
     now: Vec<(&'static str, Now)>,
     /// None when the user is in no canvas.
     layout: Option<Layout>,
-    has_rulers: bool,
 }
 
 /// What the user asked for in it.
@@ -33,37 +33,32 @@ pub(crate) struct Facts {
 pub(crate) struct Asked {
     actions: Vec<&'static str>,
     layout: Option<Layout>,
-    ruler: Option<(Kind, usize)>,
-    clears_rulers: bool,
 }
 
 impl Paint {
     pub(crate) fn view_facts(&self, canvas: Option<Place>) -> Facts {
-        let all = ROWS.iter().copied().flatten().chain([&CLEAR_GUIDES]);
-        let held = canvas.and_then(|canvas| self.canvases.get(&canvas)?.held());
+        let all = ROWS.iter().copied().flatten().chain([&CLEAR_GUIDES, &CLEAR_RULERS]).copied().chain(ADD_RULERS.map(|row| row.0));
         Facts {
-            now: all.map(|action| (*action, self.now(action, canvas))).collect(),
-            layout: canvas.map(|canvas| self.layout(canvas.document)),
-            has_rulers: held.is_some_and(|(_, rulers)| !rulers.list.is_empty()),
+            now: all.map(|action| (action, self.now(action, canvas))).collect(),
+            layout: canvas.map(|canvas| match self.laying {
+                Some((of, layout, _)) if of.document == canvas.document => layout,
+                _ => self.layout(canvas.document),
+            }),
         }
     }
 
     /// Does what was asked for in the menu.
-    pub(crate) fn view_asked(&mut self, asked: Asked, canvas: Option<Place>, kiln: &mut Requests) {
+    pub(crate) fn view_asked(&mut self, asked: Asked, ctx: &Context, canvas: Option<Place>, kiln: &mut Requests) {
+        let window = ctx.viewport_id();
+        if let (Some(layout), Some(canvas)) = (asked.layout, canvas) {
+            self.laying = Some((canvas, layout, window));
+        }
+        // Also when the menu has closed meanwhile.
+        if self.laying.is_some_and(|(.., of)| of == window) && rests(ctx) {
+            self.end_layout(kiln);
+        }
         for action in asked.actions {
             self.run(ACTIONS.get(action), canvas, kiln);
-        }
-        let Some(canvas) = canvas else { return };
-        if let Some(layout) = asked.layout {
-            self.lay_out(canvas, layout, "Layout of the drawing", kiln);
-        }
-        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
-        if let Some((kind, points)) = asked.ruler {
-            self.aids.follows = true;
-            sheets.add_ruler(kind, points);
-        }
-        if asked.clears_rulers {
-            sheets.change_rulers(None, |rulers| rulers.list.clear());
         }
     }
 }
@@ -83,31 +78,30 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, asked: &mut Asked) {
             if row.on_if(now.off.is_none()).why_off(now.off.clone().unwrap_or_default()).show(ui).changed() {
                 asked.actions.push(action);
             }
-            if on
-                && [LAYOUT_GRID, PAGE_LINES].contains(action)
-                && let Some(layout) = facts.layout
-            {
-                numbers(ui, action, layout, asked);
+            if [LAYOUT_GRID, PAGE_LINES].contains(action) {
+                let why = if facts.layout.is_none() { "Click in a canvas first" } else { "Turn it on first" };
+                let layout = facts.layout.unwrap_or_default();
+                group_on_if(ui, on && facts.layout.is_some(), why, |ui| numbers(ui, action, layout, asked));
             }
         }
     }
-    rulers(ui, facts, asked);
+    let mut item = |ui: &mut Ui, action: &'static str| {
+        let (about, off) = (ACTIONS.get(action), now(action).and_then(|now| now.off.clone()));
+        let row = Item::new(about.name).icon(about.icon.unwrap_or(Icon::Clear)).tip(about.tip);
+        if row.on_if(off.is_none()).why_off(off.unwrap_or_default()).show(ui).clicked() {
+            asked.actions.push(action);
+            ui.close();
+        }
+    };
+    Item::new("Add a drawing ruler").icon(Icon::Plus).sub(ui, |ui| ADD_RULERS.iter().for_each(|row| item(ui, row.0)));
+    item(ui, CLEAR_RULERS);
     ui.separator();
-    let (about, off) = (ACTIONS.get(CLEAR_GUIDES), now(CLEAR_GUIDES).and_then(|now| now.off.clone()));
-    let row = Item::new(about.name).icon(Icon::Clear).tip(about.tip).on_if(off.is_none()).why_off(off.unwrap_or_default());
-    if row.show(ui).clicked() {
-        asked.actions.push(CLEAR_GUIDES);
-        ui.close();
-    }
+    item(ui, CLEAR_GUIDES);
 }
 
-/// The numbers of a switch that is on. They are kept in the drawing, for everyone who works on it.
+/// The numbers of a switch. They are kept in the drawing, for everyone who works on it.
 fn numbers(ui: &mut Ui, action: &str, layout: Layout, asked: &mut Asked) {
-    // One step for a whole drag of a number: it is kept here until the hand rests.
-    let key = ui.scope_id().with(("layout", action));
-    let held: Option<Layout> = ui.data(|data| data.get_temp(key));
-    let was = held.unwrap_or(layout);
-    let mut new = was;
+    let mut new = layout;
     ui.horizontal(|ui| {
         ui.add_space(gap::XXL);
         match action {
@@ -124,35 +118,7 @@ fn numbers(ui: &mut Ui, action: &str, layout: Layout, asked: &mut Asked) {
             _ => {}
         }
     });
-    if new != was {
-        ui.data_mut(|data| data.insert_temp(key, new));
-    } else if let Some(held) = held.filter(|_| rests(ui.ctx())) {
-        ui.data_mut(|data| data.remove::<Layout>(key));
-        asked.layout = Some(held);
-    }
-}
-
-fn rulers(ui: &mut Ui, facts: &Facts, asked: &mut Asked) {
-    let off = if facts.layout.is_none() { "Click in a canvas first" } else { "" };
-    Item::new("Add a drawing ruler").icon(Icon::Plus).on_if(off.is_empty()).why_off(off).sub(ui, |ui| {
-        for (kind, points, icon, name) in [
-            (Kind::Line, 2, Icon::Line, "Line"),
-            (Kind::Curve, 3, Icon::Curve, "Curve"),
-            (Kind::Ellipse, 3, Icon::Ellipse, "Ellipse"),
-            (Kind::Perspective, 1, Icon::Cube, "Perspective with 1 point"),
-            (Kind::Perspective, 2, Icon::Cube, "Perspective with 2 points"),
-            (Kind::Perspective, 3, Icon::Cube, "Perspective with 3 points"),
-        ] {
-            let tip = "It goes on a layer of rulers. Its handles show while that is the current layer";
-            if Item::new(name).icon(icon).tip(tip).show(ui).clicked() {
-                asked.ruler = Some((kind, points));
-                ui.close();
-            }
-        }
-    });
-    let clear = Item::new("Clear drawing rulers").icon(Icon::Clear).tip("Those of the current layer");
-    if clear.on_if(facts.has_rulers).why_off("Pick a layer with drawing rulers first").show(ui).clicked() {
-        asked.clears_rulers = true;
-        ui.close();
+    if new != layout {
+        asked.layout = Some(new);
     }
 }

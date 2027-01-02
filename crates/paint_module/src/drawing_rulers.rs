@@ -1,6 +1,6 @@
 //! The drawing rulers and the symmetry on the canvas: how they look, their handles, and what a drag of one does. With them the
 //! guides, which are dragged the same way.
-use crate::aids::SNAP_REACH;
+use crate::aids::{SNAP_REACH, dashes};
 use crate::hand::{Does, Drag};
 use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
@@ -9,7 +9,7 @@ use kiln_layers::Layers;
 use kiln_layers::rulers::{Kind, Ruler, Rulers, Track};
 use kiln_layers::symmetry::{self, Symmetry};
 use kiln_look::colours::{ACCENT, BACKGROUND, GROUP_6, INFO, SHADOW, faded};
-use kiln_look::sizes::{BORDER, gap};
+use kiln_look::sizes::BORDER;
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
 use kiln_work::board::Sheet;
@@ -144,7 +144,7 @@ impl Paint {
                 return Some(hold);
             }
         }
-        if self.arms_mirror && self.kit.tool().draws() {
+        if self.arms_mirror == Some(canvas) && self.kit.tool().draws() {
             return Some(Hold::Mirror);
         }
         let (middle, turn) = self.symmetry_handles(sheets, sheet)?;
@@ -161,9 +161,11 @@ impl Paint {
     pub(crate) fn press_aid(&mut self, canvas: Place, sheet: &Sheet, at: Pos2) -> Option<Does> {
         self.picked_ruler = None;
         let hold = self.hold_at(canvas, sheet, at)?;
-        let sheets = self.canvases.get_mut(&canvas)?;
-        let was = sheets.painting.layers().clone();
+        let was = self.canvases.get(&canvas)?.painting.layers().clone();
         let to = sheet.view.to_picture(at);
+        // One that is pulled out of a ruler and let go right there was not wanted.
+        let goes = matches!(hold, Hold::Guide(..)) && self.takes_guide_away(sheet, at);
+        let sheets = self.canvases.get_mut(&canvas)?;
         match hold {
             Hold::Handle(ruler, _) => {
                 self.picked_ruler = sheets.layer().map(|layer| Picked { canvas, layer, ruler });
@@ -178,7 +180,7 @@ impl Paint {
                 });
             }
             Hold::Mirror => {
-                self.arms_mirror = false;
+                self.arms_mirror = None;
                 let middle = part_of((to.x, to.y), was.size());
                 let line = Symmetry { kind: symmetry::Kind::Mirror, across: true, down: false, middle, ..sheets.symmetry() };
                 let current = sheets.layer();
@@ -186,7 +188,7 @@ impl Paint {
             }
             Hold::Middle | Hold::Turn => {}
         }
-        Some(Does::Aid(Aid { hold, was, goes: false }))
+        Some(Does::Aid(Aid { hold, was, goes }))
     }
 
     /// The pointer drags it to another place.
@@ -249,6 +251,23 @@ impl Paint {
         (layer == picked.layer && picked.ruler < rulers.list.len()).then_some(picked)
     }
 
+    /// The symmetry goes off, or the next drag draws its line.
+    pub(crate) fn switch_symmetry(&mut self, canvas: Place) {
+        let Some(sheets) = self.canvases.get_mut(&canvas) else { return };
+        let mut now = sheets.symmetry();
+        if now.is_on() {
+            now.off();
+            sheets.set_symmetry(now, None);
+            self.arms_mirror = None;
+        } else {
+            self.arms_mirror = (self.arms_mirror != Some(canvas)).then_some(canvas);
+            if !self.kit.tool().draws() {
+                self.take_tool(Tool::Brush);
+                self.arms_mirror = Some(canvas);
+            }
+        }
+    }
+
     pub(crate) fn delete_ruler(&mut self, picked: Picked) {
         self.picked_ruler = None;
         if let Some(sheets) = self.canvases.get_mut(&picked.canvas) {
@@ -284,10 +303,7 @@ impl Paint {
             let middle = now.middle_on(layers.size());
             for way in now.lines() {
                 let end = (middle.0 + way.cos() * far, middle.1 + way.sin() * far);
-                // Only what is in view is cut into dashes, or a canvas that is zoomed in would have thousands.
-                if let Some(line) = within(p.clip_rect(), [on_screen(middle), on_screen(end)]) {
-                    p.extend(Shape::dashed_line(&line, Stroke::new(BORDER, INFO), gap::S, gap::S));
-                }
+                dashes(p, [on_screen(middle), on_screen(end)], Stroke::new(BORDER, INFO));
             }
         }
         if let Some((middle, turn)) = self.symmetry_handles(sheets, sheet) {
@@ -308,23 +324,6 @@ fn part_of((x, y): (f32, f32), size: [u32; 2]) -> [f32; 2] {
 
 fn dot(p: &Painter, at: Pos2, ink: egui::Color32) {
     p.circle(at, HANDLE, ink, Stroke::new(BORDER, BACKGROUND));
-}
-
-/// The part of a line in a rectangle. None when it goes past it.
-fn within(room: egui::Rect, [from, to]: [Pos2; 2]) -> Option<[Pos2; 2]> {
-    let way = to - from;
-    let (mut first, mut last) = (0.0f32, 1.0f32);
-    for (start, step, low, high) in [(from.x, way.x, room.left(), room.right()), (from.y, way.y, room.top(), room.bottom())] {
-        if step == 0.0 {
-            if start < low || start > high {
-                return None;
-            }
-            continue;
-        }
-        let (a, b) = ((low - start) / step, (high - start) / step);
-        (first, last) = (first.max(a.min(b)), last.min(a.max(b)));
-    }
-    (first < last).then(|| [from + way * first, from + way * last])
 }
 
 fn draw_ruler(p: &Painter, ruler: &Ruler, far: f32, on_screen: &dyn Fn((f32, f32)) -> Pos2) {
@@ -348,7 +347,7 @@ fn draw_ruler(p: &Painter, ruler: &Ruler, far: f32, on_screen: &dyn Fn((f32, f32
     p.add(Shape::line(outline, line));
     if let (Kind::Ellipse, [middle, ends @ ..]) = (ruler.kind, &ruler.points[..]) {
         for end in ends {
-            p.extend(Shape::dashed_line(&[on_screen(*middle), on_screen(*end)], faint, gap::S, gap::S));
+            dashes(p, [on_screen(*middle), on_screen(*end)], faint);
         }
     }
 }

@@ -83,7 +83,7 @@ fn every_way_to_draw_follows_the_symmetry() {
         let pixels = of(&painting, on);
         assert!(covered(pixels) > 0);
         let [w, h] = SIZE.map(|side| side as i32);
-        // Not the last bit: a soft edge is counted from the other side.
+        // Not the last bit: a brush counts its soft edge from the other side.
         let same = |x: i32, y: i32| pixels.get([x, y])[3].abs_diff(pixels.get([w - 1 - x, y])[3]) <= 2;
         assert!((0..h).all(|y| (0..w).all(|x| same(x, y))));
     };

@@ -144,3 +144,57 @@ fn an_order_with_mistakes_still_has_every_tool_once() {
     let heights = ["Picker", "Move", "Eraser", "Pencil", "Line"].map(|tool| height(&kiln, tool));
     assert!(heights.is_sorted(), "{heights:?}");
 }
+
+#[test]
+fn a_click_on_a_ruler_leaves_no_guide() {
+    let (mut kiln, _) = in_canvas();
+    act(&mut kiln, "rulers");
+    let pos = kiln.harness.get_by_label("hero").rect().left_center() + egui::vec2(5.0, 0.0);
+    for pressed in [true, false] {
+        kiln.harness.event(egui::Event::PointerMoved(pos));
+        kiln.harness.step();
+        kiln.harness.event(egui::Event::PointerButton { pos, button: LEFT, pressed, modifiers: NONE });
+        kiln.harness.step();
+    }
+    assert!(!kiln.project().has_unsaved());
+}
+
+#[test]
+fn escape_lets_the_mirror_line_be() {
+    let (mut kiln, _) = in_canvas();
+    kiln.click_button("Symmetry");
+    kiln.key(NONE, Key::Escape);
+    kiln.key(Modifiers::SHIFT, Key::B);
+    drag(&mut kiln, LEFT, NONE, &[[20.5, 30.5]]);
+    assert_eq!(painted(&seen(&mut kiln)), 1);
+}
+
+#[test]
+fn delete_is_about_the_layers_over_their_list_and_about_the_picked_ruler_elsewhere() {
+    let (mut kiln, _) = in_canvas();
+    act(&mut kiln, "ruler_line");
+    let count = |kiln: &mut Kiln| {
+        kiln.save();
+        let drawing = read(&kiln.art("hero"));
+        let layers = drawing.canvases.values().next().unwrap();
+        (layers.list().len(), layers.rulers().count())
+    };
+    assert_eq!(count(&mut kiln), (3, 1));
+    let row = kiln.harness.get_by_label("Rulers 1").rect().center();
+    for event in [egui::Event::PointerMoved(row), press(row, true), press(row, false)] {
+        kiln.harness.event(event);
+        kiln.harness.step();
+    }
+    // A handle stands at a quarter of the canvas.
+    drag(&mut kiln, LEFT, NONE, &[[50.0, 60.0]]);
+    kiln.key(NONE, Key::Delete);
+    assert_eq!(count(&mut kiln), (3, 0));
+    kiln.harness.event(egui::Event::PointerMoved(row));
+    kiln.step();
+    kiln.key(NONE, Key::Delete);
+    assert_eq!(count(&mut kiln), (2, 0));
+}
+
+fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton { pos, button: LEFT, pressed, modifiers: NONE }
+}

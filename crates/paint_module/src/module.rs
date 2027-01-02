@@ -1,5 +1,8 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
-use crate::actions::{ACTIONS, BIGGER, CLEAR_GUIDES, DELETE, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE, PICKER, SMALLER, SWAP};
+use crate::actions::{
+    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE, PICKER, SMALLER, SWAP,
+    SYMMETRY,
+};
 use crate::aids::Aids;
 use crate::drawing_rulers::Picked;
 use crate::files::Work;
@@ -16,9 +19,12 @@ use crate::results::Kept;
 use crate::stock::Stock;
 use crate::wires::Out;
 use egui::epaint::Vertex;
-use egui::{ColorImage, Context, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Ui, Vec2, ViewportId, pos2, vec2};
+use egui::{
+    ColorImage, Context, Key, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Ui, Vec2, ViewportId, pos2, vec2,
+};
 use kiln_commands::{Action, hear};
 use kiln_controls::colour::checker;
+use kiln_controls::keyboard;
 use kiln_layers::guides::Guides;
 use kiln_layers::{Alone, Layers, Made, wiggle};
 use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
@@ -134,8 +140,12 @@ pub(crate) struct Paint {
     pub aids: Aids,
     /// The drawing ruler that was clicked last.
     pub picked_ruler: Option<Picked>,
-    /// The next drag draws a mirror line.
-    pub arms_mirror: bool,
+    /// The canvas on which the next drag draws a mirror line.
+    pub arms_mirror: Option<Place>,
+    /// The layout of a drawing while a number of it is dragged or typed, and the window in which that is.
+    pub laying: Option<(Place, Layout, ViewportId)>,
+    /// The window in which the pointer is over the list of layers, where Delete is about those.
+    pub over_layers: Option<ViewportId>,
     /// What is remembered of the project.
     pub written: Written,
     /// The column of tools, as the user made it.
@@ -167,7 +177,9 @@ impl Paint {
             own: Own::read(ctx),
             aids: Aids::default(),
             picked_ruler: None,
-            arms_mirror: false,
+            arms_mirror: None,
+            laying: None,
+            over_layers: None,
             written: Written::default(),
             tools: Tools::default(),
             points: HashMap::new(),
@@ -213,6 +225,7 @@ impl Paint {
     pub(crate) fn take_tool(&mut self, tool: Tool) {
         // The size that is dragged is that of the brush before.
         self.drag.take_if(|drag| matches!(drag.does, Does::Size { .. }));
+        self.arms_mirror = self.arms_mirror.filter(|_| tool.draws());
         self.kit.take(tool, self.ctx.input(|i| i.time), self.ctx.viewport_id());
     }
 
@@ -239,6 +252,13 @@ impl Paint {
         if let Some(rest) = self.drawings.get_mut(&canvas.document).filter(|_| was != new) {
             rest.drawing.set_layout(new);
             kiln.did(canvas, name, Box::new(was), size_of::<Layout>());
+        }
+    }
+
+    /// The number of a layout that was dragged or typed is done: one step for all of it.
+    pub(crate) fn end_layout(&mut self, kiln: &mut Requests) {
+        if let Some((canvas, layout, _)) = self.laying.take() {
+            self.lay_out(canvas, layout, "Layout of the drawing", kiln);
         }
     }
 
@@ -352,10 +372,13 @@ impl Module for Paint {
         let now = ui.input(|i| i.time);
         self.views.retain(|_, (_, last)| now - *last < RESTS);
         let in_sight = sheet.at.intersect(ui.clip_rect());
-        if !in_sight.is_positive() {
+        // In full screen there are rulers and repeats also when the canvas itself is out of sight.
+        if !in_sight.is_positive() && !sheet.is_full {
             return;
         }
-        if sheet.view.is_upright() {
+        if !in_sight.is_positive() {
+            // No squares.
+        } else if sheet.view.is_upright() {
             checker(ui.painter(), in_sight, CHECK, DOCK, CONTROL);
         } else {
             self.turned_checker(ui.painter(), canvas, sheet);
@@ -400,6 +423,10 @@ impl Module for Paint {
     fn panels(&mut self, ui: &mut Ui, canvas: Option<Place>, kiln: &mut Requests) -> Rect {
         let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
         self.kit.settle(hear::is_held(&ctx, &ACTIONS, PICKER), now, ctx.viewport_id());
+        self.over_layers.take_if(|window| *window == ctx.viewport_id());
+        if keyboard::pressed(&ctx, Key::Escape) {
+            self.arms_mirror = None;
+        }
         self.remember(ui, kiln);
         self.follow_recoloured(canvas);
         self.bars(ui, canvas, kiln);
@@ -434,6 +461,12 @@ impl Module for Paint {
                     self.delete_ruler(picked);
                 }
             }
+            SYMMETRY => canvas.into_iter().for_each(|canvas| self.switch_symmetry(canvas)),
+            CLEAR_RULERS => {
+                if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
+                    sheets.change_rulers(None, |rulers| rulers.list.clear());
+                }
+            }
             CLEAR_GUIDES => {
                 if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
                     sheets.painting.change(true, |layers| layers.guides = Guides::default());
@@ -449,7 +482,12 @@ impl Module for Paint {
             BIGGER => self.kit.step_size(true),
             SWAP => self.kit.colours.swap(0, 1),
             id => {
-                if let Some(percent) = id.strip_prefix(OPACITY).and_then(|percent| percent.parse().ok()) {
+                if let Some((_, kind, points)) = ADD_RULERS.into_iter().find(|row| row.0 == id) {
+                    self.aids.follows = true;
+                    if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
+                        sheets.add_ruler(kind, points);
+                    }
+                } else if let Some(percent) = id.strip_prefix(OPACITY).and_then(|percent| percent.parse().ok()) {
                     self.kit.set_opacity(percent);
                 } else if let Some(canvas) = canvas {
                     self.layer_action(id, canvas, kiln);
@@ -466,13 +504,24 @@ impl Module for Paint {
         let in_canvas = || canvas.is_none().then(|| "Click in a canvas first".into());
         match action {
             DELETE => {
-                let off = self.picked_ruler(canvas).is_none().then(|| "Click a handle of a drawing ruler first".into());
+                let off = (self.over_layers.is_some() || self.picked_ruler(canvas).is_none())
+                    .then(|| "Click a handle of a drawing ruler first".into());
                 return Now { on: None, off };
             }
             CLEAR_GUIDES => {
                 let has = canvas.and_then(|canvas| self.layers(canvas)).is_some_and(|layers| !layers.guides.is_empty());
                 return Now { on: None, off: (!has).then(|| "This canvas has no guides".into()) };
             }
+            CLEAR_RULERS => {
+                let held = canvas.and_then(|canvas| self.canvases.get(&canvas)?.held());
+                let has = held.is_some_and(|(_, rulers)| !rulers.list.is_empty());
+                return Now { on: None, off: (!has).then(|| "Pick a layer with drawing rulers first".into()) };
+            }
+            SYMMETRY => {
+                let on = canvas.and_then(|canvas| self.canvases.get(&canvas)).map(|sheets| sheets.symmetry().is_on());
+                return Now { on, off: in_canvas() };
+            }
+            _ if ADD_RULERS.iter().any(|row| row.0 == action) => return Now { on: None, off: in_canvas() },
             HARD_PIXELS => {
                 return Now { on: canvas.map(|canvas| self.layout(canvas.document).hard_pixels), off: in_canvas() };
             }
@@ -482,8 +531,11 @@ impl Module for Paint {
             return Now { on: Some(*on), off: None };
         }
         let is_about_brush = [SMALLER, BIGGER].contains(&action) || action.starts_with(OPACITY);
-        let has = self.kit.size().is_some_and(|(_, opacity)| opacity.is_some() || !action.starts_with(OPACITY));
-        let off = (is_about_brush && !has).then(|| "Take a tool that paints first".into());
+        let off = match self.kit.size() {
+            None if is_about_brush => Some("Take a tool that paints first".into()),
+            Some((_, None)) if action.starts_with(OPACITY) => Some("This tool has no opacity".into()),
+            _ => None,
+        };
         let on = Tool::ALL.into_iter().find(|tool| tool.action().id == action).map(|tool| tool == self.kit.tool());
         Now { on, off }
     }

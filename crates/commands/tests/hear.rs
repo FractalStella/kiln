@@ -4,7 +4,7 @@ mod common;
 use common::*;
 use egui::{Event, Key, Modifiers, pos2};
 use kiln_commands::ActionList;
-use kiln_commands::hear::{heard, is_held};
+use kiln_commands::hear::{heard, heard_if, is_held};
 use kiln_commands::keys::record;
 
 /// The ids of what ran in a frame with these events.
@@ -170,4 +170,16 @@ fn a_held_key_is_known_while_it_is_down() {
     assert!(screen.draw(down(Modifiers::SHIFT, Key::W), held), "with Shift, which flies faster");
     assert!(screen.draw(vec![], held));
     assert!(!screen.draw(up(Key::W), held));
+}
+
+#[test]
+fn an_action_that_is_off_leaves_its_key() {
+    let mut screen = Screen::new();
+    for is_on in [true, false] {
+        let (ran, left) = screen.draw(down(CTRL, Key::D), |ui| {
+            let ran = heard_if(ui.ctx(), &[&DRAW], |_| is_on).len();
+            (ran, ui.input(|i| i.key_pressed(Key::D)))
+        });
+        assert_eq!((ran, left), (usize::from(is_on), !is_on));
+    }
 }

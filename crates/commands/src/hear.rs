@@ -84,8 +84,24 @@ fn find_button(keys: &Keys, list: &ActionList, pressed: &str) -> Option<&'static
 /// The actions of `lists` that the user asked for in this frame. Their keys are taken: nothing else hears them. Call it once
 /// a frame in each window, before its module is drawn.
 pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
+    heard_if(ctx, lists, |_| true)
+}
+
+/// The same for actions that can be off. One that is off leaves its keys to whoever else listens.
+pub fn heard_if(ctx: &Context, lists: &[&ActionList], is_on: impl Fn(&Action) -> bool) -> Vec<&'static Action> {
     let has = Has::now(ctx);
     let keys = Keys::of(ctx);
+    // Asked before the events are taken, as the answer can need the context.
+    let pressed: Vec<KeyboardShortcut> = ctx.input(|i| {
+        let of = |event: &Event| match event {
+            Event::Key { key, pressed: true, modifiers, .. } => Some(KeyboardShortcut::new(*modifiers, *key)),
+            _ => None,
+        };
+        i.events.iter().filter_map(of).collect()
+    });
+    let off: Vec<&str> =
+        pressed.iter().filter_map(|now| find(&keys, lists, now)).filter(|action| !is_on(action)).map(|action| action.id).collect();
+    let find = |now: &KeyboardShortcut| find(&keys, lists, now).filter(|action| !off.contains(&action.id));
     let id = Id::unique(("kiln_space_waits", ctx.viewport_id()));
     // Whether Space went down, and since then no mouse button, and the window kept the keyboard.
     let mut waits = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
@@ -111,11 +127,11 @@ pub fn heard(ctx: &Context, lists: &[&ActionList]) -> Vec<&'static Action> {
             let now = KeyboardShortcut::new(modifiers, key);
             if !pressed {
                 if key == Key::Space && std::mem::take(&mut waits) {
-                    asked.extend(find(&keys, lists, &SPACE));
+                    asked.extend(find(&SPACE));
                 }
                 return true;
             }
-            let action = if has.leaves(&now) { find(&keys, lists, &now) } else { None };
+            let action = if has.leaves(&now) { find(&now) } else { None };
             if same(&now, &SPACE) && !action.is_some_and(|action| action.at_once) {
                 // It stays for the view, which looks whether Space is down.
                 waits = (waits || !repeat) && action.is_some() && !mouse_down;

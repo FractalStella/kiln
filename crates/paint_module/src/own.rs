@@ -23,6 +23,8 @@ pub(crate) struct Own {
     pub tools: Order,
     /// The order of before the user put the usual one back.
     pub tools_before: Option<Order>,
+    /// The pressure changed and is not in the file yet: a slider changes it in every frame.
+    pub is_new: bool,
     /// None when Kiln has no folder for it: then it is kept until Kiln closes.
     file: Option<PathBuf>,
 }
@@ -32,14 +34,17 @@ impl Own {
     pub fn read(ctx: &egui::Context) -> Own {
         let file = folders_of(ctx).map(|folders| folders.settings.join(FILE));
         let saved = file.as_deref().and_then(|file| kept::load::<Saved>(file).ok()).map(|read| read.value).unwrap_or_default();
-        Own { pen: saved.pen, tools: tool_order::from_ids(&saved.tools), tools_before: None, file }
+        Own { pen: saved.pen, tools: tool_order::from_ids(&saved.tools), tools_before: None, is_new: false, file }
     }
 }
 
 impl Paint {
-    pub(crate) fn set_pen(&mut self, pen: PenCurve, kiln: &mut Requests) {
-        self.own.pen = pen;
-        self.keep_own(kiln, |saved| saved.pen = pen);
+    /// Writes how the pen presses, when that changed.
+    pub(crate) fn write_own(&mut self, kiln: &mut Requests) {
+        if std::mem::take(&mut self.own.is_new) {
+            let pen = self.own.pen;
+            self.keep_own(kiln, |saved| saved.pen = pen);
+        }
     }
 
     pub(crate) fn set_tools(&mut self, order: Order, kiln: &mut Requests) {

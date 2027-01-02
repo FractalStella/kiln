@@ -64,6 +64,9 @@ impl Paint {
         if list.wants_rename.take_if(|wants| *wants == window).is_some() {
             begin_rename(list, canvas, sheets, window);
         }
+        if ui.rect_contains_pointer(ui.max_rect()) {
+            self.over_layers = Some(window);
+        }
         if [Key::Delete, Key::Backspace].into_iter().any(|key| keyboard::pressed_over(ui, key)) {
             acts.push(Act::Delete);
         }

@@ -136,14 +136,15 @@ impl Points {
 
     fn pen(&self, ctx: &Context, view: &View, at: Pos2, time: f64) -> Pen {
         let at = view.to_picture(at);
-        let (lean, barrel) = (lean().unwrap_or_default(), barrel());
+        let (leans, barrel) = (lean(), barrel());
+        let lean = leans.unwrap_or_default();
         // The pen leans on the screen, and the picture can be turned or mirrored there.
         let way = view.way_to_picture(Vec2::angled(lean.side)).angle();
         Pen {
             at: (at.x, at.y),
             pressure: self.pressure(),
             tilt: lean.tilt,
-            direction: if view.is_upright() && !view.flip { lean.side } else { way },
+            direction: if leans.is_none() || (view.is_upright() && !view.flip) { lean.side } else { way },
             speed: Pointer::of(ctx).speed,
             rotation: barrel.turn,
             wheel: barrel.wheel,

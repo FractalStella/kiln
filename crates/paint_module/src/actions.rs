@@ -1,6 +1,7 @@
 //! Everything that Paint can do with a key, from a menu or the search.
 use egui::{Key, Modifiers};
 use kiln_commands::{Action, ActionList};
+use kiln_layers::rulers::Kind;
 use kiln_look::Icon;
 
 const NONE: Modifiers = Modifiers::NONE;
@@ -35,6 +36,17 @@ pub(crate) const PIXEL_GRID: &str = "pixel_grid";
 pub(crate) const HARD_PIXELS: &str = "hard_pixels";
 pub(crate) const REPEATED: &str = "repeated";
 pub(crate) const GO_ROUND: &str = "go_round";
+pub(crate) const SYMMETRY: &str = "symmetry";
+pub(crate) const CLEAR_RULERS: &str = "clear_rulers";
+/// The actions that add a drawing ruler: what it is, and to how many points the lines of a perspective run.
+pub(crate) const ADD_RULERS: [(&str, Kind, usize); 6] = [
+    ("ruler_line", Kind::Line, 2),
+    ("ruler_curve", Kind::Curve, 3),
+    ("ruler_ellipse", Kind::Ellipse, 3),
+    ("ruler_perspective_1", Kind::Perspective, 1),
+    ("ruler_perspective_2", Kind::Perspective, 2),
+    ("ruler_perspective_3", Kind::Perspective, 3),
+];
 pub(crate) const FOLLOW_RULERS: &str = "follow_rulers";
 pub(crate) const NEW_LAYER: &str = "new_layer";
 pub(crate) const DUPLICATE_LAYER: &str = "duplicate_layer";
@@ -45,6 +57,8 @@ pub(crate) const CLIP_LAYER: &str = "clip_layer";
 pub(crate) const RENAME_LAYER: &str = "rename_layer";
 /// Those of the layers, which need a canvas.
 pub(crate) const OF_LAYERS: [&str; 7] = [NEW_LAYER, DUPLICATE_LAYER, MERGE_LAYERS, GROUP_LAYERS, UNGROUP_LAYERS, CLIP_LAYER, RENAME_LAYER];
+
+const RULER_TIP: &str = "It goes on a layer of rulers. Its handles show while that is the current layer";
 
 pub(crate) static ACTIONS: ActionList = ActionList {
     id: "paint",
@@ -126,7 +140,7 @@ pub(crate) static ACTIONS: ActionList = ActionList {
             &[
                 Action::new(RULERS, "Rulers").icon(Icon::Rulers).key(CTRL, Key::R).tip("In full screen. Drag from one to pull out a guide"),
                 Action::new(GUIDES, "Guides")
-                    .icon(Icon::Measure)
+                    .icon(Icon::Guides)
                     .key(CTRL, Key::Semicolon)
                     .tip("With the Move tool, drag a guide to move it, or off the canvas to take it away"),
                 Action::new(CLEAR_GUIDES, "Clear guides").icon(Icon::Clear).tip("Takes every guide off this canvas"),
@@ -152,6 +166,16 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                     .icon(Icon::Measure)
                     .key(CTRL, Key::Num2)
                     .tip("A stroke that begins near one runs along it"),
+                Action::new("ruler_line", "Add a line ruler").icon(Icon::Line).tip(RULER_TIP),
+                Action::new("ruler_curve", "Add a curve ruler").icon(Icon::Curve).tip(RULER_TIP),
+                Action::new("ruler_ellipse", "Add an ellipse ruler").icon(Icon::Ellipse).tip(RULER_TIP),
+                Action::new("ruler_perspective_1", "Add a perspective with 1 point").icon(Icon::Cube).tip(RULER_TIP),
+                Action::new("ruler_perspective_2", "Add a perspective with 2 points").icon(Icon::Cube).tip(RULER_TIP),
+                Action::new("ruler_perspective_3", "Add a perspective with 3 points").icon(Icon::Cube).tip(RULER_TIP),
+                Action::new(CLEAR_RULERS, "Clear drawing rulers").icon(Icon::Clear).tip("Those of the current layer"),
+                Action::new(SYMMETRY, "Symmetry")
+                    .icon(Icon::Mirror)
+                    .tip("The next drag draws the line that strokes are mirrored at. Again, and it is off"),
                 Action::new(DELETE, "Delete the drawing ruler")
                     .icon(Icon::Delete)
                     .key(NONE, Key::Delete)

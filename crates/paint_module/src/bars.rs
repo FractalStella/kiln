@@ -1,5 +1,5 @@
 //! What stands beside the panels while the user is in Paint: the bar of the tool in use, and the column of tools.
-use crate::actions::{ACTIONS, BIGGER, GO_ROUND, RESIZE, SMALLER};
+use crate::actions::{ACTIONS, BIGGER, GO_ROUND, RESIZE, SMALLER, SYMMETRY};
 use crate::kit::{Kit, OPACITIES, SIZES, Tool};
 use crate::module::{Paint, Sheets};
 use crate::moving::box_values;
@@ -9,7 +9,8 @@ use egui::{Context, Stroke, Ui};
 use kiln_brushes::settings::{Key, key};
 use kiln_controls::choice::{self, Choice};
 use kiln_controls::menu::{self, Item};
-use kiln_controls::{Button, Slider};
+use kiln_controls::tip::group_on_if;
+use kiln_controls::{Button, Slider, Tick};
 use kiln_layers::symmetry::{self, Symmetry};
 use kiln_look::Icon;
 use kiln_look::colours::ACCENT;
@@ -18,6 +19,7 @@ use kiln_nodes::board::Place;
 use kiln_panels::bar;
 use kiln_panels::tools::Tool as ColumnTool;
 use kiln_window::Requests;
+use kiln_work::hand::rests;
 use std::ops::RangeInclusive;
 
 /// How much of a shaky hand a brush can take out, in percent: with all of it, it would not move.
@@ -31,12 +33,12 @@ impl Paint {
     pub(crate) fn bars(&mut self, ui: &mut Ui, canvas: Option<Place>, kiln: &mut Requests) {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (ctx, tool) = (ui.ctx().clone(), self.kit.tool());
-        // Nothing waits for Apply in these tools.
         let (facts, mut asked) = (self.view_facts(canvas), view_menu::Asked::default());
         let panels = self.arranged.here(ui, kiln);
         // The menu is over the canvas, so the pen is not read there.
         let hand = self.points.entry(ctx.viewport_id()).or_default();
         hand.hear(&ctx);
+        let mut switches = false;
         let (pen, pressure, mut new_pen) = (self.own.pen, hand.raw_pressure(), None);
         let menu = |ui: &mut Ui| {
             let button = Button::icon(Icon::Docks, "Panels").tip("Shows and hides panels, and keeps ways to work");
@@ -46,6 +48,7 @@ impl Paint {
             new_pen = Paint::pen_button(ui, pen, pressure);
         };
         let bar = bar::Tool::new(tool.icon(), tool.action().name);
+        // Nothing waits for Apply in these tools.
         _ = bar
             .values(|ui| match tool {
                 Tool::Move => box_values(ui, canvas.and_then(|canvas| self.canvases.get_mut(&canvas))),
@@ -55,15 +58,22 @@ impl Paint {
                         ui.separator();
                         let round = ACTIONS.get(GO_ROUND);
                         Button::icon(Icon::Wrap, round.name).tip(round.tip).switches(&mut self.aids.goes_round).show(ui);
-                        symmetry(ui, canvas.and_then(|canvas| self.canvases.get_mut(&canvas)), &mut self.arms_mirror);
+                        let sheets = canvas.and_then(|canvas| self.canvases.get_mut(&canvas));
+                        switches = symmetry(ui, sheets, &mut self.arms_mirror, canvas);
                     }
                 }
             })
             .view(menu)
             .show(ui, "paint_tool");
-        self.view_asked(asked, canvas, kiln);
+        if let Some(canvas) = canvas.filter(|_| switches) {
+            self.switch_symmetry(canvas);
+        }
+        self.view_asked(asked, &ctx, canvas, kiln);
         if let Some(pen) = new_pen {
-            self.set_pen(pen, kiln);
+            (self.own.pen, self.own.is_new) = (pen, true);
+        }
+        if self.own.is_new && rests(&ctx) {
+            self.write_own(kiln);
         }
         self.tool_column(ui, kiln);
     }
@@ -133,6 +143,14 @@ struct Dragged {
 fn column_menu(ui: &mut Ui, order: &Order, before: Option<&Order>, tool: Tool) -> Option<Order> {
     let mut new = None;
     let is_alone = order.iter().any(|group| *group == [tool]);
+    for (down, name, icon) in [(false, "Move up", Icon::Up), (true, "Move down", Icon::Down)] {
+        let moved = tool_order::step(order, tool, down);
+        let why = if down { "It is the last one" } else { "It is the first one" };
+        if Item::new(name).icon(icon).on_if(moved.is_some()).why_off(why).show(ui).clicked() {
+            new = moved;
+            ui.close();
+        }
+    }
     let split = Item::new("Give it its own group").icon(Icon::Ungroup).on_if(!is_alone).why_off("It has one already");
     if split.show(ui).clicked() {
         let mut order = order.clone();
@@ -172,17 +190,10 @@ fn values(ui: &mut Ui, kit: &mut Kit) {
 
 fn sliders(ui: &mut Ui, ctx: &Context, kit: &mut Kit) {
     let keys = |id| ACTIONS.keys(ctx, id);
-    let size = format!(
-        "How wide the brush is: {} and {}, or hold {} and move. Alt and right-drag changes the opacity too",
-        keys(SMALLER),
-        keys(BIGGER),
-        keys(RESIZE)
-    );
+    let size = format!("How wide it is: {} and {}, or hold {} and move", keys(SMALLER), keys(BIGGER), keys(RESIZE));
     if let Some(tip) = kit.tip_mut() {
         let range = *SIZES.start() as i32..=*SIZES.end() as i32;
         Slider::new(&mut tip.size, range, "Size").unit(" px").decimals(0).logarithmic().tip(size.as_str()).show(ui);
-        let round = [Choice::icon(false, Icon::Rect, "Square tip"), Choice::icon(true, Icon::Ellipse, "Round tip")];
-        choice::row(ui, &mut tip.round, &round);
     }
     let Some(brush) = kit.brush_mut() else { return };
     let mut slide = |id: Key, name: &str, range: RangeInclusive<f32>, unit: &str, tip: &str| {
@@ -193,7 +204,7 @@ fn sliders(ui: &mut Ui, ctx: &Context, kit: &mut Kit) {
             brush.values.set(id, value);
         }
     };
-    slide(key::SIZE, "Size", SIZES, " px", &size);
+    slide(key::SIZE, "Size", SIZES, " px", &format!("{size}. Alt and right-drag changes the opacity too"));
     slide(key::OPACITY, "Opacity", OPACITIES, " %", "The most that one stroke covers. The keys 1 to 0 set it");
     slide(key::FLOW, "Flow", OPACITIES, " %", "How fast the paint builds up within a stroke");
     slide(key::STEADY, "Stabiliser", STEADY, " %", "Smooths out a shaky hand");
@@ -201,7 +212,8 @@ fn sliders(ui: &mut Ui, ctx: &Context, kit: &mut Kit) {
 
 /// What else the tools have that draw lines and shapes, or whole pixels.
 fn plain(ui: &mut Ui, kit: &mut Kit) {
-    let (tool, plain) = (kit.tool(), &mut kit.plain);
+    let tool = kit.tool();
+    let plain = &mut kit.plain;
     if tool == Tool::Line {
         Button::icon(Icon::Right, "Arrow").tip("The line ends in an arrow").switches(&mut plain.arrow).show(ui);
     }
@@ -219,54 +231,56 @@ fn plain(ui: &mut Ui, kit: &mut Kit) {
         };
         Button::icon(Icon::Blend, "Smooth").tip(tip).switches(&mut plain.smooth).show(ui);
     }
+    // Last, and in words, or it reads as the shape that is drawn.
+    if let Some(tip) = kit.tip_mut() {
+        choice::row(ui, &mut tip.round, &[Choice::new(false, "Square tip"), Choice::new(true, "Round tip")]);
+    }
 }
 
-/// The button that draws a mirror line, and everything about the symmetry under the arrow beside it.
-fn symmetry(ui: &mut Ui, mut sheets: Option<&mut Sheets>, arms: &mut bool) {
+/// The button that draws a mirror line, and everything about the symmetry under the arrow beside it. Gives whether the button
+/// was clicked.
+fn symmetry(ui: &mut Ui, sheets: Option<&mut Sheets>, arms_mirror: &mut Option<Place>, canvas: Option<Place>) -> bool {
     let off = if sheets.is_none() { "Click in a canvas first" } else { "" };
     let was = sheets.as_ref().map(|sheets| sheets.symmetry()).unwrap_or_default();
-    let (mut now, is_on) = (was, was.is_on());
+    let (mut now, is_on, arms) = (was, was.is_on(), canvas.is_some() && *arms_mirror == canvas);
     let can_move = sheets.as_ref().is_some_and(|sheets| sheets.holds_symmetry());
-    let tip = match (*arms, is_on) {
-        (true, _) => "Drag across the canvas to draw the mirror line",
+    let tip = match (arms, is_on) {
+        (true, _) => "Drag across the canvas to draw the mirror line. Esc lets it be",
         (_, true) if can_move => "Drag its dot or its ring to move or turn it. A click turns it off",
         (_, true) => "Pick its layer of rulers to move or turn it. A click turns it off",
         _ => "Click, then drag across the canvas to draw the line that strokes are mirrored at",
     };
-    if Button::icon(Icon::Mirror, "Symmetry").chosen(is_on || *arms).tip(tip).on_if(off.is_empty()).why_off(off).show(ui).clicked() {
-        *arms = !is_on && !*arms;
-        if is_on {
-            now.off();
-        }
-    }
+    let about = ACTIONS.get(SYMMETRY);
+    let button = Button::icon(Icon::Mirror, about.name).keys(ACTIONS.keys(ui.ctx(), SYMMETRY)).chosen(is_on || arms).tip(tip);
+    let clicked = button.on_if(off.is_empty()).why_off(off).show(ui).clicked();
     let more = Button::icon(Icon::Down, "More about symmetry").small().on_if(off.is_empty()).why_off(off);
     more.menu_that_stays(ui, |ui| symmetry_menu(ui, &mut now, can_move));
-    if let Some(sheets) = sheets.as_mut().filter(|_| now != was) {
+    if let Some(sheets) = sheets.filter(|_| now != was) {
         // The line that was still to be drawn would undo what was picked here.
-        *arms = false;
+        *arms_mirror = None;
         let held = ui.input(|i| i.pointer.any_down()).then_some(ui.ctx().viewport_id());
         sheets.set_symmetry(now, held);
     }
+    clicked
 }
 
+/// Every row is always there, so that none moves under the pointer.
 fn symmetry_menu(ui: &mut Ui, now: &mut Symmetry, can_move: bool) {
     let kinds = symmetry::Kind::ALL.map(|(kind, _, name)| Choice::new(kind, name));
     choice::row(ui, &mut now.kind, &kinds);
-    if now.kind == symmetry::Kind::Mirror {
+    let is_mirror = now.kind == symmetry::Kind::Mirror;
+    group_on_if(ui, is_mirror, "Only for Mirror", |ui| {
         ui.horizontal(|ui| {
-            Button::quiet("Left and right").with_icon(Icon::Mirror).switches(&mut now.across).show(ui);
-            Button::quiet("Top and bottom").with_icon(Icon::MirrorDown).switches(&mut now.down).show(ui);
+            Tick::new(&mut now.across, "Left and right").show(ui);
+            Tick::new(&mut now.down, "Top and bottom").show(ui);
         });
-    } else {
-        Slider::new(&mut now.count, symmetry::COUNTS, "Turns").tip("How many copies go round the middle").show(ui);
-    }
-    if !now.is_on() {
-        return;
-    }
-    let why = "Pick the layer of rulers to move it";
-    if now.kind != symmetry::Kind::Turned {
-        Slider::new(&mut now.angle, -180.0..=180.0, "Angle").unit("°").decimals(0).on_if(can_move).why_off(why).show(ui);
-    }
+    });
+    let count = Slider::new(&mut now.count, symmetry::COUNTS, "Copies").tip("How many go round the middle");
+    count.on_if(!is_mirror).why_off("Not for Mirror").show(ui);
+    let why = if now.is_on() { "Pick the layer of rulers to move it" } else { "The symmetry is off" };
+    let can_move = can_move && now.is_on();
+    let (turns, why_not) = if now.kind == symmetry::Kind::Turned { (false, "Copies that only turn have no line") } else { (can_move, why) };
+    Slider::new(&mut now.angle, -180.0..=180.0, "Angle").unit("°").decimals(0).on_if(turns).why_off(why_not).show(ui);
     for (part, name) in now.middle.iter_mut().zip(["Middle across", "Middle down"]) {
         Slider::new(part, 0.0..=1.0, name).percent().on_if(can_move).why_off(why).show(ui);
     }

@@ -2,7 +2,7 @@
 //! stiff or too soft, is set right once.
 use crate::module::Paint;
 use egui::{Sense, Stroke, StrokeKind, Ui, vec2};
-use kiln_controls::{Button, Slider, by_hand, tip};
+use kiln_controls::{Button, Slider, Tick, by_hand, tip};
 use kiln_look::Icon;
 use kiln_look::colours::{BACKGROUND, GROUP_2, GROUP_5, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, ROUND, gap};
@@ -77,7 +77,7 @@ impl Paint {
         button.menu_that_stays(ui, |ui| {
             ui.set_width(GRAPH + 2.0 * gap::XXL);
             ui.spacing_mut().item_spacing.y = gap::S;
-            Button::quiet("The pen's pressure counts").with_icon(Icon::Pen).switches(&mut new.counts).show(ui);
+            Tick::new(&mut new.counts, "Use the pen's pressure").show(ui);
             let places = (0..=PIECES).map(|n| n as f32 / PIECES as f32);
             let line: Vec<[f32; 2]> = places.map(|x| [x, new.shape(x)]).collect();
             let marker = pressure.map(|raw| [raw.clamp(0.0, 1.0), new.shape(raw)]);

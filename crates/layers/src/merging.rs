@@ -40,9 +40,11 @@ impl Layers {
     pub fn below(&self, id: Id) -> Result<Id, &'static str> {
         let Some(at) = self.place(id) else { return Err("This layer is gone: pick another one") };
         let layer = &self.list()[at];
-        let below = at.checked_sub(1).map(|at| &self.list()[at]).filter(|below| below.folder == layer.folder);
+        // Rulers are in no picture.
+        let below = self.list()[..at].iter().rev().find(|below| below.rulers().is_none()).filter(|below| below.folder == layer.folder);
         match below {
             _ if layer.is_folder() => Err("A folder becomes one layer with Convert to layer"),
+            _ if layer.rulers().is_some() => Err("Rulers stay on a layer of their own"),
             _ if layer.only_here => Err("This layer is only to look at"),
             None => Err("Nothing is below it in this folder"),
             Some(below) if below.is_folder() => Err("A folder is below it, not a layer"),
@@ -111,8 +113,13 @@ impl Layers {
         let pixels = self.mix_level(made, Some(id), None, Some(&only), Area::whole(self.size()));
         let layer = Layer { kind: Kind::Paint(self.own_colours(pixels)), id: Id::random(), reference: false, ..folder };
         let run = self.run(self.place(id)?);
+        // The rulers in it are in no picture: they stay, above the new layer.
+        let moved_out =
+            |rulers: &Layer| Layer { folder: layer.folder, shown: rulers.shown && !self.is_in_hidden(rulers.id), ..rulers.clone() };
+        let rulers: Vec<Layer> = self.list()[run.clone()].iter().filter(|layer| layer.rulers().is_some()).map(moved_out).collect();
         let (new, at) = (layer.id, run.start);
-        let gone = self.list_mut().splice(run, [layer]).collect();
+        let all: Vec<Layer> = self.list_mut().splice(run, std::iter::once(layer).chain(rulers)).collect();
+        let gone = all.into_iter().filter(|layer| layer.rulers().is_none()).collect();
         Some((new, Removed { groups: vec![(at, gone)], colours: self.colours().cloned() }))
     }
 

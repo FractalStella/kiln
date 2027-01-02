@@ -57,7 +57,7 @@ impl BoardView {
         let turn = self.canvas().turn().to_degrees().round() + 0.0;
         let angle = Button::quiet(format!("{turn}°")).width(ANGLE).tip("Turns the view upright");
         for (button, action) in [
-            (Button::icon(Icon::Mirror, "Flip the view").chosen(is_flipped).tip("Nothing of the canvas changes"), FLIP),
+            (Button::icon(Icon::Flip, "Flip the view").chosen(is_flipped).tip("Nothing of the canvas changes"), FLIP),
             (Button::icon(Icon::RotateLeft, "Turn the view left"), TURN_LEFT),
             (angle, UPRIGHT),
             (Button::icon(Icon::Rotate, "Turn the view right"), TURN_RIGHT),

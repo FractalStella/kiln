@@ -107,6 +107,9 @@ fn an_eraser_and_a_layer_that_keeps_its_opacity() {
     arrow.draw(&mut pixels, (20.0, 60.0), (150.0, 60.0), Some(INK), true, BlendSpace::default());
     assert!(pixels.read(pixels.area()).iter().all(|pixel| pixel[3] == 128));
     assert_eq!(pixels.get([100, 60]), [255, 0, 0, 128]);
+    let before = pixels.clone();
+    arrow.draw(&mut pixels, (20.0, 20.0), (150.0, 20.0), None, true, BlendSpace::default());
+    assert!(pixels == before, "nothing can be taken away");
 }
 
 #[test]

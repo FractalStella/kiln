@@ -93,7 +93,7 @@ impl KilnWindow {
             all.insert(if board.works_in().is_some() { 0 } else { 1 }, (Who::Module(id), self.lists(id)));
         }
         for (who, lists) in all {
-            for action in hear::heard(ctx, lists) {
+            for action in hear::heard_if(ctx, lists, |action| self.now(who, action.id, place).off.is_none()) {
                 self.act(who, action, ctx, place);
             }
         }

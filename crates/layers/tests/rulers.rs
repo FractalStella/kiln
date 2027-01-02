@@ -5,7 +5,7 @@ mod common;
 use common::picture;
 use kiln_layers::guides::Guides;
 use kiln_layers::rulers::{Kind, Ruler, Rulers, Track};
-use kiln_layers::{Edit, Kind as LayerKind, Layer, Layers, Pixels, Place};
+use kiln_layers::{Edit, Kind as LayerKind, Layer, Layers, Made, Pixels, Place};
 
 const SIZE: [u32; 2] = [100, 60];
 
@@ -117,4 +117,19 @@ fn the_nearest_guide_is_found() {
     assert_eq!(guides.near((13.0, 11.0), 5.0), Some((false, 0)));
     assert_eq!(guides.near((25.0, 30.0), 5.0), None);
     assert!(Guides::default().is_empty() && !guides.is_empty());
+}
+
+#[test]
+fn rulers_stay_when_a_folder_becomes_a_layer_and_are_no_layer_to_merge_with() {
+    let mut layers = Layers::blank(SIZE, [255; 4]);
+    let (ground, top) = (layers.list()[0].id, layers.list()[1].id);
+    let rulers = layers.add(with_rulers("Rulers", vec![Ruler::new(Kind::Line, SIZE, 2)]), Place::Above, ground).unwrap();
+    assert_eq!(layers.below(top), Ok(ground), "past the rulers");
+    assert!(layers.below(rulers).is_err());
+    let folder = layers.group(&[rulers, top]).unwrap();
+    let (new, gone) = layers.folder_to_layer(&mut Made::default(), folder).unwrap();
+    let names: Vec<_> = layers.list().iter().map(|layer| layer.id).collect();
+    assert_eq!(names, [ground, new, rulers]);
+    assert_eq!((layers.get(rulers).unwrap().folder, layers.rulers().count()), (None, 1));
+    assert!(gone.layers().all(|layer| layer.id != rulers), "it would come back twice");
 }

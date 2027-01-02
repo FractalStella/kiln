@@ -252,6 +252,13 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
             pen.segment((2.5, 5.0), (7.0, 5.0), thin);
             pen.segment((7.0, 5.0), (2.5, -5.0), thin);
         }
+        Icon::Flip => {
+            pen.segment((0.0, -8.0), (0.0, 8.0), thin);
+            pen.line(&[(-4.5, -3.5), (-8.0, 0.0), (-4.5, 3.5)], st);
+            pen.line(&[(4.5, -3.5), (8.0, 0.0), (4.5, 3.5)], st);
+            pen.segment((-8.0, 0.0), (-2.5, 0.0), st);
+            pen.segment((2.5, 0.0), (8.0, 0.0), st);
+        }
         Icon::Silhouette => {
             pen.circle_filled(pos2(0.0, -3.5), 3.5, col);
             let mut shoulders = arc_points(0.0, 8.0, 7.0, PI, TAU);
@@ -347,6 +354,11 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
             pen.segment((-5.0, 5.0), (5.0, -5.0), st);
             pen.block(-7.5, 3.5, -3.5, 7.5, 0.5, col);
             pen.block(3.5, -7.5, 7.5, -3.5, 0.5, col);
+        }
+        Icon::Guides => {
+            pen.rect_stroke(Rect::from_min_size(pos2(-5.5, -5.5), vec2(11.0, 11.0)), 1.0, thin, StrokeKind::Inside);
+            pen.segment((-2.0, -8.0), (-2.0, 8.0), st);
+            pen.segment((-8.0, 2.0), (8.0, 2.0), st);
         }
         Icon::Measure => {
             pen.rect_stroke(Rect::from_min_size(pos2(-8.0, -3.0), vec2(16.0, 6.0)), 1.0, st, StrokeKind::Inside);
