@@ -304,7 +304,7 @@ fn a_loop_that_two_people_made_is_cut_once() {
     project.join(front, back, "layer");
     project.join(back, blur, "picture");
     // As it is after merging the work of someone who joined them the other way round.
-    let layer = common::Layer { id: Id::random(), from: from_first(blur), on_top: String::new() };
+    let layer = common::Layer { id: Id::random(), from: from_first(blur), on_top: String::new(), is_guide: false };
     project.drawn(front).layers.push(layer);
     let told = project.whole().mend();
     assert_eq!((told.len(), project.whole().wires().len()), (1, 2));

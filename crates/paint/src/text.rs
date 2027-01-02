@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::drawing::Drawing;
 use crate::fields::{CANVAS, COLOURS, DRAWING, Fields};
-use crate::layer::{self, Pictures, Seen};
+use crate::layer::{self, In, Pictures, Seen};
 
 /// The fields that `kiln_nodes` reads and writes.
 const LISTS: [&str; 5] = ["canvases", "nodes", "comments", "groups", "documents"];
@@ -55,7 +55,7 @@ pub fn write(drawing: &Drawing) -> (Map<String, Value>, Pictures) {
     let mut board = board.clone();
     for (id, canvas) in &mut board.canvases {
         if let Some(layers) = canvases.get(id) {
-            let own = write_canvas(*id, layers, std::mem::take(&mut canvas.other), &mut pictures);
+            let own = write_canvas([board.id, *id], layers, std::mem::take(&mut canvas.other), &mut pictures);
             canvas.other = own;
         }
     }
@@ -67,9 +67,10 @@ pub fn write(drawing: &Drawing) -> (Map<String, Value>, Pictures) {
     (file, pictures)
 }
 
-/// Writes the fields of a canvas. `other` are those that Paint keeps as they are.
-fn write_canvas(id: Id, layers: &Layers, mut other: Map<String, Value>, pictures: &mut Pictures) -> Map<String, Value> {
-    let list: Vec<Value> = layers.list().iter().map(|layer| layer::write(layer, id, pictures)).collect();
+/// Writes the fields of a canvas of a drawing. `other` are those that Paint keeps as they are.
+fn write_canvas([drawing, canvas]: [Id; 2], layers: &Layers, mut other: Map<String, Value>, pictures: &mut Pictures) -> Map<String, Value> {
+    let own = In { drawing, canvas, size: layers.size() };
+    let list: Vec<Value> = layers.list().iter().map(|layer| layer::write(layer, own, pictures)).collect();
     let mut fields = Map::from_iter([
         ("size".into(), json!(layers.size())),
         ("blend".into(), layers.space.key().into()),
@@ -111,14 +112,14 @@ pub fn read(mut file: Map<String, Value>, pictures: Seen) -> Result<Read, String
     drawing.palette = fields.take::<Vec<String>>("palette").iter().filter_map(|text| read_colour(text)).collect();
     drawing.other = fields.rest();
     let mut kept = vec![];
-    board.canvases.retain(|id, canvas| {
+    board.canvases.retain(|canvas_id, canvas| {
         let name = if canvas.name.is_empty() { "A canvas without a name" } else { &canvas.name };
         let told = [&mut wrongs, &mut mended, &mut kept];
-        let read = read_canvas(*id, std::mem::take(&mut canvas.other), name, pictures, told);
+        let read = read_canvas([id, *canvas_id], std::mem::take(&mut canvas.other), name, pictures, told);
         match read {
             Ok((layers, other)) => {
                 canvas.other = other;
-                drawing.canvases.insert(*id, layers);
+                drawing.canvases.insert(*canvas_id, layers);
                 true
             }
             Err(why) => {
@@ -134,9 +135,9 @@ pub fn read(mut file: Map<String, Value>, pictures: Seen) -> Result<Read, String
     Ok(Read { drawing, wrongs, mended, kept })
 }
 
-/// Reads the layers of a canvas, and gives the fields that Paint keeps as they are. The last three are those of [`Read`].
+/// Reads the layers of a canvas of a drawing, and gives the fields that Paint keeps as they are. The last three are those of [`Read`].
 fn read_canvas(
-    id: Id,
+    [drawing, canvas]: [Id; 2],
     fields: Map<String, Value>,
     name: &str,
     pictures: Seen,
@@ -147,7 +148,9 @@ fn read_canvas(
     let size: [u32; 2] = fields.take("size");
     let space = fields.read("blend", BlendSpace::from_key).unwrap_or_default();
     let items: Vec<Value> = fields.take("layers");
-    let mut list: Vec<Layer> = items.into_iter().filter_map(|item| layer::read(item, id, size, pictures, &mut told, kept)).collect();
+    let own = In { drawing, canvas, size };
+    let read = |item| layer::read(item, own, pictures, &mut told, mended, kept);
+    let mut list: Vec<Layer> = items.into_iter().filter_map(read).collect();
     let mut seen = BTreeSet::new();
     for layer in &mut list {
         if !seen.insert(layer.id) {

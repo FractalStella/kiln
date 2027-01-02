@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::fields::Wrong;
+use crate::follow::Passed;
 use crate::form::{Form, Thing};
 use crate::id::Id;
 use crate::kind::Kinds;
@@ -158,19 +159,53 @@ pub trait Content {
     fn receives(&self) -> Vec<(Dot, From)>;
     /// Why the dot does not take this, as the user reads it. None when it does. The canvas decides what it makes of it.
     fn refuses(&self, into: &Dot, form: &Form) -> Option<String>;
-    /// Takes what a new wire brings, and gives the dot that the wire goes to from now on: that of the new layer, for example.
-    /// Only for what it does not refuse.
-    fn take(&mut self, into: &Dot, from: &From, form: &Form) -> Dot;
+    /// Whether what a wire brings into this dot is only to look at: it goes out by no dot. So two canvases can each show the
+    /// other, as nothing feeds itself.
+    fn is_guide(&self, _into: &Dot) -> bool {
+        false
+    }
+    /// Whether a new wire into this free dot can be one that is only to look at. Then it can come from what uses this canvas.
+    fn takes_guide(&self, _into: &Dot, _form: &Form) -> bool {
+        false
+    }
+    /// Takes a new wire, and gives the dot that it goes to from now on: that of the new layer, for example. What it brings comes
+    /// later, with `receive`. Only for what it does not refuse.
+    fn take(&mut self, into: &Dot, new: &New) -> Dot;
     /// Makes what a wire brought follow another source. What was added on top of it stays.
     fn follow(&mut self, into: &Dot, from: &From);
     /// Takes away what a wire brought. None when there is no such wire.
     fn lose(&mut self, into: &Dot) -> Option<Lost>;
     /// Puts back what `lose` took away.
     fn give_back(&mut self, lost: Lost);
-    /// What goes out by a dot, made with what came in. Called again only when `version` or something that came in changed.
-    fn shows(&self, dot: &Dot, received: &[(Dot, Arc<dyn Thing>)]) -> Option<Arc<dyn Thing>>;
-    /// Another number each time something in it changes, and never one that it had before.
+    /// The version of what it was given last by this wire, as `receive` told it. Some(0) when it was told that nothing comes, and
+    /// None when it was told nothing yet.
+    fn has(&self, into: &Dot) -> Option<u64>;
+    /// What a wire brings now, or None when it brings nothing any more. This is no step to undo, as undo goes by what it comes
+    /// from.
+    fn receive(&mut self, into: &Dot, passed: Option<&Passed>);
+    /// Whether all of it was read. What only says what it receives gives nothing yet, and is given nothing.
+    fn is_open(&self) -> bool {
+        true
+    }
+    /// What makes the things that go out by these dots, one for each. It runs on a thread, and only when `version` changed.
+    fn shows(&self, dots: &[Dot]) -> Work;
+    /// Another number each time something changes in what goes out of it, and never one that it had before.
     fn version(&self) -> u64;
+}
+
+/// What a node or a canvas gives by each of its dots, or why it cannot.
+pub type Answer = Result<Vec<Option<Arc<dyn Thing>>>, String>;
+/// Works that out.
+pub type Work = Box<dyn FnOnce() -> Answer + Send>;
+
+/// A wire that is joined to a free dot of a canvas.
+pub struct New<'a> {
+    pub from: &'a From,
+    pub form: Form,
+    /// What the user calls what it comes from.
+    pub name: &'a str,
+    /// It is only to look at, as it comes from what uses this canvas.
+    pub is_guide: bool,
 }
 
 /// A dot on the right of a canvas.

@@ -261,7 +261,7 @@ fn for_each_picture(file: &mut Map<String, Value>, mut job: impl FnMut(Id, Id, b
             if let Some(mask) = layer.get_mut("mask").and_then(Value::as_object_mut) {
                 job(own, layer_id, true, mask);
             }
-            if !["folder", "fill", "correction"].iter().any(|kind| layer["kind"] == *kind) {
+            if !["folder", "fill", "correction", "received"].iter().any(|kind| layer["kind"] == *kind) {
                 job(own, layer_id, false, layer);
             }
         }
@@ -408,6 +408,8 @@ impl Names {
         let what: Vec<String> = what.map(|step| step.replace('_', " ")).collect();
         let what = match (&what[..], note) {
             ([one], _) if one == PICTURE => "you both painted on it".into(),
+            ([one], _) if one == "received" => "you both moved it".into(),
+            ([one], _) if one == "from" => "you both joined another wire to it".into(),
             ([mask, one], _) if mask == "mask" && one == PICTURE => "you both painted on its mask".into(),
             (_, "the order") => "you both changed the order".into(),
             ([], "") => format!("you both changed {}", place.replace('_', " ")),

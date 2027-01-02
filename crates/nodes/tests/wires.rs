@@ -130,3 +130,41 @@ fn a_node_goes_in_the_middle_of_a_wire() {
     assert_eq!(project.whole().wires_into(back)[0].from.place, blur);
     assert_eq!(project.whole().wires_into(blur)[0].from.place, front);
 }
+
+#[test]
+fn two_canvases_can_look_at_each_other() {
+    let mut project = Project::new();
+    let (first, second) = (project.picture("First"), project.picture("Second"));
+    project.join(first, second, "layer");
+    project.join(second, first, "layer");
+    assert!(project.drawn(first).layers[0].is_guide && !project.drawn(second).layers[0].is_guide);
+    let third = project.picture("Third");
+    project.join(second, third, "layer");
+    project.join(third, first, "layer");
+    assert!(project.drawn(first).layers[1].is_guide, "also round another one");
+    // A node in between cannot be only looked at.
+    let blur = project.node("blur");
+    project.join(third, blur, "picture");
+    assert!(refusal(&mut project, from_first(first), first, "layer").is_some(), "nothing looks at itself");
+    for canvas in [first, second, third] {
+        assert!(project.whole().wrong_at(canvas).is_none());
+    }
+}
+
+#[test]
+fn a_canvas_that_was_changed_without_its_wires_says_what_is_wrong() {
+    let mut project = Project::new();
+    let (first, second) = (project.picture("First"), project.picture("Second"));
+    project.join(first, second, "layer");
+    project.join(second, first, "layer");
+    // The guide becomes a layer like any other.
+    project.drawn(first).layers[0].is_guide = false;
+    assert!(matches!(project.whole().wrong_at(first), Some(Refused::Loop)));
+    project.drawn(first).layers[0].is_guide = true;
+    let layer = project.drawn(second).layers[0].clone();
+    let third = project.picture("Third");
+    let alone = From { place: second, dot: Dot::of("layer", layer.id) };
+    drop(project.whole().join(alone, To { place: third, dot: Dot::new("layer") }).unwrap());
+    project.drawn(second).layers.clear();
+    assert!(matches!(project.whole().wrong_at(second), Some(Refused::InUse { users, .. }) if users == [third]));
+}

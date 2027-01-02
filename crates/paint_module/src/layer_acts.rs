@@ -2,6 +2,7 @@
 use crate::module::Sheets;
 use egui::ViewportId;
 use kiln_base::blend::Blend;
+use kiln_layers::received::Lies;
 use kiln_layers::{Edit, Kind, Layer, Layers, Pixels, Place};
 use kiln_nodes::id::Id;
 use std::collections::HashMap;
@@ -34,6 +35,12 @@ pub(crate) enum Act {
     Ungroup,
     Clip,
     ToPaint,
+    /// Lays one that came by a wire there.
+    Place(Id, Lies),
+    /// Gives a layer a dot of its own on the canvas, or takes it.
+    Dot(Id),
+    /// Makes one that came by a wire only to look at, or not.
+    OnlyHere,
     Switch(Switch),
     Blend(Blend),
     Tint(Option<[u8; 3]>),
@@ -48,7 +55,7 @@ pub(crate) enum Act {
 impl Act {
     /// Whether it goes on for as long as the button is down.
     fn slides(&self) -> bool {
-        matches!(self, Act::Opacity(_) | Act::Tint(Some(_)))
+        matches!(self, Act::Opacity(_) | Act::Tint(Some(_)) | Act::Place(..))
     }
 }
 
@@ -146,7 +153,25 @@ impl Sheets {
                     targets.iter().for_each(|id| layers.get_mut(*id).into_iter().for_each(|layer| layer.clipped = on));
                     return Ok(None);
                 }
-                Act::ToPaint => layers.to_paint(current).then_some(current),
+                Act::ToPaint => {
+                    let is_waiting = |layer: &Layer| matches!(&layer.kind, Kind::Received(received) if received.source().is_none());
+                    if layers.get(current).is_some_and(is_waiting) {
+                        return Err("No picture comes for this layer now, so there is nothing to make yours");
+                    }
+                    layers.to_paint(current).then_some(current)
+                }
+                Act::Place(id, lies) => {
+                    layers.place_received(id, lies);
+                    return Ok(None);
+                }
+                Act::Dot(id) => {
+                    layers.get_mut(id).into_iter().for_each(|layer| layer.has_dot = !layer.has_dot);
+                    return Ok(None);
+                }
+                Act::OnlyHere => {
+                    layers.get_mut(current).into_iter().for_each(|layer| layer.only_here = !layer.only_here);
+                    return Ok(None);
+                }
                 Act::Show(id) => {
                     // The other layers that are picked go along.
                     let on = layers.get(id).is_some_and(|layer| !layer.shown);

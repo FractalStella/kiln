@@ -1,4 +1,5 @@
 //! What Kiln tells the user: a note at the bottom for some seconds, and a page with everything it said since it started.
+use crate::module::Request;
 use egui::{
     Align, Align2, Area, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modifiers, Order, RichText, ScrollArea, Sense, Ui,
     ViewportId, vec2,
@@ -72,6 +73,8 @@ pub struct Message {
     pub words: String,
     /// The raw text of a program or an error. Only the page shows it.
     pub details: Option<String>,
+    /// Where it leads to, and the name of the button for that. Only the note has it.
+    pub lead: Option<(String, Request)>,
     /// When it was said last, in Unix seconds.
     pub at: i64,
 }
@@ -94,9 +97,10 @@ pub struct Messages {
 }
 
 /// What the user did with a note or the page.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Pressed {
     OpenPage,
+    Go(Request),
     Close,
 }
 
@@ -112,7 +116,16 @@ impl Messages {
 
     /// Adds one. Said again, it moves to the top instead of filling the list. Good news does not hide a note about trouble.
     pub fn say(&mut self, level: Level, words: impl Into<String>, details: Option<String>) {
-        let message = Message { level, words: words.into(), details, at: unix_now() };
+        self.add(Message { level, words: words.into(), details, lead: None, at: unix_now() });
+    }
+
+    /// Adds one with a button with this name, which does `request`.
+    pub(crate) fn lead(&mut self, words: String, name: String, request: Request) {
+        self.add(Message { level: Level::Info, words, details: None, lead: Some((name, request)), at: unix_now() });
+    }
+
+    fn add(&mut self, message: Message) {
+        let level = message.level;
         self.list.retain(|other| other.words != message.words);
         self.list.insert(0, message.clone());
         self.list.truncate(KEPT);
@@ -163,6 +176,11 @@ impl Messages {
                     ui.vertical(|ui| {
                         ui.set_max_width(room);
                         ui.add(Label::new(RichText::new(&message.words).color(TEXT)).wrap());
+                        if let Some((name, request)) = &message.lead
+                            && Button::new(name).show(ui).clicked()
+                        {
+                            pressed = Some(Pressed::Go(request.clone()));
+                        }
                         if message.level.is_trouble() && button::link(ui, "Show all messages").clicked() {
                             pressed = Some(Pressed::OpenPage);
                         }

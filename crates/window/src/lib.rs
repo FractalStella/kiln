@@ -37,7 +37,8 @@ pub use find::board;
 pub use hands::{Document, State};
 pub use messages::Level;
 pub use module::{
-    Answer, Asks, Files, Kind, Loaded, Look, Module, New, Now, Opened, Part, Picture, Request, Requests, Screen, ScreenKind, UNDO,
+    Answer, Asks, Files, Kind, Loaded, Look, Module, New, Now, Opened, Part, Picture, Request, Requests, Results, Said, Screen, ScreenKind,
+    UNDO,
 };
 pub use open::OpenProject;
 pub use project::{folders_of, version_of};

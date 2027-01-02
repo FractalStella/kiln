@@ -3,6 +3,7 @@
 //!
 //! - [`PAINT`] is what Kiln's window knows of it.
 //! - [`size`] are the sizes of a canvas, in pixels and on paper, and [`new_canvas`] is the window that asks for one.
+//! - [`place`] is the box of the Move tool: its handles and what they do.
 //! - [`points`] is what the mouse or the pen did on a canvas.
 
 mod actions;
@@ -13,12 +14,16 @@ mod hand;
 mod kit;
 mod layer_acts;
 mod module;
+mod moving;
 pub mod new_canvas;
 mod notes;
 mod panels;
+pub mod place;
 pub mod points;
+mod results;
 pub mod size;
 mod stock;
+mod wires;
 
 use kiln_look::Icon;
 use kiln_look::colours::GROUP_5;
@@ -47,6 +52,7 @@ const FILES: Files = Files {
     load: files::load,
     write: files::write,
     picture: files::picture,
+    results: Some(results::RESULTS),
     // Steps share the squares that did not change, so this is many strokes.
     undo: 512 << 20,
 };

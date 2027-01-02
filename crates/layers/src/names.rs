@@ -16,7 +16,7 @@ impl Layers {
                 Kind::Folder { .. } => "folder",
                 Kind::Correction(_) => "correction layer",
                 Kind::Fill(_) => "fill layer",
-                Kind::Paint(_) | Kind::Unknown(..) => "layer",
+                Kind::Paint(_) | Kind::Received(_) | Kind::Unknown(..) => "layer",
             };
             return format!("New {word}: {}", new.name);
         }
@@ -48,6 +48,8 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
             (was != isolated).then(|| format!("{} {name}", if *isolated { "Isolate" } else { "Pass through" }))
         }
         (Kind::Paint(was), Kind::Paint(now)) => (was != now).then(|| format!("Paint on {name}")),
+        (Kind::Received(was), Kind::Received(now)) => (was != now).then(|| format!("Place {name}")),
+        (Kind::Received(_), _) => Some(format!("Make {name} mine")),
         // A tool changes none of these, only the colours of the whole canvas do.
         (Kind::Unknown(..), Kind::Unknown(..)) => None,
         _ => Some(format!("Turn {name} into paint")),

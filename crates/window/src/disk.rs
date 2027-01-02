@@ -128,10 +128,20 @@ pub(crate) fn load_from(files: &Files, entries: Entries, id: Id) -> Result<Read>
 /// All of a document, and what of its large data is missing or could not be used.
 pub(crate) type Read = (Loaded, Vec<String>);
 
-/// Reads all of a document.
-pub(crate) fn load(files: &Files, file: &Path, id: Id) -> Result<Read> {
+/// Reads all of a document, with what others gave it the last time.
+pub(crate) fn load(project: &Project, kind: &Kind, file: &Path, id: Id) -> Result<Read> {
+    let files = kind.files.ok_or_else(|| Error::other("this module opens no files"))?;
     let opened = document::open(file)?;
-    let (loaded, mut lost) = load_from(files, opened.document.entries, id)?;
+    let (mut loaded, mut lost) = load_from(&files, opened.document.entries, id)?;
+    if let Some(results) = files.results
+        && let Ok(folder) = results_of(project, kind, id)
+        && folder.is_dir()
+    {
+        guarded(|| {
+            (results.recall)(&mut loaded, &folder);
+            Ok(())
+        })?;
+    }
     lost.extend(opened.missing.into_iter().map(|missing| missing.entry));
     Ok((loaded, lost))
 }
@@ -140,6 +150,20 @@ pub(crate) fn load(files: &Files, file: &Path, id: Id) -> Result<Read> {
 pub(crate) fn document_of(kind: &Kind, loaded: &Loaded, board: &Board, version: &Version) -> Result<Document> {
     let files = kind.files.ok_or_else(|| Error::other("this module saves nothing"))?;
     Ok(Document { kind: kind.id.into(), kiln_version: version.clone(), entries: guarded(|| (files.write)(loaded, board))? })
+}
+
+/// Where the results of a document are.
+fn results_of(project: &Project, kind: &Kind, document: Id) -> Result<PathBuf> {
+    Ok(project.cache(kind.id)?.join("results").join(document.to_string()))
+}
+
+/// Keeps what a document was given, and then its pictures. They can be made again at any time.
+pub(crate) fn keep_cache(project: &Project, kind: &Kind, loaded: &Loaded, board: &Board) -> Result<()> {
+    if let Some(results) = kind.files.and_then(|files| files.results) {
+        let folder = results_of(project, kind, board.id)?;
+        guarded(|| (results.keep)(loaded, &folder))?;
+    }
+    keep_pictures(project, kind, loaded, board)
 }
 
 /// Where the small picture of a canvas is.
@@ -185,6 +209,8 @@ pub(crate) struct Todo {
     pub project: Project,
     pub version: Version,
     pub documents: Vec<ToWrite>,
+    /// Documents that stay as they are but show something of others: what they were given is kept.
+    pub follow: Vec<(&'static Kind, Loaded, Board)>,
     /// The files of documents that were deleted.
     pub gone: Vec<(Id, &'static Kind, PathBuf)>,
     /// The big canvas, with what a newer Kiln wrote in its file, and whether the old one is kept.
@@ -210,12 +236,16 @@ pub(crate) struct Written {
 
 /// Writes everything. The big canvas goes last: a document that is written is found again without it.
 pub(crate) fn write(todo: Todo) -> Written {
-    let Todo { mut project, version, documents, gone, grid } = todo;
+    let Todo { mut project, version, documents, follow, gone, grid } = todo;
     let documents = documents.into_iter().map(|one| {
         let (file, written) = write_at(&project, &version, &one);
         (one.id, file, written)
     });
     let documents: Vec<_> = documents.collect();
+    // After what they show, so that their pictures are newer.
+    for (kind, loaded, board) in &follow {
+        let _ = keep_cache(&project, kind, loaded, board);
+    }
     let aside = |kind: &Kind, file: &Path| if file.exists() { project.put_aside(kind.id, file).map(drop) } else { Ok(()) };
     let gone = gone.into_iter().map(|(id, kind, file)| (id, file.clone(), aside(kind, &file))).collect();
     let grid = grid.map(|(board, other, backs_up)| {
@@ -255,12 +285,11 @@ fn write_at(project: &Project, version: &Version, one: &ToWrite) -> (PathBuf, Re
 }
 
 fn write_one(project: &Project, version: &Version, one: &ToWrite, file: &Path) -> Result<Saved> {
-    let files = one.kind.files.ok_or_else(|| Error::other("this module saves nothing"))?;
     let read;
     let (loaded, lost) = match &one.source {
         Source::Module(loaded) => (loaded, vec![]),
         Source::File => {
-            let (all, lost) = load(&files, file, one.id)?;
+            let (all, lost) = load(project, one.kind, file, one.id)?;
             read = all;
             (&read, lost)
         }
@@ -269,8 +298,7 @@ fn write_one(project: &Project, version: &Version, one: &ToWrite, file: &Path) -
         project.back_up(one.kind.id, file)?;
     }
     document::save(file, &document_of(one.kind, loaded, &one.board, version)?)?;
-    // They can be made again at any time.
-    let _ = keep_pictures(project, one.kind, loaded, &one.board);
+    let _ = keep_cache(project, one.kind, loaded, &one.board);
     Ok(Saved { stamp: stamp(file), lost })
 }
 

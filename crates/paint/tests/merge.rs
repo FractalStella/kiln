@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::{BLUE, RED, SIZE, block, entries, id, opened, paint, simple, stroke, text, with_text};
+use common::{BLUE, RED, SIZE, block, entries, id, opened, paint, received, simple, stroke, text, with_text};
 use kiln_layers::few::FewColours;
-use kiln_layers::{Layers, Pixels, Place};
+use kiln_layers::{Kind, Layers, Pixels, Place};
 use kiln_nodes::id::Id;
 use kiln_paint::merge::{Answer, Answers, Merged, merge, merge_entries};
 use kiln_paint::{Drawing, On, Painting};
@@ -256,6 +256,51 @@ fn the_palette_and_the_places_of_layers_come_together() {
     assert_eq!(both.drawing.palette, [RED]);
     let list: Vec<_> = both.drawing.canvases[&canvas].list().iter().map(|layer| &*layer.name).collect();
     assert_eq!(list, ["Background", "Layer 1", "b", "new", "c", "a"]);
+}
+
+/// The layer of `wired` lies so far to the right.
+fn moved(base: &Drawing, canvas: Id, by: f32) -> Drawing {
+    changed(base, canvas, |layers| {
+        let hero = id(layers, "Hero");
+        let Kind::Received(received) = &layers.get(hero).unwrap().kind else { panic!("it is one") };
+        let lies = received.lies().moved(|[x, y]| [x + by, y]);
+        layers.place_received(hero, lies);
+    })
+}
+
+/// A drawing with a layer that a wire brings.
+fn wired() -> (Drawing, Id) {
+    let mut layers = simple();
+    let (top, hero) = (layers.list()[1].id, received("Hero"));
+    let hero = layers.add(hero, Place::Above, top).unwrap();
+    layers.receive(hero, Some(block(BLUE, [5, 5])), None);
+    Drawing::new("Hero", layers)
+}
+
+#[test]
+fn where_a_received_layer_lies_is_one_thing() {
+    let (base, canvas) = wired();
+    let (mine, theirs) = (moved(&base, canvas, 10.0), moved(&base, canvas, 20.0));
+    let asked = merged(&base, &mine, &theirs, &Answers::new());
+    assert_eq!(asked.questions.len(), 1, "{:?}", asked.questions);
+    let both = merged(&base, &mine, &theirs, &all(&asked, Answer::Theirs));
+    assert!(both.drawing.canvases[&canvas] == theirs.canvases[&canvas]);
+    let faint = changed(&base, canvas, |layers| layers.get_mut(id(layers, "Hero")).unwrap().opacity = 0.5);
+    let both = merged(&base, &mine, &faint, &Answers::new());
+    assert!(both.questions.is_empty(), "{:?}", both.questions);
+    assert!(both.drawing.canvases[&canvas] == moved(&faint, canvas, 10.0).canvases[&canvas]);
+}
+
+#[test]
+fn a_received_layer_that_one_made_their_own_and_the_other_moved_opens() {
+    let (base, canvas) = wired();
+    let mine = changed(&base, canvas, |layers| assert!(layers.to_paint(id(layers, "Hero"))));
+    let theirs = moved(&base, canvas, 10.0);
+    let asked = merge(&base, &mine, &theirs, &Answers::new()).unwrap();
+    for answer in [Answer::Mine, Answer::Theirs] {
+        let both = merge(&base, &mine, &theirs, &all(&asked, answer)).unwrap();
+        assert!(opened(&entries(&both.drawing)) == both.drawing);
+    }
 }
 
 #[test]

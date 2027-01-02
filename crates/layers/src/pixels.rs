@@ -240,6 +240,24 @@ impl Pixels {
         self.tidy(area);
     }
 
+    /// An area made larger, to whole squares.
+    pub(crate) fn in_squares(&self, area: Area) -> Area {
+        let squares = self.parts(area).map(|part| Area::new(part.at[0], part.at[1], SIDE as i32, SIDE as i32).meet(&self.area()));
+        squares.fold(Area::default(), |all, square| all.join(&square))
+    }
+
+    /// Takes the squares in an area from a picture of the same size and with the same empty squares. Those that look the same
+    /// stay, so that nobody takes them for new ones.
+    pub(crate) fn take_squares(&mut self, from: &Pixels, area: Area) {
+        debug_assert_eq!((self.size, self.empty), (from.size, from.empty));
+        let index = |part: Part| self.index(part.square);
+        let new: Vec<usize> = self.parts(area).map(index).filter(|k| self.squares[*k] != from.squares[*k]).collect();
+        if !new.is_empty() {
+            let squares = Arc::make_mut(&mut self.squares);
+            new.into_iter().for_each(|k| squares[k].clone_from(&from.squares[k]));
+        }
+    }
+
     /// Lets go of the squares in an area where nothing is left. Call it when a stroke is over.
     pub fn tidy(&mut self, area: Area) {
         let is_bare = |part: &Part| self.square(part.square).is_some_and(|square| square.iter().all(|pixel| *pixel == self.empty));

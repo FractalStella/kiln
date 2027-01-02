@@ -38,8 +38,8 @@ pub fn merge(base: &Map<String, Value>, mine: &Map<String, Value>, theirs: &Map<
     let mut files = [base, mine, theirs].map(|file| Value::from(file.clone()));
     fill(&mut files);
     let [base, mine, theirs] = files;
-    // Half of one wire and half of another is a wire that nobody drew.
-    let is_one = |value: &Value| value["canvas"].is_string() || value["node"].is_string();
+    // Half of one wire and half of another is a wire that nobody drew. The same goes for where something lies by its corners.
+    let is_one = |value: &Value| value["canvas"].is_string() || value["node"].is_string() || value["corners"].is_array();
     let merged = merge_values(&base, &mine, &theirs, Rules { is_quiet: is_place, is_one });
     let Value::Object(mut file) = merged.value else { unreachable!("two objects make an object") };
     empty(&mut file);

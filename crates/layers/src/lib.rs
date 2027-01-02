@@ -17,6 +17,7 @@ mod merging;
 mod mix;
 mod names;
 mod pixels;
+pub mod received;
 mod removed;
 pub mod wiggle;
 
@@ -25,6 +26,6 @@ pub use card::Shown;
 pub use changes::Change;
 pub use layer::{Edit, Kind, Layer, Mask, shows};
 pub use layers::{Alone, Layers, Place};
-pub use mix::Made;
+pub use mix::{Given, Made};
 pub use pixels::{Part, Pixel, Pixels, SIDE, Square};
 pub use removed::{Bin, Removed};

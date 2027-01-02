@@ -89,10 +89,30 @@ impl OpenProject {
             return;
         }
         let names = documents.iter().map(|one| (one.id, one.board.name.clone())).collect();
-        let todo = Todo { project: self.project.clone(), version, documents, gone, grid };
+        let written: BTreeSet<Id> = documents.iter().map(|one: &ToWrite| one.id).collect();
+        let follow = self.followers(&written);
+        let todo = Todo { project: self.project.clone(), version, documents, follow, gone, grid };
         let wake = ctx.clone();
         let job = background::start(move || wake.request_repaint(), move || disk::write(todo));
         self.saving = Some(Saving { marks: self.marks.clone(), names, job: Some(job), _stay: background::stay_open() });
+    }
+
+    /// The open documents that are not written but show something of one that is. Not those where something is still on its way:
+    /// their pictures stay older, and are made when they are seen next.
+    fn followers(&mut self, written: &BTreeSet<Id>) -> Vec<(&'static Kind, Loaded, Board)> {
+        let open = self.documents.iter().filter(|(id, document)| document.is_open() && !written.contains(id));
+        let open: Vec<(Id, &'static Kind)> = open.map(|(id, document)| (*id, document.kind)).collect();
+        let mut all = vec![];
+        for (id, kind) in open.into_iter().filter(|(_, kind)| kind.files.is_some_and(|files| files.results.is_some())) {
+            let Some(board) = self.boards.get(&id).cloned() else { continue };
+            let own: Vec<Place> = board.canvases.keys().map(|canvas| Place::canvas(id, *canvas)).collect();
+            let shows = self.change_freely(|whole| whole.needed(&own)).keys().any(|place| written.contains(&place.document));
+            let is_done = |place: &Place| matches!(self.states.get(place), None | Some(follow::State::Ready));
+            if shows && own.iter().all(is_done) {
+                all.extend(self.copy_of(kind, id).map(|loaded| (kind, loaded, board)));
+            }
+        }
+        all
     }
 
     /// Reads all of a document now.
@@ -234,10 +254,11 @@ impl OpenProject {
             // A new one has only the name of a file that is not there yet, and that another one can take.
             // A file without a project is found again by its name alone.
             let own = (own.is_some() || self.alone.is_some()).then_some(file);
+            let project = self.project.clone();
             let work = move || {
                 let loaded = match source.map_err(std::io::Error::other)? {
                     Source::Module(loaded) => loaded,
-                    Source::File => disk::load(&kind.files.expect("it has a file"), &path, id)?.0,
+                    Source::File => disk::load(&project, kind, &path, id)?.0,
                 };
                 disk::document_of(kind, &loaded, &board, &version)
             };
@@ -255,12 +276,15 @@ impl OpenProject {
     /// Writes one document as a single file, with all that is in it, for someone else. Gives what has to run on a thread.
     pub(crate) fn single(&mut self, id: Id, version: Version) -> Option<impl FnOnce(&Path) -> Result<()> + Send + 'static> {
         let (kind, file) = (self.documents.get(&id)?.kind, self.documents.get(&id)?.file.clone());
-        let (source, board) = (self.source(id), self.boards.get(&id)?.clone());
+        let (source, board, project) = (self.source(id), self.boards.get(&id)?.clone(), self.project.clone());
         Some(move |to: &Path| {
-            let loaded = match source.map_err(std::io::Error::other)? {
+            let mut loaded = match source.map_err(std::io::Error::other)? {
                 Source::Module(loaded) => loaded,
-                Source::File => disk::load(&kind.files.expect("it has a file"), &file, id)?.0,
+                Source::File => disk::load(&project, kind, &file, id)?.0,
             };
+            if let Some(results) = kind.files.and_then(|files| files.results) {
+                (results.take_in)(&mut loaded, &board);
+            }
             document::save_single(to, &disk::document_of(kind, &loaded, &board, &version)?)
         })
     }

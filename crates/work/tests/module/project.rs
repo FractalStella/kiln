@@ -4,9 +4,9 @@
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_look::colours::{GROUPS, PAPER, PAPER_TEXT, SEPARATOR};
-use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Group, Lost, Node, Place, Whole};
+use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Group, Lost, New, Node, Place, Whole, Work};
 use kiln_nodes::fields::Choice;
-use kiln_nodes::follow::{Follow, State};
+use kiln_nodes::follow::{Follow, Passed, State};
 use kiln_nodes::form::{Form, Thing, is};
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, tick};
@@ -14,7 +14,7 @@ use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::{Document, Limit, Steps, Undo};
 use kiln_work::board::{BoardView, Face, Offered, Sheet};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -140,12 +140,16 @@ pub struct Paper {
     pub drawn: Drawn,
     pub form: Form,
     pub layers: Vec<(Id, From)>,
+    /// The layers that are only to look at.
+    pub guides: BTreeSet<Id>,
+    /// What the wires brought, with its version.
+    pub got: BTreeMap<Id, (u64, Vec<Line>)>,
     version: u64,
 }
 
 impl Paper {
     pub fn new(form: Form, drawn: Drawn) -> Paper {
-        let mut new = Paper { drawn, form, layers: vec![], version: 0 };
+        let mut new = Paper { drawn, form, layers: vec![], guides: BTreeSet::new(), got: BTreeMap::new(), version: 0 };
         new.changed();
         new
     }
@@ -169,14 +173,12 @@ impl Paper {
             self.changed();
         }
     }
-    /// Draws it with what comes in through its wires.
-    pub fn show(&self, ui: &Ui, at: Rect, follow: Option<&Follow>) {
+    /// Draws it with what came in through its wires.
+    pub fn show(&self, ui: &Ui, at: Rect) {
         let ground = if self.form == PICTURE { PAPER } else { PAPER_TEXT };
         ui.painter().rect_filled(at, 0.0, ground);
-        for (_, from) in &self.layers {
-            if let Some(below) = follow.and_then(|follow| follow.passed(from)).and_then(|passed| is::<Lines>(&*passed.thing)) {
-                paint(ui.painter(), &below.0, at);
-            }
+        for (_, below) in self.layers.iter().filter_map(|(id, _)| self.got.get(id)) {
+            paint(ui.painter(), below, at);
         }
         paint(ui.painter(), &self.drawn.0, at);
     }
@@ -209,9 +211,16 @@ impl Content for Paper {
         }
         (*form != PICTURE && *form != SHAPE).then(|| format!("A picture takes no {}", form.name))
     }
-    fn take(&mut self, _: &Dot, from: &From, _: &Form) -> Dot {
+    fn is_guide(&self, into: &Dot) -> bool {
+        into.of.is_some_and(|id| self.guides.contains(&id))
+    }
+    fn takes_guide(&self, _: &Dot, form: &Form) -> bool {
+        self.form == PICTURE && *form == PICTURE
+    }
+    fn take(&mut self, _: &Dot, new: &New) -> Dot {
         let id = Id::random();
-        self.layers.push((id, from.clone()));
+        self.layers.push((id, new.from.clone()));
+        self.guides.extend(new.is_guide.then_some(id));
         self.changed();
         Dot::of("layer", id)
     }
@@ -230,10 +239,24 @@ impl Content for Paper {
             self.changed();
         }
     }
-    fn shows(&self, _: &Dot, received: &[(Dot, Arc<dyn Thing>)]) -> Option<Arc<dyn Thing>> {
-        let mut all = lines(received.iter().filter_map(|(_, thing)| is::<Lines>(&**thing)));
+    fn has(&self, into: &Dot) -> Option<u64> {
+        self.got.get(&into.of?).map(|(version, _)| *version)
+    }
+    fn receive(&mut self, into: &Dot, passed: Option<&Passed>) {
+        let Some(id) = into.of else { return };
+        let lines = passed.and_then(|passed| is::<Lines>(&*passed.thing)).map(|lines| lines.0.clone());
+        self.got.insert(id, (passed.map_or(0, |passed| passed.version), lines.unwrap_or_default()));
+        self.changed();
+    }
+    fn shows(&self, dots: &[Dot]) -> Work {
+        let own = self.layers.iter().filter(|(id, _)| !self.guides.contains(id));
+        let mut all: Vec<Line> = own.filter_map(|(id, _)| self.got.get(id)).flat_map(|(_, lines)| lines.clone()).collect();
         all.extend(self.drawn.0.iter().cloned());
-        Some(Arc::new(Lines(all)))
+        let many = dots.len();
+        Box::new(move || {
+            let all: Arc<dyn Thing> = Arc::new(Lines(all));
+            Ok(vec![Some(all); many])
+        })
     }
     fn version(&self) -> u64 {
         self.version
@@ -284,7 +307,7 @@ impl Face for Hands<'_> {
         if paper.form == PICTURE {
             paper.scribble(ui, sheet);
         }
-        paper.show(ui, sheet.at, self.follow);
+        paper.show(ui, sheet.at);
     }
     fn height(&self, _: Place) -> f32 {
         SHOWN
@@ -443,8 +466,8 @@ impl Project {
         }
         let ctx = ui.ctx().clone();
         let mut hands = Hands { papers: &mut self.papers, follow: None, asked: vec![] };
-        let whole = Whole { boards: &mut self.boards, contents: &mut hands };
-        self.states = self.follow.refresh(&whole, self.view.in_sight(), move || ctx.request_repaint());
+        let mut whole = Whole { boards: &mut self.boards, contents: &mut hands };
+        self.states = self.follow.refresh(&mut whole, self.view.in_sight(), move || ctx.request_repaint());
     }
 
     /// Undoes or redoes until so many steps are done: those of the canvas that was worked in last, or of the board.

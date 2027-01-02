@@ -6,8 +6,10 @@ use kiln_documents::entries::Entries;
 use kiln_layers::correction::Correction;
 use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
+use kiln_layers::received::{Lies, Received};
 use kiln_layers::{Area, Kind, Layer, Layers, Mask, Pixels, Place};
 use kiln_nodes::id::Id;
+use kiln_nodes::wires::{Dot, From, WHOLE};
 use kiln_paint::file::{Saved, from_entries, to_entries};
 use kiln_paint::{Drawing, On, Painting};
 use serde_json::{Map, Value, json};
@@ -25,6 +27,13 @@ pub fn block([r, g, b]: [u8; 3], [x, y]: [i32; 2]) -> Pixels {
 
 pub fn paint(name: &str, pixels: Pixels) -> Layer {
     Layer::new(name, Kind::Paint(pixels))
+}
+
+/// A layer that a wire from a canvas of another drawing brings. No picture came yet.
+pub fn received(name: &str) -> Layer {
+    let place = kiln_nodes::board::Place::canvas(Id::random(), Id::random());
+    let kind = Kind::Received(Received::new(Lies::waiting(SIZE), SIZE));
+    Layer { from: Some(From { place, dot: Dot::new(WHOLE) }), ..Layer::new(name, kind) }
 }
 
 /// The layer with this name.
@@ -77,6 +86,10 @@ pub fn with_everything() -> Layers {
     (full.lock_position, full.reference, full.has_dot, full.only_here) = (true, true, true, true);
     full.blend = kiln_base::blend::Blend::Multiply;
     layers.add(full, Place::Above, top).unwrap();
+    layers.add(received("Waiting"), Place::Above, top).unwrap();
+    let placed = Lies { size: [40, 30], corners: [[1.5, 2.0], [60.25, -4.0], [50.0, 33.0], [0.0, 30.0]], smooth: false };
+    let kind = Kind::Received(Received::new(placed, SIZE));
+    layers.add(Layer { kind, ..received("Placed") }, Place::Above, top).unwrap();
     let folder = layers.group(&[top]).unwrap();
     layers.get_mut(folder).unwrap().kind = Kind::Folder { isolated: true };
     layers

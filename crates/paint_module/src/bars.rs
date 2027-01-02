@@ -2,11 +2,13 @@
 use crate::actions::{ACTIONS, BIGGER, RESIZE, SMALLER};
 use crate::kit::{Kit, OPACITIES, SIZES, Tool};
 use crate::module::Paint;
+use crate::moving::box_values;
 use egui::{Context, Ui};
 use kiln_brushes::settings::{Key, key};
 use kiln_controls::choice::{self, Choice};
 use kiln_controls::{Button, Slider};
 use kiln_look::Icon;
+use kiln_nodes::board::Place;
 use kiln_panels::bar;
 use kiln_window::Requests;
 use std::ops::RangeInclusive;
@@ -19,7 +21,7 @@ const ACROSS: [(i32, &str, &str); 3] =
 
 impl Paint {
     /// Draws them at the edges of what is left in `ui`.
-    pub(crate) fn bars(&mut self, ui: &mut Ui, kiln: &mut Requests) {
+    pub(crate) fn bars(&mut self, ui: &mut Ui, canvas: Option<Place>, kiln: &mut Requests) {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (ctx, tool) = (ui.ctx().clone(), self.kit.tool());
         // Nothing waits for Apply in these tools.
@@ -29,7 +31,13 @@ impl Paint {
             button.menu_that_stays(ui, |ui| panels.menu(ui));
         };
         let bar = bar::Tool::new(tool.icon(), tool.action().name);
-        _ = bar.values(|ui| values(ui, &mut self.kit)).view(menu).show(ui, "paint_tool");
+        _ = bar
+            .values(|ui| match tool {
+                Tool::Move => box_values(ui, canvas.and_then(|canvas| self.canvases.get_mut(&canvas))),
+                _ => values(ui, &mut self.kit),
+            })
+            .view(menu)
+            .show(ui, "paint_tool");
         let mut picked = None;
         self.tools.show(ui, "paint_tools", |column| {
             for one in Tool::ALL {

@@ -65,6 +65,7 @@ pub const DRAW_FILES: Files = Files {
     load,
     write: |papers, board| write(papers, board),
     picture,
+    results: None,
     undo: UNDO,
 };
 pub const SHAPE_FILES: Files = Files {
@@ -79,6 +80,7 @@ pub const SHAPE_FILES: Files = Files {
         write(papers, board)
     },
     picture,
+    results: None,
     undo: UNDO,
 };
 
@@ -351,7 +353,7 @@ impl Module for Papers {
                 kiln.did(canvas, "Draw a line", Box::new(before), 1000);
             }
         }
-        paper.show(ui, sheet.at, kiln.follow);
+        paper.show(ui, sheet.at);
     }
     fn height(&self, _: At) -> f32 {
         SHOWN

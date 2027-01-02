@@ -380,11 +380,12 @@ impl Layers {
         (if at == slots.start { at } else { beside.map_or(slots.end, |k| k + 1) }, folder)
     }
 
-    /// Turns what a fill, or a kind this Kiln does not know, shows into paint. False when there is nothing to turn.
+    /// Turns what a fill, a picture that came by a wire, or a kind this Kiln does not know, shows into paint. Its wire goes.
+    /// False when there is nothing to turn.
     pub fn to_paint(&mut self, id: Id) -> bool {
         let Some(layer) = self.get_mut(id).filter(|layer| !matches!(layer.kind, Kind::Paint(_))) else { return false };
         let Some(pixels) = layer.pixels().cloned() else { return false };
-        layer.kind = Kind::Paint(pixels);
+        (layer.kind, layer.from) = (Kind::Paint(pixels), None);
         true
     }
 
@@ -451,8 +452,11 @@ impl Layers {
             _ if on_mask => {}
             Kind::Fill(_) => return Some("This is a fill layer: paint on its mask, or turn it into paint from its layer menu"),
             Kind::Correction(_) => return Some("This is a correction layer: paint on its mask, or pick a picture layer"),
+            Kind::Received(_) if edit != Edit::Transform => {
+                return Some("This layer is edited where its wire comes from. To paint on it here, pick Make it mine in its menu");
+            }
             Kind::Unknown(..) => return Some("This layer was made with a newer Kiln: turn it into paint from its layer menu"),
-            Kind::Paint(_) | Kind::Folder { .. } => {}
+            Kind::Paint(_) | Kind::Folder { .. } | Kind::Received(_) => {}
         }
         (edit == Edit::Transform && layer.lock_position).then_some("This layer's position is locked: unlock it in the Layers panel")
     }

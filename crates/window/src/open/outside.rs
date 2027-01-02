@@ -93,7 +93,7 @@ impl OpenProject {
         let files = kind.files.expect("it has a file");
         let was_open = self.documents[&id].is_open();
         let read = disk::look(&files, &file, Some(id)).and_then(|look| {
-            let loaded = if was_open { Some(disk::load(&files, &file, id)?) } else { None };
+            let loaded = if was_open { Some(disk::load(&self.project, kind, &file, id)?) } else { None };
             Ok((look, loaded))
         });
         let (mut look, loaded) = match read {

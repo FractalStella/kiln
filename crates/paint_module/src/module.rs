@@ -1,5 +1,5 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
-use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, OF_LAYERS, OPACITY, PICKER, SMALLER, SWAP};
+use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, MOVE, OF_LAYERS, OPACITY, PICKER, SMALLER, SWAP};
 use crate::files::Work;
 use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
@@ -8,19 +8,19 @@ use crate::notes::{Seen, Written};
 use crate::panels::brushes::BrushList;
 use crate::panels::layers::LayerList;
 use crate::points::Points;
+use crate::results::Kept;
 use crate::stock::Stock;
+use crate::wires::Out;
 use egui::{Context, Pos2, Rect, Ui, Vec2, ViewportId, pos2, vec2};
 use kiln_commands::{Action, hear};
 use kiln_controls::colour::checker;
 use kiln_layers::{Alone, Layers, Made, wiggle};
 use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
-use kiln_nodes::board::{Board, Canvas, Content, Contents, Free, Given, Lost, Place};
-use kiln_nodes::form::{Form, Thing};
+use kiln_nodes::board::{Board, Canvas, Content, Contents, Lost, Place};
 use kiln_nodes::id::Id;
-use kiln_nodes::wires::{Dot, From};
 use kiln_paint::file::Saved;
 use kiln_paint::view::View;
-use kiln_paint::{Drawing, Painting};
+use kiln_paint::{Drawing, Held, Painting};
 use kiln_panels::tools::Tools;
 use kiln_undo::Document as _;
 use kiln_window::{Answer, Arranged, Loaded, Module, New, Now, Requests, folders_of};
@@ -60,10 +60,14 @@ pub(crate) struct Sheets {
     /// Where a copying brush copies from, and how far that is from where it paints.
     pub source: Option<[i32; 2]>,
     pub far: Option<(i32, i32)>,
+    /// What went out of it the last time.
+    pub out: Out,
+    /// All of it was read, and not only its text.
+    pub is_open: bool,
 }
 
 impl Sheets {
-    fn new(layers: Layers) -> Sheets {
+    fn new(layers: Layers, is_open: bool) -> Sheets {
         Sheets {
             painting: Painting::new(layers),
             layer: None,
@@ -75,6 +79,8 @@ impl Sheets {
             last: None,
             source: None,
             far: None,
+            out: Out::default(),
+            is_open,
         }
     }
 
@@ -88,6 +94,7 @@ impl Sheets {
 struct Rest {
     drawing: Drawing,
     saved: Arc<Saved>,
+    kept: Arc<Kept>,
 }
 
 /// The module.
@@ -142,9 +149,9 @@ impl Paint {
     }
 
     /// Puts a drawing in the place of what was there of it.
-    fn take(&mut self, id: Id, loaded: Loaded) {
+    fn take(&mut self, id: Id, loaded: Loaded, is_open: bool) {
         let Ok(work) = loaded.downcast::<Work>() else { return };
-        let Work { mut drawing, saved } = *work;
+        let Work { mut drawing, saved, kept } = *work;
         self.drag.take_if(|drag| drag.canvas.document == id);
         // What was looked at in them stays.
         let (before, rest) = std::mem::take(&mut self.canvases).into_iter().partition(|(canvas, _)| canvas.document == id);
@@ -155,9 +162,9 @@ impl Paint {
         self.canvases.extend(canvases.map(|(canvas, layers)| {
             let place = Place::canvas(id, canvas);
             let seen = before.remove(&place).map(|sheets| sheets.seen()).or_else(|| self.written.seen(place)).unwrap_or_default();
-            (place, Sheets { layer: seen.layer, folded: seen.folded, ..Sheets::new(layers) })
+            (place, Sheets { layer: seen.layer, folded: seen.folded, ..Sheets::new(layers, is_open) })
         }));
-        self.drawings.insert(id, Rest { drawing, saved });
+        self.drawings.insert(id, Rest { drawing, saved, kept });
     }
 
     fn layers(&self, canvas: Place) -> Option<&Layers> {
@@ -167,7 +174,7 @@ impl Paint {
     /// Keeps a new canvas.
     fn keep(&mut self, document: Id, layers: Layers) -> Id {
         let id = Id::random();
-        self.canvases.insert(Place::canvas(document, id), Sheets::new(layers));
+        self.canvases.insert(Place::canvas(document, id), Sheets::new(layers, true));
         id
     }
 
@@ -201,36 +208,6 @@ fn on_board(name: &str, wanted: &Wanted) -> Canvas {
     canvas
 }
 
-impl Content for Sheets {
-    // Wires come with Paint's own nodes, in step 6 of the rework.
-    fn gives(&self) -> Vec<Given> {
-        vec![]
-    }
-    fn takes(&self) -> Vec<Free> {
-        vec![]
-    }
-    fn receives(&self) -> Vec<(Dot, From)> {
-        vec![]
-    }
-    fn refuses(&self, _into: &Dot, _form: &Form) -> Option<String> {
-        Some("Canvases cannot be joined in this version yet".into())
-    }
-    fn take(&mut self, into: &Dot, _from: &From, _form: &Form) -> Dot {
-        into.clone()
-    }
-    fn follow(&mut self, _into: &Dot, _from: &From) {}
-    fn lose(&mut self, _into: &Dot) -> Option<Lost> {
-        None
-    }
-    fn give_back(&mut self, _lost: Lost) {}
-    fn shows(&self, _dot: &Dot, _received: &[(Dot, Arc<dyn Thing>)]) -> Option<Arc<dyn Thing>> {
-        None
-    }
-    fn version(&self) -> u64 {
-        0
-    }
-}
-
 impl Contents for Paint {
     fn get(&self, canvas: Place) -> Option<&dyn Content> {
         self.canvases.get(&canvas).map(|sheet| sheet as _)
@@ -258,17 +235,17 @@ impl Contents for Paint {
 
 impl Module for Paint {
     fn seen(&mut self, document: Id, light: Loaded) {
-        self.take(document, light);
+        self.take(document, light, false);
     }
     fn open(&mut self, document: Id, loaded: Loaded) {
-        self.take(document, loaded);
+        self.take(document, loaded, true);
     }
     fn copy(&self, document: Id) -> Loaded {
         // The pixels are shared, so this costs almost nothing. The board is put in when it is written.
         let Some(rest) = self.drawings.get(&document) else { return Box::new(()) };
         let own = self.canvases.iter().filter(|(canvas, _)| canvas.document == document);
         let canvases = own.map(|(canvas, sheet)| (canvas.item.id(), sheet.painting.settled().clone())).collect();
-        Box::new(Work { drawing: Drawing { canvases, ..rest.drawing.clone() }, saved: rest.saved.clone() })
+        Box::new(Work { drawing: Drawing { canvases, ..rest.drawing.clone() }, saved: rest.saved.clone(), kept: rest.kept.clone() })
     }
 
     fn wants(&mut self, new: New) -> bool {
@@ -293,7 +270,7 @@ impl Module for Paint {
         drawing.main = Some(id);
         drawing.board.canvases.insert(id, on_board(FIRST, &wanted));
         let board = drawing.board.clone();
-        self.drawings.insert(document, Rest { drawing, saved: Arc::default() });
+        self.drawings.insert(document, Rest { drawing, saved: Arc::default(), kept: Arc::default() });
         Some(board)
     }
     fn add(&mut self, document: Id, _: &'static str, form: Loaded) -> Option<(Id, Canvas)> {
@@ -308,7 +285,7 @@ impl Module for Paint {
     }
 
     fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet, kiln: &mut Requests) {
-        self.work(ui.ctx(), canvas, sheet, kiln);
+        self.work(ui, canvas, sheet, kiln);
         self.give_steps(canvas, kiln);
         let now = ui.input(|i| i.time);
         self.views.retain(|_, (_, last)| now - *last < RESTS);
@@ -328,6 +305,7 @@ impl Module for Paint {
         *last = now;
         let picture = view.show(ui.ctx(), layers, wave, is_sharp);
         ui.painter().image(picture, sheet.at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), NO_TINT);
+        self.draw_box(ui, canvas, sheet);
         self.cursor(ui.ctx(), canvas, sheet, kiln);
     }
 
@@ -335,14 +313,23 @@ impl Module for Paint {
         let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
         self.kit.settle(hear::is_held(&ctx, &ACTIONS, PICKER), now, ctx.viewport_id());
         self.remember(ui, kiln);
-        self.bars(ui, kiln);
-        self.docks(ui, canvas, kiln)
+        self.bars(ui, canvas, kiln);
+        let free = self.docks(ui, canvas, kiln);
+        // A slider is over when its button is. Another window does not know of that button.
+        if let Some(canvas) = canvas.filter(|_| !ui.input(|i| i.pointer.any_down()))
+            && let Some(sheets) = self.canvases.get_mut(&canvas).filter(|sheets| sheets.slides == Some(ctx.viewport_id()))
+        {
+            sheets.settle();
+            self.give_steps(canvas, kiln);
+        }
+        free
     }
 
     fn run(&mut self, action: &'static Action, canvas: Option<Place>, kiln: &mut Requests) {
         match action.id {
             BRUSH => self.take_tool(Tool::Brush),
             ERASER => self.take_tool(Tool::Eraser),
+            MOVE => self.take_tool(Tool::Move),
             PICKER => self.take_tool(Tool::Picker),
             SMALLER => self.kit.step_size(false),
             BIGGER => self.kit.step_size(true),
@@ -378,8 +365,8 @@ impl Module for Paint {
     }
 
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {
-        if let (Some(sheet), Some(layers)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Layers>()) {
-            sheet.painting.turn(layers);
+        if let (Some(sheet), Some(held)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Held>()) {
+            sheet.painting.turn(held);
         }
     }
 

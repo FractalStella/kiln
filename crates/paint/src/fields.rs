@@ -176,6 +176,17 @@ pub const LAYER: &[Field] = &[
     field("fill", Holds::Item(FILL), Start::None),
     // It is checked when it is read, with the list for its kind: see `of_correction`.
     field("correction", Holds::Other, Start::None),
+    // Of a layer that a wire brings only. `from` is read by `kiln_nodes::save::read_from`.
+    field("from", Holds::Other, Start::None),
+    field("received", Holds::Item(RECEIVED), Start::None),
+];
+
+/// Where a picture lies that a wire brings.
+pub const RECEIVED: &[Field] = &[
+    // Of the picture that the corners are for. Zeros as long as none came.
+    field("size", Holds::Row(2, &Holds::Whole(0, MOST_SIDE)), Start::Needed),
+    field("corners", Holds::Row(4, &Holds::Row(2, &Holds::Amount(-FAR, FAR))), Start::Needed),
+    field("smooth", Holds::YesNo, Start::YesNo(true)),
 ];
 
 /// A layer or a mask that is this everywhere has no picture.

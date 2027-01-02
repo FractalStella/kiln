@@ -2,10 +2,11 @@
 
 mod common;
 
-use common::{BLUE, RED, SIZE, simple, stroke};
+use common::{BLUE, RED, SIZE, block, received, simple, stroke};
 use egui::Context;
 use kiln_brushes::{Group, Pen, Setup, packs};
 use kiln_layers::{Area, Kind, Layer, Layers, Made, Mask, Pixels, Place};
+use kiln_nodes::id::Id;
 use kiln_paint::view::View;
 use kiln_paint::{On, Painting, Step};
 
@@ -79,8 +80,10 @@ fn a_stroke_that_is_taken_back_leaves_nothing() {
     assert!(painting.change(true, |layers| layers.remove(&[top.layer])).is_none());
     painting.cancel();
     assert!(!painting.is_drawing() && *painting.layers() == before);
+    painting.change(true, |layers| layers.get_mut(top.layer).unwrap().opacity = 0.5);
+    let mut step = painting.take_step().unwrap();
     start(&mut painting);
-    painting.turn(&mut before.clone());
+    painting.turn(&mut step.before);
     assert!(!painting.is_drawing() && *painting.layers() == before && painting.take_step().is_none());
 }
 
@@ -106,7 +109,7 @@ fn what_cannot_be_painted_says_why() {
     let before = painting.layers().clone();
     assert!(stroke(&mut painting, On { layer: top, mask: false }, RED, 20.0).is_err());
     assert!(stroke(&mut painting, On { layer: top, mask: true }, RED, 20.0).is_err());
-    assert!(stroke(&mut painting, On { layer: kiln_nodes::id::Id::random(), mask: false }, RED, 20.0).is_err());
+    assert!(stroke(&mut painting, On { layer: Id::random(), mask: false }, RED, 20.0).is_err());
     assert!(*painting.layers() == before && !painting.is_drawing());
 }
 
@@ -216,4 +219,75 @@ fn a_steadied_stroke_ends_where_the_pen_did() {
     painting.lift(0.02);
     assert_eq!(painting.layers().get(on.layer).unwrap().pixels().unwrap().get([55, 30]), [0, 0, 255, 255]);
     assert!(painting.settled() == painting.layers());
+}
+
+/// A canvas with a layer above its own that a wire brings, and that layer.
+fn wired() -> (Painting, Id) {
+    let mut layers = simple();
+    let (top, hero) = (layers.list()[1].id, received("Hero"));
+    let id = layers.add(hero, Place::Above, top).unwrap();
+    (Painting::new(layers), id)
+}
+
+fn source(painting: &Painting, id: Id) -> Option<&Pixels> {
+    match &painting.layers().get(id)?.kind {
+        Kind::Received(received) => received.source(),
+        _ => None,
+    }
+}
+
+#[test]
+fn what_a_wire_brings_is_no_step_and_undo_leaves_it() {
+    let (mut painting, hero) = wired();
+    painting.receive(hero, Some(block(BLUE, [5, 5])), 1);
+    assert!(painting.take_step().is_none());
+    let own = on(&painting, 1);
+    stroke(&mut painting, own, RED, 40.0).unwrap();
+    let mut step = painting.take_step().unwrap();
+    painting.receive(hero, Some(block(RED, [50, 5])), 2);
+    for _ in 0..2 {
+        painting.turn(&mut step.before);
+        assert!(source(&painting, hero) == Some(&block(RED, [50, 5])));
+    }
+    // It was cut after that stroke: undo of the stroke does not join it again.
+    painting.lose(hero).unwrap();
+    painting.turn(&mut step.before);
+    assert!(painting.layers().get(hero).is_none());
+}
+
+#[test]
+fn a_layer_that_was_made_ones_own_follows_again_after_undo() {
+    let (mut painting, hero) = wired();
+    painting.receive(hero, Some(block(BLUE, [5, 5])), 1);
+    assert_eq!(painting.change(true, |layers| layers.to_paint(hero)), Some(true));
+    let mut step = painting.take_step().unwrap();
+    assert!(painting.layers().get(hero).unwrap().from.is_none());
+    painting.turn(&mut step.before);
+    assert!(painting.layers().get(hero).unwrap().from.is_some());
+    painting.turn(&mut step.before);
+    assert!(painting.layers().get(hero).unwrap().from.is_none());
+}
+
+#[test]
+fn the_same_picture_again_changes_nothing_for_who_uses_the_canvas() {
+    let (mut painting, hero) = wired();
+    painting.receive(hero, Some(block(BLUE, [5, 5])), 1);
+    let version = painting.version();
+    painting.receive(hero, Some(block(BLUE, [5, 5])), 2);
+    assert_eq!(painting.version(), version);
+    let Kind::Received(received) = &painting.layers().get(hero).unwrap().kind else { panic!("it is one") };
+    assert_eq!(received.version, Some(2));
+    painting.receive(hero, Some(block(RED, [5, 5])), 3);
+    assert_ne!(painting.version(), version);
+}
+
+#[test]
+fn a_picture_that_comes_during_a_stroke_stays_when_the_stroke_is_taken_back() {
+    let (mut painting, hero) = wired();
+    let on = on(&painting, 1);
+    painting.press(packs::usual(), Setup::default(), on, &Pen::mouse((40.0, 40.0), 0.0), &Group::seeded(1)).unwrap();
+    painting.receive(hero, Some(block(BLUE, [5, 5])), 1);
+    assert!(painting.is_drawing());
+    painting.cancel();
+    assert!(source(&painting, hero) == Some(&block(BLUE, [5, 5])));
 }

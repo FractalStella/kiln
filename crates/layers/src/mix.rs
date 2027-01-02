@@ -22,6 +22,14 @@ pub struct Made {
     effects: HashMap<Id, Pixels>,
 }
 
+/// What goes out of a canvas, or of one layer of it, and is made again only where it changed. Keep one for each.
+#[derive(Default)]
+pub struct Given {
+    made: Made,
+    /// The layers that it was made from, and the picture.
+    last: Option<(Layers, Pixels)>,
+}
+
 /// Only some of the layers.
 pub(crate) struct Only {
     pub keep: HashSet<Id>,
@@ -89,6 +97,37 @@ impl Made {
     }
 }
 
+impl Given {
+    /// The picture that goes out of the whole canvas, or of one layer by itself, a folder with all that is in it. What is only
+    /// to look at is in neither. Squares that look as they did are the same ones.
+    pub fn picture(&mut self, layers: &Layers, layer: Option<Id>) -> Pixels {
+        let private = |layers: &Layers| layers.list().iter().map(|layer| layer.only_here).collect::<Vec<_>>();
+        let change = match &self.last {
+            Some((was, _)) if private(was) == private(layers) => layers.change_since(was),
+            _ => Change::All,
+        };
+        self.made.update(layers);
+        let mut picture = match self.last.take() {
+            Some((_, picture)) if picture.size() == layers.size() => picture,
+            _ => Pixels::new(layers.size()),
+        };
+        if let Some(area) = change.area(layers.size()) {
+            let area = picture.in_squares(area);
+            let mixed = match layer {
+                None => layers.mix_level(&self.made, None, None, layers.but_private().as_ref(), area),
+                Some(id) => {
+                    let all: Vec<Id> = layers.with_inside(id).iter().map(|layer| layer.id).filter(|id| !layers.is_private(*id)).collect();
+                    let (folder, only) = layers.only(&all);
+                    layers.mix_level(&self.made, folder, None, Some(&only), area)
+                }
+            };
+            picture.take_squares(&mixed, area);
+        }
+        self.last = Some((layers.clone(), picture.clone()));
+        picture
+    }
+}
+
 impl Layers {
     /// How a layer shakes. One that is clipped moves with the layer it is cut to, so that it never leaves it.
     pub fn wiggle_of(&self, id: Id) -> Option<Wiggle> {
@@ -135,10 +174,18 @@ impl Layers {
     /// The same without the layers that are only to look at, for an export and for other canvases.
     pub fn picture_to_give(&self, made: &mut Made, wave: Option<u8>) -> Pixels {
         made.update(self);
-        let is_private = |layer: &Layer| layer.only_here || self.folders_of(layer.id).any(|folder| folder.only_here);
-        let keep: HashSet<Id> = self.list().iter().filter(|layer| !is_private(layer)).map(|layer| layer.id).collect();
-        let only = (keep.len() < self.list().len()).then_some(Only { keep, open: None });
-        self.mix_level(made, None, wave, only.as_ref(), Area::whole(self.size()))
+        self.mix_level(made, None, wave, self.but_private().as_ref(), Area::whole(self.size()))
+    }
+
+    /// Whether a layer is only to look at, or is in a folder that is.
+    pub fn is_private(&self, id: Id) -> bool {
+        self.get(id).is_some_and(|layer| layer.only_here) || self.folders_of(id).any(|folder| folder.only_here)
+    }
+
+    /// The layers that are not only to look at. None when that is all of them.
+    fn but_private(&self) -> Option<Only> {
+        let keep: HashSet<Id> = self.list().iter().map(|layer| layer.id).filter(|id| !self.is_private(*id)).collect();
+        (keep.len() < self.list().len()).then_some(Only { keep, open: None })
     }
 
     /// What some layers show together when no others do, folders with all that is in them: with their masks, effects and

@@ -11,8 +11,9 @@ use kiln_controls::menu::{self, Item};
 use kiln_controls::{Button, button, by_hand, tip};
 use kiln_layers::{Kind, Layer, Layers, Place as Beside};
 use kiln_look::Icon;
-use kiln_look::colours::{ACCENT, GROUP_6, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
+use kiln_look::colours::{ACCENT, GROUP_5, GROUP_6, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
 use kiln_look::sizes::{ICON, ROW_TALL, gap};
+use kiln_nodes::board::Place;
 
 /// Pictures are made this much larger than they show, for screens with small pixels.
 const SHARP: u32 = 2;
@@ -34,6 +35,8 @@ pub(crate) struct Facts<'a> {
     pub is_folded: bool,
     /// Why it cannot be painted on.
     pub refuses: Option<&'static str>,
+    /// For one that comes by a wire: what the user calls that which it comes from, or None when that is not there.
+    pub source: Option<Option<String>>,
 }
 
 /// What was done to a row.
@@ -42,6 +45,8 @@ pub(crate) enum Did {
     Fold,
     /// Something about this layer alone, whichever is current.
     Act(Act),
+    /// To what the layer comes from.
+    Go(Place),
     /// From its menu.
     Menu(Act),
     Rename,
@@ -69,7 +74,12 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
     let (layer, ctx) = (facts.layer, ui.ctx().clone());
     let mut did = vec![];
     let id = WidgetId::unique(("paint_layer", layer.id, ctx.viewport_id()));
-    let look = format!("{} % · {}", (layer.opacity * 100.0).round(), mode_of(layer));
+    let mixed = format!("{} % · {}", (layer.opacity * 100.0).round(), mode_of(layer));
+    let look = match &facts.source {
+        Some(Some(name)) => format!("{name} · {mixed}"),
+        Some(None) => format!("Missing · {mixed}"),
+        None => mixed,
+    };
     let is_plain = layer.opacity == 1.0 && layer.blend == kiln_base::blend::Blend::Normal;
     let quiet = if is_plain || !layer.shown { TEXT_MUTED } else { TEXT_SECONDARY };
     let side = PICTURE as u32 * SHARP;
@@ -135,7 +145,7 @@ pub(crate) fn show(ui: &mut Ui, facts: &Facts, thumbs: &mut Thumbs, mut naming: 
                 did.push(Did::Named(name));
             }
         }
-        Part::Marks => marks(ui, facts),
+        Part::Marks => marks(ui, facts, &mut did),
     });
     if shown.fold_clicked {
         did.push(Did::Fold);
@@ -171,12 +181,13 @@ fn kind_of(layer: &Layer) -> (Icon, Color32, &'static str) {
         Kind::Folder { .. } => (Icon::Folder, GROUP_6, "Folder"),
         Kind::Fill(_) => (Icon::Bucket, GROUP_6, "Fill layer"),
         Kind::Correction(_) => (Icon::Sliders, GROUP_6, "Correction layer: it changes the colours below it"),
+        Kind::Received(_) => (Icon::Image, GROUP_5, "It follows what its wire comes from"),
         Kind::Unknown(..) => (Icon::Help, WARNING, "Made with a newer Kiln, which has more kinds of layers"),
     }
 }
 
 /// What else is special about a layer, at the right end.
-fn marks(ui: &mut Ui, facts: &Facts) {
+fn marks(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     let (layer, base) = (facts.layer, facts.layers.base_of(facts.layer.id));
     let clipped = base.map_or_else(
         || "Clipped, but no layer is below it in this folder: nothing of it shows".into(),
@@ -191,12 +202,42 @@ fn marks(ui: &mut Ui, facts: &Facts) {
         (layer.reference, Icon::OnionSkin, "The reference: the fill tool looks at it".into(), TEXT_MUTED),
         (layer.only_here, Icon::Eye, "Only to look at: it is in no export".into(), TEXT_MUTED),
     ];
+    dot(ui, facts, did);
+    source(ui, facts, did);
     // They are laid out from the right end, so the last one goes first.
     for (_, icon, says, ink) in all.into_iter().rev().filter(|mark| mark.0) {
         let (slot, resp) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
         icon.draw(ui.painter(), slot.center(), ink);
         by_hand::say(ui, &resp, &says);
         resp.on_hover_text(says);
+    }
+}
+
+/// Gives the layer a dot of its own on the canvas, so that a wire can take it alone. What is only to look at has none.
+fn dot(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
+    if facts.layers.is_private(facts.layer.id) {
+        return;
+    }
+    let mut on = facts.layer.has_dot;
+    let button = Button::icon(Icon::Connector, "Dot of its own").tip("A wire can take this layer alone from the canvas").small();
+    if button.switches(&mut on).show(ui).changed() {
+        did.push(Did::Act(Act::Dot(facts.layer.id)));
+    }
+}
+
+/// Where a layer that comes by a wire is edited, and the way there.
+fn source(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
+    let (Some(source), Some(from)) = (&facts.source, &facts.layer.from) else { return };
+    let Some(name) = source else {
+        let says = "What it comes from is not in this project now. The layer shows again when it is back";
+        let (slot, resp) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
+        Icon::Warning.draw(ui.painter(), slot.center(), WARNING);
+        by_hand::say(ui, &resp, says);
+        resp.on_hover_text(says);
+        return;
+    };
+    if Button::icon(Icon::Jump, format!("Edited on {name}")).tip("Goes there").small().show(ui).clicked() {
+        did.push(Did::Go(from.place));
     }
 }
 
@@ -233,6 +274,15 @@ fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     if matches!(layer.kind, Kind::Fill(_) | Kind::Unknown(..)) {
         item(ui, Icon::Pixels, "Turn into paint", None, None, Act::ToPaint);
     }
+    let mut is_switched = false;
+    if let Kind::Received(received) = &layer.kind {
+        let why = received.source().is_none().then_some("No picture comes for it now");
+        item(ui, Icon::Edit, "Make it mine", None, why, Act::ToPaint);
+        let mut on = layer.only_here;
+        if Item::tick(&mut on, "Only to look at").show(ui).changed() {
+            is_switched = true;
+        }
+    }
     ui.separator();
     let only = (layer.is_folder() && !many).then_some("A folder becomes one layer with Convert to layer");
     let below = only.or_else(|| {
@@ -252,6 +302,9 @@ fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     ui.separator();
     let stays = (facts.layers.list().len() == 1).then_some("A canvas has at least one layer");
     item(ui, Icon::Delete, &format!("Delete {what}"), None, stays, Act::Delete);
+    if is_switched {
+        did.push(Did::Menu(Act::OnlyHere));
+    }
     if renames {
         did.push(Did::Rename);
     }

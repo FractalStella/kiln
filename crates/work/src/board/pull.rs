@@ -16,6 +16,9 @@ const NEAR: f32 = 18.0;
 /// How wide a wire in the hand is.
 const WIDTH: f32 = 2.5;
 
+/// What the user reads when a wire would go round in a circle and a canvas can show what it brings all the same.
+const GUIDE: &str = "Only to look at, because this canvas already goes into the other one. It is in no export";
+
 /// The end of a wire that stays where it is.
 #[derive(Clone, Debug)]
 pub(super) enum End {
@@ -43,8 +46,8 @@ impl End {
     /// The wire between this end and a dot on the other side.
     fn wire(&self, place: Place, dot: Dot) -> Wire {
         match self {
-            End::Out(from) => Wire { from: from.clone(), to: To { place, dot } },
-            End::In(to) => Wire { from: From { place, dot }, to: to.clone() },
+            End::Out(from) => Wire { from: from.clone(), to: To { place, dot }, is_guide: false },
+            End::In(to) => Wire { from: From { place, dot }, to: to.clone(), is_guide: false },
         }
     }
 }
@@ -57,6 +60,8 @@ enum Over {
     Dot {
         at: Pos2,
         wire: Box<Wire>,
+        /// It would feed itself, so it is only to look at there.
+        is_guide: bool,
         /// Why it cannot go there.
         refused: Option<Box<Refused>>,
     },
@@ -107,13 +112,11 @@ impl Pull {
         if dot.out == self.end.is_out() {
             return None;
         }
-        if self.circle.contains(&dot.place) {
-            return Some(false);
-        }
-        let (end, form) = (&self.end, self.form);
+        let (end, form, is_loop) = (&self.end, self.form, self.circle.contains(&dot.place));
         let fits = self.fits.entry((dot.place, dot.dot.clone())).or_insert_with(|| {
             let (whole, wire) = (desk.whole(), end.wire(dot.place, dot.dot.clone()));
-            form.or_else(|| whole.form(&wire.from)).is_some_and(|form| whole.fits(&form, &wire.to))
+            form.or_else(|| whole.form(&wire.from))
+                .is_some_and(|form| whole.fits(&form, &wire.to) && (!is_loop || whole.takes_guide(&form, &wire.from, &wire.to)))
         });
         Some(*fits)
     }
@@ -136,15 +139,15 @@ impl BoardView {
         let Some(pointer) = ui.input(|i| i.pointer.latest_pos()) else { return };
         let Some(start) = frame.laid.dot(pull.end.place(), pull.end.dot(), pull.end.is_out()) else { return };
         let ink = pull.form.map_or(ACCENT, |form| colour(form.colour));
-        let (end, ink, why) = match &pull.over {
-            Over::Dot { at, refused: None, .. } => (*at, ink, None),
-            Over::Dot { refused: Some(why), .. } => (pointer, WARNING, Some(why)),
+        let (end, ink, words) = match &pull.over {
+            Over::Dot { at, refused: None, is_guide, .. } => (*at, ink, is_guide.then(|| (GUIDE.to_string(), TEXT_MUTED))),
+            Over::Dot { refused: Some(why), .. } => (pointer, WARNING, Some((why.to_string(), WARNING))),
             _ => (pointer, ink, None),
         };
         let (a, b) = if pull.end.is_out() { (start, end) } else { (end, start) };
         ui.painter().add(wire::shape(a, b, WIDTH, ink));
-        if let Some(why) = why {
-            label(ui, frame.area, pointer, &why.to_string());
+        if let Some((words, round)) = words {
+            label(ui, frame.area, pointer, &words, round);
         }
     }
 
@@ -165,7 +168,7 @@ impl BoardView {
         let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|at| frame.area.contains(*at));
         match (pull.over, pull.taken) {
             (Over::Dot { refused: Some(why), .. }, _) => self.refuse(ui, &why),
-            (Over::Dot { wire, .. }, taken) if taken.as_ref() == Some(&*wire) => {}
+            (Over::Dot { wire, .. }, taken) if taken.as_ref().is_some_and(|taken| is_same(taken, &wire)) => {}
             (Over::Dot { wire, .. }, taken) => match desk.whole().join(wire.from, wire.to) {
                 Ok(mut change) => {
                     let name = if taken.is_some() { "Move wire" } else { "Join wire" };
@@ -190,6 +193,11 @@ impl BoardView {
     }
 }
 
+/// Whether both join the same dots.
+fn is_same(a: &Wire, b: &Wire) -> bool {
+    (&a.from, &a.to) == (&b.from, &b.to)
+}
+
 /// What the loose end is over: the nearest dot, or the first that fits of the thing there.
 fn over(pull: &mut Pull, desk: &mut Desk, frame: &Frame, at: Pos2) -> Over {
     let laid = &frame.laid;
@@ -198,8 +206,10 @@ fn over(pull: &mut Pull, desk: &mut Desk, frame: &Frame, at: Pos2) -> Over {
     let goes_to = |dot: &LaidDot, pull: &Pull, desk: &mut Desk| {
         let wire = pull.end.wire(dot.place, dot.dot.clone());
         // The place where it was is always right.
-        let refused = if pull.taken.as_ref() == Some(&wire) { None } else { desk.whole().refuses(&wire.from, &wire.to) };
-        Over::Dot { at: dot.at, wire: Box::new(wire), refused: refused.map(Box::new) }
+        let (is_back, whole) = (pull.taken.as_ref().is_some_and(|taken| is_same(taken, &wire)), desk.whole());
+        let refused = if is_back { None } else { whole.refuses(&wire.from, &wire.to) };
+        let is_guide = !is_back && refused.is_none() && whole.would_loop(&wire.from, &wire.to);
+        Over::Dot { at: dot.at, wire: Box::new(wire), is_guide, refused: refused.map(Box::new) }
     };
     let near = laid.dots.iter().filter(|dot| dot.out != is_out && dot.place != own && dot.at.distance(at) < NEAR);
     if let Some(dot) = near.min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))) {
@@ -222,20 +232,20 @@ fn over(pull: &mut Pull, desk: &mut Desk, frame: &Frame, at: Pos2) -> Over {
         None => {
             let wire = pull.end.wire(own, Dot::new(""));
             let refused = pull.form.map(|form| Refused::DoesNotFit { brings: form.name, fits: vec![] });
-            Over::Dot { at, wire: Box::new(wire), refused: Some(Box::new(refused.unwrap_or(Refused::NothingComes))) }
+            Over::Dot { at, wire: Box::new(wire), is_guide: false, refused: Some(Box::new(refused.unwrap_or(Refused::NothingComes))) }
         }
     }
 }
 
 /// Words beside the pointer.
-fn label(ui: &Ui, area: Rect, pointer: Pos2, words: &str) {
+fn label(ui: &Ui, area: Rect, pointer: Pos2, words: &str, round: Color32) {
     const WIDEST: f32 = 260.0;
     let p = ui.painter();
     let words = p.layout(words.into(), FontId::proportional(text::BODY), TEXT, WIDEST);
     let size = words.size() + vec2(2.0 * gap::M, 2.0 * gap::S);
     let least = pointer + vec2(gap::XL, gap::XL);
     let at = Align2::LEFT_TOP.anchor_size(least.min(area.max - size), size);
-    p.rect(at, ROUND, BAR, egui::Stroke::new(BORDER, WARNING), egui::StrokeKind::Inside);
+    p.rect(at, ROUND, BAR, egui::Stroke::new(BORDER, round), egui::StrokeKind::Inside);
     p.galley(at.min + vec2(gap::M, gap::S), words, TEXT);
 }
 

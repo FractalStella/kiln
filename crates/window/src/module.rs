@@ -71,8 +71,22 @@ pub struct Files {
     pub write: fn(&Loaded, &Board) -> Result<Entries>,
     /// Draws one of its canvases, at most so many pixels wide and high. None when there is nothing to draw.
     pub picture: fn(&Loaded, &Board, Id, u32) -> Option<Picture>,
+    /// How it keeps what its canvases were given by others, which is in no document. None for one that keeps nothing.
+    pub results: Option<Results>,
     /// How many bytes of memory the undo of one canvas may take. [`UNDO`] is enough for what is small.
     pub undo: usize,
+}
+
+/// What comes through wires into the canvases of a document. It is kept in a folder of the cache, so that it shows at once when the
+/// project opens. When that is gone, it is worked out again. These run on threads.
+#[derive(Clone, Copy, Debug)]
+pub struct Results {
+    /// Writes what is new in the folder of this document, and takes out what nothing uses any more.
+    pub keep: fn(&Loaded, &Path) -> Result<()>,
+    /// Puts what is there into a document that was just read.
+    pub recall: fn(&mut Loaded, &Path),
+    /// Makes what comes from other documents a part of this one, for a copy that is sent to someone without those.
+    pub take_in: fn(&mut Loaded, &Board),
 }
 
 /// How much the undo of a canvas may take in most modules.
@@ -265,6 +279,8 @@ pub enum Request {
     Show(&'static str),
     /// Goes to something on the big canvas.
     Go(Thing),
+    /// Says that something is changed where it comes from, which is here, and how to get there.
+    EditedOn(Place),
     /// Shows it and does one of its actions: the ids of the module or the screen, the list and the action.
     Run(&'static str, &'static str, &'static str),
     /// Begins a new document of a kind of module.
@@ -330,6 +346,8 @@ pub struct Requests<'a> {
     pub recent: &'a [PathBuf],
     /// For the program: Kiln asks about work that is not saved, or saves it, before something closes.
     pub closing: bool,
+    /// What stands on the boards. Not while the big canvas itself is drawn.
+    pub(crate) boards: Option<&'a BTreeMap<Id, Board>>,
     /// The steps that were done in each canvas.
     pub(crate) drawn: Option<&'a BTreeMap<Place, Steps<CanvasStep>>>,
     asks: Asks,
@@ -354,8 +372,13 @@ impl Asks {
     }
 }
 
-/// A message, and the raw text that belongs to it.
-pub type Said = (Level, String, Option<String>);
+/// A message.
+pub struct Said {
+    pub level: Level,
+    pub words: String,
+    /// The raw text that belongs to it.
+    pub details: Option<String>,
+}
 
 impl<'a> Requests<'a> {
     /// For what draws a screen or Home.
@@ -366,17 +389,21 @@ impl<'a> Requests<'a> {
     pub(crate) fn with(project: &'a Project, follow: &'a Follow) -> Self {
         Requests { follow: Some(follow), ..Requests::new(Some(project)) }
     }
+    /// What the user calls something on a board, for [`Module::panels`]. None when it is not there, as the file of its document is gone.
+    pub fn name(&self, place: Place) -> Option<String> {
+        self.boards?.get(&place.document).filter(|board| board.has(place.item)).map(|board| board.name(place.item))
+    }
     /// Asks for something.
     pub fn ask(&mut self, request: Request) {
         self.asks.asked.push(request);
     }
     /// Shows a message at the bottom for some seconds. It stays on the page Messages.
     pub fn say(&mut self, level: Level, words: impl Into<String>) {
-        self.asks.said.push((level, words.into(), None));
+        self.asks.said.push(Said { level, words: words.into(), details: None });
     }
     /// The same with a raw text, such as what a program said. Only the page Messages shows that.
     pub fn say_more(&mut self, level: Level, words: impl Into<String>, details: impl Into<String>) {
-        self.asks.said.push((level, words.into(), Some(details.into())));
+        self.asks.said.push(Said { level, words: words.into(), details: Some(details.into()) });
     }
     /// A step that was finished in a canvas, for undo: what [`Module::turn`] needs for it, and about how many bytes that is.
     pub fn did(&mut self, canvas: Place, name: impl Into<String>, held: Loaded, bytes: usize) {

@@ -21,6 +21,8 @@ const LEAST_REACH: f32 = 40.0;
 /// How wide a wire is, and how near the pointer has to be to mean it.
 const WIDTH: f32 = 2.0;
 const NEAR: f32 = 7.0;
+/// How strong a wire is drawn that brings something only to look at.
+const GUIDE: f32 = 0.45;
 
 /// The four points of the curve from a dot on the right of something to one on the left.
 fn points(a: Pos2, b: Pos2) -> [Pos2; 4] {
@@ -78,6 +80,7 @@ impl BoardView {
         for (n, a, b) in drawn {
             let wire = &laid.wires[n];
             let ink = desk.whole().form(&wire.from).map_or(TEXT_MUTED, |form| colour(form.colour));
+            let ink = if wire.is_guide { ink.gamma_multiply(GUIDE) } else { ink };
             let is_marked = marked == Some(n) || goes_in == Some(wire);
             let is_picked = [wire.from.place, wire.to.place].iter().any(|place| self.picked.contains(&Thing::Item(*place)));
             let width = if is_marked {

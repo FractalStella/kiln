@@ -97,7 +97,7 @@ pub fn open_sized(folder: &Path, page: Page, size: Vec2) -> Settings {
         }
         let Asks { asked, said, .. } = kiln.taken();
         state.asked.extend(asked);
-        state.said.extend(said.into_iter().map(|(_, words, _)| words));
+        state.said.extend(said.into_iter().map(|said| said.words));
     };
     let harness = Harness::builder().with_size(size).with_step_dt(0.05).with_context_setup(kiln_look::apply);
     let mut settings = Settings { harness: harness.build_ui_state(draw, State::default()), folders, files };

@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 
 use kiln_base::blend::Blend;
 use kiln_nodes::id::Id;
+use kiln_nodes::wires::From;
 use serde_json::Value;
 
 use crate::correction::Correction;
 use crate::effects::Effects;
 use crate::fill::Filled;
 use crate::pixels::{Pixel, Pixels};
+use crate::received::Received;
 
 /// A layer, or a folder of layers.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +19,8 @@ pub struct Layer {
     pub id: Id,
     pub name: String,
     pub kind: Kind,
+    /// Where the wire comes from that brings what it is. Without one, it is edited here.
+    pub from: Option<From>,
     /// The folder it is in. [`crate::Layers`] changes it, as what is in a folder also has its place in the list.
     pub folder: Option<Id>,
     pub shown: bool,
@@ -60,6 +64,8 @@ pub enum Kind {
     Fill(Filled),
     /// It has no pixels: it changes the colours of what is below it.
     Correction(Correction),
+    /// The picture that its wire brings.
+    Received(Received),
     /// A kind that this Kiln does not know, by its name in files, with the pixels it was saved with.
     Unknown(String, Pixels),
 }
@@ -111,6 +117,7 @@ impl Layer {
             id: Id::random(),
             name: name.into(),
             kind,
+            from: None,
             folder: None,
             shown: true,
             opacity: 1.0,
@@ -138,6 +145,7 @@ impl Layer {
         match &self.kind {
             Kind::Paint(pixels) | Kind::Unknown(_, pixels) => Some(pixels),
             Kind::Fill(filled) => Some(filled.pixels()),
+            Kind::Received(received) => Some(received.pixels()),
             Kind::Folder { .. } | Kind::Correction(_) => None,
         }
     }
@@ -168,7 +176,7 @@ impl Layer {
     /// Whether it looks the same but for its pixels and those of its mask.
     pub(crate) fn is_same_but_pixels(&self, other: &Layer) -> bool {
         let kinds = match (&self.kind, &other.kind) {
-            (Kind::Paint(_), Kind::Paint(_)) | (Kind::Fill(_), Kind::Fill(_)) => true,
+            (Kind::Paint(_), Kind::Paint(_)) | (Kind::Fill(_), Kind::Fill(_)) | (Kind::Received(_), Kind::Received(_)) => true,
             (Kind::Unknown(a, _), Kind::Unknown(b, _)) => a == b,
             (a @ (Kind::Folder { .. } | Kind::Correction(_)), b) => a == b,
             _ => false,
@@ -182,6 +190,7 @@ impl Layer {
             id,
             name: _,
             kind: _,
+            from: _,
             folder,
             shown,
             opacity,

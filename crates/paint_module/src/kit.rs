@@ -1,5 +1,5 @@
 //! What the user paints with: the tool in use, the brush of each, the two colours, and how the picker looks.
-use crate::actions::{ACTIONS, BRUSH, ERASER, PICKER};
+use crate::actions::{ACTIONS, BRUSH, ERASER, MOVE, PICKER};
 use egui::{Vec2, ViewportId};
 use kiln_brushes::settings::key;
 use kiln_brushes::stroke::Paints;
@@ -30,17 +30,19 @@ const RECENT: usize = 24;
 pub(crate) enum Tool {
     Brush,
     Eraser,
+    Move,
     Picker,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 3] = [Tool::Brush, Tool::Eraser, Tool::Picker];
+    pub const ALL: [Tool; 4] = [Tool::Brush, Tool::Eraser, Tool::Move, Tool::Picker];
 
     /// The action that takes it, which has its name, its icon and its keys.
     pub fn action(self) -> &'static Action {
         ACTIONS.get(match self {
             Tool::Brush => BRUSH,
             Tool::Eraser => ERASER,
+            Tool::Move => MOVE,
             Tool::Picker => PICKER,
         })
     }
@@ -142,19 +144,19 @@ impl Kit {
         }
     }
 
-    /// The brush of the tool in use. None for the picker.
+    /// The brush of the tool in use. None for one that does not paint.
     pub fn brush(&self) -> Option<&Brush> {
         match self.tool {
             Tool::Brush => Some(&self.brush),
             Tool::Eraser => Some(&self.eraser),
-            Tool::Picker => None,
+            Tool::Move | Tool::Picker => None,
         }
     }
     pub fn brush_mut(&mut self) -> Option<&mut Brush> {
         match self.tool {
             Tool::Brush => Some(&mut self.brush),
             Tool::Eraser => Some(&mut self.eraser),
-            Tool::Picker => None,
+            Tool::Move | Tool::Picker => None,
         }
     }
 
@@ -221,7 +223,7 @@ impl Kit {
         match self.tool {
             Tool::Brush => Some(Paints::of(&self.brush)),
             Tool::Eraser => Some(Paints::Colour),
-            Tool::Picker => None,
+            Tool::Move | Tool::Picker => None,
         }
     }
     /// Whether it copies from another place.

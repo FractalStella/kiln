@@ -9,9 +9,10 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use common::{BLURRED, Made, Project, from_first};
-use kiln_nodes::board::Place;
+use kiln_nodes::board::{Item, Place};
 use kiln_nodes::follow::{Follow, State};
 use kiln_nodes::form::{Number, YesNo, is};
+use kiln_nodes::id::Id;
 use kiln_nodes::wires::{Dot, From, To};
 use serde_json::{Value, json};
 
@@ -22,7 +23,7 @@ static ALONE: Mutex<()> = Mutex::new(());
 fn settle(follow: &mut Follow, project: &mut Project, wanted: &[Place]) -> BTreeMap<Place, State> {
     let since = Instant::now();
     loop {
-        let states = follow.refresh(&project.whole(), wanted, || {});
+        let states = follow.refresh(&mut project.whole(), wanted, || {});
         if !states.values().any(|state| *state == State::Working) {
             return states;
         }
@@ -31,6 +32,12 @@ fn settle(follow: &mut Follow, project: &mut Project, wanted: &[Place]) -> BTree
     }
 }
 
+/// What a canvas shows.
+fn shown(project: &mut Project, canvas: Place) -> String {
+    project.drawn(canvas).shown(true)
+}
+
+/// What a node gives.
 fn words(follow: &Follow, place: Place) -> Option<String> {
     follow.passed(&from_first(place)).and_then(|passed| is::<Made>(&*passed.thing)).map(|made| made.0.clone())
 }
@@ -45,15 +52,15 @@ fn a_change_goes_on_to_what_uses_it_and_to_nothing_else() {
     project.join(side, other, "picture");
     project.join(blur, back, "layer");
     settle(&mut follow, &mut project, &[back, other]);
-    assert_eq!(words(&follow, back).as_deref(), Some("Back+blur(Front,10)"));
+    assert_eq!(shown(&mut project, back), "Back+blur(Front,10)");
     let other_was = follow.passed(&from_first(other)).unwrap().version;
     let before = BLURRED.load(Ordering::SeqCst);
     project.drawn(front).draw("!");
-    let states = follow.refresh(&project.whole(), &[back, other], || {});
+    let states = follow.refresh(&mut project.whole(), &[back, other], || {});
     assert_eq!((&states[&blur], &states[&back], &states[&other]), (&State::Working, &State::Working, &State::Ready));
-    assert_eq!(words(&follow, back).as_deref(), Some("Back+blur(Front,10)"), "what was there stays until then");
+    assert_eq!(shown(&mut project, back), "Back+blur(Front,10)", "what was there stays until then");
     settle(&mut follow, &mut project, &[back, other]);
-    assert_eq!(words(&follow, back).as_deref(), Some("Back+blur(Front!,10)"));
+    assert_eq!(shown(&mut project, back), "Back+blur(Front!,10)");
     assert_eq!(BLURRED.load(Ordering::SeqCst), before + 1);
     assert_eq!(follow.passed(&from_first(other)).unwrap().version, other_was);
 }
@@ -120,7 +127,65 @@ fn a_change_goes_through_documents() {
     settle(&mut follow, &mut project, &[house]);
     project.drawn(hero).draw(" with a hat");
     settle(&mut follow, &mut project, &[house]);
-    assert_eq!(words(&follow, house).as_deref(), Some("House+Hero with a hat"));
+    assert_eq!(shown(&mut project, house), "House+Hero with a hat");
+}
+
+#[test]
+fn guides_follow_each_other_and_come_to_rest() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (first, second) = (project.picture("First"), project.picture("Second"));
+    project.join(first, second, "layer");
+    project.join(second, first, "layer");
+    settle(&mut follow, &mut project, &[first, second]);
+    assert_eq!(shown(&mut project, second), "Second+First");
+    assert_eq!(shown(&mut project, first), "First+Second+First", "it is shown there and goes no further");
+    let versions = [first, second].map(|canvas| project.drawn(canvas).version);
+    settle(&mut follow, &mut project, &[first, second]);
+    assert_eq!([first, second].map(|canvas| project.drawn(canvas).version), versions, "nothing changed, so nothing is made again");
+    project.drawn(second).draw("!");
+    settle(&mut follow, &mut project, &[first, second]);
+    assert_eq!(shown(&mut project, first), "First+Second!+First");
+}
+
+#[test]
+fn a_canvas_that_is_not_read_yet_gives_nothing_and_gets_nothing() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (first, second, third) = (project.picture("First"), project.picture("Second"), project.picture("Third"));
+    project.join(first, second, "layer");
+    project.join(second, third, "layer");
+    project.drawn(second).is_closed = true;
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(100) {
+        follow.refresh(&mut project.whole(), &[third], || {});
+        sleep(Duration::from_millis(5));
+    }
+    assert!(project.drawn(second).got.is_empty() && project.drawn(third).got.is_empty(), "nobody is told that nothing comes");
+    project.drawn(second).is_closed = false;
+    settle(&mut follow, &mut project, &[third]);
+    assert_eq!(shown(&mut project, third), "Third+Second+First");
+}
+
+#[test]
+fn a_source_that_is_gone_is_told_and_comes_back() {
+    let (mut project, mut follow) = (Project::new(), Follow::new());
+    let (first, second) = (project.picture("First"), project.picture("Second"));
+    project.join(first, second, "layer");
+    settle(&mut follow, &mut project, &[second]);
+    let away = project.contents.0.remove(&first).unwrap();
+    let canvas = project.boards.get_mut(&first.document).unwrap().canvases.remove(&id_of(first)).unwrap();
+    settle(&mut follow, &mut project, &[second]);
+    assert_eq!(project.drawn(second).got.values().next(), Some(&(0, None)));
+    project.contents.0.insert(first, away);
+    project.boards.get_mut(&first.document).unwrap().canvases.insert(id_of(first), canvas);
+    settle(&mut follow, &mut project, &[second]);
+    assert_eq!(shown(&mut project, second), "Second+First");
+}
+
+fn id_of(canvas: Place) -> Id {
+    match canvas.item {
+        Item::Canvas(id) => id,
+        _ => panic!("it is a canvas"),
+    }
 }
 
 #[test]
@@ -149,7 +214,7 @@ fn what_comes_after_follows_while_a_slider_is_dragged() {
         assert!(since.elapsed() < Duration::from_secs(20), "the second one never gets a turn");
         size = if size > 40.0 { 20.0 } else { size + 0.01 };
         drop(project.whole().set(first, "size", json!(size)).unwrap());
-        follow.refresh(&project.whole(), &[second], || {});
+        follow.refresh(&mut project.whole(), &[second], || {});
         seen.extend(words(&follow, second));
         sleep(Duration::from_millis(1));
     }

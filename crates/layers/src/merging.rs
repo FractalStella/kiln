@@ -122,7 +122,7 @@ impl Layers {
         let (Some(pixels), Some(mask)) = (layer.pixels(), &layer.mask) else { return false };
         let pixels = if mask.on { self.own_colours(masked(pixels, &mask.pixels)) } else { pixels.clone() };
         let Some(layer) = self.get_mut(id) else { return false };
-        (layer.kind, layer.mask) = (Kind::Paint(pixels), None);
+        (layer.kind, layer.from, layer.mask) = (Kind::Paint(pixels), None, None);
         true
     }
 
@@ -158,7 +158,7 @@ impl Layers {
 
 /// Gives a layer the picture that its settings made, and takes those away.
 fn bake(layer: &mut Layer, pixels: Pixels) {
-    layer.kind = Kind::Paint(pixels);
+    (layer.kind, layer.from) = (Kind::Paint(pixels), None);
     (layer.shown, layer.opacity, layer.blend, layer.tint, layer.mask) = (true, 1.0, Blend::Normal, None, None);
     // Lines can go on shaking: that is in no picture.
     layer.effects = Effects { wiggle: layer.effects.wiggle, ..Effects::default() };

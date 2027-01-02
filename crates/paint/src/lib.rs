@@ -14,8 +14,9 @@ pub mod file;
 mod layer;
 pub mod merge;
 mod painting;
+pub mod picture;
 mod text;
 pub mod view;
 
 pub use drawing::Drawing;
-pub use painting::{On, Painting, Step};
+pub use painting::{Held, On, Painting, Step};

@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Lost, Node, Place, Whole};
+use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Lost, New, Node, Place, Whole, Work};
 use kiln_nodes::fields::Choice;
+use kiln_nodes::follow::Passed;
 use kiln_nodes::form::{Form, Plain, Sets, Thing, is};
 use kiln_nodes::id::Id;
 use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, tick, words};
@@ -137,6 +138,10 @@ pub struct Drawn {
     pub drawn: String,
     pub form: Form,
     pub layers: Vec<Layer>,
+    /// What the wires brought, with its version.
+    pub got: BTreeMap<Id, (u64, Option<String>)>,
+    /// Only what it receives is known.
+    pub is_closed: bool,
     pub version: u64,
 }
 
@@ -146,12 +151,20 @@ pub struct Layer {
     pub from: From,
     /// What the user added on top.
     pub on_top: String,
+    /// It is only to look at.
+    pub is_guide: bool,
 }
 
 impl Drawn {
     pub fn draw(&mut self, more: &str) {
         self.drawn += more;
         self.version += 1;
+    }
+    /// What shows, with what came by wires. Without `all`, what is only to look at is left out.
+    pub fn shown(&self, all: bool) -> String {
+        let layers = self.layers.iter().filter(|layer| all || !layer.is_guide);
+        let layers = layers.filter_map(|layer| self.got.get(&layer.id)?.1.as_deref());
+        words_of([self.drawn.as_str()].into_iter().chain(layers))
     }
 }
 
@@ -172,9 +185,15 @@ impl Content for Drawn {
         let fits = *form == self.form || *form == SHAPE;
         (!fits).then(|| format!("A canvas with {}s takes no {}", self.form.name, form.name))
     }
-    fn take(&mut self, _: &Dot, from: &From, _: &Form) -> Dot {
+    fn is_guide(&self, into: &Dot) -> bool {
+        self.layers.iter().any(|layer| Some(layer.id) == into.of && layer.is_guide)
+    }
+    fn takes_guide(&self, _: &Dot, form: &Form) -> bool {
+        self.form == PICTURE && *form == PICTURE
+    }
+    fn take(&mut self, _: &Dot, new: &New) -> Dot {
         let id = Id::random();
-        self.layers.push(Layer { id, from: from.clone(), on_top: String::new() });
+        self.layers.push(Layer { id, from: new.from.clone(), on_top: String::new(), is_guide: new.is_guide });
         self.version += 1;
         Dot::of("layer", id)
     }
@@ -193,9 +212,23 @@ impl Content for Drawn {
         self.layers.insert(at.min(self.layers.len()), layer);
         self.version += 1;
     }
-    fn shows(&self, _: &Dot, received: &[(Dot, Arc<dyn Thing>)]) -> Option<Arc<dyn Thing>> {
-        let layers = received.iter().filter_map(|(_, thing)| is::<Made>(&**thing)).map(|made| made.0.as_str());
-        Some(Arc::new(Made(words_of([self.drawn.as_str()].into_iter().chain(layers)))))
+    fn has(&self, into: &Dot) -> Option<u64> {
+        self.got.get(&into.of?).map(|(version, _)| *version)
+    }
+    fn receive(&mut self, into: &Dot, passed: Option<&Passed>) {
+        let words = passed.and_then(|passed| is::<Made>(&*passed.thing)).map(|made| made.0.clone());
+        self.got.insert(into.of.unwrap(), (passed.map_or(0, |passed| passed.version), words));
+        self.version += 1;
+    }
+    fn is_open(&self) -> bool {
+        !self.is_closed
+    }
+    fn shows(&self, dots: &[Dot]) -> Work {
+        let (words, many) = (self.shown(false), dots.len());
+        Box::new(move || {
+            let made: Arc<dyn Thing> = Arc::new(Made(words));
+            Ok(vec![Some(made); many])
+        })
     }
     fn version(&self) -> u64 {
         self.version
@@ -245,7 +278,9 @@ impl Project {
     }
     fn add_canvas(&mut self, document: Id, name: &str, form: Form) -> Place {
         let place = Place::canvas(document, Id::random());
-        self.contents.0.insert(place, Drawn { drawn: name.into(), form, layers: vec![], version: 1 });
+        self.contents
+            .0
+            .insert(place, Drawn { drawn: name.into(), form, layers: vec![], got: BTreeMap::new(), is_closed: false, version: 1 });
         drop(self.whole().add_canvas(place, Canvas { name: name.into(), ..Canvas::default() }));
         place
     }

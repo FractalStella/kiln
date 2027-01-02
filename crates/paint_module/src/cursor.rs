@@ -3,6 +3,7 @@
 use crate::hand::Does;
 use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
+use crate::place::{Grip, handle, stands};
 use egui::{Align2, Context, CursorIcon, FontId, Id, LayerId, Order, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use kiln_brushes::settings::key;
 use kiln_brushes::{Brush, pressed, ring};
@@ -56,6 +57,10 @@ impl Paint {
             size_ring(&p, hold.centre, radius, &format!("{:.1} px", size.unwrap_or_default()));
             return arrow(&p, at, (at - hold.centre).normalized());
         }
+        if self.kit.tool() == Tool::Move && !ctx.input(|i| i.modifiers.alt && !works) {
+            self.grip_mark(&p, canvas, sheet, at);
+            return self.name(ctx, &p, at + NAME);
+        }
         let drag = self.drag.as_ref().filter(|_| works).map(|drag| &drag.does);
         if let Some(Does::Size { from, moved: true, .. }) = drag {
             let words = format!("{:.1} px   {:.0} %", size.unwrap_or_default(), opacity.unwrap_or_default());
@@ -89,6 +94,25 @@ impl Paint {
             icon(&p, at + TOOL, tool.icon());
         }
         self.name(ctx, &p, at + if picks { NAME_OF_PICKER } else { NAME });
+    }
+
+    /// What the Move tool would do here: arrows the way a handle pulls, or those of moving and turning.
+    fn grip_mark(&self, p: &Painter, canvas: Place, sheet: &Sheet, at: Pos2) {
+        let lies = self.canvases.get(&canvas).and_then(Sheets::placed).map(|(_, lies)| lies);
+        match (self.grip(canvas, sheet, at), lies) {
+            (Some(Grip::Scale(way)), Some(lies)) => {
+                let [[x, y], [u, v]] = [handle(&lies, way), stands(&lies).middle];
+                arrow(p, at, vec2(x - u, y - v).normalized());
+            }
+            (Some(Grip::Turn), _) => icon(p, at, Icon::Rotate),
+            (Some(Grip::Move), _) => icon(p, at, Icon::Move),
+            _ => {
+                for way in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
+                    line(p, at + way * CROSS[0], at + way * CROSS[1]);
+                }
+                icon(p, at + TOOL, Icon::Move);
+            }
+        }
     }
 
     /// The name of a tool that was just taken.

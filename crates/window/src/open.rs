@@ -7,7 +7,7 @@ use crate::messages::Level;
 use crate::module::{Asks, Files, Kind, Loaded, Look, Request, Requests, Said, UNDO};
 use crate::previews::{Previews, Wanted};
 use egui::{Context, Pos2, Rect, Vec2, pos2, vec2};
-use kiln_base::files::is_same_place;
+use kiln_base::files::{is_same_place, written_at};
 use kiln_base::text::{count, file_name, numbered_name};
 use kiln_documents::document;
 use kiln_look::colours::GROUPS;
@@ -17,6 +17,7 @@ use kiln_nodes::follow::{self, Follow};
 use kiln_nodes::grid::{self, Grid};
 use kiln_nodes::id::Id;
 use kiln_nodes::steps::Change;
+use kiln_nodes::wires::Refused;
 use kiln_project::project::Project;
 use kiln_system::background::{self, Job, StayOpen};
 use kiln_undo::{Limit, Step, Steps};
@@ -108,6 +109,10 @@ impl Step<(Hands<'_>, &mut Marks)> for CanvasStep {
     }
 }
 
+/// The steps of a canvas, and what they are done to.
+type CanvasSteps = Steps<CanvasStep>;
+type To<'a, 'b> = (Hands<'a>, &'b mut Marks);
+
 /// What is being written.
 struct Saving {
     /// What it was when it was taken.
@@ -147,6 +152,8 @@ pub struct OpenProject {
     follow: Follow,
     pub states: BTreeMap<Place, follow::State>,
     previews: Previews,
+    /// The documents that nobody opened and whose pictures were compared with the files that they show something of.
+    compared: BTreeSet<Id>,
     /// Asked and said since the window looked.
     asks: Asks,
 }
@@ -199,6 +206,7 @@ impl OpenProject {
             follow: Follow::new(),
             states: BTreeMap::new(),
             previews: Previews::default(),
+            compared: BTreeSet::new(),
             asks: Asks::default(),
         };
         if !wrongs.is_empty() {
@@ -317,7 +325,7 @@ impl OpenProject {
 
     /// Shows a message in the next frame.
     fn says(&mut self, level: Level, words: impl Into<String>, details: Option<String>) {
-        self.asks.said.push((level, words.into(), details));
+        self.asks.said.push(Said { level, words: words.into(), details });
     }
 
     /// Notes that something is another one than in its file, without a step of undo.
@@ -356,7 +364,7 @@ impl OpenProject {
     /// Calls a module. None when it broke, or does now.
     pub(crate) fn ask<R>(&mut self, kind: &str, ask: impl FnOnce(&mut dyn crate::Module, &mut Requests) -> R) -> Option<R> {
         let mut hands = hands!(self);
-        hands.kiln.drawn = Some(&self.drawn);
+        (hands.kiln.drawn, hands.kiln.boards) = (Some(&self.drawn), Some(&self.boards));
         let answer = hands.ask(kind, |module, kiln| ask(module, kiln));
         let asks = hands.kiln.taken();
         self.asks.add(asks);
@@ -397,6 +405,11 @@ impl OpenProject {
         (asked, said)
     }
 
+    /// Whether a module just did a step in this canvas, that is not kept yet.
+    pub(crate) fn has_done_in(&self, canvas: Place) -> bool {
+        self.asks.did.iter().any(|did| did.canvas == canvas)
+    }
+
     /// Keeps the steps that modules did in their canvases.
     fn keep_steps(&mut self) {
         for did in std::mem::take(&mut self.asks.did) {
@@ -406,6 +419,24 @@ impl OpenProject {
             let files = self.kind_of(did.canvas.document).and_then(|kind| kind.files);
             let limit = Limit { bytes: files.map_or(UNDO, |files| files.undo), ..Limit::default() };
             self.drawn.entry(did.canvas).or_insert_with(|| Steps::new(limit)).add(&did.name, step);
+            self.check_wires(did.canvas, |steps, to| _ = steps.back(to), |steps, to| _ = steps.forward(to));
+        }
+    }
+
+    /// Why the wires of a canvas cannot be as they are now.
+    fn wrong_wires(&mut self, canvas: Place) -> Option<Refused> {
+        self.change_freely(|whole| whole.wrong_at(canvas))
+    }
+
+    /// A step in a canvas can bring a layer back that closes a loop, or take a dot away that something uses. Then `back` turns it
+    /// back, and the user is told why. What was wrong before already stays, and `again` does the step again.
+    fn check_wires(&mut self, canvas: Place, back: impl FnOnce(&mut CanvasSteps, &mut To), again: impl FnOnce(&mut CanvasSteps, &mut To)) {
+        let Some(why) = self.wrong_wires(canvas) else { return };
+        self.turn_steps(canvas, back);
+        if self.wrong_wires(canvas).is_some() {
+            self.turn_steps(canvas, again);
+        } else {
+            self.says(Level::Info, why.to_string(), None);
         }
     }
 
@@ -450,7 +481,8 @@ impl OpenProject {
             return;
         }
         if let Some(canvas) = canvas {
-            return self.turn(canvas, |steps, to| _ = if redo { steps.forward(to) } else { steps.back(to) });
+            let done = self.drawn.get(&canvas).map_or(0, |steps| steps.past().done());
+            return self.turn(canvas, if redo { done + 1 } else { done.saturating_sub(1) });
         }
         let mut hands = hands!(self);
         let worked = catch_unwind(AssertUnwindSafe(|| {
@@ -471,12 +503,18 @@ impl OpenProject {
     pub(crate) fn go_to(&mut self, canvas: Place, done: usize) {
         if self.kind_of(canvas.document).is_some_and(|kind| !self.modules.is_stopped(kind.id)) {
             self.finish();
-            self.turn(canvas, |steps, to| _ = steps.go_to(to, done));
+            self.turn(canvas, done);
         }
     }
 
-    /// Goes through the steps of a canvas.
-    fn turn(&mut self, canvas: Place, go: impl FnOnce(&mut Steps<CanvasStep>, &mut (Hands<'_>, &mut Marks))) {
+    /// Goes through the steps of a canvas until so many are done.
+    fn turn(&mut self, canvas: Place, done: usize) {
+        let before = self.drawn.get(&canvas).map_or(0, |steps| steps.past().done());
+        self.turn_steps(canvas, |steps, to| _ = steps.go_to(to, done));
+        self.check_wires(canvas, |steps, to| _ = steps.go_to(to, before), |steps, to| _ = steps.go_to(to, done));
+    }
+
+    fn turn_steps(&mut self, canvas: Place, go: impl FnOnce(&mut CanvasSteps, &mut To)) {
         let mut hands = hands!(self);
         hands.open_now(canvas.document);
         let mut to = (hands, &mut self.marks);
@@ -516,9 +554,8 @@ impl OpenProject {
             matches!(document.state, State::Seen) && document.job.is_none() && modules.takes_work(document.kind.id)
         };
         let Some(document) = self.documents.get_mut(&id).filter(is_wanted) else { return };
-        let Some(files) = document.kind.files else { return };
-        let (file, wake) = (document.file.clone(), ctx.clone());
-        document.job = Some(background::start(move || wake.request_repaint(), move || disk::load(&files, &file, id)));
+        let (kind, project, file, wake) = (document.kind, self.project.clone(), document.file.clone(), ctx.clone());
+        document.job = Some(background::start(move || wake.request_repaint(), move || disk::load(&project, kind, &file, id)));
     }
 
     /// What goes on between two frames: documents that were read, what the nodes give, and pictures. `in_sight` is what the
@@ -534,33 +571,50 @@ impl OpenProject {
             self.asks.add(asks);
         }
         into.iter().for_each(|canvas| self.open_soon(canvas.document, ctx));
-        // Nobody works out what belongs to a document that is only seen.
+        // Nobody works out what belongs to a document that is only seen: its pictures are from when it was saved.
         let is_open = |place: &&Place| self.documents.get(&place.document).is_some_and(Document::is_open);
-        let wanted: Vec<Place> = in_sight.iter().filter(is_open).copied().collect();
-        let (wake, mut sources) = (ctx.clone(), BTreeSet::new());
+        let (wanted, still): (Vec<Place>, Vec<Place>) = in_sight.iter().copied().partition(|place| is_open(&place));
+        let wake = ctx.clone();
         let worked = catch_unwind(AssertUnwindSafe(|| {
             let mut follow = std::mem::take(&mut self.follow);
             let mut hands = hands!(self);
-            let whole = Whole { boards: &mut self.boards, contents: &mut hands };
-            let mut left = wanted.clone();
-            while let Some(place) = left.pop() {
-                let from = whole.wires_into(place).into_iter().map(|wire| wire.from.place);
-                left.extend(from.filter(|from| sources.insert(*from)));
-            }
-            let states = follow.refresh(&whole, &wanted, move || wake.request_repaint());
-            (follow, states)
+            let mut whole = Whole { boards: &mut self.boards, contents: &mut hands };
+            let documents_of = |needed: BTreeMap<Place, _>| needed.into_keys().map(|place| place.document).collect::<BTreeSet<Id>>();
+            let needed = documents_of(whole.needed(&wanted));
+            let of_still = still.into_iter().map(|place| (place.document, documents_of(whole.needed(&[place])))).collect::<Vec<_>>();
+            let states = follow.refresh(&mut whole, &wanted, move || wake.request_repaint());
+            (follow, states, needed, of_still, hands.kiln.taken())
         }));
+        let (mut soon, mut of_still) = (BTreeSet::new(), vec![]);
         match worked {
-            Ok((follow, states)) => (self.follow, self.states) = (follow, states),
+            Ok((follow, states, needed, others, asks)) => {
+                (self.follow, self.states) = (follow, states);
+                self.asks.add(asks);
+                (soon, of_still) = (needed, others);
+            }
             Err(why) => self.modules.last_breaks(words_of(why)),
         }
-        let sources: BTreeSet<Id> = sources.into_iter().map(|place| place.document).collect();
-        sources.into_iter().for_each(|id| self.open_soon(id, ctx));
+        soon.extend(of_still.into_iter().filter(|(own, sources)| self.is_behind(*own, sources)).map(|(own, _)| own));
+        soon.into_iter().for_each(|id| self.open_soon(id, ctx));
         let OpenProject { previews, documents, boards, project, .. } = self;
         previews.go_on(ctx, project, |id| {
             let document = documents.get(&id)?;
             Some(Wanted { kind: document.kind, file: document.file.clone(), board: boards.get(&id)?.clone() })
         });
+    }
+
+    /// Whether the picture of a document that nobody opened can be older than what comes into it from these: one of them is worked
+    /// on now, or was saved later.
+    fn is_behind(&mut self, own: Id, sources: &BTreeSet<Id>) -> bool {
+        let others = || sources.iter().filter(|id| **id != own).filter_map(|id| self.documents.get(id));
+        if others().any(Document::is_open) {
+            return true;
+        }
+        let (Some(document), Some(board)) = (self.documents.get(&own), self.boards.get(&own)) else { return false };
+        let newest = others().filter_map(|other| other.stamp).map(|(at, _)| at).max();
+        let Some(newest) = newest.filter(|_| self.compared.insert(own)) else { return false };
+        let pictures = board.canvases.keys().filter_map(|canvas| disk::picture_of(&self.project, document.kind, *canvas).ok());
+        pictures.filter_map(|picture| written_at(&picture)).any(|at| at < newest)
     }
 
     /// Lets the modules that are not on the screen go on with what they do.
@@ -575,6 +629,7 @@ impl OpenProject {
         self.drawn.retain(|canvas, _| canvas.document != id);
         self.steps.start_over();
         self.previews.forget(id);
+        self.compared.clear();
     }
 
     /// The documents that are here or have a file still: one that was deleted for good can come back, as another one.

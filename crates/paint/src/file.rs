@@ -139,7 +139,11 @@ pub fn from_entries(mut entries: Entries, id: Option<Id>, saved: &Saved) -> Resu
 /// The pictures that the layers of a drawing say they have. Not those of a kind that this Kiln does not know and could not read.
 fn owned(drawing: &Drawing) -> BTreeSet<String> {
     let of_layer = |canvas: Id, layer: &Layer| {
-        let is_nothing = matches!(&layer.kind, Kind::Unknown(_, pixels) if *pixels == Pixels::new(pixels.size()));
+        let is_nothing = match &layer.kind {
+            Kind::Unknown(_, pixels) => *pixels == Pixels::new(pixels.size()),
+            Kind::Received(_) => true,
+            _ => false,
+        };
         [(!is_nothing).then(|| picture_of(canvas, layer.id)), layer.mask.as_ref().map(|_| mask_of(canvas, layer.id))]
     };
     let all = drawing.canvases.iter().flat_map(|(canvas, layers)| layers.list().iter().flat_map(|layer| of_layer(*canvas, layer)));

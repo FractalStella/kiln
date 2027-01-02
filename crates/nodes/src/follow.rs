@@ -1,13 +1,14 @@
-//! Works out again what changed, and everything after it. Nodes run one after the other on a thread beside the window. What
-//! was there stays until the new result is ready, and a result that is the same as before stops there.
+//! Works out again what changed, and everything after it. Nodes and canvases give what they do one after the other on a thread
+//! beside the window. What was there stays until the new result is ready, and a result that is the same as before stops there.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use kiln_system::background::{self, Job};
 use serde_json::{Map, Value};
 
-use crate::board::{Item, Node, Place, Whole};
+use crate::board::{Answer, Item, Node, Place, Whole, Work};
 use crate::form::Thing;
 use crate::kind::{Asked, Kind};
 use crate::wires::{Dot, From, Wire};
@@ -37,21 +38,26 @@ pub enum State {
 #[derive(Default)]
 pub struct Follow {
     known: BTreeMap<Place, Known>,
-    /// The node that is being worked out. One at a time, so that the rest of the computer stays free.
+    /// What is being worked out. One at a time, so that the rest of the computer stays free.
     running: Option<Running>,
     job: Option<Job<Answer>>,
-    /// Nodes that had their turn. They wait until everything after them had one too: while a slider is dragged, the picture
+    /// What had its turn. They wait until everything after them had one too: while a slider is dragged, the picture
     /// at the end then follows it, and not only the node with the slider.
     had_turn: BTreeSet<Place>,
-    last_version: u64,
 }
 
-/// What a node gives by each of its dots.
-type Answer = Result<Vec<Option<Arc<dyn Thing>>>, String>;
+/// The last version that something got. One for the whole program, as a canvas remembers what it was given for longer than a
+/// project is open.
+static LAST_VERSION: AtomicU64 = AtomicU64::new(0);
+
+/// What a canvas that gets nothing by a wire has instead of a version.
+const NOTHING: u64 = 0;
 
 /// What something gave the last time.
 struct Known {
     question: Question,
+    /// The dots that the answer is for.
+    asked: BTreeSet<Dot>,
     /// By the dot it goes out of.
     gives: BTreeMap<Dot, Passed>,
     failed: Option<String>,
@@ -63,6 +69,7 @@ struct Question {
     /// None for a canvas, which has a version instead.
     node: Option<Settings>,
     version: u64,
+    /// What comes into a node. A canvas is given that first, which makes another version of it.
     inputs: Vec<(Dot, u64)>,
 }
 
@@ -77,13 +84,16 @@ struct Settings {
 
 struct Running {
     place: Place,
-    kind: &'static Kind,
+    /// The dots that the answer is for, in its order.
+    dots: Vec<Dot>,
     question: Question,
 }
 
 /// What is known while everything is looked at once.
 #[derive(Default)]
 struct Round {
+    /// The dots that something is asked for.
+    needed: BTreeMap<Place, BTreeSet<Dot>>,
     states: BTreeMap<Place, State>,
     /// What gives nothing new before it is worked out.
     late: BTreeSet<Place>,
@@ -103,8 +113,8 @@ impl Follow {
     }
 
     /// Works out what `wanted` needs, and only that: what is on the screen, or what an export asks for. Gives the state of
-    /// each thing that was looked at. `wake` is called when a node is done, to draw the window again.
-    pub fn refresh(&mut self, whole: &Whole, wanted: &[Place], wake: impl FnMut() + Send + 'static) -> BTreeMap<Place, State> {
+    /// each thing that was looked at. `wake` is called when something is done, to draw the window again.
+    pub fn refresh(&mut self, whole: &mut Whole, wanted: &[Place], wake: impl FnMut() + Send + 'static) -> BTreeMap<Place, State> {
         self.take_answer();
         let mut wake = Some(wake);
         let states = self.round(whole, wanted, &mut wake);
@@ -117,10 +127,18 @@ impl Follow {
     }
 
     /// Looks at everything that is wanted once.
-    fn round(&mut self, whole: &Whole, wanted: &[Place], wake: &mut Option<impl FnMut() + Send + 'static>) -> BTreeMap<Place, State> {
-        let mut round = Round::default();
+    fn round(&mut self, whole: &mut Whole, wanted: &[Place], wake: &mut Option<impl FnMut() + Send + 'static>) -> BTreeMap<Place, State> {
+        let mut round = Round { needed: whole.needed(wanted), ..Round::default() };
         for place in wanted {
             self.look(whole, *place, &mut round, wake);
+        }
+        // What is only to look at goes no further, so it is brought last, and only where someone looks.
+        for place in wanted {
+            let guides: Vec<Wire> = whole.wires_into(*place).into_iter().filter(|wire| wire.is_guide).collect();
+            for wire in &guides {
+                self.look(whole, wire.from.place, &mut round, wake);
+            }
+            self.bring(whole, *place, &guides, &round);
         }
         round.states
     }
@@ -131,14 +149,14 @@ impl Follow {
     }
 
     /// Brings one thing up to date, after everything that it uses.
-    fn look(&mut self, whole: &Whole, place: Place, round: &mut Round, wake: &mut Option<impl FnMut() + Send + 'static>) -> State {
+    fn look(&mut self, whole: &mut Whole, place: Place, round: &mut Round, wake: &mut Option<impl FnMut() + Send + 'static>) -> State {
         if let Some(state) = round.states.get(&place) {
             return state.clone();
         }
         if !round.open.insert(place) {
             return State::Failed("It feeds itself".into());
         }
-        let wires = whole.wires_into(place);
+        let wires: Vec<Wire> = whole.wires_into(place).into_iter().filter(|wire| !wire.is_guide).collect();
         let sources: BTreeSet<Place> = wires.iter().map(|wire| wire.from.place).collect();
         let (mut is_working, mut is_late) = (false, false);
         for source in sources {
@@ -150,7 +168,10 @@ impl Follow {
             State::Working
         } else {
             match place.item {
-                Item::Canvas(_) => self.look_at_canvas(whole, place, &wires),
+                Item::Canvas(_) => {
+                    self.bring(whole, place, &wires, round);
+                    self.look_at_canvas(whole, place, round, wake)
+                }
                 Item::Node(_) => self.look_at_node(whole, place, &wires, wake),
                 Item::Comment(_) | Item::Document(_) => State::Ready,
             }
@@ -170,21 +191,69 @@ impl Follow {
         wires.iter().filter_map(|wire| Some((wire.to.dot.clone(), self.passed(&wire.from)?.clone()))).collect()
     }
 
-    /// Asks a canvas again for what it gives, when it or what it receives changed.
-    fn look_at_canvas(&mut self, whole: &Whole, place: Place, wires: &[Wire]) -> State {
-        let Some(content) = whole.contents.get(place) else { return State::Waits };
-        let inputs = self.inputs(wires);
-        let versions = inputs.iter().map(|(dot, passed)| (dot.clone(), passed.version)).collect();
-        let question = Question { node: None, version: content.version(), inputs: versions };
-        if self.known.get(&place).is_none_or(|known| known.question != question) {
-            let received: Vec<_> = inputs.into_iter().map(|(dot, passed)| (dot, passed.thing)).collect();
-            let gives = content.gives().into_iter().filter_map(|given| {
-                let thing = content.shows(&given.dot, &received)?;
-                Some((given.dot, thing))
-            });
-            self.keep(place, question, gives.collect(), None);
+    /// Gives a canvas what its wires bring, where that is something else than it has.
+    fn bring(&self, whole: &mut Whole, place: Place, wires: &[Wire], round: &Round) {
+        let Some(content) = whole.contents.get(place).filter(|content| content.is_open()) else { return };
+        let new: Vec<_> = wires
+            .iter()
+            .filter_map(|wire| {
+                let passed = self.passed(&wire.from);
+                if passed.is_none() && round.states.get(&wire.from.place) == Some(&State::Working) {
+                    return None;
+                }
+                let version = passed.map_or(NOTHING, |passed| passed.version);
+                (content.has(&wire.to.dot) != Some(version)).then_some((&wire.to.dot, passed))
+            })
+            .collect();
+        if new.is_empty() {
+            return;
         }
-        State::Ready
+        if let Some(content) = whole.contents.get_mut(place) {
+            new.into_iter().for_each(|(dot, passed)| content.receive(dot, passed));
+        }
+    }
+
+    /// Asks a canvas again for what it gives, when it changed.
+    fn look_at_canvas(&mut self, whole: &Whole, place: Place, round: &Round, wake: &mut Option<impl FnMut() + Send + 'static>) -> State {
+        let Some(content) =
+            whole.contents.get(place).filter(|_| whole.boards.get(&place.document).is_some_and(|board| board.has(place.item)))
+        else {
+            // What it gave went with it.
+            self.known.remove(&place);
+            return State::Waits;
+        };
+        if !content.is_open() {
+            return State::Working;
+        }
+        let needed = round.needed.get(&place).cloned().unwrap_or_default();
+        let question = Question { node: None, version: content.version(), inputs: vec![] };
+        if let Some(known) = self.known.get(&place).filter(|known| known.question == question && known.asked.is_superset(&needed)) {
+            return known.failed.clone().map_or(State::Ready, State::Failed);
+        }
+        if needed.is_empty() {
+            return State::Ready;
+        }
+        let dots: Vec<Dot> = needed.into_iter().collect();
+        self.start(place, question, dots.clone(), wake, || content.shows(&dots))
+    }
+
+    /// Works something out on the thread, when that is free and it is its turn.
+    fn start(
+        &mut self,
+        place: Place,
+        question: Question,
+        dots: Vec<Dot>,
+        wake: &mut Option<impl FnMut() + Send + 'static>,
+        work: impl FnOnce() -> Work,
+    ) -> State {
+        if self.running.is_none()
+            && !self.had_turn.contains(&place)
+            && let Some(wake) = wake.take()
+        {
+            self.running = Some(Running { place, dots, question });
+            self.job = Some(background::start(wake, work()));
+        }
+        State::Working
     }
 
     /// Starts working a node out, when something that it uses changed and no other node is being worked out.
@@ -212,44 +281,62 @@ impl Follow {
         if let Some(known) = self.known.get(&place).filter(|known| known.question == question) {
             return known.failed.clone().map_or(State::Ready, State::Failed);
         }
-        if self.running.is_none()
-            && !self.had_turn.contains(&place)
-            && let Some(wake) = wake.take()
-        {
+        let dots = kind.gives.iter().map(|gives| Dot::new(gives.key)).collect();
+        self.start(place, question, dots, wake, || {
             let asked = ask(kind, node, inputs);
-            self.running = Some(Running { place, kind, question });
-            self.job = Some(background::start(wake, move || (kind.run)(&asked)));
-        }
-        State::Working
+            Box::new(move || (kind.run)(&asked))
+        })
     }
 
-    /// Takes the answer of the node that was worked out, when it is there. It is used also when the question changed since:
+    /// Takes the answer of what was worked out, when it is there. It is used also when the question changed since:
     /// while a slider is dragged, the picture then follows it.
     fn take_answer(&mut self) {
         let Some(answer) = background::take(&mut self.job) else { return };
-        let Some(Running { place, kind, question }) = self.running.take() else { return };
+        let Some(Running { place, dots, question }) = self.running.take() else { return };
         self.had_turn.insert(place);
         let (things, failed) = match answer.unwrap_or_else(|| Err("Kiln made a mistake while working this out".into())) {
             Ok(things) => (things, None),
             Err(why) => (vec![], Some(why)),
         };
-        let gives = kind.gives.iter().zip(things).filter_map(|(gives, thing)| Some((Dot::new(gives.key), thing?)));
-        self.keep(place, question, gives.collect(), failed);
+        let asked = dots.iter().cloned().collect();
+        let gives = dots.into_iter().zip(things).filter_map(|(dot, thing)| Some((dot, thing?)));
+        self.keep(place, question, asked, gives.collect(), failed);
     }
 
     /// Remembers what something gives. What is the same as before keeps its version, so nothing after it changes.
-    fn keep(&mut self, place: Place, question: Question, things: Vec<(Dot, Arc<dyn Thing>)>, failed: Option<String>) {
+    fn keep(&mut self, place: Place, question: Question, asked: BTreeSet<Dot>, things: Vec<(Dot, Arc<dyn Thing>)>, failed: Option<String>) {
         let mut had = self.known.remove(&place).map(|known| known.gives).unwrap_or_default();
         let mut gives = BTreeMap::new();
         for (dot, thing) in things {
             let same = had.remove(&dot).filter(|had| Arc::ptr_eq(&had.thing, &thing) || thing.is_same(&*had.thing));
-            let passed = same.unwrap_or_else(|| {
-                self.last_version += 1;
-                Passed { version: self.last_version, thing }
-            });
+            let passed = same.unwrap_or_else(|| Passed { version: LAST_VERSION.fetch_add(1, Ordering::Relaxed) + 1, thing });
             gives.insert(dot, passed);
         }
-        self.known.insert(place, Known { question, gives, failed });
+        self.known.insert(place, Known { question, asked, gives, failed });
+    }
+}
+
+impl Whole<'_> {
+    /// What has to be worked out so that `wanted` can be shown, each with the dots that something uses.
+    pub fn needed(&self, wanted: &[Place]) -> BTreeMap<Place, BTreeSet<Dot>> {
+        let mut needed: BTreeMap<Place, BTreeSet<Dot>> = wanted.iter().map(|place| (*place, BTreeSet::new())).collect();
+        let (mut seen, mut open) = (BTreeSet::new(), wanted.to_vec());
+        // What is only to look at is used only where someone looks.
+        let guides = wanted.iter().flat_map(|place| self.wires_into(*place)).filter(|wire| wire.is_guide);
+        for wire in guides.collect::<Vec<_>>() {
+            open.push(wire.from.place);
+            needed.entry(wire.from.place).or_default().insert(wire.from.dot);
+        }
+        while let Some(place) = open.pop() {
+            if !seen.insert(place) {
+                continue;
+            }
+            for wire in self.wires_into(place).into_iter().filter(|wire| !wire.is_guide) {
+                open.push(wire.from.place);
+                needed.entry(wire.from.place).or_default().insert(wire.from.dot);
+            }
+        }
+        needed
     }
 }
 

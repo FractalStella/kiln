@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::board::{Item, Place, Whole};
+use crate::board::{Item, New, Place, Whole};
 use crate::form::Form;
 use crate::id::Id;
 use crate::logic::REROUTE;
@@ -42,6 +42,8 @@ pub struct To {
 pub struct Wire {
     pub to: To,
     pub from: From,
+    /// What it brings goes no further, so it feeds nothing.
+    pub is_guide: bool,
 }
 
 /// The wires into one dot of a node.
@@ -130,6 +132,7 @@ impl Took {
 }
 
 /// Whether what goes out of `start` comes back in at `end`, through any number of wires.
+/// Guides feed nothing.
 fn leads(wires: &[Wire], start: Place, end: Place) -> bool {
     let (mut seen, mut open) = (BTreeSet::new(), vec![start]);
     while let Some(at) = open.pop() {
@@ -137,7 +140,7 @@ fn leads(wires: &[Wire], start: Place, end: Place) -> bool {
             return true;
         }
         if seen.insert(at) {
-            open.extend(wires.iter().filter(|wire| wire.from.place == at).map(|wire| wire.to.place));
+            open.extend(wires.iter().filter(|wire| wire.from.place == at && !wire.is_guide).map(|wire| wire.to.place));
         }
     }
     false
@@ -145,22 +148,22 @@ fn leads(wires: &[Wire], start: Place, end: Place) -> bool {
 
 /// The wires that are in a loop.
 pub(crate) fn in_loops(wires: &[Wire]) -> impl Iterator<Item = &Wire> {
-    wires.iter().filter(|wire| leads(wires, wire.to.place, wire.from.place))
+    wires.iter().filter(|wire| !wire.is_guide && leads(wires, wire.to.place, wire.from.place))
 }
 
 impl Whole<'_> {
     /// The wires that go into something, in order.
     pub fn wires_into(&self, place: Place) -> Vec<Wire> {
-        let wire = |dot: Dot, from: From| Wire { to: To { place, dot }, from };
         match place.item {
             Item::Canvas(_) => {
-                let received = self.contents.get(place).map(|content| content.receives()).unwrap_or_default();
-                received.into_iter().map(|(dot, from)| wire(dot, from)).collect()
+                let Some(content) = self.contents.get(place) else { return vec![] };
+                let wire = |(dot, from)| Wire { is_guide: content.is_guide(&dot), to: To { place, dot }, from };
+                content.receives().into_iter().map(wire).collect()
             }
             Item::Node(_) => {
                 let takes = self.node(place).into_iter().flat_map(|node| &node.takes);
                 let wires = takes.flat_map(|(key, took)| took.wires().map(move |(of, from)| (Dot { key: key.clone(), of }, from.clone())));
-                wires.map(|(dot, from)| wire(dot, from)).collect()
+                wires.map(|(dot, from)| Wire { to: To { place, dot }, from, is_guide: false }).collect()
             }
             Item::Comment(_) | Item::Document(_) => vec![],
         }
@@ -211,11 +214,39 @@ impl Whole<'_> {
         if !is_there(from.place) || !is_there(to.place) {
             return Some(Refused::Gone);
         }
-        if leads(&self.wires(), to.place, from.place) {
+        let (form, is_loop) = (self.form(from), self.would_loop(from, to));
+        if is_loop && !form.is_some_and(|form| self.takes_guide(&form, from, to)) {
             return Some(Refused::Loop);
         }
-        let Some(form) = self.form(from) else { return Some(Refused::NothingComes) };
+        let Some(form) = form else { return Some(Refused::NothingComes) };
         self.does_not_fit(&form, to, &mut vec![])
+    }
+
+    /// Whether something would feed itself through this wire. Joining it then makes a guide, or is refused.
+    pub fn would_loop(&self, from: &From, to: &To) -> bool {
+        let is_guide = self.contents.get(to.place).is_some_and(|content| content.is_guide(&to.dot));
+        !is_guide && leads(&self.wires(), to.place, from.place)
+    }
+
+    /// Whether this can come into a dot only to be looked at, when it would feed itself otherwise. Nothing looks at itself.
+    pub fn takes_guide(&self, form: &Form, from: &From, to: &To) -> bool {
+        from.place != to.place
+            && self.contents.get(to.place).is_some_and(|content| content.is_guide(&to.dot) || content.takes_guide(&to.dot, form))
+    }
+
+    /// Why the wires of a canvas cannot be as they are, when it was changed without them: something feeds itself through it, or
+    /// uses a dot of it that is gone.
+    pub fn wrong_at(&self, canvas: Place) -> Option<Refused> {
+        let wires = self.wires();
+        let of_it = |wire: &&Wire| wire.to.place == canvas && !wire.is_guide;
+        if wires.iter().filter(of_it).any(|wire| leads(&wires, canvas, wire.from.place)) {
+            return Some(Refused::Loop);
+        }
+        let gives: BTreeSet<Dot> = self.contents.get(canvas)?.gives().into_iter().map(|given| given.dot).collect();
+        let lost = wires.iter().filter(|wire| wire.from.place == canvas && !gives.contains(&wire.from.dot));
+        let users: BTreeSet<Place> = lost.map(|wire| wire.to.place).collect();
+        let names = users.iter().map(|place| self.name(*place)).collect();
+        (!users.is_empty()).then(|| Refused::InUse { users: users.into_iter().collect(), names })
     }
 
     /// Whether a dot takes this form, whatever brings it.
@@ -254,6 +285,7 @@ impl Whole<'_> {
         let mut change = Change::default();
         let Item::Node(_) = to.place.item else {
             let form = self.form(&from).ok_or(Refused::NothingComes)?;
+            let (name, is_guide) = (self.name(from.place), self.would_loop(&from, &to));
             let content = self.contents.get_mut(to.place).ok_or(Refused::Gone)?;
             let now = content.receives().into_iter().find(|(dot, _)| *dot == to.dot).map(|(_, now)| now);
             if now.is_some() {
@@ -263,7 +295,7 @@ impl Whole<'_> {
                 }
             } else {
                 // Done already: undoing it takes away what the wire brought.
-                let dot = content.take(&to.dot, &from, &form);
+                let dot = content.take(&to.dot, &New { from: &from, form, name: &name, is_guide });
                 change.parts.push(Part::Brought(to.place, dot, None));
             }
             return Ok(change);

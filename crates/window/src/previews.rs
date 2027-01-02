@@ -94,8 +94,7 @@ fn make(project: &Project, wanted: &Wanted, canvases: Vec<Place>) -> Made {
     let path = |canvas: &Place| disk::picture_of(project, kind, canvas.item.id()).ok();
     let is_new = |canvas: &Place| path(canvas).and_then(|path| written_at(&path)) >= changed && changed.is_some();
     if !canvases.iter().all(is_new)
-        && let Some(files) = &kind.files
-        && let Ok((loaded, _)) = disk::load(files, file, board.id)
+        && let Ok((loaded, _)) = disk::load(project, kind, file, board.id)
     {
         let _ = disk::keep_pictures(project, kind, &loaded, board);
     }

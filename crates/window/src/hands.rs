@@ -219,8 +219,8 @@ impl<'a> Hands<'a> {
         let Some(document) = self.documents.get_mut(&id).filter(is_wanted) else { return };
         // What a thread reads meanwhile would come too late.
         document.job = None;
-        let Some(files) = &document.kind.files else { return };
-        let read = disk::load(files, &document.file, id);
+        let Some(project) = self.kiln.project else { return };
+        let read = disk::load(project, document.kind, &document.file, id);
         self.opened(id, read);
     }
 

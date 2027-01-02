@@ -1,18 +1,29 @@
 //! A canvas that is worked on: strokes on its layers, the steps they make, and deleted layers to bring back. A frame takes in every point that
 //! the pen gave, then shows the stroke once.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use kiln_brushes::stroke::works_on_paint;
 use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
-use kiln_layers::{Area, Bin, Edit, Kind, Layers, Made, Pixels, Removed};
+use kiln_layers::received::Lost;
+use kiln_layers::{Area, Bin, Edit, Kind, Layer, Layers, Made, Pixels, Removed};
 use kiln_nodes::id::Id;
+
+/// The last number that `Painting::version` gave. One for the whole program, as a closed drawing can be opened again.
+static LAST_VERSION: AtomicU64 = AtomicU64::new(0);
+
+fn next_version() -> u64 {
+    LAST_VERSION.fetch_add(1, Ordering::Relaxed) + 1
+}
 
 /// A canvas while it is worked on. It keeps no steps itself: whoever has it takes them with [`Painting::take_step`].
 pub struct Painting {
     layers: Layers,
     /// The layers after the last step.
     kept: Layers,
+    /// The number of these, see [`Painting::version`].
+    version: u64,
     /// The steps that nobody took yet.
     steps: VecDeque<Step>,
     bin: Bin,
@@ -27,9 +38,16 @@ pub struct Painting {
 pub struct Step {
     /// What the user reads, such as "Brush stroke".
     pub name: String,
-    pub before: Layers,
+    pub before: Held,
     /// About how much memory `before` needs, as it shares most of its pixels with what came after.
     pub bytes: usize,
+}
+
+/// What a step holds: the layers on its other side.
+pub struct Held {
+    layers: Layers,
+    /// The layers whose wires this step itself made or took away. All other wires stay as the board has them.
+    wires: BTreeSet<Id>,
 }
 
 /// What is painted on.
@@ -59,6 +77,7 @@ impl Painting {
         Painting {
             kept: layers.clone(),
             layers,
+            version: next_version(),
             steps: VecDeque::new(),
             bin: Bin::default(),
             stroke: None,
@@ -77,6 +96,11 @@ impl Painting {
         &self.kept
     }
 
+    /// Another number each time [`Painting::settled`] changes, and never one that any canvas had before.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     /// The oldest step that nobody took yet.
     pub fn take_step(&mut self) -> Option<Step> {
         self.steps.pop_front()
@@ -88,16 +112,69 @@ impl Painting {
             return;
         }
         let before = std::mem::replace(&mut self.kept, self.layers.clone());
+        self.version = next_version();
         let name = name.map_or_else(|| Layers::step_name(&before, &self.layers), Into::into);
-        self.steps.push_back(Step { name, bytes: kiln_undo::Document::bytes_beside(&before, &self.layers), before });
+        let bytes = kiln_undo::Document::bytes_beside(&before, &self.layers);
+        let is_wired = |layers: &Layers, id: Id| layers.get(id).is_some_and(|layer| layer.from.is_some());
+        let all = before.list().iter().chain(self.layers.list()).map(|layer: &Layer| layer.id);
+        let wires = all.filter(|id| is_wired(&before, *id) != is_wired(&self.layers, *id)).collect();
+        self.steps.push_back(Step { name, bytes, before: Held { layers: before, wires } });
     }
 
     /// Puts other layers in the place of these, which `held` has then: undoes a step, and the next time does it again. A
     /// stroke that is being drawn goes.
-    pub fn turn(&mut self, held: &mut Layers) {
+    pub fn turn(&mut self, held: &mut Held) {
         self.cancel();
-        std::mem::swap(&mut self.layers, held);
+        // A change that is not over goes too.
+        let now = self.kept.clone();
+        held.layers.keep_wires(&now, &held.wires);
+        self.layers = std::mem::replace(&mut held.layers, now);
         self.kept = self.layers.clone();
+        self.version = next_version();
+    }
+
+    /// Changes what wires bring, or the wires themselves. That is no step: the board has its own, and what comes in belongs to
+    /// where it comes from. So it is done to the layers as they are, and to those after the last step.
+    pub fn wire<T>(&mut self, change: impl Fn(&mut Layers) -> T) -> T {
+        // Most often both are the same, and only one has to be worked out.
+        let is_one = self.stroke.is_none() && self.layers == self.kept;
+        let made = change(&mut self.layers);
+        self.version = next_version();
+        if is_one {
+            self.kept = self.layers.clone();
+        } else {
+            change(&mut self.kept);
+        }
+        made
+    }
+
+    /// Takes what a wire brings into a layer now, or None when that is nothing any more, and its version.
+    pub fn receive(&mut self, id: Id, picture: Option<Pixels>, version: u64) {
+        let source = |layers: &Layers| match &layers.get(id)?.kind {
+            Kind::Received(received) => Some(received.source().cloned()),
+            _ => None,
+        };
+        let is_alike = |was: Option<Pixels>| match (was, &picture) {
+            (Some(was), Some(now)) => was.size() == now.size() && now.changed_since(&was).is_empty(),
+            (None, None) => true,
+            _ => false,
+        };
+        // A result that was kept is most often still right. Then nothing that uses this canvas is to be made again.
+        if [&self.layers, &self.kept].into_iter().all(|layers| source(layers).is_some_and(is_alike)) {
+            for layers in [&mut self.layers, &mut self.kept] {
+                if let Some(Kind::Received(received)) = layers.get_mut(id).map(|layer| &mut layer.kind) {
+                    received.version = Some(version);
+                }
+            }
+            return;
+        }
+        self.wire(|layers| layers.receive(id, picture.clone(), Some(version)));
+    }
+
+    /// Takes the layer away that a wire brought.
+    pub fn lose(&mut self, id: Id) -> Option<Lost> {
+        let instead = Id::random();
+        self.wire(|layers| layers.lose(id, instead))
     }
 
     pub fn is_drawing(&self) -> bool {

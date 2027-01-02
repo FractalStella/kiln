@@ -7,14 +7,16 @@ use kiln_base::colour::{rgb_hex, rgba_hex};
 use kiln_layers::correction::Correction;
 use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
+use kiln_layers::received::{Lies, Received};
 use kiln_layers::wiggle::Wiggle;
 use kiln_layers::{Kind, Layer, Mask, Pixels};
 use kiln_nodes::fields::{Wrong, exact, read_colour, read_pixel, thin};
 use kiln_nodes::id::Id;
+use kiln_nodes::save::{read_from, write_from};
 use serde_json::{Map, Value, json};
 
 use crate::correction;
-use crate::fields::{EFFECTS, FILL, Fields, LAYER, MASK, of_correction};
+use crate::fields::{EFFECTS, FILL, Fields, LAYER, MASK, RECEIVED, of_correction};
 
 /// The pictures of a drawing, by the name of their entry in the file.
 pub type Pictures = BTreeMap<String, Pixels>;
@@ -24,6 +26,7 @@ const PAINT: &str = "paint";
 const FOLDER_KIND: &str = "folder";
 const FILL_KIND: &str = "fill";
 const CORRECTION: &str = "correction";
+const RECEIVED_KIND: &str = "received";
 
 /// The entry with the pixels of a layer. Two canvases can have the same layer, when one is a copy of the other.
 pub fn picture_of(canvas: Id, layer: Id) -> String {
@@ -79,13 +82,22 @@ fn write_item(fields: &mut Map<String, Value>, other: &BTreeMap<String, Value>, 
     fields.insert(key.into(), item.into());
 }
 
+/// The canvas that a layer is in, and the drawing of that.
+#[derive(Clone, Copy)]
+pub struct In {
+    pub drawing: Id,
+    pub canvas: Id,
+    pub size: [u32; 2],
+}
+
 /// Writes a layer of a canvas, and adds its pictures to `pictures`.
-pub fn write(layer: &Layer, canvas: Id, pictures: &mut Pictures) -> Value {
+pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictures) -> Value {
     // Every field is named, so that one that is new cannot be forgotten here.
     let Layer {
         id,
         name,
         kind,
+        from,
         folder,
         shown,
         opacity,
@@ -107,6 +119,7 @@ pub fn write(layer: &Layer, canvas: Id, pictures: &mut Pictures) -> Value {
         Kind::Folder { .. } => FOLDER_KIND,
         Kind::Fill(_) => FILL_KIND,
         Kind::Correction(_) => CORRECTION,
+        Kind::Received(_) => RECEIVED_KIND,
         Kind::Unknown(kind, _) => kind,
     };
     let Value::Object(mut fields) = json!({
@@ -125,9 +138,13 @@ pub fn write(layer: &Layer, canvas: Id, pictures: &mut Pictures) -> Value {
             item.extend(correction::write(correction));
             write_item(&mut fields, other, CORRECTION, item);
         }
+        Kind::Received(received) => write_item(&mut fields, other, RECEIVED_KIND, write_lies(&received.lies())),
         // It is saved as it came: most kinds have no picture.
         Kind::Unknown(_, pixels) if *pixels == Pixels::new(pixels.size()) => {}
         Kind::Unknown(_, pixels) => write_pixels(pixels, picture_of(canvas, *id), &mut fields, pictures),
+    }
+    if let Some(from) = from {
+        fields.insert("from".into(), write_from(from, drawing).into());
     }
     if let Some(mask) = mask {
         let mut item = Map::from_iter([("on".into(), mask.on.into())]);
@@ -142,6 +159,14 @@ pub fn write(layer: &Layer, canvas: Id, pictures: &mut Pictures) -> Value {
     thin(LAYER, &mut fields);
     other.iter().for_each(|(key, value)| _ = fields.entry(key.clone()).or_insert_with(|| value.clone()));
     fields.into()
+}
+
+fn write_lies(lies: &Lies) -> Map<String, Value> {
+    let Lies { size, corners, smooth } = lies;
+    let corners = corners.map(|corner| corner.map(exact));
+    let Value::Object(mut fields) = json!({ "size": size, "corners": corners, "smooth": smooth }) else { unreachable!("it has fields") };
+    thin(RECEIVED, &mut fields);
+    fields
 }
 
 fn write_fill(fill: Fill) -> Map<String, Value> {
@@ -167,9 +192,17 @@ fn write_effects(effects: &Effects) -> Map<String, Value> {
 
 /// Reads a layer of a canvas of this size. What is wrong is told, and what cannot be used and stays as it is goes in `kept`. None
 /// when nothing can be made of it.
-pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: Seen, wrongs: &mut Vec<Wrong>, kept: &mut Vec<Wrong>) -> Option<Layer> {
+pub fn read(
+    item: Value,
+    In { drawing, canvas, size }: In,
+    pictures: Seen,
+    wrongs: &mut Vec<Wrong>,
+    mended: &mut Vec<Wrong>,
+    kept: &mut Vec<Wrong>,
+) -> Option<Layer> {
     let name = item["name"].as_str().filter(|name| !name.is_empty()).unwrap_or("A layer without a name").to_string();
     let kind = item["kind"].as_str().unwrap_or_default().to_string();
+    let from = (kind == RECEIVED_KIND).then(|| read_from(&item["from"], drawing)).transpose();
     let mut fields = match Fields::new(LAYER, item, &name, wrongs) {
         Ok(fields) => fields,
         Err(why) => {
@@ -178,6 +211,14 @@ pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: Seen, wrongs: &mu
         }
     };
     let id: Id = fields.take::<Option<Id>>("id")?;
+    let from = match from {
+        Ok(from) => from,
+        // Nothing would ever come into it.
+        Err(why) => {
+            fields.wrong(format!("{why}. The layer is left out"));
+            return None;
+        }
+    };
     let mut other = BTreeMap::new();
     let picture = |fields: &mut Fields| read_pixels(fields, &picture_of(canvas, id), "Its picture", size, pictures);
     let kind = match &*kind {
@@ -208,6 +249,14 @@ pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: Seen, wrongs: &mu
                 }
             }
         }
+        RECEIVED_KIND => {
+            let lies = fields.item(RECEIVED_KIND).map(|mut item| {
+                let lies = Lies { size: item.take("size"), corners: item.take("corners"), smooth: item.take("smooth") };
+                keep(&mut other, RECEIVED_KIND, item.rest());
+                lies
+            });
+            Kind::Received(Received::new(lies.unwrap_or_else(|| Lies::waiting(size)), size))
+        }
         _ => {
             let entry = picture_of(canvas, id);
             let has = fields.has("plain") || matches!(pictures, Seen::All(pictures) if pictures.contains_key(&entry));
@@ -229,6 +278,7 @@ pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: Seen, wrongs: &mu
         id,
         name: fields.take("name"),
         kind,
+        from,
         folder: fields.take("folder"),
         shown: fields.take("shown"),
         opacity: fields.take("opacity"),
@@ -247,6 +297,13 @@ pub fn read(item: Value, canvas: Id, size: [u32; 2], pictures: Seen, wrongs: &mu
     };
     let mut rest = fields.rest();
     rest.shift_remove("kind");
+    let loose = [rest.shift_remove("from"), rest.shift_remove(RECEIVED_KIND)];
+    // One moved it while another made it an ordinary layer.
+    if layer.from.is_none() && !matches!(layer.kind, Kind::Unknown(..)) && loose.iter().flatten().next().is_some() {
+        mended.push(Wrong { at: name.clone(), says: "it has pixels of its own now, and no wire".into() });
+    } else if matches!(layer.kind, Kind::Unknown(..)) {
+        other.extend(["from", RECEIVED_KIND].into_iter().zip(loose).filter_map(|(key, value)| Some((key.into(), value?))));
+    }
     other.extend(rest);
     layer.other = other;
     Some(layer)

@@ -19,7 +19,8 @@ use kiln_look::sizes::{ROW, gap};
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
 use kiln_panels::bar::Strip;
-use kiln_window::{Level, Requests};
+use kiln_window::{Level, Request, Requests};
+use kiln_work::board::Thing;
 
 /// How wide the drop-down for the blend mode is; the opacity has the rest of the row.
 const MODE: f32 = 128.0;
@@ -73,16 +74,12 @@ impl Paint {
             switches(ui, sheets, &mut acts);
         });
         Strip::bottom("paint_layers").bare().row(ui, |ui| buttons(ui, sheets, &mut acts));
-        rows(ui, canvas, sheets, list, &mut acts);
-        // A slider is over when its button is. Another window does not know of that button.
+        rows(ui, canvas, sheets, list, &mut acts, kiln);
         let held = ui.input(|i| i.pointer.any_down()).then_some(window);
         for act in acts {
             if let Err(why) = sheets.act(act, held) {
                 kiln.say(Level::Info, why);
             }
-        }
-        if held.is_none() && sheets.slides == Some(window) {
-            sheets.settle();
         }
         let is_there = |id: Id| self.canvases.values().any(|sheets| sheets.painting.layers().get(id).is_some());
         self.layer_list.thumbs.keep(is_there);
@@ -222,7 +219,7 @@ fn buttons(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
 }
 
 /// The layers from the top down.
-fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, acts: &mut Vec<Act>) {
+fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, acts: &mut Vec<Act>, kiln: &mut Requests) {
     let window = ui.ctx().viewport_id();
     let (current, targets) = (sheets.layer(), sheets.targets());
     sheets.picked.retain(|id| sheets.painting.layers().get(*id).is_some());
@@ -247,6 +244,7 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
                 picked: if targets.contains(&id) { targets.len() } else { 1 },
                 is_folded: sheets.folded.contains(&id),
                 refuses: sheets.refuses(id),
+                source: layer.from.as_ref().map(|from| kiln.name(from.place)),
             };
             let naming =
                 list.naming.as_mut().filter(|(own, place, of, _)| (*own, *place, *of) == (window, canvas, id)).map(|(.., words)| words);
@@ -260,6 +258,7 @@ fn rows(ui: &mut Ui, canvas: Place, sheets: &mut Sheets, list: &mut LayerList, a
                     Did::Click(keys) => clicked = Some((id, keys)),
                     Did::Fold => folds = Some(id),
                     Did::Act(act) => acts.push(act),
+                    Did::Go(place) => kiln.ask(Request::Go(Thing::Item(place))),
                     // These are about the layer under the pointer, which becomes the current one unless it is among the picked.
                     Did::Menu(act) => {
                         if !targets.contains(&id) {

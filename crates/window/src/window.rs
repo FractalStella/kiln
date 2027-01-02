@@ -23,7 +23,7 @@ use kiln_settings::favourites::Favourites;
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::Kept;
 use kiln_system::background::Job;
-use kiln_work::board;
+use kiln_work::board::{self, Thing};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -372,7 +372,14 @@ impl KilnWindow {
 
     /// Says and does what the modules asked in this window.
     pub(crate) fn take_asks(&mut self, ctx: &Context, place: Where) {
-        let Some((asked, said)) = self.open.as_mut().map(OpenProject::take_asks) else { return };
+        let at = self.at(place);
+        let Some(open) = &mut self.open else { return };
+        // A step from a panel or a key is work in the canvas too, so Undo is about it from then on.
+        let board = &mut self.views[at].board;
+        if board.open().is_some_and(|canvas| open.has_done_in(canvas)) {
+            board.go_into(board.open());
+        }
+        let (asked, said) = open.take_asks();
         self.do_all(asked, said, ctx, place);
     }
 
@@ -382,7 +389,7 @@ impl KilnWindow {
     }
 
     fn do_all(&mut self, asked: Vec<Request>, said: Vec<Said>, ctx: &Context, place: Where) {
-        for (level, words, details) in said {
+        for Said { level, words, details } in said {
             self.messages.say(level, words, details);
         }
         for request in asked {
@@ -433,6 +440,13 @@ impl KilnWindow {
             Request::Go(thing) => {
                 self.run(Request::Canvas, ctx, place);
                 self.go_to(thing, place);
+            }
+            Request::EditedOn(at) => {
+                let board = self.open.as_ref().and_then(|open| open.boards.get(&at.document)).filter(|board| board.has(at.item));
+                match board.map(|board| board.name(at.item)) {
+                    Some(name) => self.messages.lead(format!("Edited on {name}"), format!("Go to {name}"), Request::Go(Thing::Item(at))),
+                    None => self.say(Level::Info, "The drawing that this comes from is not in the project"),
+                }
             }
             Request::Run(id, list, action) => self.run_action(id, list, action, ctx, place),
             Request::New(kind) => self.new_document(kind, false, ctx, place),
@@ -653,6 +667,7 @@ impl KilnWindow {
         if !self.page_of_messages && self.messages.is_here(ctx) {
             match self.messages.show_note(ctx) {
                 Some(crate::messages::Pressed::OpenPage) => (self.page_of_messages, self.over) = (true, place),
+                Some(crate::messages::Pressed::Go(request)) => self.run(request, ctx, place),
                 Some(crate::messages::Pressed::Close) | None => {}
             }
         }

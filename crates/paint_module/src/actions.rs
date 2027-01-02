@@ -14,6 +14,7 @@ pub(crate) const OPACITY: &str = "opacity_";
 pub(crate) const BRUSH: &str = "tool_brush";
 pub(crate) const ERASER: &str = "tool_eraser";
 pub(crate) const PICKER: &str = "tool_picker";
+pub(crate) const MOVE: &str = "tool_move";
 pub(crate) const SMALLER: &str = "brush_smaller";
 pub(crate) const BIGGER: &str = "brush_bigger";
 pub(crate) const RESIZE: &str = "brush_resize";
@@ -37,6 +38,10 @@ pub(crate) static ACTIONS: ActionList = ActionList {
             &[
                 Action::new(BRUSH, "Brush").icon(Icon::Brush).key(NONE, Key::B).tip("Paints. Shift-click draws a straight line"),
                 Action::new(ERASER, "Eraser").icon(Icon::Eraser).key(NONE, Key::E).tip("Takes paint away, with a brush of its own"),
+                Action::new(MOVE, "Move")
+                    .icon(Icon::Move)
+                    .key(NONE, Key::V)
+                    .tip("Moves, scales and turns a layer that comes from another canvas"),
                 Action::new(PICKER, "Picker")
                     .icon(Icon::Eyedropper)
                     .key(NONE, Key::I)
@@ -94,6 +99,7 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::gesture("pick", "Take a colour with any tool", "Alt-click"),
                 Action::gesture("size", "Size and opacity of the brush", "Alt and right-drag"),
                 Action::gesture("source", "Where a copying brush copies from", "Ctrl-click"),
+                Action::gesture("box", "Scale from the middle, or both ways alike", "Alt or Shift while a handle is dragged"),
                 Action::gesture("back", "Undo and redo", "Back and forward buttons"),
             ],
         ),

@@ -200,6 +200,9 @@ impl FewColours {
     /// Puts a layer in these colours that was in those of `was`: each pixel follows its own colour, and one without takes the
     /// nearest. A mask has no colours.
     pub(crate) fn take_over(&self, layer: &mut Layer, was: Option<&FewColours>) {
+        if let Kind::Received(received) = &mut layer.kind {
+            return received.lay(Some(self));
+        }
         let becomes = was.map(|was| was.becomes(self)).unwrap_or_default();
         recolour(layer, &|[r, g, b, a]| match becomes.get(&[r, g, b]) {
             Some([r, g, b]) if a > 0 => self.pixel([*r, *g, *b, a], &[]),
@@ -209,6 +212,9 @@ impl FewColours {
 
     /// Puts what a layer shows in these colours. A mask has no colours.
     pub(crate) fn snap_layer(&self, layer: &mut Layer) {
+        if let Kind::Received(received) = &mut layer.kind {
+            return received.lay(Some(self));
+        }
         recolour(layer, &|pixel| self.pixel(pixel, &[]));
     }
 }
@@ -224,7 +230,8 @@ fn recolour(layer: &mut Layer, f: &(impl Fn(Pixel) -> Pixel + Sync)) {
                 *filled = Filled::new(new, filled.pixels().size());
             }
         }
-        Kind::Folder { .. } | Kind::Correction(_) => {}
+        // What came is made again from itself, with all the colours that it has.
+        Kind::Folder { .. } | Kind::Correction(_) | Kind::Received(_) => {}
     }
 }
 
@@ -235,6 +242,14 @@ impl Layers {
         if let Some(to) = &to {
             let was = self.colours.clone();
             self.list_mut().iter_mut().for_each(|layer| to.take_over(layer, was.as_deref()));
+        }
+        if to.is_none() {
+            // What came by a wire has all its colours still.
+            for layer in self.list_mut() {
+                if let Kind::Received(received) = &mut layer.kind {
+                    received.lay(None);
+                }
+            }
         }
         self.colours = to.map(Arc::new);
     }
