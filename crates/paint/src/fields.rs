@@ -6,6 +6,7 @@ use kiln_layers::effects::Effects;
 use kiln_layers::fill::Pattern;
 use kiln_layers::machines::MACHINES;
 use kiln_layers::wiggle::Wiggle;
+use kiln_nodes::choices;
 use kiln_nodes::fields::{Choice, Field, Holds, Start};
 
 /// The most pixels a canvas has across or down.
@@ -33,24 +34,6 @@ const fn amount(key: &'static str, least: f64, most: f64, start: f64) -> Field {
 
 const fn whole(key: &'static str, least: i64, most: i64, start: i64) -> Field {
     field(key, Holds::Whole(least, most), Start::Whole(start))
-}
-
-/// A list of things that have a name in files and one for the user, as the choices of a field.
-macro_rules! choices {
-    ($all:expr, $row:ident => $key:expr, $name:expr) => {{
-        const COUNT: usize = $all.len();
-        const LIST: [Choice; COUNT] = {
-            let mut list = [Choice { key: "", name: "" }; COUNT];
-            let mut place = 0;
-            while place < COUNT {
-                let $row = &$all[place];
-                list[place] = Choice { key: $key, name: $name };
-                place += 1;
-            }
-            list
-        };
-        &LIST
-    }};
 }
 
 const fn only(key: &'static str, name: &'static str) -> Choice {

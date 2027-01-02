@@ -118,17 +118,17 @@ fn a_switch_is_set_by_the_names_of_what_it_gets() {
     let (outline, switch) = (Id::random(), Id::random());
     let from = |place: Place, key: &str| From { place, dot: Dot::new(key) };
     let whole = from(Place::canvas(document, canvas), WHOLE);
-    let mut lined = Node { kind: "outline".into(), at: [SIZE[0] as i32 + 60, 0], ..Node::default() };
+    let mut lined = Node { kind: "outline".into(), at: [SIZE[0] as i32 + 60, 600], ..Node::default() };
     lined.takes.insert("picture".into(), Took::One(whole.clone()));
-    let mut picks = Node { kind: "switch".into(), at: [SIZE[0] as i32 + 60, 500], ..Node::default() };
+    let mut picks = Node { kind: "switch".into(), at: [SIZE[0] as i32 + 60, 0], ..Node::default() };
     let wires = vec![(Id::random(), whole), (Id::random(), from(Place::node(document, outline), "picture"))];
     picks.takes.insert("picture".into(), Took::Many(wires));
     hero.board.nodes.extend([(outline, lined), (switch, picks)]);
     let mut kiln = with_drawings(&[("hero", &hero)]);
     kiln.go_into("hero");
-    let at = kiln.harness.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Shows").rect().center();
+    let at = kiln.harness.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Picture shown").rect().center();
     press(&mut kiln, at);
-    let row = kiln.harness.query_all_by_label("Outline").last().expect("the node is in the list").rect().center();
+    let row = kiln.harness.query_by_label("2. Outline").expect("the node is in the list").rect().center();
     press(&mut kiln, row);
     assert_eq!(kiln.project().boards[&document].nodes[&switch].settings["shows"], 2);
 }

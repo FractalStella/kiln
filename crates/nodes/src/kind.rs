@@ -75,6 +75,8 @@ pub struct Setting {
     pub is_spread: bool,
     /// It is there only while another setting, by its key, is this choice. What the user set stays meanwhile.
     pub only: Option<[&'static str; 2]>,
+    /// It can't be used while this other setting, by its key, is ticked, and why.
+    pub off_while: Option<[&'static str; 2]>,
     /// A whole number that picks one of the wires of this dot, which holds many. They count from 1, and the user picks by what
     /// they come from.
     pub among: Option<&'static str>,
@@ -82,7 +84,7 @@ pub struct Setting {
 
 /// A setting with nothing more to it than a field and a name. Such a field can also be one that the module draws.
 pub const fn setting(field: Field, name: &'static str) -> Setting {
-    Setting { field, name, unit: "", tip: "", is_spread: false, only: None, among: None }
+    Setting { field, name, unit: "", tip: "", is_spread: false, only: None, off_while: None, among: None }
 }
 
 /// A slider between `least` and `most`.
@@ -126,6 +128,9 @@ impl Setting {
     }
     pub const fn only(self, key: &'static str, choice: &'static str) -> Setting {
         Setting { only: Some([key, choice]), ..self }
+    }
+    pub const fn off_while(self, key: &'static str, why: &'static str) -> Setting {
+        Setting { off_while: Some([key, why]), ..self }
     }
     pub const fn among(self, dot: &'static str) -> Setting {
         Setting { among: Some(dot), ..self }
@@ -307,6 +312,9 @@ impl Kinds {
         for kind in self.all() {
             let lost = kind.settings.iter().filter(|setting| setting.only.is_some_and(|[key, choice]| !holds(kind, key, choice)));
             found.extend(lost.map(|setting| format!("{}: {} is never there", kind.key, setting.field.key)));
+            let is_tick = |key: &str| kind.setting(key).is_some_and(|setting| matches!(setting.field.holds, Holds::YesNo));
+            let lost = kind.settings.iter().filter(|setting| setting.off_while.is_some_and(|[key, _]| !is_tick(key)));
+            found.extend(lost.map(|setting| format!("{}: {} is off by something that is not ticked", kind.key, setting.field.key)));
             let is_many = |dot: &str| kind.takes(dot).is_some_and(|takes| takes.many);
             let lost = kind.settings.iter().filter(|setting| setting.among.is_some_and(|dot| !is_many(dot)));
             found.extend(lost.map(|setting| format!("{}: {} picks among no wires", kind.key, setting.field.key)));

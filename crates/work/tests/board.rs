@@ -517,3 +517,18 @@ fn delete_is_not_about_what_full_screen_hides() {
     assert!(desk.board().canvases.contains_key(&forest.item.id()));
     assert_eq!(desk.project().view.full_screen(), Some(forest));
 }
+
+#[test]
+fn a_closed_group_shows_the_settings_that_have_a_control() {
+    let mut project = Project::empty();
+    let (fade, flip) = (project.node("fade", [0, 0]), project.node("flip", [300, 0]));
+    let document = project.pictures;
+    let shown =
+        [module::project::shown(fade, "strength"), module::project::shown(flip, "way"), module::project::shown(flip, "axis")].to_vec();
+    let group = kiln_nodes::board::Group { name: "Studies".into(), shown, ..Default::default() };
+    let (id, _) = project.change(|whole| whole.group(document, &[fade.item, flip.item], &[], group)).expect("both are of one document");
+    project.view.closed.insert((document, id));
+    let desk = Desk::new(project);
+    assert!(desk.0.query_by_role(Role::Slider).is_some() && desk.0.query_by_role(Role::ComboBox).is_some());
+    assert!(!desk.has("Axis"));
+}

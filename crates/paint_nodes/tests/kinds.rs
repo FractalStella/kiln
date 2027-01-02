@@ -52,7 +52,7 @@ fn every_kind_makes_a_picture_as_large_as_the_one_it_gets() {
     let makes = |kind: &&'static Kind| kind.gives(PICTURE_DOT).is_some() && !["resize", "switch"].contains(&kind.key);
     for kind in kinds().all().filter(makes) {
         for size in [SIZE, [1, 1]] {
-            let needed = kind.takes.iter().filter(|takes| takes.needed);
+            let needed = kind.takes.iter().filter(|takes| takes.needed || takes.key == PICTURE_DOT);
             let inputs = needed.map(|takes| (Dot::new(takes.key), Arc::new(Picture(Pixels::new(size))) as Arc<dyn Thing>)).collect();
             let made = (kind.run)(&Asked { kind, node: node(kind, json!({})), inputs }).unwrap_or_else(|why| panic!("{}: {why}", kind.key));
             assert_eq!(made.len(), kind.gives.len(), "{}", kind.key);

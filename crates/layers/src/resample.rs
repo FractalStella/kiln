@@ -97,6 +97,9 @@ pub fn moved(picture: &Pixels, how: &Moved) -> Pixels {
     /// So that a picture with a whole size stays as large when counting made it a little more.
     const SLACK: f32 = 0.01;
     let mut out = Pixels::new(picture.size());
+    if picture.size().contains(&0) {
+        return out;
+    }
     let (sin, cos) = how.turn.to_radians().sin_cos();
     let scale = how.scale.map(|scale| if scale.abs() < LEAST { LEAST } else { scale });
     let half = picture.size().map(|side| side as f32 / 2.0);

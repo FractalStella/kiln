@@ -31,7 +31,7 @@ pub(crate) const KINDS: &[Kind] = &[
         OUTLINE,
         "Outline",
         "Outline",
-        "A line round the shape in the picture, outside or inside its edge. Sharp pixels suit pixel art",
+        "A line round the shape in the picture, outside or inside its edge. A hard edge suits pixel art",
         &[
             choice(
                 "side",
@@ -41,7 +41,7 @@ pub(crate) const KINDS: &[Kind] = &[
             ),
             colour("colour", "Colour", [0; 3]),
             amount("width", "Width", [1.0, 64.0], 4.0, "px"),
-            tick("sharp", "Sharp pixels", false),
+            tick("sharp", "Hard edge", false),
         ],
     ),
     kind(

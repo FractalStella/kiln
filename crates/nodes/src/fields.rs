@@ -304,3 +304,22 @@ impl<'a> Fields<'a> {
         }
     }
 }
+
+/// A list of things that have a name in files and one for the user, as the choices of a field.
+#[macro_export]
+macro_rules! choices {
+    ($all:expr, $row:ident => $key:expr, $name:expr) => {{
+        const COUNT: usize = $all.len();
+        const LIST: [$crate::fields::Choice; COUNT] = {
+            let mut list = [$crate::fields::Choice { key: "", name: "" }; COUNT];
+            let mut place = 0;
+            while place < COUNT {
+                let $row = &$all[place];
+                list[place] = $crate::fields::Choice { key: $key, name: $name };
+                place += 1;
+            }
+            list
+        };
+        &LIST
+    }};
+}

@@ -45,5 +45,6 @@ fn a_picture_made_smaller_skips_no_pixel() {
 #[test]
 fn a_size_of_nothing_is_empty() {
     assert_eq!(resized(&busy(1), [0, 4], true).size(), [0, 4]);
+    assert_eq!(moved(&Pixels::new([0, 100]), &Moved { scale: [0.1; 2], ..STILL }).size(), [0, 100]);
     assert_eq!(resized(&Pixels::new([0, 0]), [3, 3], true).get([1, 1]), [0; 4]);
 }

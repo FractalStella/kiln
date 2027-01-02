@@ -21,9 +21,6 @@ const BY: &str = "by";
 pub(crate) const MOST_SIDE: u32 = 8192;
 /// How far a picture can be moved, in pixels.
 const FAR: [f64; 2] = [-2000.0, 2000.0];
-/// More pictures than this nobody tells apart by a number.
-const MOST_PICTURES: i64 = 64;
-
 pub(crate) const KINDS: &[Kind] = &[
     Kind {
         key: "blend",
@@ -106,7 +103,7 @@ pub(crate) const KINDS: &[Kind] = &[
         family: "",
         takes: &[Takes { many: true, ..TAKES_PICTURE }],
         gives: GIVES,
-        settings: &[whole(SHOWS, "Shows", [1, MOST_PICTURES], 1, "").among(PICTURE_DOT)],
+        settings: &[whole(SHOWS, "Picture shown", [1, i32::MAX as i64], 1, "").among(PICTURE_DOT)],
         run: switch,
     },
 ];

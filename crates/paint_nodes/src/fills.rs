@@ -8,6 +8,7 @@ use kiln_base::chance::{cells, clouds, speck};
 use kiln_base::gradient::{Ramp, Shape, Stop};
 use kiln_layers::Pixel;
 use kiln_layers::fill::{Fill, Pattern};
+use kiln_nodes::choices;
 use kiln_nodes::fields::Choice;
 use kiln_nodes::kind::{Asked, Gives, Kind, Offer, Setting, Takes, amount, choice, colour, tick, whole};
 
@@ -40,7 +41,7 @@ pub(crate) const KINDS: &[Kind] = &[
         SOLID,
         "Solid colour",
         "Bucket",
-        "One colour over the picture, to tint it or as a background",
+        "One colour over the picture: a tint, or the first colour of an empty canvas",
         &[colour("colour", "Colour", WHITE), MODE, STRENGTH],
     ),
     kind(
@@ -50,8 +51,8 @@ pub(crate) const KINDS: &[Kind] = &[
         "One colour going over into another, straight or round",
         &[
             choice("shape", "Shape", &[one("straight", "Straight"), one("round", "Round"), one("diamond", "Diamond")], "straight"),
-            colour("from", "From", BLACK),
-            colour("to", "To", WHITE),
+            colour("from", "Start colour", BLACK),
+            colour("to", "End colour", WHITE),
             amount("turn", "Turn", [0.0, 360.0], 90.0, "°"),
             MODE,
             STRENGTH,
@@ -63,10 +64,10 @@ pub(crate) const KINDS: &[Kind] = &[
         "Patterns",
         "Checks, dots, stripes or a grid in two colours",
         &[
-            choice("pattern", "Pattern", &PATTERNS, "checker"),
-            colour("marks", "Marks", BLACK),
-            colour("between", "Between", WHITE),
-            tick("clear", "Clear between", false),
+            choice("pattern", "Pattern", PATTERNS, "checker"),
+            colour("marks", "Mark colour", BLACK),
+            colour("between", "Background colour", WHITE).off_while("clear", "The background is clear"),
+            tick("clear", "Clear background", false),
             whole("cell", "Size", [1, 512], 32, "px"),
             MODE,
             STRENGTH,
@@ -81,18 +82,10 @@ pub(crate) const KINDS: &[Kind] = &[
 ];
 
 /// Those of fill layers, without the plain colour: that is a node of its own.
-const PATTERNS: [Choice; Pattern::ALL.len() - 1] = {
-    let mut all = [Choice { key: "", name: "" }; Pattern::ALL.len() - 1];
-    let mut n = 0;
-    while n < all.len() {
-        all[n] = Choice { key: Pattern::ALL[n + 1].1, name: Pattern::ALL[n + 1].2 };
-        n += 1;
-    }
-    all
-};
+const PATTERNS: &[Choice] = choices!(Pattern::ALL.split_at(1).1, row => row.1, row.2);
 
 pub(crate) const OFFERS: &[Offer] = &[
-    offer(SOLID, "One plain colour", "flat fill background constant tint"),
+    offer(SOLID, "One plain colour, as a tint too", "flat fill background constant tint"),
     offer("gradient", "One colour into another", "ramp fade linear radial"),
     offer("pattern", "Checks, dots, stripes or a grid", "checker checkerboard polka tile generate"),
     offer("clouds", "Soft random clouds", "noise perlin fractal smoke generate"),

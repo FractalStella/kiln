@@ -2,23 +2,16 @@
 
 use kiln_base::blend::{Blend, BlendSpace, mix};
 use kiln_layers::{Pixel, Pixels};
+use kiln_nodes::choices;
 use kiln_nodes::fields::Choice;
 use kiln_nodes::kind::{Asked, Setting, Takes, amount, choice};
 
 use crate::mask::{MASK, Mask};
 
 /// Every blend mode, by its name in files.
-const MODES: [Choice; Blend::ALL.len()] = {
-    let mut all = [Choice { key: "", name: "" }; Blend::ALL.len()];
-    let mut n = 0;
-    while n < all.len() {
-        all[n] = Choice { key: Blend::ALL[n].1, name: Blend::ALL[n].2 };
-        n += 1;
-    }
-    all
-};
+const MODES: &[Choice] = choices!(Blend::ALL, row => row.1, row.2);
 
-pub(crate) const MODE: Setting = choice("mode", "Blend mode", &MODES, "normal");
+pub(crate) const MODE: Setting = choice("mode", "Blend mode", MODES, "normal");
 pub(crate) const STRENGTH: Setting = amount("strength", "Opacity", [0.0, 100.0], 100.0, "%");
 
 const MASK_DOT: &str = "mask";

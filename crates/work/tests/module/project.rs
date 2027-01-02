@@ -5,11 +5,11 @@
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use kiln_look::colours::{GROUPS, PAPER, PAPER_TEXT, SEPARATOR};
 use kiln_nodes::board::{Board, Canvas, Comment, Content, Contents, Free, Given, Group, Lost, New, Node, Place, Whole, Work};
-use kiln_nodes::fields::Choice;
+use kiln_nodes::fields::{Choice, Field, Holds, Start};
 use kiln_nodes::follow::{Follow, Passed, State};
 use kiln_nodes::form::{Form, Thing, is};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, tick};
+use kiln_nodes::kind::{Gives, Kind, Kinds, MenuGroup, Offer, Takes, amount, choice, colour, setting, tick};
 use kiln_nodes::steps::Change;
 use kiln_nodes::wires::{Dot, From, To, WHOLE};
 use kiln_undo::{Document, Limit, Steps, Undo};
@@ -69,6 +69,9 @@ fn each(asked: &kiln_nodes::kind::Asked, change: impl Fn(&mut Line)) -> Vec<Opti
     vec![Some(Arc::new(Lines(all)))]
 }
 
+/// A setting that the base has no control for.
+const AXIS: Field = Field { key: "axis", holds: Holds::Row(2, &Holds::Whole(0, 400)), start: Start::Zeros(2) };
+
 pub const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "fade",
@@ -107,7 +110,7 @@ pub const OF_PICTURES: &[Kind] = &[
         family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
-        settings: &[choice("way", "Way", WAYS, "sideways")],
+        settings: &[choice("way", "Way", WAYS, "sideways"), setting(AXIS, "Axis")],
         run: |asked| {
             let sideways = asked.choice("way") == "sideways";
             let turn = |p: Pos2| if sideways { pos2(SIZE.x - p.x, p.y) } else { pos2(p.x, SIZE.y - p.y) };

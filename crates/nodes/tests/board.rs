@@ -5,7 +5,7 @@ mod common;
 use common::{PICTURE, Project, picture_kinds, shape_kinds};
 use kiln_nodes::board::{Comment, Group, Place, Shown};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::Kinds;
+use kiln_nodes::kind::{Kind, Kinds, Takes, tick, whole};
 use kiln_nodes::wires::{Dot, Refused, To};
 use kiln_undo::{Limit, Steps};
 use serde_json::{Map, json};
@@ -26,6 +26,41 @@ fn the_kinds_are_described_without_mistakes() {
     for kinds in [picture_kinds(), shape_kinds(), Kinds::new(&[], &[]).into()] {
         assert_eq!(kinds.mistakes(), Vec::<String>::new());
     }
+}
+
+/// A setting that leans on a dot or on another setting that is not there, or of the wrong type.
+#[test]
+fn a_kind_that_leans_on_what_is_not_there_is_a_mistake() {
+    const DOT: Takes = Takes { key: "pictures", name: "Pictures", forms: &[], many: true, needed: true };
+    const PLAIN: Kind = Kind {
+        key: "plain",
+        name: "Plain",
+        icon: "",
+        tip: "",
+        wants: "",
+        family: "",
+        takes: &[DOT, Takes { key: "one", many: false, ..DOT }],
+        gives: &[],
+        settings: &[],
+        run: |_| Ok(vec![]),
+    };
+    const GOOD: &[Kind] = &[Kind {
+        settings: &[
+            whole("shown", "Shown", [1, 9], 1, "").among("pictures"),
+            tick("clear", "Clear", false),
+            whole("size", "Size", [1, 9], 1, "").off_while("clear", "It is clear"),
+        ],
+        ..PLAIN
+    }];
+    const BAD: &[Kind] = &[Kind {
+        settings: &[
+            whole("shown", "Shown", [1, 9], 1, "").among("one"),
+            whole("size", "Size", [1, 9], 1, "").off_while("shown", "It is shown"),
+        ],
+        ..PLAIN
+    }];
+    assert_eq!(Kinds::new(&[GOOD], &[]).mistakes(), Vec::<String>::new());
+    assert_eq!(Kinds::new(&[BAD], &[]).mistakes().len(), 2);
 }
 
 #[test]
