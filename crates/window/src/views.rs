@@ -258,6 +258,9 @@ impl KilnWindow {
         self.last_view += 1;
         let mut new = View::new(self.last_view);
         new.module = from.module;
+        if self.alone().is_some() {
+            new.board.go_into(from.board.open());
+        }
         if let Some(at) = from.place() {
             new.starts_at(at);
         }

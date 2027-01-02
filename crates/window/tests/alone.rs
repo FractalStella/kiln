@@ -3,6 +3,7 @@ mod common;
 
 use common::*;
 use egui::{Key, Modifiers};
+use kiln_project::project::Project;
 use kiln_window::{Page, Request};
 use kiln_work::board::Thing;
 use std::fs;
@@ -114,6 +115,27 @@ fn closing_it_asks_about_work_and_leads_home() {
 }
 
 #[test]
+fn its_work_stays_when_another_file_cannot_be_opened() {
+    let (at, _, _, mut kiln) = alone();
+    kiln.key(NONE, Key::L);
+    let bad = at.path().join("bad.kdraw");
+    fs::write(&bad, "nothing of Kiln").unwrap();
+    kiln.ask(Request::Open(bad));
+    kiln.click_button("Don't save");
+    assert!(kiln.said().starts_with("bad.kdraw could not be opened") && kiln.shows("3 lines in this canvas"));
+    assert_eq!(kiln.unsaved(), ["alone"]);
+}
+
+#[test]
+fn what_kiln_notes_about_it_is_no_project() {
+    let (_at, moss, _, mut kiln) = alone();
+    let folder = kiln.project().project.folder.clone();
+    kiln.key(NONE, Key::L);
+    kiln.save();
+    assert!(folder != moss && Project::open(&folder).is_err());
+}
+
+#[test]
 fn what_is_new_goes_to_the_last_project() {
     let (_at, moss, _, mut kiln) = alone();
     kiln.ask(Request::New("draw"));
@@ -173,9 +195,8 @@ fn one_that_cannot_be_opened_says_why() {
     let bad = at.path().join("bad.kdraw");
     fs::write(&bad, "nothing of Kiln").unwrap();
     kiln.ask(Request::Open(bad.clone()));
-    kiln.until("an answer", |kiln| kiln.open.is_none() && kiln.messages.list().len() > 1);
-    assert!(kiln.said().contains("could not be opened"), "{}", kiln.said());
-    assert_eq!(kiln.front(), "Home");
+    assert_eq!(kiln.said(), "bad.kdraw could not be opened");
+    assert!(kiln.window().project().is_some(), "the project stays open");
     assert_eq!(fs::read(&bad).unwrap(), b"nothing of Kiln");
 }
 
@@ -198,4 +219,6 @@ fn one_with_several_canvases_says_so_and_the_search_leads_to_the_others() {
     let other = other.into_iter().find(|canvas| *canvas != first).unwrap();
     kiln.ask(Request::Go(Thing::Item(other)));
     assert_eq!(kiln.window().views[0].board.full_screen(), Some(other));
+    kiln.ask(Request::NewView);
+    assert_eq!(kiln.window().views[1].board.full_screen(), Some(other), "a new view shows what this one does");
 }

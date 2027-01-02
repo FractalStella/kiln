@@ -206,20 +206,23 @@ impl KilnWindow {
         let shown = button.menu(ui, |ui| {
             let (here, canvas) = (self.here(view), self.shows_canvas(view) && self.open.is_some());
             Item::new("File").sub(ui, |ui| self.file_menu(ui, view, &mut asked));
-            Item::new(EDIT).on_if(canvas).why_off("Open the big canvas first").sub(ui, |ui| {
-                let Some(open) = &self.open else { return };
-                for redo in [false, true] {
-                    let next = open.next_step(&self.views[self.at(view)].board, redo);
-                    if undo_item(next, redo).show(ui).clicked() {
-                        asked = Some(if redo { Request::Redo } else { Request::Undo });
+            Item::new(EDIT)
+                .on_if(canvas)
+                .why_off(if self.alone().is_some() { "Go back to the file first" } else { "Open the big canvas first" })
+                .sub(ui, |ui| {
+                    let Some(open) = &self.open else { return };
+                    for redo in [false, true] {
+                        let next = open.next_step(&self.views[self.at(view)].board, redo);
+                        if undo_item(next, redo).show(ui).clicked() {
+                            asked = Some(if redo { Request::Redo } else { Request::Undo });
+                        }
                     }
-                }
-                // Actions that a module calls Edit stand in this one.
-                for (who, list, _, actions) in here.into_iter().flat_map(|who| self.groups(who)).filter(|(.., name, _)| *name == EDIT) {
-                    ui.separator();
-                    self.action_rows(ui, view, (who, list), actions, &mut asked);
-                }
-            });
+                    // Actions that a module calls Edit stand in this one.
+                    for (who, list, _, actions) in here.into_iter().flat_map(|who| self.groups(who)).filter(|(.., name, _)| *name == EDIT) {
+                        ui.separator();
+                        self.action_rows(ui, view, (who, list), actions, &mut asked);
+                    }
+                });
             if canvas && self.alone().is_none() {
                 ui.separator();
                 self.action_menus(ui, view, Who::Board, &mut asked);
@@ -271,7 +274,7 @@ impl KilnWindow {
                 Icon::Close,
                 Some(Fixed::Close),
                 self.closes(view).then_some(Request::Close),
-                "Only another view or a screen can be closed",
+                "Only another view, a screen or a file without a project can be closed",
             ),
         ];
         for (name, icon, key, request, why) in rows {
@@ -339,7 +342,10 @@ impl KilnWindow {
             }
         }
         let button = match is_open.then_some(()) {
-            Some(()) => Button::icon(Icon::Down, "Projects").small().tip("Your projects, and the settings of this one"),
+            Some(()) => {
+                let more = if own.is_some() { "the settings of this one" } else { "closing this file" };
+                Button::icon(Icon::Down, "Projects").small().tip(format!("Your projects, and {more}"))
+            }
             None if bar < NAMES_FROM => Button::icon(Icon::Folder, name).tip(NO_PROJECT),
             None => Button::quiet(name).tip(NO_PROJECT),
         };
@@ -357,7 +363,11 @@ impl KilnWindow {
                 asked = Some(Request::Home);
             }
             ui.separator();
-            let settings = Item::new("Project settings…").icon(Icon::Gear).on_if(own.is_some()).why_off("No project is open");
+            let settings = Item::new("Project settings…").icon(Icon::Gear).on_if(own.is_some()).why_off(if is_open {
+                "This file is in no project"
+            } else {
+                "No project is open"
+            });
             sets_up = settings.show(ui).clicked();
             let close = if self.alone().is_some() { "Close the file" } else { "Close the project" };
             if Item::new(close).icon(Icon::Close).on_if(is_open).why_off("No project is open").show(ui).clicked() {
@@ -431,7 +441,7 @@ impl KilnWindow {
 }
 
 /// What the button says without a project.
-const NO_PROJECT: &str = "Everything is in a project. Choose one here, or make one on Home";
+const NO_PROJECT: &str = "Choose a project here, or make one on Home";
 
 /// The dot in the colour of a project.
 fn draw_dot(p: &Painter, at: Pos2, ink: Color32) {

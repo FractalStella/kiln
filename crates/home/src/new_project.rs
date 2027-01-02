@@ -70,7 +70,7 @@ impl Home {
             // In the place of that line, so that nothing moves.
             let line = match new.first {
                 _ if is_busy => "Making the project…".into(),
-                Some(kind) => format!("{} works in a project: one folder for a game and all its files.", kind.name),
+                Some(kind) => format!("What is new in {} goes in a project: one folder for a game and all its files.", kind.name),
                 None => "One folder for a game and all its files.".into(),
             };
             ui.label(RichText::new(line).color(TEXT_SECONDARY));

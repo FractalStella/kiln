@@ -129,7 +129,7 @@ impl KilnWindow {
     fn perform(&mut self, act: Act, ctx: &Context) {
         match act {
             Act::Project(folder) => self.change_project(folder, ctx),
-            Act::File(file) => self.change_to_file(file, ctx),
+            Act::File(file) => self.change_to_file(file, false, ctx),
             Act::Quit | Act::Restart => {
                 self.keep_views(ctx, true);
                 self.restarts = act == Act::Restart;
@@ -214,11 +214,17 @@ impl KilnWindow {
         };
         if self.opening.is_some() || !is_here {
             if self.has_unsaved() {
-                self.say(Level::Warning, "Save your work first: what comes back is of another project. Kiln asks again at its next start");
+                self.say(
+                    Level::Warning,
+                    "Save your work first: what comes back is of another project or file. Kiln asks again at its next start",
+                );
                 return;
             }
             if !is_here {
-                self.perform(file.map_or_else(|| Act::Project(left.project.clone()), |file| Act::File(file.clone())), ctx);
+                match file {
+                    Some(file) => self.change_to_file(file.clone(), true, ctx),
+                    None => self.change_project(left.project.clone(), ctx),
+                }
             }
             // When it cannot be opened, it said why. The copies stay for the next start.
             self.bringing = self.opening.is_some().then_some(left);

@@ -113,7 +113,7 @@ fn a_module_without_a_project_offers_to_make_one_and_opens_in_it() {
     let mut kiln = start(&own, SIZE);
     click(&mut kiln, "Draw");
     (0..5).for_each(|_| kiln.step());
-    assert!(kiln.shows("Draw works in a project: one folder for a game and all its files."));
+    assert!(kiln.shows("What is new in Draw goes in a project: one folder for a game and all its files."));
     write(&mut kiln, "Moss");
     kiln.key(Modifiers::NONE, Key::Enter);
     kiln.until("the project", |kiln| kiln.open.is_some());

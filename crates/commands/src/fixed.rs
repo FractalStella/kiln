@@ -50,7 +50,7 @@ const ALL: &[(Fixed, Action)] = &[
     (Fixed::Cut, Action::new("cut", "Cut").key(CTRL, Key::X)),
     (Fixed::Paste, Action::new("paste", "Paste").key(CTRL, Key::V)),
     (Fixed::Cancel, Action::new("cancel", "Cancel, or leave a field").key(NONE, Key::Escape)),
-    (Fixed::Close, Action::new("close", "Close the view or the screen").key(CTRL, Key::W)),
+    (Fixed::Close, Action::new("close", "Close the view, the screen or the file").key(CTRL, Key::W)),
     (Fixed::NewView, Action::new("new_view", "New view").key(CTRL_SHIFT, Key::P)),
     (Fixed::Fullscreen, Action::new("fullscreen", "Fullscreen, or back").key(Modifiers::ALT, Key::Enter)),
     (Fixed::Larger, Action::new("larger", "Larger interface").key(CTRL_ALT, Key::Plus)),

@@ -321,6 +321,8 @@ pub(crate) type Changes = Box<dyn FnOnce(&mut Whole) -> Change>;
 /// What a module knows of Kiln while it is drawn, and what it asks.
 #[derive(Default)]
 pub struct Requests<'a> {
+    /// The open project. A module that works on a file without one gets a folder of Kiln's own here: for notes
+    /// ([`Project::state`]), never to save or export into.
     pub project: Option<&'a Project>,
     /// What comes through the wires of the big canvas now.
     pub follow: Option<&'a Follow>,

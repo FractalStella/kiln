@@ -158,15 +158,24 @@ impl KilnWindow {
         self.enter(folder, ctx);
     }
 
-    /// Closes the project and opens a file that is in none.
-    pub(crate) fn change_to_file(&mut self, file: PathBuf, ctx: &Context) {
+    /// Closes the project and opens a file that is in none. The old one stays when the file cannot be read, which does not matter
+    /// when work `comes_back` after a crash: that has all of it.
+    pub(crate) fn change_to_file(&mut self, file: PathBuf, comes_back: bool, ctx: &Context) {
         let name = crate::files::name_of(&file);
         let Some(kind) = self.program.kinds().iter().copied().find(|kind| kind.opens(&file)) else {
             return self.say(Level::Info, format!("No module opens {name}"));
         };
+        if let Some(files) = kind.files.filter(|_| !comes_back)
+            && let Err(e) = disk::look(&files, &file, None)
+        {
+            self.then.clear();
+            return self.fail(format!("{name} could not be opened"), format!("{}\n{e}", file.display()));
+        }
         self.close_open(ctx);
+        // What was asked meanwhile is done once this is open.
+        let then = std::mem::take(&mut self.then);
         self.enter(None, ctx);
-        self.page = Page::Canvas;
+        (self.then, self.page) = (then, Page::Canvas);
         // Beside the file of the user goes only what it was before the last save.
         let stem = file.file_stem().unwrap_or_default().to_string_lossy();
         let project = Project::stand_in(self.folders.state.join(FOLDER).join(ALONE), &stem);

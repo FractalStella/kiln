@@ -121,7 +121,7 @@ impl KilnWindow {
                 all.push((entry(&board.name(Item::Canvas(*id)), "Canvas", icon), Request::Go(Thing::Item(Place::canvas(*document, *id)))));
             }
             // The group of a module is found by the name of the module.
-            for (id, group) in board.groups.iter().filter(|(_, group)| group.module.is_none()) {
+            for (id, group) in board.groups.iter().filter(|(_, group)| group.module.is_none() && open.alone.is_none()) {
                 let icon = Some((Icon::Group, GROUPS[usize::from(group.colour) % GROUPS.len()]));
                 all.push((entry(&group.name, "Group", icon), Request::Go(Thing::Group(*document, *id))));
             }
