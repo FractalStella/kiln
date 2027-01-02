@@ -1,9 +1,13 @@
 //! Rulers and grids on a canvas.
 use super::View;
-use egui::{Color32, FontId, Painter, Rect, Stroke, Vec2, pos2};
+use egui::epaint::TextShape;
+use egui::{Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2, pos2};
 use kiln_look::colours::{BAR, TEXT_MUTED};
 use kiln_look::sizes::{BORDER, gap, text};
+use std::f32::consts::FRAC_PI_2;
 
+/// How thick a ruler is, and how far from the edges of a work area its buttons stand so that one fits there.
+pub const RULER: f32 = 18.0;
 /// The least room between two numbers of a ruler, on screen.
 const NUMBER_ROOM: f32 = 64.0;
 /// Lines nearer to each other than this on screen would be one grey surface.
@@ -53,21 +57,24 @@ impl Ruler {
             Ruler::Left => (strip.top(), strip.bottom()),
         };
         for (at, number) in ticks(low, high, origin, zoom) {
-            let words = match self {
-                Ruler::Top => {
-                    p.vline(at, strip.bottom() - gap::S..=strip.bottom(), line);
-                    pos2(at + gap::XS, strip.top() + BORDER)
-                }
-                Ruler::Left => {
-                    p.hline(strip.right() - gap::S..=strip.right(), at, line);
-                    pos2(strip.left() + BORDER, at + BORDER)
-                }
-            };
             let number = p.layout_no_wrap(number.to_string(), FontId::monospace(text::SMALL), TEXT_MUTED);
             // Half a number at the end would be read as another one.
-            let end = words + number.size();
-            if (if self == Ruler::Top { end.x } else { end.y }) <= high {
-                p.galley(words, number, TEXT_MUTED);
+            let fits = at + gap::XS + number.size().x <= high;
+            match self {
+                Ruler::Top => {
+                    p.vline(at, strip.bottom() - gap::S..=strip.bottom(), line);
+                    if fits {
+                        p.galley(pos2(at + gap::XS, strip.top() + BORDER), number, TEXT_MUTED);
+                    }
+                }
+                // Read from below, as the strip has no room for three numbers beside each other.
+                Ruler::Left => {
+                    p.hline(strip.right() - gap::S..=strip.right(), at, line);
+                    if fits {
+                        let foot = pos2(strip.left() + BORDER, at + gap::XS + number.size().x);
+                        p.add(TextShape::new(foot, number, TEXT_MUTED).with_angle(-FRAC_PI_2));
+                    }
+                }
             }
         }
     }
@@ -76,21 +83,21 @@ impl Ruler {
 /// Lines between the cells of `part` of the picture, each `cell` large. Only what is in view is drawn, and nothing when
 /// the lines would run together.
 pub fn grid(p: &Painter, view: &View, part: Rect, cell: Vec2, colour: Color32) {
-    let line = Stroke::new(BORDER, colour);
-    let whole = view.part_to_screen(part);
-    let seen = whole.intersect(view.rect);
+    let seen = part.intersect(view.seen());
     if !seen.is_positive() || (cell * view.zoom).min_elem() < LINE_ROOM {
         return;
     }
-    let lines = |low: f32, high: f32, start: f32, step: f32| {
+    let stroke = Stroke::new(BORDER, colour);
+    let line = |from: Pos2, to: Pos2| _ = p.line_segment([view.to_screen(from), view.to_screen(to)], stroke);
+    let places = |low: f32, high: f32, start: f32, step: f32| {
         let first = ((low - start) / step).ceil() as i64;
         let last = ((high - start) / step + 1e-3).floor() as i64;
         (first..=last).map(move |n| start + n as f32 * step)
     };
-    for x in lines(seen.left(), seen.right(), whole.left(), cell.x * view.zoom) {
-        p.vline(x, seen.y_range(), line);
+    for x in places(seen.left(), seen.right(), part.left(), cell.x) {
+        line(pos2(x, seen.top()), pos2(x, seen.bottom()));
     }
-    for y in lines(seen.top(), seen.bottom(), whole.top(), cell.y * view.zoom) {
-        p.hline(seen.x_range(), y, line);
+    for y in places(seen.top(), seen.bottom(), part.top(), cell.y) {
+        line(pos2(seen.left(), y), pos2(seen.right(), y));
     }
 }

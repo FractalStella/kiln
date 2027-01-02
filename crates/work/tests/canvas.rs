@@ -254,7 +254,7 @@ fn numbers_of_a_ruler_have_room_and_stand_where_they_belong() {
 #[test]
 fn a_grid_draws_only_what_is_in_view_and_never_a_grey_surface() {
     let lines = |zoom: f32| {
-        let view = View { rect: Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0)), middle: pos2(500.0, 500.0), zoom };
+        let view = View::new(Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0)), pos2(500.0, 500.0), zoom);
         let part = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 1000.0));
         let shapes = Screen::new().shapes(|ui| grid(ui.painter(), &view, part, Vec2::splat(1.0), Color32::RED));
         shapes.iter().filter(|s| matches!(s, Shape::LineSegment { .. })).count()
@@ -310,5 +310,45 @@ fn the_buttons_stand_in_the_same_order_at_both_ends_of_a_bar() {
         });
         let x = |name: &str| h.get_by_label(name).rect().left();
         assert!(x("Zoom out") < x("100%") && x("100%") < x("Zoom in") && x("Zoom in") < x("Show all"));
+    }
+}
+
+#[test]
+fn a_turned_and_flipped_view_leads_there_and_back() {
+    let rect = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+    let plain = View::new(rect, pos2(200.0, 100.0), 2.0);
+    for (turn, flip) in [(0.0, true), (0.5, false), (-2.0, true)] {
+        let view = View { turn, flip, ..plain };
+        assert!(!view.is_upright() || turn == 0.0);
+        assert!(near(view.to_screen(pos2(200.0, 100.0)), rect.center()), "the middle stays");
+        for at in [pos2(0.0, 0.0), pos2(33.0, 180.0), pos2(-50.0, 900.0)] {
+            assert!(near(view.to_picture(view.to_screen(at)), at));
+            let way = view.to_screen(at) - view.to_screen(Pos2::ZERO);
+            assert!((view.way_to_screen(at.to_vec2()) - way).length() < 0.02 && (view.way_to_picture(way) - at.to_vec2()).length() < 0.02);
+        }
+        let box_on_screen = view.part_to_screen(PICTURE).expand(0.01);
+        assert!(view.corners(PICTURE).iter().all(|corner| box_on_screen.contains(*corner)));
+        assert!(rect.expand(0.01).contains(view.to_screen(view.seen().center())));
+    }
+    // To the right, as the hands of a clock go, and mirrored from left to right.
+    assert!(near(View { turn: std::f32::consts::FRAC_PI_2, ..plain }.to_screen(pos2(210.0, 100.0)), pos2(400.0, 320.0)));
+    assert!(near(View { flip: true, ..plain }.to_screen(pos2(210.0, 110.0)), pos2(380.0, 320.0)));
+}
+
+#[test]
+fn a_turned_picture_fits_whole() {
+    let mut paper = Paper::new();
+    paper.canvas.turn_to(0.7);
+    paper.canvas.fit();
+    let view = paper.frame(vec![]);
+    assert!(view.corners(PICTURE).iter().all(|corner| view.rect.contains(*corner)), "{:?}", view.corners(PICTURE));
+}
+
+#[test]
+fn a_turn_stays_within_half_a_turn() {
+    let mut canvas = Canvas::new();
+    for (turn, wanted) in [(1.0, 1.0), (4.0, 4.0 - std::f32::consts::TAU), (-4.0, std::f32::consts::TAU - 4.0)] {
+        canvas.turn_to(turn);
+        assert!((canvas.turn() - wanted).abs() < 1e-4, "{turn} became {}", canvas.turn());
     }
 }

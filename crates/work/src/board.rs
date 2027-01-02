@@ -17,6 +17,7 @@ mod dots;
 mod form;
 mod frames;
 mod laid;
+mod look;
 mod map;
 mod menus;
 mod moving;
@@ -113,6 +114,8 @@ pub struct Sheet {
     pub tool: Option<Response>,
     /// It is the canvas that the user is in.
     pub is_open: bool,
+    /// It fills the work area, alone: what it draws beside itself lies on nothing else.
+    pub is_full: bool,
 }
 
 /// Something that can be picked.

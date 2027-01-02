@@ -28,7 +28,56 @@ pub struct Drawing {
     pub files: Arc<Entries>,
 }
 
+/// How the canvases of a drawing are laid out, the same for everyone who works on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layout {
+    /// How many pixels the lines of the layout grid are apart.
+    pub grid_step: u32,
+    /// What is cut off at every edge of a printed page, and how far from there on nothing important should stand.
+    pub bleed_mm: f32,
+    pub margin_mm: f32,
+    /// Every pixel shows as a square at any zoom.
+    pub hard_pixels: bool,
+}
+
+impl Default for Layout {
+    fn default() -> Layout {
+        Layout { grid_step: 32, bleed_mm: 3.0, margin_mm: 5.0, hard_pixels: false }
+    }
+}
+
 impl Drawing {
+    pub fn layout(&self) -> Layout {
+        let usual = Layout::default();
+        let amount = |key: &str, usual: f32| self.other.get(key).and_then(Value::as_f64).map_or(usual, |value| value as f32);
+        Layout {
+            grid_step: self.other.get("grid_step").and_then(Value::as_u64).map_or(usual.grid_step, |step| step as u32),
+            bleed_mm: amount("bleed_mm", usual.bleed_mm),
+            margin_mm: amount("margin_mm", usual.margin_mm),
+            hard_pixels: self.other.get("hard_pixels").and_then(Value::as_bool).unwrap_or_default(),
+        }
+    }
+
+    /// Keeps it. As in the file, what is usual is left out.
+    pub fn set_layout(&mut self, layout: Layout) {
+        let usual = Layout::default();
+        // The shortest way to write it, or 6.1 would be 6.0999999 in the file.
+        let amount = |value: f32| value.to_string().parse::<f64>().unwrap_or_default().into();
+        let all: [(&str, Value, bool); 4] = [
+            ("grid_step", layout.grid_step.into(), layout.grid_step == usual.grid_step),
+            ("bleed_mm", amount(layout.bleed_mm), layout.bleed_mm == usual.bleed_mm),
+            ("margin_mm", amount(layout.margin_mm), layout.margin_mm == usual.margin_mm),
+            ("hard_pixels", layout.hard_pixels.into(), layout.hard_pixels == usual.hard_pixels),
+        ];
+        for (key, value, is_usual) in all {
+            if is_usual {
+                self.other.remove(key);
+            } else {
+                self.other.insert(key.into(), value);
+            }
+        }
+    }
+
     /// One without a canvas.
     pub fn empty(id: Id) -> Drawing {
         let board = Board::new(id, kinds());

@@ -35,7 +35,7 @@ impl Unit {
         Unit::ALL.iter().find(|(unit, ..)| *unit == self).map_or("", |(_, short, _)| short)
     }
     /// How many pixels one of it is.
-    fn pixels(self, dpi: u32) -> f32 {
+    pub fn pixels(self, dpi: u32) -> f32 {
         let dpi = dpi.max(1) as f32;
         match self {
             Unit::Px => 1.0,

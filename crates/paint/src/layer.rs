@@ -8,6 +8,8 @@ use kiln_layers::correction::Correction;
 use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
 use kiln_layers::received::{Lies, Received};
+use kiln_layers::rulers::{self, Ruler, Rulers};
+use kiln_layers::symmetry::{self, Symmetry};
 use kiln_layers::wiggle::Wiggle;
 use kiln_layers::{Brought, Kind, Layer, Mask, Pixels};
 use kiln_nodes::fields::{Fields, Wrong, exact, read_colour, read_pixel, thin};
@@ -16,7 +18,7 @@ use kiln_nodes::save::{read_from, write_from};
 use kiln_paint_nodes::saved;
 use serde_json::{Map, Value, json};
 
-use crate::fields::{EFFECTS, FILL, LAYER, MASK, RECEIVED};
+use crate::fields::{EFFECTS, FILL, LAYER, MASK, RECEIVED, SYMMETRY};
 
 /// The pictures of a drawing, by the name of their entry in the file.
 pub type Pictures = BTreeMap<String, Pixels>;
@@ -27,6 +29,8 @@ const FOLDER_KIND: &str = "folder";
 const FILL_KIND: &str = "fill";
 const CORRECTION: &str = "correction";
 const RECEIVED_KIND: &str = "received";
+const RULERS: &str = "rulers";
+const SYMMETRY_ITEM: &str = "symmetry";
 
 /// The entry with the pixels of a layer. Two canvases can have the same layer, when one is a copy of the other.
 pub fn picture_of(canvas: Id, layer: Id) -> String {
@@ -122,6 +126,7 @@ pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictu
         Kind::Fill(_) => FILL_KIND,
         Kind::Correction(_) => CORRECTION,
         Kind::Received(_) => RECEIVED_KIND,
+        Kind::Rulers(_) => RULERS,
         Kind::Unknown(kind, _) => kind,
     };
     let Value::Object(mut fields) = json!({
@@ -141,6 +146,13 @@ pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictu
             write_item(&mut fields, other, CORRECTION, item);
         }
         Kind::Received(received) => write_item(&mut fields, other, RECEIVED_KIND, write_lies(&received.lies())),
+        Kind::Rulers(rulers) => {
+            fields.insert(RULERS.into(), rulers.list.iter().map(write_ruler).collect());
+            let own = write_symmetry(&rulers.symmetry);
+            if !own.is_empty() || other.contains_key(SYMMETRY_ITEM) {
+                write_item(&mut fields, other, SYMMETRY_ITEM, own);
+            }
+        }
         // It is saved as it came: most kinds have no picture.
         Kind::Unknown(_, pixels) if *pixels == Pixels::new(pixels.size()) => {}
         Kind::Unknown(_, pixels) => write_pixels(pixels, picture_of(canvas, *id), &mut fields, pictures),
@@ -169,6 +181,50 @@ fn write_lies(lies: &Lies) -> Map<String, Value> {
     let Value::Object(mut fields) = json!({ "size": size, "corners": corners, "smooth": smooth }) else { unreachable!("it has fields") };
     thin(RECEIVED, &mut fields);
     fields
+}
+
+fn write_ruler(Ruler { kind, points }: &Ruler) -> Value {
+    json!({ "kind": kind.key(), "points": points.iter().map(|(x, y)| [exact(*x), exact(*y)]).collect::<Vec<_>>() })
+}
+
+fn write_symmetry(symmetry: &Symmetry) -> Map<String, Value> {
+    let (Symmetry { kind, across, down, count, angle, middle }, usual) = (symmetry, Symmetry::default());
+    let fields = json!({
+        "kind": kind.key(), "across": across, "down": down, "count": count, "angle": exact(*angle), "middle": (*middle != usual.middle).then(|| middle.map(exact))
+    });
+    let Value::Object(mut fields) = fields else { unreachable!("a symmetry has fields") };
+    thin(SYMMETRY, &mut fields);
+    fields
+}
+
+/// Reads the rulers of a layer. One that has not the points it needs is left out.
+fn read_rulers(fields: &mut Fields, other: &mut BTreeMap<String, Value>) -> Rulers {
+    let mut short = 0;
+    let list = fields.items(RULERS, |mut item| {
+        let kind = item.read("kind", rulers::Kind::from_key).unwrap_or_default();
+        let mut points: Vec<(f32, f32)> = item.take("points");
+        item.end();
+        let [least, most] = rulers::Kind::ALL.iter().find(|row| row.0 == kind).map_or([0; 2], |row| row.2);
+        points.truncate(most);
+        short += usize::from(points.len() < least);
+        (points.len() >= least).then_some(Ruler { kind, points })
+    });
+    if short > 0 {
+        fields.wrong(format!("{short} of its rulers have too few points. They are left out"));
+    }
+    let symmetry = fields.item(SYMMETRY_ITEM).map(|mut item| {
+        let symmetry = Symmetry {
+            kind: item.read("kind", symmetry::Kind::from_key).unwrap_or_default(),
+            across: item.take("across"),
+            down: item.take("down"),
+            count: item.take("count"),
+            angle: item.take("angle"),
+            middle: item.take::<Option<_>>("middle").unwrap_or(Symmetry::default().middle),
+        };
+        keep(other, SYMMETRY_ITEM, item.rest());
+        symmetry
+    });
+    Rulers { list: list.into_iter().flatten().collect(), symmetry: symmetry.unwrap_or_default() }
 }
 
 fn write_fill(fill: Fill) -> Map<String, Value> {
@@ -266,6 +322,7 @@ pub fn read(
             });
             Kind::Received(Received::new(lies.unwrap_or_else(|| Lies::waiting(size)), size))
         }
+        RULERS => Kind::Rulers(read_rulers(&mut fields, &mut other)),
         _ => {
             let entry = picture_of(canvas, id);
             let has = fields.has("plain") || matches!(pictures, Seen::All(pictures) if pictures.contains_key(&entry));

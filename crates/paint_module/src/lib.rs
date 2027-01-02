@@ -4,12 +4,16 @@
 //! - [`PAINT`] is what Kiln's window knows of it.
 //! - [`size`] are the sizes of a canvas, in pixels and on paper, and [`new_canvas`] is the window that asks for one.
 //! - [`place`] is the box of the Move tool: its handles and what they do.
+//! - [`aids`] are the guides, the grids and the lines of a page, and how the ends of a shape snap to them.
+//! - [`pen_curve`] is what counts of the pressure of the pen.
 //! - [`points`] is what the mouse or the pen did on a canvas.
 
 mod actions;
+pub mod aids;
 mod bars;
 mod correction_form;
 mod cursor;
+mod drawing_rulers;
 mod files;
 mod filter_brush;
 mod hand;
@@ -20,14 +24,18 @@ mod moving;
 pub mod new_canvas;
 mod node_faces;
 mod notes;
+mod own;
 mod palette_form;
 mod panels;
+pub mod pen_curve;
 pub mod place;
 pub mod points;
 mod results;
 pub mod size;
 mod stock;
 mod told_faces;
+mod tool_order;
+mod view_menu;
 mod wires;
 
 use kiln_look::Icon;

@@ -5,6 +5,7 @@ use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
 use crate::place::{Grip, handle, stands};
 use egui::{Align2, Context, CursorIcon, FontId, Id, LayerId, Order, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
+use kiln_brushes::hard::Tip;
 use kiln_brushes::settings::key;
 use kiln_brushes::{Brush, pressed, ring};
 use kiln_controls::colour::{SWATCH_ROUND, swatch};
@@ -15,6 +16,7 @@ use kiln_nodes::board::Place;
 use kiln_window::Requests;
 use kiln_work::Pointer;
 use kiln_work::board::Sheet;
+use kiln_work::canvas::View;
 
 /// Everything here is drawn dark and wide, and light over that, so that it shows on any picture.
 const WIDE: f32 = 3.0;
@@ -52,22 +54,28 @@ impl Paint {
         let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("paint_pointer"))).with_clip_rect(sheet.view.rect);
         let zoom = sheet.view.zoom;
         let (size, opacity) = self.kit.size().unzip();
-        let radius = size.unwrap_or_default() / 2.0 * zoom;
+        let (radius, opacity) = (size.unwrap_or_default() / 2.0 * zoom, opacity.flatten());
         if let Some(hold) = self.held(window) {
             size_ring(&p, hold.centre, radius, &format!("{:.1} px", size.unwrap_or_default()));
             return arrow(&p, at, (at - hold.centre).normalized());
+        }
+        let drag = self.drag.as_ref().filter(|_| works).map(|drag| &drag.does);
+        // Over a guide, a ruler or a handle the tool does nothing.
+        let is_on_aid = matches!(drag, Some(Does::Aid(_))) || drag.is_none() && self.is_on_aid(canvas, sheet, at);
+        if is_on_aid {
+            return icon(&p, at, Icon::Move);
         }
         if self.kit.tool() == Tool::Move && !ctx.input(|i| i.modifiers.alt && !works) {
             self.grip_mark(&p, canvas, sheet, at);
             return self.name(ctx, &p, at + NAME);
         }
-        let drag = self.drag.as_ref().filter(|_| works).map(|drag| &drag.does);
         if let Some(Does::Size { from, moved: true, .. }) = drag {
-            let words = format!("{:.1} px   {:.0} %", size.unwrap_or_default(), opacity.unwrap_or_default());
+            let percent = opacity.map(|opacity| format!("   {opacity:.0} %")).unwrap_or_default();
+            let words = format!("{:.1} px{percent}", size.unwrap_or_default());
             size_ring(&p, *from, radius, &words);
             return arrow(&p, at, Vec2::X);
         }
-        let is_stroke = matches!(drag, Some(Does::Stroke { .. }));
+        let is_stroke = matches!(drag, Some(Does::Stroke { .. } | Does::Shape { .. }));
         let picks = match drag {
             Some(Does::Pick(_)) => true,
             Some(_) => false,
@@ -78,12 +86,15 @@ impl Paint {
         } else if let Some(brush) = self.kit.brush() {
             // A pen that only hovers shows the size of a firm press.
             let pressure = self.points.get(&window).filter(|_| is_stroke).map_or(1.0, |points| points.pressure());
-            let edge = edge_of(brush, at, radius * pressed(brush, pressure));
+            let edge = edge_of(brush, &sheet.view, at, radius * pressed(brush, pressure));
             p.add(Shape::closed_line(edge.clone(), Stroke::new(WIDE - 1.0, BACKGROUND)));
             p.add(Shape::closed_line(edge, Stroke::new(BORDER, TEXT)));
             if let Some(sheets) = self.canvases.get(&canvas).filter(|_| self.kit.copies()) {
                 source_mark(&p, sheets, sheet, at, radius, self.kit.copies_along || is_stroke);
             }
+        }
+        if let Some(tip) = self.kit.tip().filter(|_| !picks) {
+            tip_edge(&p, &sheet.view, at, tip);
         }
         for way in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
             line(&p, at + way * CROSS[0], at + way * CROSS[1]);
@@ -148,7 +159,7 @@ impl Paint {
 }
 
 /// The edge of what one stamp of a brush shows, as it lies on the canvas.
-fn edge_of(brush: &Brush, at: Pos2, radius: f32) -> Vec<Pos2> {
+fn edge_of(brush: &Brush, view: &View, at: Pos2, radius: f32) -> Vec<Pos2> {
     let mut edge = ring(brush);
     if edge.iter().all(|(x, y)| *x == 0.0 && *y == 0.0) {
         edge = (0..POINTS).map(|n| (n as f32 / POINTS as f32 * std::f32::consts::TAU).sin_cos()).map(|(y, x)| (x, y)).collect();
@@ -158,16 +169,31 @@ fn edge_of(brush: &Brush, at: Pos2, radius: f32) -> Vec<Pos2> {
     let (sin, cos) = brush.num(key::ANGLE).to_radians().sin_cos();
     let turned = |(x, y): (f32, f32)| {
         let (x, y) = (x * radius, y * radius * flat);
-        at + vec2(x * cos - y * sin, x * sin + y * cos)
+        at + view.way_to_screen(vec2(x * cos - y * sin, x * sin + y * cos)) / view.zoom
     };
     edge.into_iter().map(turned).collect()
+}
+
+/// The edge of a tip of whole pixels, on the pixels that it would paint.
+fn tip_edge(p: &Painter, view: &View, at: Pos2, tip: Tip) {
+    let pixel = view.to_picture(at).floor();
+    let square = tip.area([pixel.x as i32, pixel.y as i32]);
+    let square = Rect::from_min_size(pos2(square.x as f32, square.y as f32), vec2(square.w as f32, square.h as f32));
+    let edge: Vec<Pos2> = if tip.round {
+        let of = |n: usize| square.center() + Vec2::angled(n as f32 / POINTS as f32 * std::f32::consts::TAU) * square.width() / 2.0;
+        (0..POINTS).map(|n| view.to_screen(of(n))).collect()
+    } else {
+        view.corners(square).into()
+    };
+    p.add(Shape::closed_line(edge.clone(), Stroke::new(WIDE - 1.0, BACKGROUND)));
+    p.add(Shape::closed_line(edge, Stroke::new(BORDER, TEXT)));
 }
 
 /// Where a copying brush copies from: where the next stroke would when it goes along, else where the user clicked.
 fn source_mark(p: &Painter, sheets: &Sheets, sheet: &Sheet, at: Pos2, radius: f32, goes_along: bool) {
     let Some([x, y]) = sheets.source else { return };
     let from = match sheets.far.filter(|_| goes_along) {
-        Some((x, y)) => at + vec2(x as f32, y as f32) * sheet.view.zoom,
+        Some((x, y)) => at + sheet.view.way_to_screen(vec2(x as f32, y as f32)),
         None => sheet.view.to_screen(pos2(x as f32 + 0.5, y as f32 + 0.5)),
     };
     p.circle_stroke(from, radius, Stroke::new(WIDE, BACKGROUND));

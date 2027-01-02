@@ -7,7 +7,9 @@ use kiln_layers::correction::Correction;
 use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
 use kiln_layers::received::{Lies, Received};
-use kiln_layers::{Area, Kind, Layer, Layers, Mask, Pixels, Place};
+use kiln_layers::rulers::{self, Ruler};
+use kiln_layers::symmetry::{self, Symmetry};
+use kiln_layers::{Area, Guides, Kind, Layer, Layers, Mask, Pixels, Place};
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::{Dot, From, WHOLE};
 use kiln_paint::file::{Saved, from_entries, to_entries};
@@ -101,6 +103,14 @@ pub fn with_everything() -> Layers {
     layers.add(Layer { kind, ..received("Placed") }, Place::Above, top).unwrap();
     let folder = layers.group(&[top]).unwrap();
     layers.get_mut(folder).unwrap().kind = Kind::Folder { isolated: true };
+    layers.change_rulers(None, |rulers| {
+        for (kind, _, [_, most]) in rulers::Kind::ALL {
+            rulers.list.push(Ruler::new(kind, SIZE, most));
+        }
+        rulers.symmetry =
+            Symmetry { kind: symmetry::Kind::Kaleidoscope, across: true, down: true, count: 5, angle: 30.0, middle: [0.25, 0.75] };
+    });
+    layers.guides = Guides { upright: vec![12.5, 80.0], level: vec![-3.0] };
     layers
 }
 
@@ -147,7 +157,6 @@ pub fn full_file() -> Entries {
             canvas.extend(
                 json!({
                     "dpi": 300.0, "linear": true, "role": "cover", "blend": "gamma", "frames": node,
-                    "guides": {"upright": [12.5, 80.0], "level": [-3.0]},
                     "references": [{"id": node, "name": "Photo", "at": [5.0, -6.5], "width": 90.0}],
                     "animation": {
                         "kind": "flipbook", "speed": 2.0, "strength": 0.25, "direction": [1, -1], "columns": 3, "rows": 2,

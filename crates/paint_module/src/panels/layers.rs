@@ -154,6 +154,7 @@ fn switches(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
     let keys = ACTIONS.keys(ui.ctx(), CLIP_LAYER);
     let why = match layer.kind {
         Kind::Folder { .. } => "A folder has no paint of its own",
+        Kind::Rulers(_) => "Rulers have no paint of their own",
         Kind::Correction(_) => "A correction layer has no paint of its own",
         _ => "",
     };

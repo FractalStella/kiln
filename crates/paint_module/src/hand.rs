@@ -1,5 +1,7 @@
 //! What the tools do on a canvas: strokes, colours that are picked, and the brush that changes its size under the pointer.
 use crate::actions::{ACTIONS, RESIZE};
+use crate::aids::Lines;
+use crate::drawing_rulers::{Aid, along};
 use crate::filter_brush::FILTERS;
 use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
@@ -11,10 +13,11 @@ use kiln_brushes::stroke::Paints;
 use kiln_brushes::{Group, Pen, Setup, Source, Stroke};
 use kiln_commands::hear;
 use kiln_controls::keyboard;
+use kiln_layers::rulers::Track;
 use kiln_layers::{Area, Kind, Layers, Pixels};
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
-use kiln_paint::On;
+use kiln_paint::{End, On};
 use kiln_window::{Level, Request, Requests};
 use kiln_work::Pointer;
 use kiln_work::board::Sheet;
@@ -34,15 +37,21 @@ pub(crate) struct Drag {
 
 pub(crate) enum Does {
     Stroke {
-        /// Where the hand is.
+        /// Where it is drawn now.
         at: (f32, f32),
+        /// The drawing ruler that it follows.
+        track: Option<Track>,
     },
+    /// A line or a shape. Its ends snap to these lines, and it began with this pixel.
+    Shape { lines: Lines, from: [i32; 2] },
+    /// Drags a guide, or a handle of a ruler or of the symmetry.
+    Aid(Aid),
     /// Drags the box of a layer.
     Move(Moving),
     /// Takes the colour under the pointer, as the first or the second.
     Pick(usize),
     /// Sizes the brush from where the drag began, and from the size and opacity that it had.
-    Size { from: Pos2, was: (f32, f32), moved: bool },
+    Size { from: Pos2, was: (f32, Option<f32>), moved: bool },
 }
 
 /// The key that sizes the brush is down: the ring stays, and its edge follows the pointer.
@@ -109,14 +118,16 @@ impl Paint {
         }
         let outside = self.outside(ui, canvas, sheet);
         let over = sheet.tool.iter().chain(&outside).find(|tool| is_over(tool)).map(|tool| tool.interact_rect);
-        let Read { points, still, is_up } = self.points.entry(window).or_default().read(ctx, &sheet.view);
+        let hand = self.points.entry(window).or_default();
+        hand.curve = self.own.pen;
+        let Read { points, still, is_up } = hand.read(ctx, &sheet.view);
         if over.is_some() {
             history_by_hand(ctx, kiln);
         }
         self.hold(ctx, over.is_some(), &sheet.view);
         let moved = points.iter().any(|point| point.act == Act::Move);
         for point in points {
-            self.point(ctx, (canvas, sheet.view.zoom), over, &point, kiln);
+            self.point(ctx, (canvas, sheet), over, &point, kiln);
         }
         if !self.has_hand_on(canvas, window) {
             return;
@@ -126,7 +137,13 @@ impl Paint {
             // It was let go beside the window, or another window came in front.
             return self.let_go(canvas, None, now);
         }
-        if let Some(sheets) = self.canvases.get_mut(&canvas) {
+        // Shift can be pressed while the pointer rests.
+        let shift = ctx.input(|i| i.modifiers.shift);
+        if let (Some(Does::Shape { lines, from }), Some(still), Some(sheets)) =
+            (self.drag.as_ref().map(|drag| &drag.does), still.filter(|_| !moved), self.canvases.get_mut(&canvas))
+        {
+            sheets.painting.shape_to(lines.end(still.at, Some(*from)), still.pressure, shift);
+        } else if let Some(sheets) = self.canvases.get_mut(&canvas) {
             if let Some(still) = still.filter(|_| !moved)
                 && sheets.painting.rest(&still)
             {
@@ -136,7 +153,7 @@ impl Paint {
         }
     }
 
-    fn point(&mut self, ctx: &Context, (canvas, zoom): (Place, f32), over: Option<Rect>, point: &Point, kiln: &mut Requests) {
+    fn point(&mut self, ctx: &Context, (canvas, sheet): (Place, &Sheet), over: Option<Rect>, point: &Point, kiln: &mut Requests) {
         let window = ctx.viewport_id();
         match point.act {
             Act::Press(button, keys) => {
@@ -144,12 +161,14 @@ impl Paint {
                 if self.drag.as_ref().is_some_and(|drag| drag.window != window || drag.canvas != canvas) {
                     self.end_all(kiln);
                 }
-                let is_free = self.drag.is_none() && self.held(window).is_none() && over.is_some_and(|canvas| canvas.contains(point.at));
-                if is_free && let Some(does) = self.press((canvas, zoom), (button, keys), point, kiln) {
+                // A ruler at the edge of the work area is not on the canvas.
+                let is_in = over.is_some_and(|canvas| canvas.contains(point.at));
+                let is_free = self.drag.is_none() && self.held(window).is_none() && is_in;
+                if is_free && let Some(does) = self.press((canvas, sheet), (button, keys), point, kiln) {
                     self.drag = Some(Drag { canvas, window, button, does });
                 }
             }
-            Act::Move => self.moved(canvas, ctx, point),
+            Act::Move => self.moved((canvas, sheet), ctx, point),
             Act::Lift(button) => {
                 if self.has_hand_on(canvas, window) && self.drag.as_ref().is_some_and(|drag| drag.button == button) {
                     self.let_go(canvas, Some(&point.pen), ctx.input(|i| i.time));
@@ -161,7 +180,7 @@ impl Paint {
     /// A button goes down on the canvas. None when nothing goes on until it is let go.
     fn press(
         &mut self,
-        (canvas, zoom): (Place, f32),
+        (canvas, sheet): (Place, &Sheet),
         (button, keys): (PointerButton, Modifiers),
         point: &Point,
         kiln: &mut Requests,
@@ -177,6 +196,14 @@ impl Paint {
         {
             return Some(Does::Size { from: point.at, was, moved: false });
         }
+        // What lies over the picture is in front of the tools.
+        if which == 0
+            && !keys.alt
+            && !self.canvases.get(&canvas)?.painting.is_drawing()
+            && let Some(aid) = self.press_aid(canvas, sheet, point.at)
+        {
+            return Some(aid);
+        }
         if keys.alt || self.kit.tool() == Tool::Picker {
             self.kit.used();
             self.pick(canvas, which, &point.pen);
@@ -190,7 +217,7 @@ impl Paint {
             return None;
         }
         if self.kit.tool() == Tool::Move {
-            let held = self.canvases.get(&canvas).filter(|_| which == 0)?.hold(point.pen.at.into(), zoom);
+            let held = self.canvases.get(&canvas).filter(|_| which == 0)?.hold(point.pen.at.into(), sheet.view.zoom);
             return held
                 .unwrap_or_else(|why| {
                     kiln.say(Level::Info, why);
@@ -204,8 +231,8 @@ impl Paint {
             kiln.ask(Request::EditedOn(from.place));
             return None;
         }
-        match self.stroke(canvas, which, keys.shift, &point.pen) {
-            Ok(()) => Some(Does::Stroke { at: point.pen.at }),
+        match self.stroke((canvas, sheet.view.zoom), which, keys.shift, &point.pen) {
+            Ok(does) => does,
             Err(why) => {
                 kiln.say(Level::Info, why);
                 None
@@ -213,16 +240,41 @@ impl Paint {
         }
     }
 
-    /// Begins a stroke with the first or the second colour. With `goes_on` it is a straight line from the end of the last one.
-    fn stroke(&mut self, canvas: Place, which: usize, goes_on: bool, pen: &Pen) -> Result<(), &'static str> {
-        let kit = &self.kit;
-        let (Some(brush), Some(paints), Some(sheets)) = (kit.brush(), kit.paints(), self.canvases.get_mut(&canvas)) else { return Ok(()) };
+    /// Begins a stroke or a shape with the first or the second colour. With `goes_on` a stroke is a straight line from the end of
+    /// the last one.
+    fn stroke(&mut self, (canvas, zoom): (Place, f32), which: usize, goes_on: bool, pen: &Pen) -> Result<Option<Does>, &'static str> {
+        let (goes_round, follows, lines) = (self.aids.goes_round, self.aids.follows, self.lines(canvas, zoom));
+        let (kit, Some(sheets)) = (&self.kit, self.canvases.get_mut(&canvas)) else { return Ok(None) };
         let id = sheets.layer().ok_or("This canvas has no layer to paint on")?;
         let layer = sheets.painting.layers().get(id).ok_or("This canvas has no layer to paint on")?;
         if !layer.shown {
             return Err("This layer is hidden: show it to paint on it");
         }
         let keeps_opacity = layer.keep_alpha;
+        let on = On { layer: id, mask: false };
+        sheets.painting.goes_round = goes_round;
+        if let Some(shape) = kit.shape_to_draw() {
+            let from = lines.end(pen.at, None);
+            sheets.painting.press_shape(shape, kit.plain.smooth, kit.colours[which], on, (from, pen))?;
+            kit.colours[which].into_iter().for_each(|colour| self.kit.painted_with(colour));
+            return Ok(Some(Does::Shape { lines, from: from.pixel }));
+        }
+        let (mut track, mut pen) = (None, *pen);
+        if let Some((found, at)) = sheets.track(pen.at, zoom).filter(|_| follows) {
+            (track, pen.at) = (Some(found), at);
+        }
+        let start = Pen { at: sheets.last.filter(|_| goes_on).unwrap_or(pen.at), ..pen };
+        let does = Does::Stroke { at: pen.at, track };
+        if let Some(tip) = kit.tip() {
+            let is_eraser = kit.tool() == Tool::Eraser;
+            sheets.painting.press_hard(tip, kit.colours[which], is_eraser, on, &start)?;
+            if start.at != pen.at {
+                sheets.painting.line_to(&pen);
+            }
+            kit.colours[which].into_iter().filter(|_| !is_eraser).for_each(|colour| self.kit.painted_with(colour));
+            return Ok(Some(does));
+        }
+        let (Some(brush), Some(paints)) = (kit.brush(), kit.paints()) else { return Ok(None) };
         let mut source = None;
         if kit.copies() {
             let from = sheets.source.ok_or("Hold Ctrl and click where this brush copies from first")?;
@@ -249,27 +301,33 @@ impl Paint {
             filters: Some(&FILTERS),
             ..Setup::default()
         };
-        let start = sheets.last.filter(|_| goes_on).unwrap_or(pen.at);
-        sheets.painting.press(brush, setup, On { layer: id, mask: false }, &Pen { at: start, ..*pen }, &Group::new())?;
-        if start != pen.at {
-            sheets.painting.line_to(pen);
+        sheets.painting.press(brush, setup, on, &start, &Group::new())?;
+        if start.at != pen.at {
+            sheets.painting.line_to(&pen);
         }
         if let Some(colour) = inks[0].filter(|_| !is_eraser && paints == Paints::Colour && !kiln_brushes::carries_no_paint(brush)) {
             self.kit.painted_with(colour);
         }
-        Ok(())
+        Ok(Some(does))
     }
 
-    fn moved(&mut self, canvas: Place, ctx: &Context, point: &Point) {
+    fn moved(&mut self, (canvas, sheet): (Place, &Sheet), ctx: &Context, point: &Point) {
         let window = ctx.viewport_id();
         let Some(drag) = self.drag.as_mut().filter(|drag| drag.canvas == canvas && drag.window == window) else { return };
         match &mut drag.does {
-            Does::Stroke { at } => {
-                *at = point.pen.at;
+            Does::Stroke { at, track } => {
+                *at = along(track, point.pen.at, sheet.view.zoom);
                 if let Some(sheets) = self.canvases.get_mut(&canvas) {
-                    sheets.painting.follow(&point.pen);
+                    sheets.painting.follow(&Pen { at: *at, ..point.pen });
                 }
             }
+            Does::Shape { lines, from } => {
+                if let Some(sheets) = self.canvases.get_mut(&canvas) {
+                    let to: End = lines.end(point.pen.at, Some(*from));
+                    sheets.painting.shape_to(to, point.pen.pressure, ctx.input(|i| i.modifiers.shift));
+                }
+            }
+            Does::Aid(_) => self.drag_aid(canvas, sheet, point.at),
             Does::Move(moving) => {
                 let keys = ctx.input(|i| Keys { alt: i.modifiers.alt, shift: i.modifiers.shift });
                 if let Some(sheets) = self.canvases.get_mut(&canvas) {
@@ -292,12 +350,18 @@ impl Paint {
     /// What was going on is over. `pen` is where, when that is known.
     fn let_go(&mut self, canvas: Place, pen: Option<&Pen>, now: f64) {
         match self.drag.take().map(|drag| drag.does) {
-            Some(Does::Stroke { at }) => {
+            Some(Does::Stroke { at, .. }) => {
                 if let Some(sheets) = self.canvases.get_mut(&canvas).filter(|sheets| sheets.painting.is_drawing()) {
                     sheets.last = Some(at);
                     sheets.painting.lift(now);
                 }
             }
+            Some(Does::Shape { .. }) => {
+                if let Some(sheets) = self.canvases.get_mut(&canvas).filter(|sheets| sheets.painting.is_drawing()) {
+                    sheets.painting.lift(now);
+                }
+            }
+            Some(Does::Aid(aid)) => self.drop_aid(canvas, &aid),
             Some(Does::Move(_)) => {
                 if let Some(sheets) = self.canvases.get_mut(&canvas) {
                     sheets.painting.change(true, |_| ());
@@ -330,11 +394,14 @@ impl Paint {
 
     /// Takes back the stroke that is being drawn on a canvas, or where a layer is dragged. False when neither is.
     pub(crate) fn drop_stroke(&mut self, canvas: Place) -> bool {
-        let is_work = |drag: &mut Drag| drag.canvas == canvas && matches!(drag.does, Does::Stroke { .. } | Does::Move(_));
+        let is_work = |drag: &mut Drag| {
+            drag.canvas == canvas && matches!(drag.does, Does::Stroke { .. } | Does::Shape { .. } | Does::Move(_) | Does::Aid(_))
+        };
         let Some(drag) = self.drag.take_if(is_work) else { return false };
         if let Some(sheets) = self.canvases.get_mut(&canvas) {
             match drag.does {
                 Does::Move(moving) => sheets.put_back(&moving),
+                Does::Aid(aid) => Self::put_aid_back(sheets, aid),
                 _ => sheets.painting.cancel(),
             }
         }

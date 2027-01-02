@@ -4,6 +4,7 @@ use kiln_commands::{Action, ActionList};
 use kiln_look::Icon;
 
 const NONE: Modifiers = Modifiers::NONE;
+const SHIFT: Modifiers = Modifiers::SHIFT;
 const CTRL: Modifiers = Modifiers::COMMAND;
 const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
 const CTRL_ALT: Modifiers = Modifiers::COMMAND.plus(Modifiers::ALT);
@@ -13,12 +14,28 @@ pub(crate) const OPACITY: &str = "opacity_";
 
 pub(crate) const BRUSH: &str = "tool_brush";
 pub(crate) const ERASER: &str = "tool_eraser";
+pub(crate) const PENCIL: &str = "tool_pencil";
+pub(crate) const LINE: &str = "tool_line";
+pub(crate) const SHAPE: &str = "tool_shape";
+pub(crate) const OUTLINE: &str = "shape_outline";
 pub(crate) const PICKER: &str = "tool_picker";
 pub(crate) const MOVE: &str = "tool_move";
 pub(crate) const SMALLER: &str = "brush_smaller";
 pub(crate) const BIGGER: &str = "brush_bigger";
 pub(crate) const RESIZE: &str = "brush_resize";
 pub(crate) const SWAP: &str = "swap_colours";
+pub(crate) const DELETE: &str = "delete";
+pub(crate) const RULERS: &str = "rulers";
+pub(crate) const GUIDES: &str = "guides";
+pub(crate) const CLEAR_GUIDES: &str = "clear_guides";
+pub(crate) const LAYOUT_GRID: &str = "layout_grid";
+pub(crate) const SNAP: &str = "snap";
+pub(crate) const PAGE_LINES: &str = "page_lines";
+pub(crate) const PIXEL_GRID: &str = "pixel_grid";
+pub(crate) const HARD_PIXELS: &str = "hard_pixels";
+pub(crate) const REPEATED: &str = "repeated";
+pub(crate) const GO_ROUND: &str = "go_round";
+pub(crate) const FOLLOW_RULERS: &str = "follow_rulers";
 pub(crate) const NEW_LAYER: &str = "new_layer";
 pub(crate) const DUPLICATE_LAYER: &str = "duplicate_layer";
 pub(crate) const MERGE_LAYERS: &str = "merge_down";
@@ -37,7 +54,20 @@ pub(crate) static ACTIONS: ActionList = ActionList {
             "Tools",
             &[
                 Action::new(BRUSH, "Brush").icon(Icon::Brush).key(NONE, Key::B).tip("Paints. Shift-click draws a straight line"),
-                Action::new(ERASER, "Eraser").icon(Icon::Eraser).key(NONE, Key::E).tip("Takes paint away, with a brush of its own"),
+                Action::new(ERASER, "Eraser")
+                    .icon(Icon::Eraser)
+                    .key(NONE, Key::E)
+                    .tip("Takes paint away, with a brush of its own or pixel by pixel"),
+                Action::new(PENCIL, "Pencil").icon(Icon::Pencil).key(SHIFT, Key::B).tip("Draws whole pixels without soft edges"),
+                Action::new(LINE, "Line").icon(Icon::Line).tip("Draws a line or an arrow. Shift keeps it level, upright or diagonal"),
+                Action::new(SHAPE, "Shape")
+                    .icon(Icon::Rect)
+                    .key(NONE, Key::U)
+                    .tip("Draws a rectangle or an ellipse. Shift makes all sides equal"),
+                Action::new(OUTLINE, "Rectangle or ellipse")
+                    .icon(Icon::Ellipse)
+                    .key(SHIFT, Key::U)
+                    .tip("Takes the Shape tool, or changes what it draws"),
                 Action::new(MOVE, "Move")
                     .icon(Icon::Move)
                     .key(NONE, Key::V)
@@ -92,10 +122,49 @@ pub(crate) static ACTIONS: ActionList = ActionList {
             ],
         ),
         (
+            "View",
+            &[
+                Action::new(RULERS, "Rulers").icon(Icon::Rulers).key(CTRL, Key::R).tip("In full screen. Drag from one to pull out a guide"),
+                Action::new(GUIDES, "Guides")
+                    .icon(Icon::Measure)
+                    .key(CTRL, Key::Semicolon)
+                    .tip("With the Move tool, drag a guide to move it, or off the canvas to take it away"),
+                Action::new(CLEAR_GUIDES, "Clear guides").icon(Icon::Clear).tip("Takes every guide off this canvas"),
+                Action::new(LAYOUT_GRID, "Layout grid").icon(Icon::Grid).key(CTRL, Key::Quote).tip("Lines every so many pixels"),
+                Action::new(SNAP, "Snap")
+                    .icon(Icon::Snap)
+                    .key(CTRL_SHIFT, Key::Semicolon)
+                    .tip("Lines and shapes snap to guides, the layout grid, page lines and the edges of the canvas"),
+                Action::new(PAGE_LINES, "Page lines")
+                    .icon(Icon::Crop)
+                    .tip("For printing: the bleed is dark, then the cut, and the safe area dashed"),
+                Action::new(PIXEL_GRID, "Pixel grid").icon(Icon::Pixels).tip("A line round every pixel, from 300 % on"),
+                Action::new(HARD_PIXELS, "Hard pixels")
+                    .icon(Icon::Table)
+                    .tip("Shows every pixel of this drawing as a square at any zoom, for pixel art"),
+                Action::new(REPEATED, "Repeat the canvas")
+                    .icon(Icon::Patterns)
+                    .tip("Shows it again on every side in full screen, to look for seams"),
+                Action::new(GO_ROUND, "Strokes go round the edges")
+                    .icon(Icon::Wrap)
+                    .tip("What leaves at one side comes in at the other, for patterns"),
+                Action::new(FOLLOW_RULERS, "Strokes follow drawing rulers")
+                    .icon(Icon::Measure)
+                    .key(CTRL, Key::Num2)
+                    .tip("A stroke that begins near one runs along it"),
+                Action::new(DELETE, "Delete the drawing ruler")
+                    .icon(Icon::Delete)
+                    .key(NONE, Key::Delete)
+                    .key(NONE, Key::Backspace)
+                    .tip("The one whose handle was clicked"),
+            ],
+        ),
+        (
             "Mouse and pen",
             &[
                 Action::gesture("second", "Paint with the second colour", "Right-drag"),
                 Action::gesture("straight", "Straight line from the last stroke", "Shift-click"),
+                Action::gesture("even", "Equal sides, or a line in steps", "Shift while a shape is dragged"),
                 Action::gesture("pick", "Take a colour with any tool", "Alt-click"),
                 Action::gesture("size", "Size and opacity of the brush", "Alt and right-drag"),
                 Action::gesture("source", "Where a copying brush copies from", "Ctrl-click"),

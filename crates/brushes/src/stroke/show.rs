@@ -11,7 +11,7 @@ use super::brings::{Block, Brings, Brought, Paints, block, block_area, is_first_
 use super::cells::{Cell, Grid};
 use super::group::Tail;
 use super::tiles::{Span, clusters, overlap, size, union};
-use crate::blend::{Onto, erased, onto, over, softened, whole};
+use crate::blend::{Onto, erased, locked, onto, over, softened, whole};
 use crate::edges;
 use crate::filter::{Filters, Whole};
 use crate::grain::Paper;
@@ -276,9 +276,4 @@ impl Row<'_> {
         }
         onto(cell.base, col, al, Onto { blend: s.finish.blend, erase: s.setup.erase, keep_alpha: lock, space }, mixer)
     }
-}
-
-/// A pixel whose opacity may not change: `made` with the opacity it had, and nothing where nothing was.
-fn locked(was: Pixel, made: Pixel) -> Pixel {
-    if was[3] == 0 { was } else { [made[0], made[1], made[2], was[3]] }
 }

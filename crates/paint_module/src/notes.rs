@@ -1,7 +1,8 @@
 //! What Paint remembers of a project on this computer, in `.kiln/state/paint/`: the tool, the brushes with what was changed on
 //! them, the colours, and what was looked at in each canvas. It is never in the drawings, so two people do not change it for
 //! each other.
-use crate::kit::{Kit, Tool};
+use crate::aids::Aids;
+use crate::kit::{Kit, Plain, Tool};
 use crate::module::{Paint, Sheets};
 use crate::stock::Stock;
 use egui::Ui;
@@ -62,6 +63,8 @@ pub(crate) struct Notes {
     picks_all: bool,
     copies_all: bool,
     copies_along: bool,
+    plain: Plain,
+    aids: Aids,
     /// How the list of brushes looks: the name of the view.
     brushes_as: String,
     /// The canvases by drawing.
@@ -71,7 +74,7 @@ pub(crate) struct Notes {
 impl Default for Notes {
     /// As Paint is when it was never used in a project.
     fn default() -> Notes {
-        Notes::of(&Kit::default(), &Stock::default(), ListMode::default(), BTreeMap::new())
+        Notes::of(&Kit::default(), Aids::default(), &Stock::default(), ListMode::default(), BTreeMap::new())
     }
 }
 
@@ -89,7 +92,7 @@ impl Held {
 }
 
 impl Notes {
-    fn of(kit: &Kit, stock: &Stock, mode: ListMode, canvases: BTreeMap<Id, BTreeMap<Id, Seen>>) -> Notes {
+    fn of(kit: &Kit, aids: Aids, stock: &Stock, mode: ListMode, canvases: BTreeMap<Id, BTreeMap<Id, Seen>>) -> Notes {
         Notes {
             tool: kit.tool().action().id.into(),
             brush: Held::of(kit.own_brush(), stock),
@@ -104,6 +107,8 @@ impl Notes {
             picks_all: kit.picks_all,
             copies_all: kit.copies_all,
             copies_along: kit.copies_along,
+            plain: kit.plain,
+            aids,
             brushes_as: mode.label().into(),
             canvases,
         }
@@ -122,6 +127,7 @@ impl Notes {
         kit.shape = if self.has_triangle { Shape::Triangle } else { Shape::Square };
         (kit.harmony, kit.pick_size) = (self.harmony, self.pick_size.max(1));
         (kit.picks_all, kit.copies_all, kit.copies_along) = (self.picks_all, self.copies_all, self.copies_along);
+        kit.plain = self.plain.in_reach();
         *mode = ListMode::ALL.into_iter().find(|mode| mode.label() == self.brushes_as).unwrap_or_default();
     }
 }
@@ -164,6 +170,7 @@ impl Paint {
                     (sheets.layer, sheets.folded) = (seen.layer, seen.folded);
                 }
             }
+            self.aids = notes.aids;
             notes.give(&mut self.kit, &self.stock, &mut self.brushes.mode);
             return;
         }
@@ -187,7 +194,7 @@ impl Paint {
         for (place, sheets) in self.canvases.iter().filter(|(_, sheets)| is_looked_at(sheets)) {
             canvases.entry(place.document).or_default().insert(place.item.id(), sheets.seen());
         }
-        let notes = Notes::of(&self.kit, &self.stock, self.brushes.mode, canvases);
+        let notes = Notes::of(&self.kit, self.aids, &self.stock, self.brushes.mode, canvases);
         if *written == notes {
             return;
         }

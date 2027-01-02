@@ -10,6 +10,7 @@ use kiln_nodes::id::Id;
 use kiln_nodes::wires::From;
 
 use crate::few::FewColours;
+use crate::guides::Guides;
 use crate::layer::{Brought, Edit, Kind, Layer, Mask};
 use crate::pixels::Pixels;
 use crate::removed::Removed;
@@ -26,6 +27,7 @@ pub struct Layers {
     pub(crate) colours: Option<Arc<FewColours>>,
     /// Where a wire brings these from.
     pub palette: Option<Wired>,
+    pub guides: Guides,
 }
 
 /// A wire that brings something to the canvas itself, and not to one of its layers.
@@ -71,7 +73,7 @@ impl Layers {
         let mut ids = HashSet::new();
         let is_right = !list.is_empty() && list.iter().all(|layer| fits(layer) && ids.insert(layer.id));
         is_right.then(|| {
-            let mut layers = Layers { size, list, space, colours: None, palette: None };
+            let mut layers = Layers { size, list, space, colours: None, palette: None, guides: Guides::default() };
             layers.tidy();
             layers
         })
@@ -81,7 +83,7 @@ impl Layers {
     pub fn blank(size: [u32; 2], background: [u8; 4]) -> Layers {
         let layer = |name: &str, colour| Layer::new(name, Kind::Paint(Pixels::filled(size, colour)));
         let list = vec![layer("Background", background), layer("Layer 1", [0; 4])];
-        Layers { size, list, space: BlendSpace::default(), colours: None, palette: None }
+        Layers { size, list, space: BlendSpace::default(), colours: None, palette: None, guides: Guides::default() }
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -140,7 +142,7 @@ impl Layers {
         self.place(id).map_or(&[], |at| &self.list[self.run(at)])
     }
 
-    /// What is in a folder, or outside of every one, as a tree.
+    /// What is in a folder, or outside of every one, as a tree. Without rulers, which are in no picture.
     pub(crate) fn tree(&self, folder: Option<Id>) -> Vec<Entry> {
         let range = match folder.and_then(|id| self.place(id)) {
             Some(at) => self.run(at).start..at,
@@ -153,7 +155,9 @@ impl Layers {
             let at = end - 1;
             let run = self.run(at);
             let layer = &self.list[at];
-            level.push(Entry { at, inside: layer.is_folder().then(|| self.tree(Some(layer.id))) });
+            if layer.rulers().is_none() {
+                level.push(Entry { at, inside: layer.is_folder().then(|| self.tree(Some(layer.id))) });
+            }
             end = run.start;
         }
         level.reverse();
@@ -164,7 +168,7 @@ impl Layers {
     pub fn base_of(&self, id: Id) -> Option<&Layer> {
         let at = self.place(id)?;
         let folder = self.list[at].folder;
-        self.list[..at].iter().rev().find(|layer| layer.folder == folder && !layer.clipped)
+        self.list[..at].iter().rev().find(|layer| layer.folder == folder && !layer.clipped && layer.rulers().is_none())
     }
 
     /// Puts the list in order: a layer in a folder that is not there goes out of it, and so does one that is not right below
@@ -469,6 +473,7 @@ impl Layers {
             Kind::Received(_) if edit != Edit::Transform => {
                 return Some("This layer is edited where its wire comes from. To paint on it here, pick Make it mine in its menu");
             }
+            Kind::Rulers(_) => return Some("This is a ruler layer: pick another one to paint on"),
             Kind::Unknown(..) => return Some("This layer was made with a newer Kiln: turn it into paint from its layer menu"),
             Kind::Paint(_) | Kind::Folder { .. } | Kind::Received(_) => {}
         }

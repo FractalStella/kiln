@@ -176,7 +176,7 @@ impl BoardView {
             let size = desk.face.size(*place).max(Vec2::splat(1.0));
             let at = Rect::from_center_size(room.center(), size * (room.size() / size).min_elem());
             self.saw(*place);
-            draw(ui, desk, *place, (at, at), None, false);
+            draw(ui, desk, *place, (at, at), self.flipped.contains(place), (None, false));
             ui.painter().rect_stroke(at, 0.0, Stroke::new(BORDER, faded(tint, 90)), StrokeKind::Outside);
         }
         for (n, (node, setting)) in group.settings.iter().enumerate() {

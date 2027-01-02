@@ -170,7 +170,13 @@ impl Pixels {
 
     /// Changes an area, its squares on all cores. `f` gets each square with the part of it that is in the area.
     pub fn change(&mut self, area: Area, f: impl Fn(&Part, &mut Square) + Sync) {
-        let parts: Vec<([u32; 2], Part)> = self.parts(area).map(|part| (part.square, part)).collect();
+        self.change_where(area, |_| true, f);
+    }
+
+    /// The same for the squares of an area where something is to be done, which `is_meant` says. The others stay untouched, and
+    /// empty ones empty: a thin line can lie across a large area.
+    pub fn change_where(&mut self, area: Area, is_meant: impl Fn(&Part) -> bool, f: impl Fn(&Part, &mut Square) + Sync) {
+        let parts: Vec<([u32; 2], Part)> = self.parts(area).filter(is_meant).map(|part| (part.square, part)).collect();
         let is_shared = parts.len() >= PARALLEL;
         self.change_squares(parts, is_shared, &mut (), || (), |_, _, square, part| f(&part, square));
     }

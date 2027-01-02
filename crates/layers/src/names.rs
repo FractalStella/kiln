@@ -16,6 +16,7 @@ impl Layers {
                 Kind::Folder { .. } => "folder",
                 Kind::Correction(_) => "correction layer",
                 Kind::Fill(_) => "fill layer",
+                Kind::Rulers(_) => "ruler layer",
                 Kind::Paint(_) | Kind::Received(_) | Kind::Unknown(..) => "layer",
             };
             return format!("New {word}: {}", new.name);
@@ -28,6 +29,9 @@ impl Layers {
         }
         if before.colours() != now.colours() {
             return "Colours of the canvas".into();
+        }
+        if before.guides != now.guides {
+            return "Guides".into();
         }
         let pairs = || now.list().iter().filter_map(|now| Some((before.get(now.id)?, now)));
         // A layer that went into a folder moved, whatever that changed in the list.
@@ -50,6 +54,9 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
         }
         (Kind::Paint(was), Kind::Paint(now)) => (was != now).then(|| format!("Paint on {name}")),
         (Kind::Received(was), Kind::Received(now)) => (was != now).then(|| format!("Place {name}")),
+        (Kind::Rulers(was), Kind::Rulers(now)) => {
+            (was != now).then(|| format!("{} of {name}", if was.symmetry == now.symmetry { "Rulers" } else { "Symmetry" }))
+        }
         (Kind::Received(_), _) => Some(format!("Make {name} mine")),
         // A tool changes none of these, only the colours of the whole canvas do.
         (Kind::Unknown(..), Kind::Unknown(..)) => None,

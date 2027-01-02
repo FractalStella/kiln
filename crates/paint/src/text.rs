@@ -6,15 +6,15 @@ use kiln_base::blend::BlendSpace;
 use kiln_base::colour::rgb_hex;
 use kiln_layers::few::FewColours;
 use kiln_layers::machines::Machine;
-use kiln_layers::{Brought, Kind, Layer, Layers, Pixels, Wired};
-use kiln_nodes::fields::{Fields, Wrong, read_colour, thin};
+use kiln_layers::{Brought, Guides, Kind, Layer, Layers, Pixels, Wired};
+use kiln_nodes::fields::{Fields, Wrong, exact, read_colour, thin};
 use kiln_nodes::id::Id;
 use kiln_nodes::save::{self, read_from, write_from};
 use kiln_paint_nodes::saved::{read_list_colour, write_colour_list};
 use serde_json::{Map, Value, json};
 
 use crate::drawing::Drawing;
-use crate::fields::{CANVAS, COLOURS, DRAWING};
+use crate::fields::{CANVAS, COLOURS, DRAWING, GUIDES};
 use crate::layer::{self, In, Pictures, Seen};
 
 /// The fields that `kiln_nodes` reads and writes.
@@ -77,6 +77,16 @@ fn write_canvas([drawing, canvas]: [Id; 2], layers: &Layers, mut other: Map<Stri
         ("blend".into(), layers.space.key().into()),
         ("layers".into(), list.into()),
     ]);
+    if !layers.guides.is_empty() || other.contains_key("guides") {
+        let Guides { upright, level } = &layers.guides;
+        let exactly = |list: &[f32]| list.iter().map(|at| exact(*at)).collect::<Vec<_>>();
+        let mut item = Map::from_iter([("upright".into(), json!(exactly(upright))), ("level".into(), json!(exactly(level)))]);
+        thin(GUIDES, &mut item);
+        if let Some(Value::Object(rest)) = other.shift_remove("guides") {
+            item.extend(rest);
+        }
+        fields.insert("guides".into(), item.into());
+    }
     if layers.colours().is_some() || layers.palette.is_some() {
         let mut item = match layers.colours().map(|colours| write_colours(colours)) {
             Some(Value::Object(item)) => item,
@@ -179,9 +189,16 @@ fn read_canvas(
     if matches!(colours, Some((None, _))) && palette.is_none() {
         fields.wrong("none of its few colours can be read. It has all colours now".into());
     }
+    let guides = fields.item("guides").map(|mut item| (Guides { upright: item.take("upright"), level: item.take("level") }, item.rest()));
     let mut other = fields.rest();
     let mut layers = Layers::new(size, space, list).ok_or("its layers do not fit it")?;
     layers.palette = palette;
+    if let Some((guides, rest)) = guides {
+        layers.guides = guides;
+        if !rest.is_empty() {
+            other.insert("guides".into(), rest.into());
+        }
+    }
     if let Some((few, rest)) = colours {
         // Each pixel has one of them already, unless something went wrong.
         if few.is_some() {

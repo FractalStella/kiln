@@ -338,6 +338,16 @@ pub(super) fn draw(icon: Icon, pen: &mut Pen) -> bool {
                 pen.line(&[(-6.8, k), (-3.6, k)], thin);
             }
         }
+        Icon::Pencil => {
+            pen.shape(&[(-7.0, 7.0), (-5.8, 2.6), (3.2, -6.4), (6.4, -3.2), (-2.6, 5.8)], soft, st);
+            pen.line(&[(1.0, -4.2), (4.2, -1.0)], thin);
+            pen.line(&[(-5.8, 2.6), (-2.6, 5.8)], thin);
+        }
+        Icon::Line => {
+            pen.segment((-5.0, 5.0), (5.0, -5.0), st);
+            pen.block(-7.5, 3.5, -3.5, 7.5, 0.5, col);
+            pen.block(3.5, -7.5, 7.5, -3.5, 0.5, col);
+        }
         Icon::Measure => {
             pen.rect_stroke(Rect::from_min_size(pos2(-8.0, -3.0), vec2(16.0, 6.0)), 1.0, st, StrokeKind::Inside);
             for k in 0..5 {

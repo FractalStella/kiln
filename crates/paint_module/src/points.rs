@@ -1,5 +1,6 @@
 //! What the mouse or the pen did on a canvas in a frame, as the points that a brush draws through.
-use egui::{Context, Event, Modifiers, PointerButton, Pos2, TouchPhase};
+use crate::pen_curve::PenCurve;
+use egui::{Context, Event, Modifiers, PointerButton, Pos2, TouchPhase, Vec2};
 use kiln_brushes::Pen;
 use kiln_system::pen::{barrel, lean};
 use kiln_work::canvas::View;
@@ -43,6 +44,8 @@ pub struct Read {
 /// Reads them, for one window.
 #[derive(Clone, Debug, Default)]
 pub struct Points {
+    /// What counts of it.
+    pub curve: PenCurve,
     /// How hard the pen presses. None for a mouse, which says nothing.
     pressure: Option<f32>,
     /// Where the pen touches, and when it was heard.
@@ -94,9 +97,23 @@ impl Points {
         Read { points, still, is_up }
     }
 
-    /// How hard the pen presses. 1 for a mouse.
+    /// Hears how hard the pen presses where it is on no canvas.
+    pub fn hear(&mut self, ctx: &Context) {
+        let now = ctx.input(|i| i.time);
+        for event in pen::events(ctx) {
+            if let Event::Touch { phase, force, pos, .. } = event {
+                self.touched(phase, force, pos, now);
+            }
+        }
+    }
+
+    /// How hard the pen presses, as it counts. 1 for a mouse.
     pub fn pressure(&self) -> f32 {
-        self.pressure.unwrap_or(1.0)
+        self.pressure.map_or(1.0, |pressure| self.curve.shape(pressure))
+    }
+    /// What the pen itself says. None for a mouse.
+    pub fn raw_pressure(&self) -> Option<f32> {
+        self.pressure
     }
 
     fn touched(&mut self, phase: TouchPhase, force: Option<f32>, at: Pos2, now: f64) {
@@ -120,11 +137,13 @@ impl Points {
     fn pen(&self, ctx: &Context, view: &View, at: Pos2, time: f64) -> Pen {
         let at = view.to_picture(at);
         let (lean, barrel) = (lean().unwrap_or_default(), barrel());
+        // The pen leans on the screen, and the picture can be turned or mirrored there.
+        let way = view.way_to_picture(Vec2::angled(lean.side)).angle();
         Pen {
             at: (at.x, at.y),
             pressure: self.pressure(),
             tilt: lean.tilt,
-            direction: lean.side,
+            direction: if view.is_upright() && !view.flip { lean.side } else { way },
             speed: Pointer::of(ctx).speed,
             rotation: barrel.turn,
             wheel: barrel.wheel,

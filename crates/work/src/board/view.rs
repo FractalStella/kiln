@@ -96,6 +96,8 @@ pub struct BoardView {
     /// The last thing that was pressed was that canvas, and not the board.
     pub(super) in_hand: bool,
     full: Option<Full>,
+    /// The canvases that are shown as in a mirror, to see mistakes. Nothing of it is saved.
+    pub(super) flipped: BTreeSet<Place>,
     pub(super) focus: Option<Place>,
     pub(super) pull: Option<Pull>,
     pub(super) moving: Option<Moving>,
@@ -176,6 +178,7 @@ impl BoardView {
             open: None,
             in_hand: false,
             full: None,
+            flipped: BTreeSet::new(),
             focus: None,
             pull: None,
             moving: None,
@@ -201,7 +204,7 @@ impl BoardView {
         }
     }
 
-    /// How far it is zoomed and moved, for the zoom buttons of a bar. A canvas in full screen has its own.
+    /// How far it is zoomed, moved and turned. A canvas in full screen has its own.
     pub fn canvas(&mut self) -> &mut Canvas {
         self.full.as_mut().map_or(&mut self.canvas, |full| &mut full.canvas)
     }
@@ -225,7 +228,7 @@ impl BoardView {
     pub fn show_full_screen(&mut self, canvas: Option<Place>) {
         if canvas != self.full_screen() && !(self.alone && canvas.is_none()) {
             self.let_go();
-            self.full = canvas.map(|place| Full { place, canvas: Canvas::new().fits_up_to(8.0) });
+            self.full = canvas.map(|place| Full { place, canvas: Canvas::new().fits_up_to(8.0).turns() });
             if canvas.is_some() {
                 self.go_into(canvas);
             }
@@ -396,6 +399,8 @@ impl BoardView {
         if let Some(Full { place, canvas }) = &mut self.full {
             let place = *place;
             let picture = Rect::from_min_size(Pos2::ZERO, desk.face.size(place));
+            canvas.flip_to(self.flipped.contains(&place));
+            canvas.turns_by_key(actions::is_held(ui.ctx(), actions::BY_HAND));
             let (view, moves_view) = canvas.step(ui, id, rect, picture, pointer.is_some());
             let frame = Frame { id, view, area, pointer, moves_view, laid: Laid::default(), states, focus: None };
             // Delete would be about a canvas that is out of sight.
@@ -424,6 +429,7 @@ impl BoardView {
         self.closed.retain(|(document, id)| has_group(document, id));
         self.open = self.open.filter(has);
         self.focus = self.focus.filter(has);
+        self.flipped.retain(has);
         self.full.take_if(|full| !has(&full.place));
         self.moving
             .take_if(|moving| !moving.items().all(|place| has(&place)) || !moving.groups().all(|(document, id)| has_group(&document, &id)));
@@ -456,7 +462,7 @@ impl BoardView {
         inside.iter().for_each(|group| _ = self.closed.remove(group));
         if self.bounds.is_none() || wanted.is_some() {
             // The first frame has to know where everything is before it can show it.
-            let view = View { rect, middle: Pos2::ZERO, zoom: 1.0 };
+            let view = View::new(rect, Pos2::ZERO, 1.0);
             let laid = Laid::new(desk, &Setup { view, closed: &self.closed, moving: None, states });
             let on_board = |at: Rect| Rect::from_min_max(view.to_picture(at.min), view.to_picture(at.max));
             self.bounds = laid.bounds().map(on_board);
@@ -559,6 +565,7 @@ impl BoardView {
         if let Some(place) = frame.focus {
             self.dim_beside(&mut above, desk, frame, place);
         }
+        self.view_buttons(&mut above, frame);
         self.show_told(&mut above, frame);
         if frame.moves_view {
             // What moves the view presses nothing.

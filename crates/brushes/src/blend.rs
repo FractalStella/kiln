@@ -163,3 +163,8 @@ pub fn erased(under: [u8; 4], amount: f32) -> [u8; 4] {
     let a = (under[3] as f32 * (1.0 - amount.clamp(0.0, 1.0))).round() as u8;
     if a == 0 { [0; 4] } else { [under[0], under[1], under[2], a] }
 }
+
+/// A pixel whose opacity may not change: `made` with the opacity it had, and nothing where nothing was.
+pub(crate) fn locked(was: [u8; 4], made: [u8; 4]) -> [u8; 4] {
+    if was[3] == 0 { was } else { [made[0], made[1], made[2], was[3]] }
+}

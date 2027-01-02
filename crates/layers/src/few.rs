@@ -250,7 +250,7 @@ fn recolour(layer: &mut Layer, f: &(impl Fn(Pixel) -> Pixel + Sync)) {
             }
         }
         // What came is made again from itself, with all the colours that it has.
-        Kind::Folder { .. } | Kind::Correction(_) | Kind::Received(_) => {}
+        Kind::Folder { .. } | Kind::Correction(_) | Kind::Received(_) | Kind::Rulers(_) => {}
     }
 }
 

@@ -12,9 +12,10 @@ use crate::pixels::Pixels;
 use crate::removed::Removed;
 
 impl Layer {
-    /// Whether a merge can take it: it has pixels, or changes those of others. What is only to look at goes nowhere.
+    /// Whether a merge can take it: it has pixels, or changes those of others. What is only to look at goes nowhere, and rulers
+    /// stay.
     fn can_merge(&self) -> bool {
-        !self.is_folder() && !self.only_here
+        !self.is_folder() && !self.only_here && self.rulers().is_none()
     }
 }
 

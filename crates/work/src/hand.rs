@@ -13,6 +13,8 @@ pub struct Hand {
     pub at: Pos2,
     /// The view is being moved, or Space is held to do so: a tool leaves the pointer alone.
     pub moves_view: bool,
+    /// It was pressed with Shift and Space: where a view can be turned, the drag turns it and does not slide.
+    pub turns: bool,
 }
 
 impl Hand {
@@ -29,7 +31,7 @@ pub fn read(ui: &Ui, id: Id, rect: Rect, over: bool) -> Hand {
     let typing = ui.ctx().text_edit_focused();
     let (middle, primary) = (PointerButton::Middle, PointerButton::Primary);
     // The button that moves the view now.
-    let mut button: Option<PointerButton> = ui.data(|d| d.get_temp(held)).flatten();
+    let (mut button, mut turns): (Option<PointerButton>, bool) = ui.data(|d| d.get_temp(held)).unwrap_or_default();
     let was_moving = button.is_some();
     let (space, resting) = ui.input(|i| (!typing && i.key_down(Key::Space), !i.pointer.any_down() && !i.pointer.any_released()));
     if button.is_none() && over {
@@ -37,7 +39,9 @@ pub fn read(ui: &Ui, id: Id, rect: Rect, over: bool) -> Hand {
             let presses = |b| i.pointer.button_pressed(b);
             if presses(middle) { Some(middle) } else { (space && presses(primary)).then_some(primary) }
         });
+        turns = button == Some(primary) && ui.input(|i| i.modifiers.shift);
     }
+    let turns_now = turns && button.is_some();
     let moving = button.is_some();
     let mut slide = if moving { ui.input(|i| i.pointer.delta()) } else { Vec2::ZERO };
     if let Some(b) = button
@@ -46,7 +50,7 @@ pub fn read(ui: &Ui, id: Id, rect: Rect, over: bool) -> Hand {
         button = None;
     }
     if moving || was_moving {
-        ui.data_mut(|d| d.insert_temp(held, button));
+        ui.data_mut(|d| d.insert_temp(held, (button, turns)));
     }
     // Space pressed in the middle of a stroke does not take the stroke away, nor its end.
     let ready = over && space && resting;
@@ -63,7 +67,7 @@ pub fn read(ui: &Ui, id: Id, rect: Rect, over: bool) -> Hand {
         zoom = (scroll.wheel * speed).exp() * ui.input(|i| i.zoom_delta());
     }
     let at = ui.input(|i| i.pointer.latest_pos()).unwrap_or(rect.center());
-    Hand { slide, zoom, at, moves_view: moving || ready }
+    Hand { slide, zoom, at, moves_view: moving || ready, turns: turns_now }
 }
 
 /// What was scrolled this frame, by what did it: egui itself makes no difference between a wheel and a touchpad.

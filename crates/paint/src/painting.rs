@@ -4,14 +4,19 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use kiln_brushes::hard::Tip;
+use kiln_brushes::shapes::{Outline, Shape};
 use kiln_brushes::stroke::works_on_paint;
-use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
+use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke, copies};
 use kiln_layers::few::Own;
 use kiln_layers::received::{Came, Lost};
+use kiln_layers::symmetry::Turn;
 use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed, Wired};
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::From;
 use kiln_undo::Document;
+
+use crate::drawn::{Does, Drawn, End, Plain};
 
 /// The last number that `Painting::version` gave. One for the whole program, as a closed drawing can be opened again.
 static LAST_VERSION: AtomicU64 = AtomicU64::new(0);
@@ -39,6 +44,8 @@ pub struct Painting {
     damp: (Option<On>, Damp),
     /// The paint that the last stroke left on a brush, by the id of the brush.
     carried: Option<(String, Carry)>,
+    /// What a stroke paints past one edge comes in on the other side, for a picture that is repeated.
+    pub goes_round: bool,
 }
 
 /// Something that was done. To undo it, give `before` to [`Painting::turn`].
@@ -104,20 +111,6 @@ pub struct On {
     pub mask: bool,
 }
 
-/// The stroke that is being drawn.
-struct Drawn {
-    on: On,
-    stroke: Stroke,
-    brush: String,
-    keeps_paint: bool,
-    name: &'static str,
-    /// The colours it paints with, for a canvas with few colours. None for a brush that works on what is there.
-    inks: Vec<[u8; 3]>,
-    before: Pixels,
-    /// The last point of the pen.
-    last: Pen,
-}
-
 impl Painting {
     pub fn new(layers: Layers) -> Painting {
         Painting {
@@ -131,6 +124,7 @@ impl Painting {
             recoloured: vec![],
             damp: (None, Damp::default()),
             carried: None,
+            goes_round: false,
         }
     }
 
@@ -401,77 +395,133 @@ impl Painting {
         self.change(true, |layers| layers.bring_back(&removed)).flatten()
     }
 
-    /// The pen lands. What the layers say counts more than `setup`: whether the opacity is locked, and how colours mix.
-    /// Without a stroke, it says why not.
-    pub fn press(&mut self, brush: &Brush, mut setup: Setup, on: On, pen: &Pen, group: &Group) -> Result<(), &'static str> {
-        if let Some(why) = self.layers.why_not(Edit::Paint, on.layer, on.mask) {
-            return Err(why);
+    /// Why nothing can be drawn there, or the layer.
+    fn to_draw(&self, on: On) -> Result<&Layer, &'static str> {
+        match self.layers.why_not(Edit::Paint, on.layer, on.mask) {
+            Some(why) => Err(why),
+            None => self.layers.get(on.layer).ok_or("This layer is gone: pick another one"),
         }
-        self.cancel();
-        let layer = self.layers.get(on.layer).ok_or("This layer is gone: pick another one")?;
+    }
+
+    /// The pen lands. What the layers say counts more than `setup`: whether the opacity is locked, and how colours mix.
+    /// The symmetry that shows draws the copies. Without a stroke, it says why not.
+    pub fn press(&mut self, brush: &Brush, mut setup: Setup, on: On, pen: &Pen, group: &Group) -> Result<(), &'static str> {
         // An eraser takes paint away there too.
-        setup.lock_opacity |= layer.keep_alpha && !on.mask && !setup.erase;
+        setup.lock_opacity |= self.to_draw(on)?.keep_alpha && !on.mask && !setup.erase;
         setup.space = self.layers.space;
+        self.cancel();
         let inks = if works_on_paint(brush) || setup.erase { vec![] } else { vec![setup.colour, setup.second] };
         let name = if setup.erase { "Erase" } else { "Brush stroke" };
-        let mut stroke = Stroke::new(brush, setup, group);
         let keeps_paint = Stroke::keeps_paint(brush);
-        if let Some((id, paint)) = self.carried.take().filter(|_| keeps_paint)
-            && id == brush.id
-        {
-            stroke.resume(paint);
-        }
+        let carried = self.carried.take().filter(|(id, _)| keeps_paint && *id == brush.id);
+        // All copies of a brush that copies would take the same piece of the picture.
+        let turns = if setup.source.is_some() { vec![Turn::NONE] } else { self.layers.copies(None) };
+        let make = |copy| {
+            let mut stroke = Stroke::new(brush, setup.clone(), group);
+            if let Some((_, paint)) = &carried {
+                stroke.resume(*paint);
+            }
+            (copy, stroke)
+        };
+        let copies = copies(&turns, self.goes_round, self.layers.size()).into_iter().map(make).collect();
         // Another layer is other paper.
         if self.damp.0 != Some(on) {
             self.damp = (Some(on), Damp::default());
         }
-        let pixels = pixels_of(&mut self.layers, on).ok_or("This layer has no pixels to paint on")?;
-        let before = pixels.clone();
-        stroke.follow(pixels, pen, true);
-        self.stroke = Some(Drawn { on, stroke, brush: brush.id.clone(), keeps_paint, name, inks, before, last: *pen });
+        self.begin(on, pen, (name, inks), Does::Brush { copies, brush: brush.id.clone(), keeps_paint })?;
+        self.follow(pen);
         Ok(())
     }
 
+    fn begin(&mut self, on: On, pen: &Pen, (name, inks): (&'static str, Vec<[u8; 3]>), does: Does) -> Result<(), &'static str> {
+        let before = pixels_of(&mut self.layers, on).ok_or("This layer has no pixels to paint on")?.clone();
+        self.stroke = Some(Drawn { on, name, inks, before, last: *pen, does });
+        Ok(())
+    }
+
+    /// What a tool without a brush paints with on this layer. None as a colour takes paint away, which `is_eraser` does also where
+    /// the layer keeps its opacity.
+    fn plain(&self, colour: Option<[u8; 3]>, is_eraser: bool, on: On) -> Result<Plain, &'static str> {
+        Ok(Plain {
+            colour: colour.filter(|_| !is_eraser),
+            lock_opacity: self.to_draw(on)?.keep_alpha && !on.mask && !is_eraser,
+            turns: self.layers.copies(None),
+            goes_round: self.goes_round,
+            space: self.layers.space,
+        })
+    }
+
+    /// The pen lands with a tip that paints hard pixels. Without a colour it takes paint away.
+    pub fn press_hard(&mut self, tip: Tip, colour: Option<[u8; 3]>, is_eraser: bool, on: On, pen: &Pen) -> Result<(), &'static str> {
+        let plain = self.plain(colour, is_eraser, on)?;
+        self.cancel();
+        let name = if is_eraser { "Erase" } else { "Pencil stroke" };
+        let last = [pen.at.0.floor() as i32, pen.at.1.floor() as i32];
+        let inks = plain.colour.into_iter().collect();
+        self.begin(on, pen, (name, inks), Does::Hard { tip, plain, last })?;
+        self.follow(pen);
+        Ok(())
+    }
+
+    /// The pen lands where a shape begins. Nothing of it shows before [`Painting::shape_to`].
+    pub fn press_shape(
+        &mut self,
+        shape: Shape,
+        smooth: bool,
+        colour: Option<[u8; 3]>,
+        on: On,
+        (from, pen): (End, &Pen),
+    ) -> Result<(), &'static str> {
+        let plain = self.plain(colour, false, on)?;
+        self.cancel();
+        let name = match shape.outline {
+            Outline::Line if shape.arrow => "Arrow",
+            Outline::Line => "Line",
+            Outline::Box => "Rectangle",
+            Outline::Ellipse => "Ellipse",
+        };
+        let inks = plain.colour.into_iter().collect();
+        let (full, shape) = (shape.tip, Shape { tip: shape.tip.pressed(pen.pressure), ..shape });
+        self.begin(on, pen, (name, inks), Does::Shape { shape, full, smooth, plain, from })
+    }
+
+    /// Draws the shape again, up to another place: see [`Drawn::end_at`].
+    pub fn shape_to(&mut self, to: End, pressure: f32, is_even: bool) {
+        self.with_stroke(|drawn, pixels| drawn.end_at(pixels, to, pressure, is_even));
+    }
+
     /// Does something with the stroke and the pixels it is on.
-    fn with_stroke<T>(&mut self, job: impl FnOnce(&mut Stroke, &mut Pixels) -> T) -> Option<T> {
+    fn with_stroke<T>(&mut self, job: impl FnOnce(&mut Drawn, &mut Pixels) -> T) -> Option<T> {
         let drawn = self.stroke.as_mut()?;
-        Some(job(&mut drawn.stroke, pixels_of(&mut self.layers, drawn.on)?))
+        let pixels = pixels_of(&mut self.layers, drawn.on)?;
+        Some(job(drawn, pixels))
     }
 
     /// Takes in a point of the pen. It is drawn by the next [`Painting::show`].
     pub fn follow(&mut self, pen: &Pen) {
-        self.add(pen, true);
+        self.with_stroke(|drawn, pixels| drawn.follow(pixels, pen, true));
     }
 
     /// Goes on in a straight line to this point, without the steadying of the brush.
     pub fn line_to(&mut self, pen: &Pen) {
-        self.add(pen, false);
-    }
-
-    fn add(&mut self, pen: &Pen, steady: bool) {
-        self.with_stroke(|stroke, pixels| stroke.follow(pixels, pen, steady));
-        if let Some(drawn) = &mut self.stroke {
-            drawn.last = *pen;
-        }
+        self.with_stroke(|drawn, pixels| drawn.follow(pixels, pen, false));
     }
 
     /// The pen is down and did not move. Whether the brush goes on painting, and so has to be asked again.
     pub fn rest(&mut self, pen: &Pen) -> bool {
-        self.with_stroke(|stroke, pixels| stroke.rest(pixels, pen)).unwrap_or_default()
+        self.with_stroke(|drawn, pixels| drawn.rest(pixels, pen)).unwrap_or_default()
     }
 
     /// Draws what came in, once in each frame.
     pub fn show(&mut self) {
-        self.with_stroke(|stroke, pixels| stroke.show(pixels));
+        self.with_stroke(|drawn, pixels| drawn.show(pixels));
     }
 
     /// The pen lifts: ends the stroke, which becomes one step. `now` is in seconds, on the clock of the pen.
     pub fn lift(&mut self, now: f64) {
         let Some(mut drawn) = self.stroke.take() else { return };
         let Some(pixels) = pixels_of(&mut self.layers, drawn.on) else { return };
-        // A steadied brush is behind the pen: it still goes to where that was.
-        drawn.stroke.follow(pixels, &Pen { time: now, ..drawn.last }, false);
-        drawn.stroke.finish(pixels, &mut self.damp.1, now);
+        drawn.finish(pixels, &mut self.damp.1, now);
         let parts = pixels.changed_since(&drawn.before);
         let area = parts.iter().fold(Area::default(), |all, part| all.join(&part.area));
         // A mask has no colours.
@@ -480,10 +530,11 @@ impl Painting {
         {
             colours.snap_stroke(pixels, area, &drawn.inks);
         }
-        if drawn.keeps_paint {
-            self.carried = drawn.stroke.carried().map(|paint| (drawn.brush, paint));
+        let name = drawn.name;
+        if drawn.keeps_paint() {
+            self.carried = drawn.carried();
         }
-        self.keep(Some(drawn.name));
+        self.keep(Some(name));
     }
 
     /// Takes the stroke back that is being drawn.

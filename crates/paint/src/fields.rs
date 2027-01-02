@@ -5,6 +5,8 @@ use kiln_base::blend::Blend;
 use kiln_layers::effects::Effects;
 use kiln_layers::fill::Pattern;
 use kiln_layers::machines::MACHINES;
+use kiln_layers::rulers;
+use kiln_layers::symmetry::{self, COUNTS};
 use kiln_layers::wiggle::Wiggle;
 use kiln_nodes::choices;
 use kiln_nodes::fields::{Choice, Field, Holds, Start};
@@ -84,7 +86,7 @@ pub const COLOURS: &[Field] = &[
     field("from", Holds::Other, Start::None),
 ];
 
-const GUIDES: &[Field] = &[
+pub const GUIDES: &[Field] = &[
     field("upright", Holds::List(&Holds::Amount(-FAR, FAR)), Start::Empty),
     field("level", Holds::List(&Holds::Amount(-FAR, FAR)), Start::Empty),
 ];
@@ -149,6 +151,24 @@ pub const LAYER: &[Field] = &[
     // Of a layer that a wire brings only. `from` is read by `kiln_nodes::save::read_from`.
     field("from", Holds::Other, Start::None),
     field("received", Holds::Item(RECEIVED), Start::None),
+    // Of a layer of rulers only.
+    field("rulers", Holds::List(&Holds::Item(RULER)), Start::Empty),
+    field("symmetry", Holds::Item(SYMMETRY), Start::None),
+];
+
+pub const RULER: &[Field] = &[
+    field("kind", Holds::Choice(choices!(rulers::Kind::ALL, row => row.1, row.1)), Start::Needed),
+    field("points", Holds::List(&Holds::Row(2, &Holds::Amount(-FAR, FAR))), Start::Needed),
+];
+
+pub const SYMMETRY: &[Field] = &[
+    field("kind", Holds::Choice(choices!(symmetry::Kind::ALL, row => row.1, row.2)), Start::Words("mirror")),
+    tick("across"),
+    tick("down"),
+    whole("count", *COUNTS.start() as i64, *COUNTS.end() as i64, 6),
+    amount("angle", -180.0, 180.0, 0.0),
+    // Without one, the middle of the canvas.
+    field("middle", Holds::Row(2, &Holds::Amount(0.0, 1.0)), Start::None),
 ];
 
 /// Where a picture lies that a wire brings.

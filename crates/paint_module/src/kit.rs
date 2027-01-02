@@ -1,12 +1,15 @@
 //! What the user paints with: the tool in use, the brush of each, the two colours, and how the picker looks.
-use crate::actions::{ACTIONS, BRUSH, ERASER, MOVE, PICKER};
+use crate::actions::{ACTIONS, BRUSH, ERASER, LINE, MOVE, PENCIL, PICKER, SHAPE};
 use egui::{Vec2, ViewportId};
+use kiln_brushes::hard::Tip;
 use kiln_brushes::settings::key;
+use kiln_brushes::shapes::{self, Outline};
 use kiln_brushes::stroke::Paints;
 use kiln_brushes::{Brush, packs};
 use kiln_commands::Action;
 use kiln_controls::colour::wheel::{Hsv, Shape, hsv_from_rgb};
 use kiln_look::Icon;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -30,24 +33,72 @@ const RECENT: usize = 24;
 pub(crate) enum Tool {
     Brush,
     Eraser,
+    Pencil,
+    Line,
+    Shape,
     Move,
     Picker,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 4] = [Tool::Brush, Tool::Eraser, Tool::Move, Tool::Picker];
+    pub const ALL: [Tool; 7] = [Tool::Brush, Tool::Eraser, Tool::Pencil, Tool::Line, Tool::Shape, Tool::Move, Tool::Picker];
 
     /// The action that takes it, which has its name, its icon and its keys.
     pub fn action(self) -> &'static Action {
         ACTIONS.get(match self {
             Tool::Brush => BRUSH,
             Tool::Eraser => ERASER,
+            Tool::Pencil => PENCIL,
+            Tool::Line => LINE,
+            Tool::Shape => SHAPE,
             Tool::Move => MOVE,
             Tool::Picker => PICKER,
         })
     }
     pub fn icon(self) -> Icon {
         self.action().icon.unwrap_or(Icon::Brush)
+    }
+    /// It draws from where it is pressed to where it is let go.
+    pub fn draws_shape(self) -> bool {
+        matches!(self, Tool::Line | Tool::Shape)
+    }
+    /// What it does is drawn on a layer: it takes the symmetry, and goes round the edges.
+    pub fn draws(self) -> bool {
+        !matches!(self, Tool::Move | Tool::Picker)
+    }
+}
+
+/// How the tools without a brush draw.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Plain {
+    pub pencil: Tip,
+    pub eraser: Tip,
+    pub line: Tip,
+    pub shape: Tip,
+    /// The eraser takes away with its brush, and lines and shapes have soft edges. Else all of them draw whole pixels.
+    pub smooth: bool,
+    /// A line ends in an arrow.
+    pub arrow: bool,
+    pub ellipse: bool,
+    pub filled: bool,
+}
+
+impl Default for Plain {
+    fn default() -> Plain {
+        let pixel = Tip { size: 1, round: false };
+        let eraser = Tip { size: 8, ..pixel };
+        Plain { pencil: pixel, eraser, line: pixel, shape: pixel, smooth: true, arrow: false, ellipse: false, filled: false }
+    }
+}
+
+impl Plain {
+    /// With sizes that there are, for what was read from a file.
+    pub fn in_reach(mut self) -> Plain {
+        for tip in [&mut self.pencil, &mut self.eraser, &mut self.line, &mut self.shape] {
+            tip.size = tip.size.clamp(*SIZES.start() as i32, *SIZES.end() as i32);
+        }
+        self
     }
 }
 
@@ -86,6 +137,7 @@ pub(crate) struct Kit {
     pub copies_all: bool,
     /// A copying brush keeps its distance to what it copies from one stroke to the next.
     pub copies_along: bool,
+    pub plain: Plain,
     before: Option<Before>,
     /// When another tool was taken last.
     pub taken: Option<f64>,
@@ -108,6 +160,7 @@ impl Default for Kit {
             picks_all: true,
             copies_all: false,
             copies_along: true,
+            plain: Plain::default(),
             before: None,
             taken: None,
         }
@@ -144,20 +197,53 @@ impl Kit {
         }
     }
 
-    /// The brush of the tool in use. None for one that does not paint.
+    /// The brush of the tool in use. None for one that paints without.
     pub fn brush(&self) -> Option<&Brush> {
         match self.tool {
             Tool::Brush => Some(&self.brush),
-            Tool::Eraser => Some(&self.eraser),
-            Tool::Move | Tool::Picker => None,
+            Tool::Eraser if self.plain.smooth => Some(&self.eraser),
+            _ => None,
         }
     }
     pub fn brush_mut(&mut self) -> Option<&mut Brush> {
         match self.tool {
             Tool::Brush => Some(&mut self.brush),
-            Tool::Eraser => Some(&mut self.eraser),
-            Tool::Move | Tool::Picker => None,
+            Tool::Eraser if self.plain.smooth => Some(&mut self.eraser),
+            _ => None,
         }
+    }
+
+    /// The tip of the tool in use, when it paints without a brush.
+    pub fn tip(&self) -> Option<Tip> {
+        let plain = &self.plain;
+        match self.tool {
+            Tool::Eraser if !plain.smooth => Some(plain.eraser),
+            Tool::Pencil => Some(plain.pencil),
+            Tool::Line => Some(plain.line),
+            Tool::Shape => Some(plain.shape),
+            _ => None,
+        }
+    }
+    pub fn tip_mut(&mut self) -> Option<&mut Tip> {
+        let plain = &mut self.plain;
+        match self.tool {
+            Tool::Eraser if !plain.smooth => Some(&mut plain.eraser),
+            Tool::Pencil => Some(&mut plain.pencil),
+            Tool::Line => Some(&mut plain.line),
+            Tool::Shape => Some(&mut plain.shape),
+            _ => None,
+        }
+    }
+    /// What the tool in use draws, when that is a line or a shape.
+    pub fn shape_to_draw(&self) -> Option<shapes::Shape> {
+        let outline = match self.tool {
+            Tool::Line => Outline::Line,
+            Tool::Shape if self.plain.ellipse => Outline::Ellipse,
+            Tool::Shape => Outline::Box,
+            _ => return None,
+        };
+        let is_line = outline == Outline::Line;
+        Some(shapes::Shape { outline, tip: self.tip()?, filled: self.plain.filled && !is_line, arrow: self.plain.arrow && is_line })
     }
 
     /// The brush of the Brush tool, whatever tool is in use.
@@ -222,8 +308,7 @@ impl Kit {
     pub fn paints(&self) -> Option<Paints> {
         match self.tool {
             Tool::Brush => Some(Paints::of(&self.brush)),
-            Tool::Eraser => Some(Paints::Colour),
-            Tool::Move | Tool::Picker => None,
+            tool => tool.draws().then_some(Paints::Colour),
         }
     }
     /// Whether it copies from another place.
@@ -231,13 +316,16 @@ impl Kit {
         matches!(self.paints(), Some(Paints::Clone | Paints::Heal))
     }
 
-    /// The size and the opacity of the brush.
-    pub fn size(&self) -> Option<(f32, f32)> {
-        self.brush().map(|brush| (brush.num(key::SIZE), brush.num(key::OPACITY)))
+    /// The size of what the tool in use paints with, and the opacity when it has one.
+    pub fn size(&self) -> Option<(f32, Option<f32>)> {
+        let of_brush = |brush: &Brush| (brush.num(key::SIZE), Some(brush.num(key::OPACITY)));
+        self.brush().map(of_brush).or_else(|| self.tip().map(|tip| (tip.size as f32, None)))
     }
     pub fn set_size(&mut self, size: f32) {
         if let Some(brush) = self.brush_mut() {
             brush.values.set(key::SIZE, size.clamp(*SIZES.start(), *SIZES.end()));
+        } else if let Some(tip) = self.tip_mut() {
+            tip.size = size.clamp(*SIZES.start(), *SIZES.end()).round() as i32;
         }
     }
     pub fn set_opacity(&mut self, percent: f32) {
@@ -252,9 +340,11 @@ impl Kit {
         self.set_size(if larger { size + step } else { size - step });
     }
     /// Sets both from what they were when a drag began, and how far it went: to the right is larger, up is more opaque.
-    pub fn drag_size(&mut self, (size, opacity): (f32, f32), by: Vec2) {
+    pub fn drag_size(&mut self, (size, opacity): (f32, Option<f32>), by: Vec2) {
         self.set_size(size + by.x * SIZE_RATE);
-        self.set_opacity(opacity - by.y * OPACITY_RATE);
+        if let Some(opacity) = opacity {
+            self.set_opacity(opacity - by.y * OPACITY_RATE);
+        }
     }
 
     /// The colours for a new canvas, which has to have one.

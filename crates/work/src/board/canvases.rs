@@ -1,6 +1,7 @@
 //! The canvases on the board: the picture of each, and its name above it.
 use super::comments::Typed;
 use super::laid::{LaidItem, NAME};
+use super::look::BESIDE;
 use super::view::{BoardView, Frame, adds};
 use super::{Desk, Sheet, Thing};
 use crate::canvas::View;
@@ -15,18 +16,31 @@ use kiln_nodes::board::Place;
 /// A picture smaller than this on screen shows no name, or the names would lie over other things.
 const LEAST: f32 = 64.0;
 
-/// Where a canvas with its upper left corner at `corner` stands in the view, as its module sees it.
-fn own_view(rect: Rect, corner: Pos2, zoom: f32) -> View {
-    View { rect, middle: ((rect.center() - corner) / zoom).to_pos2(), zoom }
+/// Where a canvas that lies at `at` stands in the work area, as its module sees it. A mirrored one is mirrored where it lies.
+fn own_view(rect: Rect, at: Rect, zoom: f32, flip: bool) -> View {
+    let middle = (rect.center() - at.min) / zoom;
+    let middle = if flip { pos2(at.width() / zoom - middle.x, middle.y) } else { middle.to_pos2() };
+    View { flip, ..View::new(rect, middle, zoom) }
 }
 
-/// Lets a module draw a canvas in `at`. `clip` is the part of it that can be seen.
-pub(super) fn draw(ui: &mut Ui, desk: &mut Desk, place: Place, (at, clip): (Rect, Rect), tool: Option<Response>, is_open: bool) {
+/// Lets a module draw a canvas of the board in `at`, mirrored or not. `clip` is the part of it that can be seen.
+pub(super) fn draw(
+    ui: &mut Ui,
+    desk: &mut Desk,
+    place: Place,
+    (at, clip): (Rect, Rect),
+    flip: bool,
+    (tool, is_open): (Option<Response>, bool),
+) {
     let zoom = at.width() / desk.face.size(place).x.max(1.0);
-    let sheet = Sheet { view: own_view(ui.clip_rect(), at.min, zoom), at, tool, is_open };
-    let mut inside = ui.new_child(UiBuilder::new().max_rect(at).id_salt((place, "drawn")));
+    let sheet = Sheet { view: own_view(ui.clip_rect(), at, zoom, flip), at, tool, is_open, is_full: false };
+    draw_sheet(ui, desk, place, &sheet, clip);
+}
+
+fn draw_sheet(ui: &mut Ui, desk: &mut Desk, place: Place, sheet: &Sheet, clip: Rect) {
+    let mut inside = ui.new_child(UiBuilder::new().max_rect(sheet.at).id_salt((place, "drawn")));
     inside.set_clip_rect(clip.intersect(ui.clip_rect()));
-    desk.face.draw(&mut inside, place, &sheet);
+    desk.face.draw(&mut inside, place, sheet);
 }
 
 impl BoardView {
@@ -55,7 +69,7 @@ impl BoardView {
         let clip = at.intersect(frame.area);
         if clip.is_positive() {
             let tool = self.enter(ui, desk, frame, place, clip);
-            draw(ui, desk, place, (at, clip), tool, self.open == Some(place));
+            draw(ui, desk, place, (at, clip), self.flipped.contains(&place), (tool, self.open == Some(place)));
         }
         let (edge, width) = match (self.picked.contains(&Thing::Item(place)), self.open == Some(place)) {
             (true, _) => (ACCENT, SELECTED_EDGE),
@@ -148,11 +162,13 @@ impl BoardView {
         let name = desk.whole().name(place);
         let hit = by_hand::at(ui, rect, frame.id.with((place, "full")), Sense::click_and_drag(), &name);
         let at = frame.view.part_to_screen(Rect::from_min_size(Pos2::ZERO, desk.face.size(place)));
-        draw(ui, desk, place, (at, frame.area), (!frame.moves_view).then_some(hit), true);
+        let sheet = Sheet { view: frame.view, at, tool: (!frame.moves_view).then_some(hit), is_open: true, is_full: true };
+        draw_sheet(ui, desk, place, &sheet, frame.area);
+        self.view_buttons(ui, frame);
         if self.alone {
             return;
         }
-        let corner = rect.min + Vec2::splat(gap::M);
+        let corner = rect.min + Vec2::splat(BESIDE);
         let words = one_line(ui.painter(), &name, FontId::new(text::BODY, medium()), TEXT, rect.width() * 0.5);
         let pill = Rect::from_min_size(corner, vec2(words.size().x + ICON_BUTTON + 3.0 * gap::M, ICON_BUTTON + gap::S));
         ui.painter().rect_filled(pill, ROUND, BAR);

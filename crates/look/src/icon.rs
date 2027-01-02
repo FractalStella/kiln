@@ -224,6 +224,8 @@ icons! {
     /// For: scale, resize.
     Scale,
     Brush,
+    /// For: pencil, draw whole pixels.
+    Pencil,
     PaintModel,
     /// For: erase, clear to transparent.
     Eraser,
@@ -261,6 +263,8 @@ icons! {
     Variations,
     /// For: edit points of a shape.
     Polygon,
+    /// For: draw a line, line ruler.
+    Line,
     Rect,
     Ellipse,
     Pixels,

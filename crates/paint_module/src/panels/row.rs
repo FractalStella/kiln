@@ -184,6 +184,7 @@ fn kind_of(layer: &Layer) -> (Icon, Color32, &'static str) {
             (Icon::Sliders, GROUP_5, "Correction layer: it follows the node that it is wired from")
         }
         Kind::Correction(_) => (Icon::Sliders, GROUP_6, "Correction layer: it changes the colours below it"),
+        Kind::Rulers(_) => (Icon::Measure, GROUP_6, "Drawing rulers and symmetry: they are in no picture"),
         Kind::Received(_) => (Icon::Image, GROUP_5, "It follows what its wire comes from"),
         Kind::Unknown(..) => (Icon::Help, WARNING, "Made with a newer Kiln, which has more kinds of layers"),
     }

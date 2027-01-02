@@ -8,6 +8,7 @@
 //! - [`view::View`] makes its picture for the screen. There is nothing else of an interface here yet.
 
 mod drawing;
+mod drawn;
 mod fields;
 pub mod file;
 mod layer;
@@ -16,5 +17,6 @@ mod painting;
 mod text;
 pub mod view;
 
-pub use drawing::Drawing;
+pub use drawing::{Drawing, Layout};
+pub use drawn::End;
 pub use painting::{Held, LostPalette, On, Painting, Step};

@@ -1,35 +1,43 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
-use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, MOVE, OF_LAYERS, OPACITY, PICKER, SMALLER, SWAP};
+use crate::actions::{ACTIONS, BIGGER, CLEAR_GUIDES, DELETE, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE, PICKER, SMALLER, SWAP};
+use crate::aids::Aids;
+use crate::drawing_rulers::Picked;
 use crate::files::Work;
 use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
 use crate::node_faces::Faces;
 use crate::notes::{Seen, Written};
+use crate::own::Own;
 use crate::panels::brushes::BrushList;
 use crate::panels::layers::LayerList;
 use crate::points::Points;
 use crate::results::Kept;
 use crate::stock::Stock;
 use crate::wires::Out;
-use egui::{Context, Pos2, Rect, Ui, Vec2, ViewportId, pos2, vec2};
+use egui::epaint::Vertex;
+use egui::{ColorImage, Context, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Ui, Vec2, ViewportId, pos2, vec2};
 use kiln_commands::{Action, hear};
 use kiln_controls::colour::checker;
+use kiln_layers::guides::Guides;
 use kiln_layers::{Alone, Layers, Made, wiggle};
 use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
 use kiln_nodes::board::{Board, Canvas, Content, Contents, Lost, Node, Place};
 use kiln_nodes::id::Id;
 use kiln_paint::file::Saved;
 use kiln_paint::view::View;
-use kiln_paint::{Drawing, Held, Painting};
+use kiln_paint::{Drawing, Held, Layout, Painting};
 use kiln_panels::tools::Tools;
 use kiln_undo::Document as _;
 use kiln_window::{Answer, Arranged, Loaded, Module, New, Now, Requests, folders_of};
 use kiln_work::board::{Settings, Sheet};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// The widest bleed and margin of a page, in millimetres.
+pub(crate) const MOST_MM: f32 = 50.0;
 /// The id of the part "New canvas".
 pub(crate) const CANVAS: &str = "canvas";
 /// What the first canvas of a drawing is called in its file. The user sees the name of the drawing as long as it is alone.
@@ -61,6 +69,8 @@ pub(crate) struct Sheets {
     /// Where a copying brush copies from, and how far that is from where it paints.
     pub source: Option<[i32; 2]>,
     pub far: Option<(i32, i32)>,
+    /// How many of its pixels an inch of paper has.
+    pub dpi: u32,
     /// What went out of it the last time.
     pub out: Out,
     /// All of it was read, and not only its text.
@@ -68,7 +78,7 @@ pub(crate) struct Sheets {
 }
 
 impl Sheets {
-    fn new(layers: Layers, is_open: bool) -> Sheets {
+    fn new(layers: Layers, dpi: u32, is_open: bool) -> Sheets {
         Sheets {
             painting: Painting::new(layers),
             layer: None,
@@ -80,6 +90,7 @@ impl Sheets {
             last: None,
             source: None,
             far: None,
+            dpi,
             out: Out::default(),
             is_open,
         }
@@ -105,6 +116,8 @@ pub(crate) struct Paint {
     drawings: BTreeMap<Id, Rest>,
     /// The pictures on screen, and when each was last drawn.
     views: BTreeMap<Place, (View, f64)>,
+    /// Two squares by two, for a canvas that is turned.
+    squares: Option<TextureHandle>,
     /// The window for a new drawing or canvas, while it is open.
     asking: Option<NewCanvas>,
     pub kit: Kit,
@@ -115,6 +128,14 @@ pub(crate) struct Paint {
     pub brushes: BrushList,
     pub layer_list: LayerList,
     pub faces: Faces,
+    /// What the user set on this computer.
+    pub own: Own,
+    /// What helps to lay a picture out.
+    pub aids: Aids,
+    /// The drawing ruler that was clicked last.
+    pub picked_ruler: Option<Picked>,
+    /// The next drag draws a mirror line.
+    pub arms_mirror: bool,
     /// What is remembered of the project.
     pub written: Written,
     /// The column of tools, as the user made it.
@@ -135,6 +156,7 @@ impl Paint {
             canvases: BTreeMap::new(),
             drawings: BTreeMap::new(),
             views: BTreeMap::new(),
+            squares: None,
             asking: None,
             kit: Kit::default(),
             stock: Stock::default(),
@@ -142,6 +164,10 @@ impl Paint {
             brushes: BrushList::default(),
             layer_list: LayerList::default(),
             faces: Faces::default(),
+            own: Own::read(ctx),
+            aids: Aids::default(),
+            picked_ruler: None,
+            arms_mirror: false,
             written: Written::default(),
             tools: Tools::default(),
             points: HashMap::new(),
@@ -165,8 +191,9 @@ impl Paint {
         let canvases = std::mem::take(&mut drawing.canvases).into_iter();
         self.canvases.extend(canvases.map(|(canvas, layers)| {
             let place = Place::canvas(id, canvas);
+            let dpi = drawing.board.canvases.get(&canvas).map_or(Wanted::default().dpi, dpi_of);
             let seen = before.remove(&place).map(|sheets| sheets.seen()).or_else(|| self.written.seen(place)).unwrap_or_default();
-            (place, Sheets { layer: seen.layer, folded: seen.folded, ..Sheets::new(layers, is_open) })
+            (place, Sheets { layer: seen.layer, folded: seen.folded, ..Sheets::new(layers, dpi, is_open) })
         }));
         self.drawings.insert(id, Rest { drawing, saved, kept });
     }
@@ -176,9 +203,9 @@ impl Paint {
     }
 
     /// Keeps a new canvas.
-    fn keep(&mut self, document: Id, layers: Layers) -> Id {
+    fn keep(&mut self, document: Id, wanted: &Wanted) -> Id {
         let id = Id::random();
-        self.canvases.insert(Place::canvas(document, id), Sheets::new(layers, true));
+        self.canvases.insert(Place::canvas(document, id), Sheets::new(wanted.layers(), wanted.dpi, true));
         id
     }
 
@@ -189,6 +216,32 @@ impl Paint {
         self.kit.take(tool, self.ctx.input(|i| i.time), self.ctx.viewport_id());
     }
 
+    /// The squares behind what is see-through, turned with the canvas.
+    fn turned_checker(&mut self, p: &Painter, canvas: Place, sheet: &Sheet) {
+        let make = || {
+            let picture = ColorImage::new([2, 2], vec![DOCK, CONTROL, CONTROL, DOCK]);
+            p.ctx().load_texture("paint_squares", picture, TextureOptions::NEAREST_REPEAT)
+        };
+        let squares = self.squares.get_or_insert_with(make).id();
+        let corners = sheet.view.corners(Rect::from_min_size(Pos2::ZERO, self.size(canvas)));
+        let size = vec2(corners[0].distance(corners[1]), corners[0].distance(corners[3])) / (2.0 * CHECK);
+        p.add(on_corners(squares, corners, Rect::from_min_size(Pos2::ZERO, size)));
+    }
+
+    /// How the canvases of a drawing are laid out.
+    pub(crate) fn layout(&self, document: Id) -> Layout {
+        self.drawings.get(&document).map(|rest| rest.drawing.layout()).unwrap_or_default()
+    }
+
+    /// Changes that, as a step of the canvas that the user is in.
+    pub(crate) fn lay_out(&mut self, canvas: Place, new: Layout, name: &str, kiln: &mut Requests) {
+        let was = self.layout(canvas.document);
+        if let Some(rest) = self.drawings.get_mut(&canvas.document).filter(|_| was != new) {
+            rest.drawing.set_layout(new);
+            kiln.did(canvas, name, Box::new(was), size_of::<Layout>());
+        }
+    }
+
     /// Gives the finished steps to Kiln, which has the undo.
     pub(crate) fn give_steps(&mut self, canvas: Place, kiln: &mut Requests) {
         let Some(sheet) = self.canvases.get_mut(&canvas) else { return };
@@ -196,6 +249,11 @@ impl Paint {
             kiln.did(canvas, step.name, Box::new(step.before), step.bytes);
         }
     }
+}
+
+/// The resolution that a canvas has in its file.
+fn dpi_of(canvas: &Canvas) -> u32 {
+    canvas.other.get("dpi").and_then(Value::as_f64).map_or(Wanted::default().dpi, |dpi| (dpi.round() as u32).max(1))
 }
 
 /// The canvas as it stands on the board of its drawing.
@@ -269,7 +327,7 @@ impl Module for Paint {
     }
     fn start(&mut self, document: Id, _: bool, form: Loaded) -> Option<Board> {
         let (_, wanted) = asked(form);
-        let id = self.keep(document, wanted.layers());
+        let id = self.keep(document, &wanted);
         let mut drawing = Drawing::empty(document);
         drawing.main = Some(id);
         drawing.board.canvases.insert(id, on_board(FIRST, &wanted));
@@ -279,7 +337,7 @@ impl Module for Paint {
     }
     fn add(&mut self, document: Id, _: &'static str, form: Loaded) -> Option<(Id, Canvas)> {
         let (name, wanted) = asked(form);
-        let id = self.keep(document, wanted.layers());
+        let id = self.keep(document, &wanted);
         Some((id, on_board(if name.is_empty() { FIRST } else { &name }, &wanted)))
     }
 
@@ -293,22 +351,32 @@ impl Module for Paint {
         self.give_steps(canvas, kiln);
         let now = ui.input(|i| i.time);
         self.views.retain(|_, (_, last)| now - *last < RESTS);
-        let Some(layers) = self.canvases.get(&canvas).map(|sheet| sheet.painting.layers()) else { return };
         let in_sight = sheet.at.intersect(ui.clip_rect());
         if !in_sight.is_positive() {
             return;
         }
-        checker(ui.painter(), in_sight, CHECK, DOCK, CONTROL);
+        if sheet.view.is_upright() {
+            checker(ui.painter(), in_sight, CHECK, DOCK, CONTROL);
+        } else {
+            self.turned_checker(ui.painter(), canvas, sheet);
+        }
+        let Some(layers) = self.canvases.get(&canvas).map(|sheet| sheet.painting.layers()) else { return };
         let wave = layers.moves().then(|| {
             let length = f64::from(wiggle::PICTURE_MS) / 1000.0;
             ui.ctx().request_repaint_after(Duration::from_millis(wiggle::PICTURE_MS.into()));
             ((now / length) as u64 % u64::from(wiggle::PICTURES)) as u8
         });
-        let is_sharp = sheet.view.zoom >= SHARP;
+        let is_sharp = sheet.view.zoom >= SHARP || self.layout(canvas.document).hard_pixels;
         let (view, last) = self.views.entry(canvas).or_default();
         *last = now;
         let picture = view.show(ui.ctx(), layers, wave, is_sharp);
-        ui.painter().image(picture, sheet.at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), NO_TINT);
+        let size = Vec2::from(layers.size().map(|side| side as f32));
+        let around = if self.aids.repeated && sheet.is_full { -1..=1 } else { 0..=0 };
+        for (x, y) in around.clone().flat_map(|x| around.clone().map(move |y| (x, y))) {
+            let part = Rect::from_min_size(Pos2::ZERO, size).translate(vec2(x as f32, y as f32) * size);
+            ui.painter().add(on_corners(picture, sheet.view.corners(part), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0))));
+        }
+        self.draw_aids(ui, canvas, sheet);
         self.draw_box(ui, canvas, sheet);
         self.cursor(ui.ctx(), canvas, sheet, kiln);
     }
@@ -347,11 +415,36 @@ impl Module for Paint {
     }
 
     fn run(&mut self, action: &'static Action, canvas: Option<Place>, kiln: &mut Requests) {
+        if let Some(tool) = Tool::ALL.into_iter().find(|tool| tool.action().id == action.id) {
+            return self.take_tool(tool);
+        }
+        if let Some(on) = self.aids.switch(action.id) {
+            *on = !*on;
+            return;
+        }
         match action.id {
-            BRUSH => self.take_tool(Tool::Brush),
-            ERASER => self.take_tool(Tool::Eraser),
-            MOVE => self.take_tool(Tool::Move),
-            PICKER => self.take_tool(Tool::Picker),
+            OUTLINE => {
+                if self.kit.tool() == Tool::Shape {
+                    self.kit.plain.ellipse = !self.kit.plain.ellipse;
+                }
+                self.take_tool(Tool::Shape);
+            }
+            DELETE => {
+                if let Some(picked) = self.picked_ruler(canvas) {
+                    self.delete_ruler(picked);
+                }
+            }
+            CLEAR_GUIDES => {
+                if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
+                    sheets.painting.change(true, |layers| layers.guides = Guides::default());
+                }
+            }
+            HARD_PIXELS => {
+                if let Some(canvas) = canvas {
+                    let was = self.layout(canvas.document);
+                    self.lay_out(canvas, Layout { hard_pixels: !was.hard_pixels, ..was }, action.name, kiln);
+                }
+            }
             SMALLER => self.kit.step_size(false),
             BIGGER => self.kit.step_size(true),
             SWAP => self.kit.colours.swap(0, 1),
@@ -370,8 +463,27 @@ impl Module for Paint {
             let off = canvas.is_none().then(|| "Click in a canvas first".into());
             return Now { on: None, off };
         }
+        let in_canvas = || canvas.is_none().then(|| "Click in a canvas first".into());
+        match action {
+            DELETE => {
+                let off = self.picked_ruler(canvas).is_none().then(|| "Click a handle of a drawing ruler first".into());
+                return Now { on: None, off };
+            }
+            CLEAR_GUIDES => {
+                let has = canvas.and_then(|canvas| self.layers(canvas)).is_some_and(|layers| !layers.guides.is_empty());
+                return Now { on: None, off: (!has).then(|| "This canvas has no guides".into()) };
+            }
+            HARD_PIXELS => {
+                return Now { on: canvas.map(|canvas| self.layout(canvas.document).hard_pixels), off: in_canvas() };
+            }
+            _ => {}
+        }
+        if let Some(on) = { self.aids }.switch(action) {
+            return Now { on: Some(*on), off: None };
+        }
         let is_about_brush = [SMALLER, BIGGER].contains(&action) || action.starts_with(OPACITY);
-        let off = (is_about_brush && self.kit.brush().is_none()).then(|| "Take the brush or the eraser first".into());
+        let has = self.kit.size().is_some_and(|(_, opacity)| opacity.is_some() || !action.starts_with(OPACITY));
+        let off = (is_about_brush && !has).then(|| "Take a tool that paints first".into());
         let on = Tool::ALL.into_iter().find(|tool| tool.action().id == action).map(|tool| tool == self.kit.tool());
         Now { on, off }
     }
@@ -388,6 +500,9 @@ impl Module for Paint {
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {
         if let (Some(sheet), Some(held)) = (self.canvases.get_mut(&canvas), held.downcast_mut::<Held>()) {
             sheet.painting.turn(held);
+        } else if let (Some(rest), Some(held)) = (self.drawings.get_mut(&canvas.document), held.downcast_mut::<Layout>()) {
+            let now = rest.drawing.layout();
+            rest.drawing.set_layout(std::mem::replace(held, now));
         }
     }
 
@@ -400,4 +515,14 @@ impl Module for Paint {
 /// What the window asked for. The usual canvas when nobody asked.
 fn asked(form: Loaded) -> (String, Wanted) {
     form.downcast().map(|form| *form).unwrap_or_default()
+}
+
+/// The part `of` a picture on four corners: the view can be turned or mirrored.
+pub(crate) fn on_corners(picture: TextureId, corners: [Pos2; 4], of: Rect) -> Mesh {
+    let mut mesh = Mesh::with_texture(picture);
+    let places = [of.left_top(), of.right_top(), of.right_bottom(), of.left_bottom()];
+    mesh.vertices.extend(corners.into_iter().zip(places).map(|(pos, uv)| Vertex { pos, uv, color: NO_TINT }));
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    mesh
 }
