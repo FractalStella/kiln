@@ -8,14 +8,17 @@
 
 mod actions;
 mod bars;
+mod correction_form;
 mod cursor;
 mod files;
+mod filter_brush;
 mod hand;
 mod kit;
 mod layer_acts;
 mod module;
 mod moving;
 pub mod new_canvas;
+mod node_faces;
 mod notes;
 mod panels;
 pub mod place;

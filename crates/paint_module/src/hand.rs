@@ -1,5 +1,6 @@
 //! What the tools do on a canvas: strokes, colours that are picked, and the brush that changes its size under the pointer.
 use crate::actions::{ACTIONS, RESIZE};
+use crate::filter_brush::FILTERS;
 use crate::kit::Tool;
 use crate::module::{Paint, Sheets};
 use crate::moving::Moving;
@@ -216,9 +217,6 @@ impl Paint {
     fn stroke(&mut self, canvas: Place, which: usize, goes_on: bool, pen: &Pen) -> Result<(), &'static str> {
         let kit = &self.kit;
         let (Some(brush), Some(paints), Some(sheets)) = (kit.brush(), kit.paints(), self.canvases.get_mut(&canvas)) else { return Ok(()) };
-        if paints == Paints::Filter {
-            return Err("This brush needs the filters, which are not in this Kiln yet: pick another one");
-        }
         let id = sheets.layer().ok_or("This canvas has no layer to paint on")?;
         let layer = sheets.painting.layers().get(id).ok_or("This canvas has no layer to paint on")?;
         if !layer.shown {
@@ -248,6 +246,7 @@ impl Paint {
             lock_opacity: keeps_opacity && !is_eraser,
             source,
             all: Stroke::looks_at_all(brush).then(|| sheets.all()),
+            filters: Some(&FILTERS),
             ..Setup::default()
         };
         let start = sheets.last.filter(|_| goes_on).unwrap_or(pen.at);

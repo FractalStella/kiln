@@ -14,6 +14,7 @@ kiln_documents = { path = "../documents" }
 kiln_layers = { path = "../layers" }
 kiln_merge = { path = "../merge" }
 kiln_nodes = { path = "../nodes" }
+kiln_paint_nodes = { path = "../paint_nodes" }
 kiln_pictures = { path = "../pictures" }
 kiln_undo = { path = "../undo" }
 kiln_work = { path = "../work" }

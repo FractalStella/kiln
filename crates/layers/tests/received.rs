@@ -5,7 +5,8 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::{BLUE, RED, SIZE, block, busy, canvas, id, order, paint};
-use kiln_layers::received::{Lies, Received};
+use kiln_layers::correction::Correction;
+use kiln_layers::received::{Came, Lies, Received};
 use kiln_layers::{Area, Given, Kind, Layer, Layers, Made, Pixel, Pixels, Place};
 use kiln_nodes::board;
 use kiln_nodes::id::Id;
@@ -51,11 +52,11 @@ fn straight([x, y]: [f32; 2], [w, h]: [f32; 2]) -> [[f32; 2]; 4] {
 #[test]
 fn a_picture_comes_into_the_middle_as_large_as_it_is() {
     let (mut layers, hero) = start();
-    assert!(of(&layers, hero).lies().is_waiting() && of(&layers, hero).version.is_none());
+    assert!(of(&layers, hero).lies().is_waiting() && layers.get(hero).unwrap().brought.0.is_none());
     assert!(layers.receive(hero, Some(plain([20, 10], RED)), Some(3)));
     let received = of(&layers, hero);
     assert_eq!(received.lies(), Lies { size: [20, 10], corners: straight([40.0, 35.0], [20.0, 10.0]), smooth: true });
-    assert_eq!((received.version, received.pixels().size()), (Some(3), SIZE));
+    assert_eq!((layers.get(hero).unwrap().brought.0, received.pixels().size()), (Some(3), SIZE));
     assert_eq!([(40, 35), (59, 44), (39, 35), (60, 44)].map(|(x, y)| at(received.pixels(), x, y)), [RED, RED, [0; 4], [0; 4]]);
     let own = id(&layers, "Own");
     assert!(!layers.receive(own, None, None), "an ordinary layer takes nothing");
@@ -197,7 +198,7 @@ fn undo_of_a_stroke_leaves_the_wires_as_they_are_now() {
     let friend = now.add(received("Friend"), Place::Above, id(&now, "Own")).unwrap();
     older.keep_wires(&now, &BTreeSet::new());
     assert_eq!(order(&older), "Own Friend Hero");
-    assert!(*of(&older, hero).pixels() == busy(2) && of(&older, hero).version == Some(2), "the newest picture stays");
+    assert!(*of(&older, hero).pixels() == busy(2) && older.get(hero).unwrap().brought.0 == Some(2), "the newest picture stays");
     // Cut since then.
     now.lose(friend, Id::random());
     now.lose(hero, Id::random());
@@ -227,4 +228,25 @@ fn one_layer_goes_out_alone_and_follows_what_changes() {
     layers.get_mut(own).unwrap().paint().unwrap().write(Area::new(50, 50, 4, 4), &[RED; 16]);
     assert!(given.picture(&layers, Some(own)) == *layers.get(own).unwrap().pixels().unwrap());
     assert!(given.picture(&layers, None) == Given::default().picture(&layers, None), "only a part was made again");
+}
+
+#[test]
+fn a_correction_layer_follows_its_wire_until_it_is_made_ones_own() {
+    let from = From { place: board::Place::node(Id::random(), Id::random()), dot: Dot::new("correction") };
+    let wired = Layer { from: Some(from), ..Layer::new("Wired", Kind::Correction(Correction::new("curves").unwrap())) };
+    let mut layers = canvas(vec![(paint("Own", block(BLUE, Area::new(0, 0, 10, 10))), None), (wired, None)]);
+    let wired = id(&layers, "Wired");
+    assert!(layers.receive(wired, Came::Correction(Correction::Invert), Some(4)));
+    let now = |layers: &Layers| match &layers.get(wired).unwrap().kind {
+        Kind::Correction(correction) => correction.clone(),
+        _ => panic!("it is no correction any more"),
+    };
+    assert_eq!((now(&layers), layers.get(wired).unwrap().brought.0), (Correction::Invert, Some(4)));
+    // Nothing comes, or a picture does: it stays as it was.
+    layers.receive(wired, Came::Nothing, Some(5));
+    layers.receive(wired, Some(plain([5, 5], RED)), Some(6));
+    assert_eq!(now(&layers), Correction::Invert);
+    layers.to_paint(wired);
+    assert!(layers.get(wired).unwrap().from.is_none());
+    assert_eq!(now(&layers), Correction::Invert);
 }

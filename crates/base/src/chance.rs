@@ -1,4 +1,4 @@
-//! Numbers that look like chance and are the same on every computer.
+//! Numbers that look like chance and are the same on every computer, and the ordered ones of a dither pattern.
 
 /// Mixes a number, such as a seed or a place, into one that looks like chance. The numbers in it are from a published search
 /// for the ones that mix best (Chris Wellons' hash-prospector, public domain).
@@ -37,4 +37,11 @@ pub fn clouds(x: f32, y: f32, repeat: i32, seed: u32, layers: u32) -> f32 {
         scale *= 2.0;
     }
     if all > 0.0 { sum / all } else { 0.0 }
+}
+
+/// Where the steps of an ordered dither are at a pixel, from 0 to 1: the well-known pattern of Bayer, which repeats after 4
+/// pixels.
+pub fn ordered(x: i32, y: i32) -> f32 {
+    const ORDER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    (f32::from(ORDER[(y & 3) as usize][(x & 3) as usize]) + 0.5) / 16.0
 }

@@ -355,10 +355,10 @@ impl Module for Papers {
         }
         paper.show(ui, sheet.at);
     }
-    fn height(&self, _: At) -> f32 {
+    fn height(&self, _: At, _: &Node) -> f32 {
         SHOWN
     }
-    fn show(&mut self, ui: &mut Ui, node: At, at: Rect, kiln: &mut Requests) {
+    fn show(&mut self, ui: &mut Ui, node: At, _: &Node, at: Rect, kiln: &mut Requests) {
         project::show_node(ui, node, at, kiln.follow);
     }
     fn panels(&mut self, ui: &mut Ui, canvas: Option<At>, kiln: &mut Requests) -> Rect {

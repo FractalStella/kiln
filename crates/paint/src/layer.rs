@@ -9,14 +9,14 @@ use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
 use kiln_layers::received::{Lies, Received};
 use kiln_layers::wiggle::Wiggle;
-use kiln_layers::{Kind, Layer, Mask, Pixels};
-use kiln_nodes::fields::{Wrong, exact, read_colour, read_pixel, thin};
+use kiln_layers::{Brought, Kind, Layer, Mask, Pixels};
+use kiln_nodes::fields::{Fields, Wrong, exact, read_colour, read_pixel, thin};
 use kiln_nodes::id::Id;
 use kiln_nodes::save::{read_from, write_from};
+use kiln_paint_nodes::saved;
 use serde_json::{Map, Value, json};
 
-use crate::correction;
-use crate::fields::{EFFECTS, FILL, Fields, LAYER, MASK, RECEIVED, of_correction};
+use crate::fields::{EFFECTS, FILL, LAYER, MASK, RECEIVED};
 
 /// The pictures of a drawing, by the name of their entry in the file.
 pub type Pictures = BTreeMap<String, Pixels>;
@@ -98,6 +98,8 @@ pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictu
         name,
         kind,
         from,
+        // It comes again.
+        brought: _,
         folder,
         shown,
         opacity,
@@ -135,7 +137,7 @@ pub fn write(layer: &Layer, In { drawing, canvas, .. }: In, pictures: &mut Pictu
         Kind::Fill(filled) => write_item(&mut fields, other, FILL_KIND, write_fill(filled.fill())),
         Kind::Correction(correction) => {
             let mut item = Map::from_iter([("kind".into(), correction.key().into())]);
-            item.extend(correction::write(correction));
+            item.extend(saved::write(correction));
             write_item(&mut fields, other, CORRECTION, item);
         }
         Kind::Received(received) => write_item(&mut fields, other, RECEIVED_KIND, write_lies(&received.lies())),
@@ -202,7 +204,9 @@ pub fn read(
 ) -> Option<Layer> {
     let name = item["name"].as_str().filter(|name| !name.is_empty()).unwrap_or("A layer without a name").to_string();
     let kind = item["kind"].as_str().unwrap_or_default().to_string();
-    let from = (kind == RECEIVED_KIND).then(|| read_from(&item["from"], drawing)).transpose();
+    // A correction has one only when it follows a node.
+    let has_wire = kind == RECEIVED_KIND || (kind == CORRECTION && !item["from"].is_null());
+    let from = has_wire.then(|| read_from(&item["from"], drawing)).transpose();
     let mut fields = match Fields::new(LAYER, item, &name, wrongs) {
         Ok(fields) => fields,
         Err(why) => {
@@ -213,6 +217,11 @@ pub fn read(
     let id: Id = fields.take::<Option<Id>>("id")?;
     let from = match from {
         Ok(from) => from,
+        // It still corrects as it did.
+        Err(why) if kind == CORRECTION => {
+            fields.wrong(format!("{why}. It follows nothing now"));
+            None
+        }
         // Nothing would ever come into it.
         Err(why) => {
             fields.wrong(format!("{why}. The layer is left out"));
@@ -274,11 +283,14 @@ pub fn read(
         keep(&mut other, "effects", effects.rest());
         read
     });
+    // What this Kiln does not know takes nothing, and keeps its wire in `other`.
+    let from = from.filter(|_| !matches!(kind, Kind::Unknown(..)));
     let mut layer = Layer {
         id,
         name: fields.take("name"),
         kind,
         from,
+        brought: Brought::default(),
         folder: fields.take("folder"),
         shown: fields.take("shown"),
         opacity: fields.take("opacity"),
@@ -321,8 +333,8 @@ fn read_correction(item: Value, name: &str, wrongs: &mut Vec<Wrong>) -> Result<(
     let Value::Object(mut item) = item else { return Err("it does not say what it corrects".into()) };
     let kind = item.shift_remove("kind").and_then(|kind| kind.as_str().map(String::from)).unwrap_or_default();
     let unknown = || format!("this Kiln does not know the correction {kind:?}");
-    let mut item = Fields::new(of_correction(&kind).ok_or_else(unknown)?, item.into(), name, wrongs)?;
-    let read = correction::read(&kind, &mut item).ok_or_else(unknown)?;
+    let mut item = Fields::new(saved::fields_of(&kind).ok_or_else(unknown)?, item.into(), name, wrongs)?;
+    let read = saved::read(&kind, &mut item).ok_or_else(unknown)?;
     Ok((read, item.rest()))
 }
 

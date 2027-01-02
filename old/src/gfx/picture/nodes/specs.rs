@@ -229,17 +229,6 @@ pub static SPECS: &[Spec] = &[
         sets: &[],
     },
     Spec {
-        kind: Kind::Filter,
-        label: "Filter",
-        glyph: "filter",
-        used_for: NodeUse::Picture,
-        tip: "Any filter of Paint, kept up with the picture; a mask says where",
-        wants: "Join a picture",
-        takes: &[one("Picture", &[Picture]), one("Mask", &[Mask])],
-        gives: PICTURE_OUT,
-        sets: &[],
-    },
-    Spec {
         kind: Kind::Generate,
         label: "Generate",
         glyph: "generate",
@@ -322,17 +311,6 @@ pub static SPECS: &[Spec] = &[
         gives: PICTURE_OUT,
         // The one shown, which `node_form` names.
         sets: &[choice("Shows", &[])],
-    },
-    Spec {
-        kind: Kind::Correction,
-        label: "Correction",
-        glyph: "sliders",
-        used_for: NodeUse::Colours,
-        tip: "Curves, levels or hue once for many canvases, or straight on a picture",
-        wants: "Wire it to a canvas, or join a picture",
-        takes: PICTURE_IN,
-        gives: &[gives("Correction", Carries::Correction), gives("Picture", Picture)],
-        sets: &[],
     },
     Spec {
         kind: Kind::Recolour,

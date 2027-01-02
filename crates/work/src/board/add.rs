@@ -259,6 +259,9 @@ impl BoardView {
                     node.settings.insert(key.into(), choice.into());
                 }
                 let (place, mut change) = desk.whole().add_node(document, node);
+                for (key, value) in desk.face.starts(document, kind.key) {
+                    change.and(desk.whole().set(place, key, value).unwrap_or_default());
+                }
                 if let Some(end) = &adding.end {
                     change.and(join(&mut desk.whole(), end, place, kind));
                 }

@@ -71,27 +71,30 @@ pub fn average_colour(rgba: &[u8]) -> [f32; 3] {
 
 /// Finds the main colours of a picture (RGBA bytes), `most` at most. Pixels that are almost invisible do not count.
 /// This is the "median cut" method: put all pixels in one group, cut the biggest group in two along the channel where its
-/// colours differ most, and repeat. Each group gives its average colour.
+/// colours differ most, and repeat. Each group gives its average colour. A colour that covers much of the picture can be in
+/// several groups, and then comes several times. Pictures made with older versions of Kiln count on exactly these colours.
 pub fn main_colours(rgba: &[u8], most: usize) -> Vec<[u8; 3]> {
-    let pixels: Vec<[u8; 3]> = sample(rgba, 20_000).filter(|p| p[3] > 8).map(|[r, g, b, _]| [r, g, b]).collect();
-    if pixels.is_empty() || most == 0 {
+    /// Looking at more pixels than about these changes nothing that can be seen.
+    const LOOKED_AT: usize = 20_000;
+    let pixels = rgba.as_chunks::<4>().0;
+    let seen = pixels.iter().step_by((pixels.len() / LOOKED_AT).max(1)).filter(|pixel| pixel[3] > 8);
+    let seen: Vec<[u8; 3]> = seen.map(|[r, g, b, _]| [*r, *g, *b]).collect();
+    if seen.is_empty() || most == 0 {
         return vec![];
     }
-    let mut groups = vec![pixels];
+    let mut groups = vec![seen];
     while groups.len() < most {
-        let Some(biggest) = (0..groups.len()).filter(|&i| widest_channel(&groups[i]).1 > 0).max_by_key(|&i| groups[i].len()) else {
-            break;
-        };
+        let Some(biggest) = (0..groups.len()).filter(|n| groups[*n].len() > 1).max_by_key(|n| groups[*n].len()) else { break };
         let mut low = groups.swap_remove(biggest);
-        let channel = widest_channel(&low).0;
-        low.sort_unstable_by_key(|p| p[channel]);
-        // Cut as near the middle as possible, but never between two equal values: one colour must not end up in both groups.
-        let half = low.len() / 2;
-        let middle = low[half][channel];
-        let around = [low.partition_point(|p| p[channel] < middle), low.partition_point(|p| p[channel] <= middle)];
-        let cuts = around.into_iter().filter(|&cut| cut > 0 && cut < low.len());
-        let Some(cut) = cuts.min_by_key(|cut| cut.abs_diff(half)) else { break };
-        let high = low.split_off(cut);
+        let (channel, spread) = widest_channel(&low);
+        if spread == 0 {
+            // All the same: nothing to cut, now or later.
+            low.truncate(1);
+            groups.push(low);
+            continue;
+        }
+        low.sort_unstable_by_key(|colour| colour[channel]);
+        let high = low.split_off(low.len() / 2);
         groups.extend([low, high]);
     }
     groups.iter().map(|group| mean(group)).collect()
@@ -103,17 +106,17 @@ fn sample(rgba: &[u8], most: usize) -> impl Iterator<Item = [u8; 4]> {
     pixels.iter().step_by(pixels.len().div_ceil(most).max(1)).copied()
 }
 
-/// Finds the channel (0 red, 1 green, 2 blue) where some colours differ most, and by how much.
+/// Finds the channel (0 red, 1 green, 2 blue) where some colours differ most, the first of them when several do, and by how
+/// much.
 fn widest_channel(colours: &[[u8; 3]]) -> (usize, u8) {
     let spread = |channel: usize| {
         let values = colours.iter().map(|c| c[channel]);
         values.clone().max().unwrap_or(0) - values.min().unwrap_or(0)
     };
-    (0..3).map(|channel| (channel, spread(channel))).max_by_key(|(_, spread)| *spread).unwrap_or((0, 0))
+    (0..3).rev().map(|channel| (channel, spread(channel))).max_by_key(|(_, spread)| *spread).unwrap_or((0, 0))
 }
 
-/// Gives the average of some colours; there must be at least one.
+/// Gives the average of some colours, rounded down; there must be at least one.
 fn mean(colours: &[[u8; 3]]) -> [u8; 3] {
-    let count = colours.len() as u64;
-    std::array::from_fn(|channel| ((colours.iter().map(|c| u64::from(c[channel])).sum::<u64>() + count / 2) / count) as u8)
+    std::array::from_fn(|channel| (colours.iter().map(|c| u64::from(c[channel])).sum::<u64>() / colours.len() as u64) as u8)
 }

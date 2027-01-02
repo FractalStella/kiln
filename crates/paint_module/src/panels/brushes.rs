@@ -1,5 +1,6 @@
 //! The Brushes panel: every brush as a tile with a stroke of it, or in a list. To search, to show one kind, to keep favourites
 //! and to put in order; and what can be done with the brush in use.
+use crate::filter_brush::FILTERS;
 use crate::kit::Tool;
 use crate::module::Paint;
 use crate::stock::{Stock, own_brush};
@@ -10,7 +11,6 @@ use egui::{
 use kiln_base::text::free_name;
 use kiln_brushes::packs::{self, GROUPS, PACKS};
 use kiln_brushes::settings::key;
-use kiln_brushes::stroke::Paints;
 use kiln_brushes::{Brush, sample};
 use kiln_controls::dialog::{self, Answer};
 use kiln_controls::list::scroll_at_ends;
@@ -297,9 +297,6 @@ impl Paint {
                 let was = self.stock.stored(&self.kit.own_brush().id).cloned();
                 self.kit.pick(&brush, was.as_ref());
                 self.take_tool(Tool::Brush);
-                if Paints::of(&brush) == Paints::Filter {
-                    kiln.say(Level::Info, "This brush needs the filters, which are not in this Kiln yet");
-                }
             }
             Ask::Star(id, on) => self.stock.set_favourite(&id, on, kiln),
             Ask::Move(from, to) => {
@@ -419,7 +416,7 @@ fn stroke_of(
     }
     *left -= 1;
     let [r, g, b, _] = TEXT.to_array();
-    let picture = sample(brush, [r, g, b], size.map(|side| side as u32), widest, None);
+    let picture = sample(brush, [r, g, b], size.map(|side| side as u32), widest, Some(&FILTERS));
     let pixels = picture.read(Area::whole(picture.size()));
     let stroke = kiln_work::picture::upload(ctx, "paint_brush_stroke", size, pixels.as_flattened(), TextureOptions::LINEAR);
     strokes.insert(id, (brush.clone(), stroke.clone()));

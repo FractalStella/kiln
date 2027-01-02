@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use kiln_brushes::stroke::works_on_paint;
 use kiln_brushes::{Brush, Carry, Damp, Group, Pen, Setup, Stroke};
-use kiln_layers::received::Lost;
-use kiln_layers::{Area, Bin, Edit, Kind, Layer, Layers, Made, Pixels, Removed};
+use kiln_layers::received::{Came, Lost};
+use kiln_layers::{Area, Bin, Brought, Edit, Kind, Layer, Layers, Made, Pixels, Removed};
 use kiln_nodes::id::Id;
 
 /// The last number that `Painting::version` gave. One for the whole program, as a closed drawing can be opened again.
@@ -148,22 +148,26 @@ impl Painting {
         made
     }
 
-    /// Takes what a wire brings into a layer now, or None when that is nothing any more, and its version.
-    pub fn receive(&mut self, id: Id, picture: Option<Pixels>, version: u64) {
-        let source = |layers: &Layers| match &layers.get(id)?.kind {
-            Kind::Received(received) => Some(received.source().cloned()),
-            _ => None,
+    /// Takes what a wire brings into a layer now, and its version.
+    pub fn receive(&mut self, id: Id, came: impl Into<Came>, version: u64) {
+        let came = came.into();
+        let is_there = |layers: &Layers| match (layers.get(id).map(|layer| &layer.kind), &came) {
+            (Some(Kind::Received(received)), Came::Picture(picture)) => received.source() == Some(picture),
+            (Some(Kind::Received(received)), _) => received.source().is_none(),
+            (Some(Kind::Correction(correction)), Came::Correction(newest)) => correction == newest,
+            (Some(Kind::Correction(_)), _) => true,
+            _ => false,
         };
         // A result that was kept is most often still right. Then nothing that uses this canvas is to be made again.
-        if [&self.layers, &self.kept].into_iter().all(|layers| source(layers).is_some_and(|was| was == picture)) {
+        if [&self.layers, &self.kept].into_iter().all(is_there) {
             for layers in [&mut self.layers, &mut self.kept] {
-                if let Some(Kind::Received(received)) = layers.get_mut(id).map(|layer| &mut layer.kind) {
-                    received.version = Some(version);
+                if let Some(layer) = layers.get_mut(id) {
+                    layer.brought = Brought(Some(version));
                 }
             }
             return;
         }
-        self.wire(|layers| layers.receive(id, picture.clone(), Some(version)));
+        self.wire(|layers| layers.receive(id, came.clone(), Some(version)));
     }
 
     /// Takes the layer away that a wire brought.

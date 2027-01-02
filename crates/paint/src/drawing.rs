@@ -7,7 +7,7 @@ use kiln_documents::entries::Entries;
 use kiln_layers::Layers;
 use kiln_nodes::board::{Board, Canvas};
 use kiln_nodes::id::Id;
-use kiln_nodes::kind::Kinds;
+use kiln_paint_nodes::kinds;
 use serde_json::{Map, Value};
 
 /// A drawing. A copy costs almost nothing, as the copies share their pixels: that is how one is saved while the user goes on.
@@ -26,11 +26,6 @@ pub struct Drawing {
     pub other: Map<String, Value>,
     /// What else is in the file, such as the pictures of something that Paint does not use yet.
     pub files: Arc<Entries>,
-}
-
-/// Paint's kinds of nodes. Its own come with step 6 of the rework; until then those of a file are kept as they are.
-fn kinds() -> Arc<Kinds> {
-    Arc::new(Kinds::new(&[], &[]))
 }
 
 impl Drawing {

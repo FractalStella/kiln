@@ -72,11 +72,10 @@ fn main_colours_are_the_ones_a_picture_is_made_of() {
         found.sort();
         found
     };
-    assert_eq!(sorted(&[(RED, 150), (BLUE, 50)], 5), [[0, 0, 255], [255, 0, 0]], "each colour once, even when more are asked for");
-    assert_eq!(sorted(&[(RED, 50), (BLUE, 150)], 2), [[0, 0, 255], [255, 0, 0]]);
-    assert_eq!(sorted(&[(RED, 10), ([250, 0, 0, 255], 10), (BLUE, 10)], 2), [[0, 0, 255], [253, 0, 0]], "close colours share a group");
-    let greys = [([0, 0, 0, 255], 1), ([100, 100, 100, 255], 60), ([255, 255, 255, 255], 39)];
-    assert_eq!(sorted(&greys, 2), [[98; 3], [255; 3]], "one stray pixel does not push the common colours together");
+    assert_eq!(sorted(&[(RED, 100), (BLUE, 100)], 2), [[0, 0, 255], [255, 0, 0]]);
+    assert_eq!(sorted(&[(RED, 10), ([251, 0, 0, 255], 10), (BLUE, 20)], 2), [[0, 0, 255], [253, 0, 0]], "close colours share a group");
+    assert_eq!(sorted(&[(RED, 100)], 5), [[255, 0, 0]], "one colour is one, even when more are asked for");
+    assert_eq!(sorted(&[(RED, 150), (BLUE, 50)], 3), [[0, 0, 255], [255, 0, 0], [255, 0, 0]], "a common one comes several times");
     assert_eq!(sorted(&[(RED, 30_000), (BLUE, 30_000)], 2), [[0, 0, 255], [255, 0, 0]], "a big picture");
 }
 

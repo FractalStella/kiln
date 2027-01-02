@@ -2,14 +2,11 @@
 //! Some are for what Paint does not show yet: they are checked, and saved again as they were.
 
 use kiln_base::blend::Blend;
-use kiln_layers::correction::Correction;
 use kiln_layers::effects::Effects;
 use kiln_layers::fill::Pattern;
 use kiln_layers::machines::MACHINES;
 use kiln_layers::wiggle::Wiggle;
-use kiln_nodes::fields::{Choice, Field, Holds, Start, Wrong, check};
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
+use kiln_nodes::fields::{Choice, Field, Holds, Start};
 
 /// The most pixels a canvas has across or down.
 pub const MOST_SIDE: i64 = 8192;
@@ -17,12 +14,6 @@ pub const MOST_SIDE: i64 = 8192;
 const FAR: f64 = i32::MAX as f64;
 /// The widest bleed or margin of a page, in millimetres.
 const MOST_MM: f64 = 50.0;
-/// As in `kiln_base::gradient`: a stop is from 0 to 1.
-const PART: Holds = Holds::Amount(0.0, 1.0);
-/// A value of a channel.
-const BYTE: Holds = Holds::Amount(0.0, 255.0);
-/// Most settings that go both ways.
-const BOTH_WAYS: Holds = Holds::Amount(-100.0, 100.0);
 const PLACE: Holds = Holds::Whole(i32::MIN as i64, i32::MAX as i64);
 /// How wide or soft an effect is.
 const REACH: Holds = Holds::Whole(0, Effects::MOST_SIZE as i64);
@@ -174,7 +165,7 @@ pub const LAYER: &[Field] = &[
     // Of a folder, a fill and a correction only.
     tick("isolated"),
     field("fill", Holds::Item(FILL), Start::None),
-    // It is checked when it is read, with the list for its kind: see `of_correction`.
+    // It is checked when it is read, with the list for its kind: see `kiln_paint_nodes::saved`.
     field("correction", Holds::Other, Start::None),
     // Of a layer that a wire brings only. `from` is read by `kiln_nodes::save::read_from`.
     field("from", Holds::Other, Start::None),
@@ -224,141 +215,3 @@ pub const FILL: &[Field] = &[
     whole("cell", 1, MOST_SIDE, 16),
     field("at", Holds::Row(2, &PLACE), Start::Zeros(2)),
 ];
-
-/// The fields of each kind of correction. None for a kind that this Kiln does not know.
-pub fn of_correction(kind: &str) -> Option<&'static [Field]> {
-    const LEVEL: &[Field] = &[
-        field("black", BYTE, Start::Amount(0.0)),
-        amount("middle", 0.1, 9.99, 1.0),
-        field("white", BYTE, Start::Amount(255.0)),
-        field("out_black", BYTE, Start::Amount(0.0)),
-        field("out_white", BYTE, Start::Amount(255.0)),
-    ];
-    const LEVELS: Holds = Holds::Item(LEVEL);
-    const CURVE: Holds = Holds::List(&Holds::Row(2, &BYTE));
-    const STOP: &[Field] = &[field("at", PART, Start::Needed), field("colour", Holds::Pixel, Start::Needed)];
-    const fn three(key: &'static str) -> Field {
-        field(key, Holds::Row(3, &BOTH_WAYS), Start::Zeros(3))
-    }
-    const fn way(key: &'static str) -> Field {
-        field(key, BOTH_WAYS, Start::Amount(0.0))
-    }
-    Some(match kind {
-        "levels" => {
-            const {
-                &[
-                    field("all", LEVELS, Start::None),
-                    field("red", LEVELS, Start::None),
-                    field("green", LEVELS, Start::None),
-                    field("blue", LEVELS, Start::None),
-                ]
-            }
-        }
-        "curves" => {
-            const {
-                &[
-                    field("all", CURVE, Start::None),
-                    field("red", CURVE, Start::None),
-                    field("green", CURVE, Start::None),
-                    field("blue", CURVE, Start::None),
-                ]
-            }
-        }
-        "hue" => const { &[amount("turn", -360.0, 360.0, 0.0), way("vivid"), way("bright"), way("contrast"), tick("one_hue")] },
-        "balance" => {
-            const { &[three("shadows"), three("middle"), three("highlights"), field("keep_light", Holds::YesNo, Start::YesNo(true))] }
-        }
-        "hue_mix" => const { &[three("reds"), three("yellows"), three("greens"), three("cyans"), three("blues"), three("magentas")] },
-        "split_tone" => {
-            const {
-                &[
-                    field("shadows", Holds::Colour, Start::Needed),
-                    field("highlights", Holds::Colour, Start::Needed),
-                    amount("shadow_strength", 0.0, 100.0, 40.0),
-                    amount("highlight_strength", 0.0, 100.0, 40.0),
-                ]
-            }
-        }
-        "gradient_map" => const { &[field("stops", Holds::List(&Holds::Item(STOP)), Start::Needed)] },
-        "threshold" => const { &[field("level", BYTE, Start::Amount(128.0))] },
-        "posterize" => const { &[whole("steps", 2, 256, 4)] },
-        "invert" => const { &[] },
-        _ => return None,
-    })
-}
-
-const _: () = assert!(Correction::KINDS.len() == 10, "a new kind of correction has its fields in of_correction");
-
-/// The fields of an item, checked, to take out one by one. What is left in the end is for a later step, or of a newer Kiln.
-pub struct Fields<'a> {
-    list: &'static [Field],
-    item: Map<String, Value>,
-    at: String,
-    wrongs: &'a mut Vec<Wrong>,
-}
-
-impl<'a> Fields<'a> {
-    /// Checks them. `at` is what the item is for the user, such as its name. Fails when the item cannot be used.
-    pub fn new(list: &'static [Field], item: Value, at: &str, wrongs: &'a mut Vec<Wrong>) -> Result<Fields<'a>, String> {
-        let Value::Object(mut item) = item else { return Err("it has no fields".into()) };
-        check(list, &mut item, at, wrongs)?;
-        Ok(Fields { list, item, at: at.into(), wrongs })
-    }
-
-    /// The value of a field, or what it is at the start.
-    pub fn take<T: DeserializeOwned + Default>(&mut self, key: &str) -> T {
-        let start = || self.list.iter().find(|field| field.key == key).and_then(|field| field.start.value()).unwrap_or_default();
-        let value = self.item.shift_remove(key).unwrap_or_else(start);
-        serde_json::from_value(value).unwrap_or_else(|why| {
-            // The lists here and the types belong together, and a test compares them. Should they differ, nothing is hidden.
-            self.wrong(format!("{key}: {why}"));
-            T::default()
-        })
-    }
-
-    /// Whether a field is there.
-    pub fn has(&self, key: &str) -> bool {
-        self.item.contains_key(key)
-    }
-
-    /// A field that is a word or a colour, read by `read`.
-    pub fn read<T>(&mut self, key: &str, read: impl Fn(&str) -> Option<T>) -> Option<T> {
-        self.take::<Option<String>>(key).and_then(|text| read(&text))
-    }
-
-    /// An item with fields of its own, when it is there. The list of fields says which.
-    pub fn item(&mut self, key: &str) -> Option<Fields<'_>> {
-        let Holds::Item(list) = self.list.iter().find(|field| field.key == key)?.holds else { return None };
-        let item = self.item.shift_remove(key).filter(|item| !item.is_null())?;
-        // It was checked with the item that it is in.
-        Fields::new(list, item, &self.at, self.wrongs).ok()
-    }
-
-    /// Each item of a list, read by `read`.
-    pub fn items<T>(&mut self, key: &str, mut read: impl FnMut(Fields) -> T) -> Vec<T> {
-        let holds = self.list.iter().find(|field| field.key == key).map(|field| field.holds);
-        let Some(Holds::List(Holds::Item(list))) = holds else { return vec![] };
-        let mut made = vec![];
-        for item in self.take::<Vec<Value>>(key) {
-            made.extend(Fields::new(list, item, &self.at, self.wrongs).ok().map(&mut read));
-        }
-        made
-    }
-
-    pub fn wrong(&mut self, says: String) {
-        self.wrongs.push(Wrong { at: self.at.clone(), says });
-    }
-
-    /// What was not taken, to save it again.
-    pub fn rest(self) -> Map<String, Value> {
-        self.item
-    }
-
-    /// For an item that has no room for what was not taken: the user is told that it goes.
-    pub fn end(self) {
-        for key in self.item.keys() {
-            let says = format!("this Kiln does not know {key}, and loses it when it saves");
-            self.wrongs.push(Wrong { at: self.at.clone(), says });
-        }
-    }
-}

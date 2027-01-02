@@ -25,6 +25,9 @@ pub struct Kind {
     pub tip: &'static str,
     /// What it asks for while it has nothing to work on.
     pub wants: &'static str,
+    /// Kinds with the same family do alike, such as all filters: the user can turn one into another where it stands. They take
+    /// and give the same. Empty for a kind that stays what it is.
+    pub family: &'static str,
     /// The dots on its left. Each setting has one too.
     pub takes: &'static [Takes],
     /// The dots on its right.
@@ -66,11 +69,27 @@ pub struct Setting {
     pub name: &'static str,
     /// Such as "px". Empty for none.
     pub unit: &'static str,
+    /// What its name does not say. Empty for none.
+    pub tip: &'static str,
+    /// Its slider has more room for small values than for large ones.
+    pub is_spread: bool,
+    /// It is there only while another setting, by its key, is this choice. What the user set stays meanwhile.
+    pub only: Option<[&'static str; 2]>,
+}
+
+/// A setting with nothing more to it than a field and a name. Such a field can also be one that the module draws.
+pub const fn setting(field: Field, name: &'static str) -> Setting {
+    Setting { field, name, unit: "", tip: "", is_spread: false, only: None }
 }
 
 /// A slider between `least` and `most`.
 pub const fn amount(key: &'static str, name: &'static str, [least, most]: [f64; 2], start: f64, unit: &'static str) -> Setting {
-    Setting { field: Field { key, holds: Holds::Amount(least, most), start: Start::Amount(start) }, name, unit }
+    Setting { unit, ..setting(Field { key, holds: Holds::Amount(least, most), start: Start::Amount(start) }, name) }
+}
+
+/// A slider for whole numbers.
+pub const fn whole(key: &'static str, name: &'static str, [least, most]: [i64; 2], start: i64, unit: &'static str) -> Setting {
+    Setting { unit, ..setting(Field { key, holds: Holds::Whole(least, most), start: Start::Whole(start) }, name) }
 }
 
 /// A number without limits.
@@ -80,22 +99,35 @@ pub const fn number(key: &'static str, name: &'static str, start: f64) -> Settin
 
 /// One of several. `start` is the key of one of them.
 pub const fn choice(key: &'static str, name: &'static str, of: &'static [Choice], start: &'static str) -> Setting {
-    Setting { field: Field { key, holds: Holds::Choice(of), start: Start::Words(start) }, name, unit: "" }
+    setting(Field { key, holds: Holds::Choice(of), start: Start::Words(start) }, name)
 }
 
 pub const fn tick(key: &'static str, name: &'static str, start: bool) -> Setting {
-    Setting { field: Field { key, holds: Holds::YesNo, start: Start::YesNo(start) }, name, unit: "" }
+    setting(Field { key, holds: Holds::YesNo, start: Start::YesNo(start) }, name)
 }
 
 pub const fn colour(key: &'static str, name: &'static str, start: [u8; 3]) -> Setting {
-    Setting { field: Field { key, holds: Holds::Colour, start: Start::Colour(start) }, name, unit: "" }
+    setting(Field { key, holds: Holds::Colour, start: Start::Colour(start) }, name)
 }
 
 pub const fn words(key: &'static str, name: &'static str) -> Setting {
-    Setting { field: Field { key, holds: Holds::Words, start: Start::Words("") }, name, unit: "" }
+    setting(Field { key, holds: Holds::Words, start: Start::Words("") }, name)
 }
 
 impl Setting {
+    pub const fn tip(self, tip: &'static str) -> Setting {
+        Setting { tip, ..self }
+    }
+    pub const fn spread(self) -> Setting {
+        Setting { is_spread: true, ..self }
+    }
+    pub const fn only(self, key: &'static str, choice: &'static str) -> Setting {
+        Setting { only: Some([key, choice]), ..self }
+    }
+    /// Whether the base has a control for it. The module draws all others, in a form of its own.
+    pub fn is_plain(&self) -> bool {
+        self.takes().is_some() || matches!(self.field.holds, Holds::Words)
+    }
     /// What a wire has to bring to set it. None when no wire can.
     pub fn takes(&self) -> Option<Sets> {
         match self.field.holds {
@@ -134,6 +166,13 @@ impl Kind {
     pub fn setting(&self, key: &str) -> Option<&'static Setting> {
         self.settings.iter().find(|setting| setting.field.key == key)
     }
+    /// The settings that `node` has now, as some are there only with a choice of another. One that a wire sets is always there.
+    pub fn settings_of(&self, node: &Node) -> impl Iterator<Item = &'static Setting> {
+        let is_there = |setting: &&Setting| {
+            setting.only.is_none_or(|[key, choice]| self.value(node, key) == choice || node.takes.contains_key(setting.field.key))
+        };
+        self.settings.iter().filter(is_there)
+    }
     /// What `node` has for a setting: what the user set, or what it is at the start.
     pub fn value(&self, node: &Node, key: &str) -> Value {
         let start = || self.setting(key).and_then(|setting| setting.field.start.value()).unwrap_or_default();
@@ -159,6 +198,10 @@ impl Asked {
     /// What came in by a dot that holds one wire, or the first of several.
     pub fn input(&self, key: &str) -> Option<&dyn Thing> {
         self.inputs(key).next()
+    }
+    /// What a setting is, for one that is none of those below.
+    pub fn value(&self, key: &str) -> Value {
+        self.kind.value(&self.node, key)
     }
     pub fn number(&self, key: &str) -> f64 {
         self.kind.value(&self.node, key).as_f64().unwrap_or_default()
@@ -221,6 +264,12 @@ impl Kinds {
     pub fn get(&self, key: &str) -> Option<&'static Kind> {
         self.kinds.get(key).copied()
     }
+    /// The kinds that one can be turned into, in the order of the menu, and itself. Empty for a kind without a family.
+    pub fn family(&self, kind: &Kind) -> Vec<&'static Kind> {
+        let offers = self.menu.iter().flat_map(|group| group.offers).filter(|offer| offer.set.is_none());
+        let all = offers.filter_map(|offer| self.get(offer.kind));
+        all.filter(|other| !kind.family.is_empty() && other.family == kind.family).collect()
+    }
     /// Which of the colours for groups a kind has: that of its part of the menu. None for one that the menu does not offer.
     pub fn colour(&self, key: &str) -> Option<u8> {
         self.menu.iter().find(|group| group.offers.iter().any(|offer| offer.kind == key)).map(|group| group.colour)
@@ -245,12 +294,27 @@ impl Kinds {
                 found.extend(why.err().map(|why| format!("{}: at the start, {why}", kind.key)));
             }
         }
+        let holds = |kind: &Kind, key: &str, choice: &str| {
+            let holds = kind.setting(key).map(|setting| setting.field.holds);
+            matches!(holds, Some(Holds::Choice(of)) if of.iter().any(|one| one.key == choice))
+        };
+        for kind in self.all() {
+            let lost = kind.settings.iter().filter(|setting| setting.only.is_some_and(|[key, choice]| !holds(kind, key, choice)));
+            found.extend(lost.map(|setting| format!("{}: {} is never there", kind.key, setting.field.key)));
+            let dots = |kind: &Kind| {
+                let takes = kind.takes.iter().map(|takes| (takes.key, takes.forms, takes.many));
+                (takes.collect::<Vec<_>>(), kind.gives.iter().map(|gives| (gives.key, gives.form)).collect::<Vec<_>>())
+            };
+            let family = self.family(kind);
+            if !kind.family.is_empty() && !family.iter().any(|own| own.key == kind.key) {
+                found.push(format!("{}: the menu does not offer it, so nothing can be turned into it", kind.key));
+            }
+            let others = family.iter().filter(|other| dots(other) != dots(kind));
+            found.extend(others.map(|other| format!("{}: {} is of its family and has other dots", kind.key, other.key)));
+        }
         for offer in self.menu.iter().flat_map(|group| group.offers) {
             let kind = self.get(offer.kind);
-            let is_there = |[key, choice]: [&str; 2]| {
-                let holds = kind.and_then(|kind| kind.setting(key)).map(|setting| setting.field.holds);
-                matches!(holds, Some(Holds::Choice(of)) if of.iter().any(|one| one.key == choice))
-            };
+            let is_there = |[key, choice]: [&str; 2]| kind.is_some_and(|kind| holds(kind, key, choice));
             if kind.is_none() || !offer.set.is_none_or(is_there) {
                 found.push(format!("The menu offers {} {:?}, which there is not", offer.kind, offer.set));
             }

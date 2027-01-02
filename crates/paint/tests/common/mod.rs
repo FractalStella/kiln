@@ -69,6 +69,10 @@ pub fn with_everything() -> Layers {
         let correction = Correction::new(key).unwrap();
         layers.add(Layer::new(name, Kind::Correction(correction)), Place::Above, top).unwrap();
     }
+    // One that a node gives.
+    let from = From { place: kiln_nodes::board::Place::node(Id::random(), Id::random()), dot: Dot::new("correction") };
+    let wired = Layer { from: Some(from), ..Layer::new("Wired", Kind::Correction(Correction::Invert)) };
+    layers.add(wired, Place::Above, top).unwrap();
     for (pattern, _, name) in Pattern::ALL {
         let fill = Fill { pattern, ink: [1, 2, 3, 90], paper: [9, 8, 7, 250], cell: 12, at: [3, -4] };
         layers.add(Layer::new(name, Kind::Fill(Filled::new(fill, SIZE))), Place::Above, top).unwrap();

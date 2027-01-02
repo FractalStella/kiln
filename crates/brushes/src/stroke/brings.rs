@@ -1,5 +1,6 @@
 //! What a blurring, filtering or copying brush puts down, and what the second colour of a stroke does.
 
+use kiln_base::chance::ordered;
 use kiln_layers::Pixels;
 
 use super::cells::Grid;
@@ -53,19 +54,11 @@ pub struct Source {
     pub all: Option<Pixels>,
 }
 
-/// The 4 x 4 ordered-dither matrix, and its threshold (0 to 1) at a pixel.
-pub const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-
-#[inline]
-pub fn bayer_t(x: i32, y: i32) -> f32 {
-    (BAYER[((y & 3) * 4 + (x & 3)) as usize] as f32 + 0.5) / 16.0
-}
-
 /// Whether the dither pattern `pat` (the "dither_pat" setting) puts the brush colour at (x, y); the second colour
 /// goes everywhere else. `density` (0 to 1) is the Bayer pattern's share of brush colour.
 pub fn is_first_colour(pat: usize, density: f32, x: i32, y: i32) -> bool {
     match pat {
-        1 => bayer_t(x, y) < density,
+        1 => ordered(x, y) < density,
         2 => y & 1 == 0,
         3 => x & 1 == 0,
         _ => (x + y) & 1 == 0,

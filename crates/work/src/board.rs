@@ -32,12 +32,16 @@ use crate::canvas::View;
 use egui::{Color32, Rect, Response, Ui, Vec2};
 use kiln_look::Icon;
 use kiln_look::colours::GROUPS;
-use kiln_nodes::board::{Board, Contents, Place, Whole};
+use kiln_nodes::board::{Board, Contents, Node, Place, Whole};
 use kiln_nodes::id::Id;
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// The width of a node in its own units. One that is made wider is larger as a whole, with all that is in it.
 pub const WIDTH: f32 = 200.0;
+
+/// Settings of a node and what they are set to, by their keys.
+pub type Settings = Vec<(&'static str, Value)>;
 
 /// How what stands on the boards looks. One of them draws for all modules, and passes each call on.
 pub trait Face: Contents {
@@ -47,11 +51,23 @@ pub trait Face: Contents {
     /// draws a still picture.
     fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet);
     /// How high the picture is that a node shows above its settings, in the units of the node. 0 for none.
-    fn height(&self, _node: Place) -> f32 {
+    fn height(&self, _place: Place, _node: &Node) -> f32 {
         0.0
     }
     /// Draws that picture.
-    fn show(&mut self, _ui: &mut Ui, _node: Place, _at: Rect) {}
+    fn show(&mut self, _ui: &mut Ui, _place: Place, _node: &Node, _at: Rect) {}
+    /// How high the form is for the settings that the base has no control for, such as a curve. 0 for none.
+    fn form_height(&self, _place: Place, _node: &Node) -> f32 {
+        0.0
+    }
+    /// Draws that form. Gives the settings that the user changed, by their keys.
+    fn form(&mut self, _ui: &mut Ui, _place: Place, _node: &Node, _at: Rect) -> Settings {
+        vec![]
+    }
+    /// What a new node of this kind is set to, where that is not what it is at the start: to the colour in use, for example.
+    fn starts(&self, _document: Id, _kind: &str) -> Settings {
+        vec![]
+    }
     /// Draws over the open group of a module, by its key, in `at`: what to do in an empty one, or that the module stopped.
     fn over_module(&mut self, _ui: &mut Ui, _module: &str, _at: Rect) {}
 }

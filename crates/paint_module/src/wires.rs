@@ -1,13 +1,14 @@
 //! What a canvas gives and takes by wires: its picture, those of single layers, and layers that follow something else.
 use crate::module::Sheets;
-use kiln_layers::received::{Lies, Lost as LostLayer, Received};
+use kiln_layers::correction::Correction;
+use kiln_layers::received::{Came, Lies, Lost as LostLayer, Received};
 use kiln_layers::{Given as Mixed, Kind, Layer, Layers, Pixels, Place};
 use kiln_nodes::board::{Content, Free, Given, Lost, New, Work};
 use kiln_nodes::follow::Passed;
 use kiln_nodes::form::{Form, Thing, is};
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::{Dot, From, WHOLE};
-use kiln_paint::picture::{PICTURE, Picture};
+use kiln_paint_nodes::forms::{CORRECTION, Corrects, PICTURE, Picture};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -22,15 +23,6 @@ pub(crate) type Out = Arc<Mutex<HashMap<Option<Id>, Mixed>>>;
 /// The layer that a wire goes to.
 fn received(layers: &Layers, dot: &Dot) -> Option<Id> {
     dot.of.filter(|id| dot.key == LAYER && layers.get(*id).is_some_and(|layer| layer.from.is_some()))
-}
-
-impl Sheets {
-    fn picture_of(&self, dot: &Dot) -> Option<&Received> {
-        match &self.painting.layers().get(dot.of?)?.kind {
-            Kind::Received(received) => Some(received),
-            _ => None,
-        }
-    }
 }
 
 impl Content for Sheets {
@@ -49,8 +41,15 @@ impl Content for Sheets {
         let layers = self.painting.layers().list().iter().rev();
         layers.filter_map(|layer| Some((Dot::of(LAYER, layer.id), layer.from.clone()?))).collect()
     }
-    fn refuses(&self, _: &Dot, form: &Form) -> Option<String> {
-        (*form != PICTURE).then(|| format!("A canvas takes pictures, and this is a {}", form.name))
+    fn refuses(&self, into: &Dot, form: &Form) -> Option<String> {
+        // A layer that is there stays what it is.
+        let fits = match received(self.painting.layers(), into).and_then(|id| self.painting.layers().get(id)).map(|layer| &layer.kind) {
+            None => &[PICTURE, CORRECTION][..],
+            Some(Kind::Correction(_)) => &[CORRECTION],
+            Some(_) => &[PICTURE],
+        };
+        let names = || fits.iter().map(|form| format!("a {}", form.name)).collect::<Vec<_>>().join(" or ");
+        (!fits.contains(form)).then(|| format!("This takes {}, and the wire brings a {}", names(), form.name))
     }
     fn is_guide(&self, into: &Dot) -> bool {
         into.of.is_some_and(|id| self.painting.layers().is_private(id))
@@ -62,7 +61,11 @@ impl Content for Sheets {
     fn take(&mut self, into: &Dot, new: &New) -> Dot {
         let layers = self.painting.layers();
         let size = layers.size();
-        let kind = Kind::Received(Received::new(Lies::waiting(size), size));
+        // What it corrects comes with the first answer: until then it changes nothing.
+        let kind = match Correction::new("curves").filter(|_| new.form == CORRECTION) {
+            Some(nothing) => Kind::Correction(nothing),
+            None => Kind::Received(Received::new(Lies::waiting(size), size)),
+        };
         let named = Layer::new(layers.free_name_like(new.name), kind);
         let layer = Layer { from: Some(new.from.clone()), only_here: new.is_guide, ..named };
         let Some(current) = self.layer() else { return into.clone() };
@@ -86,12 +89,15 @@ impl Content for Sheets {
         }
     }
     fn has(&self, into: &Dot) -> Option<u64> {
-        self.picture_of(into)?.version
+        self.painting.layers().get(received(self.painting.layers(), into)?)?.brought.0
     }
     fn receive(&mut self, into: &Dot, passed: Option<&Passed>) {
         let Some(id) = into.of else { return };
-        let picture = passed.and_then(|passed| is::<Picture>(&*passed.thing)).map(|picture| picture.0.clone());
-        self.painting.receive(id, picture, passed.map_or(NOTHING, |passed| passed.version));
+        let came = passed.and_then(|passed| {
+            let picture = is::<Picture>(&*passed.thing).map(|picture| Came::Picture(picture.0.clone()));
+            picture.or_else(|| is::<Corrects>(&*passed.thing).map(|corrects| Came::Correction(corrects.0.clone())))
+        });
+        self.painting.receive(id, came.unwrap_or(Came::Nothing), passed.map_or(NOTHING, |passed| passed.version));
     }
     fn is_open(&self) -> bool {
         self.is_open

@@ -11,6 +11,7 @@ use kiln_look::colours::{GROUP_NAMES, GROUPS};
 use kiln_look::sizes::gap;
 use kiln_nodes::board::{self, Group, Place, Shown};
 use kiln_nodes::id::Id;
+use kiln_nodes::kind::Setting;
 use kiln_nodes::steps::Change;
 use std::collections::BTreeSet;
 
@@ -91,7 +92,7 @@ impl BoardView {
         self.duplicate_item(ui, desk);
         let board = &desk.boards[&place.document];
         let Some(node) = board.nodes.get(&place.item.id()) else { return };
-        if desk.face.height(place) > 0.0 {
+        if desk.face.height(place, node) > 0.0 {
             let folded = node.folded;
             let name = if folded { "Show the picture" } else { "Hide the picture" };
             if Item::new(name).icon(if folded { Icon::Expand } else { Icon::Collapse }).show(ui).clicked() {
@@ -107,20 +108,21 @@ impl BoardView {
         let (document, id) = (place.document, place.item.id());
         let board = &desk.boards[&document];
         let Some(node) = board.nodes.get(&id) else { return };
-        let Some(kind) = board.kinds.get(&node.kind).filter(|kind| !kind.settings.is_empty()) else { return };
+        let Some(kind) = board.kinds.get(&node.kind) else { return };
+        let settings: Vec<&Setting> = kind.settings_of(node).filter(|setting| setting.is_plain()).collect();
+        if settings.is_empty() {
+            return;
+        }
         let item = Item::new("Show in the closed group").icon(Icon::Sliders);
         let Some((group, own)) = node.group.and_then(|group| Some((group, board.groups.get(&group)?))) else {
             item.on_if(false).why_off("It is in no group").show(ui);
             return;
         };
         let mut change = Change::default();
-        let shown: Vec<bool> = kind
-            .settings
-            .iter()
-            .map(|setting| own.shown.iter().any(|shown| shown.node == id && shown.setting == setting.field.key))
-            .collect();
+        let shown: Vec<bool> =
+            settings.iter().map(|setting| own.shown.iter().any(|shown| shown.node == id && shown.setting == setting.field.key)).collect();
         item.sub(ui, |ui| {
-            for (setting, mut is_shown) in kind.settings.iter().zip(shown) {
+            for (setting, mut is_shown) in settings.iter().zip(shown) {
                 if Item::tick(&mut is_shown, setting.name).show(ui).changed() {
                     let key = setting.field.key;
                     change = desk.whole().edit_group(document, group, |group| {

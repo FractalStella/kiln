@@ -7,8 +7,9 @@ use kiln_nodes::id::Id;
 use rayon::prelude::*;
 
 use crate::area::Area;
+use crate::correction::Correction;
 use crate::few::FewColours;
-use crate::layer::{Kind, Layer};
+use crate::layer::{Brought, Kind, Layer};
 use crate::layers::{Layers, Place};
 use crate::pixels::{Pixel, Pixels};
 use crate::removed::Removed;
@@ -36,14 +37,27 @@ pub struct Received {
     source: Option<Pixels>,
     /// Laid on the canvas, in the colours of the canvas.
     pixels: Pixels,
-    /// Which version of it that is, for who brings it. None when nobody said anything yet.
-    pub version: Option<u64>,
+}
+
+/// What a wire brings to a layer.
+#[derive(Clone, Debug)]
+pub enum Came {
+    /// It brings nothing any more.
+    Nothing,
+    Picture(Pixels),
+    Correction(Correction),
 }
 
 /// What came is no part of the drawing: it is not in its file, and another picture is no step to undo.
 impl PartialEq for Received {
     fn eq(&self, other: &Received) -> bool {
         self.lies == other.lies
+    }
+}
+
+impl From<Option<Pixels>> for Came {
+    fn from(picture: Option<Pixels>) -> Came {
+        picture.map_or(Came::Nothing, Came::Picture)
     }
 }
 
@@ -106,7 +120,7 @@ fn only_moved(corners: &[Point; 4], size: [u32; 2]) -> Option<[i32; 2]> {
 impl Received {
     /// One that lies there, for a canvas of this size. Nothing shows before its picture comes.
     pub fn new(lies: Lies, canvas: [u32; 2]) -> Received {
-        Received { lies, source: None, pixels: Pixels::new(canvas), version: None }
+        Received { lies, source: None, pixels: Pixels::new(canvas) }
     }
 
     pub fn lies(&self) -> Lies {
@@ -183,12 +197,19 @@ impl Lost {
 }
 
 impl Layers {
-    /// Gives a layer the picture that its wire brings now, or None when it brings none. False when it takes no picture.
-    pub fn receive(&mut self, id: Id, picture: Option<Pixels>, version: Option<u64>) -> bool {
+    /// Gives a layer what its wire brings now. False for a layer that takes nothing by a wire. A correction stays as it is when
+    /// nothing comes any more.
+    pub fn receive(&mut self, id: Id, came: impl Into<Came>, version: Option<u64>) -> bool {
         let colours = self.colours().cloned();
-        let Some(Kind::Received(received)) = self.get_mut(id).map(|layer| &mut layer.kind) else { return false };
-        received.take(picture, colours.as_deref());
-        received.version = version;
+        let Some(layer) = self.get_mut(id) else { return false };
+        match (&mut layer.kind, came.into()) {
+            (Kind::Received(received), Came::Picture(picture)) => received.take(Some(picture), colours.as_deref()),
+            (Kind::Received(received), _) => received.take(None, colours.as_deref()),
+            (Kind::Correction(correction), Came::Correction(newest)) => *correction = newest,
+            (Kind::Correction(_), _) => {}
+            _ => return false,
+        }
+        layer.brought = Brought(version);
         true
     }
 
@@ -246,14 +267,18 @@ impl Layers {
             let colours = self.colours().cloned();
             let Some(own) = self.get_mut(layer.id) else { continue };
             own.from = layer.from.clone();
-            let (Kind::Received(own), Kind::Received(newest)) = (&mut own.kind, &layer.kind) else { continue };
-            if own.version != newest.version || own.source != newest.source {
-                let lies = own.lies;
-                *own = newest.clone();
-                // A picture that came meanwhile said how large it is.
-                if !lies.is_waiting() {
-                    own.place(lies, colours.as_deref());
+            let is_as_new = std::mem::replace(&mut own.brought, layer.brought).0 == layer.brought.0;
+            match (&mut own.kind, &layer.kind) {
+                (Kind::Received(own), Kind::Received(newest)) if !is_as_new || own.source != newest.source => {
+                    let lies = own.lies;
+                    *own = newest.clone();
+                    // A picture that came meanwhile said how large it is.
+                    if !lies.is_waiting() {
+                        own.place(lies, colours.as_deref());
+                    }
                 }
+                (Kind::Correction(own), Kind::Correction(newest)) => own.clone_from(newest),
+                _ => {}
             }
         }
         for id in gone {

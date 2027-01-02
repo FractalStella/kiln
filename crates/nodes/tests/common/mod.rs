@@ -49,6 +49,8 @@ const ONE_PICTURE: &[Takes] = &[Takes { key: "picture", name: "Picture", forms: 
 const GIVES_PICTURE: &[Gives] = &[Gives { key: "picture", name: "Picture", form: PICTURE }];
 const EDGES: &[Choice] = &[Choice { key: "soft", name: "Soft" }, Choice { key: "hard", name: "Hard" }];
 
+const WAYS: &[Choice] = &[Choice { key: "even", name: "Even" }, Choice { key: "clumped", name: "Clumped" }];
+
 const OF_PICTURES: &[Kind] = &[
     Kind {
         key: "blur",
@@ -56,6 +58,7 @@ const OF_PICTURES: &[Kind] = &[
         icon: "Blend",
         tip: "Makes a picture less sharp",
         wants: "Join a picture",
+        family: "filter",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
         settings: &[
@@ -77,11 +80,29 @@ const OF_PICTURES: &[Kind] = &[
         },
     },
     Kind {
+        key: "grain",
+        name: "Grain",
+        icon: "Blend",
+        tip: "Puts grain on a picture",
+        wants: "Join a picture",
+        family: "filter",
+        takes: ONE_PICTURE,
+        gives: GIVES_PICTURE,
+        settings: &[
+            amount("size", "Size", [0.0, 20.0], 10.0, "px"),
+            choice("way", "Kind", WAYS, "even"),
+            amount("clumps", "Clumps", [0.0, 9.0], 1.0, "").only("way", "clumped"),
+            colour("wrap", "Colour", [0, 0, 0]),
+        ],
+        run: |asked| Ok(vec![asked.inputs.first().map(|(_, thing)| thing.clone())]),
+    },
+    Kind {
         key: "stack",
         name: "Stack",
         icon: "Layers",
         tip: "Puts pictures on each other",
         wants: "Join pictures",
+        family: "",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
         gives: GIVES_PICTURE,
         settings: &[],
@@ -96,6 +117,7 @@ const OF_PICTURES: &[Kind] = &[
         icon: "Eyedropper",
         tip: "The colours of a picture",
         wants: "Join a picture",
+        family: "",
         takes: ONE_PICTURE,
         gives: &[Gives { key: "colours", name: "Colours", form: PALETTE }],
         settings: &[],
@@ -109,6 +131,7 @@ const OF_SHAPES: &[Kind] = &[Kind {
     icon: "Cube",
     tip: "Rounds the edges of a shape",
     wants: "Join a shape",
+    family: "",
     takes: &[Takes { key: "shape", name: "Shape", forms: &[SHAPE], many: false, needed: true }],
     gives: &[Gives { key: "shape", name: "Shape", form: SHAPE }],
     settings: &[],
@@ -121,6 +144,7 @@ const MENU: &[MenuGroup] = &[MenuGroup {
     offers: &[
         Offer { kind: "blur", set: None, what: "Less sharp", also: "gaussian" },
         Offer { kind: "blur", set: Some(["edge", "hard"]), what: "With hard edges", also: "" },
+        Offer { kind: "grain", set: None, what: "Like film", also: "noise" },
     ],
 }];
 

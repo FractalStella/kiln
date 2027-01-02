@@ -64,9 +64,6 @@ impl Job {
     }
 
     pub fn run(&self) -> Worked {
-        if matches!(self.node.kind, Kind::Filter | Kind::Correction) {
-            return self.adjusted().unwrap_or_default();
-        }
         self.made(self.driven().as_ref().unwrap_or(&self.node)).unwrap_or_default()
     }
 
@@ -347,31 +344,6 @@ impl Job {
             // `adjusted` does the first two; the others work nothing out.
             Kind::Filter | Kind::Correction | Kind::Layers | Kind::Note => return None,
         })
-    }
-
-    /// The Filter and the Correction node. The correction is there without a picture too.
-    fn adjusted(&self) -> Option<Worked> {
-        let a = self.node.adjust.as_ref()?;
-        let p = self.picture(0);
-        let out = p.map(|p| {
-            let before = p.img();
-            let after = adjust::run(a.kind, &a.params, before.clone(), GRAIN, [0, 0]);
-            let mask = self.mask(1).map(|m| m.fitted(before.w, before.h));
-            p.made(match mask {
-                Some(m) => adjust::masked(&before, after, |i| m.d.get(i).copied().unwrap_or(0)),
-                None => after,
-            })
-        });
-        let looked = p.map(|p| {
-            let seen = p.small();
-            Box::new(Looked { hist: [0, 1, 2, 3].map(|c| adjust::histogram(&seen, c)), size: [p.w as f32, p.h as f32] })
-        });
-        let mut worked = Worked { looked, ..out.map(picture).unwrap_or_default() };
-        if self.node.kind == Kind::Correction {
-            worked.outs.resize_with(1, || None);
-            worked.outs.insert(0, Correction::new(a.kind, &a.params).map(Value::Correction));
-        }
-        Some(worked)
     }
 }
 

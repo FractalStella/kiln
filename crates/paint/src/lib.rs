@@ -7,14 +7,12 @@
 //! - [`Painting`] is a canvas that is worked on: strokes, the steps of undo, and layers to bring back.
 //! - [`view::View`] makes its picture for the screen. There is nothing else of an interface here yet.
 
-mod correction;
 mod drawing;
 mod fields;
 pub mod file;
 mod layer;
 pub mod merge;
 mod painting;
-pub mod picture;
 mod text;
 pub mod view;
 

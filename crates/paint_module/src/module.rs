@@ -4,6 +4,7 @@ use crate::files::Work;
 use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
+use crate::node_faces::Faces;
 use crate::notes::{Seen, Written};
 use crate::panels::brushes::BrushList;
 use crate::panels::layers::LayerList;
@@ -16,7 +17,7 @@ use kiln_commands::{Action, hear};
 use kiln_controls::colour::checker;
 use kiln_layers::{Alone, Layers, Made, wiggle};
 use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
-use kiln_nodes::board::{Board, Canvas, Content, Contents, Lost, Place};
+use kiln_nodes::board::{Board, Canvas, Content, Contents, Lost, Node, Place};
 use kiln_nodes::id::Id;
 use kiln_paint::file::Saved;
 use kiln_paint::view::View;
@@ -24,7 +25,7 @@ use kiln_paint::{Drawing, Held, Painting};
 use kiln_panels::tools::Tools;
 use kiln_undo::Document as _;
 use kiln_window::{Answer, Arranged, Loaded, Module, New, Now, Requests, folders_of};
-use kiln_work::board::Sheet;
+use kiln_work::board::{Settings, Sheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
@@ -113,6 +114,7 @@ pub(crate) struct Paint {
     pub arranged: Arranged,
     pub brushes: BrushList,
     pub layer_list: LayerList,
+    pub faces: Faces,
     /// What is remembered of the project.
     pub written: Written,
     /// The column of tools, as the user made it.
@@ -139,6 +141,7 @@ impl Paint {
             arranged: crate::panels::arranged(),
             brushes: BrushList::default(),
             layer_list: LayerList::default(),
+            faces: Faces::default(),
             written: Written::default(),
             tools: Tools::default(),
             points: HashMap::new(),
@@ -158,6 +161,7 @@ impl Paint {
         let (mut before, rest): (BTreeMap<Place, Sheets>, _) = (before, rest);
         self.canvases = rest;
         self.views.retain(|canvas, _| canvas.document != id);
+        self.faces.forget(id);
         let canvases = std::mem::take(&mut drawing.canvases).into_iter();
         self.canvases.extend(canvases.map(|(canvas, layers)| {
             let place = Place::canvas(id, canvas);
@@ -307,6 +311,22 @@ impl Module for Paint {
         ui.painter().image(picture, sheet.at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), NO_TINT);
         self.draw_box(ui, canvas, sheet);
         self.cursor(ui.ctx(), canvas, sheet, kiln);
+    }
+
+    fn height(&self, place: Place, node: &Node) -> f32 {
+        self.node_height(place, node)
+    }
+    fn show(&mut self, ui: &mut Ui, place: Place, _: &Node, at: Rect, kiln: &mut Requests) {
+        self.show_node(ui, place, at, kiln);
+    }
+    fn form_height(&self, _: Place, node: &Node) -> f32 {
+        self.node_form_height(node)
+    }
+    fn form(&mut self, ui: &mut Ui, place: Place, node: &Node, _: Rect, kiln: &mut Requests) -> Settings {
+        self.node_form(ui, place, node, kiln)
+    }
+    fn starts(&self, kind: &str) -> Settings {
+        self.node_starts(kind)
     }
 
     fn panels(&mut self, ui: &mut Ui, canvas: Option<Place>, kiln: &mut Requests) -> Rect {

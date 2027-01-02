@@ -12,7 +12,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
 | arboard | 3.7 | MIT or Apache-2.0 | the system's clipboard | copying and pasting pictures (`system::clipboard`), on Wayland too |
-| bytemuck | 1.25 | Zlib, Apache-2.0 or MIT | numbers as the bytes that the graphics card reads | what the mixer and the layers hand to the card (`gpu::mixer`, `layers::card`). Comes with eframe anyway |
+| bytemuck | 1.25 | Zlib, Apache-2.0 or MIT | numbers as the bytes that the graphics card reads | what the mixer and the layers hand to the card (`gpu::mixer`, `layers::card`), and the pixels that `filters` hands to the blur of `base`. Comes with eframe anyway |
 | crc32fast | 1.5 | MIT or Apache-2.0 | checksums | finding damaged data in `project-data/` (`documents::data`) |
 | data-url | 0.3 | MIT or Apache-2.0 | reads links that hold a file | pictures from a web page (`saving::brought`) |
 | dirs | 7.0 | MIT or Apache-2.0 | finds the user's folders on each system | Kiln's own folders (`settings::folders`), the folder for new projects (`project::list`). Brings option-ext (MPL-2.0: changes to that crate itself must be shared, using it is free) |
@@ -34,7 +34,7 @@ What the new folders use that Kiln did not write. Adding anything here needs the
 | percent-encoding | 2.3 | MIT or Apache-2.0 | `%20` in addresses | the name of a picture in its link (`system::drops`) |
 | pluralizer | 0.6 | MIT or Apache-2.0 | English plurals | "2 meshes" (`base::text::count`) |
 | png | 0.18 | MIT or Apache-2.0 | the PNG format | the print size and kind of a PNG (`pictures::save::png_tagged`) |
-| rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`), mixing layers on the processor and drawing their effects (`layers`), blurring (`base::blur`), the strokes of large brushes (`brushes`), the pictures of a drawing (`paint::file`) |
+| rayon | 1.12 | MIT or Apache-2.0 | work on all processor cores | cutting pictures into squares (`documents::pieces`), mixing layers on the processor and drawing their effects (`layers`), blurring (`base::blur`), the filters (`filters`), the strokes of large brushes (`brushes`), the pictures of a drawing (`paint::file`) |
 | regex | 1.13 | MIT or Apache-2.0 | patterns in text | find and replace in code (`code::find`) |
 | resvg | 0.51 | MIT or Apache-2.0 | draws SVG files | SVG files as pixels (`pictures::svg`) |
 | rfd | 0.18 | MIT | the system's own window for files | choosing a file or a folder, and saving anywhere on the computer (`saving::choose`). On Linux it asks the desktop (XDG portal), or runs `zenity` where there is none. Without its `wayland` part, which needs a library of the system to build |

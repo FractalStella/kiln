@@ -275,8 +275,8 @@ fn the_same_picture_again_changes_nothing_for_who_uses_the_canvas() {
     let version = painting.version();
     painting.receive(hero, Some(block(BLUE, [5, 5])), 2);
     assert_eq!(painting.version(), version);
-    let Kind::Received(received) = &painting.layers().get(hero).unwrap().kind else { panic!("it is one") };
-    assert_eq!(received.version, Some(2));
+    let Kind::Received(_) = &painting.layers().get(hero).unwrap().kind else { panic!("it is one") };
+    assert_eq!(painting.layers().get(hero).unwrap().brought.0, Some(2));
     painting.receive(hero, Some(block(RED, [5, 5])), 3);
     assert_ne!(painting.version(), version);
 }

@@ -13,7 +13,7 @@ use crate::fields::Wrong;
 use crate::follow::Passed;
 use crate::form::{Form, Thing};
 use crate::id::Id;
-use crate::kind::Kinds;
+use crate::kind::{Kinds, Setting};
 use crate::steps::{Change, Part};
 use crate::wires::{Dot, From, Refused, Took};
 
@@ -486,6 +486,38 @@ impl Whole<'_> {
                 node.settings.insert(key.into(), value);
             }
         }))
+    }
+
+    /// Makes a node another kind of its family. Settings that the new kind has too stay, and so do all wires but those into
+    /// settings that are gone.
+    pub fn turn_into(&mut self, place: Place, key: &str) -> Change {
+        let Some(node) = self.node(place) else { return Change::default() };
+        let kinds = self.boards[&place.document].kinds.clone();
+        let Some(was) = kinds.get(&node.kind) else { return Change::default() };
+        let Some(kind) = kinds.family(was).into_iter().find(|kind| kind.key == key) else { return Change::default() };
+        let mut change = self.edit_node(place, |node| {
+            node.kind = key.into();
+            node.settings.retain(|key, value| {
+                let field = kind.setting(key).map(|setting| setting.field);
+                // What a newer Kiln wrote is none of this.
+                field.map_or(was.setting(key).is_none(), |field| !field.is_start(value) && field.check(value, "", &mut vec![]).is_ok())
+            });
+            let fits = |key: &str| kind.setting(key).and_then(Setting::takes) == was.setting(key).and_then(Setting::takes);
+            node.takes.retain(|key, _| was.setting(key).is_none() || fits(key));
+        });
+        let id = place.item.id();
+        let shows: Vec<Id> = self.boards[&place.document]
+            .groups
+            .iter()
+            .filter(|(_, group)| group.shown.iter().any(|shown| shown.node == id))
+            .map(|(id, _)| *id)
+            .collect();
+        for group in shows {
+            change.and(self.edit_group(place.document, group, |group| {
+                group.shown.retain(|shown| shown.node != id || kind.setting(&shown.setting).is_some());
+            }));
+        }
+        change
     }
 
     /// Moves items to new places.

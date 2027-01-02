@@ -1,0 +1,64 @@
+//! Paint's kinds of nodes: what each takes, gives and can be set to, and what it works out. They know no interface.
+//!
+//! - [`kinds`] is all of them, for the board of a drawing.
+//! - [`forms`] is what goes through their wires: pictures and corrections.
+//! - [`saved`] has the fields of a correction. Nodes and correction layers are saved and checked with the same ones.
+
+mod corrections;
+mod filters;
+pub mod forms;
+pub mod saved;
+
+pub use corrections::correction_of;
+pub use filters::ink;
+
+use kiln_filters::Pixel;
+use kiln_layers::Pixels;
+use kiln_nodes::form::Thing;
+use kiln_nodes::kind::{Asked, Gives, Kinds, MenuGroup, Offer, Takes};
+use std::sync::{Arc, LazyLock};
+
+use forms::{PICTURE, Picture};
+
+/// What a node works out, for `Kind::run`.
+type Made = Result<Vec<Option<Arc<dyn Thing>>>, String>;
+
+/// The key of the dots for the picture that a node works on, and for the one that it makes.
+pub const PICTURE_DOT: &str = "picture";
+
+const TAKES_PICTURE: Takes = Takes { key: PICTURE_DOT, name: "Picture", forms: &[PICTURE], many: false, needed: true };
+const GIVES_PICTURE: Gives = Gives { key: PICTURE_DOT, name: "Picture", form: PICTURE };
+
+/// All kinds of nodes that a drawing can have.
+pub fn kinds() -> Arc<Kinds> {
+    static ALL: LazyLock<Arc<Kinds>> = LazyLock::new(|| Arc::new(Kinds::new(&[corrections::KINDS, filters::KINDS], MENU)));
+    ALL.clone()
+}
+
+/// The menu that adds them, the most used first.
+const MENU: &[MenuGroup] = &[
+    MenuGroup { name: "Colour and light", colour: 2, offers: corrections::OFFERS },
+    MenuGroup { name: "Blur and sharpen", colour: 5, offers: filters::BLURS },
+    MenuGroup { name: "Effects", colour: 6, offers: filters::EFFECTS },
+    MenuGroup { name: "Combine and move", colour: 4, offers: filters::MOVES },
+    MenuGroup { name: "Line art and repair", colour: 0, offers: filters::REPAIRS },
+    MenuGroup { name: "Palettes", colour: 2, offers: filters::PALETTES },
+    MenuGroup { name: "Pixel art and game sprites", colour: 3, offers: filters::SPRITES },
+];
+
+/// A row of the menu for a kind as it is.
+const fn offer(kind: &'static str, what: &'static str, also: &'static str) -> Offer {
+    Offer { kind, set: None, what, also }
+}
+
+/// The picture that came in by the dot for it.
+fn picture_in(asked: &Asked) -> Option<&Pixels> {
+    asked.input(PICTURE_DOT).and_then(kiln_nodes::form::is::<Picture>).map(|picture| &picture.0)
+}
+
+/// The same picture with other pixels, which `change` makes of all of them, row by row.
+fn redrawn(pixels: &Pixels, change: impl FnOnce([usize; 2], Vec<Pixel>) -> Result<Vec<Pixel>, String>) -> Result<Pixels, String> {
+    let size = pixels.size();
+    let rows = change(size.map(|side| side as usize), pixels.read(pixels.area()))?;
+    Pixels::from_rows(size, &rows).ok_or_else(|| "It made a picture of another size".into())
+}

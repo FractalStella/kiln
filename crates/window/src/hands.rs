@@ -8,10 +8,10 @@ use egui::{Context, Rect, TextureId, Ui, Vec2, pos2};
 use kiln_controls::message::Card;
 use kiln_look::colours::{BAR, NO_TINT, WARNING};
 use kiln_look::{Icon, sizes::gap};
-use kiln_nodes::board::{Content, Contents, Lost, Place};
+use kiln_nodes::board::{Content, Contents, Lost, Node, Place};
 use kiln_nodes::id::Id;
 use kiln_system::background::Job;
-use kiln_work::board::{Face, Sheet};
+use kiln_work::board::{Face, Settings, Sheet};
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -205,6 +205,10 @@ impl<'a> Hands<'a> {
         let kind = self.kind_of(document)?.id;
         self.modules.of(kind).filter(|_| self.modules.takes_work(kind))
     }
+    /// Asks the module of a document something that cannot change it.
+    fn peek<R>(&self, document: Id, ask: impl FnOnce(&dyn Module) -> R) -> Option<R> {
+        self.modules.look(self.module(document)?, ask)
+    }
     fn module_mut(&mut self, document: Id) -> Option<&mut Box<dyn Module>> {
         let kind = self.kind_of(document)?.id;
         self.modules.asked.set(Some(kind));
@@ -293,14 +297,23 @@ impl Face for Hands<'_> {
         }
     }
 
-    fn height(&self, node: Place) -> f32 {
-        let running = self.module(node.document);
-        running.and_then(|running| self.modules.look(running, |module| module.height(node))).unwrap_or_default()
+    fn height(&self, place: Place, node: &Node) -> f32 {
+        self.peek(place.document, |module| module.height(place, node)).unwrap_or_default()
     }
-    fn show(&mut self, ui: &mut Ui, node: Place, at: Rect) {
-        if let Some(document) = self.documents.get(&node.document).filter(|document| document.is_open()) {
-            self.ask(document.kind.id, |module, kiln| module.show(ui, node, at, kiln));
+    fn show(&mut self, ui: &mut Ui, place: Place, node: &Node, at: Rect) {
+        if let Some(document) = self.documents.get(&place.document).filter(|document| document.is_open()) {
+            self.ask(document.kind.id, |module, kiln| module.show(ui, place, node, at, kiln));
         }
+    }
+    fn form_height(&self, place: Place, node: &Node) -> f32 {
+        self.peek(place.document, |module| module.form_height(place, node)).unwrap_or_default()
+    }
+    fn form(&mut self, ui: &mut Ui, place: Place, node: &Node, at: Rect) -> Settings {
+        let Some(kind) = self.kind_of(place.document) else { return vec![] };
+        self.ask(kind.id, |module, kiln| module.form(ui, place, node, at, kiln)).unwrap_or_default()
+    }
+    fn starts(&self, document: Id, kind: &str) -> Settings {
+        self.peek(document, |module| module.starts(kind)).unwrap_or_default()
     }
 
     fn over_module(&mut self, ui: &mut Ui, module: &str, at: Rect) {

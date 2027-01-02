@@ -3,15 +3,90 @@
 use kiln_base::colour::{rgb_hex, rgba_hex};
 use kiln_base::gradient::Stop;
 use kiln_layers::correction::{Correction, Level};
-use kiln_nodes::fields::{exact, read_colour, read_pixel, thin};
+use kiln_nodes::fields::{Field, Fields, Holds, Start, Wrong, exact, read_colour, read_pixel, thin};
 use serde_json::{Map, Value, json};
-
-use crate::fields::{Fields, of_correction};
 
 /// The names of the channels, in the order of `Correction`.
 const CHANNELS: [&str; 4] = ["all", "red", "green", "blue"];
 const TONES: [&str; 3] = ["shadows", "middle", "highlights"];
 const HUES: [&str; 6] = ["reds", "yellows", "greens", "cyans", "blues", "magentas"];
+
+/// A value of a channel.
+const BYTE: Holds = Holds::Amount(0.0, 255.0);
+/// Most settings that go both ways.
+const BOTH_WAYS: Holds = Holds::Amount(-100.0, 100.0);
+const LEVEL: &[Field] = &[
+    field("black", BYTE, Start::Amount(0.0)),
+    amount("middle", 0.1, 9.99, 1.0),
+    field("white", BYTE, Start::Amount(255.0)),
+    field("out_black", BYTE, Start::Amount(0.0)),
+    field("out_white", BYTE, Start::Amount(255.0)),
+];
+const ONE_LEVEL: Holds = Holds::Item(LEVEL);
+const CURVE: Holds = Holds::List(&Holds::Row(2, &BYTE));
+/// As in `kiln_base::gradient`: a stop is from 0 to 1.
+const STOP: &[Field] = &[field("at", Holds::Amount(0.0, 1.0), Start::Needed), field("colour", Holds::Pixel, Start::Needed)];
+
+pub(crate) const LEVELS: &[Field] = &[
+    field("all", ONE_LEVEL, Start::None),
+    field("red", ONE_LEVEL, Start::None),
+    field("green", ONE_LEVEL, Start::None),
+    field("blue", ONE_LEVEL, Start::None),
+];
+pub(crate) const CURVES: &[Field] = &[
+    field("all", CURVE, Start::None),
+    field("red", CURVE, Start::None),
+    field("green", CURVE, Start::None),
+    field("blue", CURVE, Start::None),
+];
+const HUE: &[Field] = &[
+    amount("turn", -360.0, 360.0, 0.0),
+    amount("vivid", -100.0, 100.0, 0.0),
+    amount("bright", -100.0, 100.0, 0.0),
+    amount("contrast", -100.0, 100.0, 0.0),
+    field("one_hue", Holds::YesNo, Start::YesNo(false)),
+];
+pub(crate) const BALANCE: &[Field] =
+    &[three("shadows"), three("middle"), three("highlights"), field("keep_light", Holds::YesNo, Start::YesNo(true))];
+pub(crate) const HUE_MIX: &[Field] = &[three("reds"), three("yellows"), three("greens"), three("cyans"), three("blues"), three("magentas")];
+const SPLIT_TONE: &[Field] = &[
+    field("shadows", Holds::Colour, Start::Needed),
+    field("highlights", Holds::Colour, Start::Needed),
+    amount("shadow_strength", 0.0, 100.0, 40.0),
+    amount("highlight_strength", 0.0, 100.0, 40.0),
+];
+pub(crate) const GRADIENT_MAP: &[Field] = &[field("stops", Holds::List(&Holds::Item(STOP)), Start::Needed)];
+const THRESHOLD: &[Field] = &[field("level", BYTE, Start::Amount(128.0))];
+const POSTERIZE: &[Field] = &[field("steps", Holds::Whole(2, 256), Start::Whole(4))];
+
+const fn field(key: &'static str, holds: Holds, start: Start) -> Field {
+    Field { key, holds, start }
+}
+const fn amount(key: &'static str, least: f64, most: f64, start: f64) -> Field {
+    field(key, Holds::Amount(least, most), Start::Amount(start))
+}
+const fn three(key: &'static str) -> Field {
+    field(key, Holds::Row(3, &BOTH_WAYS), Start::Zeros(3))
+}
+
+/// The fields of each kind of correction. None for a kind that this Kiln does not know.
+pub fn fields_of(kind: &str) -> Option<&'static [Field]> {
+    Some(match kind {
+        "levels" => LEVELS,
+        "curves" => CURVES,
+        "hue" => HUE,
+        "balance" => BALANCE,
+        "hue_mix" => HUE_MIX,
+        "split_tone" => SPLIT_TONE,
+        "gradient_map" => GRADIENT_MAP,
+        "threshold" => THRESHOLD,
+        "posterize" => POSTERIZE,
+        "invert" => &[],
+        _ => return None,
+    })
+}
+
+const _: () = assert!(Correction::KINDS.len() == 10, "a new kind of correction has its fields in fields_of");
 
 /// Numbers as short as they can be written.
 fn numbers(list: &[f32]) -> Value {
@@ -51,7 +126,7 @@ pub fn write(correction: &Correction) -> Map<String, Value> {
         Correction::Invert => json!({}),
     };
     let Value::Object(mut fields) = fields else { unreachable!("every kind has fields") };
-    thin(of_correction(correction.key()).unwrap_or_default(), &mut fields);
+    thin(fields_of(correction.key()).unwrap_or_default(), &mut fields);
     let usual = Correction::new(correction.key()).filter(|_| matches!(correction, Correction::Levels(_) | Correction::Curves(_)));
     match (correction, usual) {
         // A channel that changes nothing is left out.
@@ -132,4 +207,15 @@ pub fn read(kind: &str, fields: &mut Fields) -> Option<Correction> {
         Correction::Posterize(_) => Correction::Posterize(fields.take("steps")),
         Correction::Invert => Correction::Invert,
     })
+}
+
+/// A correction of this kind with these settings; where one is missing it is as at the start. None for a kind that this Kiln
+/// does not know.
+pub fn with(kind: &str, settings: Map<String, Value>) -> Option<Correction> {
+    let mut item = write(&Correction::new(kind)?);
+    item.extend(settings.into_iter().filter(|(_, value)| !value.is_null()));
+    // They were checked when they were set.
+    let mut wrongs: Vec<Wrong> = vec![];
+    let mut fields = Fields::new(fields_of(kind)?, item.into(), kind, &mut wrongs).ok()?;
+    read(kind, &mut fields)
 }

@@ -5,14 +5,14 @@ use egui::{Color32, Context, Rect, Ui, Vec2};
 use kiln_commands::{Action, ActionList, Fixed};
 use kiln_documents::entries::Entries;
 use kiln_look::Icon;
-use kiln_nodes::board::{Board, Canvas, Contents, Place, Whole};
+use kiln_nodes::board::{Board, Canvas, Contents, Node, Place, Whole};
 use kiln_nodes::fields::Wrong;
 use kiln_nodes::follow::Follow;
 use kiln_nodes::id::Id;
 use kiln_nodes::steps::Change;
 use kiln_project::project::Project;
 use kiln_undo::{Limit, Steps};
-use kiln_work::board::{Sheet, Thing};
+use kiln_work::board::{Settings, Sheet, Thing};
 use kiln_work::history::{History, UndoKeys};
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -194,11 +194,23 @@ pub trait Module: Contents {
     /// Draws a canvas of an open document and lets its tool work on it.
     fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet, kiln: &mut Requests);
     /// How high the picture is that a node shows above its settings. 0 for none.
-    fn height(&self, _node: Place) -> f32 {
+    fn height(&self, _place: Place, _node: &Node) -> f32 {
         0.0
     }
     /// Draws that picture.
-    fn show(&mut self, _ui: &mut Ui, _node: Place, _at: Rect, _kiln: &mut Requests) {}
+    fn show(&mut self, _ui: &mut Ui, _place: Place, _node: &Node, _at: Rect, _kiln: &mut Requests) {}
+    /// How high the form is for the settings of a node that Kiln has no control for, such as a curve. 0 for none.
+    fn form_height(&self, _place: Place, _node: &Node) -> f32 {
+        0.0
+    }
+    /// Draws that form. Gives the settings that the user changed, by their keys. Kiln checks and keeps them.
+    fn form(&mut self, _ui: &mut Ui, _place: Place, _node: &Node, _at: Rect, _kiln: &mut Requests) -> Settings {
+        vec![]
+    }
+    /// What a new node of this kind is set to, where that is not what it is at the start: to the colour in use, for example.
+    fn starts(&self, _kind: &str) -> Settings {
+        vec![]
+    }
     /// Draws its panels and bars round the big canvas, and gives the room that is left for that. `canvas` is the one that the
     /// user is in.
     fn panels(&mut self, ui: &mut Ui, _canvas: Option<Place>, _kiln: &mut Requests) -> Rect {

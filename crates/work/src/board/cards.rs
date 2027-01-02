@@ -78,12 +78,21 @@ impl BoardView {
             let at = Rect::from_min_size(pos2(gap::M, card.picture_top()), vec2(wide, card.picture));
             let mut inside = ui.new_child(UiBuilder::new().max_rect(at).id_salt((place, "picture")));
             inside.set_clip_rect(at.intersect(ui.clip_rect()));
-            desk.face.show(&mut inside, place, at);
+            if let Some(node) = desk.whole().node(place).cloned() {
+                desk.face.show(&mut inside, place, &node, at);
+            }
         }
         if let Some((words, ink)) = &card.says {
             let words = one_line(ui.painter(), words, FontId::proportional(text::SMALL), *ink, wide);
             let at = pos2(gap::M, card.says_top() + (ROW - words.size().y) * 0.5);
             ui.painter().galley(at, words, *ink);
+        }
+        if !card.family.is_empty() {
+            let at = Rect::from_min_size(pos2(gap::M, card.family_top()), vec2(wide, CONTROL));
+            self.show_family(ui, desk, place, card, at);
+        }
+        if card.form > 0.0 {
+            self.show_form(ui, desk, place, Rect::from_min_size(pos2(gap::M, card.form_top()), vec2(wide, card.form)));
         }
         for (n, setting) in card.settings.iter().enumerate() {
             let at = pos2(gap::M, card.settings_top() + n as f32 * SETTING);

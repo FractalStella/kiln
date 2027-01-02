@@ -21,6 +21,7 @@ pub struct Layer {
     pub kind: Kind,
     /// Where the wire comes from that brings what it is. Without one, it is edited here.
     pub from: Option<From>,
+    pub brought: Brought,
     /// The folder it is in. [`crate::Layers`] changes it, as what is in a folder also has its place in the list.
     pub folder: Option<Id>,
     pub shown: bool,
@@ -47,6 +48,19 @@ pub struct Layer {
     pub effects: Effects,
     /// Fields that this Kiln does not know. They are saved again as they were.
     pub other: BTreeMap<String, Value>,
+}
+
+/// Which version of what its wire brings a layer has, for who brings it. None when nobody said anything yet.
+///
+/// What came belongs to where it was made: it is no part of the drawing, and another version is no step to undo. So two of
+/// these are always the same.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Brought(pub Option<u64>);
+
+impl PartialEq for Brought {
+    fn eq(&self, _: &Brought) -> bool {
+        true
+    }
 }
 
 /// What a layer is.
@@ -118,6 +132,7 @@ impl Layer {
             name: name.into(),
             kind,
             from: None,
+            brought: Brought::default(),
             folder: None,
             shown: true,
             opacity: 1.0,
@@ -191,6 +206,7 @@ impl Layer {
             name: _,
             kind: _,
             from: _,
+            brought: _,
             folder,
             shown,
             opacity,

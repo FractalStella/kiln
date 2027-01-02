@@ -7,13 +7,13 @@ use kiln_base::colour::rgb_hex;
 use kiln_layers::few::{FewColours, Own};
 use kiln_layers::machines::Machine;
 use kiln_layers::{Kind, Layer, Layers, Pixels};
-use kiln_nodes::fields::{Wrong, read_colour, thin};
+use kiln_nodes::fields::{Fields, Wrong, read_colour, thin};
 use kiln_nodes::id::Id;
 use kiln_nodes::save;
 use serde_json::{Map, Value, json};
 
 use crate::drawing::Drawing;
-use crate::fields::{CANVAS, COLOURS, DRAWING, Fields};
+use crate::fields::{CANVAS, COLOURS, DRAWING};
 use crate::layer::{self, In, Pictures, Seen};
 
 /// The fields that `kiln_nodes` reads and writes.

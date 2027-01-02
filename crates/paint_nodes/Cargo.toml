@@ -1,0 +1,14 @@
+[package]
+name = "kiln_paint_nodes"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }
+kiln_filters = { path = "../filters" }
+kiln_layers = { path = "../layers" }
+kiln_nodes = { path = "../nodes" }
+# As in documents/: the same order of keys and the same numbers as before.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

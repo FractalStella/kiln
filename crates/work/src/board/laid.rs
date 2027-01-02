@@ -67,6 +67,11 @@ pub(super) struct Card {
     pub rows: Vec<Row>,
     /// The height of its picture.
     pub picture: f32,
+    /// What it can be turned into, with itself. Empty when it stays what it is.
+    pub family: Vec<&'static Kind>,
+    /// The height of the form that its module draws.
+    pub form: f32,
+    /// The settings with a line each.
     pub settings: Vec<&'static Setting>,
     /// What it has to say: what it waits for, or what went wrong.
     pub says: Option<(String, Color32)>,
@@ -80,8 +85,14 @@ impl Card {
     pub fn says_top(&self) -> f32 {
         self.picture_top() + if self.picture > 0.0 { self.picture + gap::S } else { 0.0 }
     }
-    pub fn settings_top(&self) -> f32 {
+    pub fn family_top(&self) -> f32 {
         self.says_top() + if self.says.is_some() { ROW } else { 0.0 }
+    }
+    pub fn form_top(&self) -> f32 {
+        self.family_top() + if self.family.is_empty() { 0.0 } else { SETTING }
+    }
+    pub fn settings_top(&self) -> f32 {
+        self.form_top() + if self.form > 0.0 { self.form + gap::S } else { 0.0 }
     }
     fn height(&self) -> f32 {
         self.settings_top() + self.settings.len() as f32 * SETTING + gap::S
@@ -432,7 +443,8 @@ impl Laid {
         let inside: BTreeSet<Place> = holds.iter().copied().collect();
         let settings = board.groups[&id].shown.iter().filter_map(|shown| {
             let node = board.nodes.get(&shown.node)?;
-            Some((Place::node(document, shown.node), board.kinds.get(&node.kind)?.setting(&shown.setting)?))
+            let setting = board.kinds.get(&node.kind)?.settings_of(node).find(|setting| setting.field.key == shown.setting)?;
+            Some((Place::node(document, shown.node), setting))
         });
         let settings: Vec<(Place, &'static Setting)> = settings.collect();
         let has_line = |place: Place, dot: &Dot| !settings.iter().any(|(node, setting)| *node == place && setting.field.key == dot.key);
@@ -625,8 +637,10 @@ fn card(desk: &Desk, place: Place, node: &Node, state: Option<&State>) -> Card {
     Card {
         kind,
         rows: (0..left.len().max(right.len())).map(row).collect(),
-        picture: if node.folded { 0.0 } else { desk.face.height(place) },
-        settings: kind.map_or(vec![], |kind| kind.settings.iter().collect()),
+        picture: if node.folded { 0.0 } else { desk.face.height(place, node) },
+        family: kind.map_or(vec![], |kind| desk.boards[&place.document].kinds.family(kind)),
+        form: desk.face.form_height(place, node),
+        settings: kind.map_or(vec![], |kind| kind.settings_of(node).filter(|setting| setting.is_plain()).collect()),
         says,
     }
 }

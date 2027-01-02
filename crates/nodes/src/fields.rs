@@ -4,6 +4,7 @@
 use std::fmt;
 
 use kiln_base::colour::{parse_hex, parse_rgb, rgb_hex, rgba_hex};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::id::Id;
@@ -228,4 +229,78 @@ pub fn check(fields: &[Field], item: &mut Map<String, Value>, at: &str, wrongs: 
 /// Takes out what is as at the start, which keeps files small.
 pub fn thin(fields: &[Field], item: &mut Map<String, Value>) {
     item.retain(|key, value| !fields.iter().any(|field| field.key == key && field.is_start(value)));
+}
+
+/// The fields of an item, checked, to take out one by one. What is left in the end is for a later step, or of a newer Kiln.
+pub struct Fields<'a> {
+    list: &'static [Field],
+    item: Map<String, Value>,
+    at: String,
+    wrongs: &'a mut Vec<Wrong>,
+}
+
+impl<'a> Fields<'a> {
+    /// Checks them. `at` is what the item is for the user, such as its name. Fails when the item cannot be used.
+    pub fn new(list: &'static [Field], item: Value, at: &str, wrongs: &'a mut Vec<Wrong>) -> Result<Fields<'a>, String> {
+        let Value::Object(mut item) = item else { return Err("it has no fields".into()) };
+        check(list, &mut item, at, wrongs)?;
+        Ok(Fields { list, item, at: at.into(), wrongs })
+    }
+
+    /// The value of a field, or what it is at the start.
+    pub fn take<T: DeserializeOwned + Default>(&mut self, key: &str) -> T {
+        let start = || self.list.iter().find(|field| field.key == key).and_then(|field| field.start.value()).unwrap_or_default();
+        let value = self.item.shift_remove(key).unwrap_or_else(start);
+        serde_json::from_value(value).unwrap_or_else(|why| {
+            // The lists here and the types belong together, and a test compares them. Should they differ, nothing is hidden.
+            self.wrong(format!("{key}: {why}"));
+            T::default()
+        })
+    }
+
+    /// Whether a field is there.
+    pub fn has(&self, key: &str) -> bool {
+        self.item.contains_key(key)
+    }
+
+    /// A field that is a word or a colour, read by `read`.
+    pub fn read<T>(&mut self, key: &str, read: impl Fn(&str) -> Option<T>) -> Option<T> {
+        self.take::<Option<String>>(key).and_then(|text| read(&text))
+    }
+
+    /// An item with fields of its own, when it is there. The list of fields says which.
+    pub fn item(&mut self, key: &str) -> Option<Fields<'_>> {
+        let Holds::Item(list) = self.list.iter().find(|field| field.key == key)?.holds else { return None };
+        let item = self.item.shift_remove(key).filter(|item| !item.is_null())?;
+        // It was checked with the item that it is in.
+        Fields::new(list, item, &self.at, self.wrongs).ok()
+    }
+
+    /// Each item of a list, read by `read`.
+    pub fn items<T>(&mut self, key: &str, mut read: impl FnMut(Fields) -> T) -> Vec<T> {
+        let holds = self.list.iter().find(|field| field.key == key).map(|field| field.holds);
+        let Some(Holds::List(Holds::Item(list))) = holds else { return vec![] };
+        let mut made = vec![];
+        for item in self.take::<Vec<Value>>(key) {
+            made.extend(Fields::new(list, item, &self.at, self.wrongs).ok().map(&mut read));
+        }
+        made
+    }
+
+    pub fn wrong(&mut self, says: String) {
+        self.wrongs.push(Wrong { at: self.at.clone(), says });
+    }
+
+    /// What was not taken, to save it again.
+    pub fn rest(self) -> Map<String, Value> {
+        self.item
+    }
+
+    /// For an item that has no room for what was not taken: the user is told that it goes.
+    pub fn end(self) {
+        for key in self.item.keys() {
+            let says = format!("this Kiln does not know {key}, and loses it when it saves");
+            self.wrongs.push(Wrong { at: self.at.clone(), says });
+        }
+    }
 }

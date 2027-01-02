@@ -1,0 +1,11 @@
+[package]
+name = "kiln_filters"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+bytemuck = "1.25"
+kiln_base = { path = "../base" }
+rayon = "1"

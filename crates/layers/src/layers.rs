@@ -380,10 +380,13 @@ impl Layers {
         (if at == slots.start { at } else { beside.map_or(slots.end, |k| k + 1) }, folder)
     }
 
-    /// Turns what a fill, a picture that came by a wire, or a kind this Kiln does not know, shows into paint. Its wire goes.
-    /// False when there is nothing to turn.
+    /// Turns what a fill, a picture that came by a wire, or a kind this Kiln does not know, shows into paint. Its wire goes. A
+    /// correction that came by a wire stays one, without the wire. False when there is nothing to turn.
     pub fn to_paint(&mut self, id: Id) -> bool {
         let Some(layer) = self.get_mut(id).filter(|layer| !matches!(layer.kind, Kind::Paint(_))) else { return false };
+        if matches!(layer.kind, Kind::Correction(_)) {
+            return layer.from.take().is_some();
+        }
         let Some(pixels) = layer.pixels().cloned() else { return false };
         (layer.kind, layer.from) = (Kind::Paint(pixels), None);
         true

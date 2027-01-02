@@ -180,6 +180,9 @@ fn kind_of(layer: &Layer) -> (Icon, Color32, &'static str) {
         Kind::Paint(_) => (Icon::Brush, TEXT_SECONDARY, "Paint layer"),
         Kind::Folder { .. } => (Icon::Folder, GROUP_6, "Folder"),
         Kind::Fill(_) => (Icon::Bucket, GROUP_6, "Fill layer"),
+        Kind::Correction(_) if layer.from.is_some() => {
+            (Icon::Sliders, GROUP_5, "Correction layer: it changes the colours below it, as the node does that its wire comes from")
+        }
         Kind::Correction(_) => (Icon::Sliders, GROUP_6, "Correction layer: it changes the colours below it"),
         Kind::Received(_) => (Icon::Image, GROUP_5, "It follows what its wire comes from"),
         Kind::Unknown(..) => (Icon::Help, WARNING, "Made with a newer Kiln, which has more kinds of layers"),
@@ -273,6 +276,9 @@ fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     item(ui, Icon::Clip, if layer.clipped { "Unclip" } else { "Clip to the layer below" }, Some(CLIP_LAYER), None, Act::Clip);
     if matches!(layer.kind, Kind::Fill(_) | Kind::Unknown(..)) {
         item(ui, Icon::Pixels, "Turn into paint", None, None, Act::ToPaint);
+    }
+    if matches!(layer.kind, Kind::Correction(_)) && layer.from.is_some() {
+        item(ui, Icon::Edit, "Make it mine", None, None, Act::ToPaint);
     }
     let mut is_switched = false;
     if let Kind::Received(received) = &layer.kind {

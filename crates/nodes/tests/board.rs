@@ -54,6 +54,50 @@ fn everything_on_the_board_can_be_undone() {
 }
 
 #[test]
+fn a_node_turns_into_another_of_its_family_and_keeps_what_fits() {
+    let mut project = Project::new();
+    let (front, blur, palette) = (project.picture("Front"), project.node("blur"), project.node("palette"));
+    for (key, value) in [("size", json!(15.0)), ("edge", json!("hard")), ("wrap", json!(true))] {
+        drop(project.whole().set(blur, key, value).unwrap());
+    }
+    project.join(front, blur, "picture");
+    project.there_and_back(|whole| whole.turn_into(blur, "grain"));
+    let node = project.whole().node(blur).unwrap().clone();
+    // "wrap" is a tick in one and a colour in the other, and there is no "edge".
+    assert_eq!((node.kind.as_str(), &node.settings), ("grain", json!({ "size": 15.0 }).as_object().unwrap()));
+    assert_eq!(project.whole().wires_into(blur).len(), 1);
+    // A palette is none of its family.
+    drop(project.whole().turn_into(blur, "palette"));
+    drop(project.whole().turn_into(palette, "blur"));
+    let mut kind = |place| project.whole().node(place).unwrap().kind.clone();
+    assert_eq!((kind(blur), kind(palette)), ("grain".into(), "palette".into()));
+}
+
+#[test]
+fn a_value_that_is_too_much_for_the_new_kind_starts_again() {
+    let mut project = Project::new();
+    let blur = project.node("blur");
+    drop(project.whole().set(blur, "size", json!(80.0)).unwrap());
+    drop(project.whole().turn_into(blur, "grain"));
+    let size = project.whole().node(blur).unwrap().settings.get("size").and_then(serde_json::Value::as_f64);
+    assert!(size.is_none_or(|size| size <= 20.0), "{size:?}");
+}
+
+#[test]
+fn a_setting_is_there_only_with_its_choice() {
+    let mut project = Project::new();
+    let grain = project.node("grain");
+    let shown = |project: &mut Project| {
+        let node = project.whole().node(grain).unwrap().clone();
+        let kinds = picture_kinds();
+        kinds.get("grain").unwrap().settings_of(&node).map(|setting| setting.field.key).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&mut project), ["size", "way", "wrap"]);
+    drop(project.whole().set(grain, "way", json!("clumped")).unwrap());
+    assert_eq!(shown(&mut project), ["size", "way", "clumps", "wrap"]);
+}
+
+#[test]
 fn a_document_and_its_only_canvas_have_one_name() {
     let mut project = Project::new();
     let document = project.pictures;

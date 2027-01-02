@@ -1,11 +1,15 @@
 //! The settings of a node, each with the control of the kit that fits what it holds.
 use super::Desk;
+use super::laid::Card;
 use super::view::BoardView;
-use egui::{Rect, Ui};
+use egui::{Rect, Ui, UiBuilder};
+use kiln_controls::menu::Item;
 use kiln_controls::{DropDown, Field, Number, Slider, Tick, colour, field, tip};
+use kiln_look::Icon;
 use kiln_nodes::board::Place;
 use kiln_nodes::fields::{Holds, read_colour};
 use kiln_nodes::kind::Setting;
+use kiln_nodes::steps::Change;
 use serde_json::Value;
 
 /// Limits wider than this are none to the user: a slider between them could not be used.
@@ -21,14 +25,57 @@ impl BoardView {
         let value = kind.value(node, key);
         let is_wired = node.takes.contains_key(key);
         let mut new = None;
-        ui.scope_builder(egui::UiBuilder::new().max_rect(at).id_salt((place, key)), |ui| {
+        let row = ui.scope_builder(UiBuilder::new().max_rect(at).id_salt((place, key)), |ui| {
             ui.set_width(at.width());
             new = tip::group_on_if(ui, !is_wired, "A wire sets it", |ui| control(ui, setting, &value));
         });
+        if !setting.tip.is_empty() && !is_wired {
+            row.response.on_hover_text(setting.tip);
+        }
         if let Some(new) = new.filter(|new| *new != value) {
             let name = format!("Change {}", setting.name.to_lowercase());
             self.does(desk, &name, format!("{place:?} {key}"), |whole| whole.set(place, key, new).unwrap_or_default());
         }
+    }
+
+    /// Shows what kind a node is, among those that it can be turned into.
+    pub(super) fn show_family(&mut self, ui: &mut Ui, desk: &mut Desk, place: Place, card: &Card, at: Rect) {
+        let Some(own) = card.kind else { return };
+        let mut picked = None;
+        ui.scope_builder(UiBuilder::new().max_rect(at).id_salt((place, "family")), |ui| {
+            DropDown::new("What it does", own.name).width(at.width()).show(ui, |ui| {
+                for kind in &card.family {
+                    let item = Item::new(kind.name).tip(kind.tip);
+                    let item = match Icon::named(kind.icon) {
+                        _ if kind.key == own.key => item.icon(Icon::Check),
+                        Some(icon) => item.icon(icon),
+                        None => item,
+                    };
+                    if item.show(ui).clicked() {
+                        picked = Some(*kind);
+                    }
+                }
+            });
+        });
+        if let Some(kind) = picked.filter(|kind| kind.key != own.key) {
+            let change = desk.whole().turn_into(place, kind.key);
+            self.did(format!("Change to {}", kind.name.to_lowercase()), change);
+        }
+    }
+
+    /// Shows the settings that the module draws.
+    pub(super) fn show_form(&mut self, ui: &mut Ui, desk: &mut Desk, place: Place, at: Rect) {
+        let Some(node) = desk.whole().node(place).cloned() else { return };
+        let mut inside = ui.new_child(UiBuilder::new().max_rect(at).id_salt((place, "form")));
+        inside.set_width(at.width());
+        let new = desk.face.form(&mut inside, place, &node, at);
+        let Some((key, _)) = new.first() else { return };
+        let name = format!("Change {}", desk.whole().name(place).to_lowercase());
+        self.does(desk, &name, format!("{place:?} {key}"), |whole| {
+            let mut change = Change::default();
+            new.into_iter().for_each(|(key, value)| change.and(whole.set(place, key, value).unwrap_or_default()));
+            change
+        });
     }
 }
 
@@ -38,21 +85,19 @@ fn control(ui: &mut Ui, setting: &Setting, value: &Value) -> Option<Value> {
     match setting.field.holds {
         Holds::Amount(least, most) => {
             let mut amount = value.as_f64().unwrap_or_default();
-            let unit = unit(setting.unit);
             let hit = if most - least <= WIDEST {
-                Slider::new(&mut amount, least..=most, name).name_inside().unit(unit).show(ui)
+                slider(Slider::new(&mut amount, least..=most, name), setting).show(ui)
             } else {
-                Number::new(&mut amount, name).range(least..=most).unit(&unit).show(ui)
+                Number::new(&mut amount, name).range(least..=most).unit(&unit(setting.unit)).show(ui)
             };
             hit.changed().then(|| amount.into())
         }
         Holds::Whole(least, most) => {
             let mut whole = value.as_i64().unwrap_or_default();
-            let unit = unit(setting.unit);
             let hit = if most.saturating_sub(least) as f64 <= WIDEST {
-                Slider::new(&mut whole, least..=most, name).name_inside().unit(unit).show(ui)
+                slider(Slider::new(&mut whole, least..=most, name), setting).show(ui)
             } else {
-                Number::new(&mut whole, name).range(least..=most).unit(&unit).show(ui)
+                Number::new(&mut whole, name).range(least..=most).unit(&unit(setting.unit)).show(ui)
             };
             hit.changed().then(|| whole.into())
         }
@@ -82,6 +127,12 @@ fn control(ui: &mut Ui, setting: &Setting, value: &Value) -> Option<Value> {
         // A kind with another type of setting shows it in its picture.
         _ => None,
     }
+}
+
+/// A slider as the setting asks for it.
+fn slider<'a>(slider: Slider<'a>, setting: &Setting) -> Slider<'a> {
+    let slider = slider.name_inside().unit(unit(setting.unit));
+    if setting.is_spread { slider.logarithmic() } else { slider }
 }
 
 /// The unit as it stands after a number.

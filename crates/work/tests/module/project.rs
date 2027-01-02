@@ -76,6 +76,7 @@ pub const OF_PICTURES: &[Kind] = &[
         icon: "Eye",
         tip: "Makes a picture less strong",
         wants: "Join a picture",
+        family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
         settings: &[amount("strength", "Strength", [0.0, 100.0], 50.0, "%")],
@@ -87,6 +88,7 @@ pub const OF_PICTURES: &[Kind] = &[
         icon: "Eyedropper",
         tip: "Gives all lines one colour",
         wants: "Join a picture",
+        family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
         settings: &[colour("ink", "Ink", [214, 60, 52]), tick("on", "On", true)],
@@ -102,6 +104,7 @@ pub const OF_PICTURES: &[Kind] = &[
         icon: "Mirror",
         tip: "Turns a picture over",
         wants: "Join a picture",
+        family: "",
         takes: ONE_PICTURE,
         gives: GIVES_PICTURE,
         settings: &[choice("way", "Way", WAYS, "sideways")],
@@ -117,6 +120,7 @@ pub const OF_PICTURES: &[Kind] = &[
         icon: "Layers",
         tip: "Puts pictures on each other",
         wants: "Join pictures",
+        family: "",
         takes: &[Takes { key: "pictures", name: "Pictures", forms: &[PICTURE], many: true, needed: true }],
         gives: GIVES_PICTURE,
         settings: &[],
@@ -309,10 +313,10 @@ impl Face for Hands<'_> {
         }
         paper.show(ui, sheet.at);
     }
-    fn height(&self, _: Place) -> f32 {
+    fn height(&self, _: Place, _: &Node) -> f32 {
         SHOWN
     }
-    fn show(&mut self, ui: &mut Ui, node: Place, at: Rect) {
+    fn show(&mut self, ui: &mut Ui, node: Place, _: &Node, at: Rect) {
         show_node(ui, node, at, self.follow);
     }
 }

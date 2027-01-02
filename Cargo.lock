@@ -2353,6 +2353,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_filters"
+version = "0.0.0"
+dependencies = [
+ "bytemuck",
+ "kiln_base",
+ "rayon",
+]
+
+[[package]]
 name = "kiln_gallery"
 version = "0.0.0"
 dependencies = [
@@ -2510,6 +2519,7 @@ dependencies = [
  "kiln_layers",
  "kiln_merge",
  "kiln_nodes",
+ "kiln_paint_nodes",
  "kiln_pictures",
  "kiln_project",
  "kiln_undo",
@@ -2532,10 +2542,12 @@ dependencies = [
  "kiln_commands",
  "kiln_controls",
  "kiln_documents",
+ "kiln_filters",
  "kiln_layers",
  "kiln_look",
  "kiln_nodes",
  "kiln_paint",
+ "kiln_paint_nodes",
  "kiln_panels",
  "kiln_pictures",
  "kiln_project",
@@ -2549,6 +2561,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "kiln_paint_nodes"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+ "kiln_filters",
+ "kiln_layers",
+ "kiln_nodes",
+ "serde_json",
 ]
 
 [[package]]
