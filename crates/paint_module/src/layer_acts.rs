@@ -95,11 +95,8 @@ pub(crate) enum Act {
 impl Act {
     /// Whether it goes on for as long as the button is down.
     fn slides(&self) -> bool {
-        match self {
-            Act::Opacity(_) | Act::Tint(Some(_)) | Act::Place(..) => true,
-            Act::SetFill(_) | Act::SetCorrection(_) | Act::SetEffects(_) => true,
-            _ => false,
-        }
+        let is_mix = matches!(self, Act::Opacity(_) | Act::Tint(Some(_)) | Act::Place(..));
+        is_mix || matches!(self, Act::SetFill(_) | Act::SetCorrection(_) | Act::SetEffects(_))
     }
 }
 

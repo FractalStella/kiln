@@ -6,6 +6,7 @@ use kiln_documents::entries::Entries;
 use kiln_layers::correction::Correction;
 use kiln_layers::effects::{Effects, Glow, Outline, Shadow};
 use kiln_layers::fill::{Fill, Filled, Pattern};
+use kiln_layers::flats::{Flats, Scribble, Scribbles};
 use kiln_layers::received::{Lies, Received};
 use kiln_layers::rulers::{self, Ruler};
 use kiln_layers::symmetry::{self, Symmetry};
@@ -15,6 +16,7 @@ use kiln_nodes::wires::{Dot, From, WHOLE};
 use kiln_paint::file::{Saved, from_entries, to_entries};
 use kiln_paint::{Drawing, On, Painting};
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
 
 pub const SIZE: [u32; 2] = [150, 90];
 pub const RED: [u8; 3] = [200, 30, 20];
@@ -36,6 +38,13 @@ pub fn received(name: &str) -> Layer {
     let place = kiln_nodes::board::Place::canvas(Id::random(), Id::random());
     let kind = Kind::Received(Received::new(Lies::waiting(SIZE), SIZE));
     Layer { from: Some(From { place, dot: Dot::new(WHOLE) }), ..Layer::new(name, kind) }
+}
+
+/// A flats layer with a stroke of this colour and one that keeps a place empty. Its picture is red, and shows them or not yet.
+pub fn flats(name: &str, ink: [u8; 3], is_made: bool) -> Layer {
+    let strokes = [(Some(ink), 1.0 / 3.0), (None, 7.25)];
+    let list = strokes.map(|(ink, width)| Arc::new(Scribble { ink, width, points: vec![[0.1, -3.0], [70.333_33, 40.0]] }));
+    Layer::new(name, Kind::Flats(Flats::new(Scribbles { list: list.into(), below: is_made }, block(RED, [20, 20]), is_made)))
 }
 
 /// The layer with this name.
@@ -101,6 +110,8 @@ pub fn with_everything() -> Layers {
     let placed = Lies { size: [40, 30], corners: [[1.5, 2.0], [60.25, -4.0], [50.0, 33.0], [0.0, 30.0]], smooth: false };
     let kind = Kind::Received(Received::new(placed, SIZE));
     layers.add(Layer { kind, ..received("Placed") }, Place::Above, top).unwrap();
+    layers.add(flats("Flats", BLUE, true), Place::Above, top).unwrap();
+    layers.add(flats("Flats that are due", RED, false), Place::Above, top).unwrap();
     let folder = layers.group(&[top]).unwrap();
     layers.get_mut(folder).unwrap().kind = Kind::Folder { isolated: true };
     layers.change_rulers(None, |rulers| {

@@ -4,6 +4,7 @@ pub mod by_name;
 pub mod canvas;
 #[path = "../../../controls/tests/common/mod.rs"]
 pub mod controls;
+pub mod layers;
 
 use egui::accesskit::Role;
 use egui::{Key, Modifiers, Ui, Vec2, vec2};

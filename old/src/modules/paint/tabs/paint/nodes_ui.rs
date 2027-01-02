@@ -17,7 +17,7 @@ impl Paint {
         }
     }
 
-    /// The rows of a node's menu that have not moved.
+    /// The row of a node's menu that has not moved: a module cannot add to that menu yet.
     fn node_menu(&mut self, ui: &mut egui::Ui, node: &Node) {
         let wants = node.wants();
         let gives = |what: Carries| node.kind.gives().iter().any(|g| g.what == what);
@@ -25,23 +25,6 @@ impl Paint {
             let ready = matches!(self.joined.nodes.made(node.id), Some(Made::Picture(..)));
             if menu::item_if(ui, ready, "plus", "Make a canvas of it").on_disabled_hover_text(wants).clicked() {
                 self.joined.wanted.push(Want::Copy(node.id));
-                ui.close();
-            }
-        }
-        if gives(Carries::Colours) {
-            let colours = self.joined.nodes.colours(node.id);
-            if node.kind == Kind::Palette {
-                let take = menu::item_if(ui, !self.col.palette.is_empty(), "import", "Take Paint's palette");
-                if take.on_disabled_hover_text("Paint's palette is empty").clicked() {
-                    let to = node.slots.as_ref().filter(|_| node.holds()).and_then(|h| h.placed(&self.col.palette));
-                    if let Some(n) = self.joined.edit().node_mut(node.id) {
-                        n.hold(to.unwrap_or_else(|| Slots::of(&self.col.palette)));
-                    }
-                    ui.close();
-                }
-            }
-            if menu::item_if(ui, !colours.is_empty(), "apply", "Use as palette").on_disabled_hover_text(wants).clicked() {
-                self.joined.wanted.push(Want::Palette(colours));
                 ui.close();
             }
         }

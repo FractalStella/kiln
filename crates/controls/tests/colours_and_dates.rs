@@ -2,7 +2,7 @@
 mod common;
 
 use common::{Screen, harness, press, seen, typed};
-use egui::{Color32, Key, pos2, vec2};
+use egui::{Color32, Event, Key, PointerButton, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use kiln_controls::colour::wheel::{Layout, Shape, follow, hsv_from_rgb, rgb_from_hsv, wheel};
 use kiln_controls::colour::{self, Colour, Press, Swatches};
@@ -103,6 +103,52 @@ fn done_to_swatches(modifiers: egui::Modifiers, words: Option<&str>) -> Option<P
         harness.run_steps(5);
     }
     *harness.state()
+}
+
+/// What was done to swatches of a palette, after a click with these keys.
+fn done_to_a_palette(modifiers: egui::Modifiers) -> Option<Press> {
+    let list = [[200, 30, 20], [0, 0, 0]];
+    let mut harness = harness(vec2(800.0, 600.0), None, move |ui, done| {
+        let press = Swatches::new(&list, 24.0).second().removable().changes().gives(true).moves().show(ui);
+        *done = press.or(*done);
+    });
+    harness.get_by_label("#000000").click_modifiers(modifiers);
+    harness.run_steps(3);
+    *harness.state()
+}
+
+#[test]
+fn a_click_on_a_palette_picks_and_the_keys_change_it() {
+    assert_eq!(done_to_a_palette(egui::Modifiers::NONE), Some(Press::Pick([0; 3])));
+    assert_eq!(done_to_a_palette(egui::Modifiers::SHIFT), Some(Press::Remove(1)));
+    assert_eq!(done_to_a_palette(egui::Modifiers::COMMAND | egui::Modifiers::CTRL), Some(Press::Give(1)));
+    assert_eq!(done_to_a_palette(egui::Modifiers::ALT), None, "the picker alone changes nothing");
+}
+
+#[test]
+fn a_swatch_that_is_dragged_past_another_changes_places_with_it() {
+    let list = [[200, 30, 20], [0, 0, 0], [9, 9, 9]];
+    for (from, to, side, wanted) in [(0, 2, 8.0, Press::Move(0, 2)), (0, 2, -8.0, Press::Move(0, 1)), (2, 0, -8.0, Press::Move(2, 0))] {
+        let mut harness = harness(vec2(800.0, 600.0), None, move |ui, done| {
+            let press = Swatches::new(&list, 24.0).moves().show(ui);
+            *done = press.or(*done);
+        });
+        let place = |n: usize| ["#c81e14", "#000000", "#090909"][n];
+        let from = harness.get_by_label(place(from)).rect().center();
+        let to = harness.get_by_label(place(to)).rect().center() + vec2(side, 0.0);
+        harness.event(Event::PointerMoved(from));
+        harness.run_steps(1);
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        harness.event(button(from, true));
+        harness.run_steps(1);
+        for part in [0.5, 1.0] {
+            harness.event(Event::PointerMoved(from + (to - from) * part));
+            harness.run_steps(1);
+        }
+        harness.event(button(to, false));
+        harness.run_steps(2);
+        assert_eq!(*harness.state(), Some(wanted));
+    }
 }
 
 #[test]

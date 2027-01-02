@@ -195,3 +195,17 @@ fn what_changed_is_told_with_what_it_was() {
     assert_eq!(few.changes(&changed), [[[255; 3], [250; 3]]]);
     assert!(few.changes(&few).is_empty());
 }
+
+#[test]
+fn a_fill_layer_is_filled_in_colours_that_the_canvas_has() {
+    let fill = Layer::new("fill", Kind::Fill(Filled::new(Fill::solid(RED), SIZE)));
+    let mut layers = canvas(vec![(fill, None), (paint("a", busy(1)), None)]);
+    let (own, other) = (id(&layers, "fill"), id(&layers, "a"));
+    let set = |layers: &mut kiln_layers::Layers| {
+        assert!(layers.set_fill(own, Fill::solid([12, 41, 219, 255])) && !layers.set_fill(other, Fill::solid(RED)));
+        layers.get(own).unwrap().pixels().unwrap().read(Area::new(0, 0, 1, 1))[0]
+    };
+    assert_eq!(set(&mut layers), [12, 41, 219, 255]);
+    layers.set_colours(Some(few()));
+    assert_eq!(set(&mut layers), BLUE);
+}

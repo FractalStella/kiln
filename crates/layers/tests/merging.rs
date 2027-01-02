@@ -149,3 +149,15 @@ fn what_has_no_mask_or_no_effects_stays_as_it_is() {
     let (before, fill) = (layers.clone(), id(&layers, "fill"));
     assert!(!layers.apply_mask(fill) && !layers.apply_effects(fill) && layers == before);
 }
+
+#[test]
+fn a_mask_alone_is_white_where_the_layer_shows() {
+    let layers = canvas(vec![(Layer { mask: Some(mask()), ..paint("a", busy(1)) }, None), (paint("b", busy(2)), None)]);
+    let own = id(&layers, "a");
+    let alone = picture(&layers.mask_alone(own).expect("it has one"));
+    let seen: Vec<u8> = alone.read(alone.area()).iter().map(|pixel| pixel[0]).collect();
+    let wanted = (0..SIZE[0] * SIZE[1]).map(|n| (n % SIZE[0] * 2) as u8);
+    assert!(seen.iter().zip(wanted).all(|(seen, wanted)| seen.abs_diff(wanted) <= 1));
+    assert!(layers.mask_alone(own).unwrap() == layers.mask_alone(own).unwrap(), "the same layers each time");
+    assert!(layers.mask_alone(id(&layers, "b")).is_none());
+}
