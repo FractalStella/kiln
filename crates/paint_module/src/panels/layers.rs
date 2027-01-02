@@ -172,6 +172,8 @@ fn switches(ui: &mut Ui, sheets: &Sheets, acts: &mut Vec<Act>) {
         let about = "Paint goes only where there is paint already";
         switch(ui, Icon::Lock, "Lock opacity", about, layer.keep_alpha, Switch::KeepAlpha);
         switch(ui, Icon::Pixels, "Lock pixels", "Nothing can paint on this layer", layer.lock_pixels, Switch::LockPixels);
+        let about = "The Move tool leaves this layer where it is";
+        switch(ui, Icon::Anchor, "Lock position", about, layer.lock_position, Switch::LockPosition);
         ui.separator();
         let mut on = layer.tint.is_some();
         let tint = Button::icon(Icon::Highlighter, "Show in one colour").tip("The paint keeps its own colours").switches(&mut on);

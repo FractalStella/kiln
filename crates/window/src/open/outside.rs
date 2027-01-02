@@ -120,6 +120,7 @@ impl OpenProject {
             document.state = State::Seen;
         }
         self.boards.insert(id, look.board);
+        self.from_outside = Some(Instant::now());
         self.start_over(id);
         ctx.request_repaint();
         let wrongs: Vec<String> = look.wrongs.iter().map(ToString::to_string).chain(lost).collect();

@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Result;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The room of a module's group while nothing is in it, and between things that Kiln puts down.
 const ROOM: Vec2 = vec2(720.0, 480.0);
@@ -156,6 +157,8 @@ pub struct OpenProject {
     compared: BTreeSet<Id>,
     /// Asked and said since the window looked.
     asks: Asks,
+    /// When documents came from outside last, as long as their wires are not checked together.
+    from_outside: Option<Instant>,
 }
 
 /// All modules at once. Only some fields are borrowed, so that the boards can be used beside it.
@@ -208,6 +211,7 @@ impl OpenProject {
             previews: Previews::default(),
             compared: BTreeSet::new(),
             asks: Asks::default(),
+            from_outside: None,
         };
         if !wrongs.is_empty() {
             let words = "Parts of the big canvas could not be read. Kiln keeps the old file when you save";
@@ -224,19 +228,36 @@ impl OpenProject {
             }
         }
         new.take_in(scan.found, ctx);
-        let told = new.change_freely(|whole| whole.mend());
-        if !told.is_empty() {
-            new.says(Level::Warning, "Some wires could not stay and were cut", Some(told.join("\n")));
-            // Which documents lost one is not said, so all of them that are open now are written.
-            let open: Vec<Id> = new.documents.iter().filter(|(_, document)| document.is_open()).map(|(id, _)| *id).collect();
-            open.into_iter().for_each(|id| new.changed(Mark::Board(id)));
-            new.changed(Mark::Board(grid));
-        }
+        new.mend_wires();
         new
+    }
+
+    /// Does that once nothing came from outside for so long: in the middle of a pull, the old wires of one file and the new ones
+    /// of another can look wrong together.
+    pub(crate) fn mend_after(&mut self, calm: Duration) {
+        if self.saving.is_none() && self.from_outside.is_some_and(|since| since.elapsed() >= calm) {
+            self.mend_wires();
+        }
+    }
+
+    /// Cuts the wires that cannot be there together, such as those that two people drew.
+    pub(crate) fn mend_wires(&mut self) {
+        self.from_outside = None;
+        let told = self.change_freely(|whole| whole.mend());
+        if !told.is_empty() {
+            self.says(Level::Warning, "Some wires could not stay and were cut", Some(told.join("\n")));
+            // Which documents lost one is not said, so all of them that are open now are written.
+            let open: Vec<Id> = self.documents.iter().filter(|(_, document)| document.is_open()).map(|(id, _)| *id).collect();
+            open.into_iter().for_each(|id| self.changed(Mark::Board(id)));
+            self.changed(Mark::Board(self.grid));
+        }
     }
 
     /// Takes documents in that were found. One that the big canvas does not know gets a free place in the group of its module.
     pub(crate) fn take_in(&mut self, found: Vec<Found>, ctx: &Context) {
+        if !found.is_empty() {
+            self.from_outside = Some(Instant::now());
+        }
         let (mut failed, mut all_mended) = (vec![], vec![]);
         for Found { kind, file, stamp, look, is_copy } in found {
             let Look { mut board, light, wrongs, mended, kept } = match look {
@@ -484,18 +505,28 @@ impl OpenProject {
             let done = self.drawn.get(&canvas).map_or(0, |steps| steps.past().done());
             return self.turn(canvas, if redo { done + 1 } else { done.saturating_sub(1) });
         }
+        let mut refused = None;
         let mut hands = hands!(self);
         let worked = catch_unwind(AssertUnwindSafe(|| {
             if !redo && view.unkept().is_some() {
                 return view.take_back(&mut self.boards, &mut hands);
             }
             let mut to = (Whole { boards: &mut self.boards, contents: &mut hands }, &mut self.marks);
-            _ = if redo { self.steps.forward(&mut to) } else { self.steps.back(&mut to) };
+            let mut go = |to: &mut _, redo: bool| _ = if redo { self.steps.forward(to) } else { self.steps.back(to) };
+            // Steps of a canvas since then can have joined what would now go round in a circle. What was wrong before stays.
+            let was_wrong = to.0.wrong().is_some();
+            go(&mut to, redo);
+            refused = to.0.wrong().filter(|_| !was_wrong);
+            if refused.is_some() {
+                go(&mut to, !redo);
+            }
         }));
         let asks = hands.kiln.taken();
         self.asks.add(asks);
         if let Err(why) = worked {
             self.modules.last_breaks(words_of(why));
+        } else if let Some(why) = refused {
+            self.says(Level::Info, why.to_string(), None);
         }
     }
 

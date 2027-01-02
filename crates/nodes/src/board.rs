@@ -639,7 +639,13 @@ impl Whole<'_> {
             return Err(Refused::InUse { users: users.into_iter().collect(), names });
         }
         for wire in &out {
-            change.and(self.cut(&wire.to));
+            match self.take_out(&wire.to) {
+                Ok(cut) => change.and(cut),
+                Err(why) => {
+                    change.undo(self);
+                    return Err(why);
+                }
+            }
         }
         // The board of a document goes as a whole, below.
         for place in places.iter().filter(|place| !documents.iter().any(|gone| gone.item.id() == place.document)) {

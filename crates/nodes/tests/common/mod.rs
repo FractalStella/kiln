@@ -188,8 +188,8 @@ impl Content for Drawn {
     fn is_guide(&self, into: &Dot) -> bool {
         self.layers.iter().any(|layer| Some(layer.id) == into.of && layer.is_guide)
     }
-    fn takes_guide(&self, _: &Dot, form: &Form) -> bool {
-        self.form == PICTURE && *form == PICTURE
+    fn takes_guide(&self, into: &Dot, form: &Form) -> bool {
+        into.of.is_none() && self.form == PICTURE && *form == PICTURE
     }
     fn take(&mut self, _: &Dot, new: &New) -> Dot {
         let id = Id::random();

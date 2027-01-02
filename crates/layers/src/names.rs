@@ -74,7 +74,7 @@ fn changed(was: &Layer, now: &Layer) -> Option<String> {
         .or_else(|| of(was.clipped != now.clipped, if now.clipped { "Clip" } else { "Unclip" }))
         .or_else(|| of(was.effects != now.effects, "Effects of"))
         .or_else(|| of(was.reference != now.reference, "Reference layer"))
-        .or_else(|| of(was.only_here != now.only_here, if now.only_here { "Show only here" } else { "Show everywhere" }))
+        .or_else(|| of(was.only_here != now.only_here, if now.only_here { "Only look at" } else { "Use in exports" }))
         .or_else(|| of(was.has_dot != now.has_dot, if now.has_dot { "Give a dot to" } else { "Take the dot of" }))
         .or_else(|| of(was != now, "Change"))
 }

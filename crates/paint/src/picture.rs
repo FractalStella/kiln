@@ -11,11 +11,8 @@ pub const PICTURE: Form = Form { key: "picture", name: "picture", colour: 5, set
 pub struct Picture(pub Pixels);
 
 impl Thing for Picture {
-    /// Squares that did not change are shared, so this takes no time.
+    /// Squares that did not change are shared, so only the others are looked at.
     fn is_same(&self, other: &dyn Thing) -> bool {
-        is::<Picture>(other).is_some_and(|other| {
-            let is_alike = (self.0.size(), self.0.empty()) == (other.0.size(), other.0.empty());
-            is_alike && self.0.changed_since(&other.0).is_empty()
-        })
+        is::<Picture>(other).is_some_and(|other| self.0 == other.0)
     }
 }

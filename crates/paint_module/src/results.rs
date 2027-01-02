@@ -25,10 +25,6 @@ fn file_name(canvas: Id, layer: Id) -> String {
     format!("{canvas}-{layer}.{PNG}")
 }
 
-fn is_alike(one: &Pixels, other: &Pixels) -> bool {
-    one.size() == other.size() && one.changed_since(other).is_empty()
-}
-
 fn keep(loaded: &Loaded, folder: &Path) -> Result<()> {
     let Work { drawing, kept, .. } = loaded.downcast_ref().ok_or_else(|| Error::other("this is no drawing"))?;
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
@@ -41,7 +37,7 @@ fn keep(loaded: &Loaded, folder: &Path) -> Result<()> {
         }
     }
     for (place, pixels) in used.iter().filter_map(|(place, pixels)| Some((*place, (*pixels)?))) {
-        if kept.get(&place).is_some_and(|before| is_alike(before, pixels)) {
+        if kept.get(&place).is_some_and(|before| before == pixels) {
             continue;
         }
         let [w, h] = pixels.size();
@@ -77,16 +73,20 @@ fn recall(loaded: &mut Loaded, folder: &Path) {
     }
 }
 
-fn take_in(loaded: &mut Loaded, board: &Board) {
-    let Some(Work { drawing, .. }) = loaded.downcast_mut() else { return };
+fn take_in(loaded: &mut Loaded, board: &Board) -> usize {
+    let Some(Work { drawing, .. }) = loaded.downcast_mut() else { return 0 };
+    let mut missing = 0;
     for layers in drawing.canvases.values_mut() {
         // Where no picture came yet the layer stays as it is, and says that its source is missing: not an empty one of its own.
         let is_there = |layer: &Layer| matches!(&layer.kind, Kind::Received(received) if received.source().is_some());
         let is_outside = |layer: &Layer| layer.from.as_ref().is_some_and(|from| needs_others(board, from, &mut BTreeSet::new()));
-        let is_from_outside = |layer: &&Layer| is_there(layer) && is_outside(layer);
-        let ids: Vec<Id> = layers.list().iter().filter(is_from_outside).map(|layer| layer.id).collect();
-        ids.into_iter().for_each(|id| _ = layers.to_paint(id));
+        let (there, gone): (Vec<&Layer>, Vec<&Layer>) =
+            layers.list().iter().filter(|layer| is_outside(layer)).partition(|layer| is_there(layer));
+        missing += gone.len();
+        let there: Vec<Id> = there.iter().map(|layer| layer.id).collect();
+        there.into_iter().for_each(|id| _ = layers.to_paint(id));
     }
+    missing
 }
 
 /// Whether it comes from another document, if need be through nodes of this one. What a canvas gives is its own. `seen` are

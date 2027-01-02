@@ -206,6 +206,42 @@ fn a_box_that_is_dragged_goes_back_with_escape() {
 }
 
 #[test]
+fn a_layer_with_a_locked_position_stays_where_it_is() {
+    let mut kiln = with_pair();
+    click(&mut kiln, "Lock position");
+    kiln.key(NONE, Key::V);
+    let from = on_screen(&mut kiln, "card", [30.0, 35.0], CARD);
+    drag(&mut kiln, from, vec2(40.0, 0.0));
+    assert!(kiln.said()[0].contains("position is locked"), "{:?}", kiln.said());
+    // The bar is there, and off.
+    click(&mut kiln, "Mirror left to right");
+    assert_eq!(lies(&mut kiln).corners, corners([10.0, 20.0]));
+}
+
+#[test]
+fn undo_on_the_board_never_makes_a_circle() {
+    let mut kiln = with_pair();
+    let (hero, card) = (kiln.document("hero"), kiln.document("card"));
+    let canvas = |kiln: &mut Kiln, id| Place::canvas(id, *kiln.project().boards[&id].canvases.keys().next().unwrap());
+    let (hero, card) = (canvas(&mut kiln, hero), canvas(&mut kiln, card));
+    // Card lets go of it in the canvas, so that hero can take card and let go of that on the board.
+    pick_in_menu(&mut kiln, "Friend", "Make it mine");
+    let start = place_of(&kiln, "Picture out of card");
+    let end = on_screen(&mut kiln, "hero", [0.0, HERO[1] as f32 / 2.0], HERO);
+    drag(&mut kiln, start, end - start);
+    let at = place_of(&kiln, "card into hero");
+    drag(&mut kiln, at, vec2(0.0, 260.0));
+    kiln.key(NONE, Key::Escape);
+    kiln.window().views[0].board.go_into(Some(card));
+    kiln.ctrl(Key::Z);
+    kiln.window().views[0].board.go_into(None);
+    kiln.ctrl(Key::Z);
+    let wired = |kiln: &mut Kiln, name: &str| now(kiln.window(), name).unwrap().list().iter().filter(|layer| layer.from.is_some()).count();
+    assert_eq!((wired(&mut kiln, "card"), wired(&mut kiln, "hero")), (1, 0));
+    assert_ne!(hero, card);
+}
+
+#[test]
 fn made_ones_own_it_stays_as_it_looks_and_the_wire_goes() {
     let mut kiln = with_pair();
     let before = looks(kiln.window(), "card");

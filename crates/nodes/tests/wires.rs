@@ -6,6 +6,7 @@ use common::{Project, from_first};
 use kiln_nodes::board::Place;
 use kiln_nodes::id::Id;
 use kiln_nodes::wires::{Dot, From, Refused, To};
+use kiln_undo::Step;
 
 fn refusal(project: &mut Project, from: From, to: Place, key: &str) -> Option<String> {
     project.whole().refuses(&from, &To { place: to, dot: Dot::new(key) }).map(|why| why.to_string())
@@ -167,4 +168,50 @@ fn a_canvas_that_was_changed_without_its_wires_says_what_is_wrong() {
     drop(project.whole().join(alone, To { place: third, dot: Dot::new("layer") }).unwrap());
     project.drawn(second).layers.clear();
     assert!(matches!(project.whole().wrong_at(second), Some(Refused::InUse { users, .. }) if users == [third]));
+}
+
+#[test]
+fn a_layer_that_is_there_takes_no_source_that_goes_round_in_a_circle() {
+    let mut project = Project::new();
+    let (first, second, third) = (project.picture("First"), project.picture("Second"), project.picture("Third"));
+    project.join(first, second, "layer");
+    project.join(third, first, "layer");
+    let layer = Dot::of("layer", project.drawn(first).layers[0].id);
+    let why = project.whole().refuses(&from_first(second), &To { place: first, dot: layer });
+    assert!(matches!(why, Some(Refused::Loop)), "it would not become a guide: {why:?}");
+}
+
+#[test]
+fn a_wire_whose_layer_something_uses_is_not_cut() {
+    let mut project = Project::new();
+    let (first, second, third) = (project.picture("First"), project.picture("Second"), project.picture("Third"));
+    project.join(first, second, "layer");
+    let layer = Dot::of("layer", project.drawn(second).layers[0].id);
+    drop(project.whole().join(From { place: second, dot: layer.clone() }, To { place: third, dot: Dot::new("layer") }).unwrap());
+    let before = project.seen();
+    let why = project.whole().take_out(&To { place: second, dot: layer.clone() }).err();
+    assert!(matches!(why, Some(Refused::InUse { users, .. }) if users == [third]));
+    assert_eq!(project.seen(), before);
+    let last = To { place: third, dot: Dot::of("layer", project.drawn(third).layers[0].id) };
+    drop(project.whole().take_out(&last).unwrap());
+    project.there_and_back(|whole| whole.take_out(&To { place: second, dot: layer }).unwrap());
+}
+
+#[test]
+fn doing_a_step_again_never_undoes_it() {
+    let mut project = Project::new();
+    let (first, second, third) = (project.picture("First"), project.picture("Second"), project.picture("Third"));
+    let mut joined = project.whole().join(from_first(first), To { place: second, dot: Dot::new("layer") }).unwrap();
+    let dot = Dot::of("layer", project.drawn(second).layers[0].id);
+    let mut other = project.whole().join(from_first(third), To { place: second, dot }).unwrap();
+    // The canvas makes the layer its own, the board goes back and forth, and the canvas brings the wire back in between.
+    let own = project.drawn(second).layers.clone();
+    project.drawn(second).layers.clear();
+    other.undo(&mut project.whole());
+    joined.undo(&mut project.whole());
+    project.drawn(second).layers = own;
+    joined.redo(&mut project.whole());
+    assert_eq!(project.drawn(second).layers.len(), 1);
+    other.redo(&mut project.whole());
+    assert_eq!(project.drawn(second).layers[0].from, from_first(third));
 }

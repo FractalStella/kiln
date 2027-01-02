@@ -35,9 +35,16 @@ pub(crate) enum Part {
     /// What a canvas holds. None while it is there.
     Content(Place, Option<Lost>),
     /// What a wire brought into this dot of a canvas. None while it is there.
-    Brought(Place, Dot, Option<Lost>),
-    /// Where what a canvas received comes from.
-    Follow(Place, Dot, From),
+    Brought(Place, Dot, Brought),
+    /// Where what a canvas received comes from: before and after, and whether it is after now.
+    Follow(Place, Dot, [From; 2], bool),
+}
+
+/// What a wire brought. A canvas can turn it into something of its own, which has an undo of its own. So each side is known, also
+/// when nothing was there to take away: doing a step again never undoes it.
+pub(crate) enum Brought {
+    There,
+    Away(Option<Lost>),
 }
 
 /// Roughly what a canvas, a node, a comment or a group needs in memory on a board. Their settings are short.
@@ -95,18 +102,20 @@ impl Part {
             },
             Part::Brought(place, dot, held) => {
                 let Some(content) = contents.get_mut(*place) else { return };
-                match held.take() {
-                    Some(lost) => content.give_back(lost),
-                    None => *held = content.lose(dot),
-                }
+                *held = match mem::replace(held, Brought::There) {
+                    Brought::There => Brought::Away(content.lose(dot)),
+                    Brought::Away(lost) => {
+                        lost.into_iter().for_each(|lost| content.give_back(lost));
+                        Brought::There
+                    }
+                };
             }
-            Part::Follow(place, dot, from) => {
+            Part::Follow(place, dot, sources, is_after) => {
                 let Some(content) = contents.get_mut(*place) else { return };
-                let now = content.receives().into_iter().find(|(own, _)| own == dot);
+                *is_after = !*is_after;
                 // The layer can be gone since: then there is nothing to follow.
-                if let Some((_, now)) = now {
-                    content.follow(dot, from);
-                    *from = now;
+                if content.receives().iter().any(|(own, _)| own == dot) {
+                    content.follow(dot, &sources[usize::from(*is_after)]);
                 }
             }
         }
@@ -115,7 +124,10 @@ impl Part {
     /// Roughly how much memory it needs.
     fn bytes(&self) -> usize {
         match self {
-            Part::Content(_, lost) | Part::Brought(_, _, lost) => lost.as_ref().map_or(0, |lost| lost.bytes) + mem::size_of::<Part>(),
+            Part::Brought(_, _, Brought::There) => mem::size_of::<Part>(),
+            Part::Content(_, lost) | Part::Brought(_, _, Brought::Away(lost)) => {
+                lost.as_ref().map_or(0, |lost| lost.bytes) + mem::size_of::<Part>()
+            }
             Part::Board(_, board) => board.as_ref().map_or(0, |board| board.items().count() * SMALL) + mem::size_of::<Part>(),
             _ => SMALL,
         }

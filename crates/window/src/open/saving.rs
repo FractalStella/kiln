@@ -273,8 +273,9 @@ impl OpenProject {
         self.marks.iter().filter(|(mark, _)| own(mark)).map(|(mark, number)| (*mark, *number)).collect()
     }
 
-    /// Writes one document as a single file, with all that is in it, for someone else. Gives what has to run on a thread.
-    pub(crate) fn single(&mut self, id: Id, version: Version) -> Option<impl FnOnce(&Path) -> Result<()> + Send + 'static> {
+    /// Writes one document as a single file, with all that is in it, for someone else. Gives what has to run on a thread, which
+    /// says how much of what others give it is not in the copy.
+    pub(crate) fn single(&mut self, id: Id, version: Version) -> Option<impl FnOnce(&Path) -> Result<usize> + Send + 'static> {
         let (kind, file) = (self.documents.get(&id)?.kind, self.documents.get(&id)?.file.clone());
         let (source, board, project) = (self.source(id), self.boards.get(&id)?.clone(), self.project.clone());
         Some(move |to: &Path| {
@@ -282,10 +283,10 @@ impl OpenProject {
                 Source::Module(loaded) => loaded,
                 Source::File => disk::load(&project, kind, &file, id)?.0,
             };
-            if let Some(results) = kind.files.and_then(|files| files.results) {
-                (results.take_in)(&mut loaded, &board);
-            }
-            document::save_single(to, &disk::document_of(kind, &loaded, &board, &version)?)
+            let results = kind.files.and_then(|files| files.results);
+            let missing = results.map_or(0, |results| (results.take_in)(&mut loaded, &board));
+            document::save_single(to, &disk::document_of(kind, &loaded, &board, &version)?)?;
+            Ok(missing)
         })
     }
 }

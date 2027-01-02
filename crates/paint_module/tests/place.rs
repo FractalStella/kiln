@@ -49,6 +49,8 @@ fn a_press_takes_hold_of_what_is_there() {
     assert_eq!(at(x, y), Some(Grip::Turn));
     assert_eq!(at(20.0, 24.0), Some(Grip::Turn), "close to the box");
     assert_eq!(at(20.0, 0.0), None);
+    assert_eq!(grip_at(&lies, [30.0, 40.0], 0.5), Some(Grip::Move), "a small one can be moved too");
+    assert_eq!(grip_at(&lies, [60.0, 55.0], 0.5), Some(Grip::Scale([1, 1])), "and scaled from outside");
     assert_eq!(grip_at(&Lies::waiting([100, 100]), [50.0, 50.0], 4.0), None, "there is nothing yet");
 }
 

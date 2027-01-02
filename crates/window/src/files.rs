@@ -25,7 +25,7 @@ const RECENT: usize = 20;
 pub(crate) enum Single {
     /// The system's window asks where it goes.
     Asks(Id, Option<Asked>),
-    Writes(PathBuf, Option<Job<Result<()>>>, background::StayOpen),
+    Writes(PathBuf, Option<Job<Result<usize>>>, background::StayOpen),
 }
 
 impl Single {
@@ -181,7 +181,12 @@ impl KilnWindow {
                 let (file, Some(done)) = (file.clone(), background::take(job)) else { return };
                 self.single = None;
                 match done.unwrap_or_else(|| Err(std::io::Error::other("its module stopped while it was written"))) {
-                    Ok(()) => self.say(Level::Done, format!("Saved a copy in {}", file.display())),
+                    Ok(0) => self.say(Level::Done, format!("Saved a copy in {}", file.display())),
+                    Ok(_) => {
+                        let words =
+                            "The copy lacks pictures of other canvases that did not come yet. Open it here first, and copy it again";
+                        self.say(Level::Warning, words);
+                    }
                     Err(e) => {
                         self.fail(format!("{} was not saved", name_of(&file)), format!("{}\n{e}", file.display()));
                         self.stop_leaving();
@@ -210,6 +215,8 @@ impl KilnWindow {
             let known = open.files();
             open.take_in(found.into_iter().filter(|found| !known.contains(&found.file)).collect(), ctx);
         }
+        // So every file was looked at once more since the last change.
+        open.mend_after(2 * LOOK_EVERY);
         if self.stamps.is_none() && self.looked_at.elapsed() >= LOOK_EVERY {
             self.looked_at = Instant::now();
             let (files, wake) = (open.watched(), ctx.clone());

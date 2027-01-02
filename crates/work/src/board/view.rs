@@ -300,6 +300,14 @@ impl BoardView {
         (self.pull, self.moving, self.adding, self.typing, self.select) = (None, None, None, None, SelectBox::default());
     }
 
+    /// Notes that a wire was cut, or says why it was not.
+    pub(super) fn did_cut(&mut self, ui: &Ui, cut: Result<Change, Refused>) {
+        match cut {
+            Ok(change) => self.did("Cut wire", change),
+            Err(why) => self.refuse(ui, &why),
+        }
+    }
+
     /// Keeps a change as a step.
     pub(super) fn did(&mut self, name: impl Into<String>, change: Change) {
         self.end_doing();

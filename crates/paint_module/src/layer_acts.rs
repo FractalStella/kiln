@@ -13,8 +13,12 @@ pub(crate) enum Switch {
     Clipped,
     KeepAlpha,
     LockPixels,
+    LockPosition,
     Isolated,
 }
+
+/// Why nothing can be done yet with a layer that a wire brings.
+pub(crate) const NO_PICTURE: &str = "No picture came for this layer yet";
 
 /// See the top of the file. Where no layer is named, it is done to those that are picked.
 #[derive(Clone, Debug, PartialEq)]
@@ -156,11 +160,14 @@ impl Sheets {
                 Act::ToPaint => {
                     let is_waiting = |layer: &Layer| matches!(&layer.kind, Kind::Received(received) if received.source().is_none());
                     if layers.get(current).is_some_and(is_waiting) {
-                        return Err("No picture comes for this layer now, so there is nothing to make yours");
+                        return Err(NO_PICTURE);
                     }
                     layers.to_paint(current).then_some(current)
                 }
                 Act::Place(id, lies) => {
+                    if let Some(why) = layers.why_not(Edit::Transform, id, false) {
+                        return Err(why);
+                    }
                     layers.place_received(id, lies);
                     return Ok(None);
                 }
@@ -234,6 +241,7 @@ fn set(layer: &mut Layer, act: &Act) {
             Switch::Clipped => layer.clipped = !layer.clipped,
             Switch::KeepAlpha => layer.keep_alpha = !layer.keep_alpha,
             Switch::LockPixels => layer.lock_pixels = !layer.lock_pixels,
+            Switch::LockPosition => layer.lock_position = !layer.lock_position,
             Switch::Isolated => {
                 if let Kind::Folder { isolated } = &mut layer.kind {
                     *isolated = !*isolated;

@@ -55,8 +55,9 @@ impl Content for Sheets {
     fn is_guide(&self, into: &Dot) -> bool {
         into.of.is_some_and(|id| self.painting.layers().is_private(id))
     }
-    fn takes_guide(&self, _: &Dot, form: &Form) -> bool {
-        *form == PICTURE
+    fn takes_guide(&self, into: &Dot, form: &Form) -> bool {
+        // A layer that is there stays what it is.
+        into.of.is_none() && *form == PICTURE
     }
     fn take(&mut self, into: &Dot, new: &New) -> Dot {
         let layers = self.painting.layers();

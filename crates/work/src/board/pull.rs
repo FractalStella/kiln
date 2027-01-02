@@ -9,6 +9,7 @@ use kiln_look::sizes::{BORDER, ROUND, gap, text};
 use kiln_nodes::board::Place;
 use kiln_nodes::form::Form;
 use kiln_nodes::wires::{Dot, From, Refused, To, Wire};
+use kiln_undo::Step;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How near the pointer has to be to a dot, on screen.
@@ -17,7 +18,7 @@ const NEAR: f32 = 18.0;
 const WIDTH: f32 = 2.5;
 
 /// What the user reads when a wire would go round in a circle and a canvas can show what it brings all the same.
-const GUIDE: &str = "Only to look at, because this canvas already goes into the other one. It is in no export";
+const GUIDE: &str = "Only to look at, as it would go round in a circle. In no export";
 
 /// The end of a wire that stays where it is.
 #[derive(Clone, Debug)]
@@ -170,18 +171,22 @@ impl BoardView {
             (Over::Dot { refused: Some(why), .. }, _) => self.refuse(ui, &why),
             (Over::Dot { wire, .. }, taken) if taken.as_ref().is_some_and(|taken| is_same(taken, &wire)) => {}
             (Over::Dot { wire, .. }, taken) => match desk.whole().join(wire.from, wire.to) {
-                Ok(mut change) => {
-                    let name = if taken.is_some() { "Move wire" } else { "Join wire" };
-                    if let Some(old) = taken {
-                        change.and(desk.whole().cut(&old.to));
+                Ok(mut change) => match taken.map(|old| desk.whole().take_out(&old.to)) {
+                    None => self.did("Join wire", change),
+                    Some(Ok(cut)) => {
+                        change.and(cut);
+                        self.did("Move wire", change);
                     }
-                    self.did(name, change);
-                }
+                    Some(Err(why)) => {
+                        change.undo(&mut desk.whole());
+                        self.refuse(ui, &why);
+                    }
+                },
                 Err(why) => self.refuse(ui, &why),
             },
             (Over::Nothing, Some(wire)) => {
-                let change = desk.whole().cut(&wire.to);
-                self.did("Cut wire", change);
+                let cut = desk.whole().take_out(&wire.to);
+                self.did_cut(ui, cut);
             }
             (Over::Nothing, None) => {
                 if let Some(at) = pointer {

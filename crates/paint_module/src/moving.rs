@@ -1,11 +1,10 @@
 //! The Move tool: the box round a layer that came by a wire, its handles on screen, and its values in the bar.
 use crate::hand::Does;
 use crate::kit::Tool;
-use crate::layer_acts::Act;
+use crate::layer_acts::{Act, NO_PICTURE};
 use crate::module::{Paint, Sheets};
 use crate::place::{self, CORNERS, GRAB, Grip, HANDLES, Keys, TURN_OUT, grip_at, stands};
 use egui::{Id as WidgetId, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, pos2};
-use kiln_controls::choice::{self, Choice};
 use kiln_controls::{Button, Number, by_hand};
 use kiln_layers::received::Lies;
 use kiln_layers::{Edit, Kind};
@@ -33,30 +32,29 @@ pub(crate) struct Moving {
 }
 
 impl Sheets {
-    /// The current layer when it came by a wire, and where it lies. None for any other, and as long as no picture came.
-    pub fn placed(&self) -> Option<(Id, Lies)> {
-        let layer = self.painting.layers().get(self.layer()?)?;
-        match &layer.kind {
-            Kind::Received(received) if !received.lies().is_waiting() => Some((layer.id, received.lies())),
-            _ => None,
+    /// The current layer and where it lies, when the Move tool can move it. Otherwise why not.
+    fn placing(&self) -> Result<(Id, Lies), &'static str> {
+        let layers = self.painting.layers();
+        let layer = self.layer().and_then(|id| layers.get(id)).ok_or("This canvas has no layer")?;
+        if let Some(why) = layers.why_not(Edit::Transform, layer.id, false) {
+            return Err(why);
         }
+        match &layer.kind {
+            _ if !layer.shown => Err("This layer is hidden: show it to move it"),
+            Kind::Received(received) if received.lies().is_waiting() => Err(NO_PICTURE),
+            Kind::Received(received) => Ok((layer.id, received.lies())),
+            _ => Err("This version moves only layers that come from another canvas"),
+        }
+    }
+
+    /// The same without the reason.
+    pub fn placed(&self) -> Option<(Id, Lies)> {
+        self.placing().ok()
     }
 
     /// Takes hold of the current layer. None when the press is beside it.
     pub fn hold(&self, at: [f32; 2], zoom: f32) -> Result<Option<Moving>, &'static str> {
-        let layers = self.painting.layers();
-        let id = self.layer().ok_or("This canvas has no layer")?;
-        if let Some(why) = layers.why_not(Edit::Transform, id, false) {
-            return Err(why);
-        }
-        let Some((layer, was)) = self.placed() else {
-            let is_waiting = layers.get(id).is_some_and(|layer| layer.from.is_some());
-            return Err(if is_waiting {
-                "No picture came for this layer yet"
-            } else {
-                "This version moves only layers that come from another canvas"
-            });
-        };
+        let (layer, was) = self.placing()?;
         Ok(grip_at(&was, at, zoom).map(|grip| Moving { layer, was, grip, from: at }))
     }
 
@@ -144,16 +142,13 @@ fn tidy(value: f32) -> f32 {
     (value * 1000.0).round() / 1000.0
 }
 
-/// Where the layer lies, in numbers, and what else can be done with its box.
-pub(crate) fn box_values(ui: &mut Ui, sheets: Option<&mut Sheets>) {
-    let Some(sheets) = sheets else {
-        ui.label("Click in a canvas first");
-        return;
-    };
-    let Some((id, lies)) = sheets.placed() else {
-        ui.label("Pick a layer that comes from another canvas");
-        return;
-    };
+/// Where the layer lies, in numbers, and what else can be done with its box. All of it stays there when nothing can be moved, and
+/// says why.
+pub(crate) fn box_values(ui: &mut Ui, mut sheets: Option<&mut Sheets>) {
+    let placing = sheets.as_ref().map_or(Err("Click in a canvas first"), |sheets| sheets.placing());
+    let (is_on, why) = (placing.is_ok(), placing.err().unwrap_or_default());
+    // Any size will do to show what is off.
+    let lies = placing.map_or_else(|_| Lies::plain([1, 1]), |(_, lies)| lies);
     let pixels = lies.size.map(|side| side as f32);
     let now = stands(&lies);
     let corner = [0, 1].map(|n| tidy(now.middle[n] - now.size[n] / 2.0));
@@ -161,7 +156,7 @@ pub(crate) fn box_values(ui: &mut Ui, sheets: Option<&mut Sheets>) {
     let was = turn;
     let mut new = None;
     let value = |ui: &mut Ui, value: &mut f32, before: &str, unit: &str, name: &str| {
-        Number::new(value, name).before(before).unit(unit).most_decimals(1).show(ui).changed()
+        Number::new(value, name).before(before).unit(unit).most_decimals(1).on_if(is_on).why_off(why).show(ui).changed()
     };
     let is_moved = value(ui, &mut at[0], "X ", "", "Left edge, in pixels") | value(ui, &mut at[1], "Y ", "", "Top edge, in pixels");
     if is_moved {
@@ -176,22 +171,18 @@ pub(crate) fn box_values(ui: &mut Ui, sheets: Option<&mut Sheets>) {
         new = Some(place::turned(&lies, turn - was));
     }
     for (icon, name, left_right) in [(Icon::Mirror, "Mirror left to right", true), (Icon::MirrorDown, "Mirror top to bottom", false)] {
-        if Button::icon(icon, name).show(ui).clicked() {
+        if Button::icon(icon, name).on_if(is_on).why_off(why).show(ui).clicked() {
             new = Some(place::mirrored(&lies, left_right));
         }
     }
     let mut smooth = lies.smooth;
-    let looks = [
-        Choice::icon(true, Icon::Blend, "Smooth").tip("Scaled and turned smoothly, for painted pictures"),
-        Choice::icon(false, Icon::Pixels, "Hard pixels").tip("Every pixel keeps its edges, for pixel art"),
-    ];
-    choice::row(ui, &mut smooth, &looks);
-    if smooth != lies.smooth {
+    let tip = "Scales and turns it smoothly. Off, every pixel keeps its edges, for pixel art";
+    if Button::icon(Icon::Blend, "Smooth").tip(tip).switches(&mut smooth).on_if(is_on).why_off(why).show(ui).changed() {
         new = Some(Lies { smooth, ..lies });
     }
-    if let Some(lies) = new {
+    if let (Some(sheets), Ok((id, _)), Some(lies)) = (&mut sheets, placing, new) {
         let held = ui.input(|i| i.pointer.any_down()).then_some(ui.ctx().viewport_id());
-        // The layer was just there, so nothing refuses it.
+        // What could refuse it was asked above.
         let _ = sheets.act(Act::Place(id, lies), held);
     }
 }

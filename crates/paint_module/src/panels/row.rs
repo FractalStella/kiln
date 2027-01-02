@@ -3,7 +3,7 @@ use super::drag::Listed;
 use super::layers::mode_of;
 use super::thumbs::Thumbs;
 use crate::actions::{ACTIONS, CLIP_LAYER, DUPLICATE_LAYER, GROUP_LAYERS, MERGE_LAYERS, RENAME_LAYER, UNGROUP_LAYERS};
-use crate::layer_acts::{Act, Switch};
+use crate::layer_acts::{Act, NO_PICTURE, Switch};
 use egui::{Color32, Id as WidgetId, Modifiers, Response, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use kiln_base::text::count;
 use kiln_controls::list::row::{INDENT, PICTURE, Part, Row, picture, rename};
@@ -236,7 +236,7 @@ fn source(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
         resp.on_hover_text(says);
         return;
     };
-    if Button::icon(Icon::Jump, format!("Edited on {name}")).tip("Goes there").small().show(ui).clicked() {
+    if Button::icon(Icon::Jump, format!("Go to {name}")).tip("This layer is edited there").small().show(ui).clicked() {
         did.push(Did::Go(from.place));
     }
 }
@@ -276,7 +276,7 @@ fn menu_of(ui: &mut Ui, facts: &Facts, did: &mut Vec<Did>) {
     }
     let mut is_switched = false;
     if let Kind::Received(received) = &layer.kind {
-        let why = received.source().is_none().then_some("No picture comes for it now");
+        let why = received.source().is_none().then_some(NO_PICTURE);
         item(ui, Icon::Edit, "Make it mine", None, why, Act::ToPaint);
         let mut on = layer.only_here;
         if Item::tick(&mut on, "Only to look at").show(ui).changed() {

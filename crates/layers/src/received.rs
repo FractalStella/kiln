@@ -53,6 +53,11 @@ impl Lies {
         Lies { size: [0, 0], corners: [[w as f32 / 2.0, h as f32 / 2.0]; 4], smooth: true }
     }
 
+    /// In the upper left corner, as large as it is.
+    pub fn plain(size: [u32; 2]) -> Lies {
+        Lies { size, corners: rectangle([0.0, 0.0], size.map(|side| side as f32)), smooth: true }
+    }
+
     /// Whether no picture came yet.
     pub fn is_waiting(&self) -> bool {
         self.size.contains(&0)

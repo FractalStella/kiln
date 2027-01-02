@@ -154,13 +154,8 @@ impl Painting {
             Kind::Received(received) => Some(received.source().cloned()),
             _ => None,
         };
-        let is_alike = |was: Option<Pixels>| match (was, &picture) {
-            (Some(was), Some(now)) => was.size() == now.size() && now.changed_since(&was).is_empty(),
-            (None, None) => true,
-            _ => false,
-        };
         // A result that was kept is most often still right. Then nothing that uses this canvas is to be made again.
-        if [&self.layers, &self.kept].into_iter().all(|layers| source(layers).is_some_and(is_alike)) {
+        if [&self.layers, &self.kept].into_iter().all(|layers| source(layers).is_some_and(|was| was == picture)) {
             for layers in [&mut self.layers, &mut self.kept] {
                 if let Some(Kind::Received(received)) = layers.get_mut(id).map(|layer| &mut layer.kind) {
                     received.version = Some(version);

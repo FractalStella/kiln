@@ -101,8 +101,8 @@ impl BoardView {
         let shown = menu::right_click(&hit, |ui| {
             adds |= Item::new("Add a reroute").icon(Icon::Connector).tip("A point that leads the wire round things").show(ui).clicked();
             if Item::new("Cut").icon(Icon::Cut).removes().show(ui).clicked() {
-                let change = desk.whole().cut(&wire.to);
-                self.did("Cut wire", change);
+                let cut = desk.whole().take_out(&wire.to);
+                self.did_cut(ui, cut);
             }
         });
         let spot = ui.data(|d| d.get_temp::<Pos2>(hit.id)).unwrap_or(at);

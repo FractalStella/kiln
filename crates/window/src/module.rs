@@ -86,7 +86,8 @@ pub struct Results {
     /// Puts what is there into a document that was just read.
     pub recall: fn(&mut Loaded, &Path),
     /// Makes what comes from other documents a part of this one, for a copy that is sent to someone without those.
-    pub take_in: fn(&mut Loaded, &Board),
+    /// Gives how much of it is not there now.
+    pub take_in: fn(&mut Loaded, &Board) -> usize,
 }
 
 /// How much the undo of a canvas may take in most modules.

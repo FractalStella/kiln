@@ -8,7 +8,7 @@ use crate::board::{Item, New, Place, Whole};
 use crate::form::Form;
 use crate::id::Id;
 use crate::logic::REROUTE;
-use crate::steps::{Change, Part};
+use crate::steps::{Brought, Change, Part};
 
 /// The dot of a canvas that gives all of it. Files leave it out.
 pub const WHOLE: &str = "whole";
@@ -249,6 +249,12 @@ impl Whole<'_> {
         (!users.is_empty()).then(|| Refused::InUse { users: users.into_iter().collect(), names })
     }
 
+    /// The same for all canvases.
+    pub fn wrong(&self) -> Option<Refused> {
+        let canvases = self.boards.iter().flat_map(|(id, board)| board.canvases.keys().map(|canvas| Place::canvas(*id, *canvas)));
+        canvases.into_iter().find_map(|canvas| self.wrong_at(canvas))
+    }
+
     /// Whether a dot takes this form, whatever brings it.
     pub fn fits(&self, form: &Form, to: &To) -> bool {
         self.does_not_fit(form, to, &mut vec![]).is_none()
@@ -288,15 +294,15 @@ impl Whole<'_> {
             let (name, is_guide) = (self.name(from.place), self.would_loop(&from, &to));
             let content = self.contents.get_mut(to.place).ok_or(Refused::Gone)?;
             let now = content.receives().into_iter().find(|(dot, _)| *dot == to.dot).map(|(_, now)| now);
-            if now.is_some() {
+            if let Some(now) = now {
                 // The wire can be there already.
-                if now.as_ref() != Some(&from) {
-                    self.turn(Part::Follow(to.place, to.dot, from), &mut change);
+                if now != from {
+                    self.turn(Part::Follow(to.place, to.dot, [now, from], false), &mut change);
                 }
             } else {
                 // Done already: undoing it takes away what the wire brought.
                 let dot = content.take(&to.dot, &New { from: &from, form, name: &name, is_guide });
-                change.parts.push(Part::Brought(to.place, dot, None));
+                change.parts.push(Part::Brought(to.place, dot, Brought::There));
             }
             return Ok(change);
         };
@@ -318,12 +324,23 @@ impl Whole<'_> {
         }))
     }
 
-    /// Takes a wire away. What it brought goes with it.
+    /// Takes a wire away, and with it what it brought. Refused when something uses that: a layer can have a dot of its own.
+    pub fn take_out(&mut self, to: &To) -> Result<Change, Refused> {
+        let was_used = self.wrong_at(to.place).is_some();
+        let mut change = self.cut(to);
+        if let Some(why) = self.wrong_at(to.place).filter(|_| !was_used) {
+            kiln_undo::Step::undo(&mut change, self);
+            return Err(why);
+        }
+        Ok(change)
+    }
+
+    /// Takes a wire away whatever uses what it brought.
     pub fn cut(&mut self, to: &To) -> Change {
         let Item::Node(_) = to.place.item else {
             let mut change = Change::default();
             if self.wires_into(to.place).iter().any(|wire| wire.to == *to) {
-                self.turn(Part::Brought(to.place, to.dot.clone(), None), &mut change);
+                self.turn(Part::Brought(to.place, to.dot.clone(), Brought::There), &mut change);
             }
             return change;
         };

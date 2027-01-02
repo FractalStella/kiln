@@ -445,7 +445,7 @@ impl KilnWindow {
                 let board = self.open.as_ref().and_then(|open| open.boards.get(&at.document)).filter(|board| board.has(at.item));
                 match board.map(|board| board.name(at.item)) {
                     Some(name) => self.messages.lead(format!("Edited on {name}"), format!("Go to {name}"), Request::Go(Thing::Item(at))),
-                    None => self.say(Level::Info, "The drawing that this comes from is not in the project"),
+                    None => self.say(Level::Info, "What this comes from is not in this project now"),
                 }
             }
             Request::Run(id, list, action) => self.run_action(id, list, action, ctx, place),

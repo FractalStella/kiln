@@ -177,6 +177,10 @@ pub fn grip_at(lies: &Lies, at: Point, zoom: f32) -> Option<Grip> {
         return None;
     }
     let is_near = |to: Point| far(less(at, to)) * zoom <= GRAB;
+    // Between handles that are this close nothing would be left to move it by. Then they are taken from outside.
+    if is_inside(lies, at) && stands(lies).size.iter().any(|side| side * zoom < 3.0 * GRAB) {
+        return Some(Grip::Move);
+    }
     if let Some(way) = HANDLES.into_iter().find(|way| is_near(handle(lies, *way))) {
         return Some(Grip::Scale(way));
     }
