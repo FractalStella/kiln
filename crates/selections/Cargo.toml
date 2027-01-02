@@ -1,0 +1,13 @@
+[package]
+name = "kiln_selections"
+version = "0.0.0"
+edition = "2024"
+license-file = "../../LICENCE.md"
+publish = false
+
+[dependencies]
+kiln_base = { path = "../base" }
+kiln_brushes = { path = "../brushes" }
+kiln_layers = { path = "../layers" }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }

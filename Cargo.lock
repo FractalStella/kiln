@@ -2679,6 +2679,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln_selections"
+version = "0.0.0"
+dependencies = [
+ "kiln_base",
+ "kiln_brushes",
+ "kiln_layers",
+ "rayon",
+ "serde",
+]
+
+[[package]]
 name = "kiln_settings"
 version = "0.0.0"
 dependencies = [

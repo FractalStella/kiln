@@ -1,6 +1,6 @@
 //! Brushes, and the strokes they draw on a layer: stamps, wet paint, pigment, and brushes that move what is there.
 
-mod blend;
+pub mod blend;
 mod blurred;
 pub mod brush;
 mod chance;

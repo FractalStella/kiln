@@ -6,6 +6,7 @@
 mod area;
 mod card;
 mod changes;
+pub mod corners;
 pub mod correction;
 pub mod effects;
 pub mod few;
@@ -23,6 +24,7 @@ mod removed;
 pub mod resample;
 pub mod rulers;
 pub mod symmetry;
+pub mod turns;
 pub mod wiggle;
 
 pub use area::Area;

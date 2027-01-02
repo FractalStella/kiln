@@ -6,8 +6,9 @@ use crate::area::Area;
 use crate::pixels::{Pixel, Pixels};
 
 /// A picture as rows, to read pixels between its pixels.
+#[derive(Clone, Debug)]
 pub struct Rows {
-    pub(crate) size: [i32; 2],
+    pub size: [i32; 2],
     pixels: Vec<Pixel>,
 }
 
@@ -46,7 +47,7 @@ impl Rows {
     }
 
     /// The mean of each so many pixels across and down, so that a picture that is drawn smaller loses none of them.
-    pub(crate) fn reduced(&self, [across, down]: [i32; 2]) -> Rows {
+    pub fn reduced(&self, [across, down]: [i32; 2]) -> Rows {
         let [w, h] = self.size;
         let size = [(w + across - 1) / across, (h + down - 1) / down];
         let mut pixels = vec![[0; 4]; (size[0] * size[1]) as usize];
@@ -92,11 +93,16 @@ pub struct Moved {
 
 /// The picture moved, on a canvas as large as it was.
 pub fn moved(picture: &Pixels, how: &Moved) -> Pixels {
+    moved_onto(picture, how, picture.size())
+}
+
+/// The picture moved on another canvas. Before it is moved, it lies in the upper left corner.
+pub fn moved_onto(picture: &Pixels, how: &Moved, canvas: [u32; 2]) -> Pixels {
     /// A picture is never made smaller than this, or nothing would be left to read.
     const LEAST: f32 = 0.01;
     /// So that a picture with a whole size stays as large when counting made it a little more.
     const SLACK: f32 = 0.01;
-    let mut out = Pixels::new(picture.size());
+    let mut out = Pixels::new(canvas);
     if picture.size().contains(&0) {
         return out;
     }
