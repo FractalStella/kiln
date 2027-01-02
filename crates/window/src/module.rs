@@ -197,6 +197,12 @@ pub trait Module: Contents {
     /// what the other direction needs.
     fn turn(&mut self, _canvas: Place, _held: &mut Loaded, _redo: bool) {}
 
+    /// Takes back what is going on in a canvas and is no step yet, such as a stroke while the button is down: Undo was asked.
+    /// False when nothing is, and then the last step is undone.
+    fn cancel(&mut self, _canvas: Place) -> bool {
+        false
+    }
+
     /// Its part of the middle of the top bar, such as its pages, in one row from the left. Only as wide as it has to be: when
     /// that is more than there is room for, it does not show.
     fn middle(&mut self, _ui: &mut Ui, _kiln: &mut Requests) {}

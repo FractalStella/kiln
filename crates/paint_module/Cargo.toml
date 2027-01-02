@@ -8,14 +8,18 @@ publish = false
 [dependencies]
 egui = { version = "0.38.1", default-features = false }
 kiln_base = { path = "../base" }
+kiln_brushes = { path = "../brushes" }
+kiln_commands = { path = "../commands" }
 kiln_controls = { path = "../controls" }
 kiln_documents = { path = "../documents" }
 kiln_layers = { path = "../layers" }
 kiln_look = { path = "../look" }
 kiln_nodes = { path = "../nodes" }
 kiln_paint = { path = "../paint" }
+kiln_panels = { path = "../panels" }
 kiln_pictures = { path = "../pictures" }
 kiln_settings = { path = "../settings" }
+kiln_system = { path = "../system" }
 kiln_undo = { path = "../undo" }
 kiln_window = { path = "../window" }
 kiln_work = { path = "../work" }

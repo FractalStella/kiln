@@ -153,7 +153,7 @@ impl Modules {
         }
     }
     /// Asks one something that cannot change it. None when it broke, or does now.
-    pub(crate) fn peek<R>(&self, kind: &str, ask: impl FnOnce(&dyn Module) -> R) -> Option<R> {
+    pub fn peek<R>(&self, kind: &str, ask: impl FnOnce(&dyn Module) -> R) -> Option<R> {
         let running = self.of(kind).filter(|running| running.broke.is_none())?;
         self.look(running, ask)
     }

@@ -89,7 +89,6 @@ mod strokes;
 mod symmetry_ui;
 mod thrift;
 mod timelapse;
-mod tip_cursor;
 mod tool_bar;
 mod tool_column;
 mod tool_icons;

@@ -1,7 +1,8 @@
 //! Paint's own pointers (docs/design/paint-ui/redesign/README.md, Tools): the system has no bucket or picker shape,
 //! so over the canvas Kiln hides the system pointer and draws one per tool: a small cross on the exact pixel, the
 //! tool's icon off the hotspot below right, white with a dark halo; badges for adding to or taking from a selection;
-//! resize and turn arrows over the transform box. Also the ring and readout of Alt + right drag (QA-0177).
+//! resize and turn arrows over the transform box. The ring that sizes a brush, the edge of the tip and the name of the tool
+//! are in crates/paint_module/src/cursor.rs.
 use super::lasso::SelMode;
 use super::tool_icons::{Icon, paint_icon};
 use super::{Drag, Paint, Tool, ToolKind};
@@ -19,13 +20,6 @@ const BADGE_AT: Vec2 = vec2(2.0, 13.0);
 /// The resize arrow's half length and the turn arrow's radius.
 const ARROW: f32 = 8.0;
 const TURN_R: f32 = 6.0;
-/// The tool name after a switch: how long it shows and where, from the hotspot.
-pub const FLASH_SECS: f32 = 1.0;
-const FLASH_AT: Vec2 = vec2(18.0, -16.0);
-/// Alt + right drag: canvas pixels of size per screen point sideways, opacity percent per point up.
-const SIZE_RATE: f32 = 1.0;
-const OPACITY_RATE: f32 = 0.5;
-
 /// How a selection tool's next drag joins the selection, shown as a badge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Badge {
@@ -80,33 +74,6 @@ pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode)
         }
         _ => Look::Tool { tool, cross: true, icon: true, badge: Badge::None },
     }
-}
-
-/// Alt + right drag from `size0` and `opacity0` (percent) by `moved` screen points: right is bigger, up is more
-/// opaque. Size stays within 1 to `max`, opacity within 1 to 100.
-pub fn size_drag(size0: f32, opacity0: f32, moved: Vec2, max: f32) -> (f32, f32) {
-    ((size0 + moved.x * SIZE_RATE).clamp(1.0, max), (opacity0 - moved.y * OPACITY_RATE).clamp(1.0, 100.0))
-}
-
-/// A tip being sized by the held key: the ring stays at `centre` and its edge follows the pointer.
-#[derive(Clone, Copy)]
-pub(super) struct HoldSize {
-    pub key: egui::Key,
-    pub centre: Pos2,
-    tool: Tool,
-    /// The size before, which Esc puts back.
-    size0: f32,
-}
-
-/// Where the ring's centre goes when the key is pressed with the pointer at `at`: left of it by the radius `r`, so the
-/// pointer starts on the ring's edge and the size does not jump.
-pub fn hold_centre(at: Pos2, r: f32) -> Pos2 {
-    at - vec2(r, 0.0)
-}
-
-/// The tip size in canvas pixels whose ring round `centre` passes through `at`, at `zoom`, within 1 to `max`.
-pub fn hold_size(centre: Pos2, at: Pos2, zoom: f32, max: f32) -> f32 {
-    (at.distance(centre) * 2.0 / zoom).clamp(1.0, max)
 }
 
 /// A line drawn twice: dark and wide under, light on top, so it reads on any picture.
@@ -211,119 +178,7 @@ pub fn draw(p: &egui::Painter, at: Pos2, look: Look, pic: (Tool, Icon)) {
     }
 }
 
-/// The tool's name beside the pointer for a moment after a switch; `age` is seconds since the switch.
-pub fn flash(p: &egui::Painter, at: Pos2, name: &str, age: f32) {
-    let fade = (1.0 - (age / FLASH_SECS).clamp(0.0, 1.0)).sqrt();
-    if fade <= 0.0 {
-        return;
-    }
-    let font = egui::FontId::proportional(crate::theme::text::SMALL);
-    let galley = p.layout_no_wrap(name.to_string(), font, crate::theme::TEXT.gamma_multiply(fade));
-    let r = egui::Rect::from_min_size(at + FLASH_AT, galley.size()).expand2(vec2(6.0, 3.0));
-    p.rect_filled(r, 4.0, crate::theme::DOCK.gamma_multiply(0.92 * fade));
-    p.galley(r.min + vec2(6.0, 3.0), galley, crate::theme::TEXT);
-}
-
-/// Alt + right drag's feedback: the tip's ring at `centre` (radius `r` in points) and the size and opacity beside it.
-pub fn size_ring(p: &egui::Painter, centre: Pos2, r: f32, size: f32, opacity: Option<f32>) {
-    p.circle_stroke(centre, r + 1.0, Stroke::new(1.0, crate::theme::BACKGROUND));
-    p.circle_stroke(centre, r, Stroke::new(1.0, crate::theme::TEXT));
-    let text = match opacity {
-        Some(o) => format!("{size:.0} px   {o:.0} %"),
-        None => format!("{size:.0} px"),
-    };
-    let font = egui::FontId::monospace(crate::theme::text::SMALL);
-    let galley = p.layout_no_wrap(text, font, crate::theme::TEXT);
-    // Kept on the canvas, as a big tip's ring reaches past it.
-    let edge = p.clip_rect().shrink(8.0);
-    let min = pos2(centre.x - galley.size().x / 2.0, centre.y + r + 8.0).min(edge.max - galley.size()).max(edge.min);
-    let box_r = egui::Rect::from_min_size(min, galley.size()).expand2(vec2(6.0, 3.0));
-    p.rect_filled(box_r, 4.0, crate::theme::DOCK);
-    p.galley(min, galley, crate::theme::TEXT);
-}
-
 impl Paint {
-    /// Whether Alt + right drag sizes the current tool's tip.
-    pub(super) fn sizes_tip(&self) -> bool {
-        self.tool.sized()
-    }
-
-    /// The current tip's size in canvas pixels, and the smooth brush's opacity in percent.
-    pub(super) fn tip_now(&self) -> (f32, Option<f32>) {
-        if self.is_soft(self.tool) {
-            let v = &self.tool_brush().vals;
-            (v.num(key::SIZE), Some(v.num(key::OPACITY)))
-        } else {
-            (self.tool_tip().size as f32, None)
-        }
-    }
-
-    /// Alt + right drag moved `moved` points from where it started at `size0` and `opacity0`.
-    pub(super) fn size_tip(&mut self, size0: f32, opacity0: Option<f32>, moved: Vec2) {
-        if self.is_soft(self.tool) {
-            let (size, opacity) = size_drag(size0, opacity0.unwrap_or(100.0), moved, super::MAX_SOFT_BRUSH as f32);
-            let v = &mut self.tool_brush_mut().vals;
-            v.set(key::SIZE, size);
-            v.set(key::OPACITY, opacity);
-        } else {
-            let cap = self.size_cap() as f32;
-            let (size, _) = size_drag(size0, 100.0, moved, cap);
-            self.tool_tip_mut().size = size.round() as i32;
-        }
-    }
-
-    /// The largest size the current tool's tip goes to.
-    fn tip_max(&self) -> f32 {
-        if self.is_soft(self.tool) { super::MAX_SOFT_BRUSH as f32 } else { self.size_cap() as f32 }
-    }
-
-    /// Sets the current tip's size in canvas pixels.
-    fn set_tip_size(&mut self, size: f32) {
-        if self.is_soft(self.tool) {
-            self.tool_brush_mut().vals.set(key::SIZE, size);
-        } else {
-            self.tool_tip_mut().size = size.round() as i32;
-        }
-    }
-
-    /// Starts, follows and ends the hold-to-resize key. `at` is the pointer; `over` whether it is on the canvas; `free`
-    /// whether the canvas has the keys (no window, adjustment or text field).
-    pub(super) fn hold_resize(&mut self, ctx: &egui::Context, at: Option<Pos2>, over: bool, free: bool) {
-        if let Some(h) = self.hold {
-            // Let go of even while something else has the keys, so it does not stick.
-            if !ctx.input(|i| i.focused && i.key_down(h.key)) || h.tool != self.tool || !free {
-                self.hold = None;
-            } else if let Some(at) = at {
-                self.set_tip_size(hold_size(h.centre, at, self.view.zoom, self.tip_max()));
-            }
-            return;
-        }
-        let Some(chosen) = crate::ui::keymap::keys(super::actions::TAB, &super::actions::RESIZE) else {
-            return;
-        };
-        // Ctrl and Alt as the user gave them in F1, so Ctrl+Q stays free when the key is Q alone.
-        let (key, ctrl, alt) = (chosen.logical_key, chosen.modifiers.command || chosen.modifiers.ctrl, chosen.modifiers.alt);
-        let pressed = ctx.input(|i| {
-            i.events.iter().any(|e| {
-                matches!(e, egui::Event::Key { key: k, pressed: true, repeat: false, modifiers, .. }
-                    if *k == key && modifiers.command == ctrl && modifiers.alt == alt)
-            })
-        });
-        let idle = self.drag.is_none() && self.pick.xform.is_none() && self.sizes_tip();
-        if let (true, true, true, true, Some(at)) = (pressed, over, free, idle, at) {
-            let size0 = self.tip_now().0;
-            let centre = hold_centre(at, size0 * self.view.zoom * 0.5);
-            self.hold = Some(HoldSize { key, centre, tool: self.tool, size0 });
-        }
-    }
-
-    /// Esc during the hold: the size goes back.
-    pub(super) fn hold_cancel(&mut self) {
-        if let Some(h) = self.hold.take() {
-            self.set_tip_size(h.size0);
-        }
-    }
-
     /// Draws Paint's pointer at `at` over the canvas: the transform box's handle arrows, the size drag's arrow, or
     /// the tool's own; then the tool's name for a moment after a switch.
     pub(super) fn draw_cursor(&mut self, p: &egui::Painter, ctx: &egui::Context, at: Pos2) {

@@ -8,7 +8,7 @@ use kiln_brushes::packs::{self, BLUR, CLONE, DITHER, HEAL, PACKS, SMUDGE, SPRAY,
 use kiln_brushes::settings::{Kind, TABLE, key};
 use kiln_brushes::stroke::Paints;
 use kiln_brushes::tips::{Mask, built_in};
-use kiln_brushes::{Brush, Filters, ring, sample};
+use kiln_brushes::{Brush, Filters, pressed, ring, sample};
 use kiln_pictures::save::png_small;
 
 #[test]
@@ -102,4 +102,14 @@ fn the_ring_shows_what_a_stamp_covers() {
     let picture = Brush::default();
     assert_eq!(ring(&picture), picture.tip_outline());
     assert!(reach(&picture) > 0.3);
+}
+
+#[test]
+fn a_ring_shrinks_with_a_light_touch_only_when_the_size_follows_it() {
+    use kiln_brushes::settings::{Follow, PRESS};
+    let mut brush = Brush::default();
+    brush.values.set_follow(key::SIZE, Follow { inputs: 0, ..brush.follow(key::SIZE) });
+    assert_eq!(pressed(&brush, 0.1), 1.0);
+    brush.values.set_follow(key::SIZE, Follow { inputs: PRESS, min: 0.2, curve: 1.0, reverse: false, ..brush.follow(key::SIZE) });
+    assert!([(0.0, 0.2), (0.5, 0.6), (1.0, 1.0)].iter().all(|(force, share)| (pressed(&brush, *force) - share).abs() < 1e-5));
 }

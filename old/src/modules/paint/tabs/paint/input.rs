@@ -166,22 +166,10 @@ impl Paint {
             (0, 0)
         }
     }
-    fn stray(&self, pos: Pos2) -> bool {
-        self.pen.pen_at.is_some_and(|(p, t)| t.elapsed().as_millis() < 400 && p.distance(pos) > 12.0)
-    }
     fn shifted_fine(&self, pos: Pos2) -> (f32, f32) {
         let (fx, fy) = self.to_texel_f(pos);
         (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
     }
-    /// A mouse's Back button undoes and its Forward button redoes.
-    pub(super) fn back_button(&mut self, d: &mut Doc, button: egui::PointerButton) {
-        match button {
-            egui::PointerButton::Extra1 => self.undo(d),
-            egui::PointerButton::Extra2 => self.redo(d),
-            _ => {}
-        }
-    }
-
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
         let before = std::mem::replace(&mut self.view.canvas_rect, rect);

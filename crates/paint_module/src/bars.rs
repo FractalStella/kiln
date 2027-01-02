@@ -1,0 +1,94 @@
+//! What stands round the big canvas while the user is in Paint: the bar of the tool in use, and the column of tools.
+use crate::actions::{ACTIONS, BIGGER, RESIZE, SMALLER, SWAP};
+use crate::kit::{Kit, OPACITIES, SIZES, Tool};
+use crate::module::Paint;
+use egui::{Context, Rect, Ui};
+use kiln_brushes::settings::{Key, key};
+use kiln_controls::choice::{self, Choice};
+use kiln_controls::{Button, Slider, colour};
+use kiln_look::Icon;
+use kiln_panels::bar;
+use std::ops::RangeInclusive;
+
+/// How much of a shaky hand a brush can take out, in percent: with all of it, it would not move.
+const STEADY: RangeInclusive<f32> = 0.0..=95.0;
+/// How many pixels across the picker can take the mean of.
+const ACROSS: [(i32, &str, &str); 3] =
+    [(1, "1 × 1", "One pixel"), (3, "3 × 3", "The mean of 3 × 3 pixels"), (5, "5 × 5", "The mean of 5 × 5 pixels")];
+
+impl Paint {
+    /// Draws them, and gives the room that is left.
+    pub(crate) fn bars(&mut self, ui: &mut Ui) -> Rect {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let (ctx, tool) = (ui.ctx().clone(), self.kit.tool());
+        // Nothing waits for Apply in these tools.
+        _ = bar::Tool::new(tool.icon(), tool.action().name).values(|ui| values(ui, &mut self.kit)).show(ui, "paint_tool");
+        let mut picked = None;
+        self.tools.show(ui, "paint_tools", |column| {
+            for one in Tool::ALL {
+                let action = one.action();
+                let button = Button::tool(one.icon(), action.name).chosen(one == tool).keys(ACTIONS.keys(&ctx, action.id)).tip(action.tip);
+                if column.add(|ui| button.show(ui)).clicked() {
+                    picked = Some(one);
+                }
+            }
+        });
+        if let Some(tool) = picked {
+            self.take_tool(tool);
+        }
+        ui.available_rect_before_wrap()
+    }
+}
+
+/// The values of the tool in use.
+fn values(ui: &mut Ui, kit: &mut Kit) {
+    let ctx = ui.ctx().clone();
+    if kit.tool() == Tool::Picker {
+        choice::row(ui, &mut kit.pick_size, &ACROSS.map(|(across, name, tip)| Choice::new(across, name).tip(tip)));
+        layers(ui, &mut kit.picks_all, ["Takes the colour of the current layer alone", "Takes the colour that shows"]);
+    } else {
+        sliders(ui, &ctx, kit);
+        if kit.copies() {
+            layers(ui, &mut kit.copies_all, ["Copies the current layer alone", "Copies the picture as it shows"]);
+            let along = "Each stroke goes on from where the last one stopped";
+            Button::icon(Icon::Link, "Keep the distance").tip(along).switches(&mut kit.copies_along).show(ui);
+        }
+    }
+    if kit.tool() != Tool::Eraser {
+        for (colour, name) in kit.colours.iter_mut().zip(["Colour", "Second colour"]) {
+            colour::button(ui, colour, name);
+        }
+        if ACTIONS.as_button(&ctx, SWAP).show(ui).clicked() {
+            kit.colours.swap(0, 1);
+        }
+    }
+}
+
+fn sliders(ui: &mut Ui, ctx: &Context, kit: &mut Kit) {
+    let keys = |id| ACTIONS.keys(ctx, id);
+    let size = format!(
+        "How wide the brush is. {} and {} change it, and so does holding {} or a drag with Alt and the right button",
+        keys(SMALLER),
+        keys(BIGGER),
+        keys(RESIZE)
+    );
+    let Some(brush) = kit.brush_mut() else { return };
+    let mut slide = |id: Key, name: &str, range: RangeInclusive<f32>, unit: &str, tip: &str| {
+        let mut value = brush.num(id);
+        let slider = Slider::new(&mut value, range, name).unit(unit).most_decimals(usize::from(id == key::SIZE));
+        let slider = if id == key::SIZE { slider.logarithmic() } else { slider };
+        if slider.show(ui).on_hover_text(tip).changed() {
+            brush.values.set(id, value);
+        }
+    };
+    slide(key::SIZE, "Size", SIZES, " px", &size);
+    slide(key::OPACITY, "Opacity", OPACITIES, " %", "The most that one stroke covers");
+    slide(key::FLOW, "Flow", OPACITIES, " %", "How fast the paint builds up within a stroke");
+    slide(key::STEADY, "Stabiliser", STEADY, " %", "Smooths out a shaky hand");
+}
+
+/// Whether something is about the current layer or about all of them. `tips` say what each does.
+fn layers(ui: &mut Ui, all: &mut bool, [one, every]: [&str; 2]) {
+    let choices = [Choice::icon(false, Icon::Pixels, "This layer").tip(one), Choice::icon(true, Icon::Layers, "All layers").tip(every)];
+    choice::row(ui, all, &choices);
+}

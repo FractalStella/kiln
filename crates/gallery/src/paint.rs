@@ -1,7 +1,7 @@
 //! The page of Paint's drawing core: one canvas to draw on with every brush, with its layers, undo, and a file to save and open
 //! again. It is a page to try it, and not how Paint looks.
 use crate::undo_by_keys;
-use egui::{Color32, Event, PointerButton, Pos2, Rect, Stroke, TouchPhase, Ui, pos2, vec2};
+use egui::{Color32, PointerButton, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use kiln_brushes::settings::key;
 use kiln_brushes::{Brush, Group, Pen, Setup, packs};
 use kiln_controls::colour::checker;
@@ -14,12 +14,13 @@ use kiln_nodes::id::Id;
 use kiln_paint::file::{self, Saved};
 use kiln_paint::view::View;
 use kiln_paint::{Drawing, On, Painting};
+use kiln_paint_module::points::{Act, Point, Points};
 use kiln_panels::bar::{self, Slots, Strip};
 use kiln_panels::{Content, Layout, Node, Panel, Panels, Room, Side};
 use kiln_undo::{Limit, Undo};
+use kiln_work::Pointer;
 use kiln_work::canvas::{self, Canvas, ZoomKeys};
 use kiln_work::history::{self, UndoKeys};
-use kiln_work::{Pointer, pen};
 use semver::Version;
 use std::io::{Error, Result};
 use std::path::PathBuf;
@@ -64,10 +65,7 @@ pub struct Work {
     erases: bool,
     /// Where a brush that copies takes its picture from, and how far that is from where it paints.
     source: Option<[f32; 2]>,
-    /// How hard the pen presses. A mouse says nothing, and presses as hard as can be.
-    pressure: f32,
-    /// The time of the last frame, in seconds.
-    last: f64,
+    points: Points,
     canvas: Canvas,
     view: View,
     saved: Saved,
@@ -89,8 +87,7 @@ impl Default for PaintPage {
             colours: [[40, 90, 190], [240, 200, 80]],
             erases: false,
             source: None,
-            pressure: 1.0,
-            last: 0.0,
+            points: Points::default(),
             canvas: Canvas::new(),
             view: View::default(),
             saved: Saved::default(),
@@ -199,53 +196,23 @@ impl Work {
 
     /// Draws with what the mouse or the pen did in this frame. `over` is whether it is on the canvas, and not on the hand.
     fn draw(&mut self, ui: &Ui, view: &canvas::View, over: bool) {
-        let now = ui.input(|i| i.time);
-        let speed = Pointer::of(ui.ctx()).speed;
-        let events = pen::events(ui.ctx());
-        let moves = events.iter().filter(|event| matches!(event, Event::PointerMoved(_))).count();
-        let (since, mut moved) = (self.last, 0);
-        // The moves of one frame came one after the other since the last one.
-        let time = |moved: usize| since.max(now - LONGEST) + (now - since).min(LONGEST) * (moved as f64 / moves.max(1) as f64);
-        let at = |work: &Work, pos: Pos2, time: f64| {
-            let at = view.to_picture(pos);
-            Pen { pressure: work.pressure, speed, ..Pen::mouse((at.x, at.y), time) }
-        };
-        for event in &events {
-            match event {
-                Event::Touch { phase, force, .. } => {
-                    if let Some(force) = force {
-                        self.pressure = *force;
-                    } else if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
-                        self.pressure = 1.0;
-                    }
-                }
-                Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers } if over => {
-                    let pen = at(self, *pos, time(moved));
-                    if modifiers.command {
-                        self.source = Some([pen.at.0, pen.at.1]);
-                    } else {
-                        self.press(&pen);
-                    }
-                }
-                Event::PointerMoved(pos) => {
-                    moved += 1;
-                    let pen = at(self, *pos, time(moved));
-                    self.painting.follow(&pen);
-                }
-                Event::PointerButton { button: PointerButton::Primary, pressed: false, .. } | Event::PointerGone => {
-                    self.painting.lift(now);
-                }
+        let read = self.points.read(ui.ctx(), view);
+        for Point { act, pen, .. } in &read.points {
+            match act {
+                Act::Press(PointerButton::Primary, keys) if over && keys.command => self.source = Some([pen.at.0, pen.at.1]),
+                Act::Press(PointerButton::Primary, _) if over => self.press(pen),
+                Act::Move => self.painting.follow(pen),
+                Act::Lift(PointerButton::Primary) => self.painting.lift(pen.time),
                 _ => {}
             }
         }
-        if moves == 0
-            && let Some(pos) = Pointer::of(ui.ctx()).pos
-            && self.painting.rest(&at(self, pos, now))
-        {
+        if read.is_up {
+            self.painting.lift(ui.input(|i| i.time));
+        }
+        if read.still.is_some_and(|pen| self.painting.rest(&pen)) {
             ui.ctx().request_repaint();
         }
         self.painting.show();
-        self.last = now;
     }
 
     fn press(&mut self, pen: &Pen) {
@@ -375,9 +342,6 @@ impl Work {
         self.find_layer();
     }
 }
-
-/// The longest time between two frames that a stroke counts, in seconds: after a pause it goes on as if there was none.
-const LONGEST: f64 = 0.1;
 
 impl Content for Work {
     fn work(&mut self, ui: &mut Ui) {

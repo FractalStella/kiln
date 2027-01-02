@@ -332,24 +332,6 @@ impl Paint {
         soft::Stroke::show_together(out.iter_mut().map(|(_, _, s)| s), &mut doc.buf, sel);
         out
     }
-    /// An airbrush brush (Build-up on) keeps adding paint while the pen rests; true while one is doing so, so the
-    /// caller asks for another frame.
-    pub(super) fn airbrush(&mut self, doc: &mut Doc) -> bool {
-        let (sel, force) = (self.pick.sel, self.force());
-        let Some(Drag::Draw(d)) = &mut self.drag else { return false };
-        if d.snapped || d.soft.is_empty() {
-            return false;
-        }
-        let mut on = false;
-        for (_, _, stroke) in &mut d.soft {
-            on |= stroke.rest(&mut doc.buf, force, sel);
-        }
-        if on {
-            self.show_drawn(doc);
-        }
-        on
-    }
-
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     pub(super) fn hold_snap(&mut self, doc: &mut Doc) {

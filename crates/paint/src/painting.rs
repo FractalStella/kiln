@@ -50,6 +50,8 @@ struct Drawn {
     /// The colours it paints with, for a canvas with few colours. None for a brush that works on what is there.
     inks: Vec<[u8; 3]>,
     before: Pixels,
+    /// The last point of the pen.
+    last: Pen,
 }
 
 impl Painting {
@@ -68,6 +70,11 @@ impl Painting {
     /// As it is now, with what is drawn of a stroke so far.
     pub fn layers(&self) -> &Layers {
         &self.layers
+    }
+
+    /// As they were after the last step, without a stroke or a change that is not over: what is saved.
+    pub fn settled(&self) -> &Layers {
+        &self.kept
     }
 
     /// The oldest step that nobody took yet.
@@ -150,7 +157,8 @@ impl Painting {
         }
         self.cancel();
         let layer = self.layers.get(on.layer).ok_or("This layer is gone: pick another one")?;
-        setup.lock_opacity |= layer.keep_alpha && !on.mask;
+        // An eraser takes paint away there too.
+        setup.lock_opacity |= layer.keep_alpha && !on.mask && !setup.erase;
         setup.space = self.layers.space;
         let inks = if works_on_paint(brush) || setup.erase { vec![] } else { vec![setup.colour, setup.second] };
         let name = if setup.erase { "Erase" } else { "Brush stroke" };
@@ -168,7 +176,7 @@ impl Painting {
         let pixels = pixels_of(&mut self.layers, on).ok_or("This layer has no pixels to paint on")?;
         let before = pixels.clone();
         stroke.follow(pixels, pen, true);
-        self.stroke = Some(Drawn { on, stroke, brush: brush.id.clone(), keeps_paint, name, inks, before });
+        self.stroke = Some(Drawn { on, stroke, brush: brush.id.clone(), keeps_paint, name, inks, before, last: *pen });
         Ok(())
     }
 
@@ -180,7 +188,19 @@ impl Painting {
 
     /// Takes in a point of the pen. It is drawn by the next [`Painting::show`].
     pub fn follow(&mut self, pen: &Pen) {
-        self.with_stroke(|stroke, pixels| stroke.follow(pixels, pen, true));
+        self.add(pen, true);
+    }
+
+    /// Goes on in a straight line to this point, without the steadying of the brush.
+    pub fn line_to(&mut self, pen: &Pen) {
+        self.add(pen, false);
+    }
+
+    fn add(&mut self, pen: &Pen, steady: bool) {
+        self.with_stroke(|stroke, pixels| stroke.follow(pixels, pen, steady));
+        if let Some(drawn) = &mut self.stroke {
+            drawn.last = *pen;
+        }
     }
 
     /// The pen is down and did not move. Whether the brush goes on painting, and so has to be asked again.
@@ -197,6 +217,8 @@ impl Painting {
     pub fn lift(&mut self, now: f64) {
         let Some(mut drawn) = self.stroke.take() else { return };
         let Some(pixels) = pixels_of(&mut self.layers, drawn.on) else { return };
+        // A steadied brush is behind the pen: it still goes to where that was.
+        drawn.stroke.follow(pixels, &Pen { time: now, ..drawn.last }, false);
         drawn.stroke.finish(pixels, &mut self.damp.1, now);
         let parts = pixels.changed_since(&drawn.before);
         let area = parts.iter().fold(Area::default(), |all, part| all.join(&part.area));

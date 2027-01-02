@@ -161,3 +161,51 @@ fn without_a_graphics_card_the_processor_makes_the_picture() {
     assert!(shown(&layers, true).1.is_some());
     assert!(shown(&layers, false).1.is_some());
 }
+
+/// A canvas with a red square on the layer that is painted on, and that layer.
+fn red_square(keeps_opacity: bool) -> (Painting, On) {
+    let mut layers = Layers::blank(SIZE, [0; 4]);
+    let top = layers.list()[1].id;
+    let layer = layers.get_mut(top).unwrap();
+    layer.keep_alpha = keeps_opacity;
+    layer.paint().unwrap().write(kiln_layers::Area::new(0, 0, 60, 60), &[RED_PIXEL; 3600]);
+    (Painting::new(layers), On { layer: top, mask: false })
+}
+const RED_PIXEL: [u8; 4] = [255, 0, 0, 255];
+
+#[test]
+fn an_eraser_takes_paint_from_a_layer_that_keeps_its_opacity() {
+    let (mut painting, on) = red_square(true);
+    let brush = packs::find(packs::USUAL).unwrap();
+    for erase in [false, true] {
+        let setup = Setup { colour: [0, 0, 255], erase, ..Setup::default() };
+        painting.press(brush, setup, on, &Pen::mouse((30.0, 30.0), 0.0), &Group::seeded(1)).unwrap();
+        painting.lift(0.1);
+        let now = painting.layers().get(on.layer).unwrap().pixels().unwrap().get([30, 30]);
+        assert_eq!(now, if erase { [0; 4] } else { [0, 0, 255, 255] });
+    }
+}
+
+#[test]
+fn a_steadied_stroke_ends_where_the_pen_did() {
+    let (mut painting, on) = red_square(false);
+    let mut brush = packs::find(packs::USUAL).unwrap().clone();
+    brush.values.set(kiln_brushes::settings::key::STEADY, 95.0);
+    let setup = || Setup { colour: [0, 0, 255], ..Setup::default() };
+    painting.press(&brush, setup(), on, &Pen::mouse((5.0, 30.0), 0.0), &Group::seeded(1)).unwrap();
+    painting.follow(&Pen::mouse((55.0, 30.0), 0.01));
+    painting.show();
+    assert!(*painting.settled() == red_as(&painting, on), "what is saved has no half of a stroke");
+    painting.lift(0.02);
+    assert_eq!(painting.layers().get(on.layer).unwrap().pixels().unwrap().get([55, 30]), [0, 0, 255, 255]);
+    assert!(painting.settled() == painting.layers());
+}
+
+/// The layers of before the stroke.
+fn red_as(painting: &Painting, on: On) -> Layers {
+    let mut layers = painting.layers().clone();
+    let clean = painting.settled().get(on.layer).unwrap().clone();
+    assert_eq!(clean.pixels().unwrap().get([5, 30]), RED_PIXEL);
+    *layers.get_mut(on.layer).unwrap() = clean;
+    layers
+}

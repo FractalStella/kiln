@@ -3,10 +3,17 @@
 //!
 //! - [`PAINT`] is what Kiln's window knows of it.
 //! - [`size`] are the sizes of a canvas, in pixels and on paper, and [`new_canvas`] is the window that asks for one.
+//! - [`points`] is what the mouse or the pen did on a canvas.
 
+mod actions;
+mod bars;
+mod cursor;
 mod files;
+mod hand;
+mod kit;
 mod module;
 pub mod new_canvas;
+pub mod points;
 pub mod size;
 
 use kiln_look::Icon;
@@ -24,7 +31,7 @@ pub static PAINT: Kind = Kind {
     is_plain: false,
     has_example: false,
     parts: &[Part { id: module::CANVAS, name: "New canvas", tip: "One more canvas in the drawing that you are in" }],
-    actions: &[],
+    actions: &[&actions::ACTIONS],
     make: |ctx| Box::new(module::Paint::new(ctx)),
 };
 

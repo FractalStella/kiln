@@ -169,8 +169,13 @@ impl Layers {
 
     /// The pixel that shows at a place, such as for the colour picker. For many, [`Layers::picture`] is faster.
     pub fn seen_at(&self, made: &mut Made, at: [i32; 2]) -> [u8; 4] {
+        self.seen_in(made, Area::new(at[0], at[1], 1, 1))[0]
+    }
+
+    /// The pixels that show in a small area, row by row. Those outside the canvas are clear.
+    pub fn seen_in(&self, made: &mut Made, area: Area) -> Vec<[u8; 4]> {
         made.update(self);
-        self.mix_level(made, None, None, None, Area::new(at[0], at[1], 1, 1)).get(at)
+        self.mix_level(made, None, None, None, area).read(area)
     }
 
     /// The topmost layer with paint at a place that shows, its mask and those of its folders counted.

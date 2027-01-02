@@ -417,6 +417,12 @@ impl OpenProject {
         if let Some(kind) = stopped {
             return self.says(Level::Info, format!("{} stopped. Press Try again in its group first", kind.name), None);
         }
+        if let Some(canvas) = canvas.filter(|_| !redo)
+            && let Some(kind) = self.kind_of(canvas.document)
+            && self.modules.tell(kind.id, |module| module.cancel(canvas)) == Some(true)
+        {
+            return;
+        }
         let mut hands = hands!(self);
         let worked = match view.works_in() {
             Some(canvas) => {

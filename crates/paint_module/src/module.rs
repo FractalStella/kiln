@@ -1,9 +1,14 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
+use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, OPACITY, PICKER, SMALLER, SWAP};
 use crate::files::Work;
+use crate::hand::{Drag, Hold};
+use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
-use egui::{Context, Pos2, Rect, Ui, Vec2, pos2, vec2};
+use crate::points::Points;
+use egui::{Context, Pos2, Rect, Ui, Vec2, ViewportId, pos2, vec2};
+use kiln_commands::{Action, hear};
 use kiln_controls::colour::checker;
-use kiln_layers::{Layers, wiggle};
+use kiln_layers::{Layers, Made, wiggle};
 use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
 use kiln_nodes::board::{Board, Canvas, Content, Contents, Free, Given, Lost, Place};
 use kiln_nodes::form::{Form, Thing};
@@ -12,10 +17,11 @@ use kiln_nodes::wires::{Dot, From};
 use kiln_paint::file::Saved;
 use kiln_paint::view::View;
 use kiln_paint::{Drawing, Painting};
+use kiln_panels::tools::Tools;
 use kiln_undo::Document as _;
-use kiln_window::{Answer, Loaded, Module, New, Requests, folders_of};
+use kiln_window::{Answer, Loaded, Module, New, Now, Requests, folders_of};
 use kiln_work::board::Sheet;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,12 +35,25 @@ const CHECK: f32 = 12.0;
 const SHARP: f32 = 2.0;
 /// How long the picture of a canvas stays on the graphics card when nobody looks at it, in seconds.
 const RESTS: f64 = 10.0;
-/// The two colours that a new user paints with.
-const COLOURS: [[u8; 3]; 2] = [[0xe8, 0xde, 0xc4], [0x25, 0x1f, 0x19]];
 
 /// A canvas of a drawing.
 pub(crate) struct Sheets {
     pub painting: Painting,
+    /// The layer that the user picked to paint on.
+    pub layer: Option<Id>,
+    /// What was worked out to see single pixels.
+    pub made: Made,
+    /// Where the last stroke ended, for a straight line from there.
+    pub last: Option<(f32, f32)>,
+    /// Where a copying brush copies from, and how far that is from where it paints.
+    pub source: Option<[i32; 2]>,
+    pub far: Option<(i32, i32)>,
+}
+
+impl Sheets {
+    fn new(layers: Layers) -> Sheets {
+        Sheets { painting: Painting::new(layers), layer: None, made: Made::default(), last: None, source: None, far: None }
+    }
 }
 
 /// What else a drawing has than its board and its canvases.
@@ -46,13 +65,22 @@ struct Rest {
 /// The module.
 pub(crate) struct Paint {
     ctx: Context,
-    canvases: BTreeMap<Place, Sheets>,
+    pub canvases: BTreeMap<Place, Sheets>,
     drawings: BTreeMap<Id, Rest>,
     /// The pictures on screen, and when each was last drawn.
     views: BTreeMap<Place, (View, f64)>,
     /// The window for a new drawing or canvas, while it is open.
     asking: Option<NewCanvas>,
-    colours: [[u8; 3]; 2],
+    pub kit: Kit,
+    /// The column of tools, as the user made it.
+    pub tools: Tools,
+    /// The pointer in each window.
+    pub points: HashMap<ViewportId, Points>,
+    /// What a button that is down does.
+    pub drag: Option<Drag>,
+    /// The brush is sized with a key, and the window in which that key is down.
+    pub hold: Option<Hold>,
+    pub key_down: Option<ViewportId>,
 }
 
 impl Paint {
@@ -63,7 +91,12 @@ impl Paint {
             drawings: BTreeMap::new(),
             views: BTreeMap::new(),
             asking: None,
-            colours: COLOURS,
+            kit: Kit::default(),
+            tools: Tools::default(),
+            points: HashMap::new(),
+            drag: None,
+            hold: None,
+            key_down: None,
         }
     }
 
@@ -74,7 +107,7 @@ impl Paint {
         self.canvases.retain(|canvas, _| canvas.document != id);
         self.views.retain(|canvas, _| canvas.document != id);
         let canvases = std::mem::take(&mut drawing.canvases).into_iter();
-        self.canvases.extend(canvases.map(|(canvas, layers)| (Place::canvas(id, canvas), Sheets { painting: Painting::new(layers) })));
+        self.canvases.extend(canvases.map(|(canvas, layers)| (Place::canvas(id, canvas), Sheets::new(layers))));
         self.drawings.insert(id, Rest { drawing, saved });
     }
 
@@ -85,8 +118,13 @@ impl Paint {
     /// Keeps a new canvas.
     fn keep(&mut self, document: Id, layers: Layers) -> Id {
         let id = Id::random();
-        self.canvases.insert(Place::canvas(document, id), Sheets { painting: Painting::new(layers) });
+        self.canvases.insert(Place::canvas(document, id), Sheets::new(layers));
         id
+    }
+
+    /// Takes another tool.
+    pub(crate) fn take_tool(&mut self, tool: Tool) {
+        self.kit.take(tool, self.ctx.input(|i| i.time), self.ctx.viewport_id());
     }
 
     /// Gives the finished steps to Kiln, which has the undo.
@@ -175,7 +213,7 @@ impl Module for Paint {
         // The pixels are shared, so this costs almost nothing. The board is put in when it is written.
         let Some(rest) = self.drawings.get(&document) else { return Box::new(()) };
         let own = self.canvases.iter().filter(|(canvas, _)| canvas.document == document);
-        let canvases = own.map(|(canvas, sheet)| (canvas.item.id(), sheet.painting.layers().clone())).collect();
+        let canvases = own.map(|(canvas, sheet)| (canvas.item.id(), sheet.painting.settled().clone())).collect();
         Box::new(Work { drawing: Drawing { canvases, ..rest.drawing.clone() }, saved: rest.saved.clone() })
     }
 
@@ -186,7 +224,7 @@ impl Module for Paint {
     }
     fn asks(&mut self, ctx: &Context, _: New, _: &mut Requests) -> Answer {
         let Some(asking) = &mut self.asking else { return Answer::No };
-        let answer = match asking.show(ctx, self.colours) {
+        let answer = match asking.show(ctx, self.kit.fills()) {
             Asked::Nothing => return Answer::Waits,
             Asked::Cancel => Answer::No,
             Asked::Make(name, wanted) => Answer::Yes { form: Box::new((name.clone(), wanted)), name },
@@ -216,6 +254,7 @@ impl Module for Paint {
     }
 
     fn draw(&mut self, ui: &mut Ui, canvas: Place, sheet: &Sheet, kiln: &mut Requests) {
+        self.work(ui.ctx(), canvas, sheet, kiln);
         self.give_steps(canvas, kiln);
         let now = ui.input(|i| i.time);
         self.views.retain(|_, (_, last)| now - *last < RESTS);
@@ -235,6 +274,40 @@ impl Module for Paint {
         *last = now;
         let picture = view.show(ui.ctx(), layers, wave, is_sharp);
         ui.painter().image(picture, sheet.at, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), NO_TINT);
+        self.cursor(ui.ctx(), canvas, sheet, kiln);
+    }
+
+    fn panels(&mut self, ui: &mut Ui, _: Option<Place>, _: &mut Requests) -> Rect {
+        let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
+        self.kit.settle(hear::is_held(&ctx, &ACTIONS, PICKER), now, ctx.viewport_id());
+        self.bars(ui)
+    }
+
+    fn run(&mut self, action: &'static Action, _: Option<Place>, _: &mut Requests) {
+        match action.id {
+            BRUSH => self.take_tool(Tool::Brush),
+            ERASER => self.take_tool(Tool::Eraser),
+            PICKER => self.take_tool(Tool::Picker),
+            SMALLER => self.kit.step_size(false),
+            BIGGER => self.kit.step_size(true),
+            SWAP => self.kit.colours.swap(0, 1),
+            id => {
+                if let Some(percent) = id.strip_prefix(OPACITY).and_then(|percent| percent.parse().ok()) {
+                    self.kit.set_opacity(percent);
+                }
+            }
+        }
+    }
+
+    fn now(&self, action: &str, _: Option<Place>) -> Now {
+        let is_about_brush = [SMALLER, BIGGER].contains(&action) || action.starts_with(OPACITY);
+        let off = (is_about_brush && self.kit.brush().is_none()).then(|| "Take the brush or the eraser first".into());
+        let on = Tool::ALL.into_iter().find(|tool| tool.action().id == action).map(|tool| tool == self.kit.tool());
+        Now { on, off }
+    }
+
+    fn cancel(&mut self, canvas: Place) -> bool {
+        self.drop_stroke(canvas)
     }
 
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {

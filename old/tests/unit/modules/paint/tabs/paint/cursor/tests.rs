@@ -54,25 +54,6 @@ fn text_and_move_have_their_own_pointers() {
 }
 
 #[test]
-fn alt_right_drag_sizes_sideways_and_sets_opacity_up_and_down() {
-    let (size, opacity) = size_drag(20.0, 50.0, vec2(30.0, -40.0), 500.0);
-    assert_eq!((size, opacity), (50.0, 70.0));
-    let (size, opacity) = size_drag(20.0, 50.0, vec2(-100.0, 400.0), 500.0);
-    assert_eq!((size, opacity), (1.0, 1.0));
-    assert_eq!(size_drag(400.0, 99.0, vec2(300.0, -10.0), 500.0), (500.0, 100.0));
-}
-
-#[test]
-fn the_held_key_starts_at_the_same_size_and_follows_the_distance() {
-    let at = egui::pos2(300.0, 200.0);
-    let centre = hold_centre(at, 40.0 * 2.0 * 0.5);
-    assert_eq!(hold_size(centre, at, 2.0, 500.0), 40.0);
-    assert_eq!(hold_size(centre, at + vec2(20.0, 0.0), 2.0, 500.0), 60.0);
-    assert_eq!(hold_size(centre, centre, 2.0, 500.0), 1.0);
-    assert_eq!(hold_size(centre, centre - vec2(0.0, 900.0), 2.0, 500.0), 500.0);
-}
-
-#[test]
 fn drawing_leaves_the_tool_picture_off() {
     assert_eq!(
         look(Tool::Fill, None, false, false, SelMode::Replace).without_icon(),

@@ -36,7 +36,7 @@ pub use brush::{Brush, Picture, Unknown};
 pub use damp::Damp;
 pub use filter::{Filters, Part, Sample, Whole};
 pub use grain::Paper;
-pub use ring::ring;
+pub use ring::{pressed, ring};
 pub use sample::sample;
 pub use stroke::{Group, Pen, Setup, Source, Stroke};
 pub use wet::Carry;

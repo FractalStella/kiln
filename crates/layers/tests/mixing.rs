@@ -127,6 +127,8 @@ fn a_place_on_the_picture() {
         assert_eq!(layers.painted_at(at), Some(id(&layers, name)), "{at:?}");
     }
     assert_eq!((layers.seen_at(&mut made, [-1, 5]), layers.painted_at([-1, 5])), ([0; 4], None));
+    let few = layers.seen_in(&mut made, kiln_layers::Area::new(-1, 60, 3, 1));
+    assert_eq!(few, [[0; 4], BLUE, BLUE], "a few at once, those outside are clear");
 }
 
 #[test]
