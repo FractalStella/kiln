@@ -2,18 +2,6 @@ use super::super::buf::PixBuf;
 use super::*;
 use crate::gfx::brush::settings::key;
 
-#[test]
-fn an_old_saved_brush_becomes_the_same_library_brush() {
-    let old =
-        kiln::OldSaved { name: "inker".into(), brush: kiln::Soft { size: 7.0, roundness: 0.3, angle: 20.0, ..kiln::Soft::default() } };
-    let back: Vec<kiln::OldSaved> = serde_json::from_slice(&serde_json::to_vec(&vec![old.clone()]).unwrap()).unwrap();
-    assert_eq!(back, vec![old.clone()]);
-    let b = old.brush.brush(&old.name);
-    let read = Brush::from_zip(&b.to_zip()).unwrap();
-    assert_eq!(read, b);
-    assert_eq!((read.vals.num(key::SIZE), read.vals.num(key::ROUNDNESS), read.vals.num(key::ANGLE)), (7.0, 30.0, 20.0));
-}
-
 /// Writes brush_strokes.png into KILN_SHOTS: hard round strokes at 2, 4, 8, 32 and 130 px, then every built-in
 /// brush, white on clear, to look at the edges (QA-0008).
 #[test]
@@ -95,18 +83,3 @@ fn the_pixel_pipeline_brushes_paint_their_way_and_so_do_their_copies() {
     assert_eq!(soft::Paints::of(&kiln::default_brush()), soft::Paints::Colour);
 }
 
-/// The brushes from before the packs leave the list, but one the painter keeps in Favourites or pinned stays.
-#[test]
-fn a_retired_brush_is_listed_only_while_the_painter_keeps_it() {
-    let mine = Mine { list: vec![], rev: 0 };
-    let id = "kiln-builtin-oil-brush";
-    let shows = |shelf: &library::Shelf| listed(&mine, shelf).iter().any(|b| b.uuid == id);
-    let mut shelf = library::Shelf::default();
-    assert!(!shows(&shelf));
-    shelf.toggle_favourite(id);
-    assert!(shows(&shelf), "a favourite stays");
-    shelf.toggle_favourite(id);
-    shelf.pin(id);
-    assert!(shows(&shelf), "a pinned brush stays");
-    assert_eq!(stored(&mine, id).map(|b| b.uuid), Some(id.to_string()), "a canvas or button that names it finds it");
-}

@@ -58,10 +58,6 @@ pub(super) const FRAMES: usize = 5;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DOCK_TOOLS;
 
-fn family(k: usize) -> Node {
-    Node::tabs(FAMILIES[k])
-}
-
 fn column(nodes: Vec<Node>) -> Node {
     if nodes.len() == 1 {
         return nodes.into_iter().next().unwrap_or(Node::tabs(&[]));
@@ -122,114 +118,6 @@ pub(super) fn presets() -> Vec<Workspace> {
     ]
 }
 
-pub(super) fn host(ctx: &egui::Context) -> Host<'static> {
-    Host {
-        module: MODULE,
-        panels: &PANELS,
-        column: COLUMN_W,
-        row: crate::theme::size::DOCK_BOTTOM,
-        // The tool rail at the window edge, one or two columns wide.
-        fixed: crate::theme::rail_width(ctx, "paint_tools"),
-    }
-}
-
-pub(super) fn tree(ctx: &egui::Context) -> Tree {
-    host(ctx).load(ctx, default_tree)
-}
-
-fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
-    let mut t = tree(ctx);
-    f(&mut t);
-    host::write(ctx, MODULE, &t);
-}
-
-/// Puts `panel` back where its family is (as a tab of the family's first shown panel), or on the right when none is.
-fn bring_back(t: &mut Tree, panel: &str) {
-    let mut family = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]).to_vec();
-    // With none of its family left, a tab of the lower dock goes back to the others there, not into a dock of its own.
-    if LOWER_TABS.contains(&panel) {
-        family.extend(LOWER_TABS);
-    }
-    // The frames are a strip: they go along the bottom.
-    let (home, size) = if panel == super::frames_ui::PANEL {
-        (Side::Bottom, crate::theme::size::DOCK_BOTTOM.default)
-    } else {
-        (Side::Right, crate::theme::size::DOCK_SIDE.default)
-    };
-    t.bring_back(panel, &family, home, size);
-}
-
-/// A layout kept by an older Kiln has never heard of Palettes: it, Gradients and the Navigator then get their tabs,
-/// once. True when the tree changed.
-fn settle_new_panels(t: &mut Tree) -> bool {
-    if t.knows(PALETTES) {
-        return false;
-    }
-    // The Navigator used to sit hidden with the Game preview; one the user has open stays where they put it.
-    if t.hidden.iter().any(|p| p == "navigator") {
-        t.hidden.retain(|p| p != "navigator");
-        join(t, "navigator", if t.docked("history") { "history" } else { "layers" });
-    }
-    join(t, PALETTES, "colour");
-    if !t.knows(super::drops::GRADIENT) {
-        join(t, super::drops::GRADIENT, PALETTES);
-    }
-    true
-}
-
-/// Adds `panel` as the tab after `after`, leaving the tab in front where it is; hidden when `after` is.
-fn join(t: &mut Tree, panel: &str, after: &str) {
-    if let Some(Node::Tabs { tabs, active, .. }) = t.group_mut(after) {
-        let at = tabs.iter().position(|p| p == after).map_or(tabs.len(), |i| i + 1);
-        tabs.insert(at, panel.to_string());
-        if *active >= at {
-            *active += 1;
-        }
-    } else if t.shown(after) {
-        // In a window of its own: nothing can go beside it there.
-        bring_back(t, panel);
-    } else {
-        t.hidden.push(panel.to_string());
-    }
-}
-
-/// Whether any panel of family `k` shows.
-pub(super) fn family_open(ctx: &egui::Context, k: usize) -> bool {
-    let t = tree(ctx);
-    FAMILIES[k].iter().any(|p| t.shown(p))
-}
-
-/// Shows or hides every panel of family `k`.
-pub(super) fn set_family(ctx: &egui::Context, k: usize, on: bool) {
-    edit(ctx, |t| {
-        for p in FAMILIES[k] {
-            if on {
-                bring_back(t, p);
-            } else if t.shown(p) {
-                t.hide(p);
-            }
-        }
-        if on && let Some(Node::Tabs { tabs, active, .. }) = t.group_mut(FAMILIES[k][0]) {
-            *active = tabs.iter().position(|p| p == FAMILIES[k][0]).unwrap_or(0);
-        }
-    });
-    if on {
-        host::opened(ctx, MODULE, &tree(ctx), FAMILIES[k][0]);
-    }
-}
-
-/// A tab's form: the controls inset like the other docks' bodies.
-pub(super) fn dock_form(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::NONE.inner_margin(egui::Margin::same(crate::theme::size::INSET as i8)).show(ui, add);
-}
-
-/// A tab with nothing to show: one muted line saying what to do.
-pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
-    dock_form(ui, |ui| {
-        ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
-    });
-}
-
 /// How many rows of its list a list dock keeps in view at its least (the squashed Layers and History lists of
 /// beta.19 came from docks with no least at all).
 const LEAST_LIST_ROWS: f32 = 3.0;
@@ -241,16 +129,6 @@ const TIGHT_BRUSH_ROWS: f32 = 3.0;
 const LAYER_CONTROL_ROWS: f32 = 2.0;
 /// The History hint above its list, in rows.
 const HISTORY_HINT_ROWS: f32 = 1.0;
-
-/// The body the Layers dock needs to show `rows` whole layers, and the Brushes dock to show `rows` whole brushes.
-fn layers_body(rows: f32) -> f32 {
-    use crate::theme::size;
-    (size::ROW + size::GAP_S) * LAYER_CONTROL_ROWS + size::ROW_TALL * rows + size::FOOTER
-}
-fn brushes_body(rows: f32) -> f32 {
-    use crate::theme::size;
-    size::HEADER + size::GAP_S + size::ROW_TALL * rows
-}
 
 /// What Paint's docks draw: each panel's body.
 struct Bodies<'p, 'c, 'g> {
@@ -302,32 +180,6 @@ impl Content for Bodies<'_, '_, '_> {
             _ => {}
         }
     }
-    /// The fixed rows of each list dock plus `LEAST_LIST_ROWS` of its list and its footer: the dock layout never
-    /// draws it shorter (`Node::least`), so the lists need no minimum height of their own.
-    fn least_body(&self, panel: &str) -> f32 {
-        use crate::theme::size;
-        match panel {
-            "colour" => super::colour_panel::least_body(),
-            "layers" => layers_body(LEAST_LIST_ROWS),
-            "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
-            "brushes" => brushes_body(LEAST_BRUSH_ROWS),
-            // The set picker and two rows of buttons.
-            super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
-            "navigator" => super::navigator::least_body(),
-            super::frames_ui::PANEL => super::frames_ui::least_body(),
-            super::drops::BRUSH => super::drops::least_brush_body(),
-            super::adjust_panel::PANEL => super::adjust_panel::least_body(),
-            _ => host::LEAST_BODY,
-        }
-    }
-    /// The wheel and the brush list give way before a dock folds.
-    fn tight_body(&self, panel: &str) -> f32 {
-        match panel {
-            "colour" => super::colour_panel::tight_body(),
-            "brushes" => brushes_body(TIGHT_BRUSH_ROWS),
-            _ => self.least_body(panel),
-        }
-    }
     /// The Layer settings tab only for a layer made from settings (fill, correction), Effects only for a layer with an effect on or whose Layer effects
     /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
     fn shows(&self, panel: &str) -> bool {
@@ -343,48 +195,3 @@ impl Content for Bodies<'_, '_, '_> {
         }
     }
 }
-
-impl Paint {
-    pub(super) fn layout_now(&self, ctx: &egui::Context) -> Layout {
-        tree(ctx)
-    }
-
-    pub(super) fn apply_layout(&mut self, ctx: &egui::Context, layout: &Layout) {
-        // A workspace saved before a panel went still names it: the next `Host::load` forgets it.
-        host::write(ctx, MODULE, layout);
-        if let Some(live) = &mut self.live {
-            live.placed = false;
-        }
-    }
-
-    /// Shows `panel` and brings it to the front at the next frame: back in its dock if hidden, its tab in front and
-    /// its dock unfolded. The menu entries and buttons that used to open a floating window call this.
-    pub(super) fn show_panel(&mut self, panel: &'static str) {
-        self.docks.want_panel = Some(panel);
-    }
-
-    fn front(ctx: &egui::Context, panel: &str) {
-        edit(ctx, |t| bring_back(t, panel));
-        host(ctx).front(ctx, default_tree, panel);
-    }
-
-    /// Paint's docks around the canvas; the canvas goes in what is left.
-    pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>, hidden: bool) {
-        let ctx = ui.ctx().clone();
-        let mut saved = tree(&ctx);
-        if settle_new_panels(&mut saved) {
-            host::write(&ctx, MODULE, &saved);
-        }
-        if let Some(p) = self.docks.want_panel.take() {
-            Self::front(&ctx, p);
-        }
-        self.adjust_place(&ctx, doc);
-        let mut bodies = Bodies { paint: self, cx, doc };
-        let plan = host(&ctx).show(ui, default_tree, hidden, &mut bodies);
-        self.adjust_card(&ctx, &plan);
-    }
-}
-
-#[cfg(test)]
-#[path = "../../../../../tests/unit/modules/paint/tabs/paint/docks/tests.rs"]
-mod tests;

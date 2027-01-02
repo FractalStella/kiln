@@ -99,6 +99,21 @@ fn a_row_answers_to_clicks_on_it_and_on_its_fold() {
     assert_eq!(harness.state().1, 1, "no place in front of the name folds it");
 }
 
+#[test]
+fn a_row_has_room_for_a_line_over_its_name() {
+    let mut screen = Screen::new();
+    let shapes = screen.shapes(|ui| _ = Row::new(Id::unique("sky"), "Sky").above("50 %", DOCK).height(2.0 * ROW).show(ui, |_, _: Part| ()));
+    let at = |words: &str| {
+        let text = shapes.iter().find_map(|shape| match shape {
+            egui::Shape::Text(text) if text.galley.text() == words => Some(text.visual_bounding_rect()),
+            _ => None,
+        });
+        text.unwrap_or_else(|| panic!("{words} is not drawn"))
+    };
+    let (above, name) = (at("50 %"), at("Sky"));
+    assert!(above.top() < name.top() && above.left() == name.left(), "{above:?} {name:?}");
+}
+
 /// What is left of a name after these keys: the new one when it was taken.
 fn renamed(keys: Vec<Vec<Event>>) -> (Option<String>, String) {
     let (mut screen, mut words, mut taken) = (Screen::new(), String::from("Sky"), None);

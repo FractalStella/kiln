@@ -178,6 +178,20 @@ pub(crate) fn open_as(path: &Path, id: Option<&str>) -> Result<(Brush, Vec<Wrong
     Ok((brush, wrongs))
 }
 
+/// The settings of a brush as text, for a program that remembers how the user changed it. Its pictures are not in it.
+pub fn settings_text(brush: &Brush) -> Value {
+    to_value(brush)
+}
+
+/// Gives a brush the settings of such a text. What is wrong in it is as usual.
+pub fn read_settings(text: Value, brush: &mut Brush) {
+    if let Value::Object(text) = text
+        && let Ok((read, _)) = from_value(text)
+    {
+        brush.values = read.values;
+    }
+}
+
 /// A brush as it is in its file, without its own pictures.
 fn to_value(brush: &Brush) -> Value {
     let Brush { id, name, author, group, note, pack, values, pictures, unknown } = brush;

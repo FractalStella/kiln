@@ -135,6 +135,13 @@ impl Painting {
         Ok(id)
     }
 
+    /// Makes one layer of a folder, as [`Layers::folder_to_layer`] does. The folder can be brought back with all that was in it.
+    pub fn flatten(&mut self, folder: Id) -> Option<Id> {
+        let (id, removed) = self.change(true, |layers| layers.folder_to_layer(&mut Made::default(), folder)).flatten()?;
+        self.bin.put(removed);
+        Some(id)
+    }
+
     /// What [`Painting::bring_back`] would bring back.
     pub fn removed(&self) -> Option<&Removed> {
         self.bin.next(&self.layers)

@@ -228,6 +228,9 @@ impl Paint {
         if start != pen.at {
             sheets.painting.line_to(pen);
         }
+        if let Some(colour) = inks[0].filter(|_| !is_eraser && paints == Paints::Colour && !kiln_brushes::carries_no_paint(brush)) {
+            self.kit.painted_with(colour);
+        }
         Ok(())
     }
 
@@ -276,6 +279,11 @@ impl Paint {
     pub(crate) fn end_all(&mut self, kiln: &mut Requests) {
         self.hold = None;
         self.key_down = None;
+        let slides: Vec<Place> = self.canvases.iter().filter(|(_, sheets)| sheets.slides).map(|(canvas, _)| *canvas).collect();
+        for canvas in slides {
+            self.canvases.get_mut(&canvas).into_iter().for_each(Sheets::settle);
+            self.give_steps(canvas, kiln);
+        }
         if let Some(canvas) = self.drag.as_ref().map(|drag| drag.canvas) {
             self.let_go(canvas, None, self.ctx.input(|i| i.time));
             self.give_steps(canvas, kiln);

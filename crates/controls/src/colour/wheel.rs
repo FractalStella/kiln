@@ -132,6 +132,8 @@ fn barycentric(p: Pos2, a: Pos2, b: Pos2, c: Pos2) -> [f32; 3] {
 enum Part {
     Ring,
     Inside,
+    /// The corners, which other controls can have.
+    Outside,
 }
 
 /// Draws the wheel in a square of side `size` and lets the user drag on it. Returns true when `hsv` changed.
@@ -143,21 +145,20 @@ pub fn wheel(ui: &mut Ui, hsv: &mut Hsv, shape: Shape, size: f32) -> bool {
     let mut changed = false;
     if let Some(p) = resp.interact_pointer_pos() {
         // The part under the press keeps the drag, so a drag across the gap does not jump between hue and shade.
-        let part = if resp.drag_started() || resp.clicked() || ui.data(|d| d.get_temp::<Part>(id)).is_none() {
-            let part = if (p - lay.centre).length() >= lay.inner { Part::Ring } else { Part::Inside };
-            ui.data_mut(|d| d.insert_temp(id, part));
-            part
-        } else {
-            ui.data(|d| d.get_temp::<Part>(id)).unwrap_or(Part::Inside)
+        let pressed = match (p - lay.centre).length() {
+            far if far > lay.outer => Part::Outside,
+            far if far >= lay.inner => Part::Ring,
+            _ => Part::Inside,
         };
+        let part = ui.data_mut(|d| *d.get_temp_mut_or(id, pressed));
         let before = *hsv;
         match part {
             Part::Ring => hsv[0] = lay.hue_at(p),
             Part::Inside => (hsv[1], hsv[2]) = lay.sv_at(shape, p),
+            Part::Outside => {}
         }
         changed = *hsv != before;
-    }
-    if resp.drag_stopped() {
+    } else {
         ui.data_mut(|d| d.remove::<Part>(id));
     }
     let painter = ui.painter_at(rect);

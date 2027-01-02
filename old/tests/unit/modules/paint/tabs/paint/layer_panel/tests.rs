@@ -1,15 +1,5 @@
 use super::*;
 #[test]
-fn the_line_under_a_name_says_how_the_layer_shows() {
-    let mut s = layers::Stack::default();
-    assert_eq!(look_line(&s.list[0], None).0, "100 % Normal");
-    (s.list[0].mode, s.list[0].opacity) = (1, 0.6);
-    assert_eq!(look_line(&s.list[0], None).0, "60 % Multiply");
-    (s.list[0].mode, s.list[0].opacity, s.list[0].folder) = (0, 1.0, true);
-    assert_eq!(look_line(&s.list[0], None).0, "100 % Pass through");
-}
-
-#[test]
 fn the_line_of_a_linked_layer_says_where_it_is_edited() {
     let mut s = layers::Stack::default();
     let l = &mut s.list[0];
@@ -24,26 +14,6 @@ fn the_line_of_a_linked_layer_says_where_it_is_edited() {
     assert_eq!(look_line(&s.list[0], None).0, "Was linked · 100 % Normal", "its wire is gone");
 }
 
-#[test]
-fn menu_labels_count_the_picked_layers() {
-    assert_eq!(for_picks("Delete", 1, "layer"), "Delete layer");
-    assert_eq!(for_picks("Group", 3, "folder"), "Group 3 layers");
-}
-
-#[test]
-fn a_menu_acts_on_every_pick_only_from_a_picked_row() {
-    assert_eq!(targets(&[4, 7], 7), vec![4, 7]);
-    assert_eq!(targets(&[4, 7], 9), vec![9]);
-    assert_eq!(targets(&[4], 4), vec![4]);
-}
-
-#[test]
-fn shift_click_picks_every_listed_row_between() {
-    let rows = [9, 5, 3, 1];
-    assert_eq!(crate::util::list::range_between(&rows, 5, 1), vec![5, 3, 1]);
-    assert_eq!(crate::util::list::range_between(&rows, 1, 9), vec![9, 5, 3, 1]);
-    assert_eq!(crate::util::list::range_between(&rows, 2, 3), vec![3], "a current layer folded away picks the clicked row alone");
-}
 /// The Layer menu and the frames change layers as the panel's buttons do: a filter still open goes first, so its preview
 /// is not left in the layer with no undo step.
 #[cfg(feature = "m-engine")]
@@ -69,32 +39,6 @@ fn the_layer_menu_leaves_no_filter_preview_behind() {
     paint.layer_menu(&ctx, d, Menu::Above, k, &[]);
     assert!(paint.live.is_none());
     assert_eq!(d.stack.pixels(k, &d.buf).px, clean, "the layer under the new one is as it was");
-}
-
-/// Delete with the pointer over the Layers panel is the layer's, and never erases its pixels.
-#[cfg(feature = "m-engine")]
-#[test]
-#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
-fn delete_over_the_layers_asks_for_the_layer_and_keeps_its_pixels() {
-    use crate::modules::{Shared, TabCtx};
-    let (gpu, rs) = crate::shell::dogfood::headless_rs();
-    let mut shared = Shared::default();
-    let mut paint = Paint::new(&gpu, &rs);
-    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-    let id = paint.add_tex(&mut cx, "t", 4, 4, [0u8, 0, 255, 255].repeat(4 * 4));
-    let mut doc = paint.load_doc(&cx, id).unwrap();
-    let before = doc.buf.px.clone();
-    paint.select_all(&mut doc);
-    paint.queued.push("erase_selection");
-    paint.layer_list.under_pointer = true;
-    paint.run_queued(Some(&mut doc));
-    assert!(paint.layer_list.delete_wanted);
-    assert_eq!(doc.buf.px, before);
-    paint.layer_list.delete_wanted = false;
-    paint.queued.push("erase_selection");
-    paint.run_queued(Some(&mut doc));
-    assert!(!paint.layer_list.delete_wanted, "away from the panel it is the picture's again");
-    assert_ne!(doc.buf.px, before);
 }
 
 #[test]

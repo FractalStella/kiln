@@ -4,7 +4,7 @@ mod common;
 use common::{Screen, harness, press, seen, typed};
 use egui::{Color32, Key, pos2, vec2};
 use egui_kittest::kittest::Queryable;
-use kiln_controls::colour::wheel::{Layout, Shape, follow, hsv_from_rgb, rgb_from_hsv};
+use kiln_controls::colour::wheel::{Layout, Shape, follow, hsv_from_rgb, rgb_from_hsv, wheel};
 use kiln_controls::colour::{self, Colour};
 use kiln_controls::date;
 use kiln_look::colours::CONTROL;
@@ -98,6 +98,24 @@ fn the_ring_reads_hue_anticlockwise_from_the_right() {
     assert!(close(wheel.hue_at(pos2(190.0, 100.0)), 0.0));
     assert!(close(wheel.hue_at(pos2(100.0, 10.0)), 0.25), "up is a quarter turn");
     assert!(close(wheel.hue_at(pos2(10.0, 100.0)), 0.5));
+}
+
+#[test]
+fn only_the_ring_and_what_is_in_it_take_a_press() {
+    const SIDE: f32 = 200.0;
+    let (mut screen, mut hsv) = (Screen::new(), [0.5, 0.5, 0.5]);
+    let corner = screen.settle(|ui| {
+        let at = ui.cursor().min;
+        wheel(ui, &mut hsv, Shape::Square, SIDE);
+        at
+    });
+    let lay = Layout::new(corner + vec2(SIDE, SIDE) / 2.0, SIDE);
+    screen.click(corner + vec2(4.0, 4.0), |ui| wheel(ui, &mut hsv, Shape::Square, SIDE));
+    assert_eq!(hsv, [0.5; 3], "the corner is free for other controls");
+    screen.click(lay.centre - vec2(0.0, (lay.inner + lay.outer) / 2.0), |ui| wheel(ui, &mut hsv, Shape::Square, SIDE));
+    assert!(close(hsv[0], 0.25) && hsv[1..] == [0.5, 0.5], "the ring turns the hue only: {hsv:?}");
+    screen.click(lay.sv_point(Shape::Square, 1.0, 1.0), |ui| wheel(ui, &mut hsv, Shape::Square, SIDE));
+    assert!(close(hsv[0], 0.25) && close(hsv[1], 1.0) && close(hsv[2], 1.0), "right after the ring, the square sets the shade: {hsv:?}");
 }
 
 #[test]

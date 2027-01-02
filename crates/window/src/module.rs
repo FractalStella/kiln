@@ -1,7 +1,8 @@
 //! What a module and a screen are to Kiln's window, and what they can ask for.
 use crate::messages::Level;
+use crate::open::CanvasStep;
 use egui::{Color32, Context, Rect, Ui, Vec2};
-use kiln_commands::{Action, ActionList};
+use kiln_commands::{Action, ActionList, Fixed};
 use kiln_documents::entries::Entries;
 use kiln_look::Icon;
 use kiln_nodes::board::{Board, Canvas, Contents, Place, Whole};
@@ -10,8 +11,11 @@ use kiln_nodes::follow::Follow;
 use kiln_nodes::id::Id;
 use kiln_nodes::steps::Change;
 use kiln_project::project::Project;
+use kiln_undo::{Limit, Steps};
 use kiln_work::board::{Sheet, Thing};
+use kiln_work::history::{History, UndoKeys};
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::io::Result;
 use std::path::{Path, PathBuf};
 
@@ -288,6 +292,8 @@ pub enum Request {
     Fullscreen,
     Undo,
     Redo,
+    /// Undoes steps of a canvas, or does them again, until so many are done.
+    GoTo(Place, usize),
     Search,
     Help,
     Settings,
@@ -322,6 +328,8 @@ pub struct Requests<'a> {
     pub recent: &'a [PathBuf],
     /// For the program: Kiln asks about work that is not saved, or saves it, before something closes.
     pub closing: bool,
+    /// The steps that were done in each canvas.
+    pub(crate) drawn: Option<&'a BTreeMap<Place, Steps<CanvasStep>>>,
     asks: Asks,
 }
 
@@ -371,6 +379,18 @@ impl<'a> Requests<'a> {
     /// A step that was finished in a canvas, for undo: what [`Module::turn`] needs for it, and about how many bytes that is.
     pub fn did(&mut self, canvas: Place, name: impl Into<String>, held: Loaded, bytes: usize) {
         self.asks.did.push(Did { canvas, name: name.into(), held, bytes });
+    }
+    /// Shows the steps of a canvas in a panel, for [`Module::panels`]. A click on one goes there. `icon` is that of a step, by its
+    /// name.
+    pub fn history(&mut self, ui: &mut Ui, canvas: Place, icon: &dyn Fn(&str) -> Icon) {
+        let nothing = Steps::new(Limit::default());
+        let past = self.drawn.and_then(|drawn| drawn.get(&canvas)).unwrap_or(&nothing).past();
+        let (undo, redo) = (Fixed::Undo.keys(), Fixed::Redo.keys());
+        let keys = UndoKeys { undo: &undo, redo: &redo };
+        let kept = "The steps of this canvas, until the project closes";
+        if let Some(done) = (History { start: "Opened", icon, keys, unkept: None, kept }).show(ui, past) {
+            self.ask(Request::GoTo(canvas, done));
+        }
     }
     /// Changes what stands on the boards, as one step with this name. What a new canvas holds is in the module before.
     pub fn change(&mut self, name: impl Into<String>, change: impl FnOnce(&mut Whole) -> Change + 'static) {

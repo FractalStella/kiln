@@ -469,6 +469,12 @@ impl KilnWindow {
                     self.take_asks(ctx, place);
                 }
             }
+            Request::GoTo(canvas, done) => {
+                if let Some(open) = &mut self.open {
+                    open.go_to(canvas, done);
+                    self.take_asks(ctx, place);
+                }
+            }
             Request::Search => (self.search, self.over) = (Some(Search::default()), place),
             Request::Help => {
                 let id = match self.here(place) {

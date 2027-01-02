@@ -2,15 +2,11 @@ use super::actions::{MERGE_DOWN, NEW_LAYER, with_keys};
 use super::adjust::{Kind, Params};
 use super::wires::Origin;
 use super::{Doc, Paint, lasso, layers};
-use crate::gfx::picture::panel::{self, drag, mode_shown, paintless};
 use crate::theme::size;
 use eframe::egui;
 
-mod clip;
 mod menu;
 mod pages;
-pub(super) mod rename;
-pub(super) use drag::targets;
 use menu::{Menu, RowFacts, row_menu};
 pub(super) use pages::Under;
 
@@ -29,31 +25,8 @@ const PICK_TIP: &str = "Drag to move it, double-click to rename. Ctrl or Shift+c
 const TINT_BUTTON: f32 = 24.0;
 const TINT_SWATCH: f32 = 12.0;
 
-/// Layer colour on or off (QA-0081): a swatch of the layer's colour, lit like `theme::icon_toggle` while on.
-fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Response {
-    let tip = "Show this layer in one colour";
-    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(TINT_BUTTON, TINT_BUTTON), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    let p = ui.painter();
-    crate::theme::look::choice(p, rect, crate::theme::look::State::row(*on, resp.hovered()));
-    let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(TINT_SWATCH, TINT_SWATCH));
-    let fill = if *on { egui::Color32::from_rgb(tint[0], tint[1], tint[2]) } else { crate::theme::TEXT_MUTED };
-    p.rect_filled(swatch, 2.0, fill);
-    p.rect_stroke(swatch, 2.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
-    resp.on_hover_text(tip)
-}
-
 /// The mask colour: every mask entry and its preview's edit ring share it (QA-0194).
 const MASK_TINT: egui::Color32 = crate::theme::GROUP_7;
-
-/// A menu label for one layer or folder, or for `n` picked layers ("Delete layer", "Delete 3 layers").
-pub(super) fn for_picks(verb: &str, n: usize, what: &str) -> String {
-    if n > 1 { crate::util::text::pl(format!("{verb} {n} layer(s)")) } else { format!("{verb} {what}") }
-}
 
 /// What a button of the actions row over the list does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -73,66 +46,10 @@ enum Act {
     HidingMask,
 }
 
-/// Where it is noted that the layer's row shows its name field.
-fn rename_id(uid: u32) -> egui::Id {
-    egui::Id::unique(("paint_layer_name", uid))
-}
-
-/// Opens the name field in the row of the layer `uid`, the current one.
-pub(super) fn rename_layer(ctx: &egui::Context, uid: u32) {
-    ctx.data_mut(|m| m.insert_temp(rename_id(uid), true));
-}
-
 /// Why a correction layer that is wired to a node has no settings of its own.
 const FOLLOWS: &str = "This layer follows a node on the artboard: its settings are there";
 
-/// The quiet line over a layer's name, its look without a click (QA-0281): the opacity, then the blend mode.
-/// Ruler layers have neither. A linked layer's says first where it comes from, as a narrow dock cuts the line's end.
-fn look_line(l: &layers::Layer, origin: Option<&Origin>) -> (String, egui::Color32) {
-    if l.kind() == layers::LayerKind::Rulers {
-        return (String::new(), crate::theme::TEXT_MUTED);
-    }
-    let origin = match origin {
-        Some(o) => Some(o.line()),
-        // Its wire is gone: its last picture is an ordinary layer's now.
-        None if l.linked.is_some() && !l.wired => Some("Was linked".to_string()),
-        None => None,
-    };
-    let look = format!("{} % {}", (l.opacity * 100.0).round(), mode_shown(l));
-    let text = [l.guide.then(|| "Guide".to_string()), origin, Some(look)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    (text, if l.mode == 0 || !l.shown { crate::theme::TEXT_MUTED } else { crate::theme::TEXT_SECONDARY })
-}
-
 impl Paint {
-    /// The picked layers, top first. None on another canvas than the panel last showed: uids repeat across canvases.
-    pub(super) fn picked(&self, d: &Doc) -> Vec<u32> {
-        if self.layer_list.layer_marks_doc != Some(d.id) {
-            return vec![];
-        }
-        d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_list.layer_marks.contains(u)).collect()
-    }
-
-    /// Merges the picked layers, or with fewer than two the current one into the one below (QA-0278). When it can't, the
-    /// status line says why.
-    pub(super) fn merge_current(&mut self, d: &mut Doc) {
-        let picked = self.picked(d);
-        let many = picked.len() > 1;
-        let why = if many { d.stack.merge_picks_why_not(&picked) } else { d.stack.merge_down_why_not(d.stack.active) };
-        if let Some(why) = why {
-            self.status = format!("Not merged: {why}");
-            return;
-        }
-        self.settle(d);
-        if many {
-            d.stack.merge_picks(&mut d.buf, &picked);
-        } else {
-            d.stack.edit_mask(&mut d.buf, false);
-            d.stack.merge_down(&mut d.buf);
-        }
-        self.layer_list.layer_marks.clear();
-        Self::touch_all(d);
-    }
-
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let mut changed = false;
         let mut act: Option<Act> = None;
@@ -515,13 +432,6 @@ impl Paint {
         if changed || act.is_some() || d.stack.list.len() != before {
             Self::touch_all(d);
         }
-    }
-
-    /// The whole canvas is redrawn from the stack and the change is counted for the undo step.
-    pub(super) fn touch_all(d: &mut Doc) {
-        // No version bump: the pixels did not change, and a new version made the layer's effects again (B13).
-        d.buf.dirty = Some(d.buf.full());
-        Self::mark_changed(d);
     }
 
     /// The current layer's controls over the list: blend mode, opacity, then clip, the locks, reference and colour.

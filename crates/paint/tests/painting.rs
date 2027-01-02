@@ -5,7 +5,7 @@ mod common;
 use common::{BLUE, RED, SIZE, simple, stroke};
 use egui::Context;
 use kiln_brushes::{Group, Pen, Setup, packs};
-use kiln_layers::{Kind, Layer, Layers, Made, Mask, Pixels, Place};
+use kiln_layers::{Area, Kind, Layer, Layers, Made, Mask, Pixels, Place};
 use kiln_paint::view::View;
 use kiln_paint::{On, Painting, Step};
 
@@ -120,6 +120,21 @@ fn deleted_layers_come_back() {
     assert_eq!(painting.bring_back(), Some(top));
     assert!(*painting.layers() == before);
     assert_eq!(painting.bring_back(), None);
+}
+
+#[test]
+fn a_folder_that_becomes_a_layer_looks_the_same_and_can_be_brought_back() {
+    let mut painting = Painting::new(simple());
+    let top = on(&painting, 1).layer;
+    assert_eq!(painting.flatten(top), None, "only a folder can");
+    let folder = painting.change(true, |layers| layers.group(&[top])).flatten().unwrap();
+    let whole = Area::whole(painting.layers().size());
+    let picture = |painting: &Painting| painting.layers().picture(&mut Made::default(), None).read(whole);
+    let before = picture(&painting);
+    let layer = painting.flatten(folder).unwrap();
+    assert!(!painting.layers().get(layer).unwrap().is_folder());
+    assert!(picture(&painting) == before);
+    assert!(painting.removed().is_some());
 }
 
 #[test]

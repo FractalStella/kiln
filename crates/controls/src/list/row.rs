@@ -49,6 +49,7 @@ pub struct Row<'a> {
     id: Id,
     name: &'a str,
     said: Option<&'a str>,
+    above: Option<(&'a str, Color32)>,
     depth: usize,
     height: f32,
     state: State,
@@ -74,6 +75,7 @@ impl<'a> Row<'a> {
             id,
             name,
             said: None,
+            above: None,
             depth: 0,
             height: HIGH,
             state: State::Rest,
@@ -94,6 +96,12 @@ impl<'a> Row<'a> {
     /// What a screen reader says for the row, when the drawn name alone is not enough.
     pub fn said(mut self, said: &'a str) -> Self {
         self.said = Some(said);
+        self
+    }
+
+    /// A line of small print over the name, such as how a layer is mixed. The row has to be high enough for two lines.
+    pub fn above(mut self, text: &'a str, ink: Color32) -> Self {
+        self.above = Some((text, ink));
         self
     }
 
@@ -217,9 +225,19 @@ impl<'a> Row<'a> {
             part(field, Part::Name);
         } else {
             let font = FontId::proportional(text::BODY);
-            let text = words::one_line(ui.painter(), self.name, font, self.ink, name_w);
-            let at = pos2(name.left(), name.center().y - text.size().y / 2.0);
-            ui.painter().galley(at, text, self.ink);
+            let shown_name = words::one_line(ui.painter(), self.name, font, self.ink, name_w);
+            let small = self.above.map(|(above, ink)| {
+                let font = FontId::proportional(text::SMALL);
+                (words::one_line(ui.painter(), above, font, ink, name_w), ink)
+            });
+            let high = shown_name.size().y + small.as_ref().map_or(0.0, |(small, _)| small.size().y);
+            let mut at = pos2(name.left(), name.center().y - high / 2.0);
+            if let Some((small, ink)) = small {
+                let under = small.size().y;
+                ui.painter().galley(at, small, ink);
+                at.y += under;
+            }
+            ui.painter().galley(at, shown_name, self.ink);
         }
         shown
     }

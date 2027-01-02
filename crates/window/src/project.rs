@@ -15,6 +15,7 @@ use kiln_settings::favourites::Favourites;
 use kiln_settings::folders::Folders;
 use kiln_settings::kept::{Kept, Loaded};
 use kiln_system::background::{self, Job};
+use semver::Version;
 use std::collections::BTreeSet;
 use std::io::Result;
 use std::path::PathBuf;
@@ -55,11 +56,17 @@ pub fn folders_of(ctx: &Context) -> Option<Folders> {
     ctx.data(|data| data.get_temp(egui::Id::NULL))
 }
 
+/// The version of this Kiln, for a module that writes files of its own.
+pub fn version_of(ctx: &Context) -> Option<Version> {
+    ctx.data(|data| data.get_temp(egui::Id::NULL))
+}
+
 impl KilnWindow {
     /// Starts Kiln: on Home, with the project that was open last behind it. `folders` are those of the user.
     pub fn start(ctx: &Context, folders: Folders, program: Box<dyn Program>) -> KilnWindow {
         let mut messages = Messages::default();
         ctx.data_mut(|data| data.insert_temp(egui::Id::NULL, folders.clone()));
+        ctx.data_mut(|data| data.insert_temp(egui::Id::NULL, program.version()));
         if let Some(keys) = read(Keys::open(&folders), "Your keys", &mut messages) {
             keys.share(ctx);
         }

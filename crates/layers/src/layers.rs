@@ -261,12 +261,21 @@ impl Layers {
 
     /// Moves a layer past the next one beside it in its folder. False when there is none.
     pub fn shift(&mut self, id: Id, up: bool) -> bool {
-        let Some(at) = self.place(id) else { return false };
-        let folder = self.list[at].folder;
-        let beside = |layer: &&Layer| layer.folder == folder;
-        let next = if up { self.list[at + 1..].iter().find(beside) } else { self.list[..self.run(at).start].iter().rev().find(beside) };
-        let Some(next) = next.map(|layer| layer.id) else { return false };
+        let Some(next) = self.next(id, up) else { return false };
         self.move_to(&[id], if up { Place::Above } else { Place::Below }, next)
+    }
+
+    /// Whether [`Layers::shift`] would move it.
+    pub fn can_shift(&self, id: Id, up: bool) -> bool {
+        self.next(id, up).is_some()
+    }
+
+    /// The next one beside a layer in its folder.
+    fn next(&self, id: Id, up: bool) -> Option<Id> {
+        let at = self.place(id)?;
+        let beside = |layer: &&Layer| layer.folder == self.list[at].folder;
+        let next = if up { self.list[at + 1..].iter().find(beside) } else { self.list[..self.run(at).start].iter().rev().find(beside) };
+        next.map(|layer| layer.id)
     }
 
     /// Copies a layer, or a folder with all that is in it, right above it. Gives the copy.

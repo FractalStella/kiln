@@ -80,7 +80,7 @@ impl Step<(Whole<'_>, &mut Marks)> for BoardStep {
 }
 
 /// A step in a canvas, as its module keeps it.
-struct CanvasStep {
+pub(crate) struct CanvasStep {
     canvas: Place,
     held: Loaded,
     bytes: usize,
@@ -346,6 +346,7 @@ impl OpenProject {
     /// Calls a module. None when it broke, or does now.
     pub(crate) fn ask<R>(&mut self, kind: &str, ask: impl FnOnce(&mut dyn crate::Module, &mut Requests) -> R) -> Option<R> {
         let mut hands = hands!(self);
+        hands.kiln.drawn = Some(&self.drawn);
         let answer = hands.ask(kind, |module, kiln| ask(module, kiln));
         let asks = hands.kiln.taken();
         self.asks.add(asks);
@@ -438,31 +439,43 @@ impl OpenProject {
         {
             return;
         }
+        if let Some(canvas) = canvas {
+            return self.turn(canvas, |steps, to| _ = if redo { steps.forward(to) } else { steps.back(to) });
+        }
         let mut hands = hands!(self);
-        let worked = match view.works_in() {
-            Some(canvas) => {
-                hands.open_now(canvas.document);
-                let mut to = (hands, &mut self.marks);
-                if let Some(steps) = self.drawn.get_mut(&canvas) {
-                    _ = if redo { steps.forward(&mut to) } else { steps.back(&mut to) };
-                }
-                hands = to.0;
-                Ok(())
+        let worked = catch_unwind(AssertUnwindSafe(|| {
+            if !redo && view.unkept().is_some() {
+                return view.take_back(&mut self.boards, &mut hands);
             }
-            None => catch_unwind(AssertUnwindSafe(|| {
-                if !redo && view.unkept().is_some() {
-                    return view.take_back(&mut self.boards, &mut hands);
-                }
-                let mut to = (Whole { boards: &mut self.boards, contents: &mut hands }, &mut self.marks);
-                _ = if redo { self.steps.forward(&mut to) } else { self.steps.back(&mut to) };
-            })),
-        };
+            let mut to = (Whole { boards: &mut self.boards, contents: &mut hands }, &mut self.marks);
+            _ = if redo { self.steps.forward(&mut to) } else { self.steps.back(&mut to) };
+        }));
         let asks = hands.kiln.taken();
         self.asks.add(asks);
         if let Err(why) = worked {
             self.modules.last_breaks(words_of(why));
         }
-        if let Some(canvas) = canvas.filter(|canvas| self.kind_of(canvas.document).is_some_and(|kind| self.modules.is_stopped(kind.id))) {
+    }
+
+    /// Undoes steps of a canvas, or does them again, until so many are done: the user picked one in the history.
+    pub(crate) fn go_to(&mut self, canvas: Place, done: usize) {
+        if self.kind_of(canvas.document).is_some_and(|kind| !self.modules.is_stopped(kind.id)) {
+            self.finish();
+            self.turn(canvas, |steps, to| _ = steps.go_to(to, done));
+        }
+    }
+
+    /// Goes through the steps of a canvas.
+    fn turn(&mut self, canvas: Place, go: impl FnOnce(&mut Steps<CanvasStep>, &mut (Hands<'_>, &mut Marks))) {
+        let mut hands = hands!(self);
+        hands.open_now(canvas.document);
+        let mut to = (hands, &mut self.marks);
+        if let Some(steps) = self.drawn.get_mut(&canvas) {
+            go(steps, &mut to);
+        }
+        let asks = to.0.kiln.taken();
+        self.asks.add(asks);
+        if self.kind_of(canvas.document).is_some_and(|kind| self.modules.is_stopped(kind.id)) {
             // It broke in the middle of a step, so nobody knows how the canvas is now.
             self.drawn.remove(&canvas);
             self.changed(Mark::Canvas(canvas));

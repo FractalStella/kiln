@@ -236,15 +236,6 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
     }
 }
 
-/// Clips the layers `uids` to the ones below, or unclips them when every one already is. Ruler layers stay as they are.
-fn clip_layers(d: &mut Doc, uids: &[u32]) {
-    let takes = |l: &layers::Layer| uids.contains(&l.uid) && l.kind() != layers::LayerKind::Rulers;
-    let on = d.stack.list.iter().any(|l| takes(l) && !l.clipped);
-    for l in d.stack.list.iter_mut().filter(|l| takes(l)) {
-        l.clipped = on;
-    }
-}
-
 impl Paint {
     /// The menu bar's Layer menu: the current layer's own menu (the same entries as its right-click menu).
     pub(in super::super) fn layer_bar_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
@@ -260,49 +251,6 @@ impl Paint {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             Self::touch_all(d);
         }
-    }
-
-    /// Ctrl+G and Ctrl+Shift+G: the picked layers into a new folder, or the picked folders taken apart; with no
-    /// picks, the current one.
-    pub(in super::super) fn group_layers(&mut self, d: &mut Doc, group: bool) {
-        let mut picked = self.picked(d);
-        if picked.is_empty() {
-            picked.push(d.stack.list[d.stack.active].uid);
-        }
-        self.settle(d);
-        d.stack.edit_mask(&mut d.buf, false);
-        if group {
-            d.stack.group(&mut d.buf, &picked);
-        } else if !d.stack.ungroup(&mut d.buf, &picked) {
-            self.status = "Not ungrouped: pick a folder".into();
-            return;
-        }
-        self.layer_list.layer_marks.clear();
-        Self::touch_all(d);
-    }
-
-    /// The layer keys New layer, Rename (F2) and Clip, on the picked layers where there are several.
-    pub(in super::super) fn layer_key(&mut self, d: &mut Doc, id: &str) {
-        let picked = self.picked(d);
-        let uid = d.stack.list[d.stack.active].uid;
-        if id == RENAME_LAYER.id {
-            if picked.len() > 1 {
-                self.rename_many(d, &picked);
-            } else {
-                self.show_panel("layers");
-                self.layer_list.rename_wanted = Some(uid);
-            }
-            return;
-        }
-        self.settle(d);
-        d.stack.edit_mask(&mut d.buf, false);
-        if id == NEW_LAYER.id {
-            d.stack.add(&mut d.buf, None, None);
-        } else {
-            let picked = if picked.is_empty() { vec![uid] } else { picked };
-            clip_layers(d, &picked);
-        }
-        Self::touch_all(d);
     }
 
     /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.

@@ -5,7 +5,9 @@ use kiln_brushes::settings::key;
 use kiln_brushes::stroke::Paints;
 use kiln_brushes::{Brush, packs};
 use kiln_commands::Action;
+use kiln_controls::colour::wheel::{Hsv, Shape, hsv_from_rgb};
 use kiln_look::Icon;
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 /// The two colours that a new user paints with.
@@ -20,6 +22,8 @@ const SIZE_RATE: f32 = 1.0;
 const OPACITY_RATE: f32 = 0.5;
 /// A key of the picker that is held for longer than this gives the tool of before back when it is let go, in seconds.
 const MOMENT: f64 = 0.25;
+/// How many colours that were painted with are kept.
+const RECENT: usize = 24;
 
 /// A tool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,8 +65,18 @@ pub(crate) struct Kit {
     tool: Tool,
     brush: Brush,
     eraser: Brush,
+    /// The brushes that were changed while painting and are not in use, by their id: picked again, they are as they were left.
+    changed: BTreeMap<String, Brush>,
     /// None is see-through: it takes paint away.
     pub colours: [Option<[u8; 3]>; 2],
+    /// Where the colour wheel stands. It follows the first colour, and remembers the hue of a grey and the colour from before it
+    /// was see-through.
+    pub wheel: Hsv,
+    pub shape: Shape,
+    /// Which colours go with the first one, by its place in the list of the Colour panel.
+    pub harmony: usize,
+    /// The colours that were painted with, the last one first.
+    pub recent: Vec<[u8; 3]>,
     /// How many pixels across the picker takes the mean of.
     pub pick_size: i32,
     /// The picker and the brushes that copy look at every layer as it shows, and not at the current one alone.
@@ -82,7 +96,12 @@ impl Default for Kit {
             tool: Tool::Brush,
             brush: brush.clone(),
             eraser: brush.clone(),
+            changed: BTreeMap::new(),
             colours: COLOURS.map(Some),
+            wheel: hsv_from_rgb(COLOURS[0]),
+            shape: Shape::default(),
+            harmony: 0,
+            recent: vec![],
             pick_size: 1,
             picks_all: true,
             copies_all: false,
@@ -136,6 +155,64 @@ impl Kit {
             Tool::Brush => Some(&mut self.brush),
             Tool::Eraser => Some(&mut self.eraser),
             Tool::Picker => None,
+        }
+    }
+
+    /// The brush of the Brush tool, whatever tool is in use.
+    pub fn own_brush(&self) -> &Brush {
+        &self.brush
+    }
+    pub fn eraser(&self) -> &Brush {
+        &self.eraser
+    }
+    /// The brushes that were changed and are not in use.
+    pub fn changed(&self) -> impl Iterator<Item = &Brush> {
+        self.changed.values()
+    }
+    pub fn keep_changed(&mut self, brush: Brush) {
+        self.changed.insert(brush.id.clone(), brush);
+    }
+    /// Begins with what was remembered.
+    pub fn start(&mut self, tool: Tool, brush: Brush, eraser: Brush) {
+        (self.tool, self.brush, self.eraser, self.before) = (tool, brush, eraser, None);
+    }
+
+    /// Takes another brush for the Brush tool. The one before keeps what was changed on it; `was` is how that one is stored.
+    pub fn pick(&mut self, brush: &Brush, was: Option<&Brush>) {
+        let next = self.changed.remove(&brush.id).unwrap_or_else(|| brush.clone());
+        if self.brush.id == next.id {
+            return;
+        }
+        let before = std::mem::replace(&mut self.brush, next);
+        if was.is_some_and(|was| *was != before) {
+            self.keep_changed(before);
+        }
+    }
+    /// The brush of the Brush tool is stored like this now: it was saved, or what was changed on it goes.
+    pub fn set_stored(&mut self, brush: Brush) {
+        self.changed.remove(&brush.id);
+        self.brush = brush;
+    }
+    /// A brush as it is here: with what was changed on it.
+    pub fn held(&self, id: &str) -> Option<&Brush> {
+        if self.brush.id == id { Some(&self.brush) } else { self.changed.get(id) }
+    }
+    /// A brush was deleted. The usual one takes its place.
+    pub fn forget(&mut self, id: &str) {
+        self.changed.remove(id);
+        for brush in [&mut self.brush, &mut self.eraser] {
+            if brush.id == id {
+                brush.clone_from(packs::find(packs::USUAL).unwrap_or(&packs::all()[0]));
+            }
+        }
+    }
+
+    /// Notes a colour that is painted with.
+    pub fn painted_with(&mut self, colour: [u8; 3]) {
+        if self.recent.first() != Some(&colour) {
+            self.recent.retain(|other| *other != colour);
+            self.recent.insert(0, colour);
+            self.recent.truncate(RECENT);
         }
     }
 

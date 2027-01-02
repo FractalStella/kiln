@@ -13,6 +13,7 @@ kiln_controls = { path = "../controls" }
 kiln_documents = { path = "../documents" }
 kiln_look = { path = "../look" }
 kiln_nodes = { path = "../nodes" }
+kiln_panels = { path = "../panels" }
 kiln_pictures = { path = "../pictures" }
 kiln_project = { path = "../project" }
 kiln_saving = { path = "../saving" }

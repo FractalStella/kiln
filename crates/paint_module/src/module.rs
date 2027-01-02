@@ -1,14 +1,18 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
-use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, OPACITY, PICKER, SMALLER, SWAP};
+use crate::actions::{ACTIONS, BIGGER, BRUSH, ERASER, OF_LAYERS, OPACITY, PICKER, SMALLER, SWAP};
 use crate::files::Work;
 use crate::hand::{Does, Drag, Hold};
 use crate::kit::{Kit, Tool};
 use crate::new_canvas::{Asked, NewCanvas, Wanted};
+use crate::notes::Written;
+use crate::panels::brushes::BrushList;
+use crate::panels::layers::LayerList;
 use crate::points::Points;
+use crate::stock::Stock;
 use egui::{Context, Pos2, Rect, Ui, Vec2, ViewportId, pos2, vec2};
 use kiln_commands::{Action, hear};
 use kiln_controls::colour::checker;
-use kiln_layers::{Layers, Made, wiggle};
+use kiln_layers::{Alone, Layers, Made, wiggle};
 use kiln_look::colours::{CONTROL, DOCK, NO_TINT};
 use kiln_nodes::board::{Board, Canvas, Content, Contents, Free, Given, Lost, Place};
 use kiln_nodes::form::{Form, Thing};
@@ -19,9 +23,9 @@ use kiln_paint::view::View;
 use kiln_paint::{Drawing, Painting};
 use kiln_panels::tools::Tools;
 use kiln_undo::Document as _;
-use kiln_window::{Answer, Loaded, Module, New, Now, Requests, folders_of};
+use kiln_window::{Answer, Arranged, Loaded, Module, New, Now, Requests, folders_of};
 use kiln_work::board::Sheet;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,6 +45,14 @@ pub(crate) struct Sheets {
     pub painting: Painting,
     /// The layer that the user picked to paint on.
     pub layer: Option<Id>,
+    /// Several that are picked together, with that one. Empty when it is alone.
+    pub picked: BTreeSet<Id>,
+    /// The folders that are closed in the list.
+    pub folded: BTreeSet<Id>,
+    /// The layer that is shown alone, and what showed before.
+    pub alone: Option<Alone>,
+    /// A slider is dragged that changes the layer: no step yet.
+    pub slides: bool,
     /// What was worked out to see single pixels.
     pub made: Made,
     /// Where the last stroke ended, for a straight line from there.
@@ -52,7 +64,18 @@ pub(crate) struct Sheets {
 
 impl Sheets {
     fn new(layers: Layers) -> Sheets {
-        Sheets { painting: Painting::new(layers), layer: None, made: Made::default(), last: None, source: None, far: None }
+        Sheets {
+            painting: Painting::new(layers),
+            layer: None,
+            picked: BTreeSet::new(),
+            folded: BTreeSet::new(),
+            alone: None,
+            slides: false,
+            made: Made::default(),
+            last: None,
+            source: None,
+            far: None,
+        }
     }
 }
 
@@ -72,6 +95,14 @@ pub(crate) struct Paint {
     /// The window for a new drawing or canvas, while it is open.
     asking: Option<NewCanvas>,
     pub kit: Kit,
+    /// The brushes that there are.
+    pub stock: Stock,
+    /// The panels, where they are, and what those of the brushes and the layers keep.
+    pub arranged: Arranged,
+    pub brushes: BrushList,
+    pub layer_list: LayerList,
+    /// What is remembered of the project.
+    pub written: Written,
     /// The column of tools, as the user made it.
     pub tools: Tools,
     /// The pointer in each window.
@@ -92,6 +123,11 @@ impl Paint {
             views: BTreeMap::new(),
             asking: None,
             kit: Kit::default(),
+            stock: Stock::default(),
+            arranged: crate::panels::arranged(),
+            brushes: BrushList::default(),
+            layer_list: LayerList::default(),
+            written: Written::default(),
             tools: Tools::default(),
             points: HashMap::new(),
             drag: None,
@@ -105,10 +141,17 @@ impl Paint {
         let Ok(work) = loaded.downcast::<Work>() else { return };
         let Work { mut drawing, saved } = *work;
         self.drag.take_if(|drag| drag.canvas.document == id);
-        self.canvases.retain(|canvas, _| canvas.document != id);
+        // What was looked at in them stays.
+        let (before, rest) = std::mem::take(&mut self.canvases).into_iter().partition(|(canvas, _)| canvas.document == id);
+        let (mut before, rest): (BTreeMap<Place, Sheets>, _) = (before, rest);
+        self.canvases = rest;
         self.views.retain(|canvas, _| canvas.document != id);
         let canvases = std::mem::take(&mut drawing.canvases).into_iter();
-        self.canvases.extend(canvases.map(|(canvas, layers)| (Place::canvas(id, canvas), Sheets::new(layers))));
+        self.canvases.extend(canvases.map(|(canvas, layers)| {
+            let place = Place::canvas(id, canvas);
+            let (layer, folded) = before.remove(&place).map(|sheets| (sheets.layer, sheets.folded)).unwrap_or_default();
+            (place, Sheets { layer, folded, ..Sheets::new(layers) })
+        }));
         self.drawings.insert(id, Rest { drawing, saved });
     }
 
@@ -283,13 +326,15 @@ impl Module for Paint {
         self.cursor(ui.ctx(), canvas, sheet, kiln);
     }
 
-    fn panels(&mut self, ui: &mut Ui, _: Option<Place>, _: &mut Requests) -> Rect {
+    fn panels(&mut self, ui: &mut Ui, canvas: Option<Place>, kiln: &mut Requests) -> Rect {
         let (ctx, now) = (ui.ctx().clone(), ui.input(|i| i.time));
         self.kit.settle(hear::is_held(&ctx, &ACTIONS, PICKER), now, ctx.viewport_id());
-        self.bars(ui)
+        self.remember(ui, kiln);
+        self.bars(ui, kiln);
+        self.docks(ui, canvas, kiln)
     }
 
-    fn run(&mut self, action: &'static Action, _: Option<Place>, _: &mut Requests) {
+    fn run(&mut self, action: &'static Action, canvas: Option<Place>, kiln: &mut Requests) {
         match action.id {
             BRUSH => self.take_tool(Tool::Brush),
             ERASER => self.take_tool(Tool::Eraser),
@@ -300,12 +345,18 @@ impl Module for Paint {
             id => {
                 if let Some(percent) = id.strip_prefix(OPACITY).and_then(|percent| percent.parse().ok()) {
                     self.kit.set_opacity(percent);
+                } else if let Some(canvas) = canvas {
+                    self.layer_action(id, canvas, kiln);
                 }
             }
         }
     }
 
-    fn now(&self, action: &str, _: Option<Place>) -> Now {
+    fn now(&self, action: &str, canvas: Option<Place>) -> Now {
+        if OF_LAYERS.contains(&action) {
+            let off = canvas.is_none().then(|| "Click in a canvas first".into());
+            return Now { on: None, off };
+        }
         let is_about_brush = [SMALLER, BIGGER].contains(&action) || action.starts_with(OPACITY);
         let off = (is_about_brush && self.kit.brush().is_none()).then(|| "Take the brush or the eraser first".into());
         let on = Tool::ALL.into_iter().find(|tool| tool.action().id == action).map(|tool| tool == self.kit.tool());
@@ -318,6 +369,7 @@ impl Module for Paint {
 
     fn finish(&mut self, kiln: &mut Requests) {
         self.end_all(kiln);
+        self.write_notes(kiln);
     }
 
     fn turn(&mut self, canvas: Place, held: &mut Loaded, _redo: bool) {

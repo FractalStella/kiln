@@ -11,10 +11,14 @@ mod cursor;
 mod files;
 mod hand;
 mod kit;
+mod layer_acts;
 mod module;
 pub mod new_canvas;
+mod notes;
+mod panels;
 pub mod points;
 pub mod size;
+mod stock;
 
 use kiln_look::Icon;
 use kiln_look::colours::GROUP_5;

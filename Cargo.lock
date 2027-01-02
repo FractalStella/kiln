@@ -2549,8 +2549,10 @@ dependencies = [
  "kiln_undo",
  "kiln_window",
  "kiln_work",
+ "opener",
  "semver",
  "serde",
+ "serde_json",
  "tempfile",
 ]
 
@@ -2737,6 +2739,7 @@ dependencies = [
  "kiln_documents",
  "kiln_look",
  "kiln_nodes",
+ "kiln_panels",
  "kiln_pictures",
  "kiln_project",
  "kiln_saving",

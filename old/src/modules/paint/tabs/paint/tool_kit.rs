@@ -78,31 +78,6 @@ impl Default for ToolKit {
 }
 
 impl ToolKit {
-    /// The Brush tool's brush.
-    pub fn brush(&self) -> &Brush {
-        &self.brush
-    }
-
-    /// The brush `tool` draws with: the smooth eraser has its own, every other tool reads the Brush tool's (the
-    /// Lasso fill takes its opacity and steadiness).
-    pub fn brush_for(&self, tool: Tool) -> &Brush {
-        if tool == Tool::Eraser { &self.eraser } else { &self.brush }
-    }
-
-    /// The brush `tool` draws with, to change its settings. Changes stay on it until another brush is picked, then
-    /// wait in `tweaks` for its return.
-    pub fn brush_for_mut(&mut self, tool: Tool) -> &mut Brush {
-        if tool == Tool::Eraser { &mut self.eraser } else { &mut self.brush }
-    }
-
-    pub fn tip(&self, tool: Tool) -> Tip {
-        self.tips.get(&tool).copied().unwrap_or_else(|| Tip::first(tool))
-    }
-
-    pub fn tip_mut(&mut self, tool: Tool) -> &mut Tip {
-        self.tips.entry(tool).or_insert_with(|| Tip::first(tool))
-    }
-
     /// Makes `b` the Brush tool's brush. The brush being left keeps its changed settings, so coming back to it finds
     /// them again; one back to how it is stored keeps nothing (QA-0088). `stored` finds a brush as it is stored.
     pub fn pick(&mut self, b: Brush, stored: &dyn Fn(&str) -> Option<Brush>) {
@@ -150,20 +125,6 @@ impl ToolKit {
         self.pick(back, stored);
     }
 
-    /// Puts the Brush tool's brush back to how it is stored, forgetting its changes.
-    pub fn reset(&mut self, stored: &dyn Fn(&str) -> Option<Brush>) {
-        if let Some(original) = stored(&self.brush.uuid) {
-            self.tweaks.remove(&original.uuid);
-            self.brush = original;
-            self.changed_outside = None;
-        }
-    }
-
-    /// Whether the Brush tool's brush differs from how it is stored.
-    pub fn edited(&self, stored: &dyn Fn(&str) -> Option<Brush>) -> bool {
-        stored(&self.brush.uuid).is_some_and(|b| !b.same_as(&self.brush))
-    }
-
     /// The library changed the stored brush `before` into `now`. The current brush follows it unless Paint holds
     /// changes to it, which stay, with the new version offered (`changed_outside`, QA-0241).
     pub fn stored_changed(&mut self, before: &Brush, now: Brush) {
@@ -191,11 +152,6 @@ impl ToolKit {
         }
     }
 
-    /// The brush `uuid` with the changes made to it here, if it has any or is the current one.
-    pub fn held(&self, uuid: &str) -> Option<&Brush> {
-        if self.brush.uuid == uuid { Some(&self.brush) } else { self.tweaks.get(uuid) }
-    }
-
     /// The current brush was stored as `b` (saved over itself, or as a new brush): it is now the stored version.
     pub fn saved(&mut self, b: Brush) {
         self.tweaks.remove(&b.uuid);
@@ -203,38 +159,6 @@ impl ToolKit {
         self.brush = b;
     }
 
-    /// The brush `uuid` was deleted from the library: its changes go, and the Brush tool draws with the default
-    /// brush if it was the current one.
-    pub fn deleted(&mut self, uuid: &str) {
-        self.tweaks.remove(uuid);
-        if self.brush.uuid == uuid {
-            self.brush = kiln::default_brush();
-            self.changed_outside = None;
-        }
-    }
-
-    /// The kit a Paint state saved before the kit holds (`state.json`): its brushes and sizes lived in `opts`, its
-    /// changed brushes in `brush_tweaks`. The pencil's size and tip were shared by the shape tools.
-    pub fn from_old_state(state: &serde_json::Value) -> ToolKit {
-        let opts = &state["opts"];
-        let brush = |key: &str| opts.get(key).and_then(|v| brush_or_soft(v.clone()).ok());
-        let number = |key: &str| opts.get(key).and_then(|v| v.as_i64()).map(|n| n as i32);
-        let switch = |key: &str| opts.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
-        let mut kit = ToolKit::default();
-        if let Some(b) = brush("brush") {
-            kit.brush = b;
-        }
-        if let Some(b) = brush("eraser_brush") {
-            kit.eraser = b;
-        }
-        let pixel = Tip { size: number("size").unwrap_or(1), round: switch("round") };
-        for t in [Tool::Pencil, Tool::Line, Tool::Shape] {
-            kit.tips.insert(t, pixel);
-        }
-        kit.tips.insert(Tool::Eraser, Tip { size: number("eraser_size").unwrap_or(ERASER_SIZE), round: switch("eraser_round") });
-        kit.tweaks = serde_json::from_value(state["brush_tweaks"].clone()).unwrap_or_default();
-        kit
-    }
 }
 
 #[cfg(test)]

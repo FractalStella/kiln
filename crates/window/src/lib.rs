@@ -13,8 +13,7 @@
 //! window.show(ui); // every frame
 //! ```
 
-/// Where the copies of unsaved work are, in `state/`. Only the Kiln that made them may touch them.
-pub const UNSAVED: &str = "window/unsaved";
+mod arranged;
 pub mod copies;
 mod disk;
 mod files;
@@ -33,6 +32,7 @@ mod views;
 mod window;
 pub mod zoom;
 
+pub use arranged::Arranged;
 pub use find::board;
 pub use hands::{Document, State};
 pub use messages::Level;
@@ -40,6 +40,9 @@ pub use module::{
     Answer, Asks, Files, Kind, Loaded, Look, Module, New, Now, Opened, Part, Picture, Request, Requests, Screen, ScreenKind, UNDO,
 };
 pub use open::OpenProject;
-pub use project::folders_of;
+pub use project::{folders_of, version_of};
 pub use views::View;
 pub use window::{KilnWindow, LEAST, Page, Place, Program};
+
+/// Where the copies of unsaved work are, in `state/`. Only the Kiln that made them may touch them.
+pub const UNSAVED: &str = "window/unsaved";

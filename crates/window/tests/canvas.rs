@@ -247,6 +247,17 @@ fn each_canvas_has_its_own_undo_and_the_board_another() {
 }
 
 #[test]
+fn a_step_in_the_history_is_gone_to_forth_and_back() {
+    let (_at, moss, mut kiln) = with_drawings(&[("hero", 1)]);
+    let canvas = kiln.go_into(&art(&moss, "hero"));
+    (0..3).for_each(|_| kiln.key(NONE, Key::L));
+    for (done, says) in [(0, "1 lines"), (2, "3 lines"), (1, "2 lines"), (99, "4 lines")] {
+        kiln.ask(Request::GoTo(canvas, done));
+        assert!(kiln.shows(&format!("{says} in this canvas")), "after going to {done}");
+    }
+}
+
+#[test]
 fn another_view_shows_the_same_canvas_at_its_own_place() {
     let (_at, moss, mut kiln) = with_drawings(&[("hero", 1)]);
     kiln.go_into(&art(&moss, "hero"));

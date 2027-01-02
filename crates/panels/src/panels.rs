@@ -8,13 +8,14 @@ use crate::room::{Fit, Room, Rooms};
 use crate::tab_key;
 use crate::workspace::{self, STANDARD, Workspace, Workspaces};
 use egui::{
-    Align2, Area, Color32, Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, Painter, Popup, Pos2, Rect, Response, Role, Sense,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand, ViewportId, pos2, vec2,
+    Align2, Area, Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, Painter, Popup, Pos2, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand, ViewportId, vec2,
 };
+use kiln_controls::list::ghost;
 use kiln_controls::menu::Item;
-use kiln_controls::{by_hand, keyboard, tabs, text, tip};
+use kiln_controls::{by_hand, keyboard, tip};
 use kiln_look::colours::*;
-use kiln_look::sizes::{BORDER, HEADER, ICON, ROUND, TAB_LINE, gap};
+use kiln_look::sizes::{BORDER, ROUND, TAB_LINE, gap};
 use kiln_look::{State, card_shadow, see_through, states};
 use std::collections::HashMap;
 
@@ -753,7 +754,8 @@ impl Panels {
         if let Some(drag) = self.drag.as_mut() {
             drag.preview = lands;
         }
-        ghost(&painter, at, self.panel(&front));
+        let front = self.panel(&front);
+        ghost(&painter, at, front.icon, front.colour, front.name);
     }
 }
 
@@ -819,13 +821,4 @@ fn dismissed(ctx: &Context, card: Rect, keep: Rect) -> bool {
     let pressed = ctx.input(|i| i.pointer.interact_pos().filter(|_| i.pointer.any_pressed()));
     let outside = pressed.is_some_and(|at| !card.contains(at) && !keep.contains(at)) && !Popup::is_any_open(ctx);
     outside || keyboard::pressed(ctx, Key::Escape)
-}
-
-/// The dragged panel at the pointer, see-through.
-fn ghost(p: &Painter, at: Pos2, panel: Panel) {
-    let words = text::one_line(p, panel.name, tabs::font(true), Color32::PLACEHOLDER, f32::INFINITY);
-    let rect = Rect::from_min_size(at + vec2(gap::M, gap::M), vec2(gap::M * 2.0 + ICON + gap::S + words.size().x, HEADER));
-    p.rect_filled(rect, ROUND, faded(PANEL_HEADER, 200));
-    panel.icon.draw(p, pos2(rect.left() + gap::M + ICON / 2.0, rect.center().y), panel.colour);
-    p.galley(pos2(rect.left() + gap::M + ICON + gap::S, rect.center().y - words.size().y / 2.0), words, TEXT);
 }

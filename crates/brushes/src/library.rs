@@ -4,7 +4,7 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{ErrorKind, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kiln_base::files::has_ext;
 use kiln_nodes::fields::Wrong;
@@ -47,6 +47,11 @@ impl Library {
     /// `version` is that of this Kiln.
     pub fn new(folders: &Folders, version: Version) -> Library {
         Library { folder: folders.library.join(FOLDER), version }
+    }
+
+    /// Where the files are. There is no such folder before the first brush is saved.
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
     /// Every brush in it. One that cannot be read is told and left out.

@@ -109,6 +109,11 @@ fn layers_move_with_all_that_is_in_them() {
 fn a_step_up_or_down_stays_in_the_folder() {
     let mut layers = nested();
     let [a, b, one] = ["a", "b", "one"].map(|name| id(&layers, name));
+    let d = id(&layers, "d");
+    assert_eq!(
+        [a, b, one, d].map(|id| [layers.can_shift(id, true), layers.can_shift(id, false)]),
+        [[true, false], [true, false], [true, true], [false, true]]
+    );
     assert!(layers.shift(a, true));
     assert_eq!(order(&layers), "one/b one/two/c one/two one a d");
     assert!(layers.shift(a, false));

@@ -230,3 +230,18 @@ fn every_input_moves_a_setting_that_follows_it() {
         assert!(with(input.bit, pen) != still, "{}", input.name);
     }
 }
+
+#[test]
+fn settings_go_through_text_and_wrong_text_changes_nothing() {
+    use kiln_brushes::file::{read_settings, settings_text};
+    let stored = &kiln_brushes::packs::all()[0];
+    let mut changed = stored.clone();
+    changed.values.set(key::SIZE, 77.0);
+    let mut again = stored.clone();
+    read_settings(settings_text(&changed), &mut again);
+    assert!(again == changed);
+    for wrong in [serde_json::Value::Null, serde_json::json!([1, 2]), serde_json::json!("size")] {
+        read_settings(wrong, &mut again);
+        assert!(again == changed, "the brush stays as it was");
+    }
+}

@@ -1,13 +1,14 @@
-//! What stands round the big canvas while the user is in Paint: the bar of the tool in use, and the column of tools.
-use crate::actions::{ACTIONS, BIGGER, RESIZE, SMALLER, SWAP};
+//! What stands beside the panels while the user is in Paint: the bar of the tool in use, and the column of tools.
+use crate::actions::{ACTIONS, BIGGER, RESIZE, SMALLER};
 use crate::kit::{Kit, OPACITIES, SIZES, Tool};
 use crate::module::Paint;
-use egui::{Context, Rect, Ui};
+use egui::{Context, Ui};
 use kiln_brushes::settings::{Key, key};
 use kiln_controls::choice::{self, Choice};
-use kiln_controls::{Button, Slider, colour};
+use kiln_controls::{Button, Slider};
 use kiln_look::Icon;
 use kiln_panels::bar;
+use kiln_window::Requests;
 use std::ops::RangeInclusive;
 
 /// How much of a shaky hand a brush can take out, in percent: with all of it, it would not move.
@@ -17,12 +18,18 @@ const ACROSS: [(i32, &str, &str); 3] =
     [(1, "1 × 1", "One pixel"), (3, "3 × 3", "The mean of 3 × 3 pixels"), (5, "5 × 5", "The mean of 5 × 5 pixels")];
 
 impl Paint {
-    /// Draws them, and gives the room that is left.
-    pub(crate) fn bars(&mut self, ui: &mut Ui) -> Rect {
+    /// Draws them at the edges of what is left in `ui`.
+    pub(crate) fn bars(&mut self, ui: &mut Ui, kiln: &mut Requests) {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (ctx, tool) = (ui.ctx().clone(), self.kit.tool());
         // Nothing waits for Apply in these tools.
-        _ = bar::Tool::new(tool.icon(), tool.action().name).values(|ui| values(ui, &mut self.kit)).show(ui, "paint_tool");
+        let panels = self.arranged.here(ui, kiln);
+        let menu = |ui: &mut Ui| {
+            let button = Button::icon(Icon::Docks, "Panels").tip("Shows and hides panels, and keeps ways to work");
+            button.menu_that_stays(ui, |ui| panels.menu(ui));
+        };
+        let bar = bar::Tool::new(tool.icon(), tool.action().name);
+        _ = bar.values(|ui| values(ui, &mut self.kit)).view(menu).show(ui, "paint_tool");
         let mut picked = None;
         self.tools.show(ui, "paint_tools", |column| {
             for one in Tool::ALL {
@@ -36,7 +43,6 @@ impl Paint {
         if let Some(tool) = picked {
             self.take_tool(tool);
         }
-        ui.available_rect_before_wrap()
     }
 }
 
@@ -52,15 +58,6 @@ fn values(ui: &mut Ui, kit: &mut Kit) {
             layers(ui, &mut kit.copies_all, ["Copies the current layer alone", "Copies the picture as it shows"]);
             let along = "Each stroke goes on from where the last one stopped";
             Button::icon(Icon::Link, "Source goes along").tip(along).switches(&mut kit.copies_along).show(ui);
-        }
-    }
-    if kit.tool() != Tool::Eraser {
-        let names = [("Colour", "Paints with the left button or the pen"), ("Second colour", "Paints with the right button")];
-        for (colour, (name, tip)) in kit.colours.iter_mut().zip(names) {
-            colour::button(ui, colour, name).on_hover_text(tip);
-        }
-        if ACTIONS.as_button(&ctx, SWAP).show(ui).clicked() {
-            kit.colours.swap(0, 1);
         }
     }
 }
