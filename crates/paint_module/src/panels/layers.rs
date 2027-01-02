@@ -104,7 +104,7 @@ impl Paint {
     }
 
     /// Makes an end to what is open on a layer, before another one is taken or changed: the box is applied, a filter goes.
-    fn end_open(&mut self, canvas: Place, kiln: &mut Requests) {
+    pub(crate) fn end_open(&mut self, canvas: Place, kiln: &mut Requests) {
         if self.boxed_on(canvas) {
             self.apply_box(kiln);
         }

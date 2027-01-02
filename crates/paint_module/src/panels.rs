@@ -5,7 +5,7 @@ use crate::module::Paint;
 use egui::{Align2, Rect, Ui};
 use kiln_controls::message::empty_note;
 use kiln_look::Icon;
-use kiln_look::colours::{GROUP_1, GROUP_2, GROUP_6};
+use kiln_look::colours::{GROUP_1, GROUP_2, GROUP_3, GROUP_6};
 use kiln_look::sizes::gap;
 use kiln_nodes::board::Place;
 use kiln_panels::{Content, Layout, Node, Panel, Panels, Room, Side};
@@ -16,6 +16,7 @@ pub(crate) mod colour;
 pub(crate) mod drag;
 pub(crate) mod layer_menu;
 pub(crate) mod layers;
+pub(crate) mod palettes;
 pub(crate) mod rename;
 pub(crate) mod row;
 pub(crate) mod settings;
@@ -27,8 +28,9 @@ pub(crate) const LAYERS: &str = "layers";
 const HISTORY: &str = "history";
 const SETTINGS: &str = "layer_settings";
 const FILTER: &str = "filter";
+const PALETTES: &str = "palettes";
 
-const LIST: [Panel; 6] = [
+const LIST: [Panel; 7] = [
     Panel::new(COLOUR, "Colour", Icon::Eyedropper)
         .colour(GROUP_2)
         .tip("The two colours that you paint with")
@@ -36,6 +38,11 @@ const LIST: [Panel; 6] = [
         .tight(colour::TIGHT),
     Panel::new(BRUSHES, "Brushes", Icon::Brush).colour(GROUP_1).tip("Every brush, to pick one").least(150.0).card(344.0, 480.0),
     Panel::new(LAYERS, "Layers", Icon::Layers).colour(GROUP_6).tip("What the canvas is made of").least(190.0).card(344.0, 420.0),
+    Panel::new(PALETTES, "Palettes", Icon::PaintDots)
+        .colour(GROUP_3)
+        .tip("The colours of the drawing, and canvases that have only a few")
+        .least(150.0)
+        .card(344.0, 420.0),
     Panel::new(SETTINGS, "Layer settings", Icon::EffectLayer)
         .colour(GROUP_6)
         .tip("What a fill or a correction layer does, and the effects round a layer")
@@ -60,7 +67,7 @@ fn to_the(side: Side, room: Room, nodes: &[&[&str]]) -> Layout {
 
 /// One column: the colour, and under it all the rest with the layers in front.
 fn start() -> Layout {
-    to_the(Side::Right, Room::RIGHT, &[&[COLOUR], &[LAYERS, BRUSHES, HISTORY]])
+    to_the(Side::Right, Room::RIGHT, &[&[COLOUR, PALETTES], &[LAYERS, BRUSHES, HISTORY]])
 }
 
 /// Those that come by themselves when there is something to set. The list of layers stays in sight beside what is about a layer, and
@@ -84,12 +91,13 @@ fn make() -> Panels {
         layout.floating.push(kiln_panels::layout::Floating { rect: [left, top, wide, high], node: Node::dock([panel]) });
         layout
     };
-    let pixel_art = hidden(beside(&[COLOUR], &[LAYERS, HISTORY]), BRUSHES, LAYERS);
+    let pixel_art = hidden(beside(&[COLOUR, PALETTES], &[LAYERS, HISTORY]), BRUSHES, LAYERS);
     let inking = floats(beside(&[BRUSHES], &[LAYERS, HISTORY]), COLOUR, FLOATS[0]);
     let focus = floats(floats(Layout::new(), COLOUR, FLOATS[0]), LAYERS, FLOATS[1]);
     let focus = hidden(hidden(focus, BRUSHES, LAYERS), HISTORY, LAYERS);
+    let [inking, focus] = [inking, focus].map(|layout| hidden(layout, PALETTES, COLOUR));
     let away = |panel| move |layout: Layout| layout.hide_at(panel, kiln_panels::Place::Edge(Side::Right, Room::RIGHT.start));
-    let only = [COLOUR, LAYERS, BRUSHES, HISTORY].into_iter().fold(Layout::new(), |layout, panel| away(panel)(layout));
+    let only = [COLOUR, PALETTES, LAYERS, BRUSHES, HISTORY].into_iter().fold(Layout::new(), |layout, panel| away(panel)(layout));
     let all = [("Pixel art", pixel_art), ("Inking", inking), ("Focus", focus), ("Canvas only", only)];
     let all = all.map(|(name, layout)| (name, asked_for(layout)));
     Panels::new(LIST, asked_for(start())).left(Room::TOOLS).workspaces("Painting", all)
@@ -118,6 +126,7 @@ impl Content for Inside<'_, '_> {
             (COLOUR, _) => self.paint.colour_panel(ui),
             (BRUSHES, _) => self.paint.brush_panel(ui, self.kiln),
             (LAYERS, Some(canvas)) => self.paint.layer_panel(ui, canvas, self.kiln),
+            (PALETTES, Some(canvas)) => self.paint.palettes_panel(ui, canvas, self.kiln),
             (SETTINGS, Some(canvas)) => self.paint.settings_panel(ui, canvas, self.kiln),
             (FILTER, Some(canvas)) => self.paint.filter_panel(ui, canvas),
             (HISTORY, Some(canvas)) => self.kiln.history(ui, canvas, &step_icon),
@@ -126,6 +135,7 @@ impl Content for Inside<'_, '_> {
                 let (icon, what) = match panel {
                     LAYERS => (Icon::Layers, "its layers"),
                     SETTINGS => (Icon::EffectLayer, "the settings of a layer"),
+                    PALETTES => (Icon::PaintDots, "the colours of its drawing"),
                     FILTER => (Icon::Filter, "the settings of a filter"),
                     _ => (Icon::History, "what you did in it"),
                 };

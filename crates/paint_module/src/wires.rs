@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The key of the dots of layers, on both sides.
 const LAYER: &str = "layer";
 /// The key of the dot for the colours of a canvas.
-const COLOURS: &str = "palette";
+pub(crate) const COLOURS: &str = "palette";
 /// The version of what brings nothing, see [`Content::has`].
 const NOTHING: u64 = 0;
 

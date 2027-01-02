@@ -31,6 +31,8 @@ pub mod new_canvas;
 mod node_faces;
 mod notes;
 mod own;
+mod palette_acts;
+pub mod palette_files;
 mod palette_form;
 mod panels;
 pub mod pen_curve;

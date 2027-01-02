@@ -58,6 +58,7 @@ pub(crate) const MIRROR_CANVAS_DOWN: &str = "mirror_canvas_down";
 pub(crate) const TURN_CANVAS: &str = "turn_canvas";
 pub(crate) const TURN_CANVAS_BACK: &str = "turn_canvas_back";
 pub(crate) const RESTORE_CANVAS: &str = "restore_canvas";
+pub(crate) const MIX_LIGHT: &str = "mix_light";
 /// Those that are about what is selected, and need something to be.
 pub(crate) const OF_SELECTION: [&str; 10] =
     [DESELECT, INVERT, GROW, SHRINK, SOFTEN, BORDER, FILL_SELECTION, ERASE_SELECTION, STROKE_SELECTION, CROP_TO_SELECTION];
@@ -213,6 +214,9 @@ pub(crate) static ACTIONS: ActionList = ActionList {
                 Action::new(MIRROR_CANVAS_DOWN, "Mirror the canvas top to bottom").icon(Icon::MirrorDown),
                 Action::new(TURN_CANVAS, "Turn the canvas to the right").icon(Icon::Rotate),
                 Action::new(TURN_CANVAS_BACK, "Turn the canvas to the left").icon(Icon::RotateLeft),
+                Action::new(MIX_LIGHT, "Mix colours as light")
+                    .icon(Icon::Blend)
+                    .tip("As light mixes, without dark seams between soft colours. Off, they mix as most other programs do"),
                 Action::new(RESTORE_CANVAS, "Restore a deleted canvas")
                     .icon(Icon::History)
                     .key(CTRL_SHIFT, Key::T)

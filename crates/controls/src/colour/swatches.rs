@@ -1,7 +1,7 @@
 //! Colours to look at and to click: one swatch, or rows of them.
 use super::opaque;
 use crate::by_hand;
-use egui::{Color32, Painter, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, vec2};
+use egui::{Color32, Id, Painter, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, vec2};
 use kiln_base::colour::rgb_hex;
 use kiln_look::colours::*;
 use kiln_look::sizes::{BORDER, SELECTED_EDGE as EDGE, gap};
@@ -51,8 +51,12 @@ pub fn swatch(p: &Painter, rect: Rect, colour: Option<[u8; 4]>) {
 
 /// A swatch to click, with the light outline of a chosen tile when it is the current one.
 pub(super) fn swatch_button(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, picked: bool) -> Response {
+    swatch_with(ui, side, colour, picked, Sense::click())
+}
+
+fn swatch_with(ui: &mut Ui, side: f32, colour: Option<[u8; 4]>, picked: bool, sense: Sense) -> Response {
     let name = colour.map_or("No colour".to_owned(), |[r, g, b, _]| rgb_hex([r, g, b]));
-    let resp = by_hand::area_chosen(ui, Vec2::splat(side), Sense::click(), &name, picked);
+    let resp = by_hand::area_chosen(ui, Vec2::splat(side), sense, &name, picked);
     let rect = resp.rect;
     swatch(ui.painter(), rect, colour);
     if picked || resp.hovered() {
@@ -77,6 +81,17 @@ pub enum Press {
     Remove(usize),
     /// Another colour for the one at this place, from its picker.
     Change(usize, [u8; 3]),
+    /// Ctrl and a click: the one at this place becomes the current colour.
+    Give(usize),
+    /// The one at the first place goes to the second, which is its place once it has left the first.
+    Move(usize, usize),
+}
+
+/// A swatch that is dragged in its rows.
+#[derive(Clone, Copy)]
+struct Dragged {
+    rows: Id,
+    from: usize,
 }
 
 /// Rows of swatches, as many in a row as fit.
@@ -88,6 +103,9 @@ pub struct Swatches<'a> {
     second: bool,
     removable: bool,
     edits: bool,
+    changes: bool,
+    gives: bool,
+    moves: bool,
     began: &'a [[u8; 3]],
     notes: &'a [String],
     tip: &'a str,
@@ -96,7 +114,20 @@ pub struct Swatches<'a> {
 impl<'a> Swatches<'a> {
     /// `side` is how large each is.
     pub fn new(list: &'a [[u8; 3]], side: f32) -> Self {
-        Self { list, side, picked: None, second: false, removable: false, edits: false, began: &[], notes: &[], tip: "" }
+        Self {
+            list,
+            side,
+            picked: None,
+            second: false,
+            removable: false,
+            edits: false,
+            changes: false,
+            gives: false,
+            moves: false,
+            began: &[],
+            notes: &[],
+            tip: "",
+        }
     }
     /// Marks the current colour.
     pub fn picked(mut self, colour: Option<[u8; 3]>) -> Self {
@@ -117,6 +148,21 @@ impl<'a> Swatches<'a> {
     /// `began`, shows that in a corner.
     pub fn edits(mut self, began: &'a [[u8; 3]]) -> Self {
         (self.edits, self.began) = (true, began);
+        self
+    }
+    /// A click picks, and Alt and a click or a double click open the picker to change the colour.
+    pub fn changes(mut self) -> Self {
+        self.changes = true;
+        self
+    }
+    /// Ctrl and a click give it the current colour.
+    pub fn gives(mut self, can: bool) -> Self {
+        self.gives = can;
+        self
+    }
+    /// They can be dragged into another order.
+    pub fn moves(mut self) -> Self {
+        self.moves = true;
         self
     }
     /// What the tip says of each, after the colour.
@@ -141,7 +187,11 @@ impl<'a> Swatches<'a> {
     pub(super) fn each(&self, ui: &mut Ui) -> Option<Press> {
         let mut press = None;
         for (i, c) in self.list.iter().enumerate() {
-            let mut resp = swatch_button(ui, self.side, Some(opaque(*c)), self.picked == Some(*c));
+            let sense = if self.moves { Sense::click_and_drag() } else { Sense::click() };
+            let mut resp = swatch_with(ui, self.side, Some(opaque(*c)), self.picked == Some(*c), sense);
+            if self.moves {
+                press = self.moved(ui, &resp, i).or(press);
+            }
             if let Some(was) = self.began.get(i).filter(|was| *was != c) {
                 let (at, side) = (resp.rect.left_top(), self.side * WAS);
                 let cut = SWATCH_ROUND * (1.0 - std::f32::consts::FRAC_1_SQRT_2);
@@ -171,9 +221,22 @@ impl<'a> Swatches<'a> {
             if self.removable {
                 tip += ". Shift+click: take it out";
             }
+            if self.changes {
+                tip += ". Alt+click or double-click: change it";
+            }
+            if self.gives {
+                tip += ". Ctrl+click: give it the colour that you paint with";
+            }
+            if self.moves {
+                tip += ". Drag: move it";
+            }
             resp = resp.on_hover_text(tip);
-            let is_picked = resp.clicked() && ui.input(|i| i.modifiers.alt || i.modifiers.command);
-            if self.edits && !is_picked {
+            let keys = ui.input(|i| i.modifiers);
+            let is_picked = resp.clicked() && (keys.alt || keys.command);
+            let opens = !resp.clicked() || keys.alt || resp.double_clicked();
+            if self.gives && resp.clicked() && keys.command {
+                press = Some(Press::Give(i));
+            } else if self.edits && !is_picked || self.changes && opens {
                 let mut colour = *c;
                 super::pick(ui, &mut colour, &mut resp);
                 if resp.changed() {
@@ -188,5 +251,20 @@ impl<'a> Swatches<'a> {
             }
         }
         press
+    }
+
+    /// Shows where the one that is dragged lands beside the one at place `i`, and gives the move when it is let go there.
+    fn moved(&self, ui: &Ui, resp: &Response, i: usize) -> Option<Press> {
+        let rows = ui.scope_id();
+        if resp.drag_started() {
+            resp.dnd_set_drag_payload(Dragged { rows, from: i });
+        }
+        let from = resp.dnd_hover_payload::<Dragged>().filter(|dragged| dragged.rows == rows)?.from;
+        let is_after = ui.ctx().pointer_latest_pos()?.x > resp.rect.center().x;
+        let gap = i + usize::from(is_after);
+        let to = if gap > from { gap - 1 } else { gap };
+        let x = if is_after { resp.rect.right() + gap::XS / 2.0 } else { resp.rect.left() - gap::XS / 2.0 };
+        ui.painter().vline(x, resp.rect.y_range(), Stroke::new(EDGE, ACCENT));
+        (resp.dnd_release_payload::<Dragged>().is_some() && to != from).then_some(Press::Move(from, to))
     }
 }

@@ -101,7 +101,7 @@ impl Sheets {
     }
 
     /// The picture as it shows.
-    fn all(&mut self) -> Pixels {
+    pub(crate) fn all(&mut self) -> Pixels {
         self.painting.layers().picture(&mut self.made, None)
     }
 

@@ -64,14 +64,23 @@ impl Gallery {
         if let Some(colour::Press::Change(at, colour)) = colour::Swatches::new(&self.swatches, 24.0).edits(began).notes(&notes).show(ui) {
             self.swatches[at] = colour;
         }
-        match colour::Swatches::new(&self.swatches, 18.0).picked(Some(self.paint)).second().removable().show(ui) {
+        let rows = colour::Swatches::new(&self.swatches, 18.0).picked(Some(self.paint)).second().removable();
+        match rows.changes().gives(true).moves().show(ui) {
             Some(colour::Press::Pick(colour)) => self.paint = colour,
             Some(colour::Press::Second(colour)) => self.tag = Some(colour),
             Some(colour::Press::Remove(at)) => {
                 self.swatches.remove(at);
                 began.remove(at);
             }
-            Some(colour::Press::Change(..)) | None => {}
+            Some(colour::Press::Change(at, colour)) => self.swatches[at] = colour,
+            Some(colour::Press::Give(at)) => self.swatches[at] = self.paint,
+            Some(colour::Press::Move(from, to)) => {
+                for list in [&mut self.swatches, began] {
+                    let colour = list.remove(from);
+                    list.insert(to, colour);
+                }
+            }
+            None => {}
         }
         ui.horizontal(|ui| {
             chip::show(ui, "Ready", SUCCESS);

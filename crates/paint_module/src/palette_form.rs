@@ -30,7 +30,7 @@ pub(crate) fn has_colours(kind: &Kind) -> bool {
 }
 
 /// The palette that a node gives, or that it shows.
-fn palette_of(follow: &Follow, place: Place) -> Option<&Palette> {
+pub(crate) fn palette_of(follow: &Follow, place: Place) -> Option<&Palette> {
     let gives = follow.passed(&From { place, dot: Dot::new(PALETTE_DOT) });
     gives.into_iter().chain(follow.shown(place)).find_map(|passed| is::<Palette>(&*passed.thing))
 }
@@ -108,7 +108,7 @@ impl Paint {
             Press::Pick(colour) => self.kit.colours[0] = Some(colour),
             Press::Second(colour) => self.kit.colours[1] = Some(colour),
             Press::Change(n, colour) => return Some((n, colour)),
-            Press::Remove(_) => {}
+            Press::Remove(_) | Press::Give(_) | Press::Move(..) => {}
         }
         None
     }

@@ -2552,6 +2552,7 @@ dependencies = [
  "kiln_panels",
  "kiln_pictures",
  "kiln_project",
+ "kiln_saving",
  "kiln_selections",
  "kiln_settings",
  "kiln_system",

@@ -1,7 +1,7 @@
 //! Paint while a project is open: all its drawings, and how their canvases look on the big canvas.
 use crate::actions::{
-    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, DESELECT, FIFTEEN_BITS, HARD_PIXELS, OF_LAYERS, OPACITY, OUTLINE,
-    PICKER, SMALLER, SNAP_TO_PALETTE, SWAP, SYMMETRY, TRANSFORM, filter_kind,
+    ACTIONS, ADD_RULERS, BIGGER, CLEAR_GUIDES, CLEAR_RULERS, DELETE, DESELECT, FIFTEEN_BITS, HARD_PIXELS, MIX_LIGHT, OF_LAYERS, OPACITY,
+    OUTLINE, PICKER, SMALLER, SNAP_TO_PALETTE, SWAP, SYMMETRY, TRANSFORM, filter_kind,
 };
 use crate::aids::Aids;
 use crate::boxing::Boxed;
@@ -16,8 +16,10 @@ use crate::new_canvas::{Asked, NewCanvas, Wanted};
 use crate::node_faces::Faces;
 use crate::notes::{Seen, Written};
 use crate::own::Own;
+use crate::palette_acts::{PaletteWas, Waits};
 use crate::panels::brushes::BrushList;
 use crate::panels::layers::LayerList;
+use crate::panels::palettes::PaletteList;
 use crate::points::Points;
 use crate::resizing::Resizing;
 use crate::results::Kept;
@@ -30,6 +32,7 @@ use egui::{
     ColorImage, Context, Key, KeyboardShortcut, Mesh, Painter, Pos2, Rect, TextureHandle, TextureId, TextureOptions, Ui, Vec2, ViewportId,
     pos2, vec2,
 };
+use kiln_base::blend::BlendSpace;
 use kiln_commands::{Action, Fixed, hear};
 use kiln_controls::colour::checker;
 use kiln_controls::keyboard;
@@ -181,6 +184,9 @@ pub(crate) struct Paint {
     pub drag: Option<Drag>,
     /// The box that transforms something, the corners of a polygon, and the frame to crop to, as long as they are there.
     pub boxed: Option<Boxed>,
+    pub palette_list: PaletteList,
+    /// The colour of a palette that is being dragged.
+    pub palette_waits: Option<Waits>,
     /// The filter that is open.
     pub filtering: Option<Filtering>,
     pub last_filters: LastSettings,
@@ -224,6 +230,8 @@ impl Paint {
             points: HashMap::new(),
             drag: None,
             boxed: None,
+            palette_list: PaletteList::default(),
+            palette_waits: None,
             filtering: None,
             last_filters: LastSettings::new(),
             filter_ended: None,
@@ -260,7 +268,7 @@ impl Paint {
         self.drawings.insert(id, Rest { drawing, saved, kept });
     }
 
-    fn layers(&self, canvas: Place) -> Option<&Layers> {
+    pub(crate) fn layers(&self, canvas: Place) -> Option<&Layers> {
         self.canvases.get(&canvas).map(|sheet| sheet.painting.layers())
     }
 
@@ -570,6 +578,9 @@ impl Module for Paint {
         // It went with its window.
         self.resizing.take_if(|resizing| !ui.input(|i| i.raw.viewports.contains_key(&resizing.window)));
         let free = self.docks(ui, canvas, kiln);
+        if self.palette_waits.is_some() && !ui.input(|i| i.pointer.any_down()) {
+            self.settle_palette(kiln);
+        }
         // A slider is over when its button is. Another window does not know of that button.
         if let Some(canvas) = canvas.filter(|_| !ui.input(|i| i.pointer.any_down()))
             && let Some(sheets) = self.canvases.get_mut(&canvas).filter(|sheets| sheets.slides == Some(ctx.viewport_id()))
@@ -612,6 +623,13 @@ impl Module for Paint {
             CLEAR_GUIDES => {
                 if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
                     sheets.painting.change(true, |layers| layers.guides = Guides::default());
+                }
+            }
+            MIX_LIGHT => {
+                if let Some(sheets) = canvas.and_then(|canvas| self.canvases.get_mut(&canvas)) {
+                    sheets.painting.change(true, |layers| {
+                        layers.space = if layers.space == BlendSpace::Linear { BlendSpace::Gamma } else { BlendSpace::Linear };
+                    });
                 }
             }
             HARD_PIXELS => {
@@ -666,6 +684,10 @@ impl Module for Paint {
             }
             SYMMETRY => {
                 let on = canvas.and_then(|canvas| self.canvases.get(&canvas)).map(|sheets| sheets.symmetry().is_on());
+                return Now { on, off: in_canvas() };
+            }
+            MIX_LIGHT => {
+                let on = canvas.and_then(|canvas| self.layers(canvas)).map(|layers| layers.space == BlendSpace::Linear);
                 return Now { on, off: in_canvas() };
             }
             _ if ADD_RULERS.iter().any(|row| row.0 == action) => return Now { on: None, off: in_canvas() },
@@ -742,6 +764,8 @@ impl Module for Paint {
         } else if let (Some(rest), Some(held)) = (self.drawings.get_mut(&canvas.document), held.downcast_mut::<Layout>()) {
             let now = rest.drawing.layout();
             rest.drawing.set_layout(std::mem::replace(held, now));
+        } else if let (Some(rest), Some(PaletteWas(was))) = (self.drawings.get_mut(&canvas.document), held.downcast_mut()) {
+            std::mem::swap(&mut rest.drawing.palette, was);
         }
     }
 

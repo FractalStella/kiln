@@ -21,6 +21,7 @@ kiln_paint_nodes = { path = "../paint_nodes" }
 kiln_panels = { path = "../panels" }
 kiln_pictures = { path = "../pictures" }
 kiln_project = { path = "../project" }
+kiln_saving = { path = "../saving" }
 kiln_selections = { path = "../selections" }
 kiln_settings = { path = "../settings" }
 kiln_system = { path = "../system" }
